@@ -16,6 +16,9 @@
             'location' => $market->address, 'details' => route('marketplace.public.markets.show', $market->slug)]);
     @endphp
     <h1>{{ $market->name }}</h1>
+    @if($market->ends_at->isFuture() && $market->makers->isNotEmpty())
+        <a class="button compact" href="{{ route('marketplace.public.markets.shop',$market->slug) }}">Shop this market</a>
+    @endif
     <div class="event-guide-body">
         <aside class="event-visit" aria-label="Plan your visit">
             <h2>Plan your visit</h2>

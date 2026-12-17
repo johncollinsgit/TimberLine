@@ -10,6 +10,9 @@
 @endphp
 <div class="market-tools">
     @if(!$cancelled && $end->isFuture())
+        @if($market->makers->isNotEmpty())
+            <a href="{{ route('marketplace.public.markets.shop', $market->slug) }}">Shop this market</a>
+        @endif
         @include('marketplace.plus.save')
         <a href="https://calendar.google.com/calendar/render?{{ $calendar }}">Add to Google Calendar</a>
     @endif

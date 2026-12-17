@@ -106,6 +106,7 @@ if (config('marketplace.host')) {
         Route::get('/markets', [\App\Http\Controllers\Marketplace\MarketController::class, 'index'])->name('markets');
         Route::get('/markets/venues/{venue}', [\App\Http\Controllers\Marketplace\MarketController::class, 'venue'])
             ->where('venue', '[a-z0-9-]+')->name('markets.venue');
+        Route::get('/markets/{slug}/shop', \App\Http\Controllers\Marketplace\MarketShopController::class)->name('markets.shop');
         Route::get('/markets/{slug}', [\App\Http\Controllers\Marketplace\MarketController::class, 'show'])->name('markets.show');
         Route::prefix('/maker/{id}/studio/social')->whereNumber('id')->middleware('throttle:20,1')->group(function () {
             Route::get('/accounts', [SocialVideoImportController::class, 'accounts'])->name('maker.social.accounts');
@@ -220,6 +221,16 @@ if (config('marketplace.host')) {
         Route::get('/account/verify/{token}', [AccountController::class, 'verify'])->name('account.verify');
         Route::post('/account/verify/{token}', [AccountController::class, 'consume'])->middleware('throttle:10,1')->name('account.consume');
         Route::post('/account/logout', [AccountController::class, 'logout'])->name('account.logout');
+        Route::get('/account/pickup-chat/{entry}', [\App\Http\Controllers\Marketplace\OrderCorrespondenceController::class, 'pickup'])
+            ->whereNumber('entry')->name('account.pickup-chat');
+        Route::post('/account/pickup-chat/{entry}', [\App\Http\Controllers\Marketplace\OrderCorrespondenceController::class, 'pickup'])
+            ->whereNumber('entry')->middleware('throttle:20,1,mm-pickup-contact')->name('account.pickup-chat.save');
+        foreach (['account', 'maker'] as $role) {
+            Route::get('/'.$role.'/orders/{orderId}/shops/{makerId}/contact', \App\Http\Controllers\Marketplace\OrderCorrespondenceController::class)
+                ->whereNumber(['orderId', 'makerId'])->name($role.'.order-contact');
+            Route::post('/'.$role.'/orders/{orderId}/shops/{makerId}/contact', \App\Http\Controllers\Marketplace\OrderCorrespondenceController::class)
+                ->whereNumber(['orderId', 'makerId'])->middleware('throttle:20,1,mm-order-contact')->name($role.'.order-contact.save');
+        }
         Route::get('/account/orders', [AccountController::class, 'orders'])->name('account.orders');
         Route::get('/account/orders/{id}', [AccountController::class, 'order'])->whereNumber('id')->name('account.order');
         Route::get('/sell', [MakerController::class, 'index'])->name('sell');

@@ -75,6 +75,7 @@
                     <div class="delivery-body">
                         @if($choice)
                             <p>{{ $choice['offer']->market->address }}</p>
+                            <a class="text-link" href="{{ route('marketplace.public.markets.shop',$choice['offer']->market->slug) }}">Shop more makers at this market</a>
                             <p class="preserve-lines">{{ $choice['terms'] }}</p>
                             @if($choice['offer']->kind !== 'resellable')
                                 <p>{{ \App\Services\Marketplace\EventPickupPolicy::options($choice['policy']) }} The maker reviews missed pickups under the item terms above.</p>

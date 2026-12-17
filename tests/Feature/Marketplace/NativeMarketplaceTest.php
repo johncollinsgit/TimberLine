@@ -1710,3 +1710,46 @@ test('reviewed Connect payments protect the source, maker, amount and single tra
     expect($statement->fresh()->status)->toBe('paid')->and($statement->fresh()->bank_reference)->toBe('tr_example')
         ->and($send)->toThrow($error)->and($sent)->toBe(1);
 })->with(['confirmed', 'lost response', 'wrong merchant', 'wrong maker']);
+
+test('pickup by confirmed name requires current grant, ready status and an owner attestation, with no name in the audit', function (): void {
+    $state = [];
+    [$f, $order, $line, $record, $location, $buyer] = nativeEventPickup($this, $state);
+    // The sandbox provider produces a test order. Use its isolated paid data as a buyer-visible fixture.
+    $order->update(['test_mode' => false]);
+    $shop = $f['maker']->id;
+    $host = 'https://marketsandmakers.test';
+    $handoff = $host.'/maker/'.$shop.'/orders/'.$line->id;
+    $thread = $host.'/account/orders/'.$order->id.'/shops/'.$shop.'/contact?inline=1';
+    $buyerPage = $host.'/account/orders';
+    $asBuyer = fn () => $this->withSession(['marketplace_identity' => $buyer->id]);
+    $asMaker = fn () => $this->withSession(['marketplace_identity' => $f['identity']->id]);
+    $consent = fn (array $more = []) => $asBuyer()->post($thread, $more + ['action' => 'contact', 'request_id' => (string) Str::uuid(),
+        'permission' => '1', 'name' => 'Ana Smith']);
+    $collect = fn (array $more = []) => $asMaker()->post($handoff, $more + ['uuid' => (string) Str::uuid(), 'action' => 'collected',
+        'collector_name' => '  ANA   Smith  ', 'pickup_method' => 'name', 'name_confirmed' => '1']);
+    $consent()->assertOk()->assertSee('Code required');
+    $collect()->assertUnprocessable();
+    $asMaker()->post($handoff, ['uuid' => (string) Str::uuid(), 'action' => 'ready'])->assertRedirect();
+    $collect()->assertUnprocessable();
+    $code = app(\App\Services\Marketplace\MarketplaceFulfillment::class)->pickupCode($line);
+    $asBuyer()->get($buyerPage)->assertOk()->assertSee('Show pickup code')->assertDontSee($code);
+    $consent(['authorize_name' => '1'])->assertOk()->assertSee('Name or code');
+    $asMaker()->get($host.'/maker/'.$shop.'?tab=pickups')->assertOk()->assertSee('Use confirmed name instead')->assertDontSee($code);
+    $collect(['collector_name' => 'Ana'])->assertUnprocessable();
+    $collect(['pickup_code' => 'INVALID'])->assertUnprocessable();
+    $asMaker()->post($handoff, ['uuid' => (string) Str::uuid(), 'action' => 'collected', 'collector_name' => 'Ana Smith',
+        'pickup_method' => 'name'])->assertUnprocessable();
+    $asBuyer()->post($thread, ['action' => 'remove', 'request_id' => (string) Str::uuid()])->assertOk();
+    $collect()->assertUnprocessable();
+    expect($line->fresh()->fulfillment_status)->toBe('ready');
+    $consent(['authorize_name' => '1'])->assertOk();
+    $collect()->assertRedirect();
+    $collect()->assertRedirect();
+    expect($record->fresh()->status)->toBe('collected')
+        ->and($record->fresh()->private_details['method'])->toBe('name')
+        ->and($record->fresh()->collected_by)->toBe($f['identity']->id);
+    $audit = \App\Models\Marketplace\Audit::where('action', 'pickup.name_verified')->sole();
+    expect($audit->identity_id)->toBe($f['identity']->id)
+        ->and($audit->getRawOriginal('details'))->not->toContain('Smith')->not->toContain($code);
+    $asBuyer()->get($buyerPage)->assertDontSee('Show pickup code');
+});

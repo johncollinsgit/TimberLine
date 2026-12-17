@@ -1,0 +1,82 @@
+<section data-mm-pane id="products" class="ms-directory ms-products">
+    <div class="ms-title">
+        <h1>Products</h1>
+        <div class="ms-actions">
+            @if(in_array($maker->status, ['approved','pending'], true))
+                <a class="ms-link" href="{{ route('marketplace.public.bring', $maker->id) }}">Bring your shop</a>
+            @endif
+            @if($maker->status === 'approved')
+                <a class="ms-action" href="{{ route('marketplace.public.selected-catalog',$maker->id) }}">Manage Shopify</a>
+            @endif
+            <a class="ms-action ms-primary" href="#new-product">Add a product +</a>
+        </div>
+    </div>
+    @if($canPlanMarkets && (int) session('shop_imported') === $maker->id)
+        <nav class="ms-actions" aria-label="After import">
+            <a class="ms-link" href="{{ route('marketplace.public.maker.market-plan', $maker->id) }}">Choose market dates</a>
+            <a class="ms-link" href="/maker/{{ $maker->id }}/delivery">Delivery</a>
+        </nav>
+    @endif
+    <div class="ms-sheet">
+        @include('marketplace.partials.sales-toolbar', [
+            'label'=>'products', 'views'=> ['shared'=>'Shopify', 'approved'=>'Approved', 'pending'=>'Pending', 'paused'=>'Paused'],
+            'sorts'=>['name-asc'=>'Title A–Z','name-desc'=>'Title Z–A','amount-asc'=>'Lowest price','amount-desc'=>'Highest price','count-asc'=>'Lowest stock','count-desc'=>'Highest stock'],
+            'columns'=>['Product', 'Status', 'Inventory', 'Price'],
+        ])
+        <div class="dashboard-list">
+            @foreach($sharedProducts as $card)
+                @php
+                    $product = $card['selected'];
+                    $options = $card['variants'];
+                    $prices = $options->pluck('snapshot.price_cents');
+                    $total = $card['total'];
+                @endphp
+                <details class="mm-record" data-mm-row data-mm-status="shared" data-mm-detail="store-{{ $product->id }}" data-ms-amount="{{ $prices->min() }}" @if($total !== null) data-ms-count="{{ $total }}" @endif>
+                    <summary>
+                        <span class="ms-item">
+                            @include('marketplace.partials.sales-image', ['photo'=>$product->snapshot['photo'] ?? null])
+                            <span><strong data-ms-name>{{ $product->title }}</strong><small>Shopify · {{ $options->count() }} {{ Str::plural('variant', $options->count()) }}</small></span>
+                        </span>
+                        <span><span class="ms-pill">Shared</span></span>
+                        <span>{{ $total === null ? 'See variants' : number_format($total).' '.Str::plural('unit', $total) }}</span>
+                        <span class="ms-money">{{ $prices->min() !== $prices->max() ? 'From ' : '' }}${{ number_format($prices->min()/100, 2) }}</span>
+                    </summary>
+                    <div class="mm-record-body">
+                        <div class="ms-title">
+                            <h3>Shopify variants</h3>
+                            <a class="ms-link" href="{{ route('marketplace.public.selected-catalog', $maker->id) }}">Manage selection</a>
+                        </div>
+                        <p>Shopify inventory · Updated {{ $card['checked']->timezone('America/New_York')->format('M j, g:i a T') }}.</p>
+                        @if($total === null)<p>Some variants have no tracked count.</p>@endif
+                        @foreach($options as $option)
+                            @php($quantity = $card['quantities'][$option->id])
+                            <div class="ms-option">
+                                @include('marketplace.partials.sales-image', ['photo'=>$option->snapshot['photo'] ?? $product->snapshot['photo'] ?? null])
+                                <span><a class="ms-link" href="{{ route('marketplace.public.selected-catalog.visit',$option->id) }}">{{ ($option->snapshot['option'] ?? 'Default Title') === 'Default Title' ? $product->title : $option->snapshot['option'] }}</a>
+                                    <small>{{ $quantity === null ? 'Count unavailable' : number_format($quantity).' '.Str::plural('unit', $quantity) }} · {{ ($option->snapshot['available'] ?? false) ? 'Available' : 'Sold out' }}</small></span>
+                                <strong>${{ number_format(($option->snapshot['price_cents'] ?? 0)/100,2) }}</strong>
+                            </div>
+                        @endforeach
+                    </div>
+                </details>
+            @endforeach
+            @foreach($listings as $listing)
+                @include('marketplace.partials.sales-listing', ['operator'=>false])
+            @endforeach
+            @if($listings->isEmpty() && $sharedProducts->isEmpty())
+                <div class="ms-message"><strong>No products yet</strong><p>Add a listing or bring products from your shop.</p></div>
+            @endif
+        </div>
+        <footer><span data-mm-count role="status"></span>Manage local inventory here. Shopify controls stock for shared variants. Up to 200 shared products with updates in the last hour.</footer>
+    </div>
+    <details id="new-product" class="panel" @if($errors->listing->any() && !old('listing_id')) open @endif>
+        <summary>Add a product</summary>
+        <div class="section-box">@include('marketplace.partials.listing-form',['editing'=>null])</div>
+    </details>
+    <nav class="ms-actions" aria-label="Selling">
+        <a class="ms-link" href="?tab=agreements">Review selling terms</a>
+        @if($maker->status === 'approved' && Route::has('marketplace.public.maker.wholesale'))
+            <a class="ms-link" href="{{ route('marketplace.public.maker.wholesale',$maker->id) }}">Wholesale partnership</a>
+        @endif
+    </nav>
+</section>

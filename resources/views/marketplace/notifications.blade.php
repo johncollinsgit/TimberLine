@@ -62,6 +62,12 @@
                 <div class="inline-actions">
                     @if(in_array($item->kind, ['market_question', 'market_answer'], true))
                         <a class="text-link" href="{{ route('marketplace.public.account.market-chat', $item->subject_id) }}">Open market conversation</a>
+                    @elseif($item->kind === 'pickup_contact_chat')
+                        <a class="text-link" href="{{ route('marketplace.public.account.pickup-chat', $item->subject_id) }}">Open pickup chat</a>
+                    @elseif($item->kind === 'maker_order_message')
+                        <a class="text-link" href="{{ route('marketplace.public.maker.order-contact', [$item->subject_id, $item->maker_id]) }}">Open order messages</a>
+                    @elseif($item->kind === 'buyer_order_message')
+                        <a class="text-link" href="{{ route('marketplace.public.account.order', $item->subject_id) }}#order-messages">Open order</a>
                     @elseif(in_array($item->kind, ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option', 'return_update'], true))
                         <a class="text-link" href="{{ route('marketplace.public.account.order', $item->subject_id) }}">View order</a>
                     @elseif($item->kind === 'market_change')

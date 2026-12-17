@@ -1,4 +1,4 @@
-<details class="paper">
+<details id="reminders" class="paper" @if(request()->boolean('reminders')) open @endif>
     <summary>Offer defaults &amp; reminders · {{ $settings['schedule'] ? 'Scheduled' : 'Manual' }}</summary>
     <form class="form-grid" method="post" action="{{ route('marketplace.public.organizer.vendors.settings', $market->id) }}">
         @csrf

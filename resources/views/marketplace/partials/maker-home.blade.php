@@ -82,7 +82,9 @@
         <div class="mh-tools">
             @if($approved)<a href="{{ route('marketplace.public.selected-catalog', $maker->id) }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'bag']) Shopify</a>@endif
             <a href="?tab=products">Your products</a>
-            @if($draft)<a href="{{ route('marketplace.public.maker.setup', $maker->id) }}">Shop setup</a>@endif
+            <a href="?tab=customers">Customers</a>
+            @if($approved && $canPlanMarkets)<a href="?tab=booth-fees">Maker desk</a>@endif
+            <a href="{{ route('marketplace.public.maker.setup', $maker->id) }}">Shop setup</a>
         </div>
     @endif
     @if($approved)

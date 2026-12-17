@@ -18,6 +18,9 @@
                 <span class="badge">{{ $ready ? 'Ready to collect' : 'To pack' }}</span>
             </div>
             <p>{{ $item->order->number }} · {{ $rescheduled ? 'Replacement pickup' : $pickup->terms['market'] }} · {{ \Illuminate\Support\Carbon::parse($date)->timezone($pickup->terms['timezone'])->format('M j, g:i a T') }}</p>
+            @if(!$item->order->test_mode && $item->order->status === 'paid' && $maker->status === 'approved')
+                <p><a class="text-link" href="{{ route('marketplace.public.maker.order-contact', [$item->order_id, $maker->id]) }}">Contact &amp; order messages</a></p>
+            @endif
             @if($rescheduled)
                 <p class="preserve-lines">{{ $pickup->private_details['alternative_terms'] }}</p>
             @elseif($pickup->status !== 'reserved')
@@ -49,6 +52,9 @@
                     <button class="button compact" name="action" value="ready">Mark ready for collection</button>
                 @endif
             </form>
+            @if($ready && !request()->attributes->has('studio_maker') && app(\App\Services\Marketplace\OrderCorrespondence::class)->offersNamePickup($item))
+                @include('marketplace.partials.confirmed-pickup')
+            @endif
         </article>
     @empty
         <p>Your paid event pickups will appear here. We’ll add a packing reminder to your inbox the day before collection.</p>

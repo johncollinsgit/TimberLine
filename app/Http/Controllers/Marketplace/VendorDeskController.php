@@ -63,6 +63,7 @@ class VendorDeskController extends Controller
         $vendors = new \Illuminate\Pagination\LengthAwarePaginator(
             $matches->forPage($page = \Illuminate\Pagination\Paginator::resolveCurrentPage(), self::PER_PAGE)->values(), $matches->count(), self::PER_PAGE, $page,
             ['path' => $request->url(), 'query' => $request->only('q', 'filter'), 'fragment' => 'records']);
+        $vendors->getCollection()->load('maker:id,slug,image_url,status');
         $deliveries = Operation::where('kind', VendorNotices::MAIL)->whereIn('id', $vendors->getCollection()->pluck('details.mail_id')->filter())->pluck('status', 'id');
 
         return view('marketplace.vendors.index', compact('market', 'identity', 'settings', 'call', 'reserved', 'active', 'untracked',

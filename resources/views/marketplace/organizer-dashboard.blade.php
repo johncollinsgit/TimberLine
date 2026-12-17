@@ -53,6 +53,9 @@
                 @if($market->status === 'published' && $market->source?->venue_slug === \App\Services\Marketplace\TravelersRest::VENUE)
                     <a href="{{ route('marketplace.public.tr.admin', ['date' => $market->id]) }}">TR organizer desk</a>
                 @endif
+                @if($editable)
+                    <a href="{{ route('marketplace.public.organizer.vendors', ['marketId'=>$market->id,'reminders'=>1]) }}#reminders">Reminders</a>
+                @endif
                 @include('marketplace.partials.organizer-inbox-link')
                 @if($editable)<a href="{{ route('marketplace.public.organizer.design', $market->id) }}">Customize page</a>@endif
                 @if($market->status === 'published')

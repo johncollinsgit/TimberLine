@@ -13,6 +13,7 @@ use App\Models\Marketplace\WorkspaceLink;
 use App\Services\Marketplace\MakerHome;
 use App\Services\Marketplace\MakerPlusDashboard;
 use App\Services\Marketplace\MakerPromise;
+use App\Services\Marketplace\MakerSalesDirectory;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceFulfillment;
@@ -22,6 +23,7 @@ use App\Services\Marketplace\MarketplaceShopify;
 use App\Services\Marketplace\ShopImportFile;
 use App\Services\Marketplace\ShopImportWebsite;
 use App\Services\Marketplace\ShopIntake;
+use App\Services\Marketplace\StoreProductCards;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -138,17 +140,21 @@ class MakerController extends Controller
         // The daily view never loads listing forms, rate schedules or order history.
         $data = match ($tab) {
             'home' => ['home' => $daily->forMaker($maker)],
+            'booth-fees' => app(MakerSalesDirectory::class)->desk($maker, $access->identity($request)),
+            'customers' => ['customers' => app(MakerSalesDirectory::class)->customers($maker)],
             'products' => [
-                'listings' => $maker->listings()->latest('id')->get(),
+                'sharedProducts' => app(MakerSalesDirectory::class)->sharedProducts($maker, app(StoreProductCards::class)),
+                'listings' => $maker->listings()->with('levels')->latest('id')->get(),
                 'locations' => PickupLocation::query()->where('active', true)->get()
                     ->filter(fn ($location) => app(\App\Services\Marketplace\MarketplaceMarkets::class)->pickupAvailable($maker, $location->id)),
             ],
-            'orders' => ['lines' => (match (true) {
+            'orders', 'pickups' => ['lines' => (match (true) {
                 $request->integer('pack') > 0 => $daily->packingLines($maker, $request->integer('pack')),
                 $request->boolean('open') => $daily->actionableLines($maker),
                 default => OrderLine::query()->where('maker_id', $maker->id),
-            })->with(['order.checkout', 'eventPickup'])->latest('id')->paginate(20)
-                ->appends(array_filter(['tab' => 'orders', 'pack' => $request->integer('pack'), 'open' => $request->boolean('open')]))],
+            })->when($tab === 'pickups', fn ($query) => $query->whereHas('order', fn ($order) => $order->where('group_key', 'like', 'pickup:%')))
+                ->with(['order.checkout', 'eventPickup.market'])->latest('id')->paginate(20)
+                ->appends(array_filter(['tab' => $tab, 'pack' => $request->integer('pack'), 'open' => $request->boolean('open')]))],
             'markets' => ['markets' => \App\Models\Marketplace\Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>=', now())
                 ->with(['pickupLocation', 'makers' => fn ($q) => $q->where('marketplace_makers.id', $maker->id)])->orderBy('starts_at')->get()],
             'storefronts' => ['storeLinks' => \App\Models\Marketplace\StoreLink::where('maker_id', $maker->id)->where('status', 'shared')->get()],
@@ -254,7 +260,8 @@ class MakerController extends Controller
     {
         $maker = $access->maker($request, $id);
         $line = OrderLine::query()->where('maker_id', $maker->id)->findOrFail($lineId);
-        $data = $request->validate(['action' => 'required|in:ready,collected,shipped', 'uuid' => 'required|uuid', 'tracking_number' => 'nullable|string|max:160', 'tracking_url' => 'nullable|url:https|max:1000', 'pickup_code' => 'nullable|string|max:12', 'collector_name' => 'nullable|string|max:120']);
+        $data = $request->validate(['action' => 'required|in:ready,collected,shipped', 'uuid' => 'required|uuid', 'tracking_number' => 'nullable|string|max:160', 'tracking_url' => 'nullable|url:https|max:1000', 'pickup_code' => 'nullable|string|max:12', 'collector_name' => 'nullable|string|max:120',
+            'pickup_method' => 'sometimes|in:code,name', 'name_confirmed' => 'sometimes|accepted']);
         $data['maker_identity_id'] = $access->identity($request)?->id;
         $fulfillment->fulfill($line, $data['action'], $data, $data['uuid']);
 

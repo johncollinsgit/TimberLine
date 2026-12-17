@@ -54,3 +54,25 @@ The development preview granted `read_product_listings` and `read_publications`,
 The Modern Forestry pilot remains parked. Its retail grant and production catalog are separate from this installation and QA store.
 
 [Shopify channel configuration](https://shopify.dev/docs/apps/build/sales-channels/channel-connections) · [Order attribution](https://shopify.dev/docs/apps/build/sales-channels/order-attribution) · [Managed app permissions](https://shopify.dev/docs/apps/build/authentication-authorization/manage-access-scopes)
+
+## Maker workspace and browse-only sharing
+
+The [workspace guide](../../docs/markets-and-makers/README.md#managing-products-customers-and-orders)
+describes Orders, Pickups, Products, Customers, Booth fees and private order messages. The Retail picker can share explicitly
+reviewed physical variants for browsing. The Products list groups public options
+by maker, domain and source product. Shopify controls the options, prices and online inventory of connected items.
+The authorized seller can see the count per shared variant and its last check.
+Unknown counts stay unknown. Public cards expose availability only. Markets &
+Makers manages inventory for local listings. The Maker desk and Vendor desk use
+market reservations separately from Shopify stock and customer order payments.
+The Customers list reads eligible Markets & Makers purchases for that maker only.
+It does not import Shopify buyers or grant marketing permission.
+
+A shared product is separate from an installed sales channel. Keep checkout closed
+until the [submission and activation checks](../../docs/operations/Markets-and-Makers-submission-checklist.md)
+pass. An existing Retail connection does not authorize channel orders or billing.
+
+Marketplace orders stay visible in Markets & Makers. Group eligible local goods
+for the same event after each maker’s terms are accepted. Keep Shopify fulfillment
+in the connected store and retain the linked channel receipt in the marketplace.
+Never send a second order to Shopify for a marketplace pickup.

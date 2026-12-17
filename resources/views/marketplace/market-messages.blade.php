@@ -42,6 +42,11 @@
     $here=$base.'?channel='.$channel;
     $send=route('marketplace.public.organizer.messages.send',[$market->id,'channel'=>$channel]);
 @endphp
+@if($team)
+    <div class="page-shell" style="padding-block:0;min-height:0">
+        @include('marketplace.partials.organizer-tools', ['deskPage'=>'messages'])
+    </div>
+@endif
 <div class="event-mail">
 <a href="{{ $team ? route('marketplace.public.organizer.dashboard', ['date' => $market->id, 'when' => $market->ends_at->isPast() ? 'past' : null]) : route('marketplace.public.account') }}">{{ $team ? 'Market Desk' : 'My account' }}</a>
 <h1>{{ $market->name }}</h1>

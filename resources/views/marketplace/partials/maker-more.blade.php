@@ -17,6 +17,10 @@
             'Open Modern Forestry app' => $approved && $maker->slug === 'modern-forestry-nmeiji' ? route('marketplace.public.modern-forestry.app') : null,
         ],
         'Sales & earnings' => [
+            'Orders' => $base.'?tab=orders',
+            'Pickups' => $base.'?tab=pickups',
+            'Maker desk & booth fees' => $approved ? $base.'?tab=booth-fees' : null,
+            'Customers' => $base.'?tab=customers',
             'Maker stats' => route('marketplace.public.maker.stats', $maker->id),
             'Earnings & statements' => $base.'?tab=earnings',
             'Cash box & SNAP closeout' => $approved ? route('marketplace.public.maker.closeout', $maker->id) : null,

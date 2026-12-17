@@ -25,6 +25,8 @@ class MarketplaceNotifications
                 MarketOrganizer::select('market_id')->where('identity_id', $identity->id)->where('status', 'approved')))
             ->where(fn ($q) => $q->whereNull('maker_id')->orWhereIn('maker_id', Membership::select('maker_id')
                 ->where('identity_id', $identity->id)->where('role', 'owner')->where('active', true)))
+            ->where(fn ($q) => $q->where('kind', '!=', 'buyer_order_message')->orWhereIn('subject_id',
+                Order::forBuyer($identity)->where('status', 'paid')->where('review_required', false)->where('test_mode', false)->select('id')))
             ->where(fn ($q) => $q->whereNotIn('kind', ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option', 'return_update'])->orWhereIn('subject_id',
                 Order::select('id')->where('email_hash', hash('sha256', $identity->email))))
             ->where(fn ($q) => $q->whereNotIn('kind', ['community_like', 'community_reply', 'social_recommendation'])
@@ -172,6 +174,25 @@ class MarketplaceNotifications
         $this->record($recipient, $kind, $event, $order->id, null, $message);
 
         return true;
+    }
+
+    public function pickupChat(Identity $recipient, int $entry, string $event): void
+    {
+        $this->record($recipient->id, 'pickup_contact_chat', $event, $entry, null, 'You have a pickup conversation to review.');
+    }
+
+    public function clearPickupChat(int $entry): void
+    {
+        DB::table('marketplace_customer_notifications')->where('kind', 'pickup_contact_chat')->where('subject_id', $entry)->delete();
+    }
+
+    public function orderMessage(Identity $buyer, Maker $maker, int $order, bool $fromShop, string $event): void
+    {
+        if ($fromShop) {
+            $this->record($buyer->id, 'buyer_order_message', $event, $order, null, 'A shop sent you a message about your order.');
+        } else {
+            $this->notifyOwners($maker, 'maker_order_message', $event, 'A buyer sent a message about an order.', subject: $order);
+        }
     }
 
     public function postage(OrderLine $line, string $event, string $message): void

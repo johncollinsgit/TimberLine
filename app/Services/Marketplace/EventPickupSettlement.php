@@ -44,7 +44,7 @@ class EventPickupSettlement
             $collector = trim((string) ($data['collector_name'] ?? ''));
             abort_unless($collector !== '' && mb_strlen($collector) <= 120 && ! empty($data['maker_identity_id']), 422, 'Record the name of the person presenting the pickup code.');
             $record->update(['status' => 'collecting', 'collected_by' => $data['maker_identity_id'],
-                'private_details' => [...$details, 'collector' => $collector, 'handoff_key' => $uuid]]);
+                'private_details' => [...$details, 'collector' => $collector, 'handoff_key' => $uuid, 'method' => $data['pickup_method'] ?? 'code']]);
         });
     }
 

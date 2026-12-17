@@ -11,7 +11,7 @@ class MarketplaceManagementPresentation
     {
         if ($role === 'maker') {
             return [
-                'Your business' => ['products' => 'Products', 'orders' => 'Orders & fulfillment', 'earnings' => 'Earnings & statements'],
+                'Your business' => ['products' => 'Products', 'orders' => 'Orders & fulfillment', 'customers' => 'Customers', 'pickups' => 'Pickups', 'booth-fees' => 'Booth fees', 'earnings' => 'Earnings & statements'],
                 'Sell together' => ['markets' => 'Markets & shows', 'agreements' => 'Accepted terms'],
                 'Manage' => ['business-details' => 'Business details', 'storefronts' => 'Shared storefronts', 'connection' => 'Everbranch connection'],
             ];

@@ -2,9 +2,11 @@
 
 **December 17, 2026** · [Modern Forestry maker sign-in](docs/operations/modern-forestry-maker-sign-in.md) · [Shopify submission checklist](docs/operations/Markets-and-Makers-submission-checklist.md) · [Shopify channel guide](apps/markets-and-makers-channel/README.md)
 
-**Resume here.** The code is on `codex/mm-mac-handoff-20261217`. Four commerce tests failed on the integrated build. Shopify's listing remained a draft, retail installation was disabled and Modern Forestry still needed to reconnect. No production release or real payment was made in this handoff.
+**December 17 update.** The four previous commerce failures were fixed. The Partner development shop completed an isolated paid-order and full-refund rehearsal. The wallet attempt returned to ordinary checkout. Keep the wallet off. The approved release scope includes the [Maker desk, Vendor desk and shopper order views](docs/markets-and-makers/README.md#managing-products-customers-and-orders), shared market shopping, order and pickup contact controls, booth fee tracking, the privacy controls and Modern Forestry’s explicitly selected retail products for browsing only.
 
-The owner's goal is to reconnect Modern Forestry in Chrome, rehearse a test sale and refund in isolation, then release the verified changes through the protected workflow. Keep shopper checkout closed until the shop meets its launch requirements. Work through independent tasks while waiting for Shopify. Recheck time-sensitive state before making changes.
+For the **Maker desk**, open the shop workspace and choose **Maker desk** or **Booth fees**. For the **Vendor desk**, select a date on the organizer dashboard. Check the compact rows and record dialogs on desktop and mobile. Use two shops on a test order to verify private conversations. Name pickup requires explicit buyer permission for that order and shop, an exact name match and confirmation at handoff. QR and manual codes remain available.
+
+Verify the deployed SHA and check the signed-in owner’s workspace before sharing. Use only positive tracked online inventory for physical retail options. Exclude subscriptions, gift cards, classes and wholesale. Keep checkout, paid billing, transfers and live texts off. The Shopify listing, pricing, protected data and separate channel installation still need verification. Use the submission checklist below. The original handoff steps and prior test evidence follow.
 
 ## Get the branch
 

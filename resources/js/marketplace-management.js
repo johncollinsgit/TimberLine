@@ -1,3 +1,5 @@
+import { orderThread } from './marketplace-order-thread.js';
+import { recordDialogs } from './marketplace-record-dialog.js';
 import './marketplace-notice-counts.js';
 import './marketplace-variants.js';
 import './marketplace-collections.js';
@@ -5,8 +7,10 @@ import '../css/marketplace-management.css';
 import '../css/marketplace-maker-home.css';
 import '../css/marketplace-store.css';
 import './marketplace-market-plan.js';
+import '../css/marketplace-sales.css';
+import '../css/marketplace-order-dialog.css';
 
-// Presentation only: no network, local storage, tenant selection or mutations.
+// The directory filters and navigation run locally. The order thread has its own authorized endpoint.
 const sidebar = document.getElementById('mm-navigation');
 const workspace = document.querySelector('[data-mm-workspace]');
 const menu = document.querySelector('[data-mm-menu]');
@@ -53,6 +57,50 @@ document.addEventListener('keydown', event => {
 const search = document.querySelector('[data-mm-search]');
 const status = document.querySelector('select[data-mm-status]');
 const rows = [...document.querySelectorAll('[data-mm-row]')];
+const sales = document.querySelector('[data-ms-tools]');
+const views = [...document.querySelectorAll('[data-ms-view]')];
+const sort = sales?.querySelector('[data-ms-sort]');
+const clearButton = document.querySelector('[data-mm-clear]');
+let view = '';
+// Cache the text once. Avoid indexing form fields, addresses or command labels.
+const terms = sales ? new Map(rows.map(row => {
+    const title = (row.querySelector('summary') || row).textContent;
+    const options = [...row.querySelectorAll('.ms-option')].map(option => option.textContent);
+    return [row, [title, ...options].join(' ').toLocaleLowerCase()];
+})) : null;
+if (sales && rows.length) {
+    sales.hidden = false;
+    views.forEach(button => {
+        const key = button.dataset.msView;
+        button.querySelector('span').textContent = key ? rows.filter(row => row.dataset.mmStatus === key || row.dataset.msFlag === key).length : rows.length;
+        button.addEventListener('click', () => {
+            view = key;
+            applyFilters();
+            urlState({ status: view }, true);
+        });
+    });
+    sort.addEventListener('change', () => {
+        sortRows();
+        urlState({ sort: sort.value }, true);
+    });
+}
+function sortRows() {
+    if (!sort || !rows.length) return;
+    const [key, direction] = sort.value.split('-');
+    const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+    const ordered = rows.map(row => ({
+        row,
+        value: key === 'name' ? row.querySelector('[data-ms-name]').textContent.trim() : Number(row.getAttribute('data-ms-' + key) ?? NaN)
+    })).sort((a, b) => {
+        // Unknown stock belongs at the end in either direction.
+        if (Number.isNaN(a.value) || Number.isNaN(b.value)) return Number(Number.isNaN(a.value)) - Number(Number.isNaN(b.value));
+        return (key === 'name' ? collator.compare(a.value, b.value) : a.value - b.value) * (direction === 'desc' ? -1 : 1);
+    });
+    const parent = rows[0].parentElement;
+    ordered.forEach(({row}, index) => {
+        if (parent.children[index] !== row) parent.insertBefore(row, parent.children[index] || null);
+    });
+}
 const count = document.querySelector('[data-mm-count]');
 const empty = document.querySelector('[data-mm-empty]');
 const records = [...document.querySelectorAll('details[data-mm-detail]')];
@@ -82,21 +130,24 @@ function syncProfileLinks() {
 }
 function applyFilters() {
     const query = (search?.value || '').trim().toLocaleLowerCase();
+    const filter = status?.value || view;
     let shown = 0;
     rows.forEach(row => {
-        const matches = (row.dataset.mmSearch || row.textContent).toLocaleLowerCase().includes(query)
-            && (!status?.value || row.dataset.mmStatus === status.value);
+        const matches = (terms ? terms.get(row) : (row.dataset.mmSearch || row.textContent).toLocaleLowerCase()).includes(query) && (!filter || row.dataset.mmStatus === filter || row.dataset.msFlag === filter);
         row.hidden = !matches;
         if (matches) shown++;
     });
+    views.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.msView === view)));
+    if (sales) clearButton.hidden = !query && !view;
     if (count) count.textContent = shown + ' of ' + rows.length + ' loaded';
-    if (empty) empty.hidden = shown !== 0;
+    if (empty) empty.hidden = shown !== 0 || (sales && !rows.length);
 }
-search?.addEventListener('input', () => { applyFilters(); urlState({ q: search.value }); });
+search?.addEventListener('input', () => { applyFilters(); if (!sales) urlState({ q: search.value }); });
 status?.addEventListener('change', () => { applyFilters(); urlState({ status: status.value }); });
 document.querySelector('[data-mm-clear]')?.addEventListener('click', () => {
     if (search) search.value = '';
     if (status) status.value = '';
+    view = '';
     applyFilters(); urlState({ q: '', status: '' }); search?.focus();
 });
 records.forEach(record => record.addEventListener('toggle', () => {
@@ -112,9 +163,17 @@ records.forEach(record => record.addEventListener('toggle', () => {
 function restoreState() {
     restoring = true;
     const params = new URL(location.href).searchParams;
-    if (search) search.value = params.get('q') || '';
+    // Keep new customer searches out of URLs, history and referrers.
+    if (search && !sales) search.value = params.get('q') || '';
+    if (sales) {
+        view = views.some(button => button.dataset.msView === params.get('status')) ? params.get('status') : '';
+        sort.value = [...sort.options].find(option => option.value === params.get('sort'))?.value || sort.options[0].value;
+        sortRows();
+    }
     if (status) status.value = [...status.options].some(option => option.value === params.get('status')) ? params.get('status') : '';
-    records.forEach(record => { record.open = record.dataset.mmDetail === params.get('detail'); });
+    records.forEach(record => {
+        record.open = record.dataset.mmDetail === params.get('detail') || !!record.querySelector('[id^="edit-product-"][open]');
+    });
     applyFilters();
     syncProfileLinks();
     const selected = records.find(record => record.open && !record.hidden);
@@ -124,19 +183,22 @@ function restoreState() {
 }
 addEventListener('popstate', restoreState);
 restoreState();
+document.querySelectorAll('.od-card[data-with-contact]').forEach(orderThread);
+recordDialogs(document.querySelector('.ms-directory'));
 
 // Old bookmarks, notifications and redirects can still point to a fragment.
 const currentSection = document.querySelector('[data-maker-section]')?.dataset.makerSection;
 function openMakerSection() {
     const id = location.hash.slice(1);
     const section = id === 'new-product' || /^edit-product-\d+$/.test(id) ? 'products' : id;
-    const sections = ['products', 'orders', 'markets', 'connection', 'business-details', 'storefronts', 'earnings', 'agreements'];
+    const sections = ['products', 'orders', 'customers', 'pickups', 'booth-fees', 'markets', 'connection', 'business-details', 'storefronts', 'earnings', 'agreements'];
     if (sections.includes(section) && section !== currentSection) {
         const destination = new URL(location.href);
         destination.searchParams.set('tab', section);
         location.replace(destination);
     } else if (id === 'new-product' && currentSection === 'products') {
         const form = document.getElementById(id);
+        if (!form) return;
         form.open = true;
         form.scrollIntoView({ block: 'start' });
     }
