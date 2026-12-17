@@ -166,6 +166,14 @@ function HistoricalImport({ draft, edit, api, base }) {
             {provenance && (
                 <>
                     {preview.basis && <p>{preview.basis}</p>}
+                    {provenance.some(row => Object.keys(row.debt_activity || {}).length > 0) && (
+                        <details><summary>Recorded debt payments from cash accounts</summary>
+                            <table><thead><tr><th>Month</th><th>Loan payments</th><th>Card payments</th><th>Separate interest charges</th></tr></thead>
+                                <tbody>{provenance.map(row => <tr key={row.month}><th>{monthText(row.month)}</th>
+                                    {['loan_cash','card_cash','interest'].map(key => <td key={key}>{row.debt_activity?.[key] == null ? '—' : cash(row.debt_activity[key] / 100)}</td>)}</tr>)}</tbody>
+                            </table>
+                        </details>
+                    )}
                     {categories.length > 0 && (
                         <details>
                             <summary>Calculate a historical materials rate</summary>

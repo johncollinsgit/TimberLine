@@ -14,6 +14,7 @@
     <header class="cf-brandbar">
         <div><a class="cf-brand" href="{{ route('trajectory.index', ['space' => $space->id]) }}" aria-label="Trajectory home"><span aria-hidden="true">↗</span>trajectory.</a>
         <span class="cf-workspace">{{ $space->name }}</span></div>
+        <a href="{{ route('trajectory.annual-plan', $space) }}#debt-activity">Monthly loan payments and interest</a>
         <a href="{{ route('trajectory.index', ['space' => $space->id, 'tab' => 'planning']) }}">Back to planning</a>
     </header>
     <main id="cash-forecast" class="cf-main" data-api="{{ url('/trajectory/spaces/'.$space->id.'/cash-forecasts') }}" data-space="{{ $space->id }}" data-viewer="{{ auth()->id() }}" data-edit="{{ $canEdit ? '1' : '0' }}">

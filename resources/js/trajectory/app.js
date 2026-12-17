@@ -1,3 +1,4 @@
+import {debtActivityHtml} from './debt-activity.js';
 import {budgetPhoto, seasonalCards} from './seasonal-cards.js';
 import {createSeasonalDetail} from './seasonal-detail.js';
 import {createTransferMatching, transferRow} from './transfer-match.js';
@@ -135,7 +136,7 @@ function boot() {
     for (const button of sectionTabs()) {
       const section = tab === 'home-transactions' ? tab : homeSection;
       if (button.dataset.tab === 'house') button.hidden=scope!=='personal';
-      if (button.dataset.tab === 'debt') button.hidden = !householdDebtAvailable();
+      if (button.dataset.tab === 'debt') button.hidden = scope !== 'business' && !householdDebtAvailable();
       if (button.dataset.tab === section) button.setAttribute('aria-current','page');
       else button.removeAttribute('aria-current');
     }
@@ -229,7 +230,7 @@ function boot() {
     if (data?.projection === 'future_home') {data = null;loadedDashboardContext = null;clearReportContent();}
     const primary=scope!=='both'&&isVisualFinanceView(tab)&&!scenarioId&&!seasonal&&!oauthReturn&&!full;
     const houseOnly=tab==='house' && scope==='personal' && !full;
-    const planOnly=scope!=='both'&&isPlanView(tab)&&!full;
+    const planOnly=scope!=='both'&&isPlanView(tab)&&!(scope==='business'&&tab==='debt')&&!full;
     const ledgerOnly=tab==='home-transactions'&&!full;
     assistantFocusedTransaction=null;
     if(!reuse){if(periodChange)rememberRangeProjection();else rangeSnapshots.clear();}
@@ -252,7 +253,7 @@ function boot() {
       render();return true;
     }
     const requestedVersion = ++loadVersion;
-    const reuseDashboard=reuse&&!!data&&loadedDashboardContext===reportContext()&&(houseOnly ? data.projection==='house_context' : planOnly ? isPlanContext(data) : ledgerOnly ? !isMetadataContext(data)||data.projection==='transaction_context' : primary && data.projection==='visual_context' || !isMetadataContext(data));
+    const reuseDashboard=reuse&&!!data&&!(scope==='business'&&tab==='debt'&&isPlanContext(data))&&loadedDashboardContext===reportContext()&&(houseOnly ? data.projection==='house_context' : planOnly ? isPlanContext(data) : ledgerOnly ? !isMetadataContext(data)||data.projection==='transaction_context' : primary && data.projection==='visual_context' || !isMetadataContext(data));
     if(!reuseDashboard)loadedDashboardContext=null;
     if(!reuseDashboard&&displayedReportContext!==null&&displayedReportContext!==reportContext()){
       filter={};flowDialog=null;navigation.length=0;$('#tr-back').hidden=true;$('#tr-dialog').close();clearReportContent();data=null;
@@ -596,7 +597,7 @@ function boot() {
     $('#tr-add').disabled=scope==='both';$('#tr-compare').disabled=scope==='both'||isMetadataContext(data);$('#tr-compare').hidden=tab==='profit';
     const accountSelect=$('#tr-account-filter');
     if(accountSelect){accountSelect.innerHTML=accountOptions(currentReports(),accountFilter,esc);accountSelect.disabled=false;}
-    const moneyFlow=()=>scope==='both'?panel('Choose one financial space', '<p class="tr-subtle">Choose Personal or Business at the top to follow its money. A combined diagram could count company pay and household receipts twice.</p>'):moneyFlowHtml({report:data.money_flow,mode:moneyFlowMode,esc,precise,btn});
+    const moneyFlow=()=>scope==='both'?panel('Choose one financial space', '<p class="tr-subtle">Choose Personal or Business at the top to follow its money. A combined diagram could count company pay and household receipts twice.</p>'):moneyFlowHtml({report:data.money_flow,mode:moneyFlowMode,esc,precise,btn})+debtActivityHtml(data.debt_activity,precise);
     const views=scope==='both'?{overview:bothOverview,transactions,'money-flow':moneyFlow,debt:debtView}:{overview:()=>visualFinance.render('overview'),analysis:()=>visualFinance.render('analysis'),budget:()=>visualFinance.render('budget'),'budget-targets':budget,'legacy-overview':overview,welcome:welcome.render,accounts,history,transactions,bills,medical,assets,business,debt:debtView,planning:accountFilter!==null?wholeSpacePlanNotice:!isPlanContext(data)&&scope==='personal'?()=>empty('Loading your household plan…'):planning.planning,anomalies:planning.anomalies,tax:planning.tax,'sales-tax':()=>salesTaxHtml({report:data.sales_tax,esc,precise,btn}),'money-flow':moneyFlow,profit:planning.profit,companies:planning.companies,bud:planning.bud};
     const labels={overview:'Home',analysis:'Analysis',accounts:'Accounts',history:'Cash flow & history',budget:'Your budget','budget-targets':'Manage budget targets','legacy-overview':'Detailed forecast',transactions:'Review transactions',bills:'Bills & goals',medical:'Medical sharing',assets:'Wealth & debt',business:'Business',planning:'Plan Trajectory',debt:'Debt',anomalies:'Category anomalies',tax:'Tax accountant review','sales-tax':'Sales tax payments','money-flow':'Money flow',profit:'Profit & loss',companies:'Businesses & accounts',bud:'Ask Everbranch'};
     Object.assign(views, {
@@ -708,9 +709,22 @@ function boot() {
       <div class="tr-grid equal">${accountFilter===null?panel('Five years from here',plot('tr-fiveyear','Monthly five-year cash projection')):''}${panel('Your spending calendar',heatmap())}</div></details>`;
   }
   function debtView() {
+    if (scope === 'business') {
+      if (!data?.interest_by_account || !Array.isArray(data.debts)) return empty('Loading business debt…');
+      const accounts=data.accounts.filter(a=>['loan','credit','mortgage'].includes(a.kind));
+      const termsByAccount=new Map(data.debts.filter(d=>d.account_id).map(d=>[d.account_id,d]));
+      const debts=accounts.map(account=>({...termsByAccount.get(account.id),name:account.name,balance_cents:account.balance_cents}));
+      debts.push(...data.debts.filter(d=>!d.account_id));
+      const paymentRows=debts.map(debt=>'<tr><th>'+esc(debt.name)+'</th><td>'+precise(debt.balance_cents)+'</td><td>'+
+        (Number.isSafeInteger(debt.payment_cents)?precise(debt.payment_cents)+'</td><td>'+esc(debt.payment_cadence ?? 'monthly'):'Terms unconfirmed</td><td>—')+'</td></tr>').join('');
+      return debtActivityHtml(data.debt_activity,precise)+panel('Debt balances and payment terms',
+        (paymentRows?'<table class="tr-table"><thead><tr><th>Debt</th><th>Balance</th><th>Confirmed payment</th><th>Cadence</th></tr></thead><tbody>'+paymentRows+'</tbody></table>':'<p>No debt accounts recorded.</p>')+
+        '<a href="/trajectory/spaces/'+Number(data.space.id)+'/annual-plan#debt-activity">View monthly payments and interest</a>')+
+        lenderInterestYtdHtml(data.lender_interest_ytd,{esc,selectedYear:lenderInterestYear});
+    }
     if (scope !== 'personal') return panel('Household debt', '<p class="tr-subtle">Open a Personal workspace to review household cards, loans and payoff options.</p>');
     if (accountFilter !== null) return liveCards.html(true)+panel('Household debt uses all accounts', '<p class="tr-subtle">Choose all accounts to review balances and compare payoff options.</p>', btn('Show all accounts','account-filter-clear'));
-    return isPlanContext(data) && data.household_trajectory ? liveCards.html(true)+householdPlan.renderDebt() : empty('Loading your household debt…');
+    return isPlanContext(data) && data.household_trajectory ? debtActivityHtml(data.debt_activity,precise)+liveCards.html(true)+householdPlan.renderDebt() : empty('Loading your household debt…');
   }
   function wholeSpacePlanNotice(){return panel('Your monthly plan uses all accounts',`<p class="tr-subtle">You are viewing ${esc(data.scope_filter?.label||'one account')}. A single account does not establish the household’s income need, budget or business funding capacity. Choose all accounts to review those plans.</p>`,btn('Show all accounts','account-filter-clear'));}
   const householdLabels={take_home_income:'Take home income',owner_draws:'Owner draws from business',employee_pay:'Employee take home pay',metals_sold:'Metals sold to date',personal_credit_cards:'Owed on personal credit cards',interest_paid:'Interest paid',interest_charged:'Interest charged'};
@@ -856,7 +870,7 @@ function boot() {
   }
   function assets() {
     const s=data.summary;
-    return `${liveCards.html(true)}${cardActivityHtml(data.card_activity,{esc,btn})}${lenderInterestYtdHtml(data.lender_interest_ytd,{esc,selectedYear:lenderInterestYear})}${debtPlanner.html()}<div class="tr-metrics">${metric('Net worth',s.net_worth_cents,s.net_worth_complete?'Assets minus debts':'Partial valuation')}${metric('Interest this period',s.selected_interest_cents,'Observed charges')}${metric('Recorded interest',s.recorded_interest_cents,'All available imported history')}${metric('Remaining interest',s.projected_interest_cents,'Estimated from reviewed debt terms')}</div>
+    return `${debtActivityHtml(data.debt_activity,precise)}${liveCards.html(true)}${cardActivityHtml(data.card_activity,{esc,btn})}${lenderInterestYtdHtml(data.lender_interest_ytd,{esc,selectedYear:lenderInterestYear})}${debtPlanner.html()}<div class="tr-metrics">${metric('Net worth',s.net_worth_cents,s.net_worth_complete?'Assets minus debts':'Partial valuation')}${metric('Interest this period',s.selected_interest_cents,'Observed charges')}${metric('Recorded interest',s.recorded_interest_cents,'All available imported history')}${metric('Remaining interest',s.projected_interest_cents,'Estimated from reviewed debt terms')}</div>
       ${panel('Interest by account',`<div class="tr-table-wrap"><table class="tr-table"><caption>Recorded interest only; missing history is not zero interest.</caption><thead><tr><th>Account</th><th>Selected period</th><th>Year to date</th><th>All available history</th></tr></thead><tbody>${data.interest_by_account.map(a=>`<tr><td>${esc(a.name)} ${a.ids.length?btn('Charges','interest-evidence',`data-id="${a.account_id}"`):''}</td><td>${a.has_evidence?precise(a.selected_cents):'No evidence'}</td><td>${a.has_evidence?precise(a.ytd_cents):'No evidence'}</td><td>${a.has_evidence?precise(a.recorded_cents):'No evidence'}</td></tr>`).join('')}</tbody></table></div>`)}
       ${data.interest_statements.length?panel('Lender interest evidence',`<p class="tr-subtle">YTD recorded interest: ${money(s.ytd_interest_cents)}. Period totals replace overlapping imported charges. A period total cannot determine an individual month’s charges.</p>${data.interest_statements.map(r=>`<div class="tr-row"><div><strong>${esc(r.name)}</strong><div class="tr-source">${esc(r.period_start)} – ${esc(r.period_end)} · ${esc(r.source)}</div></div><strong>${money(r.interest_cents)}</strong></div>`).join('')}`):''}
       <div class="tr-grid equal">${panel('Net-worth history',data.net_worth_history.length?plot('tr-networth','Observed net worth over time'):empty('Daily snapshots begin after your accounts are added. History is never fabricated.'))}${panel('Assets and liabilities',plot('tr-allocation','Assets versus liabilities'))}</div>

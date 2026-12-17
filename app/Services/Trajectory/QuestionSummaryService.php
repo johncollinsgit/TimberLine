@@ -357,7 +357,7 @@ class QuestionSummaryService
     {
         $reviewed = $selected->filter(fn ($e) => ($e['reviewed'] ?? false) === true);
         $flagged = $reviewed->where('bullshit_spending', true)->whereIn('flow', ['expense', 'refund'])->where('category', '!=', 'interest');
-        $interest = app(EconomicActivityService::class)->expenses($reviewed)->where('flow', 'expense')->where('category', 'interest')->where('amount_cents', '<', 0);
+        $interest = app(EconomicActivityService::class)->expenses($reviewed)->whereIn('flow', ['expense', 'refund'])->where('category', 'interest');
         $statements = [];
         $missing = ['These are costs to review, not guaranteed savings. Unreviewed and uncategorized spending is not automatically waste.'];
         foreach ($records->where('kind', 'interest_statement')->filter(fn ($r) => $accounts->contains('id', $r->data['account_id'] ?? null)

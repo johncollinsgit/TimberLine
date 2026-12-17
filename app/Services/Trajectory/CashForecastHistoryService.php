@@ -38,7 +38,9 @@ class CashForecastHistoryService
                 && $known->count() === $rows->count()
                 && ! $rows->contains('flow', 'unclassified_deposit')
                 && app(BudgetEnvelopeService::class)->historyCovers($eligible, $date, $date->endOfMonth());
+            $debtActivity = app(DebtActivityService::class)->totals($known->map(fn ($row) => (array) $row), $eligible, $currency);
             $months[] = [
+                'debt_activity' => $debtActivity,
                 'month' => $month,
                 'receipts_cents' => $income->isNotEmpty() || $complete ? (int) $income->sum('amount_cents') : null,
                 'spending_by_account_cents' => (object) $expenses->groupBy('account_id')->map(fn ($group) => -(int) $group->sum('amount_cents'))->all(),

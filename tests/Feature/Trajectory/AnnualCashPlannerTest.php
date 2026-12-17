@@ -65,3 +65,31 @@ test('category plan combines purchase history across accounts, estimates missing
     expect(Record::where('space_id', $space->id)->where('name', 'Annual cash budget 2026-12')->firstOrFail()->data['accounts'][0]['targets']['supplies'])->toBe(2700);
     $this->postJson($url.'/categories', [...$payload, 'action' => 'publish'])->assertConflict();
 });
+
+test('loan activity, card settlements and booked interest stay distinct in category forecasts', function () {
+    config(['trajectory.enabled' => true]);
+    $this->travelTo(CarbonImmutable::parse('2026-12-09 12:00 UTC'));
+    $owner = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    [$space] = app(PilotService::class)->prepare($owner, null, true);
+    foreach (['cash', 'loan', 'credit'] as $kind) {
+        $accounts[$kind] = Account::create(['space_id' => $space->id, 'source_key' => $kind, 'name' => $kind, 'kind' => $kind, 'currency' => 'USD', 'balance_cents' => 100000]);
+    }
+    foreach ([
+        ['loan', 'expense', 'interest', 'Interest Charge', -7000], ['cash', 'debt_payment', 'uncategorized', 'Loan payment', -9000],
+        ['cash', 'card_payment', 'uncategorized', 'Card payment', -3000], ['credit', 'card_payment', 'uncategorized', 'Payment', 3000],
+        ['loan', 'transfer', 'uncategorized', 'Payment', 9000], ['loan', 'transfer', 'uncategorized', 'Line advance', -250000],
+        ['credit', 'refund', 'interest', 'Interest correction', 100], ['cash', 'income', 'interest', 'Savings interest', 250],
+    ] as $i => [$kind,$flow,$category,$merchant,$amount]) {
+        Transaction::create(['space_id' => $space->id, 'account_id' => $accounts[$kind]->id, 'source_key' => 'debt-activity-'.$i, 'posted_on' => '2025-12-04', 'merchant' => $merchant, 'amount_cents' => $amount, 'flow' => $flow, 'category' => $category, 'reviewed' => true]);
+    }
+    $planner = app(\App\Services\Trajectory\CategoryCashPlanner::class);
+    $history = $planner->history($space, ['2025-12' => 11000]);
+    $values = $history['debt_activity']['2025-12'];
+    expect($values['loan_cash'])->toBe(9000)->and($values['lender_payments'])->toBe(9000)
+        ->and($values['card_cash'])->toBe(3000)->and($values['interest'])->toBe(6900)
+        ->and($history['interest_forecast']['2026-12'])->toBe(11000)
+        ->and($values['line_out'])->toBe(250000)
+        ->and($history['categories'])->not->toHaveKey('interest')
+        ->and($history['cash_cost']['2026-12'])->toBe(12000);
+    $this->actingAs($owner)->get('/trajectory/spaces/'.$space->id.'/annual-plan')->assertOk()->assertSee('Payments credited by loan accounts');
+});

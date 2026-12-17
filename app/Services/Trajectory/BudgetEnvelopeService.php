@@ -295,6 +295,8 @@ class BudgetEnvelopeService
 
         $identity = ['space_id' => $space->id, 'account_id' => $accountId, 'comparison' => $comparison,
             'seasonal_spending' => app(SeasonalSpendingService::class)->cards($space, $start, $accounts, $catalog, $accountId, $programId)];
+        $identity['debt_activity'] = app(DebtActivityService::class)->totals($monthEntries,
+            $accountId === null ? $accounts : $accounts->where('id', $accountId), $space->currency);
         // An individual account has actuals, but no share of a space-wide plan.
         if ($accountId !== null) {
             return [...$identity, 'month' => $month, 'range' => ['from' => $start->toDateString(), 'through' => $end->toDateString()],

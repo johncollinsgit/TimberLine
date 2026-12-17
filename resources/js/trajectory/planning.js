@@ -16,8 +16,18 @@ export function planningUI({getData, householdPlan, spaces, esc, money, precise,
   }
   function planning(){
     const report = getData().household_trajectory;
-    if (!report) return savedPlan();
-    return householdPlan.render(report) + '<details class="pt-legacy"><summary>Income sources, goals and debt options</summary>' + savedPlan() + '</details>';
+    const years = getData().planning?.funding_years || [];
+    const funding = years.length ? panel('Personal income and borrowed cash', years.map(year => {
+      const amount = cents => year.has_activity ? precise(cents) : '—';
+      return `<section class="tr-block"><h3>${esc(String(year.year))} · through ${esc(year.through)}</h3>
+        <div class="tr-row"><span>Classified household income</span><strong>${amount(year.income_cents)}</strong></div>
+        <div class="tr-row"><span>Verified loan-funded cash received</span><strong>${amount(year.direct_cents + year.company_cents)}</strong></div>
+        <p class="tr-subtle">Direct loan deposits ${amount(year.direct_cents)} · From company credit ${amount(year.company_cents)}</p>
+        ${year.ids.length ? reviewButton('See loan-funded deposits', year.ids) : ''}
+        <div class="tr-row"><span>Deposits awaiting classification</span><strong>${amount(year.unclassified_cents)}</strong></div></section>`;
+    }).join('') + '<p class="tr-subtle">Based on posted household cash receipts. Loan-funded company support appears once, even when the cash moves on to another household account.</p>') : '';
+    if (!report) return funding + savedPlan();
+    return funding + householdPlan.render(report) + '<details class="pt-legacy"><summary>Income sources, goals and debt options</summary>' + savedPlan() + '</details>';
   }
   function savedPlan(){
     const data=getData(),p=data.planning,view=planOverview(data),d=p.debt_strategy;
