@@ -83,13 +83,14 @@ class ManagedWebsiteController extends Controller
         ]);
     }
 
-    public function saveSetup(Request $request, ManagedWebsiteService $websites, WebsitePilotService $pilot, WebsiteCommerceService $commerce): RedirectResponse
+    public function saveSetup(Request $request, ManagedWebsiteService $websites, WebsitePilotService $pilot, WebsiteCommerceService $commerce): RedirectResponse|JsonResponse
     {
         $tenant = $this->tenant($request);
         $this->requireEditor($tenant, $websites);
         $data = $request->validate([
             'theme_key' => ['required', 'string', 'max:80'],
-            'site_version' => [Rule::requiredIf(fn (): bool => TenantSite::query()->forTenant($tenant)->exists()), 'nullable', 'integer', 'min:1'],
+            'new_site' => ['sometimes', 'accepted'],
+            'site_version' => [Rule::requiredIf(fn (): bool => ! $request->boolean('new_site') && TenantSite::query()->forTenant($tenant)->exists()), 'nullable', 'integer', 'min:1'],
             'contact_name' => ['nullable', 'string', 'max:190'],
             'contact_email' => ['nullable', 'email:rfc,dns', 'max:190'],
             'contact_phone' => ['nullable', 'string', 'max:80'],
@@ -103,6 +104,8 @@ class ManagedWebsiteController extends Controller
         DB::transaction(function () use ($tenant, $request, $data, $websites, $pilot, $commerce): void {
             Tenant::query()->whereKey($tenant->id)->lockForUpdate()->firstOrFail();
             $existing = TenantSite::query()->forTenant($tenant)->lockForUpdate()->first();
+            abort_if(($existing && (! isset($data['site_version']) || isset($data['new_site']))) || (! $existing && isset($data['site_version'])),
+                409, 'This website changed in another tab. Reopen it before saving.');
             $allowed = collect($websites->themes($tenant))->pluck('key')->all();
             $currentKey = (string) data_get($existing?->settings, 'theme_key', 'custom');
             if (! in_array($data['theme_key'], [...$allowed, ...($existing ? [$currentKey] : [])], true)) {
@@ -122,7 +125,11 @@ class ManagedWebsiteController extends Controller
             }
         });
 
-        return redirect()->route('managed-website.index')->with('status', 'Your Website setup was saved. You can pick up where you left off anytime.');
+        $request->session()->flash('status', 'Website details saved.');
+
+        return $request->expectsJson()
+            ? response()->json(['location' => route('managed-website.index', ['tenant_id' => $tenant->id])])
+            : redirect()->route('managed-website.index');
     }
 
     public function leads(Request $request): View

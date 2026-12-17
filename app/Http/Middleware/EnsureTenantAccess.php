@@ -31,6 +31,12 @@ class EnsureTenantAccess
 
         $tenant = $this->tenantContextResolver->resolveForRequest($request, $user);
         if (! $tenant) {
+            $choices = $request->attributes->get('workspace_choices');
+            if ($choices?->isNotEmpty() && ! $request->expectsJson()) {
+                return response()->view('managed-website.choose-workspace', ['choices' => $choices])
+                    ->header('Cache-Control', 'private, no-store');
+            }
+
             if (Tenant::query()->count() === 0) {
                 return $next($request);
             }
