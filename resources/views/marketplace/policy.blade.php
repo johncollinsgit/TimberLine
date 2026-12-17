@@ -9,7 +9,8 @@
         @switch($type)
             @case('terms')
                 <section>
-                    <h2>Markets &amp; Makers text alerts</h2>
+                    <h2>SMS Terms</h2>
+                    <p>Evergrove Software LLC operates Markets &amp; Makers. These terms cover the text alerts you request through your account.</p>
                     <p>Customers, makers and organizers can connect a mobile number in <a class="text-link" href="{{ route('marketplace.public.plus.preferences') }}">Text alerts</a> and choose which updates to receive. Texts are optional. You can shop, sell or attend without signing up for them.</p>
                     <p>Depending on your choices, we send recurring automated messages about your events, changes to market schedules, orders, pickups, shipping, deliveries or cancellations. We only send order updates for activity we can verify on Markets &amp; Makers. Purchases completed on another website may have separate notifications.</p>
                     <p>Message frequency varies with your activity. Message and data rates may apply. Delivery depends on your carrier and may be delayed or unavailable. Check the site for the latest schedule and order status.</p>
@@ -70,8 +71,9 @@
     @if($type === 'privacy')
         <section id="text-privacy">
             <h2>Mobile numbers and text alerts</h2>
-            <p>We use your mobile number to verify your phone, deliver the alerts you select and manage opt-outs. We record your selections, consent dates and message delivery status. Contacting support, placing an order or following a maker does not sign you up for alerts.</p>
-            <p>We share the information needed to deliver these messages with our messaging provider, Twilio, and mobile carriers. We do not sell mobile numbers or share mobile information, opt-in data or consent with third parties or affiliates for marketing or promotional purposes. Your alert number stays off your public profile.</p>
+            <p>Evergrove Software LLC uses your mobile number to verify your phone, deliver the Markets &amp; Makers alerts you select and manage opt-outs. We record your selections, consent dates and message delivery status. Contacting support, placing an order or following a maker does not sign you up for alerts.</p>
+            <p>We share the information needed to deliver these messages with our messaging provider, Twilio, and mobile carriers. We do not sell mobile numbers. Your alert number stays off your public profile.</p>
+            <p>We do not sell or share your SMS opt-in data or personal information with third parties for marketing purposes. This includes your mobile number, alert selections and consent records. We do not share that information with affiliates for marketing or promotions.</p>
             <p>Reply STOP or disconnect your number in your account. Read our <a class="text-link" href="{{ route('marketplace.public.policy', 'terms') }}">text message terms</a>.</p>
         </section>
         <section id="shopify">

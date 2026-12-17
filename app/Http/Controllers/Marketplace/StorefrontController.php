@@ -365,7 +365,7 @@ class StorefrontController extends Controller
 
     public function policy(Request $request, string $type)
     {
-        $titles = ['shipping' => 'Shipping & pickup', 'return' => 'Returns', 'privacy' => 'Privacy', 'terms' => 'Text message terms'];
+        $titles = ['shipping' => 'Shipping & pickup', 'return' => 'Returns', 'privacy' => 'Privacy Policy', 'terms' => 'Terms of Service'];
         abort_unless(isset($titles[$type]), 404);
         $settings = Setting::find(1);
 

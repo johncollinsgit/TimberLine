@@ -90,6 +90,19 @@ test('public shopping guides respect each saved operator policy and leave checko
     $this->get($site.'unknown')->assertNotFound();
 });
 
+test('text alert terms and consent disclosures remain visible with a custom marketplace policy', function (): void {
+    $site = 'https://marketsandmakers.test/policies/';
+    $this->get($site.'terms')->assertOk()
+        ->assertSeeTextInOrder(['Terms of Service', 'SMS Terms', 'Evergrove Software LLC', 'Message frequency varies', 'Message and data rates may apply', 'STOP', 'HELP'])
+        ->assertSee('href="'.$site.'privacy#text-privacy"', false);
+
+    app(MarketplaceAccess::class)->settings()->update(['privacy_policy' => 'Custom notice.']);
+    $this->get($site.'privacy')->assertOk()
+        ->assertSeeTextInOrder(['Privacy Policy', 'Custom notice.', 'Mobile numbers and text alerts', 'Evergrove Software LLC', 'Twilio'])
+        ->assertSeeText('We do not sell or share your SMS opt-in data or personal information with third parties for marketing purposes.')
+        ->assertSee('href="'.$site.'terms"', false);
+});
+
 test('Shopify privacy disclosures and the request link remain public alongside an operator policy', function (): void {
     $site = 'https://marketsandmakers.test';
     $privacy = $site.'/policies/privacy';
