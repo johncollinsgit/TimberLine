@@ -632,6 +632,8 @@ test('export maker directory examples for isolated browser tests', function (): 
         ->assertSee('Maker desk')->assertSee('Message organizer')->assertSee('Vendor agreement')->assertDontSee('Juniper Brass');
     file_put_contents($directory.'/maker-demo-booth-fees.html', $desk->getContent());
     $this->withSession(['marketplace_identity' => $organizer->id]);
+    $manifest = $this->get(route('marketplace.public.organizer.manifest'))->assertOk();
+    file_put_contents($directory.'/organizer.webmanifest', $manifest->getContent());
     foreach (['vendors' => 'organizer.vendors', 'payments' => 'organizer.payments', 'map' => 'organizer.layout', 'applications' => 'applications.manage',
         'messages' => 'organizer.messages', 'closeout' => 'organizer.closeout', 'dashboard' => 'organizer.dashboard', 'reminders' => 'organizer.vendors'] as $name => $action) {
         $params = match ($name) {

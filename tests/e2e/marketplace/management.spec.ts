@@ -14,6 +14,9 @@ async function fixture(page: Page, role = 'preview', tab = 'overview', simulated
         const request=route.request(), url=new URL(request.url());
         if (request.method() !== 'GET') { writes.push(url.pathname); if(simulatedSave && request.method()==='POST' && /^\/maker\/\d+\/details$/.test(url.pathname)) return route.continue({headers:{...request.headers(),'x-marketplace-fixture-redirect':'1'}}); return route.abort(); }
         if (url.hostname !== '127.0.0.1') return route.abort();
+        if (url.pathname === '/organizer/app/manifest') {
+            return route.fulfill({contentType:'application/manifest+json',path:'storage/framework/testing/marketplace-console/organizer.webmanifest'});
+        }
         let name: string|null = null;
         if (url.pathname === '/marketplace/preview') name='preview-'+(url.searchParams.get('tab') || 'overview');
         if (url.pathname === '/marketplace/operations') name='operator-'+(url.searchParams.get('tab') || 'overview');
