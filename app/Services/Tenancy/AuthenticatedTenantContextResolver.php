@@ -67,6 +67,11 @@ class AuthenticatedTenantContextResolver
 
         foreach ($this->destinations($request) as [$token, $idOnly]) {
             $target = $this->matchMembershipByToken($memberships, $token, $idOnly);
+            // Record commands must keep the same not-found response as a
+            // lookup for a resource outside the selected workspace.
+            if ($selected && $request->isJson() && $request->json()->has('id')) {
+                abort_unless($target?->is($selected), 404);
+            }
             if (! $target) {
                 return null;
             }
@@ -76,6 +81,9 @@ class AuthenticatedTenantContextResolver
         }
 
         if (! $selected && $multiple) {
+            // Never replace a file or record response with HTML, or carry an
+            // item ID across workspaces through the business picker.
+            abort_if($request->routeIs('managed-website.*') && $request->route()->parameters() !== [], 404);
             abort_unless($request->isMethod('GET') || $request->isMethod('HEAD'), 409, 'Choose a business and reopen this form before saving.');
             if ($request->routeIs('managed-website.*')) {
                 $request->attributes->set('workspace_choices', $memberships);
