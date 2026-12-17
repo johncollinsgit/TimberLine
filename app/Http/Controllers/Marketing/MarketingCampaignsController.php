@@ -29,6 +29,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -43,8 +44,25 @@ class MarketingCampaignsController extends Controller
         $tenantId = $this->resolveTenantId($request);
         $strict = $this->strictTenantMode();
 
+        $search = trim($request->string('search')->toString());
+        $channel = $request->string('channel')->toString();
+        $status = $request->string('status')->toString();
+        $groups = $this->visibleGroups($tenantId);
+
         $campaignsQuery = MarketingCampaign::query()
-            ->with('segment:id,name')
+            ->with(['segment:id,name', 'groups' => $groups])
+            ->when($search !== '', function ($query) use ($search, $groups) {
+                $query->where(function ($match) use ($search, $groups) {
+                    $match->where('name', 'like', "%{$search}%")
+                        ->orWhere('message_subject', 'like', "%{$search}%")
+                        ->orWhereHas('groups', function ($group) use ($search, $groups) {
+                            $groups($group);
+                            $group->where('marketing_groups.name', 'like', "%{$search}%");
+                        });
+                });
+            })
+            ->when($channel !== '', fn ($query) => $query->where('channel', $channel))
+            ->when($status !== '', fn ($query) => $query->where('status', $status))
             ->withCount([
                 'recipients as recipients_count' => function ($query) use ($strict, $tenantId): void {
                     if ($strict && $tenantId !== null) {
@@ -63,7 +81,7 @@ class MarketingCampaignsController extends Controller
             }
         }
 
-        $campaigns = $campaignsQuery->paginate(30);
+        $campaigns = $campaignsQuery->orderByDesc('id')->paginate(30)->withQueryString();
 
         return view('marketing/campaigns/index', [
             'section' => MarketingSectionRegistry::section('campaigns'),
@@ -101,7 +119,8 @@ class MarketingCampaignsController extends Controller
             ]),
             'segments' => $this->segmentsQueryForTenant($strict, $segmentIds)->get(['id', 'name']),
             'groups' => $this->groupsQueryForTenant($strict, $groupIds)->get(['id', 'name', 'is_internal']),
-            'selectedGroupIds' => [],
+            'selectedGroupIds' => [$request->integer('group_id')],
+            'groupRequired' => $strict && $tenantId !== null,
             'mode' => 'create',
         ]);
     }
@@ -243,7 +262,7 @@ class MarketingCampaignsController extends Controller
 
         $campaign->load([
             'segment:id,name',
-            'groups:id,name,is_internal',
+            'groups' => $this->visibleGroups($tenantId),
             'variants.template:id,name',
             'recommendations' => fn ($query) => $query->orderByDesc('id')->limit(10),
         ]);
@@ -258,16 +277,23 @@ class MarketingCampaignsController extends Controller
             ->pluck('aggregate', 'status')
             ->all();
 
-        $approvalQueueQuery = $campaign->recipients()
-            ->with(['profile:id,first_name,last_name,email,phone', 'variant:id,name', 'latestDelivery', 'latestEmailDelivery'])
-            ->whereIn('status', ['queued_for_approval', 'approved', 'rejected', 'sending', 'sent', 'delivered', 'failed', 'undelivered', 'converted'])
+        $recipientSearch = trim($request->string('recipient')->toString());
+        $recipientStatus = $request->string('recipient_status')->toString();
+        $approvalQueue = $campaign->recipients()
+            ->with(['profile:id,first_name,last_name,email,phone', 'variant:id,name,message_text', 'latestDelivery', 'latestEmailDelivery'])
+            ->when($strict && $tenantId !== null, fn ($query) => $query->whereHas('profile', fn ($profile) => $profile->forTenantId($tenantId)))
+            ->when($recipientStatus !== '', fn ($query) => $query->where('status', $recipientStatus))
+            ->when($recipientSearch !== '', fn ($query) => $query->whereHas('profile', function ($profile) use ($recipientSearch) {
+                $profile->where(function ($match) use ($recipientSearch) {
+                    $match->where('first_name', 'like', "%{$recipientSearch}%")
+                        ->orWhere('last_name', 'like', "%{$recipientSearch}%")
+                        ->orWhere('email', 'like', "%{$recipientSearch}%")
+                        ->orWhere('phone', 'like', "%{$recipientSearch}%");
+                });
+            }))
             ->orderByRaw("case when status = 'queued_for_approval' then 0 when status='approved' then 1 when status='sending' then 2 when status='failed' then 3 else 4 end")
-            ->orderByDesc('updated_at')
-            ->limit(200);
-        if ($strict && $tenantId !== null) {
-            $approvalQueueQuery->whereHas('profile', fn ($query) => $query->forTenantId($tenantId));
-        }
-        $approvalQueue = $approvalQueueQuery->get();
+            ->orderBy('id')
+            ->paginate(50, ['*'], 'recipients_page')->withQueryString()->fragment('audience');
 
         $deliveryLogQuery = $campaign->deliveries()
             ->with(['profile:id,first_name,last_name,email,phone', 'variant:id,name'])
@@ -359,6 +385,8 @@ class MarketingCampaignsController extends Controller
             'campaign' => $campaign,
             'recipientSummary' => $recipientSummary,
             'approvalQueue' => $approvalQueue,
+            'pendingBatch' => $this->reviewBatch($campaign, $tenantId, 'queued_for_approval'),
+            'approvedBatch' => $this->reviewBatch($campaign, $tenantId, 'approved'),
             'deliveryLog' => $deliveryLog,
             'emailDeliveryLog' => $emailDeliveryLog,
             'diagnostics' => $diagnostics,
@@ -388,8 +416,15 @@ class MarketingCampaignsController extends Controller
 
         $dryRun = (bool) ($data['dry_run'] ?? false);
 
+        $reviewedIds = null;
+        if ($request->has('review')) {
+            abort_unless($campaign->channel === 'sms', 404);
+            $reviewedIds = $this->checkedBatch($request, $campaign, $tenantId, 'approved');
+        }
+
         $summary = $executionService->sendApprovedForCampaign($campaign, [
-            'limit' => (int) ($data['limit'] ?? 500),
+            'limit' => $reviewedIds === null ? (int) ($data['limit'] ?? 500) : count($reviewedIds),
+            'recipient_ids' => $reviewedIds ?? [],
             'dry_run' => $dryRun,
             'actor_id' => (int) auth()->id(),
             'tenant_id' => $tenantId,
@@ -467,8 +502,15 @@ class MarketingCampaignsController extends Controller
             return $blocked;
         }
 
+        $reviewedIds = null;
+        if ($request->has('review')) {
+            abort_unless($campaign->channel === 'email', 404);
+            $reviewedIds = $this->checkedBatch($request, $campaign, $tenantId, 'approved');
+        }
+
         $summary = $executionService->sendApprovedForCampaign($campaign, [
-            'limit' => (int) ($data['limit'] ?? 500),
+            'limit' => $reviewedIds === null ? (int) ($data['limit'] ?? 500) : count($reviewedIds),
+            'recipient_ids' => $reviewedIds ?? [],
             'dry_run' => $effectiveDryRun,
             'actor_id' => (int) auth()->id(),
             'tenant_id' => $tenantId,
@@ -919,6 +961,71 @@ class MarketingCampaignsController extends Controller
         return redirect()
             ->route('marketing.campaigns.show', $campaign)
             ->with('toast', ['style' => 'success', 'message' => 'Variant updated.']);
+    }
+
+    private function visibleGroups(?int $tenantId): \Closure
+    {
+        $ids = $this->strictTenantMode() && $tenantId !== null
+            ? $this->ownershipService->tenantGroupIds($tenantId)
+            : null;
+
+        return static function ($query) use ($ids): void {
+            if ($ids !== null) {
+                $query->whereIn('marketing_groups.id', $ids);
+            }
+        };
+    }
+
+    /**
+     * Bind a review to one channel, audience and message. Recheck on POST so
+     * a stale tab cannot approve or send the next batch of people.
+     */
+    private function reviewBatch(MarketingCampaign $campaign, ?int $tenantId, string $status, bool $lock = false): array
+    {
+        $rows = $campaign->recipients()->where('channel', $campaign->channel)
+            ->where('status', $status)
+            ->when($this->strictTenantMode() && $tenantId !== null,
+                fn ($query) => $query->whereHas('profile', fn ($profile) => $profile->forTenantId($tenantId)))
+            ->orderBy('id')->limit($status === 'approved' ? 500 : 2000)
+            ->when($lock, fn ($query) => $query->lockForUpdate())
+            ->get(['id', 'marketing_profile_id', 'variant_id', 'updated_at', 'recommendation_snapshot']);
+
+        $signature = hash_hmac('sha256', json_encode([
+            $tenantId, $campaign->id, $campaign->channel, $status, $campaign->name,
+            $campaign->message_subject, $campaign->message_body, $campaign->message_html,
+            $campaign->variants->sortBy('id')->map->only(['id', 'message_text', 'is_control', 'weight', 'status'])->values(), $rows,
+        ], JSON_THROW_ON_ERROR), config('app.key'));
+
+        return ['ids' => $rows->modelKeys(), 'signature' => $signature];
+    }
+
+    private function checkedBatch(Request $request, MarketingCampaign $campaign, ?int $tenantId, string $status): array
+    {
+        $request->validate(['review' => ['required', 'string', 'size:64'], 'confirm' => ['accepted']]);
+        $batch = $this->reviewBatch($campaign, $tenantId, $status, $status === 'queued_for_approval');
+        if (! $batch['ids'] || ! hash_equals($batch['signature'], $request->input('review'))) {
+            throw ValidationException::withMessages(['review' => 'The message or audience changed. Review the campaign again.']);
+        }
+
+        return $batch['ids'];
+    }
+
+    public function approveBatch(Request $request, MarketingCampaign $campaign, MarketingApprovalService $approvalService): RedirectResponse
+    {
+        $tenantId = $this->resolveTenantId($request);
+        $this->assertCampaignAccess($campaign, $tenantId);
+        $count = DB::transaction(function () use ($campaign, $tenantId, $request, $approvalService) {
+            $locked = MarketingCampaign::query()->lockForUpdate()->findOrFail($campaign->id);
+            $ids = $this->checkedBatch($request, $locked, $tenantId, 'queued_for_approval');
+            foreach ($locked->recipients()->whereIn('id', $ids)->orderBy('id')->lazyById(100) as $recipient) {
+                $approvalService->approveRecipient($recipient, (int) $request->user()->id);
+            }
+
+            return count($ids);
+        });
+
+        return redirect()->route('marketing.campaigns.show', $campaign)
+            ->with('toast', ['style' => 'success', 'message' => number_format($count).' recipients approved. Nothing has been sent.']);
     }
 
     public function approveRecipient(
