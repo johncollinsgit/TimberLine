@@ -604,3 +604,11 @@ it('serializes online checkout behind an existing counter claim without opening 
     Http::assertNothingSent();
     expect($order->payments()->count())->toBe(0);
 });
+
+test('a storefront-only pilot cannot open invoice collection even for the selected business', function (): void {
+    $service = app(\App\Services\ManagedWebsite\WebsiteInvoicePaymentService::class);
+    expect($service->cardAvailable($this->tenant))->toBeTrue();
+    config()->set('managed_website.commerce_pilot_tenant_id', (string) $this->tenant->id);
+    expect($service->cardAvailable($this->tenant))->toBeFalse();
+    Http::assertNothingSent();
+});

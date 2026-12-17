@@ -28,6 +28,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ManagedWebsiteController extends Controller
@@ -142,9 +143,25 @@ class ManagedWebsiteController extends Controller
     {
         $tenant = $this->tenant($request);
         $this->requireEditor($tenant, $websites);
-        $pilot->markMobilePreviewed($tenant, $request->user());
+        $data = $request->validate(['reviewed' => 'accepted', 'preview_token' => 'required|string|size:64']);
+        DB::transaction(function () use ($tenant, $request, $pilot, $data): void {
+            $site = TenantSite::query()->forTenant($tenant)->lockForUpdate()->firstOrFail();
+            $home = $site->pages()->where('tenant_id', $tenant->id)->where('slug', '/')->firstOrFail();
+            if (! hash_equals($this->mobileReviewToken($request, $site, $home), $data['preview_token'])) {
+                throw ValidationException::withMessages(['preview_token' => 'Reopen the mobile preview to review the latest draft.']);
+            }
+            $pilot->markMobilePreviewed($tenant, $request->user());
+        });
 
         return back()->with('status', 'Mobile preview marked as checked.');
+    }
+
+    private function mobileReviewToken(Request $request, TenantSite $site, TenantSitePage $home): string
+    {
+        return hash_hmac('sha256', implode('|', [
+            'mobile-review', $request->session()->getId(), $request->user()->id, $site->tenant_id,
+            $site->id, $site->draft_site_version_id, $home->id, $home->draft_version_id,
+        ]), config('app.key'));
     }
 
     public function editor(Request $request, TenantSitePage $page, ManagedWebsiteService $websites): View
@@ -211,11 +228,20 @@ class ManagedWebsiteController extends Controller
         $previewMode = ! $interactive && $request->boolean('overview')
             ? 'thumbnail'
             : ($interactive ? 'site' : 'editor');
+        $mobileReviewToken = null;
+        if (! $interactive && $request->boolean('mobile_review')) {
+            $this->requireEditor($tenant, $websites);
+            abort_unless($page->slug === '/' && $site->setup
+                && ! app(\App\Services\ManagedWebsite\ManagedWebsiteSelfServicePolicy::class)->registered($tenant), 404);
+            $previewMode = 'mobile';
+            $mobileReviewToken = $this->mobileReviewToken($request, $site, $page);
+        }
 
         $response = response()
             ->view('managed-website.public', $payload + [
                 'tenant' => $tenant,
                 'previewMode' => $previewMode,
+                'mobileReviewToken' => $mobileReviewToken,
                 'previewLinks' => $this->draftPreviewLinks($site),
                 'storefront' => app(\App\Services\ManagedWebsite\WebsiteStorefrontPresentation::class)->capabilities($site, $request, true),
                 'retailCards' => app(\App\Services\ManagedWebsite\WebsiteStorefrontPresentation::class)->cards($site, true),

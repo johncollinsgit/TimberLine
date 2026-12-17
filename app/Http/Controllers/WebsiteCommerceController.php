@@ -818,7 +818,9 @@ class WebsiteCommerceController extends Controller
     {
         [$tenant, $site] = $this->publicSite($request, $websites);
         $this->requireCommerce($tenant, $commerce);
-        abort_unless(in_array('ship', app(\App\Services\ManagedWebsite\StoreReadiness::class)->methods($site), true), 423);
+        $launch = app(\App\Services\ManagedWebsite\StoreReadiness::class);
+        abort_unless(in_array('ship', $launch->methods($site), true), 423);
+        abort_if(($launch->isStore($tenant) || \App\Services\ManagedWebsite\WebsiteCommerceRollout::restricted()) && ! $commerce->checkoutReadiness($tenant)['ready'], 423, 'Website checkout is not ready.');
         $cart = $commerce->cartFor($site, $request->session()->get($this->cartSessionKey($site)));
         $data = $request->validate(['shipping_address' => ['required', 'array'], 'shipping_address.name' => ['required', 'string', 'max:190'], 'shipping_address.street1' => ['required', 'string', 'max:190'], 'shipping_address.street2' => ['nullable', 'string', 'max:190'], 'shipping_address.city' => ['required', 'string', 'max:120'], 'shipping_address.state' => ['required', 'string', 'size:2'], 'shipping_address.zip' => ['required', 'string', 'max:10'], 'shipping_address.country' => ['required', 'string', 'size:2'], 'shipping_address.residential' => ['sometimes', 'boolean'], 'shipping_address.phone' => ['nullable', 'string', 'max:40']]);
         try {

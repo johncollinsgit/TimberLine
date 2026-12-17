@@ -164,6 +164,8 @@
                         </ol>
                         @if($isEditorEnabled && $remainingSteps->contains('key', 'details'))
                             <button type="button" class="text-sm font-semibold underline" data-website-setup-step="3" onclick="document.getElementById('website-setup').showModal()">{{ ($isSelfServiceWebsite ?? false) ? 'Add business name and email' : 'Edit business details' }}</button>
+                        @elseif($isEditorEnabled && $previewPage && $remainingSteps->contains('key', 'mobile'))
+                            @include('managed-website.mobile-review')
                         @elseif($isEditorEnabled && $canPublishSite && $remainingSteps->isEmpty())
                             <form method="POST" action="{{ route('managed-website.publish', ['tenant' => $tenant->slug]) }}">
                                 @csrf
