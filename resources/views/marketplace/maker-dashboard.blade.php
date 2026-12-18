@@ -20,6 +20,7 @@
         @include('marketplace.partials.maker-more')
     @elseif($tab === 'agreements')
         <a class="text-link" href="{{ route('marketplace.public.fees') }}">Selling fees</a>
+        @include('marketplace.partials.cancellation-terms')
 <section data-mm-pane id="agreements" class="panel"><h2>Your rate agreements</h2><p>Review and accept the terms that apply to your products. Marketplace-funded discounts preserve your agreed earnings. Your ordinary marketplace rate is {{ \App\Services\Marketplace\MarketplaceRates::labels()[$maker->hasRetailFeeBenefit() ? 'retail' : 'standard'] }}.</p>@foreach($agreements as $agreement)@php($accepted=\App\Models\Marketplace\RateAcceptance::where('maker_id',$maker->id)->where('rate_id',$agreement->id)->exists())<details @if(!$accepted) open @endif><summary>{{ $agreement->scope_key }} · {{ $agreement->label() }} · Version {{ $agreement->version }} {{ $accepted ? '· Accepted' : '· Acceptance needed' }}</summary><p class="preserve-lines">{{ $agreement->terms }}</p>@if(!$accepted)<form method="post" action="/maker/{{ $maker->id }}/rates" class="stack">@csrf<input type="hidden" name="rate_id" value="{{ $agreement->id }}"><label class="check"><input type="checkbox" name="accepted" value="1" required>I accept these supplier payment and marketplace fee terms.</label><button class="button compact">Accept agreement</button></form>@endif</details>@endforeach</section>
     @elseif($tab === 'connection')
 <section data-mm-pane id="connection" class="panel">

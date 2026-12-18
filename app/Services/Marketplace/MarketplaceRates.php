@@ -131,7 +131,13 @@ class MarketplaceRates
             return $this->amounts($listing->price_cents, $rate);
         }
 
-        return ['price_cents' => $listing->price_cents, 'rate_id' => $rate->id, 'retail_benefit' => $listing->maker->hasRetailFeeBenefit()];
+        $amounts = ['price_cents' => $listing->price_cents, 'rate_id' => $rate->id, 'retail_benefit' => $listing->maker->hasRetailFeeBenefit()];
+        if (config('marketplace.stripe_platform.enabled')
+            && ($receipt = app(MarketplaceCancellationTerms::class)->receipt($listing->maker_id))) {
+            $amounts['recovery_receipt'] = $receipt->uuid;
+        }
+
+        return $amounts;
     }
 
     public function allocateOrderFees(array $lines): array

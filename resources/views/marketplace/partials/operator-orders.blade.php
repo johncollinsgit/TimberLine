@@ -1,4 +1,10 @@
-@php($orders->loadMissing('checkout:id,snapshot'))
+@php
+    $orders->loadMissing('checkout:id,snapshot');
+    $reviews = \App\Models\Marketplace\Operation::where('kind', \App\Services\Marketplace\MarketplaceRefundRecovery::KIND)
+        ->where('status', 'review')->whereIntegerInRaw('subject_id', $orders->flatMap(fn ($order) => $order->lines->modelKeys()))
+        ->get()->groupBy(fn ($case) => $case->payload['order_id']);
+    $canResolve = $reviews->isNotEmpty() && app(\App\Services\Marketplace\MarketplaceAccess::class)->canConfirmOrganizer(request()->user());
+@endphp
 <section class="ms-directory ms-orders">
     <div class="ms-title">
         <h1>Orders</h1>
@@ -13,17 +19,21 @@
         ])
         <div class="dashboard-list">
             @forelse($orders as $order)
-                <details class="mm-record" data-mm-row data-mm-status="{{ $order->review_required ? 'review' : 'clear' }}" data-mm-detail="order-{{ $order->id }}"
+                @php($hasReview = $reviews->has($order->id) || $order->review_required)
+                <details class="mm-record" data-mm-row data-mm-status="{{ $hasReview ? 'review' : 'clear' }}" data-mm-detail="order-{{ $order->id }}"
                     data-ms-date="{{ $order->created_at->timestamp }}" data-ms-amount="{{ $order->total_cents }}">
                     <summary>
                         <span class="ms-item">
                             @include('marketplace.partials.sales-image', ['photo'=>$order->itemPhoto($order->lines->first())])
                             <span><strong>{{ $order->number }} {{ $order->test_mode ? '· TEST' : '' }}</strong><span class="ms-date"> · {{ $order->created_at->copy()->timezone('America/New_York')->format('M j, Y') }}</span>
                         <small>{{ $order->customer['email'] ?? '' }} · {{ $order->lines->pluck('maker.name')->unique()->join(', ') }}</small></span></span>
-                        <span><span class="ms-pill">{{ $order->review_required ? 'Review needed' : 'No hold' }}</span></span>
+                        <span><span class="ms-pill">{{ $hasReview ? 'Review needed' : 'No hold' }}</span></span>
                         <span>{{ $order->group_key === 'shipping' ? 'Shipping' : 'Pickup' }}</span>
                         <span class="ms-money">${{ number_format($order->total_cents/100,2) }}</span>
                     </summary>
+                    @if($reviews->has($order->id))
+                        @include('marketplace.partials.refund-recovery', ['cases' => $reviews[$order->id]])
+                    @endif
                     @include('marketplace.partials.sales-payment')
                 </details>
             @empty

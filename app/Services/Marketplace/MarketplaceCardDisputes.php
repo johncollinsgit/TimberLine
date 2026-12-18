@@ -20,11 +20,11 @@ class MarketplaceCardDisputes
         $lineIds = $statement->entries()->select('order_line_id');
         Order::where('provider', 'stripe')->where('test_mode', false)
             ->whereHas('lines', fn ($lines) => $lines->whereIn('id', $lineIds))
-            ->with('checkout')->eachById(fn (Order $order) => $this->beforeTransfer($order));
+            ->with('checkout')->eachById(fn (Order $order) => $this->beforeTransfer($order, $statement->maker_id));
     }
 
     /** Manual and scheduled payments share the original charge's dispute and refund checks. */
-    public function beforeTransfer(Order $order): void
+    public function beforeTransfer(Order $order, ?int $makerId = null): void
     {
         $this->refresh($order);
         $checkout = $order->checkout;
@@ -34,6 +34,7 @@ class MarketplaceCardDisputes
                 && $checkout->provider_payment_ref === ($checkout->provider_cart['payment_intent_id'] ?? null)
                 && ($checkout->snapshot['merchant']['livemode'] ?? null) === ! $order->test_mode, 409);
             app(MarketplaceNativeCheckout::class)->reconcileRefunds($order, true);
+            app(MarketplaceRefundRecovery::class)->verifyBeforeTransfer($order, $makerId);
         }
     }
 

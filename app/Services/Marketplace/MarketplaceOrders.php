@@ -372,7 +372,8 @@ class MarketplaceOrders
                 $reversed = -(int) LedgerEntry::query()->where('order_line_id', $line->id)->where('kind', 'shipping_refund')->sum('amount_cents');
                 abort_unless(is_int($amount) && $amount >= 0 && $amount <= $line->shipping_credit_cents - $reversed, 422, 'The maker reversal exceeds the original remaining shipping credit.');
                 if ($amount > 0) {
-                    LedgerEntry::query()->create(['source_key' => 'shiprefund:'.Str::afterLast($refundGid, '/').':'.$line->id, 'maker_id' => $line->maker_id, 'order_line_id' => $line->id, 'kind' => 'shipping_refund', 'amount_cents' => -$amount]);
+                    $debit = LedgerEntry::query()->create(['source_key' => 'shiprefund:'.Str::afterLast($refundGid, '/').':'.$line->id, 'maker_id' => $line->maker_id, 'order_line_id' => $line->id, 'kind' => 'shipping_refund', 'amount_cents' => -$amount]);
+                    app(MarketplaceRefundRecovery::class)->record($line, $debit, $refundGid);
                 }
             }
             $refunds[$refundGid] = [...$refund, 'status' => 'allocated', 'platform_cost_cents' => $platformCost, 'credits' => $credits];
@@ -402,6 +403,11 @@ class MarketplaceOrders
         $lineIds = $order->lines()->pluck('id');
         foreach (\App\Models\Marketplace\Operation::whereIn('subject_id', $lineIds)->whereIn('kind', ['refund', 'native_refund', 'paypal_refund'])->get() as $operation) {
             if (in_array($operation->status, ['prepared', 'sending', 'unknown'], true)) {
+                return true;
+            }
+            if ($operation->kind === 'native_refund' && ($operation->result['status'] ?? null) === 'succeeded'
+                && ($order->checkout?->snapshot['manual_card'] ?? false)
+                && empty($order->checkout->provider_cart['tax_reversals'][$operation->uuid])) {
                 return true;
             }
             if ($operation->kind === 'refund' && $operation->status === 'completed' && ! $this->shopifyRefundPosted($operation)) {
@@ -449,6 +455,7 @@ class MarketplaceOrders
 
     public function assertSupplierReady(int $makerId, bool $test = false): void
     {
+        app(MarketplaceRefundRecovery::class)->assertReady($makerId, $test);
         $orderIds = OrderLine::query()->where('maker_id', $makerId)->select('order_id');
         foreach (Order::query()->whereIn('id', $orderIds)->where('test_mode', $test)->lazyById() as $order) {
             abort_if($this->financialReviewPending($order), 409, 'Resolve this maker’s order and shipping refund reviews before approving a bank payment.');
@@ -475,7 +482,7 @@ class MarketplaceOrders
             } elseif ($line->refunded_quantity === $line->quantity) {
                 // Cancelled merchandise nets to zero. Unshipped shipping credits
                 // remain held, with their reversals, until fulfillment is verified.
-                $entries->whereIn('kind', ['merchandise', 'refund', 'postage', 'postage_void'])->update(['eligible_at' => now()]);
+                $entries->whereIn('kind', ['merchandise', 'refund', 'postage', 'postage_void', 'cancellation_fee'])->update(['eligible_at' => now()]);
             }
         }
     }
@@ -509,6 +516,7 @@ class MarketplaceOrders
                 $statement = Statement::query()->create(['uuid' => (string) Str::uuid(), 'maker_id' => $makerId, 'amount_cents' => $entries->sum('amount_cents'), 'status' => 'review']);
             }
             LedgerEntry::query()->whereIn('id', $entries->modelKeys())->whereNull('statement_id')->update(['statement_id' => $statement->id]);
+            app(MarketplaceMakerSettlements::class)->assertManualEligible($statement);
             Audit::query()->create(['actor_user_id' => $actor, 'action' => 'statement.created', 'subject_id' => $statement->id]);
 
             return $statement;
@@ -548,6 +556,7 @@ class MarketplaceOrders
         $entries = $statement->entries()->lockForUpdate()->get(['id', 'amount_cents']);
         $valid = LedgerEntry::liveForMaker($statement->maker_id)->where('statement_id', $statement->id)->whereNotNull('eligible_at')->count();
         abort_unless($entries->isNotEmpty() && $entries->count() === $valid, 409, 'Reconcile statement rows with this maker’s eligible live order lines.');
+        app(MarketplaceMakerSettlements::class)->assertManualEligible($statement);
 
         return (int) $entries->sum('amount_cents');
     }
