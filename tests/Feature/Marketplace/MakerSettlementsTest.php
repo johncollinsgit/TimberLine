@@ -128,9 +128,10 @@ beforeEach(function () {
             '/v1/refunds' => ['has_more' => false, 'data' => $provider->refunds],
             '/v1/balance' => ['livemode' => false, 'available' => [['amount' => $provider->available, 'currency' => 'usd']]],
             '/v1/transfers' => ['has_more' => false, 'data' => isset($provider->transfer) ? [$provider->transfer] : []],
-            '/v1/payouts' => ['has_more' => false, 'data' => [$provider->payout]],
-            '/v1/payouts/po_batch' => $provider->payout,
-            '/v1/balance_transactions' => ['has_more' => false, 'data' => [['amount' => 4325, 'currency' => 'usd', 'source' => $provider->payoutSource]]],
+            '/v1/payouts' => ['has_more' => false, 'data' => $provider->payouts ?? [$provider->payout]],
+            '/v1/payouts/'.$provider->payout['id'] => $provider->payout,
+            '/v1/balance_transactions' => ['has_more' => false, 'data' => [['amount' => $provider->payoutAmount ?? 4325,
+                'currency' => 'usd', 'source' => $provider->payoutSource]]],
         });
     });
 });
@@ -157,6 +158,63 @@ it('transfers once after fulfillment and verifies the actual bank batch before s
     expect(MarketplaceSupplierTransfers::depositStatus($statement->fresh()))->toBe('failed')
         ->and($statement->fresh()->paid_at)->toBeNull()->and($this->provider->sent)->toBe(1);
 });
+
+it('reconciles a replacement bank deposit to the original transfer and monitors it for late returns', function () {
+    $service = app(MarketplaceMakerSettlements::class);
+    $first = $service->settle($this->maker->id);
+    $this->provider->payout['status'] = 'failed';
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertFailed();
+    $this->travel(16)->days();
+    ($this->additionalSale)();
+    expect($service->settle($this->maker->id))->toBeNull();
+    $this->provider->payout = [...$this->provider->payout, 'id' => 'po_replacement', 'status' => 'paid', 'created' => now()->timestamp];
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
+    $operation = Operation::where('kind', MarketplaceMakerSettlements::KIND)->sole();
+    expect($first->refresh()->status)->toBe('paid')->and($first->paid_at)->not->toBeNull()
+        ->and($first->bank_reference)->toBe('tr_mugs1')->and($operation->status)->toBe('deposited')
+        ->and($operation->result)->toMatchArray(['transfer_id' => 'tr_mugs1', 'destination_payment' => 'py_mugs',
+            'payout_id' => 'po_replacement', 'failed_payout_ids' => ['po_batch']])
+        ->and($service->balance($this->maker->id, true))->toMatchArray(['initial_hold' => false, 'eligible' => 4325])
+        ->and(Audit::where('action', 'statement.payout_deposited')->count())->toBe(1);
+
+    $this->travel(7)->days();
+    $this->provider->payout['reversed_by'] = 'po_return';
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertFailed();
+    unset($this->provider->payout['reversed_by']);
+    $this->provider->payout['id'] = 'po_batch';
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertFailed();
+    expect($first->refresh()->status)->toBe('payout_failed')->and($first->paid_at)->toBeNull()
+        ->and($service->settle($this->maker->id))->toBeNull()->and($this->provider->sent)->toBe(1);
+});
+
+it('keeps failed payouts on hold without unique matching replacement evidence', function (string $change) {
+    $service = app(MarketplaceMakerSettlements::class);
+    $first = $service->settle($this->maker->id);
+    $this->provider->payout['status'] = 'failed';
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertFailed();
+    $payout = [...$this->provider->payout, 'id' => 'po_replacement', 'status' => 'paid', 'created' => now()->timestamp];
+    match ($change) {
+        'recipient' => Operation::where('kind', 'mm_maker_recipient')->sole()->update(['result' => ['account' => 'acct_other']]),
+        'source' => $this->provider->payoutSource = 'py_other',
+        'amount' => $this->provider->payoutAmount = 4324,
+        'original' => $payout['id'] = 'po_batch',
+        'older' => $payout['created'] = now()->subDay()->timestamp,
+        'multiple' => $this->provider->payouts = [$payout, [...$payout, 'id' => 'po_another']],
+        'currency' => $payout['currency'] = 'eur',
+        'manual' => $payout['automatic'] = false,
+        'mode' => $payout['livemode'] = true,
+        'card' => $payout['type'] = 'card',
+        'pending' => $payout['status'] = 'pending',
+        'reversed' => $payout['reversed_by'] = 'po_return',
+        'incomplete' => $payout['reconciliation_status'] = 'in_progress',
+    };
+    $this->provider->payout = $payout;
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertFailed();
+    expect($first->refresh()->status)->toBe('payout_failed')->and($first->paid_at)->toBeNull()
+        ->and($service->settle($this->maker->id))->toBeNull()->and($this->provider->sent)->toBe(1)
+        ->and(Operation::where('kind', MarketplaceMakerSettlements::KIND)->sole()->result['payout_id'])->toBe('po_batch');
+})->with(['recipient', 'source', 'amount', 'original', 'older', 'multiple', 'currency', 'manual', 'mode', 'card', 'pending', 'reversed', 'incomplete']);
 
 it('recovers a lost transfer using only a lookup after automated sends are paused', function () {
     $this->provider->lost = true;
