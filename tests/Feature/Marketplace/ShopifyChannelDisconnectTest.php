@@ -15,6 +15,7 @@ use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Ramsey\Uuid\Uuid;
 
 beforeEach(function () {
@@ -87,10 +88,14 @@ test('the owner can confirm a disconnect without uninstalling and cannot replay 
         ->and($settings->fresh()->readiness)->toMatchArray(['live_shopify_installations' => [123456], 'launch_version' => 5]);
     $this->get($this->url)->assertGone();
     $this->post($this->url, ['disconnect' => 1])->assertForbidden();
-    expect(fn () => $this->channel->prepareDirect($oldHandoff, $this->maker, $this->owner->id))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect(fn () => $this->channel->prepareDirect($oldHandoff, $this->maker, $this->owner->id, ['data_agreement' => '1',
+        'agreement_store' => $this->shop, 'agreement_digest' => \App\Services\Marketplace\ChannelAgreement::digest()]))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
     expect($this->row->fresh()->status)->toBe('revoked');
+    $other = $item->replicate();
+    $other->forceFill(['channel_installation_id' => 123456, 'variant_id' => '488'])->save();
     $this->channel->revoke($this->shop, '99', now()->timestamp, true);
-    expect($this->row->fresh())->toBeNull()->and($this->provider->deleted)->toBe(1);
+    expect($this->row->fresh())->toBeNull()->and($this->provider->deleted)->toBe(1)
+        ->and($item->fresh())->toBeNull()->and($other->fresh())->not->toBeNull();
 });
 
 test('signing in continues to the owner review without taking action', function () {
@@ -163,4 +168,49 @@ test('unlinking a workspace channel keeps the separate retail integration intact
     $this->post($url, ['disconnect' => 1])->assertRedirect();
     expect($retail->fresh()->access_token)->toBe('retail-fixture')
         ->and($this->channel->makerStatus($this->maker, $retail))->toBe('unlinked');
+});
+
+test('the agreement is public, explicit on the Shopify handoff and downloadable only by the merchant once accepted', function () {
+    $this->get(route('marketplace.public.channel.agreement'))->assertOk()->assertSeeText('Version 1.0')->assertSee('<table>', false)->assertDontSeeText('Draft');
+    $this->get(route('marketplace.public.channel.agreement', ['download' => 1]))->assertDownload('merchant-data-agreement.md');
+    expect($this->channel->state($this->shop))->toBe('agreement_required')
+        ->and($this->channel->settings($this->shop))->toBeNull();
+    $handle = Str::random(56);
+    cache()->put('mm-shopify-handoff:'.hash('sha256', $handle), ['domain' => $this->shop, 'staff' => '123',
+        'prior' => [$this->row->payload['installed_at'], $this->row->payload['channel_gid']]], now()->addMinutes(30));
+    $url = route('marketplace.public.channel.link', $handle);
+    $this->get($url)->assertOk()->assertSee('name="data_agreement"', false)->assertDontSee('value="1" checked', false);
+    $form = ['maker_id' => $this->maker->id, 'accept' => 1, 'agreement_store' => $this->shop,
+        'agreement_digest' => \App\Services\Marketplace\ChannelAgreement::digest()];
+    $this->post($url, $form)->assertSessionHasErrors('data_agreement');
+    expect(Operation::where('kind', 'mm_data_agreement')->count())->toBe(0);
+    $this->post($url, $form + ['data_agreement' => 1])->assertRedirect();
+    $receipt = Operation::where('kind', 'mm_data_agreement')->sole();
+    expect($receipt->payload['owner_id'])->toBe($this->owner->id)
+        ->and($receipt->getRawOriginal('payload'))->not->toContain($this->shop)
+        ->and($this->channel->state($this->shop))->toBe('connected');
+    $copy = route('marketplace.public.channel.agreement-receipt', [$this->maker->id, $receipt->uuid]);
+    $this->get($copy)->assertOk()->assertDownload()->assertSeeText($receipt->uuid)->assertSeeText($form['agreement_digest'])->assertSeeText($this->shop);
+    $this->membership->update(['active' => false]);
+    $this->get($copy)->assertForbidden();
+    $receipt->update(['payload' => [...$receipt->payload, 'digest' => 'retired']]);
+    expect($this->channel->settings($this->shop))->toBeNull();
+});
+
+test('only the connected owner can resume a paused store and retries preserve the signed receipt', function () {
+    $this->row->update(['payload' => [...$this->row->payload, 'owner_id' => $this->owner->id]]);
+    $url = route('marketplace.public.channel.renew', [$this->maker->id, $this->row->id]);
+    $form = ['data_agreement' => 1, 'agreement_store' => $this->shop, 'agreement_digest' => \App\Services\Marketplace\ChannelAgreement::digest()];
+    $this->post($url, ['agreement_digest' => 'stale'] + $form)->assertSessionHasErrors('data_agreement');
+    $this->post($url, ['agreement_store' => 'other.myshopify.com'] + $form)->assertNotFound();
+    $second = Identity::create(['email' => 'second-owner@example.test', 'active' => true]);
+    $this->maker->memberships()->create(['identity_id' => $second->id, 'role' => 'owner', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $second->id])->post($url, $form)->assertForbidden();
+    expect($this->channel->settings($this->shop))->toBeNull();
+    $this->withSession(['marketplace_identity' => $this->owner->id])->post($url, $form)->assertRedirect();
+    $this->post($url, $form)->assertRedirect();
+    expect(Operation::where('kind', 'mm_data_agreement')->sole()->payload['shop_gid'])->toBe('gid://shopify/Shop/99')
+        ->and($this->channel->settings($this->shop)['enabled'])->toBeTrue()
+        ->and($this->channel->panel($this->shop)['checkoutSelected'])->toBeFalse();
+    Http::assertNothingSent();
 });

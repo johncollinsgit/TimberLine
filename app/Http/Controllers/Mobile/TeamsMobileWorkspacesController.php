@@ -18,6 +18,7 @@ class TeamsMobileWorkspacesController extends Controller
         abort_unless(config('team_work.enabled') && config('team_work.premium_enabled') && config('team_operations.enabled'), 404);
 
         $workspaces = $user->tenants()->wherePivot('membership_active', true)
+            ->whereNotIn('tenants.id', $request->attributes->get('mobile_trial_tenant_ids', []))
             ->whereIn('tenants.id', config('team_work.tenant_allowlist', []))
             ->orderBy('tenants.name')->get(['tenants.id', 'tenants.name', 'tenants.slug'])
             ->flatMap(function (Tenant $tenant) use ($user, $access): array {

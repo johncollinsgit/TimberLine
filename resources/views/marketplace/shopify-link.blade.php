@@ -17,6 +17,7 @@
                     <h2>{{ $shop->name }}</h2>
                     <input type="hidden" name="maker_id" value="{{ $shop->id }}">
                     <p>Linking lets you share products you publish to Markets &amp; Makers. Paid checkout requires a separate fee agreement.</p>
+                    @include('marketplace.partials.channel-consent')
                     <button class="button" name="accept" value="1">Link {{ $shop->name }} in Shopify</button>
                 </form>
             @else

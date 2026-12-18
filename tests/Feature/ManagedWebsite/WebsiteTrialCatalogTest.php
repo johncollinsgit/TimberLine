@@ -26,6 +26,39 @@ afterEach(function (): void {
     Http::assertNothingSent();
 });
 
+test('private catalog accepts genuine photos without a browser MIME type and rejects renamed or truncated files', function (string $format, string $image): void {
+    $url = $this->url;
+    $this->get($url('products/create'))->assertOk()->assertSeeText('https://'.$this->tenant->slug.'.theeverbranch.com/products/');
+    $bytes = base64_decode($image, true);
+    $file = tmpfile();
+    $upload = new UploadedFile(stream_get_meta_data($file)['uri'], 'shirt.'.$format, null, UPLOAD_ERR_OK, true);
+    foreach (['not an image', substr($bytes, 0, 16)] as $invalid) {
+        rewind($file);
+        ftruncate($file, 0);
+        fwrite($file, $invalid);
+        fflush($file);
+        $this->postJson($url('products'), ['title' => 'Linen shirt', 'images' => [$upload]])
+            ->assertUnprocessable()->assertJsonValidationErrors('images.0');
+    }
+    expect(TenantSite::forTenant($this->tenant)->count())->toBe(0);
+    rewind($file);
+    fwrite($file, $bytes);
+    fflush($file);
+    $this->post($url('products'), ['title' => 'Linen shirt', 'images' => [$upload]])->assertSessionHasNoErrors()->assertRedirect();
+    $site = TenantSite::forTenant($this->tenant)->sole();
+    $media = $site->media()->sole();
+    expect($media->mime_type)->toBe('image/'.$format)
+        ->and(Storage::disk('local')->get($media->storage_path))->toBe($bytes)
+        ->and($site->public_enabled)->toBeFalse();
+    $this->postJson($url('media'), ['image' => $upload])->assertCreated();
+    expect($site->media()->count())->toBe(2);
+    fclose($file);
+})->with([
+    // Four-pixel fixtures work even on hosts without an AVIF encoder.
+    ['webp', 'UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoEAAQAAUAmJaQAA3AA/v02aAA='],
+    ['avif', 'AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAAIQAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAABAAAAAQAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQABgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAKW1kYXQSAAoIGAR9ogIaAwgyExeHh4YhhJJJPkAAAJA+bMNYw1Y='],
+]);
+
 test('product first creates one private site on valid save with photo and retains both after expiry', function (): void {
     $clock = $this->tenant->accessProfile->metadata['self_service_trial'];
     $this->get(($this->url)('products/create'))->assertOk()->assertSeeText('Add product')->assertDontSeeText('Export');

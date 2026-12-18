@@ -308,7 +308,8 @@ test('owner sees catalog availability independently from channel approval and se
         ->assertSee('data-review-selection', false)->assertSeeText('Handmade bowl')->assertSeeText('Select all shown on this page')->assertSee('aria-checked="false"', false)
         ->assertSee('name="variants[]"', false)->assertSee('name="share"', false)->assertDontSee('fictional-token');
     $install = app(\App\Services\Marketplace\EvergroveChannelInstallation::class);
-    $install->prepare($this->maker, $this->owner->id);
+    $install->prepare($this->maker, $this->owner->id, ['data_agreement' => '1', 'agreement_store' => $this->shop->shop_domain,
+        'agreement_digest' => \App\Services\Marketplace\ChannelAgreement::digest()]);
     $this->get($this->manage)->assertOk()->assertSeeText('Waiting for Shopify')->assertSeeText('Retry in Shopify');
     $this->post($this->manage, ['variant' => '172', 'share' => '1'])->assertRedirect();
     $this->get($this->manage)->assertOk()->assertSeeText('Shared products')->assertDontSee('name="share"', false);

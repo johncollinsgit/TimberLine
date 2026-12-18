@@ -22,7 +22,7 @@ test('usage retries keep one idempotency key and a partial or full refund only r
         if ($request->url() === 'https://api.shopify.com/auth/access_token') {
             return Http::response(['access_token' => 'fixture-app-events']);
         }
-        expect($request->url())->toBe('https://api.shopify.com/app/unstable/events');
+        expect($request->url())->toBe('https://api.shopify.com/app/2026-10/events');
         $events[] = $request->data();
 
         return Http::response([], count($events) === 1 ? 503 : 202);

@@ -154,6 +154,16 @@ The normal dedicated worker command is:
 Marketing/Shopify resolvers, customer consent and messaging credits are excluded.
 Disabled historical rows stay blocked even after configuration is enabled.
 
+Before the worker sends a native order confirmation or packing notice, it checks
+the order's current fulfillment eligibility. A pending card refund delays these
+notices without spending a send attempt. Cancellation, payment review or a
+confirmed refund supersedes a stale promise to fulfill. Actual carrier handoff
+and delivery notices continue to follow the shipment evidence.
+
+In the Website inbox, a conversation appears under Unassigned when the
+previous assignee no longer has permission to handle that item. Read state
+stays intact. A manager can reassign it to a current member.
+
 Confirmed Stripe refunds record a separate receipt in the same accepted native
 transaction, keyed to the original payment and provider refund. It freezes that
 refund amount and the cumulative confirmed refunds, labels the original order
@@ -181,6 +191,49 @@ direct in both MIME parts; ordinary marketing/account tracking defaults are
 unchanged. Local MIME checks prove the emitted header and links, not that a
 provider honored the header: verify that with one separately authorized clearly
 TEST inbox copy after release, without a new financial request.
+
+### SendGrid delivery evidence
+
+Set WEBSITE_ORDER_DELIVERY_SENDGRID_TENANT_IDS to the verified pilot tenant IDs
+after reviewing the signed SendGrid Event Webhook and dedicated SMTP mailer.
+The default is empty. Enable delivered, bounce and dropped events on the
+existing signed endpoint, then send one approved test order notice to a mailbox
+you control. Confirm the saved notification shows the separate provider outcome.
+An event with no matching attempt and recipient leaves the outcome unknown.
+Some SendGrid bounces do not include SMTP unique arguments, so confirm those
+in Email Activity. Delivery means the destination mail server received the
+message. Check the mailbox to confirm where it landed.
+
+The webhook does not change the SMTP acceptance status, queue a retry, modify
+sales, or apply native delivery events to marketing consent.
+
+### Replies to Website Inbox messages
+
+Choose a dedicated receiving hostname under a SendGrid-authenticated domain.
+For Evergrove, use replies.theeverbranch.com if approved for the pilot.
+Add priority 10 MX to mx.sendgrid.net at the dedicated hostname. Preserve all
+existing mail records and leave the root domain's MX in place.
+
+On the canonical Everbranch app host, point the SendGrid Inbound Parse host at
+HTTPS /webhooks/sendgrid/website-inbox. Keep Send Raw off and enable spam
+checking. Attach a SendGrid OAuth security policy using the HTTPS token URL
+/webhooks/sendgrid/website-inbox/token, client ID everbranch-website-replies,
+and scope website_inbox:receive. Set the same randomly generated OAuth client
+secret in the provider and MANAGED_WEBSITE_INBOX_REPLY_OAUTH_SECRET. Enter
+credentials through the provider and application secret settings. The URLs
+contain no credentials. The token lasts five minutes and secret rotation
+invalidates it.
+
+Set MANAGED_WEBSITE_INBOX_REPLY_DOMAIN to the new hostname and
+MANAGED_WEBSITE_INBOX_REPLY_TENANT_IDS to the reviewed pilot tenant ID after
+provider and DNS checks. The default empty settings leave the feature off.
+Once authorized, send one website inquiry from the approved mailbox and reply
+from the store. Respond to that message in the shopper's mailbox, check that
+the same store's Inbox item becomes unread, and confirm replay adds no duplicate.
+Website Inbox keeps its existing assignment. The receiving service currently
+records plain-text replies with Message-ID and In-Reply-To. HTML-only replies
+and attachments need separate acceptance. Order receipts use a separate
+delivery path and do not start an Inbox reply thread.
 
 ### Release and activation
 

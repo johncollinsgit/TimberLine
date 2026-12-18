@@ -4,7 +4,7 @@
 if (getenv('APP_ENV') !== 'testing' || getenv('DB_CONNECTION') !== 'sqlite' || getenv('DB_DATABASE') !== ':memory:') {
     throw new RuntimeException('Disposable browser rendering only.');
 }
-if ($argc !== 4 || ! preg_match('~^http://127\.0\.0\.1:[1-9][0-9]{3,4}$~D', $argv[1]) || ! in_array($argv[2], ['native', 'sawyer', 'gated', 'preview', 'shop-preview', 'layout-starter', 'layout-native', 'layout-serif', 'layout-sawyer', 'cart-native', 'cart-sawyer'], true) || ! ctype_digit($argv[3]) || (int) $argv[3] < 1 || (int) $argv[3] > 100) {
+if ($argc !== 4 || ! preg_match('~^http://127\.0\.0\.1:[1-9][0-9]{3,4}$~D', $argv[1]) || ! in_array($argv[2], ['domains', 'native', 'sawyer', 'gated', 'preview', 'shop-preview', 'layout-starter', 'layout-native', 'layout-serif', 'layout-sawyer', 'cart-native', 'cart-sawyer'], true) || ! ctype_digit($argv[3]) || (int) $argv[3] < 1 || (int) $argv[3] > 100) {
     throw new RuntimeException('Fixed fictional browser input required.');
 }
 require dirname(__DIR__, 3).'/vendor/autoload.php';
@@ -20,6 +20,23 @@ Illuminate\Support\Facades\Http::preventStrayRequests();
 config()->set('managed_website.commerce_enabled', false);
 Illuminate\Support\Facades\URL::forceRootUrl($argv[1]);
 Illuminate\Support\Facades\URL::forceScheme('http');
+if ($argv[2] === 'domains') {
+    $tenant = (new App\Models\Tenant)->forceFill(['id' => 70, 'slug' => 'dahlia-gallery', 'name' => 'Dahlia Gallery']);
+    $site = (new App\Models\TenantSite)->forceFill(['id' => 5, 'tenant_id' => 70, 'status' => 'published', 'public_enabled' => true]);
+    $domain = (new App\Models\TenantSiteDomain)->forceFill(['id' => 10, 'tenant_site_id' => 5, 'tenant_id' => 70, 'hostname' => 'www.dahlia-gallery.example', 'status' => 'active', 'is_primary' => true]);
+    $site->setRelation('domains', collect([$domain]));
+    echo '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>*,*::before,*::after{box-sizing:border-box}svg{width:24px;height:24px}';
+    echo file_get_contents(resource_path('css/forestry-ui.css'));
+    echo '</style></head><body><a href="#website-domains">Domains</a>';
+    echo view('managed-website.domain-guide', compact('tenant', 'site') + [
+        'siteDomains' => collect([$domain]), 'platformUrl' => 'https://dahlia-gallery.theeverbranch.com',
+        'domainsEnabled' => true, 'canEditAddress' => true, 'publishedHomeAvailable' => true,
+        'moveTargets' => collect([6 => 'Elm Pottery · elm-pottery.theeverbranch.com']),
+        'domainMoves' => collect(), 'errors' => new Illuminate\Support\ViewErrorBag,
+    ])->render();
+    echo '</body></html>';
+    exit;
+}
 if (str_starts_with($argv[2], 'cart-')) {
     $theme = $argv[2] === 'cart-sawyer' ? 'sawyer-naturals' : 'starter-apparel';
     $settings = ['theme_key' => $theme, 'theme_name' => 'Wild Laurel Goods'];

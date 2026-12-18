@@ -3,6 +3,10 @@ import { createRoot } from "react-dom/client";
 import { PhotoAsset, PhotoPicker, PhotoValue, uploadPhoto } from "./PhotoPicker";
 
 type Slot = PhotoValue & { id: string };
+
+// These keys identify unsaved React rows only, including on HTTP previews.
+let nextSlot = 0;
+const slotId = () => "photo-" + ++nextSlot;
 function parse<T>(text: string | undefined, fallback: T): T { try { return text ? JSON.parse(text) as T : fallback; } catch { return fallback; } }
 function catalogPhoto(photo: PhotoAsset): PhotoAsset | null {
   // Uploads are never made public through a page URL when used by a catalog.
@@ -35,7 +39,7 @@ function CatalogPhotos({ root }: { root: HTMLElement }) {
   const limit = multiple ? 12 : 1;
   const [slots, setSlots] = useState<Slot[]>(() => {
     const values = parse<PhotoValue[]>(root.dataset.value, []);
-    return (values.length ? values : [{ url: "", alt: "" }]).map((value) => ({ ...value, id: crypto.randomUUID() }));
+    return (values.length ? values : [{ url: "", alt: "" }]).map((value) => ({ ...value, id: slotId() }));
   });
   const slotsRef = useRef(slots);
   const [photos, setPhotos] = useState<PhotoAsset[]>(() => parse<PhotoAsset[]>(root.dataset.photos, []).map(catalogPhoto).filter((photo): photo is PhotoAsset => photo !== null));
@@ -86,7 +90,7 @@ function CatalogPhotos({ root }: { root: HTMLElement }) {
       const rows = (event as CustomEvent<PhotoValue[]>).detail;
       if (!Array.isArray(rows) || pending.current.size) return;
       const values = rows.filter(row => typeof row.url === "string" && (row.url.startsWith("/website-catalog-media/") || row.url.startsWith("/images/") || /^https?:\/\//.test(row.url))).slice(0, limit);
-      commit((values.length ? values : [{ url: "", alt: "" }]).map(row => ({ ...row, id: crypto.randomUUID() })));
+      commit((values.length ? values : [{ url: "", alt: "" }]).map(row => ({ ...row, id: slotId() })));
     };
     form.addEventListener("catalog-restore-photos", restore);
     form.addEventListener("submit", submit); window.addEventListener("beforeunload", warn);
@@ -101,7 +105,7 @@ function CatalogPhotos({ root }: { root: HTMLElement }) {
       {multiple && <header><strong>{index === 0 ? "Cover photo" : `Photo ${index + 1}`}</strong><div>{index > 0 && slot.url && <button type="button" onClick={() => commit([slot, ...slotsRef.current.filter((item) => item.id !== slot.id)])}>Make cover</button>}{slots.length > 1 && <button type="button" aria-label={`Delete photo ${index + 1}`} onClick={() => commit(slotsRef.current.filter((item) => item.id !== slot.id))}>Delete</button>}</div></header>}
       <PhotoPicker label={multiple ? index === 0 ? "Cover image" : `Image ${index + 1}` : root.dataset.label || "Image"} value={slot} photos={photos} related={related} maxBytes={Number(root.dataset.maxBytes) || 10 * 1024 * 1024} showDescription={!multiple || index === 0} descriptionLabel={multiple ? "Cover image description" : "Image description"} help={multiple && index > 0 ? "Edit the description on your cover photo." : undefined} onChange={(value) => change(slot.id, value)} onUpload={(file, alt) => upload(slot.id, slot, file, alt)} />
     </div>)}</div>
-    {multiple && <button type="button" className="eb-photo-field__add" disabled={slots.length >= limit} onClick={() => commit([...slotsRef.current, { id: crypto.randomUUID(), url: "", alt: "" }])}>Add photo</button>}
+    {multiple && <button type="button" className="eb-photo-field__add" disabled={slots.length >= limit} onClick={() => commit([...slotsRef.current, { id: slotId(), url: "", alt: "" }])}>Add photo</button>}
     {status && <p className="eb-photo-field__status" role="status">{status}</p>}
   </div>;
 }

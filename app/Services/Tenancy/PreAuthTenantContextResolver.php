@@ -4,6 +4,7 @@ namespace App\Services\Tenancy;
 
 use App\Models\Tenant;
 use App\Services\ManagedWebsite\ManagedWebsiteDomainService;
+use App\Services\ManagedWebsite\WebsiteIncludedAddress;
 use App\Support\Tenancy\HostTenantContext;
 use Illuminate\Http\Request;
 
@@ -73,6 +74,19 @@ class PreAuthTenantContextResolver
                     tenant: $tenant,
                     classification: HostTenantContext::TENANT,
                     strategy: 'subdomain_slug',
+                    host: $host,
+                );
+            }
+            $alias = app(WebsiteIncludedAddress::class)->publishedAlias($host, $subdomainToken);
+            if ($alias) {
+                // Edited names share the public-only custom storefront rules.
+                // Login, order links and checkout stay at their original origin.
+                $request->attributes->set('website_included_alias', $alias->status);
+
+                return new HostTenantContext(
+                    tenant: $alias->site->tenant,
+                    classification: HostTenantContext::TENANT,
+                    strategy: 'managed_website_custom_domain',
                     host: $host,
                 );
             }

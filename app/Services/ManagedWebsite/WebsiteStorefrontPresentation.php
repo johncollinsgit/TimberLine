@@ -46,6 +46,7 @@ class WebsiteStorefrontPresentation
             'merchant_ready' => $readiness['ready'],
             'checkout_blockers' => $readiness['blockers'],
             'secure_store_url' => $secureStoreUrl,
+            'renamed_store' => $secureStoreUrl && $site->domains()->where('status', 'included')->exists(),
         ];
     }
 

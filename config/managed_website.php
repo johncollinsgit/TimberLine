@@ -32,6 +32,8 @@ return [
     // their own gate and allowlist. Enabling the Website editor or a legacy
     // Shopify connection can never implicitly enable one of these lanes.
     'commerce_operations_enabled' => $bool('MANAGED_WEBSITE_COMMERCE_OPERATIONS_ENABLED'),
+    // One explicitly approved comped native retail website. Does not open checkout.
+    'retail_publication_pilot_tenant_id' => trim((string) env('MANAGED_WEBSITE_RETAIL_PUBLICATION_PILOT_TENANT_ID', '')),
     'store_sales_enabled' => $bool('EVERBRANCH_STORE_SALES_ENABLED'),
     'store_rewards_enabled' => $bool('EVERBRANCH_STORE_REWARDS_ENABLED'),
     'commerce_operations_tenant_ids' => $tenantIds('MANAGED_WEBSITE_COMMERCE_OPERATIONS_TENANT_IDS'),
@@ -50,6 +52,9 @@ return [
     'order_notifications_mailer' => trim((string) env('MANAGED_WEBSITE_ORDER_NOTIFICATIONS_MAILER', '')),
     'order_notifications_from_address' => trim((string) env('MANAGED_WEBSITE_ORDER_NOTIFICATIONS_FROM_ADDRESS', '')),
     'order_notifications_from_name' => trim((string) env('MANAGED_WEBSITE_ORDER_NOTIFICATIONS_FROM_NAME', 'Everbranch')),
+    'inbox_reply_domain' => trim((string) env('MANAGED_WEBSITE_INBOX_REPLY_DOMAIN', '')),
+    'inbox_reply_tenant_ids' => $tenantIds('MANAGED_WEBSITE_INBOX_REPLY_TENANT_IDS'),
+    'inbox_reply_oauth_secret' => (string) env('MANAGED_WEBSITE_INBOX_REPLY_OAUTH_SECRET', ''),
     'pirate_ship_bridge_enabled' => $bool('MANAGED_WEBSITE_PIRATE_SHIP_BRIDGE_ENABLED'),
     'pirate_ship_bridge_tenant_ids' => $tenantIds('MANAGED_WEBSITE_PIRATE_SHIP_BRIDGE_TENANT_IDS'),
     'commerce_imports_enabled' => $bool('MANAGED_WEBSITE_COMMERCE_IMPORTS_ENABLED'),

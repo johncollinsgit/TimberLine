@@ -85,7 +85,7 @@ class WebsiteCatalogService
                 'vendor' => ['nullable', 'string', 'max:190'], 'category' => ['nullable', 'string', 'max:190'], 'tags' => ['nullable', 'string', 'max:1000'],
                 'seo_title' => ['nullable', 'string', 'max:190'], 'seo_description' => ['nullable', 'string', 'max:320'],
             ];
-            $data = Validator::make($data, $rules)->validate();
+            $data = Validator::make($data, $rules, WebsiteCatalogRules::ADDRESS_MESSAGES)->validate();
             foreach ($data['media'] as $index => $image) {
                 $data['media'][$index] = app(WebsiteMediaUrls::class)->validatedImage($site, $image, 'media.'.$index);
             }

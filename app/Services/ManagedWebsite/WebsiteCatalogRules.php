@@ -14,6 +14,19 @@ class WebsiteCatalogRules
 
     public const COLLECTIONS = 5;
 
+    public const ADDRESS_MESSAGES = [
+        'handle.unique' => 'That address is taken. Try a different ending.',
+        'handle.regex' => 'Use lowercase letters, numbers and single hyphens.',
+        'handle.required' => 'Enter the address ending.',
+        'handle.max' => 'Use at most 160 characters for the address ending.',
+    ];
+
+    /** Inspect the uploaded bytes even when a file picker sends no Content-Type. */
+    public static function photoRules(int $maxKilobytes): array
+    {
+        return ['bail', 'required', 'file', 'max:'.$maxKilobytes, 'mimetypes:image/jpeg,image/png,image/webp,image/avif', 'dimensions:min_width=1,min_height=1'];
+    }
+
     /** Called after the site lock. Trial limits are independent of the immutable clock. */
     public function checkTrial(TenantSite $site, User $actor, WebsiteCollection|WebsiteProduct $record, string $status, array $photos): void
     {
@@ -42,6 +55,10 @@ class WebsiteCatalogRules
     /** Keep earlier URLs reserved to the same record, including after an archive. */
     public function aliases(TenantSite $site, WebsiteCollection|WebsiteProduct $record, string $handle): array
     {
+        $path = ($record instanceof WebsiteProduct ? '/products/' : '/collections/').$handle;
+        if (isset($site->draftSiteVersion?->settings['legacy_redirects'][$path]) || isset($site->publishedSiteVersion?->settings['legacy_redirects'][$path])) {
+            throw ValidationException::withMessages(['handle' => 'This address already redirects. Remove the redirect and publish before using it.']);
+        }
         $source = $record instanceof WebsiteProduct ? 'service_details' : 'seo';
         $previous = data_get($record->{$source}, 'handle_history', []);
         if ($record->handle === $handle) {

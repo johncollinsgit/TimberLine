@@ -84,6 +84,21 @@ test('normal paid retail setup can shop cart and checkout at its included addres
     Http::assertSentCount(2);
 });
 
+test('an edited public name preserves variant selection on the stable checkout host without a redirect loop', function (): void {
+    $addresses = app(\App\Services\ManagedWebsite\WebsiteIncludedAddress::class);
+    $addresses->rename($this->site, $this->owner, 'renamed-shop', $addresses->current($this->site));
+    $renamed = 'https://renamed-shop.theeverbranch.com';
+    $product = '/products/'.$this->product->handle.'?variant='.$this->variant->id;
+    $this->get($this->included.$product)->assertRedirect($renamed.$product)->assertStatus(301);
+    $this->get($renamed.$product)->assertOk()->assertSee($this->included.$product.'&secure_shop=1')
+        ->assertDontSee('data-variant-cart-form', false);
+    $this->get($this->included.$product.'&secure_shop=1')->assertOk()->assertSee('data-variant-cart-form', false);
+    $this->post($renamed.'/cart/items/'.$this->variant->id, ['quantity' => 1])->assertNotFound();
+    $this->post($this->included.'/cart/items/'.$this->variant->id, ['quantity' => 1])->assertRedirect();
+    $this->get($this->included.'/cart')->assertOk()->assertSeeText($this->product->title);
+    Http::assertNothingSent();
+});
+
 test('custom storefronts hand off by owned GET links and retain their checkout write restrictions', function (): void {
     connectIncludedStoreTestDomain($this);
     $this->get($this->custom.'/shop')->assertOk()->assertSeeText('Shop securely')->assertSee($this->included.'/shop', false);

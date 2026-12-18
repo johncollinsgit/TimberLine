@@ -2,7 +2,6 @@
 
 namespace App\Http\Middleware;
 
-use App\Models\Tenant;
 use App\Models\User;
 use App\Support\Tenancy\TenantContext;
 use Closure;
@@ -19,7 +18,7 @@ class EnsureMobileTenantAccess
         $token = strtolower(trim((string) $request->route('tenant')));
         abort_if($token === '', 404);
 
-        $tenant = $user->tenants()
+        $matches = $user->tenants()
             ->wherePivot('membership_active', true)
             ->where(function ($query) use ($token): void {
                 $query->where('tenants.slug', $token);
@@ -27,9 +26,10 @@ class EnsureMobileTenantAccess
                     $query->orWhere('tenants.id', (int) $token);
                 }
             })
-            ->first();
+            ->limit(2)->get();
 
-        abort_unless($tenant instanceof Tenant, 404);
+        abort_unless($matches->count() === 1, 404);
+        $tenant = $matches->first();
         abort_if(app(\App\Services\Onboarding\SelfServiceTrialService::class)->unpaidTrialForTenant($tenant), 423, 'Your private trial is available in the web workspace.');
 
         $request->attributes->set('current_tenant', $tenant);

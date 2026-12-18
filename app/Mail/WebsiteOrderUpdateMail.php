@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Services\ManagedWebsite\WebsiteOrderDeliveryEvidence;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
@@ -10,7 +11,7 @@ use Illuminate\Mail\Mailables\Headers;
 
 class WebsiteOrderUpdateMail extends Mailable
 {
-    public function __construct(public readonly array $update, private readonly string $messageId) {}
+    public function __construct(public readonly array $update, private readonly string $messageId, private readonly ?string $deliveryArgument = null) {}
 
     public function envelope(): Envelope
     {
@@ -26,7 +27,9 @@ class WebsiteOrderUpdateMail extends Mailable
             'X-SMTPAPI' => json_encode(['filters' => [
                 'clicktrack' => ['settings' => ['enable' => 0, 'enable_text' => false]],
                 'opentrack' => ['settings' => ['enable' => 0]],
-            ]], JSON_THROW_ON_ERROR),
+            ]] + ($this->deliveryArgument === null ? [] : [
+                'unique_args' => [WebsiteOrderDeliveryEvidence::ARGUMENT => $this->deliveryArgument],
+            ]), JSON_THROW_ON_ERROR),
         ]);
     }
 

@@ -13,11 +13,11 @@ class WebsiteQuoteReplyMail extends Mailable
 {
     use Queueable, SerializesModels;
 
-    public function __construct(public readonly string $subjectLine, public readonly string $reply, private readonly ?string $messageId = null) {}
+    public function __construct(public readonly string $subjectLine, public readonly string $reply, private readonly ?string $messageId = null, private readonly ?string $inReplyTo = null) {}
 
     public function headers(): Headers
     {
-        return new Headers(messageId: $this->messageId);
+        return new Headers(messageId: $this->messageId, text: $this->inReplyTo ? ['In-Reply-To' => $this->inReplyTo] : []);
     }
 
     public function envelope(): Envelope

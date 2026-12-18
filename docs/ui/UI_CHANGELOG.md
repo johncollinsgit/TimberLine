@@ -1,3 +1,45 @@
+## Multiple stores and addresses · December 17, 2026
+
+Select the business name to switch stores or add an independent US Store.
+Each additional store has its own catalog, orders, customers, 14-day trial
+and subscription. Its trial start fixes its offer. Existing workspaces keep
+their agreements. An additional address for the same site creates no plan.
+
+Website forms keep the intended business across tabs. Conflicting selections
+stop the save. The setup editor keeps typed values available when it cannot
+confirm a save. Page validation returns to the field on small screens.
+Website redirects support search, CSV review and draft changes before publication.
+
+## Catalog and inbox · December 17, 2026
+
+The product and collection editors show the editable address and full storefront
+URL beside the title. Invalid addresses return focus to that field. The photo
+picker handles missing browser file types. Collection search pages by title or
+SKU and keeps selected products in order. Inbox items return to Unassigned
+when their assignee loses access.
+
+## Website addresses · December 17, 2026
+
+Domains opens in one tap. Owners can check and change an included address,
+copy links, select a primary domain and move a custom domain between their
+published sites after fresh verification. A canceled connection stays visible
+under Disconnected domains for reconnection or a move.
+
+## Switching stores · December 17, 2026
+
+Select your business name to search active memberships by name or web address.
+Switching keeps the current website section when available and leaves individual
+records and searches behind. Unsaved form edits prompt before leaving.
+
+Verified owners can use **Add store** to choose a U.S. store name and check its
+address before starting an independent 14-day trial. Catalogs, orders, trial
+dates and billing agreements stay separate. The native app continues to list
+eligible workspaces while private trials are available in the browser.
+
+## Campaign management · December 17, 2026
+
+Managers can search campaigns by name, subject or group and read the message beside its audience. Linked groups open the member list and show the campaigns using that group. Recipient search and pagination cover the full audience. Review and approval are separate from sending, with the channel and count shown before confirmation. Results, delivery details and message versions open on demand.
+
 ## Shopping, market updates and support · December 16, 2026
 
 The homepage rotates products from different makers, prioritizes followed shops and identifies approved home ads. Saving a card preserves its position. Travelers Rest search accepts TR and both common spellings. Cancelled dates clearly show their status and cannot be marked attending.

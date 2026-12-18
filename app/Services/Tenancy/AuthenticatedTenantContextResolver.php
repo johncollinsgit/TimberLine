@@ -48,33 +48,57 @@ class AuthenticatedTenantContextResolver
             return null;
         }
 
-        $requested = $this->requestedTenantToken($request);
-        if ($requested !== null) {
-            $tenant = $this->matchMembershipByToken($memberships, $requested);
-            if ($tenant) {
-                $request->session()->put('tenant_id', (int) $tenant->id);
-
-                return $tenant;
-            }
-
-            return null;
-        }
-
-        $sessionTenantId = $this->positiveInt($request->session()->get('tenant_id'));
-        if ($sessionTenantId !== null) {
-            $tenant = $memberships->firstWhere('id', $sessionTenantId);
-            if ($tenant instanceof Tenant) {
-                return $tenant;
+        // The browser shares a session across tabs and subdomains. Only an
+        // explicit destination or a tenant-owned host may select a workspace
+        // for a multi-business write. Never substitute a different membership.
+        $multiple = $memberships->count() > 1;
+        $request->attributes->set('multiple_workspaces', $multiple);
+        $memberships = $memberships->filter(fn (Tenant $tenant) => (bool) $tenant->pivot->membership_active);
+        $strategy = $request->attributes->get('host_tenant_context')?->strategy;
+        $host = in_array($strategy, ['app_host_fallback', 'landlord_host'], true)
+            ? null : $this->resolveHostTenant($request);
+        $selected = null;
+        if ($host) {
+            $selected = $memberships->firstWhere('id', $host->id);
+            if (! $selected) {
+                return null;
             }
         }
 
-        /** @var Tenant|null $fallback */
-        $fallback = $memberships->first();
-        if ($fallback) {
-            $request->session()->put('tenant_id', (int) $fallback->id);
+        foreach ($this->destinations($request) as [$token, $idOnly]) {
+            $target = $this->matchMembershipByToken($memberships, $token, $idOnly);
+            // Record commands must keep the same not-found response as a
+            // lookup for a resource outside the selected workspace.
+            if ($selected && $request->isJson() && $request->json()->has('id')) {
+                abort_unless($target?->is($selected), 404);
+            }
+            if (! $target) {
+                return null;
+            }
+            abort_if($selected && ! $target->is($selected), 403, 'The selected businesses do not match. Go back and reopen the intended business.');
+
+            $selected = $target;
         }
 
-        return $fallback;
+        if (! $selected && $multiple) {
+            // Never replace a file or record response with HTML, or carry an
+            // item ID across workspaces through the business picker.
+            abort_if($request->routeIs('managed-website.*') && $request->route()->parameters() !== [], 404);
+            abort_unless($request->isMethod('GET') || $request->isMethod('HEAD'), 409, 'Choose a business and reopen this form before saving.');
+            if ($request->routeIs('managed-website.*')) {
+                $request->attributes->set('workspace_choices', $memberships);
+
+                return null;
+            }
+            $selected = $memberships->firstWhere('id', $this->positiveInt($request->session()->get('tenant_id')));
+        }
+
+        $selected ??= $memberships->first();
+        if ($selected && $request->hasSession()) {
+            $request->session()->put('tenant_id', (int) $selected->id);
+        }
+
+        return $selected;
     }
 
     public function isStoreAccessibleToTenant(?string $storeKey, int $tenantId): bool
@@ -92,51 +116,38 @@ class AuthenticatedTenantContextResolver
         return $storeTenantId === $tenantId;
     }
 
-    protected function requestedTenantToken(Request $request): ?string
+    /** @return \Generator<int,array{mixed,bool}> */
+    private function destinations(Request $request): \Generator
     {
-        $tokens = [
-            $request->query('tenant'),
-            $request->query('tenant_id'),
-            $request->header('X-Tenant'),
-            $request->header('X-Tenant-Id'),
-        ];
-
-        foreach ($tokens as $token) {
-            $normalized = $this->normalizeToken($token);
-            if ($normalized !== null) {
-                return $normalized;
+        $body = $request->isJson() ? $request->json() : $request->request;
+        foreach (['tenant' => 'X-Tenant', 'tenant_id' => 'X-Tenant-Id'] as $field => $header) {
+            foreach ([$request->query->all(), $body->all()] as $input) {
+                if (array_key_exists($field, $input)) {
+                    yield [$input[$field], $field === 'tenant_id'];
+                }
+            }
+            if ($request->headers->has($header)) {
+                yield [$request->header($header), $field === 'tenant_id'];
             }
         }
-
-        return null;
     }
 
-    /**
-     * @param  Collection<int,Tenant>  $memberships
-     */
-    protected function matchMembershipByToken(Collection $memberships, string $token): ?Tenant
+    /** @param Collection<int,Tenant> $memberships */
+    private function matchMembershipByToken(Collection $memberships, mixed $token, bool $idOnly): ?Tenant
     {
-        if (is_numeric($token)) {
-            $tenant = $memberships->firstWhere('id', (int) $token);
-            if ($tenant instanceof Tenant) {
-                return $tenant;
-            }
+        if (! is_string($token) && ! is_int($token)) {
+            return null;
         }
-
-        $normalizedToken = $this->normalizeToken($token);
-        if ($normalizedToken === null) {
+        $value = $this->normalizeToken((string) $token);
+        if ($value === null) {
             return null;
         }
 
-        foreach ($memberships as $tenant) {
-            $slug = $this->normalizeToken($tenant->slug ?? null);
-            $name = $this->normalizeToken($tenant->name ?? null);
-            if ($normalizedToken === $slug || $normalizedToken === $name) {
-                return $tenant;
-            }
-        }
+        // A legacy numeric slug must not silently select a different ID.
+        $matches = $memberships->filter(fn (Tenant $tenant): bool => (string) $tenant->id === $value
+            || (! $idOnly && $this->normalizeToken($tenant->slug) === $value));
 
-        return null;
+        return $matches->count() === 1 ? $matches->first() : null;
     }
 
     protected function normalizeToken(mixed $value): ?string

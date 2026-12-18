@@ -65,7 +65,7 @@
                 @php
                     $draftTheme = $site->draftSiteVersion;
                 @endphp
-                @php $siteDomains = $site->domains->where('status', '!=', 'disabled')->sortByDesc('is_primary'); @endphp
+                @php $siteDomains = $site->domains->whereIn('status', ['pending', 'verified', 'active'])->sortByDesc('is_primary'); @endphp
 
                 <section class="eb-admin-panel p-5" aria-label="Website status">
                     <div class="flex flex-wrap items-start justify-between gap-3">
@@ -117,8 +117,10 @@
                         @if(!$showStoreMenu && $isEditorEnabled && data_get($retailGuide ?? [], 'can_manage_catalog', true))
                             <a class="eb-admin-button" href="{{ route('managed-website.products.index', ['tenant' => $tenant->slug]) }}">Shop</a>
                         @endif
-                        <a class="eb-admin-button" href="#website-domains">Domains</a>
                     @endunless
+                    @if(!$privateTrial || ($canEditAddress ?? false))
+                        <a class="eb-admin-button" href="#website-domains" aria-controls="website-domains">Domains</a>
+                    @endif
                 </nav>
                 @if($draftTheme?->thumbnail_path || $previewPage)
                 <section class="eb-site-theme-card" aria-labelledby="active-website-heading">
@@ -184,7 +186,7 @@
                 @endif
 
                 @include('managed-website.page-addresses')
-                @unless($privateTrial)@include('managed-website.domain-guide')@endunless
+                @if(!$privateTrial || ($canEditAddress ?? false))@include('managed-website.domain-guide')@endif
                 @if($isEditorEnabled)
                     @include('managed-website.design-library')
                 @endif
@@ -193,7 +195,10 @@
     </flux:main>
     @if($isEditorEnabled)
     <dialog id="website-setup" aria-labelledby="setup-title" class="m-auto rounded-2xl w-[min(92vw,620px)] border border-zinc-200 bg-white p-0 shadow-2xl backdrop:bg-zinc-950/40">
-        <form method="POST" action="{{ route('managed-website.setup.save') }}" class="p-6" data-wizard data-start-step="{{ $setupErrorStep }}">@csrf
+        <form method="POST" action="{{ route('managed-website.setup.save', ['tenant_id' => $tenant->id]) }}" class="p-6" data-wizard data-start-step="{{ $setupErrorStep }}">@csrf
+            <input type="hidden" name="tenant_id" value="{{ $tenant->id }}">
+            @unless($site)<input type="hidden" name="new_site" value="1">@endunless
+            <p role="alert" data-save-error class="mb-3 hidden rounded-lg bg-amber-50 p-3 text-sm text-amber-950"></p>
             @if($site?->draft_site_version_id)<input type="hidden" name="site_version" value="{{ $site->draft_site_version_id }}">@endif
             <div class="flex items-center justify-between border-b border-zinc-200 pb-4"><div><p class="text-xs font-bold uppercase tracking-[.15em] text-emerald-800">Website setup</p><h2 id="setup-title" class="mt-1 text-xl font-bold text-zinc-950">{{ $site ? 'Edit website details' : 'Create your private draft' }}</h2>
                 <p class="mt-2 text-sm text-zinc-600" role="status" data-step-count></p></div><button type="button" class="text-xl text-zinc-500" onclick="this.closest('dialog').close()" aria-label="Close">×</button></div>
@@ -215,9 +220,12 @@
                 </div>
                 @endif
             </section>
-            <section data-step="3" class="hidden space-y-4 pt-5"><h3 class="text-lg font-bold">3. Business details</h3><p class="text-sm text-zinc-600">These details appear on your website after publishing. {{ ($isSelfServiceWebsite ?? false) || $privateTrial ? 'Add a name and email to publish. You can leave the rest blank.' : 'You can save now and finish the remaining details before you publish.' }}</p><div class="grid gap-3 sm:grid-cols-2"><label class="text-sm font-semibold">Business name<input name="contact_name" maxlength="120" value="{{ old('contact_name', $setup?->contact_name ?: $tenant->name) }}" class="mt-1 block w-full rounded border-zinc-300"></label><label class="text-sm font-semibold">Email<input name="contact_email" type="email" value="{{ old('contact_email', $setup?->contact_email) }}" class="mt-1 block w-full rounded border-zinc-300"></label><label class="text-sm font-semibold">Phone <span class="font-normal">(optional)</span><input name="contact_phone" value="{{ old('contact_phone', $setup?->contact_phone) }}" class="mt-1 block w-full rounded border-zinc-300"></label><label class="text-sm font-semibold">Hours <span class="font-normal">(optional)</span><input name="hours" value="{{ old('hours', $setup?->hours) }}" placeholder="Mon–Fri, 8am–5pm" class="mt-1 block w-full rounded border-zinc-300"></label><label class="text-sm font-semibold sm:col-span-2">Service area <span class="font-normal">(optional)</span><input name="service_area" value="{{ old('service_area', $setup?->service_area) }}" placeholder="Towns, counties, or neighborhoods you serve" class="mt-1 block w-full rounded border-zinc-300"></label></div></section>
+            <section data-step="3" class="hidden space-y-4 pt-5"><h3 class="text-lg font-bold">3. Business details</h3><p class="text-sm text-zinc-600">These details appear on your website after publishing. {{ ($isSelfServiceWebsite ?? false) || ($retailPublicationPilot ?? false) || $privateTrial ? 'Add a name and email to publish. You can leave the rest blank.' : 'You can save now and finish the remaining details before you publish.' }}</p><div class="grid gap-3 sm:grid-cols-2"><label class="text-sm font-semibold">Business name<input name="contact_name" maxlength="120" value="{{ old('contact_name', $setup?->contact_name ?: $tenant->name) }}" class="mt-1 block w-full rounded border-zinc-300"></label><label class="text-sm font-semibold">Email<input name="contact_email" type="email" value="{{ old('contact_email', $setup?->contact_email) }}" class="mt-1 block w-full rounded border-zinc-300"></label><label class="text-sm font-semibold">Phone <span class="font-normal">(optional)</span><input name="contact_phone" value="{{ old('contact_phone', $setup?->contact_phone) }}" class="mt-1 block w-full rounded border-zinc-300"></label><label class="text-sm font-semibold">Hours <span class="font-normal">(optional)</span><input name="hours" value="{{ old('hours', $setup?->hours) }}" placeholder="Mon–Fri, 8am–5pm" class="mt-1 block w-full rounded border-zinc-300"></label><label class="text-sm font-semibold sm:col-span-2">Service area <span class="font-normal">(optional)</span><input name="service_area" value="{{ old('service_area', $setup?->service_area) }}" placeholder="Towns, counties, or neighborhoods you serve" class="mt-1 block w-full rounded border-zinc-300"></label></div></section>
             <section data-step="4" class="hidden space-y-4 pt-5">
-                @if($privateTrial)
+                @if($retailPublicationPilot ?? false)
+                    <h3 class="text-lg font-bold">4. Private preview</h3>
+                    <p class="text-sm leading-6 text-zinc-600">Save your draft and preview it before publishing. Add products from your catalog.</p>
+                @elseif($privateTrial)
                     <h3 class="text-lg font-bold">4. Private preview</h3>
                     <p class="text-sm leading-6 text-zinc-600">Save your draft, then try the desktop and mobile previews. Activate your plan to publish or connect a domain.</p>
                 @else
@@ -277,11 +285,45 @@
                     next.click();
                 }
             });
-            form.addEventListener('submit', event => {
+            form.addEventListener('submit', async event => {
+                event.preventDefault();
                 if (step < steps.length) {
-                    event.preventDefault();
                     next.click();
+                    return;
                 }
+                const save = finish.querySelector('button');
+                if (save.disabled) return;
+                const alert = form.querySelector('[data-save-error]');
+                alert.classList.add('hidden');
+                save.disabled = true;
+                try {
+                    const response = await fetch(form.action, {
+                        method: 'POST', body: new FormData(form), redirect: 'error',
+                        headers: {Accept: 'application/json'}
+                    });
+                    const result = await response.json();
+                    if (response.ok && result.location) {
+                        window.location.assign(result.location);
+                        return;
+                    }
+                    const field = Object.keys(result.errors ?? {})[0];
+                    if (field) {
+                        const input = form.elements.namedItem(field);
+                        const panel = form.querySelector('[name="' + CSS.escape(field) + '"]')?.closest('[data-step]');
+                        if (panel) render(Number(panel.dataset.step));
+                        input?.focus?.();
+                        alert.textContent = result.errors[field][0];
+                    } else {
+                        alert.textContent = response.status === 409
+                            ? 'This website changed. Your entries are still here. Reopen the website in another tab to compare.'
+                            : 'Couldn’t save. Check your access to this business and try again.';
+                    }
+                } catch {
+                    alert.textContent = 'Save unconfirmed. Check the website in another tab before trying again.';
+                }
+                alert.classList.remove('hidden');
+                alert.scrollIntoView({block: 'nearest'});
+                save.disabled = false;
             });
             form.addEventListener('invalid', event => {
                 const panel = event.target.closest('[data-step]');

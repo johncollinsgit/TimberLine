@@ -4,9 +4,14 @@ namespace App\Http\Controllers\Onboarding;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\ManagedWebsite\WebsiteIncludedAddress;
 use App\Services\Onboarding\FirstLoginWorkspaceProvisioner;
+use App\Services\Onboarding\SelfServiceTrialService;
 use App\Services\Tenancy\TenantBlueprintProfileService;
 use App\Support\Onboarding\UsBusinessConfirmation;
+use App\Support\Tenancy\TenantHostBuilder;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -17,6 +22,66 @@ use RuntimeException;
 
 class FirstLoginWorkspaceController extends Controller
 {
+    public function availability(Request $request, WebsiteIncludedAddress $addresses): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless(config('self_service.registration_enabled') && $user instanceof User
+            && $user->is_active && $user->hasVerifiedEmail()
+            && (! $user->tenants()->exists() || FirstLoginWorkspaceProvisioner::canAddStore($user)), 403);
+        $input = $request->validate([
+            'name' => ['required_without:address', 'string', 'max:120'],
+            'address' => ['required_without:name', 'string', 'max:63'],
+        ]);
+        $label = isset($input['address']) ? strtolower($input['address']) : $addresses->suggest($input['name']);
+        $available = $addresses->available($label);
+
+        return response()->json(['address' => $label, 'available' => $available,
+            'url' => $available ? 'https://'.$addresses->hostname($label) : null])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function addStore(Request $request): Response
+    {
+        abort_unless(FirstLoginWorkspaceProvisioner::canAddStore($request->user()), 403);
+
+        return response()->view('onboarding.self-service-workspace', [
+            'workspaceName' => '', 'storeStart' => true, 'additionalStore' => true,
+            'requestId' => (string) Str::uuid(),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function storeAdditional(Request $request, FirstLoginWorkspaceProvisioner $provisioner, TenantHostBuilder $hosts): RedirectResponse
+    {
+        $owner = $request->user();
+        abort_unless(FirstLoginWorkspaceProvisioner::canAddStore($owner), 403);
+        $input = $request->validate([
+            'workspace_name' => ['required', 'string', 'max:120'],
+            'us_business' => ['accepted'],
+            'request_id' => ['required', 'uuid'],
+            'address' => ['nullable', 'string', 'max:63'],
+        ], UsBusinessConfirmation::MESSAGES);
+        $modules = app(\App\Services\Onboarding\BranchSelectionService::class)
+            ->normalize(config('module_catalog.offers.store.included_module_keys', []), false);
+        try {
+            $result = $provisioner->provision($owner, $input['workspace_name'], 'candle_maker', $modules, [
+                'business_template' => 'candle_maker', 'store_start' => true, 'branch_selection' => $modules,
+                'start_path' => 'self', 'us_business' => true,
+            ], isset($input['address']) ? strtolower($input['address']) : null, $input['request_id']);
+        } catch (UniqueConstraintViolationException $error) {
+            if (! isset($input['address']) || app(WebsiteIncludedAddress::class)->available(strtolower($input['address']))) {
+                throw $error;
+            }
+
+            return back()->withInput()->withErrors(['address' => 'That address is unavailable. Try another name.']);
+        }
+        $request->session()->put('tenant_id', $result['tenant_id']);
+        $destination = app(SelfServiceTrialService::class)->activeForTenant($result['tenant_id'])
+            && config('managed_website.editor_enabled') ? 'managed-website.products.create' : 'dashboard';
+        $path = route($destination, ['tenant_id' => $result['tenant_id']], false);
+
+        return redirect()->to($hosts->canonicalLandlordUrlForPath($path) ?? $path);
+    }
+
     public function show(TenantBlueprintProfileService $blueprintService): Response|RedirectResponse
     {
         $user = request()->user();
@@ -151,6 +216,7 @@ class FirstLoginWorkspaceController extends Controller
 
         $validated = $request->validate([
             'workspace_name' => ['required', 'string', 'max:120'],
+            'address' => ['nullable', 'string', 'max:63'],
             ...($template ? ['us_business' => ['accepted']] : []),
             'template_key' => ['required', 'string', Rule::in($this->allowedTemplateKeys())],
             'hardest_part' => ['nullable', 'string', Rule::in(array_keys($this->hardestPartOptions()))],
@@ -202,8 +268,15 @@ class FirstLoginWorkspaceController extends Controller
                 $workspaceName,
                 (string) $validated['template_key'],
                 $selectedModuleKeys,
-                $guideAnswers
+                $guideAnswers,
+                $store && isset($validated['address']) ? strtolower($validated['address']) : null
             );
+        } catch (UniqueConstraintViolationException $error) {
+            if (! $store || ! isset($validated['address']) || app(WebsiteIncludedAddress::class)->available(strtolower($validated['address']))) {
+                throw $error;
+            }
+
+            return back()->withInput()->withErrors(['address' => 'That address is unavailable. Try another name.']);
         } catch (RuntimeException) {
             return back()
                 ->withErrors(['workspace_name' => 'Workspace creation did not complete. Please try again.'])
