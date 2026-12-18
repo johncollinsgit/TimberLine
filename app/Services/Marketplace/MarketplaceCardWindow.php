@@ -316,7 +316,7 @@ class MarketplaceCardWindow
             $action = $capture ? 'capture' : 'cancel';
             $response = $client->withHeaders(['Idempotency-Key' => 'mm-'.$action.'-'.$row->uuid])
                 ->post($url.'/'.$action, $capture ? ['amount_to_capture' => $row->provider_cart['quote']['total'],
-                    'final_capture' => 'true', 'expand' => ['latest_charge.balance_transaction']] : []);
+                    'expand' => ['latest_charge.balance_transaction']] : []);
             abort_unless($response->successful(), 502);
             $intent = $response->json();
             $this->verify($row, $intent);

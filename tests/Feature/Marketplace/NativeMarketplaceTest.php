@@ -2196,6 +2196,12 @@ function marketCardFixture($test, int $count = 1): array
             return Http::response($state->intent);
         }
         if ($path === '/v1/payment_intents/pi_order/capture') {
+            // These manual PaymentIntents have a single capture. Stripe rejects even final_capture=true.
+            expect($request->data())->not->toHaveKey('final_capture')
+                ->and($request->header('Idempotency-Key'))->toBe(['mm-capture-'.$state->intent['metadata']['marketplace_checkout']]);
+            if (! empty($state->captureUnavailable)) {
+                return Http::response([], 503);
+            }
             $state->captures++;
             $amount = (int) $request['amount_to_capture'];
             $state->intent['latest_charge'] = [...$state->intent['latest_charge'], 'captured' => true, 'amount_captured' => $amount, 'balance_transaction' => ['fee' => 193]];
@@ -2314,6 +2320,23 @@ test('card window reprices a two maker bag, locks competing checkouts and captur
         ->and(Order::first()->tax_cents)->toBe(392)->and(Order::first()->shipping_cents)->toBe(600)
         ->and(Order::first()->lines()->sole()->listing_id)->toBe($f['listing']->id)
         ->and(StockReservation::whereNotNull('committed_at')->count())->toBe(1);
+});
+
+test('card window retries an uncaptured intent with the same single capture request and key', function () {
+    $this->freezeSecond();
+    extract(marketCardFixture($this));
+    marketCardAuthorize($state);
+    $this->post($url.'/refresh')->assertRedirect();
+    $this->travel(30)->minutes();
+    $state->captureUnavailable = true;
+    $this->artisan('marketplace:process-cards')->assertFailed();
+    expect($checkout->refresh()->status)->toBe('card_capture')->and($state->captures)->toBe(0)->and(Order::count())->toBe(0);
+    $state->captureUnavailable = false;
+    $this->artisan('marketplace:process-cards')->assertSuccessful();
+    $this->artisan('marketplace:process-cards')->assertSuccessful();
+    $requests = Http::recorded(fn ($request) => str_ends_with($request->url(), '/payment_intents/pi_order/capture'))->values();
+    expect($requests)->toHaveCount(2)->and($requests[0][0]->data())->toBe($requests[1][0]->data())
+        ->and($state->captures)->toBe(1)->and(Order::sole()->total_cents)->toBe(9844);
 });
 
 test('card window captures the original two credits once and records a partial refund tax reversal', function () {
