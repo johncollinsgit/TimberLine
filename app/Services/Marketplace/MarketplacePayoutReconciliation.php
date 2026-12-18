@@ -102,7 +102,7 @@ class MarketplacePayoutReconciliation
 
     private function findPayout(PendingRequest $client, array $transfer, int $amount, array $failedPayouts): ?array
     {
-        $replacement = null;
+        $match = null;
         foreach ($this->rows($client, 'payouts', ['created' => ['gte' => $transfer['created']]]) as $payout) {
             if (! $this->validPayout($payout) || ($payout['reconciliation_status'] ?? null) !== 'completed') {
                 continue;
@@ -117,16 +117,15 @@ class MarketplacePayoutReconciliation
                 if (($entry['source'] ?? null) === $transfer['destination_payment']) {
                     abort_unless(($entry['currency'] ?? null) === 'usd' && ($entry['amount'] ?? null) === $amount, 409);
 
-                    if (! $failedPayouts) {
-                        return $payout;
-                    }
-                    abort_if($replacement !== null, 409, 'Review ambiguous replacement payouts.');
-                    $replacement = $payout;
+                    // Do not unlock newer sales on an ambiguous first deposit.
+                    // Check every page before accepting the original or a replacement.
+                    abort_if($match !== null, 409, 'Review ambiguous bank payouts.');
+                    $match = $payout;
                 }
             }
         }
 
-        return $replacement;
+        return $match;
     }
 
     private function rows(PendingRequest $client, string $endpoint, array $filters): \Generator

@@ -159,6 +159,20 @@ it('transfers once after fulfillment and verifies the actual bank batch before s
         ->and($statement->fresh()->paid_at)->toBeNull()->and($this->provider->sent)->toBe(1);
 });
 
+it('leaves the first deposit unconfirmed when two automatic batches both claim the transfer', function () {
+    $this->artisan('marketplace:settle-makers')->assertSuccessful();
+    $this->provider->payouts = [$this->provider->payout, [...$this->provider->payout, 'id' => 'po_conflicting']];
+
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertFailed();
+    expect(Statement::sole()->status)->toBe('transferred')
+        ->and(Statement::sole()->paid_at)->toBeNull()
+        ->and(Operation::where('kind', MarketplaceMakerSettlements::KIND)->sole()->result)->not->toHaveKey('payout_id');
+
+    unset($this->provider->payouts);
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
+    expect(Statement::sole()->status)->toBe('paid')->and($this->provider->sent)->toBe(1);
+});
+
 it('reconciles a replacement bank deposit to the original transfer and monitors it for late returns', function () {
     $service = app(MarketplaceMakerSettlements::class);
     $first = $service->settle($this->maker->id);
