@@ -86,6 +86,9 @@ class MarketplaceSupplierTransfers
         abort_if($orders->isEmpty(), 409);
         foreach ($orders as $order) {
             $source = $order->checkout?->snapshot['merchant'] ?? [];
+            // Preserve lookup and rejection recovery for an existing claim. Never create a new legacy transfer for a platform sale.
+            abort_if(($source['stripe_platform'] ?? false) === true && ! self::attempt($statement),
+                409, 'Use the marketplace payout schedule for platform orders.');
             abort_unless($order->provider === 'stripe' && ! $order->test_mode && ($source['livemode'] ?? false) === true
                 && ($source['account_id'] ?? null) === $account->provider_account_id && ($source['store_id'] ?? null) === $store->id
                 && ($source['tenant_id'] ?? null) === $store->tenant_id, 409, 'Only live Stripe orders from this merchant can use Connect transfers.');

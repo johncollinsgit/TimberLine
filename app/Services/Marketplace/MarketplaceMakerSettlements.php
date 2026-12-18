@@ -15,6 +15,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Ramsey\Uuid\Uuid;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /** One immutable transfer claim per enrolled maker and US marketplace week. */
 class MarketplaceMakerSettlements
@@ -25,12 +26,13 @@ class MarketplaceMakerSettlements
         private MarketplaceStripePlatform $platform,
         private MakerStripeOnboarding $onboarding,
         private MarketplaceOrders $orders,
+        private MarketplaceTransferFunds $funds,
     ) {}
 
     public function enabled(): bool
     {
         return config('marketplace.stripe_platform.automatic_payouts') && $this->platform->enabled()
-            && $this->platform->webhookSecret() && $this->platform->paymentVerified()
+            && $this->platform->webhookSecret() && $this->platform->paymentVerified() && $this->funds->reserveCents() !== null
             && ($this->platform->live() ? config('marketplace.stripe_live_verified') : app()->environment('local', 'testing'));
     }
 
@@ -40,13 +42,6 @@ class MarketplaceMakerSettlements
         $week = now('America/New_York')->format('o-W');
 
         return Uuid::uuid5(Uuid::NAMESPACE_URL, "mm:settlement:{$mode}:{$this->platform->accountId()}:{$makerId}:{$week}")->toString();
-    }
-
-    private function eligible(int $makerId, bool $lock = false): Collection
-    {
-        return LedgerEntry::forMaker($makerId, ! $this->platform->live())
-            ->whereNull('statement_id')->whereNotNull('eligible_at')->orderBy('id')
-            ->when($lock, fn ($query) => $query->lockForUpdate())->get();
     }
 
     private function openStatement(int $makerId): bool
@@ -68,12 +63,21 @@ class MarketplaceMakerSettlements
             && ($merchant['livemode'] ?? null) === $this->platform->live()
             && ($merchant['store_id'] ?? null) === $store->id && ($merchant['tenant_id'] ?? null) === $store->tenant_id,
             409, 'Review this statement against its original payment account.');
+        if ($checkout->snapshot['manual_card'] ?? false) {
+            $tax = $checkout->provider_cart['tax_record'] ?? [];
+            abort_unless($checkout->provider_session_ref === $checkout->provider_payment_ref
+                && $order->provider_order_gid === $checkout->provider_payment_ref
+                && preg_match('/^tax_[A-Za-z0-9]+$/D', $tax['id'] ?? '')
+                && ($tax['total'] ?? null) === $order->total_cents && ($tax['tax'] ?? null) === $order->tax_cents,
+                409, 'Verify the final captured order and sales tax before payout.');
+        }
     }
 
     private function verifyFulfillment(int $makerId, Collection $entries): Collection
     {
         $lines = OrderLine::where('maker_id', $makerId)->whereIn('id', $entries->pluck('order_line_id'))
             ->with('order.checkout')->get();
+        abort_unless($lines->count() === $entries->pluck('order_line_id')->unique()->count(), 409);
         foreach ($lines as $line) {
             $this->verifySource($line->order);
             // A canceled line and its refund can net to zero. They cannot fund a transfer.
@@ -91,17 +95,115 @@ class MarketplaceMakerSettlements
         return max($this->platform->live() ? 14 : 0, (int) config('marketplace.stripe_platform.initial_hold_days', 14));
     }
 
-    private function initialHold(int $makerId, Collection $orders): bool
+    private function confirmedDeposit(int $makerId, ?string $destination): ?Operation
     {
-        $days = $this->initialHoldDays();
-        if ($orders->contains(fn ($order) => $order->checkout->paid_at->lte(now()->subDays($days)))) {
-            return false;
+        if (! $destination) {
+            return null;
         }
 
-        return ! Operation::where('kind', self::KIND)->where('status', 'deposited')
-            ->whereIn('subject_id', Statement::where('maker_id', $makerId)->where('status', 'paid')->select('id'))
-            ->lazyById()->contains(fn ($op) => $op->payload['source'] === $this->platform->accountId()
-                && $op->payload['live'] === $this->platform->live());
+        $paid = Statement::where('maker_id', $makerId)->where('status', 'paid')->whereNotNull('paid_at');
+
+        return Operation::where('kind', self::KIND)->where('status', 'deposited')
+            ->whereIn('subject_id', (clone $paid)->select('id'))->lazyByIdDesc()
+            ->first(function (Operation $operation) use ($makerId, $destination, $paid) {
+                $payload = $operation->payload;
+                $result = $operation->result;
+
+                return ($payload['source'] ?? null) === $this->platform->accountId()
+                    && ($payload['live'] ?? null) === $this->platform->live()
+                    && ($payload['maker_id'] ?? null) === $makerId
+                    && ($payload['request']['destination'] ?? null) === $destination
+                    && preg_match('/^po_[a-zA-Z0-9]+$/D', $result['payout_id'] ?? '')
+                    && preg_match('/^tr_[a-zA-Z0-9]+$/D', $result['transfer_id'] ?? '')
+                    && (clone $paid)->whereKey($operation->subject_id)->where('bank_reference', $result['transfer_id'])
+                        ->where('amount_cents', $payload['request']['amount'])->exists();
+            });
+    }
+
+    /** Hold each positive sale line independently. Apply net debits even during the first-deposit hold. */
+    private function earnings(int $makerId, ?string $destination, bool $lock = false): array
+    {
+        $now = now();
+        $all = LedgerEntry::forMaker($makerId, ! $this->platform->live())->whereNull('statement_id')->orderBy('id')
+            ->when($lock, fn ($query) => $query->lockForUpdate())->get();
+        [$entries, $pending] = $all->partition(fn ($entry) => $entry->eligible_at?->lte($now));
+        $unresolved = $pending->groupBy('order_line_id')->contains(fn ($rows) => $rows->sum('amount_cents') < 0);
+        $deposit = $this->confirmedDeposit($makerId, $destination);
+        $until = null;
+        if ($entries->isNotEmpty()) {
+            $groups = $entries->groupBy('order_line_id');
+            $lines = OrderLine::where('maker_id', $makerId)->whereIn('id', $groups->keys())
+                ->with(['order:id,checkout_id,provider', 'order.checkout:id,paid_at'])->get(['id', 'order_id']);
+            $held = [];
+            foreach ($lines as $line) {
+                $date = $line->order?->checkout?->paid_at?->copy()->addDays($this->initialHoldDays());
+                if (! $date && $line->order?->provider === 'stripe') {
+                    $held[$line->id] = true;
+                    $unresolved = true;
+                } elseif (! $deposit && $date?->gt($now) && $groups[$line->id]->sum('amount_cents') > 0) {
+                    $held[$line->id] = true;
+                    $until = $until === null || $date->lt($until) ? $date : $until;
+                }
+            }
+            $entries = $entries->reject(fn ($entry) => isset($held[$entry->order_line_id]));
+        }
+        $eligible = (int) $entries->sum('amount_cents');
+
+        return ['entries' => $entries, 'deposit' => $deposit, 'eligible' => $eligible,
+            'pending' => (int) $all->sum('amount_cents') - $eligible, 'unresolved' => $unresolved, 'hold_until' => $until];
+    }
+
+    private function assertReady(int $makerId, bool $lock = false): void
+    {
+        $this->orders->assertSupplierReady($makerId, ! $this->platform->live());
+        $returns = MakerReturn::whereIn('order_line_id', OrderLine::where('maker_id', $makerId)
+            ->whereHas('order', fn ($q) => $q->where('test_mode', ! $this->platform->live()))->select('id'))
+            ->where('status', '!=', 'declined')->when($lock, fn ($query) => $query->lockForUpdate())->get();
+        abort_if($returns->contains(fn ($return) => ! $return->refundConfirmed()), 409, 'Resolve pending returns before payout.');
+    }
+
+    /** The maker dashboard uses the same payment dates as the weekly scheduler. No Stripe requests. */
+    public function balance(int $makerId, bool $test = false): array
+    {
+        if (! $this->platform->enabled() || $test === $this->platform->live()) {
+            return [...$this->orders->unassignedEarnings($makerId, $test),
+                'initial_hold' => false, 'hold_until' => null, 'paused' => false];
+        }
+        $earnings = $this->earnings($makerId, $this->onboarding->destination($makerId));
+        $paused = $earnings['unresolved'] || $earnings['eligible'] < 0 || $this->openStatement($makerId);
+        if (! $paused && ($earnings['eligible'] > 0 || $earnings['hold_until'])) {
+            try {
+                $this->assertReady($makerId);
+            } catch (HttpException $e) {
+                if ($e->getStatusCode() !== 409) {
+                    throw $e;
+                }
+                $paused = true;
+            }
+        }
+
+        return ['pending' => $earnings['pending'], 'eligible' => $earnings['eligible'], 'paused' => $paused,
+            'initial_hold' => ! $earnings['deposit'], 'hold_until' => $earnings['hold_until']];
+    }
+
+    /** Offline payment review cannot advance the first payout of a platform sale. */
+    public function assertManualEligible(Statement $statement): void
+    {
+        $platformOrders = Order::where('provider', 'stripe')->whereHas('lines', fn ($q) => $q->whereIn('id',
+            $statement->entries()->select('order_line_id')))->with('checkout')->get()
+            ->filter(fn ($order) => ($order->checkout?->snapshot['merchant']['stripe_platform'] ?? null) === true);
+        if ($platformOrders->isEmpty()) {
+            return;
+        }
+        $makerId = $statement->maker_id;
+        abort_if(Statement::where('maker_id', $makerId)->whereIn('status', ['sending', 'transferred', 'stopped', 'payout_failed'])
+            ->exists(), 409, 'Resolve the original maker transfer first.');
+        $deposit = $this->confirmedDeposit($makerId, $this->onboarding->destination($makerId));
+        foreach ($platformOrders as $order) {
+            $this->verifySource($order);
+            abort_if(! $deposit && $order->checkout->paid_at->gt(now()->subDays($this->initialHoldDays())),
+                409, 'Wait until each sale completes its first payout hold.');
+        }
     }
 
     public function settle(int $makerId): ?Statement
@@ -113,43 +215,41 @@ class MarketplaceMakerSettlements
         if (! $destination || ! Maker::whereKey($makerId)->where('status', 'approved')->exists()) {
             return null;
         }
-        $entries = $this->eligible($makerId);
-        $amount = (int) $entries->sum('amount_cents');
+        $earnings = $this->earnings($makerId, $destination);
+        $entries = $earnings['entries'];
+        $amount = $earnings['eligible'];
+        abort_if($earnings['unresolved'], 409, 'Review unresolved earnings before payout.');
         if ($amount <= 0) {
             return null;
         }
         $orders = $this->verifyFulfillment($makerId, $entries);
-        if ($this->initialHold($makerId, $orders)) {
-            return null;
+        $deposit = $earnings['deposit'];
+        if ($deposit && $deposit->updated_at->gte(now()->subDays(14))) {
+            app(MarketplacePayoutReconciliation::class)->reconcile($deposit);
+            abort_unless($deposit->fresh()->status === 'deposited', 409, 'Resolve the prior bank payout first.');
         }
 
         // A webhook can be delayed. Check refunds and disputes before locking the exact batch.
         foreach ($orders as $order) {
-            app(MarketplaceCardDisputes::class)->beforeTransfer($order);
+            app(MarketplaceCardDisputes::class)->beforeTransfer($order, $makerId);
         }
         $client = $this->platform->client();
         $this->onboarding->verifyDestination($client, $makerId, $destination);
-        $balance = $client->get(MarketplaceSupplierTransfers::API.'balance');
-        $available = collect($balance->json('available', []))->firstWhere('currency', 'usd');
-        abort_unless($balance->successful() && $balance->json('livemode') === $this->platform->live()
-            && is_int($available['amount'] ?? null) && $available['amount'] >= $amount,
-            409, 'Verify available marketplace funds before transferring earnings.');
+        $check = $this->funds->check($client, $amount);
 
         // The claim must outlive a crash, timeout or concurrent scheduler run.
         abort_if(DB::transactionLevel() && ! app()->runningUnitTests(), 409);
-        $attempt = DB::transaction(function () use ($makerId, $destination, $entries, $amount) {
+        $attempt = DB::transaction(function () use ($makerId, $destination, $entries, $amount, $check) {
             Setting::whereKey(1)->lockForUpdate()->firstOrFail();
+            $this->funds->assertCurrent($check);
             Maker::whereKey($makerId)->where('status', 'approved')->lockForUpdate()->firstOrFail();
             abort_unless($this->enabled() && $this->onboarding->destination($makerId) === $destination
                 && ! $this->openStatement($makerId), 409);
-            $this->orders->assertSupplierReady($makerId, ! $this->platform->live());
-            $current = $this->eligible($makerId, true);
-            abort_unless($entries->toArray() === $current->toArray(), 409, 'Review updated earnings before payout.');
+            $this->assertReady($makerId, true);
+            $fresh = $this->earnings($makerId, $destination, true);
+            $current = $fresh['entries'];
+            abort_unless(! $fresh['unresolved'] && $entries->toArray() === $current->toArray(), 409, 'Review updated earnings before payout.');
             $this->verifyFulfillment($makerId, $current);
-            $returns = MakerReturn::whereIn('order_line_id', OrderLine::where('maker_id', $makerId)
-                ->whereHas('order', fn ($q) => $q->where('test_mode', ! $this->platform->live()))->select('id'))
-                ->where('status', '!=', 'declined')->lockForUpdate()->get();
-            abort_if($returns->contains(fn ($return) => ! $return->refundConfirmed()), 409, 'Resolve pending returns before payout.');
 
             $statement = Statement::create(['uuid' => (string) Str::uuid(), 'maker_id' => $makerId,
                 'amount_cents' => $amount, 'status' => 'sending', 'approved_at' => now()]);
@@ -161,7 +261,7 @@ class MarketplaceMakerSettlements
                         'transfer_group' => 'mm_statement_'.$statement->uuid]],
             ]);
             Audit::create(['action' => 'statement.automatic_transfer_requested', 'subject_id' => $statement->id,
-                'details' => ['amount_cents' => $amount, 'operation' => $attempt->uuid, 'live' => $this->platform->live()]]);
+                'details' => ['amount_cents' => $amount, 'operation' => $attempt->uuid, 'live' => $this->platform->live(), 'balance_check' => $check]]);
 
             return $attempt;
         });
