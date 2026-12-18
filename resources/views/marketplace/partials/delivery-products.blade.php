@@ -25,7 +25,7 @@
                 [$nextStep, $nextAction] = \App\Services\Marketplace\MakerShippingSetup::nextStep($maker, $setup, $listings);
             @endphp
             <div class="postage-next">
-                <div class="row"><strong>FedEx</strong><small>Rates by box · 4 × 6 labels</small></div>
+                <div class="row"><strong>{{ $carrier->value }}</strong><small>Rates by box · 4 × 6 labels</small></div>
                 <a href="{{ $nextStep === 'launch' ? $base.'/launch' : $url.'?step='.$nextStep }}" class="button">{{ $nextAction }}</a>
             </div>
         @else

@@ -8,7 +8,7 @@ use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
 use App\Services\Marketplace\MarketplaceAccess;
-use App\Services\Marketplace\MarketplaceFedEx;
+use App\Services\Marketplace\MarketplaceCarrier;
 use App\Services\Marketplace\MarketplaceLabels;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,10 +38,10 @@ class MarketplaceLabelController
         $blocked = ! $order->test_mode && $this->labels->blocked($id);
         $matches = $this->labels->contentsMatch($lines, $boxes);
         $cleared = $this->labels->cleared($order);
+        $carrier = MarketplaceCarrier::forBox($boxes->first());
         $eligible = $maker->status === 'approved' && ! $blocked && $cleared
             && ! $lines->contains(fn ($line) => $line->fulfilled_at)
-            && config('marketplace.fedex.labels') && app(MarketplaceFedEx::class)->configured()
-            && ($order->test_mode || config('marketplace.fedex.live_verified'))
+            && $boxes->every(fn ($box) => $this->labels->readyForLabel($order, $box))
             && ! $boxes->contains(fn ($box) => in_array($box['operation']?->status, MarketplaceLabels::HOLDS, true));
 
         $buy = $eligible && $matches;
@@ -50,7 +50,7 @@ class MarketplaceLabelController
             && $lines->contains(fn ($line) => $line->quantity > $line->refunded_quantity)
             ? $this->labels->repackVersion($lines, $boxes) : null;
 
-        return response()->view('marketplace.labels', compact('maker', 'order', 'boxes', 'lines', 'cleared', 'adjustments', 'blocked', 'buy', 'history', 'matches', 'repack', 'shippingCredit'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.labels', compact('maker', 'order', 'boxes', 'lines', 'cleared', 'adjustments', 'blocked', 'buy', 'history', 'matches', 'repack', 'shippingCredit', 'carrier'))->header('Cache-Control', 'private, no-store');
     }
 
     public function update(Request $request, int $id, int $order): RedirectResponse
@@ -116,9 +116,10 @@ class MarketplaceLabelController
         abort_unless($this->labels->contentsMatch($order->lines()->where('maker_id', $id)->get(), $boxes), 409, 'Review the changed order before printing.');
         $op = $boxes->get($index)['operation'] ?? null;
         abort_unless($op, 404);
+        $carrier = MarketplaceCarrier::forBox($boxes->get($index))->value;
 
         return response($this->labels->document($op), 200, [
-            'Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="FedEx-'.$order->id.'-'.($index + 1).'.pdf"',
+            'Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="'.$carrier.'-'.$order->id.'-'.($index + 1).'.pdf"',
             'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff', 'Referrer-Policy' => 'no-referrer',
         ]);
     }

@@ -1,6 +1,6 @@
 @include('marketplace.partials.store-order-status', ['checkoutId' => $line->order->checkout_id,'makerId' => $line->maker_id])
-@if(!request()->attributes->has('studio_maker') && collect($line->order->checkout?->snapshot['carrier']['parcels'] ?? [])->contains('maker_id',$line->maker_id))
-    <a class="button" href="{{ route('marketplace.public.maker.labels',[$line->maker_id,$line->order_id]) }}">FedEx labels &amp; tracking</a>
+@if(!request()->attributes->has('studio_maker') && $parcel = collect($line->order->checkout?->snapshot['carrier']['parcels'] ?? [])->firstWhere('maker_id',$line->maker_id))
+    <a class="button" href="{{ route('marketplace.public.maker.labels',[$line->maker_id,$line->order_id]) }}">{{ $parcel['carrier'] ?? 'FedEx' }} labels &amp; tracking</a>
 @endif
 @unless($line->order->test_mode)
     @php

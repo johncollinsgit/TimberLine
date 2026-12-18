@@ -4,25 +4,26 @@ namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\Order;
 use App\Services\ManagedWebsite\WebsiteLabelDocumentService;
+use App\Services\ManagedWebsite\WebsiteShippingPlanService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 
 class FedExLabelEvidence
 {
-    public function __construct(private MarketplaceFedEx $fedex) {}
+    public function __construct(private WebsiteShippingPlanService $addresses) {}
 
     private function check(bool $condition): void
     {
         if (! $condition) {
-            throw ValidationException::withMessages(['shipping' => 'The original FedEx shipment could not be verified. Refresh its status or contact support before shipping.']);
+            throw ValidationException::withMessages(['shipping' => 'The original shipment could not be verified. Refresh its status or contact support before shipping.']);
         }
     }
 
     private function amount(mixed $value, int $expected): void
     {
         if ($expected <= 0 || FedExParcelMap::cents($value) !== $expected) {
-            throw ValidationException::withMessages(['shipping_rate' => 'FedEx returned a different postage amount. Do not ship or buy another label. Contact support to review the original shipment.']);
+            throw ValidationException::withMessages(['shipping_rate' => 'The carrier returned a different postage amount. Do not ship or buy another label. Contact support to review the original shipment.']);
         }
     }
 
@@ -30,12 +31,14 @@ class FedExLabelEvidence
     public function shipment(Order $order, array $box, string $action = 'refresh'): array
     {
         $carrier = $order->checkout->snapshot['carrier'];
-        $this->check($carrier['account'] === $this->fedex->account()
+        $transport = MarketplaceCarrier::forBox($box);
+        $this->check($transport->frozenAccount($carrier, $box) === $transport->account()
+            && ($transport !== MarketplaceCarrier::Usps || $order->test_mode === str_starts_with((string) $transport->config('key'), 'EZTK'))
             && preg_match('/^shp_[A-Za-z0-9]+$/D', $box['shipment_id'])
             && preg_match('/^rate_[A-Za-z0-9]+$/D', $box['rate_id']));
         $path = 'shipments/'.$box['shipment_id'];
         try {
-            $client = $this->fedex->client();
+            $client = $transport->client();
             $response = match ($action) {
                 'buy' => $client->post($path.'/buy', ['rate' => ['id' => $box['rate_id']]]),
                 'void' => $client->post($path.'/refund'),
@@ -47,7 +50,19 @@ class FedExLabelEvidence
         $shipment = $response->json();
         $this->check($response->successful() && ($shipment['id'] ?? '') === $box['shipment_id']
             && ($shipment['mode'] ?? '') === ($order->test_mode ? 'test' : 'production'));
-        foreach (['to_address' => $carrier['destination'], 'from_address' => $box['origin'], 'return_address' => $box['return'] ?? $box['origin']] as $key => $address) {
+        $destination = $carrier['destination'];
+        if ($transport === MarketplaceCarrier::Usps) {
+            $address = $shipment['to_address'] ?? [];
+            $this->check(isset($address['id'], $box['address_hash']) && hash_equals($box['address_hash'], hash('sha256', $address['id'])));
+            // USPS may complete ZIP+4 at purchase for the same verified address and unit.
+            if (isset($shipment['postage_label']['id']) && $this->addresses->verifiedPostalCompletion($address, [
+                'preflight_address_hash' => $box['address_hash'],
+                'destination_fingerprint' => $this->addresses->addressFingerprint($destination),
+            ])) {
+                $destination = $address;
+            }
+        }
+        foreach (['to_address' => $destination, 'from_address' => $box['origin'], 'return_address' => $box['return'] ?? $box['origin']] as $key => $address) {
             foreach (['name', 'street1', 'street2', 'city', 'state', 'country', 'zip'] as $field) {
                 $this->check(strcasecmp(trim($shipment[$key][$field] ?? ''), trim($address[$field] ?? '')) === 0);
             }
@@ -56,10 +71,10 @@ class FedExLabelEvidence
             $this->check(($box['parcel'][$field] ?? 0) > 0 && (float) ($shipment['parcel'][$field] ?? 0) === (float) $box['parcel'][$field]);
         }
         $rate = $shipment['selected_rate'] ?? collect($shipment['rates'] ?? [])->firstWhere('id', $box['rate_id']);
-        $this->check(($rate['id'] ?? '') === $box['rate_id'] && in_array($rate['carrier'] ?? '', ['FedEx', 'FedExDefault'], true)
+        $this->check(($rate['id'] ?? '') === $box['rate_id'] && $transport->matches($rate['carrier'] ?? null)
             && ($rate['shipment_id'] ?? $shipment['id']) === $shipment['id']
             && ($rate['mode'] ?? $shipment['mode']) === $shipment['mode']
-            && ($rate['carrier_account_id'] ?? '') === config('marketplace.fedex.account')
+            && ($rate['carrier_account_id'] ?? '') === $transport->config('account')
             && ($rate['currency'] ?? '') === 'USD' && ($rate['service'] ?? '') === $box['service']);
         $cost = $box['cents'];
         $this->amount($rate['rate'] ?? null, $cost);
@@ -78,7 +93,7 @@ class FedExLabelEvidence
         // Carrier-billed FedEx rates have no EasyPost postage fee. Where EasyPost
         // collects postage, verify the charged fee independently of the selected rate.
         $fees = collect($shipment['fees'] ?? [])->whereStrict('type', 'PostageFee');
-        if ($rate['carrier'] === 'FedExDefault' || $fees->isNotEmpty()) {
+        if ($transport === MarketplaceCarrier::Usps || $rate['carrier'] === 'FedExDefault' || $fees->isNotEmpty()) {
             $fee = $fees->first();
             $this->check($fees->count() === 1 && ($fee['charged'] ?? null) === true
                 && ($fee['refunded'] ?? null) === ($refund === 'refunded'));
@@ -87,7 +102,7 @@ class FedExLabelEvidence
         $tracker = $shipment['tracker'] ?? null;
         if ($tracker) {
             $this->check(preg_match('/^trk_[a-zA-Z0-9_]+$/D', $tracker['id'] ?? '')
-                && in_array($tracker['carrier'] ?? 'FedEx', ['FedEx', 'FedExDefault'], true)
+                && $transport->matches($tracker['carrier'] ?? $transport->value)
                 && ($tracker['tracking_code'] ?? null) === $shipment['tracking_code']
                 && ($tracker['shipment_id'] ?? $shipment['id']) === $shipment['id']
                 && ($tracker['mode'] ?? $shipment['mode']) === $shipment['mode']);

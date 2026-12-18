@@ -12,6 +12,7 @@ use App\Models\Marketplace\OrderLine;
 use App\Services\Marketplace\FedExParcelMap;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCardPricing;
+use App\Services\Marketplace\MarketplaceCarrier;
 use App\Services\Marketplace\MarketplaceFedEx;
 use App\Services\Marketplace\MarketplaceLabels;
 use App\Services\Marketplace\MarketplaceNativeCheckout;
@@ -46,37 +47,54 @@ beforeEach(function () {
     }
     $this->entries = $entries;
     $this->makerId = $entries['mug']['listing']->maker_id;
-    $this->api = $api = (object) ['shipments' => [], 'buys' => [], 'price' => '6.00', 'service' => 'FEDEX_GROUND', 'unavailable' => false];
+    $this->api = $api = (object) ['shipments' => [], 'buys' => [], 'voids' => [], 'price' => '6.00', 'service' => 'FEDEX_GROUND', 'unavailable' => false];
     Http::preventStrayRequests();
     Http::fake(function ($request) use ($api) {
         if ($request->url() === 'https://api.easypost.com/v2/shipments') {
-            expect($request->method())->toBe('POST')->and($request['shipment']['carrier_accounts'])->toBe(['ca_sandbox']);
+            $shipment = $request['shipment'];
+            $postal = $shipment['carrier_accounts'] === ['ca_postalfixture'];
+            $account = $postal ? 'ca_postalfixture' : 'ca_sandbox';
+            expect($request->method())->toBe('POST')->and($shipment['carrier_accounts'])->toBe([$account]);
             if ($api->unavailable) {
                 return Http::response([], 503);
             }
             $i = count($api->shipments) + 1;
             $id = 'shp_test'.$i;
-            $rate = ['id' => 'rate_test'.$i, 'shipment_id' => $id, 'mode' => 'test', 'carrier_account_id' => 'ca_sandbox', 'carrier' => 'FedExDefault',
-                'delivery_days' => 4, 'currency' => 'USD', 'service' => $api->service, 'rate' => $api->price];
+            $rate = ['id' => 'rate_test'.$i, 'shipment_id' => $id, 'mode' => 'test', 'carrier_account_id' => $account, 'carrier' => $postal ? 'USPS' : 'FedExDefault',
+                'delivery_days' => 4, 'currency' => 'USD', 'service' => $postal ? 'GroundAdvantage' : $api->service, 'rate' => $api->price];
             $rates = [$rate, [...$rate, 'shipment_id' => 'shp_other', 'rate' => '0.01'], [...$rate, 'mode' => 'production', 'rate' => '0.02']];
             if (! isset($api->noExpress)) {
-                $rates[] = [...$rate, 'service' => 'FEDEX_2_DAY', 'delivery_days' => 2, 'rate' => '9.00', 'id' => 'rate_fast'.$i];
+                $rates[] = [...$rate, 'service' => $postal ? 'Priority' : 'FEDEX_2_DAY', 'delivery_days' => 2, 'rate' => '9.00', 'id' => 'rate_fast'.$i];
             }
-            $api->shipments[$id] = $request['shipment'] + ['id' => $id, 'mode' => 'test', 'rates' => $rates];
+            $shipment['to_address']['id'] = 'adr_shipment'.$i;
+            $api->shipments[$id] = $shipment + ['id' => $id, 'mode' => 'test', 'rates' => $rates];
 
             return Http::response($api->shipments[$id]);
         }
-        if (! preg_match('~/shipments/(shp_test\d+)(/buy)?$~', $request->url(), $m)) {
+        if ($request->url() === 'https://easypost-files.s3.us-west-2.amazonaws.com/files/postage_label/sample.pdf') {
+            expect($request->hasHeader('Authorization'))->toBeFalse();
+
+            return Http::response('%PDF-1.4 sample');
+        }
+        if (! preg_match('~/shipments/(shp_test\d+)(/buy|/refund)?$~', $request->url(), $m)) {
             throw new RuntimeException('Unexpected outgoing call');
         }
         $id = $m[1];
-        if (isset($m[2])) {
-            expect($request->method())->toBe('POST')->and($request['rate']['id'])->toBe($api->shipments[$id]['rates'][0]['id']);
+        if (($m[2] ?? '') === '/buy') {
+            $rate = collect($api->shipments[$id]['rates'])->firstWhere('id', $request['rate']['id']);
+            expect($request->method())->toBe('POST')->and($rate)->not->toBeNull();
             $api->buys[] = $id;
-            $rate = $api->shipments[$id]['rates'][0];
             $api->shipments[$id] += ['selected_rate' => [...$rate, 'rate' => $api->selected ?? $rate['rate']],
                 'fees' => [['type' => 'PostageFee', 'charged' => true, 'amount' => $rate['rate'].'000', 'refunded' => false]],
-                'postage_label' => ['id' => 'pl_sample'], 'status' => 'pre_transit', 'tracking_code' => '123456789012'];
+                'postage_label' => ['id' => 'pl_sample', 'label_pdf_url' => 'https://easypost-files.s3.us-west-2.amazonaws.com/files/postage_label/sample.pdf'],
+                'status' => 'pre_transit', 'tracking_code' => '123456789012'];
+            if (! empty($api->lostBuy)) {
+                throw new \Illuminate\Http\Client\ConnectionException('Fictional lost label response');
+            }
+        } elseif (($m[2] ?? '') === '/refund') {
+            expect($request->method())->toBe('POST');
+            $api->voids[] = $id;
+            $api->shipments[$id]['refund_status'] = 'submitted';
         } elseif (isset($api->preflight)) {
             ($api->preflight)();
         }
@@ -112,17 +130,20 @@ function capturedMug($test, array $carrier, bool $free = false): Order
 {
     $maker = $test->makerId;
     $listing = $test->entries['mug']['listing']->id;
+    $postage = array_sum(array_column($carrier['parcels'], 'cents'));
+    $shipping = $free ? 0 : $postage;
+    $tax = (int) round((5000 + $shipping) * .07);
     $snapshot = ['carrier' => $carrier, 'lines' => [['listing_id' => $listing, 'maker_id' => $maker, 'quantity' => 1]],
-        'shipping_by_maker' => [$maker => 600], 'shipping_cents' => $free ? 0 : 600, 'shipping_subsidy_cents' => $free ? 600 : 0,
+        'shipping_by_maker' => [$maker => $postage], 'shipping_cents' => $shipping, 'shipping_subsidy_cents' => $free ? $postage : 0,
         'shipping_subsidy_actor' => $free ? 9 : null];
     $checkout = Checkout::create(['uuid' => Str::uuid(), 'session_hash' => hash('sha256', 'sample'), 'group_key' => 'shipping', 'provider' => 'stripe',
         'status' => 'paid', 'paid_at' => now(), 'expires_at' => now(), 'provider_payment_ref' => 'pi_sample', 'snapshot' => $snapshot]);
     $order = Order::create(['checkout_id' => $checkout->id, 'provider' => 'stripe', 'provider_order_gid' => 'cs_sample', 'number' => 'MM-1051',
         'group_key' => 'shipping', 'test_mode' => true, 'customer' => ['email' => 'sample@example.test'], 'email_hash' => hash('sha256', 'sample@example.test'),
-        'merchandise_cents' => 5000, 'shipping_cents' => $free ? 0 : 600, 'tax_cents' => $free ? 350 : 392, 'total_cents' => $free ? 5350 : 5992,
-        'status' => 'paid', 'shipping_allocated_at' => now(), 'shipping_subsidy_cents' => $free ? 600 : 0]);
+        'merchandise_cents' => 5000, 'shipping_cents' => $shipping, 'tax_cents' => $tax, 'total_cents' => 5000 + $shipping + $tax,
+        'status' => 'paid', 'shipping_allocated_at' => now(), 'shipping_subsidy_cents' => $free ? $postage : 0]);
     OrderLine::create(['order_id' => $order->id, 'maker_id' => $maker, 'listing_id' => $listing, 'provider_line_gid' => 'line_mug',
-        'title' => 'Mug', 'quantity' => 1, 'unit_price_cents' => 5000, 'maker_unit_cents' => 4500, 'shipping_credit_cents' => 600, 'rate_id' => 1]);
+        'title' => 'Mug', 'quantity' => 1, 'unit_price_cents' => 5000, 'maker_unit_cents' => 4500, 'shipping_credit_cents' => $postage, 'rate_id' => 1]);
     $payment = Mockery::mock(MarketplaceNativeCheckout::class);
     $payment->shouldReceive('reconcile')->andReturnUsing(fn () => isset($test->api->unpaid) ? null : $order->fresh());
     app()->instance(MarketplaceNativeCheckout::class, $payment);
@@ -293,4 +314,68 @@ it('keeps free delivery separate from maker credit and holds conflicting wallet 
     $buy = fn () => $this->labels->buy($order, $this->makerId, 0, 600, $this->owner->id);
     expect($buy)->toThrow(ValidationException::class)->and($buy()->status)->toBe('review')
         ->and($this->api->buys)->toBe(['shp_test1'])->and(LedgerEntry::count())->toBe(0);
+});
+
+function enableUspsFixture(): void
+{
+    config(['marketplace.usps.enabled' => true, 'marketplace.usps.labels' => true,
+        'marketplace.usps.key' => 'EZTK_postalfixture', 'marketplace.usps.account' => 'ca_postalfixture']);
+}
+
+it('buys only the original USPS rate once, prints privately and records the confirmed void', function (string $speed, string $service, int $cents) {
+    enableUspsFixture();
+    $carrier = heldParcelQuote($this, [$this->entries['mug']], $speed);
+    expect($carrier['parcels'][0])->toMatchArray(['carrier' => 'USPS', 'service' => $service, 'cents' => $cents]);
+    $order = capturedMug($this, $carrier);
+    $buy = fn () => $this->labels->buy($order, $this->makerId, 0, $cents, $this->owner->id);
+    $op = $buy();
+    expect($op->status)->toBe('purchased')->and($buy()->id)->toBe($op->id)
+        ->and($this->api->buys)->toBe(['shp_test1'])->and($this->labels->document($op))->toStartWith('%PDF-');
+    $pending = $this->labels->requestVoid($op, $this->owner->id);
+    expect($pending->status)->toBe('void_pending')->and(LedgerEntry::where('kind', 'postage_void')->count())->toBe(0);
+    $this->api->shipments['shp_test1']['refund_status'] = 'refunded';
+    $this->api->shipments['shp_test1']['fees'][0]['refunded'] = true;
+    expect($this->labels->refresh($pending)->status)->toBe('voided')->and($this->api->voids)->toBe(['shp_test1'])
+        ->and(LedgerEntry::where('kind', 'postage_void')->sum('amount_cents'))->toBe($cents)
+        ->and(LedgerEntry::where('kind', 'shipping_refund')->count())->toBe(0);
+})->with([['ground', 'GroundAdvantage', 600], ['express', 'Priority', 900]]);
+
+it('recovers a lost USPS purchase and records carrier-specific tracking after handoff', function () {
+    enableUspsFixture();
+    $order = capturedMug($this, heldParcelQuote($this, [$this->entries['mug']]));
+    $this->api->lostBuy = true;
+    $buy = fn () => $this->labels->buy($order, $this->makerId, 0, 600, $this->owner->id);
+    expect($buy)->toThrow(ValidationException::class)->and($buy()->status)->toBe('sending');
+    expect($this->labels->refresh(Operation::where('kind', MarketplaceLabels::KIND)->sole())->status)->toBe('purchased');
+    $this->labels->dispatch($order, $this->makerId, $this->owner->id);
+    $line = $order->lines()->sole();
+    expect($line->tracking_url)->toContain('tools.usps.com')->and($order->fresh()->parcelTracking($line->id)[0]['carrier'])->toBe('USPS')
+        ->and($this->api->buys)->toBe(['shp_test1']);
+});
+
+it('keeps mixed-carrier boxes separate and refuses to switch an approved maker to another carrier during a reduction', function () {
+    enableUspsFixture();
+    $vase = $this->entries['vase']['listing'];
+    Operation::create(['uuid' => Str::uuid(), 'kind' => 'mm_direct_store_install', 'status' => 'connected', 'subject_id' => $vase->maker_id, 'payload' => []]);
+    $entries = $this->entries;
+    $entries['mug']['quantity'] = 2;
+    $carrier = heldParcelQuote($this, $entries);
+    expect(array_column($carrier['parcels'], 'carrier'))->toBe(['USPS', 'FedEx'])
+        ->and(array_values(FedExParcelMap::summarize($carrier)['costs']))->toBe([600, 600]);
+    $reduced = reduceShippingSnapshot($carrier, $entries, [$entries['mug']['listing']->id => 1]);
+    expect(collect($reduced['carrier']['parcels'])->firstWhere('maker_id', $vase->maker_id))->toBe($carrier['parcels'][1]);
+    Operation::create(['uuid' => Str::uuid(), 'kind' => 'mm_direct_store_install', 'status' => 'connected', 'subject_id' => $this->makerId, 'payload' => []]);
+    expect(fn () => reduceShippingSnapshot($carrier, $entries, [$entries['mug']['listing']->id => 1]))->toThrow(ValidationException::class)
+        ->and($this->api->buys)->toBeEmpty();
+});
+
+it('offers USPS Ground Advantage for a PO box and omits Priority Mail above its package limit', function () {
+    enableUspsFixture();
+    $boxes = $this->shipping->pack([$this->entries['mug']]);
+    $boxes[0]['parcel'] = ['length' => 80, 'width' => 12, 'height' => 10, 'weight' => 24];
+    $destination = [...$this->destination, 'street1' => 'PO Box 124'];
+    expect(array_keys($this->shipping->rate($boxes, $destination)))->toBe(['ground'])
+        ->and(MarketplaceCarrier::Usps->configured(true))->toBeFalse();
+    expect(fn () => $this->shipping->rate($this->shipping->pack([$this->entries['mug']], MarketplaceCarrier::FedEx), $destination))
+        ->toThrow(ValidationException::class);
 });

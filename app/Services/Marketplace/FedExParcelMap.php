@@ -11,15 +11,6 @@ final class FedExParcelMap
 {
     public const PO_BOX = '/\b(?:P\.?\s*O\.?|Post\s+Office)\s*Box\b/i';
 
-    public static function speed(string $service): ?string
-    {
-        return match (strtoupper(str_replace('_', '', $service))) {
-            'FEDEXGROUND', 'GROUND', 'GROUNDHOMEDELIVERY', 'FEDEXHOMEDELIVERY', 'HOMEDELIVERY' => 'ground',
-            'FEDEX2DAY', 'FEDEX2DAYAM', 'FEDEXEXPRESSSAVER', 'STANDARDOVERNIGHT', 'PRIORITYOVERNIGHT', 'FIRSTOVERNIGHT' => 'express',
-            default => null,
-        };
-    }
-
     public static function cents(mixed $value): ?int
     {
         if (! is_string($value) || ! preg_match('/^(\d{1,5})(?:\.(\d{1,2})0*)?$/D', $value, $parts)) {
@@ -29,11 +20,11 @@ final class FedExParcelMap
         return (int) $parts[1] * 100 + (int) str_pad($parts[2] ?? '', 2, '0');
     }
 
-    public static function domestic(array $address): bool
+    public static function domestic(array $address, bool $allowPoBox = false): bool
     {
         return ($address['country'] ?? '') === 'US' && in_array($address['state'] ?? '', WebsiteShippingPolicyService::STATES, true)
             && filled($address['name'] ?? null) && filled($address['city'] ?? null) && filled($address['street1'] ?? null)
-            && ! preg_match(self::PO_BOX, $address['street1'].' '.($address['street2'] ?? ''))
+            && ($allowPoBox || ! preg_match(self::PO_BOX, $address['street1'].' '.($address['street2'] ?? '')))
             && preg_match('/^\d{5}(-\d{4})?$/D', $address['zip'] ?? '');
     }
 
@@ -49,23 +40,27 @@ final class FedExParcelMap
     {
         $parcels = $carrier['parcels'] ?? [];
         self::requireMatch(is_array($parcels) && count($parcels) >= 1 && count($parcels) <= 12
-            && self::domestic($carrier['destination'] ?? []) && filled($carrier['account'] ?? null));
+            && self::domestic($carrier['destination'] ?? [], allowPoBox: true) && filled($carrier['account'] ?? null));
         $items = $costs = $shipments = $origins = [];
         $speed = null;
         foreach ($parcels as $box) {
             $id = $box['maker_id'] ?? null;
             $shipment = $box['shipment_id'] ?? '';
-            $kind = self::speed($box['service'] ?? '');
+            $transport = MarketplaceCarrier::tryFrom($box['carrier'] ?? 'FedEx');
+            $kind = $transport?->speed($box['service'] ?? '');
             self::requireMatch(is_int($id) && $id > 0 && $kind && (! $speed || $kind === $speed)
                 && preg_match('/^shp_[A-Za-z0-9]+$/D', $shipment) && ! isset($shipments[$shipment])
                 && preg_match('/^rate_[A-Za-z0-9]+$/D', $box['rate_id'] ?? '')
                 && is_int($box['cents'] ?? null) && $box['cents'] > 0
                 && is_array($box['items'] ?? null) && $box['items'] !== []
                 && self::domestic($box['origin'] ?? []) && self::domestic($box['return'] ?? [])
-                && MakerShippingSetup::validParcel($box['parcel'] ?? []));
+                && self::domestic($carrier['destination'], allowPoBox: $transport === MarketplaceCarrier::Usps)
+                && filled($transport->frozenAccount($carrier, $box))
+                && ($transport !== MarketplaceCarrier::Usps || preg_match('/^[a-f0-9]{64}$/D', $box['address_hash'] ?? ''))
+                && MakerShippingSetup::validParcel($box['parcel'] ?? [], $transport, $box['service']));
             $speed = $kind;
             $shipments[$shipment] = $box;
-            $addresses = [$box['origin'], $box['return']];
+            $addresses = [$box['origin'], $box['return'], $transport->value, $transport->frozenAccount($carrier, $box)];
             $origins[$id] ??= $addresses;
             self::requireMatch($origins[$id] === $addresses);
             $costs[$id] = ($costs[$id] ?? 0) + $box['cents'];
@@ -95,6 +90,11 @@ final class FedExParcelMap
             $unchanged = $map['items'][$maker] == $before['items'][$maker];
             self::requireMatch($unchanged ? ($before['shipments'][$id] ?? null) === $box : ! isset($before['shipments'][$id]));
         }
+    }
+
+    public static function validateReduction(array $prior, array $carrier): void
+    {
+        self::checkReduction($carrier, self::summarize($carrier), $prior);
     }
 
     /** Compare original captured quantities here. Remaining quantities after refunds are checked per maker. */

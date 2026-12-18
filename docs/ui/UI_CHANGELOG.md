@@ -1,3 +1,10 @@
+## Markets & Makers USPS shipping · December 18, 2026
+
+Independent makers can rehearse Ground Advantage and Priority Mail through
+EasyPost. Pickup & shipping checks USPS box limits. Orders displays the service,
+label, tracking and void status for each package. FedEx and USPS parcels use
+the same private label and packing screens.
+
 ## Markets & Makers shipping · December 17, 2026
 
 Pickup & shipping shows a live box size check and the next setup step.

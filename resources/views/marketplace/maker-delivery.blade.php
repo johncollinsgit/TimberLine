@@ -132,7 +132,7 @@
             </fieldset>
             @if($native)
                 <div class="postage-next" data-postage>
-                    <div class="row"><strong>FedEx</strong><small>US shipping</small></div>
+                    <div class="row"><strong>{{ $carrier->value }}</strong><small>US shipping</small></div>
                     <small>Set your ship-from address and box sizes. Print labels in Orders after payment.</small>
                 </div>
             @endif
@@ -204,7 +204,7 @@
             <small>Use outside dimensions and empty weight including packing material.</small>
             <label>Box name<input name="name" maxlength="60" value="{{ $field('name',$box['name'] ?? '') }}" placeholder="Small mailer" required></label>
             @include('marketplace.partials.delivery-measures',['sizes'=>$box,'container'=>true])
-            <output class="box-fit" aria-live="polite" data-box-fit></output>
+            <output class="box-fit" aria-live="polite" data-box-fit data-limit="{{ $carrier->maxGirth() }}"></output>
             <label class="inline">Units per box<input type="number" name="capacity" min="1" max="100" required inputmode="numeric" value="{{ $field('capacity',$box['capacity'] ?? 1) }}"></label>
             <div class="row"><button class="button">Save box</button>@if($edit)<a href="{{ $url }}?step=boxes">Cancel</a>@endif</div>
         </form>
@@ -275,13 +275,14 @@
     const box = root.querySelector('form#box');
     if (box) {
         const output = box.querySelector('[data-box-fit]');
+        const limit = Number(output.dataset.limit);
         const checkBox = () => {
             const [length, width, height] = ['length', 'width', 'height'].map(key => Math.ceil(box.elements.namedItem(key).valueAsNumber)).sort((a,b)=>b-a);
             const combined = length + 2 * (width + height);
-            const invalid = combined > 165;
+            const invalid = combined > limit;
             output.toggleAttribute('data-error', invalid);
-            output.textContent = !Number.isFinite(combined) ? '' : (invalid ? 'Choose a smaller box · ' : '') + combined + ' of 165 in · Length + girth';
-            box.querySelector('[name=length]').setCustomValidity(invalid ? 'FedEx allows 165 inches in length plus girth.' : '');
+            output.textContent = !Number.isFinite(combined) ? '' : (invalid ? 'Choose a smaller box · ' : '') + combined + ' of ' + limit + ' in · Length + girth';
+            box.querySelector('[name=length]').setCustomValidity(invalid ? 'Length plus girth is limited to ' + limit + ' inches.' : '');
         };
         box.addEventListener('input', checkBox);
         checkBox();

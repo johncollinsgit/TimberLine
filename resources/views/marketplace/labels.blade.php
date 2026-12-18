@@ -1,5 +1,5 @@
-@extends('marketplace.management-layout', ['consoleRole'=>'maker', 'consoleContext'=>$maker->name, 'consoleBase'=>'/maker/'.$maker->id, 'consoleTitle'=>'FedEx shipping', 'consoleTab'=>'orders'])
-@section('title','FedEx shipping')
+@extends('marketplace.management-layout', ['consoleRole'=>'maker', 'consoleContext'=>$maker->name, 'consoleBase'=>'/maker/'.$maker->id, 'consoleTitle'=>$carrier->value.' shipping', 'consoleTab'=>'orders'])
+@section('title',$carrier->value.' shipping')
 @push('head')
 <style>
 .mm-main:has(.fedex-desk) {max-width:1080px}
@@ -83,7 +83,7 @@
     @elseif($blocked)
         <div class="notice">New labels are paused. Check your shipment reviews and earnings balance.</div>
     @elseif($buy && $boxes->contains(fn ($box) => ! $box['operation']))
-        <p>We deduct postage and any FedEx adjustments from your earnings.</p>
+        <p>We deduct postage and any carrier adjustments from your earnings.</p>
     @endif
     @if(!$cleared && !$boxes->contains(fn($b)=>in_array($b['operation']?->status,\App\Services\Marketplace\MarketplaceLabels::HOLDS,true)))
         <p class="hold" role="status">Packing is paused until the final payment and order review are complete.</p>
@@ -92,7 +92,7 @@
         <p>Voided {{ $retired->result['tracking'] }} &middot; &#36;{{ number_format($retired->result['cents']/100,2) }} credited</p>
     @endforeach
     @foreach($adjustments as $adjustment)
-        <p>FedEx {{ $adjustment->payload['delta'] > 0 ? 'credit' : 'charge' }} &middot; &#36;{{ number_format(abs($adjustment->payload['delta'])/100,2) }} &middot; {{ $adjustment->payload['reference'] }}</p>
+        <p>{{ $adjustment->payload['carrier'] ?? 'FedEx' }} {{ $adjustment->payload['delta'] > 0 ? 'credit' : 'charge' }} &middot; &#36;{{ number_format(abs($adjustment->payload['delta'])/100,2) }} &middot; {{ $adjustment->payload['reference'] }}</p>
     @endforeach
 </section>
 @if(! $matches && ! $lines->contains(fn ($line) => $line->fulfilled_at))
@@ -107,7 +107,7 @@
             <p>Use your saved box sizes for the remaining items. Check the new price before buying a label. Your customer pays nothing extra.</p>
             <form action="{{ $update }}" method="post">@csrf
                 <input type="hidden" name="version" value="{{ $repack }}">
-                <button class="button" name="action" value="repack">Repack and check FedEx rates</button>
+                <button class="button" name="action" value="repack">Repack and check {{ $carrier->value }} rates</button>
             </form>
         @else
             <p>Void any unused labels and resolve pending reviews before repacking.</p>
@@ -119,7 +119,7 @@
     @continue(! $matches && ! $box['operation'])
     @php($op = $box['operation'])
     <section @class(['panel','focus-box'=>$index===$next])>
-        <div class="box-title"><h2>Box {{ $loop->iteration }} &middot; {{ \App\Services\ManagedWebsite\WebsiteShippingSetupService::SERVICE_LABELS['FedEx:'.$box['service']] ?? str_replace('_',' ', $box['service']) }}</h2>
+        <div class="box-title"><h2>Box {{ $loop->iteration }} &middot; {{ $carrier->serviceName($box['service']) }}</h2>
             <span @class(['waiting'=>!$matches || in_array($op?->status,\App\Services\Marketplace\MarketplaceLabels::HOLDS,true)])>{{ match($op?->status){'purchased'=> $matches ? 'Label ready' : 'Do not use','void_pending'=>'Void pending','sending'=>'Checking','review'=>'Review required',null=>'Needs label',default=>ucfirst($op->status)} }}</span>
         </div>
         <p class="route">From {{ $box['origin']['city'] }}, {{ $box['origin']['state'] }} {{ $box['origin']['zip'] }}@if($box['return']!==$box['origin']) · Returns to {{ $box['return']['zip'] }}@endif</p>
@@ -155,7 +155,7 @@
                     @if($box['quote'])<input type="hidden" name="quote" value="{{ $box['quote']->uuid }}">@endif
                     <input type="hidden" name="parcel" value="{{ $box['uuid'] }}">
                     <input type="hidden" name="accepted" value="{{ $box['cents'] }}">
-                    <button class="button {{ $index === $next ? '' : 'secondary' }}" name="action" value="buy">{{ $order->test_mode ? 'Create test label' : 'Buy FedEx label' }} &middot; &#36;{{ number_format($box['cents']/100,2) }}</button>
+                    <button class="button {{ $index === $next ? '' : 'secondary' }}" name="action" value="buy">{{ $order->test_mode ? 'Create test label' : 'Buy '.$carrier->value.' label' }} &middot; &#36;{{ number_format($box['cents']/100,2) }}</button>
                 </form>
             @elseif($cleared)
                 <p>Label purchase paused. Check your shipping setup.</p>
@@ -165,7 +165,7 @@
                 <div class="bar">
                     <p>Postage &#36;{{ number_format($op->result['cents']/100,2) }}</p>
                     @if(in_array($op->status,['purchased','shipped','delivered'],true))
-                        <a class="text-link" href="{{ \App\Services\Marketplace\MarketplaceLabels::tracking($op->result['tracking'])['url'] }}" rel="noreferrer">Track {{ $op->result['tracking'] }}</a>
+                        <a class="text-link" href="{{ \App\Services\Marketplace\MarketplaceLabels::tracking($op->result['tracking'], carrier: $carrier)['url'] }}" rel="noreferrer">Track {{ $op->result['tracking'] }}</a>
                     @endif
                 </div>
                 @if(!in_array($op->result['status'],['unknown','pre_transit'],true))
@@ -189,7 +189,7 @@
                                 <input type="hidden" name="index" value="{{ $index }}">
                                 @if($box['quote'])<input type="hidden" name="quote" value="{{ $box['quote']->uuid }}">@endif
                                 <label class="check"><input type="checkbox" name="confirm" value="1" required> This box has not shipped. I will not use the label.</label>
-                                <p>Wait for FedEx confirmation before replacing this label.</p>
+                                <p>Wait for {{ $carrier->value }} confirmation before replacing this label.</p>
                                 <button class="button secondary" name="action" value="void">Request void</button>
                             </form>
                         </details>
@@ -199,9 +199,9 @@
             @elseif($op->status === 'review')
                 <p role="status" class="hold">Postage amounts disagree. Keep this box on hold and contact support before shipping.</p>
             @elseif($op->status === 'sending')
-                <p role="status">Waiting for FedEx. Refresh to check this label.</p>
+                <p role="status">Waiting for {{ $carrier->value }}. Refresh to check this label.</p>
             @elseif($op->status === 'void_pending')
-                <p role="status">Do not use this label. Your credit will appear when FedEx confirms the void.</p>
+                <p role="status">Do not use this label. Your credit will appear when {{ $carrier->value }} confirms the void.</p>
             @elseif($op->status === 'voided')
                 <p>Postage credited. Discard this label.</p>
             @else
@@ -216,8 +216,8 @@
 @if($ready)
     <form class="panel wide" action="{{ $update }}" method="post">@csrf
         <input type="hidden" name="handoff" value="{{ \App\Services\Marketplace\MarketplaceLabels::handoff($boxes) }}">
-        <h2>FedEx handoff</h2>
-        <label class="check"><input type="checkbox" name="confirm" value="1" required> I handed every box to FedEx.</label>
+        <h2>{{ $carrier->value }} handoff</h2>
+        <label class="check"><input type="checkbox" name="confirm" value="1" required> I handed every box to {{ $carrier->value }}.</label>
         <button class="button" name="action" value="ship">Mark shipped</button>
     </form>
 @endif

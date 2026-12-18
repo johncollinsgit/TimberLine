@@ -63,7 +63,7 @@ class SellerLaunch
         if (in_array($path, ['marketplace', 'both'], true)) {
             $setup = MakerShippingSetup::forMaker($maker);
             if ($setup['shipping'] ?? false) {
-                $methods['shipping'] = 'FedEx shipping';
+                $methods['shipping'] = MarketplaceCarrier::forMaker($maker)->value.' shipping';
             }
             if ($setup['pickup'] ?? false) {
                 $methods['pickup'] = 'Pickup';
@@ -76,7 +76,7 @@ class SellerLaunch
     public function signature(Maker $maker, string $method): string
     {
         $data = match ($method) {
-            'shipping' => [app(MarketplaceFedEx::class)->account(), array_intersect_key(MakerShippingSetup::forMaker($maker),
+            'shipping' => [MarketplaceCarrier::forMaker($maker)->account(), array_intersect_key(MakerShippingSetup::forMaker($maker),
                 array_flip(['shipping', 'origin', 'return', 'packages', 'items', 'processing_days', 'processing_days_by_listing']))],
             'pickup' => [EventPickupPolicy::forMaker($maker), array_intersect_key(MakerShippingSetup::forMaker($maker), array_flip(['processing_days', 'processing_days_by_listing']))],
             'shopify' => StoreOrderChannels::connections($maker)->map(fn ($row) => [
@@ -104,7 +104,7 @@ class SellerLaunch
             return false;
         }
         if ($method === 'shipping') {
-            return app(MarketplaceFedEx::class)->configured() && config('marketplace.fedex.labels')
+            return MarketplaceCarrier::forMaker($maker)->labelsReady(! app(MarketplaceFedEx::class)->live())
                 && ! app(MarketplaceLabels::class)->blocked($maker->id)
                 && isset(MakerShippingSetup::forMaker($maker)['items'][$listing->id])
                 && (! $checkStock || $listing->levels()->where('shopify_location_gid', 'eb:shipping:'.$maker->id)->where('quantity', '>', 0)->exists());
@@ -190,7 +190,9 @@ class SellerLaunch
                 $service = app(MarketplaceFedEx::class);
                 $rates = $service->rate($service->pack([['listing' => $item, 'quantity' => 1]]), $address);
 
-                return compact('signature') + ['summary' => $item->title.' · FedEx Ground $'.number_format($rates['ground'][0]['cents'] / 100, 2)];
+                $box = $rates['ground'][0];
+
+                return compact('signature') + ['summary' => $item->title.' · '.MarketplaceCarrier::forBox($box)->serviceName($box['service']).' $'.number_format($box['cents'] / 100, 2)];
             }
             if ($method === 'pickup') {
                 foreach ($item->pickup_location_ids ?? [] as $location) {
