@@ -408,7 +408,7 @@ Verified payment commits that reservation once; confirmed unpaid expiry restores
 marketplace availability once, without returning those units to the original
 channel. Refunds do not silently restock inventory.
 
-In production the native shipping pilot requires a verified carrier setup and an unexpired packed FedEx quote. Historical flat estimates and other local test paths do not establish shipping readiness. Review the [carrier and payment instructions](../markets-and-makers/README.md#carrier-and-exception-handling).
+In production the native shipping pilot requires a verified carrier setup and a current quote for every packed parcel. USPS test rates and labels are for makers without Shopify. Keep checkout and live postage off during rehearsal. Existing FedEx shipments retain their carrier. Historical flat estimates and other local test paths do not establish shipping readiness. Review the [carrier and payment instructions](../markets-and-makers/README.md#carrier-and-exception-handling).
 
 The cart shows separate shipping and pickup-location payment groups. Multiple
 makers may share shipping; pickup items must share one eligible pickup location.

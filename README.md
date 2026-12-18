@@ -126,8 +126,11 @@ latest online quantities in the maker workspace.
 pickup and keeps the buyer’s receipt in **Your orders**. The [management console map](docs/architecture/markets-makers-management-console.md)
 explains the separate operator reports, maker permissions and fictional preview.
 Modern Forestry’s selected retail catalog can be shared for browsing with checkout
-off. Shopify approval, live billing, FedEx labels and text delivery have separate
-activation checks.
+off. Makers without Shopify can set up USPS Ground Advantage and Priority Mail
+in **Pickup & shipping** and rehearse rates in **Shop setup**. [Shipping labels
+and tracking](docs/markets-and-makers/README.md#carrier-and-exception-handling)
+use EasyPost. Live postage, checkout, Shopify billing and text delivery have
+separate activation checks.
 
 ## Company vehicle locator
 

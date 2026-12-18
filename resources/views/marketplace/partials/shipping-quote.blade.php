@@ -24,11 +24,17 @@
         <p>Delivery to {{ $pendingDelivery->snapshot['carrier']['destination']['city'] }}, {{ $pendingDelivery->snapshot['carrier']['destination']['zip'] }} · {{ '$'.number_format($pendingDelivery->snapshot['shipping_cents']/100,2) }}</p>
         <a class="button wide" href="{{ $pendingDelivery->provider_cart['url'] }}">Resume secure checkout</a>
     @else
+    @php
+        $carriers = collect($group['lines'])->pluck('listing.maker')->unique('id')
+            ->map(fn($maker) => \App\Services\Marketplace\MarketplaceCarrier::forMaker($maker)->value)->unique();
+        $carrierName = $carriers->count() === 1 ? $carriers->first() : 'shipping';
+        $speedLabels = ['ground' => $carrierName === 'USPS' ? 'Ground Advantage' : 'Ground', 'priority' => 'Priority Mail', 'express' => 'Faster delivery'];
+    @endphp
     <details @if(!$quote || $errors->any()) open @endif>
         <summary>{{ $quote ? 'Change delivery address' : 'Where should we deliver?' }}</summary>
         <form action="/cart/shipping" method="post" class="stack">@csrf
-            @include('marketplace.partials.fedex-address')
-            <button class="button wide">Check FedEx rates</button>
+            @include('marketplace.partials.shipping-address')
+            <button class="button wide">Check {{ $carrierName }} rates</button>
         </form>
     </details>
     @if($quote)
@@ -37,12 +43,12 @@
             <input type="hidden" name="uuid" value="{{ $quote['uuid'] }}">
             <p class="parcel-info"><strong>{{ $quote['destination']['name'] }}</strong> · {{ implode(', ', array_filter(array_intersect_key($quote['destination'], array_flip(['street1','street2','city','state','zip'])))) }}</p>
             <fieldset class="stack">
-                <legend>FedEx delivery · {{ count($quote['choices']['ground']) }} {{ Str::plural('box', count($quote['choices']['ground'])) }}</legend>
+                <legend>{{ $carrierName === 'shipping' ? 'Delivery' : $carrierName.' delivery' }} · {{ count($quote['choices']['ground']) }} {{ Str::plural('box', count($quote['choices']['ground'])) }}</legend>
                 @foreach($quote['choices'] as $speed => $boxes)
                     <label class="delivery-rate">
                         <input type="radio" name="speed" value="{{ $speed }}" @checked($speed==='ground') required style="width:1.2rem;height:1.2rem">
-                        <span style="flex:1">{{ $speed==='ground' ? 'Ground' : 'Faster delivery' }}
-                            @if(min(array_column($boxes,'days')) > 0)<small>Up to {{ max(array_column($boxes,'days')) }} business days</small>@endif
+                        <span style="flex:1">{{ $speedLabels[$speed] }}
+                            @if(min(array_column($boxes,'days')) > 0)<small>Estimated {{ max(array_column($boxes,'days')) }} business days</small>@endif
                         </span>
                         <strong>{{ $freeShipping ? 'Free' : '$'.number_format(array_sum(array_column($boxes,'cents'))/100,2) }}</strong>
                     </label>
@@ -51,9 +57,9 @@
             @if(count($quote['choices']['ground'])>1)
                 <details class="parcel-info"><summary>By maker</summary>
                     @foreach(collect($quote['choices']['ground'])->groupBy('maker_id') as $makerId=>$parcels)
-                        <strong>{{ collect($group['lines'])->firstWhere('listing.maker_id',$makerId)['listing']->maker->name }}</strong> · {{ $parcels->count() }} {{ Str::plural('box', $parcels->count()) }}
+                        <strong>{{ collect($group['lines'])->firstWhere('listing.maker_id',$makerId)['listing']->maker->name }}</strong> · {{ $parcels->first()['carrier'] }} · {{ $parcels->count() }} {{ Str::plural('box', $parcels->count()) }}
                         @unless($freeShipping)
-                            <small>@foreach($quote['choices'] as $speed=>$shipment){{ $loop->first ? '' : ' · ' }}{{ $speed==='ground' ? 'Ground' : 'Faster' }} {{ '$'.number_format(collect($shipment)->where('maker_id',$makerId)->sum('cents')/100,2) }}@endforeach</small>
+                            <small>@foreach($quote['choices'] as $speed=>$shipment){{ $loop->first ? '' : ' · ' }}{{ $speedLabels[$speed] }} {{ '$'.number_format(collect($shipment)->where('maker_id',$makerId)->sum('cents')/100,2) }}@endforeach</small>
                         @else<br>
                         @endunless
                     @endforeach

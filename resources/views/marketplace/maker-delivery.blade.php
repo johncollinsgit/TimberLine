@@ -126,6 +126,13 @@
                     <label class="choice method"><input type="radio" name="method" value="{{ $key }}" required @checked(old('method',$initial)===$key)>{{ $label }}</label>
                 @endforeach
             </fieldset>
+            @if($native && $carrier === \App\Services\Marketplace\MarketplaceCarrier::Usps)
+                <div data-postage class="dl-plan">
+                    <div class="row"><strong>USPS</strong><small>{{ $carrier->labelsReady($carrier->testMode()) ? ($carrier->testMode() ? 'Test mode' : 'Labels in Orders') : 'Setup pending' }}</small></div>
+                    <p>Ground Advantage · Priority Mail</p>
+                    <small>Save your address, boxes and products, then test rates in Shop setup.</small>
+                </div>
+            @endif
             <label class="inline">Prep (business days)<input name="processing_days" type="number" inputmode="numeric" min="0" max="90" required value="{{ $field('processing_days',$setup['processing_days']) }}"></label>
             <input type="hidden" name="version" value="{{ $policy['version'] }}">
             <div data-pickup class="rule compact-group" role="group" aria-label="Missed pickups">
@@ -269,6 +276,7 @@
             if (section.matches('[data-shipment],[data-address]')) section.disabled = hidden;
             section.querySelectorAll('[data-required]').forEach(input => input.required = !hidden);
         };
+        hide('[data-postage]', !['shipping','both'].includes(root.querySelector('[name=method]:checked')?.value));
         hide('[data-pickup]', !['pickup','both'].includes(root.querySelector('[name=method]:checked')?.value));
         hide('[data-address=return]', !root.querySelector('[name=use_return]')?.checked);
         hide('[data-shipment]', !root.querySelector('[name=ship]')?.checked);

@@ -100,7 +100,7 @@
         @if($blocked)
             <p class="fine-print">Choose an available option or remove the affected item to continue.</p>
         @elseif(($rated ?? false) && $shipping && $checkoutReady)
-            @include('marketplace.partials.fedex-quote')
+            @include('marketplace.partials.shipping-quote')
         @else
             <form action="/checkout" method="post">@csrf<input type="hidden" name="group" value="{{ $group['key'] }}"><input type="hidden" name="uuid" value="{{ \Illuminate\Support\Str::uuid() }}"><button class="button wide" @disabled(!$checkoutReady)>{{ $checkoutReady ? 'Continue to secure checkout' : 'Checkout opens soon' }}</button></form>@if($checkoutReady && ($shopPayReady ?? false))<form action="/checkout" method="post" class="section-box">@csrf<input type="hidden" name="group" value="{{ $group['key'] }}"><input type="hidden" name="uuid" value="{{ \Illuminate\Support\Str::uuid() }}"><input type="hidden" name="payment_method" value="shop_pay"><button class="button wide secondary">Continue with Shop Pay</button></form>@endif
         @if($checkoutReady && config('marketplace.checkout_provider')==='everbranch' && app(\App\Services\Marketplace\MarketplacePayPal::class)->ready())<form action="/checkout" method="post" class="section-box">@csrf<input type="hidden" name="group" value="{{ $group['key'] }}"><input type="hidden" name="uuid" value="{{ \Illuminate\Support\Str::uuid() }}"><input type="hidden" name="payment_method" value="paypal"><button class="button wide secondary">Continue with PayPal</button></form>@endif

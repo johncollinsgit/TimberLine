@@ -10,7 +10,7 @@ use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
 use App\Models\User;
 use App\Services\Marketplace\MarketplaceAccess;
-use App\Services\Marketplace\MarketplaceFedEx;
+use App\Services\Marketplace\MarketplaceCarrier;
 use App\Services\Marketplace\MarketplaceLabels;
 use App\Services\Marketplace\MarketplaceNativeCheckout;
 use App\Services\Marketplace\MarketplaceOrders;
@@ -42,6 +42,15 @@ beforeEach(function (): void {
 
 function mmFedExOrder(bool $live = false): object
 {
+    return mmParcelOrder($live);
+}
+
+function mmParcelOrder(bool $live = false, bool $usps = false): object
+{
+    if ($usps) {
+        config(['marketplace.usps' => ['enabled' => true, 'labels' => true, 'live_verified' => $live,
+            'account' => 'ca_postal', 'key' => $live ? 'EZAK_fixture' : 'EZTK_fixture']]);
+    }
     $owner = Identity::create(['email' => 'owner@example.test', 'active' => true]);
     $buyer = Identity::create(['email' => 'buyer@example.test', 'active' => true]);
     $maker = Maker::create(['name' => 'Candles', 'slug' => 'candles', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Local']);
@@ -54,8 +63,15 @@ function mmFedExOrder(bool $live = false): object
         $boxes[] = ['maker_id' => $supplier->id, 'shipment_id' => 'shp_box'.$i, 'rate_id' => 'rate_box'.$i, 'service' => 'FEDEX_GROUND',
             'items' => [$supplier->id => 1], 'cents' => 625, 'parcel' => $parcel, 'origin' => $address, 'return' => $address];
     }
+    // One checkout may also contain another maker's legacy parcel.
+    if ($usps) {
+        foreach ([0, 2] as $i) {
+            $boxes[$i] = [...$boxes[$i], 'carrier' => 'USPS', 'service' => 'GroundAdvantage',
+                'address_hash' => hash('sha256', 'adr_box'.$i), 'account' => MarketplaceCarrier::Usps->account()];
+        }
+    }
     $checkout = Checkout::create(['uuid' => (string) Str::uuid(), 'session_hash' => hash('sha256', 'fixture'), 'provider' => 'stripe', 'connection_id' => null, 'group_key' => 'shipping',
-        'status' => 'paid', 'expires_at' => now(), 'paid_at' => now(), 'snapshot' => ['carrier' => ['account' => app(MarketplaceFedEx::class)->account(), 'parcels' => $boxes, 'destination' => $address]]]);
+        'status' => 'paid', 'expires_at' => now(), 'paid_at' => now(), 'snapshot' => ['carrier' => ['account' => MarketplaceCarrier::FedEx->account(), 'parcels' => $boxes, 'destination' => $address]]]);
     $order = Order::create(['provider' => 'stripe', 'checkout_id' => $checkout->id, 'connection_id' => null, 'provider_order_gid' => 'cs_fixture', 'number' => 'MM-TEST', 'identity_id' => $buyer->id,
         'email_hash' => hash('sha256', $buyer->email), 'customer' => ['email' => $buyer->email], 'group_key' => 'shipping', 'merchandise_cents' => 3000, 'shipping_cents' => 1875,
         'total_cents' => 4875, 'shipping_allocated_at' => now(), 'test_mode' => ! $live, 'status' => 'paid']);
@@ -73,7 +89,7 @@ function mmFedExOrder(bool $live = false): object
     $payments->shouldReceive('reconcile')->andReturn($order);
     app()->instance(MarketplaceNativeCheckout::class, $payments);
     $provider = (object) ['bought' => [], 'fail' => false, 'refund' => null, 'bad' => null, 'url' => 'https://easypost-files.s3.us-west-2.amazonaws.com/files/postage_label/fixture.pdf'];
-    Http::fake(function ($request) use ($provider, $address, $parcel, $live) {
+    Http::fake(function ($request) use ($provider, $address, $parcel, $live, $usps) {
         if ($request->url() === 'https://easypost-files.s3.us-west-2.amazonaws.com/files/postage_label/fixture.pdf') {
             expect($request->hasHeader('Authorization'))->toBeFalse();
 
@@ -100,9 +116,20 @@ function mmFedExOrder(bool $live = false): object
             $provider->refund = 'submitted';
         }
         $rate = ['id' => 'rate_box'.$i, 'carrier' => 'FedEx', 'carrier_account_id' => 'ca_testfixture', 'currency' => 'USD', 'service' => 'FEDEX_GROUND', 'rate' => $i === '3' ? '7.10' : '6.25'];
+        if ($usps) {
+            $rate = [...$rate, 'carrier' => 'USPS', 'carrier_account_id' => 'ca_postal', 'service' => 'GroundAdvantage'];
+        }
         $shipment = ['id' => 'shp_box'.$i, 'mode' => $live ? 'production' : 'test', 'from_address' => $address, 'to_address' => $address, 'return_address' => $address,
             'parcel' => $i === '3' ? ($provider->repacked ?? $parcel) : $parcel, 'rates' => [$rate], 'status' => $provider->state[$i] ?? 'pre_transit', 'refund_status' => $provider->refund];
+        if ($usps) {
+            $shipment['to_address']['id'] = 'adr_box'.$i;
+        }
         if (in_array($i, $provider->bought, true)) {
+            if ($usps) {
+                $shipment['to_address']['zip'] .= '-1234';
+                $shipment['to_address']['verifications']['delivery']['success'] = true;
+                $shipment['fees'] = [['type' => 'PostageFee', 'charged' => true, 'amount' => '6.25000', 'refunded' => $provider->refund === 'refunded']];
+            }
             $shipment += ['selected_rate' => $rate, 'tracking_code' => '123456789'.$i, 'postage_label' => ['id' => 'pl_box'.$i, 'label_url' => $provider->url]];
         }
         if (isset($shipment['selected_rate']) && isset($provider->fee)) {
@@ -469,4 +496,74 @@ it('rejects stale, foreign, unpaid, fully canceled or disputed repacks before as
     $this->get($f->url)->assertOk()->assertSee('No items remain')->assertDontSee('Repack and check');
     expect(Operation::where('kind', 'fedex_repack')->count())->toBe(0);
     Http::assertNothingSent();
+});
+
+it('prints one private USPS label per box and waits for a verified void before crediting', function () {
+    $f = mmParcelOrder(usps: true);
+    $this->withSession(['marketplace_identity' => $f->owner->id])->get($f->url)->assertOk()
+        ->assertSee('USPS Ground Advantage')->assertSee('Test only')->assertDontSee('FedEx');
+    $this->post($f->url, ['action' => 'buy', 'index' => 1, 'accepted' => 625])->assertNotFound();
+    foreach ([1, 2] as $attempt) {
+        $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 625])->assertSessionHasNoErrors();
+        $this->get($f->url.'/0/print')->assertOk()->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('Content-Disposition', 'inline; filename="USPS-'.$f->order->id.'-1.pdf"');
+    }
+    $this->get($f->url)->assertSee('tools.usps.com')->assertDontSee('www.fedex.com');
+    $this->withSession(['marketplace_identity' => $f->buyer->id])->get($f->url.'/0/print')->assertForbidden();
+    $op = Operation::where('kind', 'usps_label')->sole();
+    $op = $this->labels->requestVoid($op, $f->owner->id);
+    expect($f->provider->bought)->toBe(['0'])->and($op->status)->toBe('void_pending')
+        ->and(LedgerEntry::where('kind', 'postage_void')->count())->toBe(0);
+    $f->provider->refund = 'refunded';
+    expect($this->labels->refresh($op)->status)->toBe('voided')->and($this->labels->refresh($op)->status)->toBe('voided')
+        ->and(LedgerEntry::where('kind', 'postage_void')->sum('amount_cents'))->toBe(625)
+        ->and(LedgerEntry::whereNotNull('eligible_at')->count())->toBe(0);
+});
+
+it('shows USPS tracking to the buyer for the correct maker after dispatch', function () {
+    $f = mmParcelOrder(live: true, usps: true);
+    foreach ([0, 2] as $index) {
+        $this->labels->buy($f->order, $f->maker->id, $index, 625, $f->owner->id);
+    }
+    $this->labels->dispatch($f->order, $f->maker->id, $f->owner->id);
+    expect($f->order->fresh()->trackingPackages($f->line->id))->toHaveCount(2)
+        ->and(DB::table('marketplace_customer_notifications')->where('kind', 'usps_shipped')->count())->toBe(1);
+    $this->withSession(['marketplace_identity' => $f->buyer->id])->get('https://marketsandmakers.test/account/orders')
+        ->assertOk()->assertSee('Track USPS 1234567890')->assertSee('Track USPS 1234567892')
+        ->assertSee('Awaiting USPS scan.')->assertSee('tools.usps.com')->assertDontSee('Track FedEx');
+    $f->provider->state[0] = 'delivered';
+    $this->travel(32)->minutes();
+    expect($this->labels->refreshTracking())->toBe(2)
+        ->and($f->order->fresh()->trackingPackages($f->line->id)[0]['status'])->toBe('delivered');
+});
+
+it('rejects unverified postal changes and incorrect charges without automatically rebuying', function ($path) {
+    $f = mmParcelOrder(usps: true);
+    $op = $this->labels->buy($f->order, $f->maker->id, 0, 625, $f->owner->id);
+    $f->provider->bad = $path;
+    expect(fn () => $this->labels->document($op))->toThrow(ValidationException::class)
+        ->and($f->provider->bought)->toBe(['0']);
+})->with(['to_address.street1', 'to_address.street2', 'to_address.id', 'to_address.verifications.delivery.success',
+    'selected_rate.carrier', 'selected_rate.carrier_account_id', 'fees.0.amount', 'fees.0.type', 'fees.0.charged', 'mode']);
+
+it('blocks USPS postage after a store connection, account rotation or mode mismatch', function () {
+    $f = mmParcelOrder(usps: true);
+    $buy = fn () => $this->labels->buy($f->order, $f->maker->id, 0, 625, $f->owner->id);
+    config(['marketplace.usps.account' => 'ca_rotated']);
+    expect($buy)->toThrow(ValidationException::class);
+    config(['marketplace.usps.account' => 'ca_postal']);
+    $f->order->update(['test_mode' => false]);
+    expect($buy)->toThrow(ValidationException::class);
+    $f->order->update(['test_mode' => true]);
+    Operation::create(['kind' => 'mm_direct_store_install', 'uuid' => Str::uuid(), 'subject_id' => $f->maker->id, 'status' => 'connected', 'payload' => []]);
+    expect(MarketplaceCarrier::supportsUsps($f->maker))->toBeFalse()->and($buy)->toThrow(ValidationException::class);
+    Http::assertNothingSent();
+});
+
+it('prevents voiding an expired USPS label', function () {
+    $f = mmParcelOrder(usps: true);
+    $op = $this->labels->buy($f->order, $f->maker->id, 0, 625, $f->owner->id);
+    $this->travel(31)->days();
+    expect(fn () => $this->labels->requestVoid($op, $f->owner->id))->toThrow(ValidationException::class)
+        ->and($f->provider->refund)->toBeNull();
 });

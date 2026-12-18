@@ -400,8 +400,8 @@ Schedule::call(fn () => app(\App\Services\Marketplace\ChannelPrivacy::class)->pr
 
 Artisan::command('marketplace:fedex-tracking', function () {
     $count = app(\App\Services\Marketplace\MarketplaceLabels::class)->refreshTracking();
-    $this->info('Verified '.$count.' FedEx shipment updates.');
-})->purpose('Refresh confirmed FedEx handoffs with read-only provider requests');
+    $this->info('Verified '.$count.' carrier shipment updates.');
+})->purpose('Refresh confirmed USPS and FedEx handoffs with read-only provider requests');
 
 Schedule::command('marketplace:fedex-tracking')->everyFifteenMinutes()->withoutOverlapping(10)->runInBackground()
     ->when(fn () => \App\Services\Marketplace\MarketplaceLabels::trackingEnabled());

@@ -131,7 +131,7 @@ it('distinguishes shipment from delivery and checks the carrier proof against th
     $this->texts->run();
     Http::assertSentCount(1);
     Http::assertSent(fn ($r) => str_contains($r['Body'], 'marked an item shipped'));
-    $label = Operation::create(['uuid' => Str::uuid(), 'kind' => MarketplaceLabels::KIND, 'subject_id' => $line->id,
+    $label = Operation::create(['uuid' => Str::uuid(), 'kind' => 'fedex_label', 'subject_id' => $line->id,
         'payload' => [], 'status' => 'delivered', 'result' => ['tracking' => 'DIFFERENT', 'status' => 'delivered']]);
     $order->update(['fulfillment_details' => ['fedex_tracking' => [$line->id => [MarketplaceLabels::tracking('PRIVATE', 'delivered')]]]]);
     $this->texts->run();
@@ -151,7 +151,7 @@ it('distinguishes shipment from delivery and checks the carrier proof against th
 it('never turns a carrier refresh into a delivery after the buyer opts in', function () {
     $order = ($this->order)(['group_key' => 'shipping']);
     $line = ($this->item)($order, ['fulfillment_status' => 'fulfilled', 'fulfilled_at' => now()->subHours(2)]);
-    $label = Operation::create(['uuid' => Str::uuid(), 'kind' => MarketplaceLabels::KIND, 'subject_id' => $line->id,
+    $label = Operation::create(['uuid' => Str::uuid(), 'kind' => 'fedex_label', 'subject_id' => $line->id,
         'payload' => [], 'status' => 'delivered', 'result' => ['tracking' => 'MATCH', 'status' => 'delivered']]);
     $order->update(['fulfillment_details' => ['fedex_tracking' => [$line->id => [MarketplaceLabels::tracking('MATCH', 'delivered')]]]]);
     Audit::create(['action' => MarketplaceLabels::DELIVERY_CONFIRMED, 'subject_id' => $label->id]);

@@ -1,13 +1,13 @@
-@extends('marketplace.management-layout',['consoleRole'=>'operator','consoleTitle'=>'FedEx postage','consoleTab'=>'labels','consoleBase'=>'/marketplace/operations','consoleContext'=>'Markets & Makers'])
-@section('title','FedEx postage')
+@extends('marketplace.management-layout',['consoleRole'=>'operator','consoleTitle'=>'Shipping labels','consoleTab'=>'labels','consoleBase'=>'/marketplace/operations','consoleContext'=>'Markets & Makers'])
+@section('title','Shipping labels')
 @push('head')
 <style>
-details[name="fedex-review"]>summary {list-style:none;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-details[name="fedex-review"]>summary::-webkit-details-marker {display:none}
+details[name="postage-review"]>summary {list-style:none;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+details[name="postage-review"]>summary::-webkit-details-marker {display:none}
 </style>
 @endpush
 @section('content')
-<div class="heading-row"><h1>FedEx postage</h1><a class="text-link" href="{{ route('marketplace.operator.labels',['holds'=>1]) }}">Review {{ $pending['unresolved'] }} pending</a> <a class="text-link" href="{{ route('marketplace.operator.labels') }}">All shipments</a></div>
+<div class="heading-row"><h1>Shipping labels</h1><a class="text-link" href="{{ route('marketplace.operator.labels',['holds'=>1]) }}">Review {{ $pending['unresolved'] }} pending</a> <a class="text-link" href="{{ route('marketplace.operator.labels') }}">All shipments</a></div>
 @if($negative->isNotEmpty())
 <section class="panel">
     <h2>Labels paused</h2>
@@ -22,7 +22,7 @@ details[name="fedex-review"]>summary::-webkit-details-marker {display:none}
     @endphp
     <section class="panel">
         <h2>{{ $line->maker->name }} &middot; {{ $line->order->number }} @if($line->order->test_mode) &middot; TEST @endif</h2>
-        <p>{{ $op->payload['shipment'] }} &middot; {{ str_replace('_',' ',$op->status) }}</p>
+        <p>{{ $op->payload['carrier'] ?? 'FedEx' }} &middot; {{ $op->payload['shipment'] }} &middot; {{ str_replace('_',' ',$op->status) }}</p>
         @if($op->result)
             <p>{{ $op->result['tracking'] }} &middot; &#36;{{ number_format($op->result['cents']/100,2) }} &middot; {{ str_replace('_',' ',$op->result['status']) }}</p>
         @endif
@@ -30,7 +30,7 @@ details[name="fedex-review"]>summary::-webkit-details-marker {display:none}
             <form method="post" action="{{ $url }}">@csrf<button class="button secondary" name="action" value="refresh">Refresh status</button></form>
         @endunless
         @if(in_array($op->status,['sending','void_pending'],true) && $op->updated_at->lt(now()->subMinutes(15)))
-            <details name="fedex-review"><summary>Resolve a missing provider request</summary>
+            <details name="postage-review"><summary>Resolve a missing provider request</summary>
                 <form method="post" action="{{ $url }}">@csrf
                     <label>Carrier support reference and findings<input name="evidence" required minlength="10" maxlength="240"></label>
                     <label><input type="checkbox" name="confirm" value="1" required> The provider confirmed this request did not go through.</label>
@@ -42,7 +42,7 @@ details[name="fedex-review"]>summary::-webkit-details-marker {display:none}
             <p>{{ $entry->payload['reference'] }} &middot; &#36;{{ number_format($entry->payload['delta']/100,2) }} &middot; {{ $entry->payload['evidence'] }}</p>
         @endforeach
         @if($op->result)
-            <details name="fedex-review"><summary>Review adjustment</summary>
+            <details name="postage-review"><summary>Review adjustment</summary>
                 <p>Only record a separate invoice adjustment. Label purchases and confirmed voids are recorded automatically.</p>
                 <form action="{{ $url }}" method="post">@csrf
                     <label>Carrier transaction ID<input name="reference" required maxlength="100" minlength="5"></label>

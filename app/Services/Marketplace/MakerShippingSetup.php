@@ -95,7 +95,17 @@ final class MakerShippingSetup
         return self::ounces($weight['value'] ?? null, $weight['unit'] ?? null);
     }
 
-    public static function checkFit(array $item, array $box): void
+    public static function checkPackage(MarketplaceCarrier $carrier, array $box, float $itemWeight = 0): void
+    {
+        if (! $carrier->acceptsSize($box)) {
+            throw ValidationException::withMessages(['package' => 'USPS Ground Advantage allows up to 130 inches in length plus girth. Choose a smaller box.']);
+        }
+        if ($itemWeight + $box['weight'] > $carrier->maxWeightOunces()) {
+            throw ValidationException::withMessages(['weight' => 'The package exceeds the '.$carrier->value.' limit of '.($carrier->maxWeightOunces() / 16).' lb. Use a different package or offer pickup.']);
+        }
+    }
+
+    public static function checkFit(array $item, array $box, MarketplaceCarrier $carrier): void
     {
         $size = [$item['length'], $item['width'], $item['height']];
         $space = [$box['length'], $box['width'], $box['height']];
@@ -106,8 +116,6 @@ final class MakerShippingSetup
                 throw ValidationException::withMessages(['package' => 'This option is larger than its box. Check the measurements or choose another box.']);
             }
         }
-        if ($item['weight'] + $box['weight'] > 2400) {
-            throw ValidationException::withMessages(['weight' => 'The packed item exceeds 150 lb. Use a different package or offer pickup.']);
-        }
+        self::checkPackage($carrier, $box, $item['weight']);
     }
 }

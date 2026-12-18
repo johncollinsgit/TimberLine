@@ -8,7 +8,7 @@ use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
 use App\Services\Marketplace\MarketplaceAccess;
-use App\Services\Marketplace\MarketplaceFedEx;
+use App\Services\Marketplace\MarketplaceCarrier;
 use App\Services\Marketplace\MarketplaceLabels;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,14 +33,14 @@ class MarketplaceLabelController
         $lines = $order->lines()->where('maker_id', $id)->get()->keyBy('listing_id');
         $shippingCredit = $lines->sum('shipping_credit_cents') + LedgerEntry::where('maker_id', $id)
             ->whereIn('order_line_id', $lines->pluck('id'))->where('kind', 'shipping_refund')->sum('amount_cents');
-        $history = Operation::where('kind', MarketplaceLabels::KIND)->whereIn('subject_id', $lines->pluck('id'))->get();
-        $adjustments = Operation::where('kind', 'fedex_adjustment')->whereIn('subject_id', $history->pluck('id'))->get();
+        $history = Operation::whereIn('kind', MarketplaceLabels::KINDS)->whereIn('subject_id', $lines->pluck('id'))->get();
+        $adjustments = Operation::whereIn('kind', MarketplaceLabels::ADJUSTMENTS)->whereIn('subject_id', $history->pluck('id'))->get();
         $blocked = ! $order->test_mode && $this->labels->blocked($id);
         $matches = $this->labels->contentsMatch($lines, $boxes);
+        $carrier = MarketplaceCarrier::forBox($boxes->first());
         $eligible = $maker->status === 'approved' && ! $blocked && ! $order->review_required && $order->status === 'paid'
             && ! $lines->contains(fn ($line) => $line->fulfilled_at)
-            && config('marketplace.fedex.labels') && app(MarketplaceFedEx::class)->configured()
-            && ($order->test_mode || config('marketplace.fedex.live_verified'))
+            && $this->labels->purchasesEnabled($order, $maker, $boxes->first())
             && ! $boxes->contains(fn ($box) => in_array($box['operation']?->status, MarketplaceLabels::HOLDS, true));
 
         $buy = $eligible && $matches;
@@ -49,7 +49,7 @@ class MarketplaceLabelController
             && $lines->contains(fn ($line) => $line->quantity > $line->refunded_quantity)
             ? $this->labels->repackVersion($lines, $boxes) : null;
 
-        return response()->view('marketplace.labels', compact('maker', 'order', 'boxes', 'lines', 'adjustments', 'blocked', 'buy', 'history', 'matches', 'repack', 'shippingCredit'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.labels', compact('carrier', 'maker', 'order', 'boxes', 'lines', 'adjustments', 'blocked', 'buy', 'history', 'matches', 'repack', 'shippingCredit'))->header('Cache-Control', 'private, no-store');
     }
 
     public function update(Request $request, int $id, int $order): RedirectResponse
@@ -114,7 +114,7 @@ class MarketplaceLabelController
         abort_unless($op, 404);
 
         return response($this->labels->document($op), 200, [
-            'Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="FedEx-'.$order.'-'.($index + 1).'.pdf"',
+            'Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="'.MarketplaceCarrier::forBox($boxes->get($index))->value.'-'.$order->id.'-'.($index + 1).'.pdf"',
             'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff', 'Referrer-Policy' => 'no-referrer',
         ]);
     }
@@ -123,19 +123,19 @@ class MarketplaceLabelController
     {
         $pending = $this->labels->attention();
         $negative = $this->labels->negativeBalances()->get();
-        $ops = Operation::where('kind', MarketplaceLabels::KIND)
+        $ops = Operation::whereIn('kind', MarketplaceLabels::KINDS)
             ->when($request->boolean('holds'), fn ($q) => $q->whereIn('status', MarketplaceLabels::HOLDS))
             ->latest('id')->simplePaginate(25)->withQueryString();
         $lines = OrderLine::with(['order', 'maker'])->whereIn('id', $ops->pluck('subject_id'))->get()->keyBy('id');
         $names = Maker::whereIn('id', $negative->pluck('maker_id'))->pluck('name', 'id');
-        $adjustments = Operation::where('kind', 'fedex_adjustment')->whereIn('subject_id', $ops->pluck('id'))->get();
+        $adjustments = Operation::whereIn('kind', MarketplaceLabels::ADJUSTMENTS)->whereIn('subject_id', $ops->pluck('id'))->get();
 
         return response()->view('marketplace.label-operations', compact('pending', 'negative', 'ops', 'lines', 'names', 'adjustments'))->header('Cache-Control', 'private, no-store');
     }
 
     public function review(Request $request, string $uuid): RedirectResponse
     {
-        $op = Operation::where('kind', MarketplaceLabels::KIND)->where('uuid', $uuid)->firstOrFail();
+        $op = Operation::whereIn('kind', MarketplaceLabels::KINDS)->where('uuid', $uuid)->firstOrFail();
         $data = $request->validate([
             'action' => 'required|in:refresh,adjust,resolve',
             'confirm' => 'required_unless:action,refresh|accepted_if:action,adjust,resolve',

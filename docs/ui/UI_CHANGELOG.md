@@ -1,3 +1,10 @@
+## Markets & Makers shipping · December 17, 2026
+
+Makers without Shopify can check USPS Ground Advantage and Priority Mail
+rates in Shop setup. Pickup & shipping shows when the account is in test mode.
+Orders groups each maker’s packing slips, labels, reprints and void requests
+by box. Buyers see tracking for each box after handoff. Checkout stays off.
+
 ## Multiple stores and addresses · December 17, 2026
 
 Select the business name to switch stores or add an independent US Store.

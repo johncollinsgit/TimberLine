@@ -48,6 +48,11 @@ class Order extends Model
         return $item['images'][0] ?? null;
     }
 
+    public function trackingPackages(int $lineId): array
+    {
+        return $this->fulfillment_details['usps_tracking'][$lineId] ?? $this->fulfillment_details['fedex_tracking'][$lineId] ?? [];
+    }
+
     public function canShowPickupCode(OrderLine $line): bool
     {
         return (int) $line->order_id === (int) $this->id && str_starts_with($this->group_key, 'pickup:')

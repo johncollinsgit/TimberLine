@@ -384,7 +384,7 @@ class MarketplaceOrders
 
     public function financialReviewPending(Order $order): bool
     {
-        if (\App\Models\Marketplace\Operation::where('kind', MarketplaceLabels::KIND)->whereIn('status', MarketplaceLabels::HOLDS)
+        if (\App\Models\Marketplace\Operation::whereIn('kind', MarketplaceLabels::KINDS)->whereIn('status', MarketplaceLabels::HOLDS)
             ->whereIn('subject_id', $order->lines()->select('id'))->exists()) {
             return true;
         }

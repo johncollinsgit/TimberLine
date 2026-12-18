@@ -56,7 +56,7 @@ class PilotReviews
                 'Failed, uncertain or waiting over 30 min', route('marketplace.operator.index', ['tab' => 'activity']),
             ],
             'labels' => [
-                Operation::where('kind', MarketplaceLabels::KIND)->whereIn('status', MarketplaceLabels::HOLDS)->count(),
+                Operation::whereIn('kind', MarketplaceLabels::KINDS)->whereIn('status', MarketplaceLabels::HOLDS)->count(),
                 'Awaiting carrier review', route('marketplace.operator.labels', ['holds' => 1]),
             ],
             'transfers' => [
