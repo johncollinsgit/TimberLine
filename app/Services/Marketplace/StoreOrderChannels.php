@@ -120,9 +120,13 @@ class StoreOrderChannels
                 $matches = $direct
                     ? ! $row->shopify_store_id && (int) $row->channel_installation_id === $id
                     : ! $row->channel_installation_id && $row->shopify_store_id && (int) $row->shopify_store_id === (int) ($settings['store_id'] ?? 0);
-                if (! $matches || ! ($settings['enabled'] ?? false) || (int) ($settings['maker_id'] ?? 0) !== (int) $row->maker_id
-                    || ($requireLaunch && ! in_array($id, app(MarketplaceAccess::class)->settings()->readiness['live_shopify_installations'] ?? [], true))
-                    || ! $this->billingReady($row, $settings, $editorial)) {
+                if (! $matches || ! ($settings['enabled'] ?? false) || (int) ($settings['maker_id'] ?? 0) !== (int) $row->maker_id) {
+                    return false;
+                }
+                // The isolated development store can run test orders without live billing credentials.
+                if (! MarketplaceHostedShopify::allowsReviewCheckout($settings)
+                    && (($requireLaunch && ! in_array($id, app(MarketplaceAccess::class)->settings()->readiness['live_shopify_installations'] ?? [], true))
+                        || ! $this->billingReady($row, $settings, $editorial))) {
                     return false;
                 }
             } elseif ($row->channel_installation_id || ! app()->runningUnitTests()) {
