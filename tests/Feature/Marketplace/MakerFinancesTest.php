@@ -1,22 +1,32 @@
 <?php
 
+use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\LedgerEntry;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Operation;
+use App\Models\Marketplace\Order;
+use App\Models\Marketplace\OrderLine;
+use App\Models\Marketplace\Statement;
 use App\Models\Marketplace\Store;
 use App\Models\Tenant;
 use App\Models\TenantPaymentAccount;
 use App\Services\Billing\TenantStripeConnectionService;
 use App\Services\Marketplace\MakerStripeOnboarding;
+use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceStripePlatform;
+use Carbon\CarbonInterface;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Ramsey\Uuid\Uuid;
 
 beforeEach(function () {
     config([
+        'marketplace.stripe_platform.initial_hold_days' => 14,
         'marketplace.enabled' => true, 'marketplace.host' => 'marketsandmakers.test',
         'marketplace.checkout_provider' => 'everbranch', 'marketplace.checkout_enabled' => false,
         'services.stripe.account_id' => 'acct_everbranch', 'services.stripe.secret' => 'sk_test_everbranch',
@@ -62,6 +72,86 @@ beforeEach(function () {
     $this->daily = ['object' => 'balance_settings', 'payouts' => ['schedule' => ['interval' => 'daily'], 'status' => 'enabled']];
     $this->url = 'https://connect.stripe.com/setup/c/acct_maker/test-onboarding';
     $this->link = ['object' => 'v2.core.account_link', 'account' => 'acct_maker', 'livemode' => false, 'url' => $this->url, 'use_case' => ['type' => 'account_onboarding']];
+});
+
+function financeSale(Maker $maker, string $title, CarbonInterface $paidAt, bool $sandbox = true): OrderLine
+{
+    $store = app(MarketplaceAccess::class)->store();
+    $intent = 'pi_'.Str::random(12);
+    $checkout = Checkout::create([
+        'uuid' => (string) Str::uuid(), 'session_hash' => hash('sha256', Str::random()), 'provider' => 'stripe',
+        'paid_at' => $paidAt, 'expires_at' => $paidAt, 'group_key' => 'shipping', 'status' => 'paid',
+        'provider_payment_ref' => $intent, 'provider_cart' => ['payment_intent_id' => $intent],
+        'snapshot' => ['merchant' => ['stripe_platform' => true, 'store_id' => $store->id, 'tenant_id' => $store->tenant_id,
+            'account_id' => 'acct_markets', 'livemode' => ! $sandbox, 'platform_fingerprint' => app(MarketplaceStripePlatform::class)->fingerprint()],
+            'lines' => [
+                ['maker_id' => $maker->id + 100, 'listing_id' => 1, 'fees' => ['marketplace_cents' => 510, 'processing_cents' => 165, 'sold_item_cents' => 0]],
+                ['maker_id' => $maker->id, 'listing_id' => 1, 'fees' => ['marketplace_cents' => 500, 'processing_cents' => 175, 'sold_item_cents' => 0]],
+            ]],
+    ]);
+    $order = Order::create(['checkout_id' => $checkout->id, 'provider' => 'stripe', 'provider_order_gid' => 'cs_'.Str::random(),
+        'number' => 'MM-'.$checkout->id, 'customer' => ['email' => 'private@buyer.example.test'], 'email_hash' => hash('sha256', 'private@buyer.example.test'),
+        'group_key' => 'shipping', 'merchandise_cents' => 5000, 'total_cents' => 5000, 'currency' => 'USD',
+        'test_mode' => $sandbox, 'status' => 'paid', 'shipping_allocated_at' => now()]);
+    $line = OrderLine::create(['order_id' => $order->id, 'maker_id' => $maker->id, 'listing_id' => 1, 'provider_line_gid' => 'li_'.Str::random(),
+        'title' => $title, 'quantity' => 2, 'unit_price_cents' => 2500, 'maker_unit_cents' => 2162, 'maker_total_cents' => 4325,
+        'rate_id' => 1, 'fulfilled_at' => now(), 'fulfillment_status' => 'fulfilled']);
+    LedgerEntry::create(['source_key' => 'sale:'.$line->id, 'maker_id' => $maker->id, 'order_line_id' => $line->id,
+        'kind' => 'merchandise', 'amount_cents' => 4325, 'eligible_at' => now()]);
+
+    return $line;
+}
+
+it('estimates the next Monday transfer using each held sale and no bank arrival promise', function () {
+    $this->travelTo(Carbon::parse('2026-12-21 12:59:00 UTC')); // Monday, 7:59 a.m. Eastern
+    $makerId = $this->maker->id;
+    Operation::create(['kind' => 'mm_maker_recipient', 'subject_id' => $makerId, 'status' => 'ready',
+        'uuid' => Uuid::uuid5(Uuid::NAMESPACE_URL, "mm:recipient:test:acct_markets:{$makerId}")->toString(),
+        'payload' => ['owner_id' => $this->owner->id, 'request' => ['metadata' => $this->recipient['metadata']]],
+        'result' => ['account' => 'acct_maker']]);
+    financeSale($this->maker, 'Pine needle basket', now()->subDays(7)->addMinutes(2));
+    $this->get($this->screen)->assertOk()->assertSeeText('Available')->assertSeeText('Est. Mon, Jan 4, 2027')
+        ->assertSeeText('The earliest hold ends Dec 28, 2026')->assertSeeText('each sale for 14 days')
+        ->assertViewHas('balance', fn ($balance) => $balance['pending'] === 4325 && $balance['eligible'] === 0);
+    financeSale($this->maker, 'Glazed blue mug', now()->subDays(15));
+    $this->get($this->screen)->assertOk()->assertSeeText('Est. Mon, Dec 21')
+        ->assertViewHas('balance', fn ($balance) => $balance['pending'] === 4325 && $balance['eligible'] === 4325);
+    $this->travel(1)->minute();
+    $this->get($this->screen)->assertSeeText('Est. Mon, Dec 28');
+    $statement = Statement::create(['uuid' => (string) Str::uuid(), 'status' => 'transferred', 'maker_id' => $makerId, 'amount_cents' => 4325]);
+    LedgerEntry::oldest('id')->first()->update(['statement_id' => $statement->id]);
+    $this->get($this->screen)->assertSeeText('once your bank confirms this deposit')->assertDontSeeText('Est. Mon');
+    $statement->update(['status' => 'payout_failed']);
+    $this->get($this->screen)->assertSeeText('On hold')->assertSeeText('Your last deposit failed')->assertDontSeeText('Est. Mon');
+    config(['marketplace.stripe_platform.automatic_payouts' => false]);
+    $this->get($this->screen)->assertDontSeeText('Next payout')->assertSeeText('Payments still require review');
+    Http::assertNothingSent();
+});
+
+it('shows the frozen sale fees, refund and recovery entries to this maker only', function () {
+    $other = Maker::create(['name' => 'Another shop', 'slug' => 'another', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Pottery']);
+    $line = financeSale($this->maker, 'Summer teacup', now());
+    $foreign = financeSale($other, 'Other maker item', now());
+    financeSale($this->maker, 'Live item', now(), false);
+    LedgerEntry::create(['source_key' => 'mismatch', 'kind' => 'refund', 'amount_cents' => -999,
+        'maker_id' => $this->maker->id, 'order_line_id' => $foreign->id]);
+    foreach (['refund' => -2162, 'cancellation_fee' => -81, 'transfer_reversal' => 2162] as $kind => $amount) {
+        LedgerEntry::create(['source_key' => $kind, 'maker_id' => $this->maker->id, 'order_line_id' => $line->id,
+            'kind' => $kind, 'amount_cents' => $amount, 'eligible_at' => now()]);
+    }
+    $this->get($this->screen)->assertOk()->assertSeeText('After setup')->assertSeeText('Summer teacup')
+        ->assertSeeText('Marketplace fee')->assertSeeText('−$5.00')->assertSeeText('Payment processing')
+        ->assertSeeText('−$1.75')->assertSeeText('$43.25')->assertDontSeeText('−$5.10')
+        ->assertSeeText('Refunds')->assertSeeText('−$21.62')->assertSeeText('Cancellation fees')
+        ->assertSeeText('−$0.81')->assertSeeText('Transfer reversals')
+        ->assertDontSeeText('Live item')->assertDontSeeText('Other maker item')->assertDontSeeText('−$9.99')
+        ->assertDontSee('private@buyer.example.test')->assertDontSee('acct_markets');
+    foreach (range(1, 6) as $index) {
+        financeSale($this->maker, 'Other teacup '.$index, now());
+    }
+    $this->get($this->screen)->assertSeeText('Older activity')->assertDontSeeText('Summer teacup');
+    $this->get($this->screen.'&activity=2')->assertSeeText('Newer activity')->assertSeeText('Summer teacup');
+    Http::assertNothingSent();
 });
 
 it('shows an offline finance summary and blocks unapproved shops, revoked owners and live credentials', function () {
@@ -113,6 +203,7 @@ it('resumes an expired Stripe link with the original recipient and verifies its 
         };
     });
     $this->post($this->start, ['action' => 'start', 'account' => 'acct_other'])->assertRedirect($this->url);
+    $this->get($this->screen)->assertOk()->assertSeeText('Continue setup')->assertDontSeeText('Set up payouts');
     $operation = Operation::where('kind', 'mm_maker_recipient')->sole();
     Http::assertSent(fn (Request $request) => $request->url() === 'https://api.stripe.com/v2/core/accounts'
         && $request->hasHeader('Idempotency-Key', $operation->uuid) && $request['dashboard'] === 'express'

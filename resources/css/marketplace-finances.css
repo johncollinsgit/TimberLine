@@ -53,6 +53,17 @@
 }
 .mf-balances dt { font-size: 15px; font-weight: 600; }
 .mf-balances dd { font-size: clamp(28px, 3vw, 40px); font-weight: 700; letter-spacing: -.035em; line-height: 1.2; }
+.mf-next {
+    display: flex;
+    justify-content: space-between;
+    gap: 3px 12px;
+    flex-wrap: wrap;
+    padding: 12px 28px;
+    background: #f1f6ef;
+    font-size: 16px;
+}
+.mf-next span { display: inline-flex; align-items: center; gap: 8px; }
+.mh-main .mf-finances .mf-note { padding: 0 28px 12px; background: #f1f6ef; }
 .mf-setup { padding: 22px 28px; gap: 16px 30px; }
 .mf-setup > div { flex: 1 1 300px; }
 .mh-main .mf-finances .mf-setup p { margin-top: 6px; }
@@ -92,10 +103,24 @@
 .mh-main .mf-explainer summary { justify-content: flex-start; }
 .mh-main .mf-finances details p { padding-bottom: 9px; }
 .mh-main .mf-finances .mf-payout, .mh-main .mf-finances .mf-empty { border-top: 1px solid var(--mh-border); padding: 12px 0; }
-.mf-payout small { display: block; font-size: 14px; color: #455d4e; font-weight: 500; }
-.mf-payout strong { margin-left: auto; font-size: 19px; }
+.mf-entry {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    border-top: 1px solid var(--mh-border);
+    padding: 12px 30px 12px 0;
+    font-size: 16px;
+    font-weight: 600;
+}
+.mh-main .mf-finances :is(.mf-payout summary, .mf-entry) { flex-wrap: nowrap; }
+.mf-finances :is(.mf-payout, .mf-entry) span { min-width: 0; overflow-wrap: anywhere; }
+.mf-finances :is(.mf-payout, .mf-entry) small { display: block; font-size: 14px; color: #455d4e; font-weight: 500; }
+.mf-finances :is(.mf-payout, .mf-entry) strong { margin-left: auto; font-size: 19px; white-space: nowrap; }
 .mf-payout dl div { padding: 5px 0; font-size: 15px; }
 .mf-payout dl div:first-child { margin-top: 8px; }
+.mf-payout dd { overflow-wrap: anywhere; text-align: right; }
+#finance-activity, #payout-history { scroll-margin-top: 110px; }
+.mf-finances :is(.mf-payout, .mf-entry, nav) + #payout-history { margin-top: 16px; }
 @media (max-width: 660px) {
     .mf-balances {
         background: linear-gradient(180deg, #fffcf3 0%, #fffcf3d9 40%, transparent 87%),
@@ -105,6 +130,11 @@
         gap: 12px;
     }
     .mf-balances dt { font-size: 14px; }
+    .mf-next { padding: 10px 18px; font-size: 15px; }
+    .mh-main .mf-finances .mf-note { padding: 0 18px 10px; }
+    .mh-main .mf-finances :is(.mf-payout summary, .mf-entry) { gap: 9px; }
+    .mf-entry { padding-right: 23px; }
+    .mf-finances :is(.mf-payout, .mf-entry) strong { font-size: 17px; }
     .mf-setup { padding: 18px; gap: 14px; }
     .mh-main .mf-finances .mf-setup :is(form, .button) { width: 100%; }
     .mf-card { margin-top: 8px; }

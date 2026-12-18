@@ -1,3 +1,10 @@
+## Markets & Makers finances · December 17, 2026
+
+Shop owners see eligible and pending earnings, bank setup and an estimated
+Monday transfer date. Expand a sale for its original fee breakdown. Refunds
+and adjustments appear separately from bank deposits. A payment under review
+or a failed deposit replaces the estimate with its current status.
+
 ## Multiple stores and addresses · December 17, 2026
 
 Select the business name to switch stores or add an independent US Store.
