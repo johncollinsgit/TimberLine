@@ -401,11 +401,25 @@ class StorefrontController extends Controller
     {
         $attempt = Checkout::query()->where('uuid', $uuid)->where('session_hash', $checkout->owner($request))->firstOrFail();
         abort_if($attempt->identity_id && (int) $attempt->identity_id !== app(MarketplaceAccess::class)->identity($request)?->id, 404);
+        if ($attempt->snapshot['manual_card'] ?? false) {
+            if ($attempt->status === 'cancelled') {
+                app(\App\Services\Marketplace\MarketplaceFedEx::class)->retireQuote($request, $attempt);
+            }
+            if ($request->has('payment_intent_client_secret')) {
+                return redirect()->route('marketplace.public.checkout.status', [$uuid, 'returned' => 1])
+                    ->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
+            }
+        }
         if ($request->wantsJson()) {
             $finished = in_array($attempt->status, ['expired', 'cancelled'], true)
                 || ($attempt->status === 'paid' && $attempt->order()->exists());
 
-            return response()->json(compact('finished'))
+            $status = compact('finished');
+            if ($attempt->snapshot['manual_card'] ?? false) {
+                $status['card_state'] = $attempt->status;
+            }
+
+            return response()->json($status)
                 ->header('Cache-Control', 'private, no-store');
         }
 

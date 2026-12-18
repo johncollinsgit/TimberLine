@@ -2130,3 +2130,324 @@ test('pickup by confirmed name requires current grant, ready status and an owner
         ->and($audit->getRawOriginal('details'))->not->toContain('Smith')->not->toContain($code);
     $asBuyer()->get($buyerPage)->assertDontSee('Show pickup code');
 });
+
+/** End-to-end app exercise, with explicit provider doubles for the two external APIs. */
+function marketCardFixture($test, int $count = 1): array
+{
+    $f = nativeMarketFixture();
+    config(['marketplace.stripe_platform' => [
+        'enabled' => true, 'account_id' => 'acct_marketsfixture', 'secret' => 'sk_test_marketfixture',
+        'webhook_secret' => 'whsec_marketfixture', 'live' => false, 'manual_cards' => true,
+        'publishable_key' => 'pk_test_fictional',
+    ]]);
+    $address = sellerPilotFixture($f);
+    $settings = app(MarketplaceAccess::class)->settings();
+    $settings->update(['readiness' => [...$settings->readiness, 'promotion_bps' => 0]]);
+    $second = Maker::create(['name' => 'Juniper shop', 'slug' => 'juniper-shop', 'story' => 'Ceramics', 'city' => 'Easley', 'status' => 'approved']);
+    $other = $f['listing']->replicate()->fill(['maker_id' => $second->id, 'title' => 'Juniper vase', 'slug' => 'juniper-vase', 'price_cents' => 3000]);
+    $other->save();
+    RateAcceptance::create(['maker_id' => $second->id, 'identity_id' => $f['identity']->id, 'rate_id' => $f['rate']->id]);
+    app(MarketplaceCatalog::class)->allocate($other, 2, 'eb:shipping:'.$second->id, (string) Str::uuid(), null, $f['identity']);
+    sellerPilotFixture(['maker' => $second, 'listing' => $other]);
+    $state = (object) ['intent' => [], 'quotes' => [], 'parcels' => 0, 'captures' => 0, 'voids' => 0, 'refunds' => [], 'reversals' => 0, 'lost' => false, 'tax_failure' => false];
+    Http::fake(function ($request) use ($state) {
+        $path = parse_url($request->url(), PHP_URL_PATH);
+        if ($path === '/v2/shipments') {
+            $n = ++$state->parcels;
+
+            return Http::response(['mode' => 'test', 'id' => 'shp_box'.$n, 'rates' => [['carrier' => 'FedEx', 'currency' => 'USD',
+                'carrier_account_id' => 'ca_pilot', 'rate' => '6.00', 'service' => 'FEDEX_GROUND', 'delivery_days' => 3, 'id' => 'rate_standard'.$n]]]);
+        }
+        expect($request->header('Authorization'))->toBe(['Bearer sk_test_marketfixture']);
+        if ($path === '/v1/account') {
+            return Http::response(['id' => 'acct_marketsfixture', 'country' => 'US']);
+        }
+        if ($path === '/v1/tax/calculations') {
+            if ($state->tax_failure) {
+                return Http::response([], 503);
+            }
+            $id = 'taxcalc_'.count($state->quotes);
+            $items = collect($request['line_items'])->map(fn ($line) => [...$line, 'id' => 'tax_li_'.$line['reference'],
+                'amount' => (int) $line['amount'], 'quantity' => (int) $line['quantity'], 'amount_tax' => (int) round($line['amount'] * .07)]);
+            $shipping = (int) ($request['shipping_cost']['amount'] ?? 0);
+            $total = $shipping + $items->sum('amount');
+            $state->quotes[$id] = ['id' => $id, 'livemode' => false, 'currency' => 'usd', 'expires_at' => now()->addDay()->timestamp,
+                'amount_total' => (int) round($total * 1.07), 'shipping_cost' => ['amount' => $shipping, 'amount_tax' => (int) round($shipping * .07)],
+                'line_items' => ['data' => $items->all(), 'has_more' => false]];
+
+            return Http::response($state->quotes[$id]);
+        }
+        if ($path === '/v1/tax/transactions/create_from_calculation') {
+            return Http::response([...$state->quotes[$request['calculation']], 'reference' => $request['reference'], 'type' => 'transaction', 'id' => 'tax_final']);
+        }
+        if ($path === '/v1/tax/transactions/create_reversal') {
+            $state->reversals++;
+            expect($request['original_transaction'])->toBe('tax_final')->and((int) $request['line_items'][0]['amount'])->toBe(-3000)
+                ->and((int) $request['line_items'][0]['amount_tax'])->toBe(-210);
+
+            return Http::response(['id' => 'tax_return', 'type' => 'reversal', 'reference' => $request['reference'], 'livemode' => false, 'reversal' => ['original_transaction' => 'tax_final'],
+                'currency' => 'usd', 'line_items' => ['has_more' => false, 'data' => [['amount' => -3000, 'amount_tax' => -210, 'reversal' => ['original_line_item' => $request['line_items'][0]['original_line_item']]]]]]);
+        }
+        if ($path === '/v1/payment_intents') {
+            expect($request['capture_method'])->toBe('manual');
+            $state->intent = [...$request->data(), 'amount' => (int) $request['amount'], 'id' => 'pi_order', 'client_secret' => 'pi_order_secret_test',
+                'status' => 'requires_payment_method', 'livemode' => false];
+
+            return Http::response($state->intent);
+        }
+        if ($path === '/v1/payment_intents/pi_order/capture') {
+            $state->captures++;
+            $amount = (int) $request['amount_to_capture'];
+            $state->intent['latest_charge'] = [...$state->intent['latest_charge'], 'captured' => true, 'amount_captured' => $amount, 'balance_transaction' => ['fee' => 193]];
+            $state->intent = [...$state->intent, 'status' => 'succeeded', 'amount_received' => $amount, 'amount_capturable' => 0];
+            if ($state->lost) {
+                throw new \Illuminate\Http\Client\ConnectionException('Lost response');
+            }
+        }
+        if ($path === '/v1/payment_intents/pi_order/cancel') {
+            $state->voids++;
+            $state->intent['status'] = 'canceled';
+        }
+        if (str_starts_with($path, '/v1/payment_intents/pi_order')) {
+            return Http::response($state->intent);
+        }
+        if ($path === '/v1/refunds') {
+            if ($request->method() === 'POST') {
+                $state->refunds[] = [...$request->data(), 'id' => 're_case', 'amount' => (int) $request['amount'], 'currency' => 'usd', 'status' => 'succeeded'];
+
+                return Http::response($state->refunds[0]);
+            }
+
+            return Http::response(['data' => $state->refunds, 'has_more' => false]);
+        }
+        if (isset($state->recipients)) {
+            if ($path === '/v1/tax/settings') {
+                return Http::response(['livemode' => false, 'status' => 'active', 'head_office' => ['address' => ['country' => 'US']], 'defaults' => ['tax_code' => 'txcd_99999999']]);
+            }
+            $destination = $request->header('Stripe-Account')[0] ?? null;
+            if (str_starts_with($path, '/v2/core/accounts/')) {
+                $id = basename($path);
+
+                return Http::response(['id' => $id, 'object' => 'v2.core.account', 'livemode' => false, 'dashboard' => 'express',
+                    'identity' => ['country' => 'us'], 'applied_configurations' => ['recipient'],
+                    'defaults' => ['currency' => 'usd', 'responsibilities' => ['fees_collector' => 'application', 'losses_collector' => 'application', 'requirements_collector' => 'stripe']],
+                    'configuration' => ['recipient' => ['capabilities' => ['stripe_balance' => [
+                        'stripe_transfers' => ['status' => 'active'], 'payouts' => ['status' => 'active'],
+                    ]]]], 'metadata' => $state->recipients[$id], 'requirements' => ['entries' => []]]);
+            }
+            if ($path === '/v1/transfers' && $request->method() === 'POST') {
+                $destination = $request['destination'];
+                expect($request->hasHeader('Idempotency-Key'))->toBeTrue()->and($state->transfers)->not->toHaveKey($destination);
+                $transfer = ['id' => 'tr_'.substr($destination, 5), 'destination_payment' => 'py_'.substr($destination, 5),
+                    'created' => now()->timestamp, 'livemode' => false, 'amount' => (int) $request['amount'], 'destination' => $destination,
+                    'amount_reversed' => 0, 'reversed' => false, 'transfer_group' => $request['transfer_group'], 'currency' => 'usd'];
+                $state->transfers[$destination] = $transfer;
+
+                return Http::response($transfer);
+            }
+
+            return Http::response(match ($path) {
+                '/v1/balance_settings' => ['object' => 'balance_settings', 'payouts' => ['schedule' => ['interval' => 'daily'], 'status' => 'enabled']],
+                '/v1/disputes' => ['has_more' => false, 'data' => []],
+                '/v1/balance' => ['livemode' => false, 'available' => [['amount' => 20000, 'currency' => 'usd']]],
+                '/v1/payouts' => ['has_more' => false, 'data' => [['id' => 'po_'.substr($destination, 5), 'object' => 'payout',
+                    'currency' => 'usd', 'livemode' => false, 'type' => 'bank_account', 'automatic' => true, 'reconciliation_status' => 'completed', 'status' => 'paid']]],
+                '/v1/balance_transactions' => ['has_more' => false, 'data' => [['amount' => $state->transfers[$destination]['amount'],
+                    'currency' => 'usd', 'source' => $state->transfers[$destination]['destination_payment']]]],
+            });
+        }
+        throw new RuntimeException('Unexpected API '.$path);
+    });
+    $base = 'https://marketsandmakers.test';
+    foreach ([[$f['listing'], $count], [$other, 1]] as [$listing,$quantity]) {
+        $test->post($base.'/cart/add', ['listing_id' => $listing->id, 'quantity' => $quantity, 'group' => 'shipping'])->assertRedirect('/cart');
+    }
+    $test->post($base.'/cart/shipping', $address)->assertRedirect('/cart#shipping');
+    $uuid = $test->get($base.'/cart')->viewData('quote')['uuid'];
+    $url = $base.'/checkout/'.$uuid;
+    $test->post($base.'/checkout', ['group' => 'shipping', 'uuid' => $uuid, 'speed' => 'ground'])->assertRedirect('/checkout/'.$uuid);
+    $checkout = Checkout::firstOrFail();
+
+    return compact('checkout', 'url', 'state', 'other', 'f');
+}
+
+function marketCardAuthorize(object $state): void
+{
+    $state->intent = [...$state->intent, 'status' => 'requires_capture', 'amount_capturable' => $state->intent['amount'],
+        'latest_charge' => ['id' => 'ch_order', 'currency' => 'usd', 'payment_intent' => 'pi_order', 'amount' => $state->intent['amount'], 'created' => now()->timestamp, 'payment_method_details' => ['card' => ['capture_before' => now()->addDays(5)->timestamp]],
+            'billing_details' => ['email' => 'buyer@example.test', 'name' => 'Example Buyer']]];
+}
+
+test('card window reprices a two maker bag, locks competing checkouts and captures only retained items once', function () {
+    $this->freezeSecond();
+    extract(marketCardFixture($this));
+    $this->get($url)->assertOk()->assertSee('$98.44')->assertSee('Secure checkout');
+    sellerPilotExport($this, 'card-entry', $url);
+    marketCardAuthorize($state);
+    $raw = json_encode(['id' => 'evt_mug', 'type' => 'payment_intent.amount_capturable_updated', 'livemode' => false, 'data' => ['object' => $state->intent]]);
+    $time = time();
+    $signature = 't='.$time.',v1='.hash_hmac('sha256', $time.'.'.$raw, 'whsec_marketfixture');
+    for ($i = 0; $i < 2; $i++) {
+        $this->call('POST', 'https://app.theeverbranch.test/webhooks/marketplace/stripe', [], [], [],
+            ['CONTENT_TYPE' => 'application/json', 'HTTP_STRIPE_SIGNATURE' => $signature], $raw)->assertOk();
+    }
+    expect($checkout->refresh()->status)->toBe('card_held')->and(Order::count())->toBe(0)->and(LedgerEntry::count())->toBe(0);
+    $this->get($url)->assertOk()->assertSee('Cancel entire order')->assertDontSee('pi_order_secret_test');
+    sellerPilotExport($this, 'card-hold', $url);
+    $this->get('https://marketsandmakers.test/cart')->assertSee('Review or cancel items');
+    $this->post($url.'/cancel', ['action' => 'preview', 'revision' => 0, 'remove' => [$other->id => 1]])->assertSessionHasNoErrors();
+    $this->get($url)->assertSee('$59.92')->assertSee('Confirm cancellation');
+    sellerPilotExport($this, 'card-preview', $url);
+    $change = $checkout->refresh()->provider_cart['preview']['id'];
+    $this->travel(1799)->seconds();
+    foreach ([1, 2] as $_) {
+        $this->post($url.'/cancel', ['action' => 'confirm', 'revision' => 0, 'change' => $change])->assertRedirect();
+    }
+    expect($other->fresh()->stock_quantity)->toBe(2)->and($checkout->refresh()->snapshot['carrier']['parcels'])->toHaveCount(1);
+    $this->artisan('marketplace:process-cards')->assertSuccessful();
+    expect($state->captures)->toBe(0);
+    $this->travel(1)->seconds();
+    $this->artisan('marketplace:process-cards')->assertSuccessful();
+    $this->artisan('marketplace:process-cards')->assertSuccessful();
+    app(MarketplaceNativeCheckout::class)->reconcile($checkout->fresh());
+    expect($state->captures)->toBe(1)->and(Order::count())->toBe(1)->and(Order::first()->total_cents)->toBe(5992)
+        ->and(Order::first()->tax_cents)->toBe(392)->and(Order::first()->shipping_cents)->toBe(600)
+        ->and(Order::first()->lines()->sole()->listing_id)->toBe($f['listing']->id)
+        ->and(StockReservation::whereNotNull('committed_at')->count())->toBe(1);
+});
+
+test('card window captures the original two credits once and records a partial refund tax reversal', function () {
+    $this->freezeSecond();
+    extract(marketCardFixture($this));
+    marketCardAuthorize($state);
+    $this->post($url.'/refresh')->assertRedirect();
+    $this->travel(30)->minutes();
+    $state->lost = true;
+    $this->artisan('marketplace:process-cards')->assertFailed();
+    expect($checkout->refresh()->status)->toBe('card_capture')->and(Order::count())->toBe(0);
+    $this->artisan('marketplace:process-cards')->assertSuccessful();
+    $order = Order::sole();
+    expect($order->total_cents)->toBe(9844)->and($state->captures)->toBe(1)
+        ->and(LedgerEntry::where('maker_id', $f['maker']->id)->sum('amount_cents'))->toBe(4935)
+        ->and(LedgerEntry::where('maker_id', $other->maker_id)->sum('amount_cents'))->toBe(3200);
+    $service = app(MarketplaceNativeCheckout::class);
+    $line = $order->lines()->where('listing_id', $other->id)->firstOrFail();
+    $uuid = (string) Str::uuid();
+    $service->refund($line, 1, 0, 3210, $uuid, null);
+    $service->reconcile($checkout->fresh());
+    expect($state->reversals)->toBe(1)->and($line->fresh()->refunded_quantity)->toBe(1)
+        ->and($checkout->refresh()->provider_cart['tax_reversals'][$uuid])->toBe('tax_return');
+});
+
+test('card window reprices only the affected maker after a partial quantity change', function () {
+    $this->freezeSecond();
+    extract(marketCardFixture($this, 2));
+    marketCardAuthorize($state);
+    $this->post($url.'/refresh')->assertRedirect();
+    $this->post($url.'/cancel', ['action' => 'preview', 'revision' => 0, 'remove' => [$f['listing']->id => 1]])->assertSessionHasNoErrors();
+    $change = $checkout->refresh()->provider_cart['preview']['id'];
+    $this->post($url.'/cancel', ['action' => 'confirm', 'revision' => 0, 'change' => $change])->assertRedirect();
+    expect($state->parcels)->toBe(3)->and($checkout->refresh()->provider_cart['quote']['total'])->toBe(9844)
+        ->and($checkout->snapshot['carrier']['parcels'][0]['shipment_id'])->toBe('shp_box2')
+        ->and($f['listing']->fresh()->stock_quantity)->toBe(4);
+    $this->post($url.'/cancel', ['action' => 'all', 'revision' => 1])->assertRedirect();
+    $this->post($url.'/cancel', ['action' => 'all', 'revision' => 1])->assertRedirect();
+    $this->get($url)->assertSee('Checkout closed');
+    expect($checkout->fresh()->status)->toBe('cancelled')->and($state->voids)->toBe(1)
+        ->and(Order::count())->toBe(0)->and($f['listing']->fresh()->stock_quantity)->toBe(5)->and($other->fresh()->stock_quantity)->toBe(2);
+});
+
+test('card window voids an unsafe recalculation and does not capture the original larger amount', function () {
+    extract(marketCardFixture($this));
+    marketCardAuthorize($state);
+    $this->post($url.'/refresh')->assertRedirect();
+    $state->tax_failure = true;
+    $this->post($url.'/cancel', ['action' => 'preview', 'revision' => 0, 'remove' => [$other->id => 1]])->assertSessionHasErrors('checkout');
+    $this->travel(31)->minutes();
+    $this->artisan('marketplace:process-cards')->assertSuccessful();
+    expect($state->voids)->toBe(1)->and($state->captures)->toBe(0)->and($checkout->fresh()->status)->toBe('cancelled')
+        ->and($f['listing']->fresh()->stock_quantity)->toBe(5);
+});
+
+test('card window rejects a different shopper and never restarts the clock after a delayed return', function () {
+    $this->freezeSecond();
+    extract(marketCardFixture($this));
+    marketCardAuthorize($state);
+    $this->travel(1800)->seconds();
+    $this->post($url.'/cancel', ['action' => 'all', 'revision' => 0])->assertSessionHasErrors('checkout');
+    expect($state->captures)->toBe(1)->and($state->voids)->toBe(0)->and($checkout->fresh()->status)->toBe('paid');
+    $this->withSession(['marketplace_cart_owner' => 'someone-else'])->post($url.'/cancel', ['action' => 'all', 'revision' => 0])->assertNotFound();
+    $this->get($url)->assertNotFound();
+});
+
+test('card window refuses wrong merchant evidence and expires an abandoned attempt without committing stock', function () {
+    extract(marketCardFixture($this));
+    $state->intent['livemode'] = true;
+    $this->post($url.'/refresh')->assertSessionHasErrors('checkout');
+    expect(StockReservation::whereNull('released_at')->count())->toBe(2);
+    $state->intent['livemode'] = false;
+    $this->travel(46)->minutes();
+    $this->artisan('marketplace:process-cards')->assertSuccessful();
+    expect($state->voids)->toBe(1)->and(StockReservation::whereNotNull('released_at')->count())->toBe(2)
+        ->and($f['listing']->fresh()->stock_quantity)->toBe(5);
+});
+
+test('card window keeps receipts with the buyer when a different billing email is used and invalidates discarded previews', function () {
+    $buyer = Identity::create(['email' => 'member@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $buyer->id]);
+    extract(marketCardFixture($this));
+    marketCardAuthorize($state);
+    $this->post($url.'/refresh')->assertRedirect();
+    $this->getJson($url)->assertJson(['card_state' => 'card_held']);
+    $this->post($url.'/cancel', ['action' => 'preview', 'revision' => 0, 'remove' => [$other->id => 1]])->assertSessionHasNoErrors();
+    $change = $checkout->refresh()->provider_cart['preview']['id'];
+    $this->post($url.'/cancel', ['action' => 'discard', 'revision' => 0, 'change' => $change])->assertRedirect();
+    $this->post($url.'/cancel', ['action' => 'confirm', 'revision' => 0, 'change' => $change])->assertConflict();
+    $this->travel(31)->minutes();
+    $this->artisan('marketplace:process-cards')->assertSuccessful();
+    expect(Order::forBuyer($buyer)->sole()->total_cents)->toBe(9844)->and(Order::sole()->customer['email'])->toBe('member@example.test');
+});
+
+test('card window settles two fulfilled makers independently and matches each simulated deposit to its transfer', function () {
+    extract(marketCardFixture($this));
+    config(['marketplace.stripe_platform.automatic_payouts' => true, 'marketplace.stripe_platform.refund_reserve_cents' => 5000]);
+    $state->transfers = [];
+    $second = Identity::create(['email' => 'juniper@example.test', 'active' => true]);
+    Membership::create(['maker_id' => $other->maker_id, 'identity_id' => $second->id, 'role' => 'owner', 'active' => true]);
+    foreach ([[$f['maker']->id, $f['identity']->id, 'acct_mugs'], [$other->maker_id, $second->id, 'acct_vases']] as [$maker, $owner, $account]) {
+        $state->recipients[$account] = ['marketplace_maker_id' => (string) $maker, 'marketplace_platform_id' => 'acct_marketsfixture', 'marketplace_mode' => 'test'];
+        \App\Models\Marketplace\Operation::create(['kind' => 'mm_maker_recipient', 'subject_id' => $maker, 'status' => 'ready',
+            'uuid' => \Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL, "mm:recipient:test:acct_marketsfixture:{$maker}")->toString(),
+            'payload' => ['owner_id' => $owner, 'api_family' => 'accounts_v2', 'api_version' => \App\Services\Billing\TenantStripeConnectionService::ACCOUNTS_V2_VERSION,
+                'request' => ['metadata' => $state->recipients[$account]]], 'result' => ['account' => $account]]);
+    }
+    marketCardAuthorize($state);
+    $this->post($url.'/refresh')->assertRedirect();
+    $this->travel(31)->minutes();
+    $this->artisan('marketplace:process-cards')->assertSuccessful();
+    $order = Order::sole();
+    $this->artisan('marketplace:check-sandbox', ['makers' => [(string) $f['maker']->id, (string) $other->maker_id]])->assertSuccessful();
+    expect($state->transfers)->toBe([]);
+    $service = app(MarketplaceNativeCheckout::class);
+    $settlement = app(\App\Services\Marketplace\MarketplaceMakerSettlements::class);
+    $service->fulfill($order->lines()->where('listing_id', $f['listing']->id)->sole(), 'shipped', ['tracking_number' => 'TESTMUG'], (string) Str::uuid());
+    expect($settlement->settle($f['maker']->id))->toBeNull();
+    $this->travel(15)->days();
+    expect($settlement->settle($other->maker_id))->toBeNull();
+    $mug = $settlement->settle($f['maker']->id);
+    expect($mug)->not->toBeNull()->and($state->transfers)->toHaveCount(1);
+    $service->fulfill($order->lines()->where('listing_id', $other->id)->sole(), 'shipped', ['tracking_number' => 'TESTVASE'], (string) Str::uuid());
+    $vase = $settlement->settle($other->maker_id);
+    expect($state->transfers['acct_mugs']['amount'])->toBe(4935)->and($state->transfers['acct_vases']['amount'])->toBe(3200)
+        ->and($settlement->settle($other->maker_id))->toBeNull();
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
+    foreach ([$mug, $vase] as $statement) {
+        expect(\App\Services\Marketplace\MarketplaceSupplierTransfers::depositStatus($statement->fresh()))->toBe('deposited');
+    }
+});
+
+test('card window sandbox checker refuses live accounts before making any requests', function () {
+    config(['marketplace.stripe_platform.live' => true]);
+    $this->artisan('marketplace:check-sandbox')->assertFailed();
+    Http::assertNothingSent();
+});

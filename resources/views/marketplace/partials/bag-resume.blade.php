@@ -1,6 +1,9 @@
 @if($hold->identity_id && $hold->identity_id !== $delivery['viewer']?->id)
     <p>Sign in with the account that started checkout to continue.</p>
     <a class="link" href="{{ route('marketplace.public.account') }}">Sign in</a>
+@elseif($hold->snapshot['manual_card'] ?? false)
+    <p>{{ $hold->status === 'card_held' ? 'Your card is on hold.' : 'Checkout in progress' }}</p>
+    <a class="button wide" href="{{ route('marketplace.public.checkout.status', $hold->uuid) }}">{{ $hold->status === 'card_held' ? 'Review or cancel items' : 'View checkout' }}</a>
 @elseif($hold->status === 'ready')
     @php
         $shipment = $hold->snapshot['carrier']['destination'] ?? null;

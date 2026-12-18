@@ -2,7 +2,7 @@
 @section('title', 'Your checkout')
 @push('head')
 <style>
-    .page-shell.mm-receipt { max-width:580px; padding:clamp(12px,3vw,26px); min-height:0; overflow-wrap:anywhere }
+    #main .page-shell.mm-receipt { width:min(100%,580px); max-width:580px; margin-inline:auto; padding:clamp(12px,3vw,26px); min-height:0; overflow-wrap:anywhere }
     .mm-receipt .panel { border-radius:16px; padding:clamp(16px,4vw,28px); margin:0 0 12px }
     .mm-receipt h1 { font-size:clamp(26px,4vw,36px); margin:0 }
     .mm-receipt h2 { font-size:22px }
@@ -55,8 +55,13 @@
             <p class="fine-print">Payment collected by Markets &amp; Makers by Evergrove Software LLC.</p>
         @elseif(in_array($attempt->status, ['expired', 'cancelled'], true))
             <h1>Checkout closed</h1>
+            @if($attempt->snapshot['manual_card'] ?? false)
+                <p>We didn’t collect a payment. Your bank may take a few days to remove a pending hold.</p>
+            @endif
             <p>Review availability in your bag before checking out again.</p>
             <a class="button" href="/cart">Back to your bag</a>
+        @elseif($attempt->snapshot['manual_card'] ?? false)
+            @include('marketplace.partials.card-window')
         @else
             <h1>Checking your order.</h1>
             <p role="status">We’re waiting for payment confirmation. This page will update when it arrives.</p>

@@ -1,3 +1,10 @@
+## Markets & Makers card cancellations · December 17, 2026
+
+The card pilot shows a 30-minute countdown for eligible orders. Buyers can
+review revised shipping, tax and totals before removing items, or cancel the
+whole payment. The bag links back to the active checkout. Operators can
+review maker-caused costs and completed transfer reversals on Orders.
+
 ## Markets & Makers finances · December 17, 2026
 
 Shop owners see eligible and pending earnings, bank setup and an estimated

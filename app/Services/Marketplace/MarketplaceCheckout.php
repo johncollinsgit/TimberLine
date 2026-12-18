@@ -89,7 +89,7 @@ class MarketplaceCheckout
     public function cardHolds(Request $request): Builder
     {
         return Checkout::where('session_hash', $this->owner($request))->where('provider', 'stripe')
-            ->whereIn('status', ['creating', 'sending', 'unknown', 'ready']);
+            ->whereIn('status', ['creating', 'sending', 'unknown', 'ready', ...MarketplaceCardWindow::OPEN]);
     }
 
     public function requireEditable(Request $request, string $group): void

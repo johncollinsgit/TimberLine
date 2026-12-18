@@ -58,6 +58,11 @@ class StripeWebhookController extends Controller
             return response()->json(['received' => true]);
         }
         abort_if(isset($payload['data']['object']['metadata']['marketplace_sandbox_check']), 422);
+        if ($isPlatform && ($payload['type'] ?? '') === 'transfer.reversed') {
+            app(\App\Services\Marketplace\MarketplaceRefundRecovery::class)->syncTransfer($payload['data']['object']['id'] ?? '');
+
+            return response()->json(['received' => true]);
+        }
         $checkout = $this->checkoutFor($payload);
         if (! $checkout || $isPlatform !== ($checkout->snapshot['merchant']['stripe_platform'] ?? false)
             || ! is_bool($payload['livemode'] ?? null) || $payload['account'] !== ($checkout->snapshot['merchant']['account_id'] ?? null)
@@ -96,6 +101,13 @@ class StripeWebhookController extends Controller
             $checkout ??= $this->checkoutFor($payload);
             if ($checkout) {
                 abort_unless($payload['account'] === $checkout->snapshot['merchant']['account_id'] && (bool) $payload['livemode'] === (bool) $checkout->snapshot['merchant']['livemode'], 422);
+                if ($checkout->snapshot['manual_card'] ?? false) {
+                    abort_if(str_starts_with($payload['type'], 'checkout.session.'), 422);
+                    if (str_starts_with($payload['type'], 'payment_intent.')) {
+                        abort_unless(($object['metadata']['marketplace_nonce'] ?? '') === $checkout->snapshot['nonce']
+                            && $object['id'] === $checkout->provider_payment_ref, 422);
+                    }
+                }
                 if (str_starts_with($payload['type'], 'checkout.session.')) {
                     abort_unless(($object['metadata']['marketplace_nonce'] ?? '') === $checkout->snapshot['nonce'], 422);
                     if (! $checkout->provider_session_ref) {
@@ -104,7 +116,9 @@ class StripeWebhookController extends Controller
                     abort_unless($checkout->provider_session_ref === $object['id'], 422);
                 }
                 $disputeId = str_starts_with($payload['type'], 'charge.dispute.') ? $object['id'] : null;
-                $order = app(MarketplaceNativeCheckout::class)->reconcile($checkout->fresh(), $disputeId);
+                $authorizedAt = $payload['type'] === 'payment_intent.amount_capturable_updated'
+                    && ($object['status'] ?? '') === 'requires_capture' && is_int($payload['created'] ?? null) ? $payload['created'] : null;
+                $order = app(MarketplaceNativeCheckout::class)->reconcile($checkout->fresh(), $disputeId, $authorizedAt);
                 if ($order && $order->test_mode && ! ($checkout->snapshot['merchant']['stripe_platform'] ?? false)
                     && ! $order->review_required && $payload['type'] === 'checkout.session.completed' && $payload['livemode'] === false) {
                     $settings = app(\App\Services\Marketplace\MarketplaceAccess::class)->settings();

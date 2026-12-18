@@ -78,7 +78,7 @@ async function check(engine, browser, width) {
             return route.fulfill({ status: 204 });
         }
         if (request.method() !== 'GET') return route.abort();
-        if (url.href === checkout + '?edit=1') screen = 'hold';
+
         if (url.pathname === new URL(checkout).pathname) {
             return route.fulfill({ contentType: 'text/html; charset=utf-8', body: html(screen) });
         }
@@ -159,9 +159,11 @@ async function check(engine, browser, width) {
     };
     await review();
     await capture('preview');
-    await receipt.getByRole('link', { name: 'Keep current order' }).click();
+    await nextPost('discard', () => button('Keep current order').click());
+    screen = 'hold';
+    await page.goto(checkout);
     await button('Review changes').waitFor();
-    assert.equal(posts.length, 2);
+    assert.equal(posts.length, 3);
     await review();
     const change = await receipt.locator('[name="change"]').inputValue();
     assert.match(change, /^[\da-f-]{36}$/);
@@ -173,7 +175,7 @@ async function check(engine, browser, width) {
     await page.goto(checkout);
     page.once('dialog', dialog => dialog.dismiss());
     await button('Cancel entire order').click();
-    assert.equal(posts.length, 4);
+    assert.equal(posts.length, 5);
     page.once('dialog', dialog => dialog.accept());
     await nextPost('all', () => button('Cancel entire order').click());
     await page.goto(checkout);

@@ -217,7 +217,7 @@ class MarketplaceNativeCheckout
 
                 return $existing;
             }
-            $pending = Checkout::where('session_hash', $owner)->where('group_key', $group)->whereIn('provider', ['stripe', 'shop_pay', 'paypal'])->whereIn('status', ['creating', 'sending', 'ready', 'unknown', 'wallet_ready', 'wallet_session', 'wallet_submitting', 'wallet_submitted', 'wallet_unknown', 'paypal_ready', 'paypal_creating', 'paypal_approval', 'paypal_capture_sending', 'paypal_capture_unknown'])->latest('id')->first();
+            $pending = Checkout::where('session_hash', $owner)->where('group_key', $group)->whereIn('provider', ['stripe', 'shop_pay', 'paypal'])->whereIn('status', ['creating', 'sending', 'ready', 'unknown', ...MarketplaceCardWindow::OPEN, 'wallet_ready', 'wallet_session', 'wallet_submitting', 'wallet_submitted', 'wallet_unknown', 'paypal_ready', 'paypal_creating', 'paypal_approval', 'paypal_capture_sending', 'paypal_capture_unknown'])->latest('id')->first();
             if ($pending) {
                 abort_if($pending->identity_id && $pending->identity_id !== app(MarketplaceAccess::class)->identity($request)?->id, 404);
                 if (in_array($pending->status, ['sending', 'unknown'], true) && ($pending->snapshot['fingerprint'] ?? '') !== $fingerprint) {
@@ -239,6 +239,11 @@ class MarketplaceNativeCheckout
                 $checkout->forceFill(['snapshot' => [...$checkout->snapshot, 'pickup' => ['id' => $pickup->id, 'name' => $pickup->name, 'address' => $pickup->address, 'instructions' => $pickup->instructions, 'tax_address' => $taxAddress]]])->save();
             }
             app(EventPickupOffers::class)->bindApprovals($checkout);
+            if (($merchant['stripe_platform'] ?? false) && config('marketplace.stripe_platform.manual_cards')
+                && ($rated || $group !== 'shipping') && ! collect($lines)->contains(fn ($line) => isset($line['pickup_terms']))) {
+                $checkout->update(['status' => 'card_setup', 'snapshot' => [...$checkout->snapshot, 'manual_card' => true,
+                    'card_speed' => $request->input('speed'), 'shipping_allowance' => $freeShipping ? $credit : 0]]);
+            }
             foreach ($lines as $line) {
                 app(MarketplaceStock::class)->reserve($checkout, Listing::findOrFail($line['listing_id']), $line['quantity'], $group);
             }
@@ -276,6 +281,15 @@ class MarketplaceNativeCheckout
             return app(MarketplaceWallet::class)->begin($this->prepare($request, $group, $uuid, 'shop_pay'), $request);
         }
         $checkout = $this->prepare($request, $group, $uuid);
+        if ($checkout->snapshot['manual_card'] ?? false) {
+            try {
+                return app(MarketplaceCardWindow::class)->begin($checkout);
+            } catch (ValidationException $exception) {
+                throw $exception;
+            } catch (Throwable) {
+                throw ValidationException::withMessages(['checkout' => 'We’re checking this card session. Return to your bag before starting another payment.'])->redirectTo('/cart');
+            }
+        }
         if ($checkout->status === 'unknown' && $checkout->provider_session_ref) {
             throw ValidationException::withMessages(['checkout' => 'Your payment link is under review. Check your orders before trying again.']);
         }
@@ -533,6 +547,9 @@ class MarketplaceNativeCheckout
         } else {
             $payload['custom_text']['submit']['message'] = 'Pickup at your selected market location. Your order page will show instructions and a pickup code.';
         }
+        if (config('marketplace.stripe_platform.manual_cards') && ($checkout->snapshot['merchant']['stripe_platform'] ?? false)) {
+            $payload['custom_text']['submit']['message'] = trim(($payload['custom_text']['submit']['message'] ?? '').' Payment is collected immediately for this checkout.');
+        }
         if ($identity = app(MarketplaceAccess::class)->identity($request)) {
             $payload['customer_email'] = $identity->email;
         }
@@ -540,8 +557,16 @@ class MarketplaceNativeCheckout
         return $payload;
     }
 
-    public function reconcile(Checkout $checkout, ?string $disputeId = null): ?Order
+    public function reconcile(Checkout $checkout, ?string $disputeId = null, ?int $authorizedAt = null): ?Order
     {
+        if ($checkout->snapshot['manual_card'] ?? false) {
+            $payment = app(MarketplaceCardWindow::class)->sync($checkout, $authorizedAt);
+            if (! $payment) {
+                return null;
+            }
+
+            return $this->recordPaid($checkout->fresh(), ...[...$payment, $disputeId]);
+        }
         abort_unless($checkout->provider === 'stripe' && ! empty($checkout->provider_cart['id']), 422);
         $merchant = $checkout->snapshot['merchant'];
         $response = $this->client($merchant)->get('https://api.stripe.com/v1/checkout/sessions/'.$checkout->provider_cart['id'], ['expand' => ['payment_intent.latest_charge.balance_transaction', 'customer']]);
@@ -572,7 +597,6 @@ class MarketplaceNativeCheckout
         }
         $items = $this->client($merchant)->get('https://api.stripe.com/v1/checkout/sessions/'.$session['id'].'/line_items', ['limit' => 100, 'expand' => ['data.price.product']]);
         abort_unless($items->successful() && ! $items->json('has_more'), 422);
-        $gross = collect($checkout->snapshot['lines'])->sum(fn ($l) => $l['price_cents'] * $l['quantity']);
         $net = collect($checkout->snapshot['lines'])->sum(fn ($l) => $l['net_unit_cents'] * $l['quantity']);
         $tax = (int) ($session['total_details']['amount_tax'] ?? -1);
         $shipping = (int) ($session['total_details']['amount_shipping'] ?? -1);
@@ -611,28 +635,39 @@ class MarketplaceNativeCheckout
             abort_unless(data_get($address, 'address.country') === 'US', 422);
         }
         abort_unless(filter_var($email, FILTER_VALIDATE_EMAIL), 422);
-        $order = DB::transaction(function () use ($checkout, $session, $pi, $gross, $net, $tax, $shipping, $mapped, $email, $address, $merchant): Order {
+
+        return $this->recordPaid($checkout, $pi, $session['id'], $mapped, $email, $address, $session['customer_details']['name'] ?? '', $tax, $shippingTax, $disputeId);
+    }
+
+    private function recordPaid(Checkout $checkout, array $pi, string $reference, array $mapped, string $email, ?array $address, string $buyerName, int $tax, int $shippingTax, ?string $disputeId): Order
+    {
+        $merchant = $checkout->snapshot['merchant'];
+        $gross = collect($checkout->snapshot['lines'])->sum(fn ($l) => $l['price_cents'] * $l['quantity']);
+        $net = collect($checkout->snapshot['lines'])->sum(fn ($l) => $l['net_unit_cents'] * $l['quantity']);
+        $shipping = $checkout->snapshot['shipping_cents'];
+        abort_unless($pi['amount_received'] === $net + $shipping + $tax, 409);
+        $order = DB::transaction(function () use ($checkout, $reference, $shippingTax, $pi, $gross, $net, $tax, $shipping, $mapped, $email, $address, $merchant, $buyerName): Order {
             DB::table('marketplace_settings')->where('id', 1)->lockForUpdate()->first();
             $checkout = Checkout::query()->lockForUpdate()->findOrFail($checkout->id);
             abort_if(in_array($checkout->status, ['expired', 'cancelled'], true), 409, 'A late payment needs operator stock review.');
-            abort_if(($checkout->provider_session_ref && $checkout->provider_session_ref !== $session['id'])
+            abort_if(($checkout->provider_session_ref && $checkout->provider_session_ref !== $reference)
                 || ($checkout->provider_payment_ref && $checkout->provider_payment_ref !== $pi['id']),
                 409, 'Reconcile the original checkout and charge before updating this order.');
             if ($checkout->status === 'paid') {
                 $original = $checkout->provider_cart;
                 abort_unless(($original['payment_intent_id'] ?? null) === $pi['id']
-                    && ($original['shipping_tax_cents'] ?? null) === data_get($session, 'shipping_cost.amount_tax', 0)
+                    && ($original['shipping_tax_cents'] ?? null) === $shippingTax
                     && collect($mapped)->every(fn ($item, $key) => ($original['settled_lines'][$key]['id'] ?? null) === $item['id']
                         && ($original['settled_lines'][$key]['amount_total'] ?? null) === $item['amount_total']),
                     409, 'The original item or shipping tax allocation changed. Reconcile the payment before continuing.');
             }
-            $order = Order::firstOrCreate(['checkout_id' => $checkout->id], ['provider' => 'stripe', 'connection_id' => null, 'provider_order_gid' => $session['id'], 'number' => 'MM-'.str_pad((string) $checkout->id, 5, '0', STR_PAD_LEFT), 'identity_id' => $checkout->identity_id, 'customer' => ['email' => $email, 'shipping_address' => ['name' => $address['name'] ?? $session['customer_details']['name'] ?? '', 'address1' => data_get($address, 'address.line1'), 'address2' => data_get($address, 'address.line2'), 'city' => data_get($address, 'address.city'), 'provinceCode' => data_get($address, 'address.state'), 'zip' => data_get($address, 'address.postal_code'), 'countryCodeV2' => data_get($address, 'address.country')]], 'email_hash' => hash('sha256', $email), 'group_key' => $checkout->group_key, 'merchandise_cents' => $gross, 'discount_cents' => $gross - $net, 'shipping_cents' => $shipping, 'tax_cents' => $tax, 'total_cents' => $session['amount_total'], 'test_mode' => ! $merchant['livemode'], 'status' => 'paid']);
+            $order = Order::firstOrCreate(['checkout_id' => $checkout->id], ['provider' => 'stripe', 'connection_id' => null, 'provider_order_gid' => $reference, 'number' => 'MM-'.str_pad((string) $checkout->id, 5, '0', STR_PAD_LEFT), 'identity_id' => $checkout->identity_id, 'customer' => ['email' => $email, 'shipping_address' => ['name' => $address['name'] ?? $buyerName, 'address1' => data_get($address, 'address.line1'), 'address2' => data_get($address, 'address.line2'), 'city' => data_get($address, 'address.city'), 'provinceCode' => data_get($address, 'address.state'), 'zip' => data_get($address, 'address.postal_code'), 'countryCodeV2' => data_get($address, 'address.country')]], 'email_hash' => hash('sha256', $email), 'group_key' => $checkout->group_key, 'merchandise_cents' => $gross, 'discount_cents' => $gross - $net, 'shipping_cents' => $shipping, 'tax_cents' => $tax, 'total_cents' => $pi['amount_received'], 'test_mode' => ! $merchant['livemode'], 'status' => 'paid']);
             foreach ($checkout->snapshot['lines'] as $snapshot) {
                 $line = OrderLine::firstOrCreate(['order_id' => $order->id, 'provider_line_gid' => $mapped[$snapshot['listing_id']]['id']], ['video_tag_id' => $snapshot['video_tag_id'] ?? null, 'maker_id' => $snapshot['maker_id'], 'listing_id' => $snapshot['listing_id'], 'title' => $snapshot['title'], 'quantity' => $snapshot['quantity'], 'unit_price_cents' => $snapshot['price_cents'], 'maker_unit_cents' => $snapshot['maker_cents'], 'maker_total_cents' => $snapshot['maker_total_cents'] ?? null, 'rate_id' => $snapshot['rate_id'], 'discount_cents' => $snapshot['discount_unit_cents'] * $snapshot['quantity']]);
                 app(EventPickupSettlement::class)->register($line, $snapshot);
                 LedgerEntry::firstOrCreate(['source_key' => 'sale:'.$line->id], ['maker_id' => $line->maker_id, 'order_line_id' => $line->id, 'kind' => 'merchandise', 'amount_cents' => $line->makerTotalCents()]);
             }
-            $checkout->forceFill(['status' => 'paid', 'paid_at' => $checkout->paid_at ?? now(), 'provider_order_gid' => $session['id'], 'provider_payment_ref' => $pi['id'], 'provider_cart' => [...$checkout->provider_cart, 'payment_intent_id' => $pi['id'], 'settled_lines' => $mapped, 'shipping_tax_cents' => (int) data_get($session, 'shipping_cost.amount_tax', 0)]])->save();
+            $checkout->forceFill(['status' => 'paid', 'failure_code' => null, 'paid_at' => $checkout->paid_at ?? now(), 'provider_order_gid' => $reference, 'provider_payment_ref' => $pi['id'], 'provider_cart' => [...$checkout->provider_cart, 'payment_intent_id' => $pi['id'], 'settled_lines' => $mapped, 'shipping_tax_cents' => (int) $shippingTax]])->save();
             app(MarketplaceStock::class)->settle($checkout, true);
             if (! $order->shipping_allocated_at) {
                 $credits = [];
@@ -778,9 +813,10 @@ class MarketplaceNativeCheckout
             DB::table('marketplace_settings')->where('id', 1)->lockForUpdate()->first();
             $line = OrderLine::query()->lockForUpdate()->findOrFail($line->id);
             abort_if(Operation::where('uuid', $uuid)->exists() || app(MarketplaceOrders::class)->providerWorkPending($line->order), 409, 'Reconcile the earlier refund first.');
-            abort_unless($this->refundAmounts($line, $quantity, $shipping, $shippingBalance)['amount_cents'] === $expected, 409, 'Review the changed refund allocation before confirming.');
+            $allocation = $this->refundAmounts($line, $quantity, $shipping, $shippingBalance);
+            abort_unless($allocation['amount_cents'] === $expected, 409, 'Review the changed refund allocation before confirming.');
 
-            return Operation::create(['uuid' => $uuid, 'connection_id' => null, 'kind' => 'native_refund', 'subject_id' => $line->id, 'status' => 'sending', 'actor_user_id' => $actor, 'payload' => ['merchant' => $checkout->snapshot['merchant'], 'quantity' => $quantity, 'shipping_cents' => $shipping, 'expected_cents' => $expected, 'payment_intent' => $checkout->provider_cart['payment_intent_id']]]);
+            return Operation::create(['uuid' => $uuid, 'connection_id' => null, 'kind' => 'native_refund', 'subject_id' => $line->id, 'status' => 'sending', 'actor_user_id' => $actor, 'payload' => ['merchant' => $checkout->snapshot['merchant'], 'quantity' => $quantity, 'shipping_cents' => $shipping, 'shipping_tax_cents' => $allocation['shipping_tax_cents'], 'expected_cents' => $expected, 'payment_intent' => $checkout->provider_cart['payment_intent_id']]]);
         });
         try {
             $response = $this->client($operation->payload['merchant'])->withHeaders(['Idempotency-Key' => 'marketplace-refund-'.$uuid])->post('https://api.stripe.com/v1/refunds', ['payment_intent' => $operation->payload['payment_intent'], 'amount' => $expected, 'metadata' => ['marketplace_refund' => $uuid, 'marketplace_checkout' => $checkout->uuid]]);
@@ -835,7 +871,8 @@ class MarketplaceNativeCheckout
                 $quantity = $operation->payload['quantity'];
                 abort_unless($line->refunded_quantity + $quantity <= $line->quantity, 422);
                 $eligible = LedgerEntry::where('source_key', 'sale:'.$line->id)->whereNotNull('eligible_at')->exists();
-                LedgerEntry::create(['source_key' => $key, 'maker_id' => $line->maker_id, 'order_line_id' => $line->id, 'kind' => 'refund', 'amount_cents' => -$line->makerRefundCents($quantity), 'eligible_at' => ! $order->test_mode && $eligible ? now() : null]);
+                $debit = LedgerEntry::create(['source_key' => $key, 'maker_id' => $line->maker_id, 'order_line_id' => $line->id, 'kind' => 'refund', 'amount_cents' => -$line->makerRefundCents($quantity), 'eligible_at' => ! $order->test_mode && $eligible ? now() : null]);
+                app(MarketplaceRefundRecovery::class)->record($line, $debit, $refund['id'], $operation);
                 $line->increment('refunded_quantity', $quantity);
                 if ($operation->payload['shipping_cents'] > 0) {
                     $order->forceFill(['shipping_refunds' => [...($order->shipping_refunds ?? []), $refund['id'] => ['amount_cents' => $operation->payload['shipping_cents'], 'status' => 'review']]])->save();
@@ -845,5 +882,23 @@ class MarketplaceNativeCheckout
             }
             app(MarketplaceOrders::class)->releaseEarnings($order->fresh());
         });
+        if ($checkout->snapshot['manual_card'] ?? false) {
+            foreach ($response->json('data') as $refund) {
+                if (($refund['status'] ?? '') !== 'succeeded') {
+                    continue;
+                }
+                $operation = Operation::where('kind', 'native_refund')->where('uuid', data_get($refund, 'metadata.marketplace_refund', ''))->first();
+                if ($operation && ($operation->result['id'] ?? null) === $refund['id']
+                    && $operation->payload['payment_intent'] === $checkout->provider_payment_ref) {
+                    app(MarketplaceCardPricing::class)->reverse($order, $operation);
+                }
+            }
+            if ($response->json('data')) {
+                DB::transaction(function () use ($order) {
+                    DB::table('marketplace_settings')->where('id', 1)->lockForUpdate()->first();
+                    app(MarketplaceOrders::class)->releaseEarnings(Order::lockForUpdate()->findOrFail($order->id));
+                });
+            }
+        }
     }
 }

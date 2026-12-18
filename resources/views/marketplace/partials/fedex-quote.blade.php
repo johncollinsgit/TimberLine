@@ -74,7 +74,7 @@
                 <div class="amount total {{ $speed }}"><span>Before tax</span><strong>{{ '$'.number_format(($group['subtotal_cents'] - $price['discount'] + $shippingCost) / 100, 2) }}</strong></div>
             @endforeach
             <button class="button wide">Continue to secure checkout</button>
-            <p class="fine-print">Transit starts at shipment. Rates held for 15 minutes.</p>
+            <p class="fine-print">Rates held for 15 minutes. @if(config('marketplace.stripe_platform.enabled') && config('marketplace.stripe_platform.manual_cards'))Cancel items for 30 minutes after card approval.@else Transit starts at shipment.@endif</p>
         </form>
     @endif
 </div>

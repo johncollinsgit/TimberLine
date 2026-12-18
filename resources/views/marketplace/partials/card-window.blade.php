@@ -1,0 +1,177 @@
+@php
+    $card = $attempt->provider_cart;
+    $pay = $attempt->status === 'card_ready' && $attempt->expires_at->isFuture();
+    $editable = app(\App\Services\Marketplace\MarketplaceCardWindow::class)->canChange($attempt);
+    $preview = $editable && !$errors->any() ? ($card['preview'] ?? null) : null;
+    $snapshot = $preview['snapshot'] ?? $attempt->snapshot;
+    $totals = $preview['quote'] ?? $card['quote'] ?? null;
+    $money = fn($cents) => '$'.number_format($cents/100, 2);
+    $action = route('marketplace.public.checkout.cancel', $attempt->uuid);
+@endphp
+@push('head')
+<meta name="referrer" content="no-referrer">
+<style>
+    .mm-receipt .card-line{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px 12px;padding:9px 0;border-bottom:1px solid #d9e4dc}
+    .mm-receipt .card-line select{min-height:44px;font:inherit;width:auto;padding:6px 12px}
+    .mm-receipt .card-line small{display:block}
+    .mm-receipt .card-time{color:#205943;font-weight:700;font-variant-numeric:tabular-nums}
+    .mm-receipt .card-action{display:block;margin:6px auto 0;min-height:44px;background:none;border:0;color:inherit;text-decoration:underline;text-underline-offset:4px;font:inherit}
+    .mm-receipt .card-email{display:block;width:100%;min-height:46px;font-size:16px;margin:6px 0 12px}
+    #mm-stripe{min-height:60px}
+</style>
+@endpush
+<h1>{{ $pay ? 'Secure checkout' : ($editable ? ($preview ? 'Review changes' : 'Order placed') : 'Checking payment') }}</h1>
+@if($editable)
+    <p class="card-time">Cancel items for <time id="card-countdown" data-left="{{ max(0,$card['cancel_until']-now()->timestamp) }}">{{ gmdate('i:s', max(0,$card['cancel_until']-now()->timestamp)) }}</time></p>
+    @if($preview)
+        <p class="fine-print">Confirm before time runs out or we’ll charge the current total of {{ $money($card['quote']['total']) }}.</p>
+    @else
+        <p class="fine-print">Your card has a temporary hold. We’ll collect the final total when the timer ends.</p>
+    @endif
+@elseif($pay)
+    <p>Cancel items for 30 minutes after card approval. We’ll charge the final total after that.</p>
+@else
+    <p role="status">We’re confirming your payment status. Keep this page open or return from your bag.</p>
+@endif
+@if($totals)
+    @if($preview)
+        <p>Canceling @foreach($attempt->snapshot['lines'] as $line)@if($count = $preview['remove'][$line['listing_id']] ?? 0)<strong>{{ $count }} × {{ $line['title'] }}</strong> @endif @endforeach</p>
+    @endif
+    <form action="{{ $action }}" method="post" id="mm-review">
+        @csrf
+        <input type="hidden" name="revision" value="{{ $card['revision'] }}">
+        @foreach($snapshot['lines'] as $line)
+            <div class="card-line">
+                <span>{{ $line['quantity'] }} × {{ $line['title'] }}<small>{{ $money($line['quantity']*$line['net_unit_cents']) }}</small></span>
+                @if($editable && !$preview && (count($snapshot['lines'])>1 || $line['quantity']>1))
+                    <select name="remove[{{ $line['listing_id'] }}]" aria-label="Cancel quantity for {{ $line['title'] }}">
+                        <option value="0">Keep</option>
+                        @for($n=1; $n<=$line['quantity']; $n++)<option value="{{ $n }}">Cancel {{ $n }}</option>@endfor
+                    </select>
+                @endif
+            </div>
+        @endforeach
+        <div class="summary">
+            @if($attempt->group_key === 'shipping')
+                <div class="charge"><span>Shipping</span><span>{{ $money($snapshot['shipping_cents']) }}</span></div>
+            @else
+                <div class="charge"><span>Pickup</span><span>{{ $snapshot['pickup']['name'] }}</span></div>
+            @endif
+            <div class="charge"><span>Sales tax</span><span>{{ $money($totals['tax']) }}</span></div>
+            <div class="charge"><span>{{ $preview ? 'New total' : 'Total' }}</span><span>{{ $money($totals['total']) }}</span></div>
+        </div>
+        @if($editable && $preview)
+            <input type="hidden" name="change" value="{{ $preview['id'] }}">
+            <button class="button" name="action" value="confirm">Confirm cancellation</button>
+            <button class="button secondary" name="action" value="discard">Keep current order</button>
+        @elseif($editable && (count($snapshot['lines'])>1 || $snapshot['lines'][0]['quantity']>1))
+            <button class="button secondary" name="action" value="preview">Review changes</button>
+            <p class="fine-print">If we can’t verify a new total or it goes up, we’ll release the hold so you can reorder.</p>
+        @endif
+    </form>
+@endif
+<form method="post" id="mm-refresh" action="{{ route('marketplace.public.checkout.refresh', $attempt->uuid) }}">
+    @csrf
+    @unless($editable || $pay)<button class="button">Check again</button>@endunless
+</form>
+@if($pay)
+    <form id="mm-card" method="post" action="{{ route('marketplace.public.checkout.refresh', $attempt->uuid) }}">
+        @csrf
+        <label for="mm-email">Receipt email</label>
+        <input class="card-email" type="email" autocomplete="email" required maxlength="254" id="mm-email" @readonly($attempt->identity_id) value="{{ app(\App\Services\Marketplace\MarketplaceAccess::class)->identity(request())?->email }}">
+        <div id="mm-stripe"></div>
+        <div role="alert" id="mm-card-error"></div>
+        <button class="button" disabled>Place order · {{ $money($totals['total']) }}</button>
+    </form>
+    @push('scripts')
+    <script src="https://js.stripe.com/clover/stripe.js"></script>
+    <script>
+    (() => {
+        const error = document.getElementById('mm-card-error');
+        const form = document.getElementById('mm-card');
+        const check = document.getElementById('mm-refresh');
+        const button = form.querySelector('button');
+        if (new URLSearchParams(location.search).has('returned')) {
+            history.replaceState({}, '', location.pathname);
+            check.submit();
+            return;
+        }
+        const poll = setInterval(async () => {
+            try {
+                const response = await fetch(location.pathname,{headers:{Accept:'application/json'},cache:'no-store'});
+                const state = response.ok ? await response.json() : {};
+                if (state.card_state && state.card_state !== 'card_ready') {
+                    clearInterval(poll);
+                    location.replace(location.pathname);
+                }
+            } catch {}
+        }, 10000);
+        if (!window.Stripe) {
+            error.textContent = 'Card form unavailable. Reload to try again.';
+            return;
+        }
+        const stripe = Stripe(@js(config('marketplace.stripe_platform.publishable_key')));
+        const elements = stripe.elements({ clientSecret: @js($card['client_secret']), appearance: { variables: {colorPrimary:'#24533e',borderRadius:'10px'} } });
+        const payment = elements.create('payment', {fields:{billingDetails:{email:'never'}}});
+        payment.on('ready', () => { button.disabled = false; });
+        payment.on('loaderror', () => { error.textContent = 'Unable to load card details. Please reload.'; });
+        payment.mount('#mm-stripe');
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            button.disabled = true;
+            error.textContent = '';
+            try {
+                const result = await stripe.confirmPayment({elements, redirect:'if_required', confirmParams:{
+                    return_url:location.origin + location.pathname,
+                    payment_method_data:{billing_details:{email:document.getElementById('mm-email').value.trim()}}
+                }});
+                if (result.error && ['validation_error','card_error'].includes(result.error.type)) {
+                    error.textContent = result.error.message;
+                    button.disabled = false;
+                    return;
+                }
+            } catch {}
+            check.submit();
+        });
+    })();
+    </script>
+    @endpush
+@endif
+@if($pay || $editable)
+    <form action="{{ $action }}" method="post" onsubmit="return confirm('Cancel this entire checkout? Your items will stay in your bag.')">
+        @csrf
+        <input type="hidden" name="revision" value="{{ $card['revision'] }}">
+        <button class="card-action" name="action" value="all">{{ $pay ? 'Close checkout and edit bag' : 'Cancel entire order' }}</button>
+    </form>
+@endif
+@unless($pay)
+    @push('scripts')
+    <script>
+    (() => {
+        const timer = document.getElementById('card-countdown');
+        const end = Date.now() + Number(timer?.dataset.left || 0) * 1000;
+        const tick = setInterval(async () => {
+            const seconds = Math.max(0, Math.ceil((end-Date.now())/1000));
+            if (seconds && timer) {
+                timer.textContent = Math.floor(seconds/60) + ':' + String(seconds%60).padStart(2,'0');
+            } else if (timer) {
+                clearInterval(tick);
+                document.getElementById('mm-refresh').submit();
+            }
+        }, 1000);
+        if (!timer) {
+            clearInterval(tick);
+            let attempts = 0;
+            const poll = setInterval(async () => {
+                if (++attempts >= 10) clearInterval(poll);
+                try {
+                    const response = await fetch(location.pathname,{headers:{Accept:'application/json'},cache:'no-store'});
+                    const state = response.ok ? await response.json() : {};
+                    if (state.finished || (state.card_state && state.card_state !== @js($attempt->status))) location.replace(location.pathname);
+                } catch {}
+            }, 4000);
+        }
+    })();
+    </script>
+    @endpush
+@endunless

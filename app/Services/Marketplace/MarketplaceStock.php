@@ -36,6 +36,27 @@ class MarketplaceStock
         StockReservation::create(['checkout_id' => $checkout->id, 'listing_id' => $listing->id, 'location_key' => $location, 'quantity' => $quantity]);
     }
 
+    /** Release only units removed from an authorized order, inside the locked checkout transaction. */
+    public function reduce(Checkout $checkout, array $remaining): void
+    {
+        $quantities = array_column($remaining, 'quantity', 'listing_id');
+        $previous = array_column($checkout->snapshot['lines'], 'quantity', 'listing_id');
+        foreach (StockReservation::where('checkout_id', $checkout->id)->orderBy('listing_id')->lockForUpdate()->get() as $row) {
+            if ($row->released_at) {
+                continue;
+            }
+            $id = $row->listing_id;
+            $keep = $quantities[$id] ?? 0;
+            abort_unless(! $row->committed_at && ($previous[$id] ?? 0) === $row->quantity && $keep <= $row->quantity, 409);
+            if ($keep < $row->quantity) {
+                $this->adjust(Listing::lockForUpdate()->findOrFail($id), $row->location_key, $row->quantity - $keep);
+                $row->forceFill($keep ? ['quantity' => $keep] : ['released_at' => now()])->save();
+            }
+            unset($previous[$id], $quantities[$id]);
+        }
+        abort_if($previous || $quantities, 409);
+    }
+
     public function settle(Checkout $checkout, bool $paid): void
     {
         DB::transaction(function () use ($checkout, $paid): void {
