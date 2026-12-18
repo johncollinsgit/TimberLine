@@ -20,7 +20,17 @@
                 <a class="text-link" href="{{ $url }}?step=boxes">Boxes</a>
             </div>
         @endif
-        <a href="{{ $base }}/launch" class="button">Back to shop setup</a>
+        @if($native && $setup['shipping'])
+            @php
+                [$nextStep, $nextAction] = \App\Services\Marketplace\MakerShippingSetup::nextStep($maker, $setup, $listings);
+            @endphp
+            <div class="postage-next">
+                <div class="row"><strong>FedEx</strong><small>Rates by box · 4 × 6 labels</small></div>
+                <a href="{{ $nextStep === 'launch' ? $base.'/launch' : $url.'?step='.$nextStep }}" class="button">{{ $nextAction }}</a>
+            </div>
+        @else
+            <a href="{{ $base }}/launch" class="button">Back to shop setup</a>
+        @endif
     </section>
 @endif
 <section class="sheet">
@@ -110,7 +120,7 @@
     @forelse($listings as $listing)
         @php
             $size = $setup['items'][$listing->id] ?? null;
-            $label = $setup['shipping'] && $listing->shipping ? ($size ? $size['weight'].' oz · '.$setup['packages'][$size['package']]['name'] : 'Needs measurements') : '';
+            $label = $setup['shipping'] && $listing->shipping ? ($size ? $size['weight'].' oz · '.($setup['packages'][$size['package']]['name'] ?? 'Check box') : 'Needs measurements') : '';
             if ($setup['pickup'] && $listing->pickup_location_ids) {
                 $label .= ($label ? ' · ' : '').'Pickup';
             }

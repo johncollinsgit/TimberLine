@@ -19,7 +19,14 @@ class MarketplaceFedEx
     public function required(): bool
     {
         return config('marketplace.checkout_provider') === 'everbranch'
-            && (app()->isProduction() || (! app()->environment('testing') && app(WebsiteStripeService::class)->live()) || config('marketplace.fedex.enabled'));
+            && (app()->isProduction() || (! app()->environment('testing') && $this->live()) || config('marketplace.fedex.enabled'));
+    }
+
+    public function live(): bool
+    {
+        return config('marketplace.stripe_platform.enabled')
+            ? app(MarketplaceStripePlatform::class)->live()
+            : app(WebsiteStripeService::class)->live();
     }
 
     public function configured(): bool
@@ -27,7 +34,7 @@ class MarketplaceFedEx
         return filled(config('marketplace.fedex.key'))
             && preg_match('/^ca_[a-zA-Z0-9]+$/D', (string) config('marketplace.fedex.account'))
             && config('marketplace.fedex.enabled')
-            && (! app(WebsiteStripeService::class)->live() || config('marketplace.fedex.live_verified'));
+            && (! $this->live() || config('marketplace.fedex.live_verified'));
     }
 
     public function account(): string
@@ -47,15 +54,16 @@ class MarketplaceFedEx
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:60'],
-            'street1' => ['required', 'string', 'max:80', 'not_regex:/\bP\.?\s*O\.?\s*Box\b/i'],
-            'street2' => ['nullable', 'string', 'max:50'],
+            'street1' => ['required', 'string', 'max:80', 'not_regex:'.FedExParcelMap::PO_BOX],
+            'street2' => ['nullable', 'string', 'max:50', 'not_regex:'.FedExParcelMap::PO_BOX],
             'city' => ['required', 'string', 'max:50'],
             'state' => ['required', 'regex:/^[A-Za-z]{2}$/D'],
             'zip' => ['required', 'regex:/^\d{5}(-\d{4})?$/D'],
             'phone' => ['required', 'string', 'regex:/^\+?[0-9 .()-]{10,22}$/D'],
-        ], ['street1.not_regex' => 'Enter a street address where FedEx can deliver.']);
+        ], ['*.not_regex' => 'Enter a street address where FedEx can deliver.']);
         $data['state'] = strtoupper($data['state']);
         $data['phone'] = preg_replace('/\D/', '', $data['phone']);
+        $this->ensure(FedExParcelMap::domestic($data + ['country' => 'US']), 'Enter a US street address and a valid state or DC.');
         $this->ensure(preg_match('/^1?\d{10}$/D', $data['phone']), 'Enter a US phone number for delivery.');
 
         return [...array_filter($data, 'filled'), 'country' => 'US'];
@@ -76,6 +84,9 @@ class MarketplaceFedEx
             /** @var Listing $listing */
             $listing = $entry['listing'];
             $id = $listing->maker_id;
+            $this->ensure($listing->maker && $listing->maker->id === $id && ! $listing->shopify_product_gid
+                && is_int($entry['quantity'] ?? null) && $entry['quantity'] > 0
+                && ($entry['group'] ?? 'shipping') === 'shipping', 'Choose a native shipping item and a positive quantity.');
             $setup = $setups[$id] ??= MakerShippingSetup::forMaker($listing->maker);
             $item = $setup['items'][$listing->id] ?? [];
             $key = $item['package'] ?? '';
@@ -95,6 +106,9 @@ class MarketplaceFedEx
                 && min($item['length'], $item['width']) <= min($preset['length'], $preset['width'])
                 && $item['height'] <= $preset['height'] && $item['weight'] + $preset['weight'] <= 2400,
                 'The maker needs to confirm the packaging for '.$listing->title.'.');
+            $this->ensure(FedExParcelMap::domestic($setup['origin'])
+                && (empty($setup['return']) || FedExParcelMap::domestic($setup['return'])),
+                'Confirm the maker’s US shipping and return addresses.');
             $separate = ! empty($item['separate']) || ! empty($item['fragile']);
             for ($n = 0; $n < $entry['quantity']; $n++) {
                 $slot = $open[$id][$key] ?? null;
@@ -118,7 +132,8 @@ class MarketplaceFedEx
         }
         foreach ($boxes as &$box) {
             unset($box['height_used']);
-            $box['parcel']['weight'] = ceil($box['parcel']['weight'] * 100) / 100;
+            $box['parcel']['weight'] = ceil(round($box['parcel']['weight'] * 100, 8)) / 100;
+            $this->ensure(MakerShippingSetup::validParcel($box['parcel']), 'Choose a smaller FedEx box or split the shipment.');
         }
         $this->ensure(count($boxes) > 0, 'Choose a product to ship.');
 
@@ -130,18 +145,15 @@ class MarketplaceFedEx
         $rates = [];
         foreach ($shipment['rates'] ?? [] as $rate) {
             if (($rate['carrier_account_id'] ?? '') !== config('marketplace.fedex.account')
-                || ($rate['carrier'] ?? '') !== 'FedEx' || ($rate['currency'] ?? '') !== 'USD'
-                || ! preg_match('/^rate_[A-Za-z0-9]+$/D', $rate['id'] ?? '')
-                || ! preg_match('/^(\d{1,5})(?:\.(\d{1,2}))?$/D', $rate['rate'] ?? '', $parts)) {
+                || ! in_array($rate['carrier'] ?? '', ['FedEx', 'FedExDefault'], true) || ($rate['currency'] ?? '') !== 'USD'
+                || ($rate['mode'] ?? $shipment['mode']) !== $shipment['mode']
+                || ($rate['shipment_id'] ?? $shipment['id']) !== $shipment['id']
+                || ! preg_match('/^rate_[A-Za-z0-9]+$/D', $rate['id'] ?? '')) {
                 continue;
             }
             $service = $rate['service'] ?? '';
-            $kind = match (strtoupper(str_replace('_', '', $service))) {
-                'FEDEXGROUND','GROUND','GROUNDHOMEDELIVERY','FEDEXHOMEDELIVERY','HOMEDELIVERY' => 'ground',
-                'FEDEX2DAY','FEDEX2DAYAM','FEDEXEXPRESSSAVER','STANDARDOVERNIGHT','PRIORITYOVERNIGHT','FIRSTOVERNIGHT' => 'express',
-                default => null,
-            };
-            $cents = (int) $parts[1] * 100 + (int) str_pad($parts[2] ?? '', 2, '0');
+            $kind = FedExParcelMap::speed($service);
+            $cents = FedExParcelMap::cents($rate['rate'] ?? null);
             if ($kind && $cents > 0) {
                 $rates[$kind][] = ['rate_id' => $rate['id'], 'service' => $service, 'cents' => $cents, 'days' => (int) ($rate['delivery_days'] ?? 0)];
             }
@@ -156,10 +168,14 @@ class MarketplaceFedEx
     public function rate(array $boxes, array $destination): array
     {
         $this->ensure($this->configured(), 'FedEx rates are temporarily unavailable. Pickup orders can still be placed separately.');
+        $this->ensure(count($boxes) >= 1 && count($boxes) <= 12 && FedExParcelMap::domestic($destination),
+            'Confirm the packages and US destination before checking rates.');
         $choices = [];
         $seen = [];
         $failure = 'We couldn’t confirm FedEx rates. Please try again shortly.';
         foreach ($boxes as $box) {
+            $this->ensure(MakerShippingSetup::validParcel($box['parcel'] ?? []) && FedExParcelMap::domestic($box['origin'] ?? [])
+                && FedExParcelMap::domestic($box['return'] ?? []), 'Check each package and its shipping addresses.');
             try {
                 $response = $this->client()->post('shipments', ['shipment' => [
                     'carrier_accounts' => [config('marketplace.fedex.account')],
@@ -171,7 +187,8 @@ class MarketplaceFedEx
             }
             $id = $response->json('id');
             $this->ensure($response->successful() && is_string($id) && preg_match('/^shp_[a-zA-Z0-9]+$/D', $id)
-                && ! isset($seen[$id]) && $response->json('mode') === (app(WebsiteStripeService::class)->live() ? 'production' : 'test'), $failure);
+                && ! $response->json('postage_label') && ! $response->json('selected_rate') && ! $response->json('tracking_code')
+                && ! isset($seen[$id]) && $response->json('mode') === ($this->live() ? 'production' : 'test'), $failure);
             $seen[$id] = true;
             foreach ($this->rates($response->json()) as $kind => $rate) {
                 $choices[$kind][] = [...$box, 'shipment_id' => $id, ...$rate];
@@ -187,7 +204,7 @@ class MarketplaceFedEx
         $settings = app(MarketplaceAccess::class)->settings()->readiness;
 
         return hash('sha256', json_encode([app(MarketplaceCheckout::class)->owner($request), $this->account(), $boxes, $lines,
-            $settings['promotion_bps'] ?? 0, $settings['free_shipping_promotion'] ?? false, $settings['free_shipping_credit_per_maker_cents'] ?? null, app(WebsiteStripeService::class)->live()], JSON_THROW_ON_ERROR));
+            $settings['promotion_bps'] ?? 0, $settings['free_shipping_promotion'] ?? false, $settings['free_shipping_credit_per_maker_cents'] ?? null, $this->live()], JSON_THROW_ON_ERROR));
     }
 
     public function quote(Request $request, array $entries): void

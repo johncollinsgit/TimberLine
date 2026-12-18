@@ -11,6 +11,7 @@ use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\StockReservation;
 use App\Models\WebsiteProductVariant;
 use App\Services\Marketplace\EventPickupPolicy;
+use App\Services\Marketplace\FedExParcelMap;
 use App\Services\Marketplace\MakerShippingSetup;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCatalog;
@@ -148,6 +149,9 @@ class MakerDeliveryController extends Controller
                         unset($setup['packages'][$key]);
                     } else {
                         $box = $this->measure($request, true);
+                        if (! MakerShippingSetup::validParcel($box)) {
+                            throw ValidationException::withMessages(['length' => 'Use a smaller box. FedEx allows 165 inches for length plus girth.']);
+                        }
                         foreach ($setup['items'] as $used) {
                             if ($used['package'] === $key) {
                                 MakerShippingSetup::checkFit($used, $box);
@@ -362,11 +366,12 @@ class MakerDeliveryController extends Controller
     {
         $data = $request->validate([
             "$key.name" => 'required|string|min:3|max:80', "$key.company" => 'nullable|string|max:80',
-            "$key.street1" => 'required|string|max:100', "$key.street2" => 'nullable|string|max:60',
+            "$key.street1" => ['required', 'string', 'max:100', 'not_regex:'.FedExParcelMap::PO_BOX],
+            "$key.street2" => ['nullable', 'string', 'max:60', 'not_regex:'.FedExParcelMap::PO_BOX],
             "$key.city" => 'required|string|max:70', "$key.state" => 'required|string|size:2|alpha:ascii',
             "$key.zip" => ['required', 'string', 'regex:/^[0-9]{5}(-[0-9]{4})?$/D'],
             "$key.phone" => ['required', 'string', 'max:24', 'regex:/^[+0-9 ().-]+$/D'],
-        ])[$key];
+        ], ["$key.*.not_regex" => 'Enter a street address for FedEx shipping.'])[$key];
         $states = explode(' ', 'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY');
         if (! in_array(strtoupper($data['state']), $states, true)) {
             throw ValidationException::withMessages([$key.'.state' => 'Enter a two-letter US state abbreviation, such as SC.']);

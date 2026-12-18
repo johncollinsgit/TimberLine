@@ -95,6 +95,48 @@ final class MakerShippingSetup
         return self::ounces($weight['value'] ?? null, $weight['unit'] ?? null);
     }
 
+    /** Only a measured native option with dedicated shipping stock is ready for a rate rehearsal. */
+    public static function nextStep(Maker $maker, array $setup, iterable $listings): array
+    {
+        if (! FedExParcelMap::domestic($setup['origin']) || ($setup['return'] && ! FedExParcelMap::domestic($setup['return']))) {
+            return ['origin', 'Confirm shipping address'];
+        }
+        if (! $setup['packages']) {
+            return ['boxes', 'Measure your first box'];
+        }
+
+        $measured = null;
+        foreach ($listings as $listing) {
+            if ($listing->maker_id !== $maker->id || ! $listing->shipping || $listing->shopify_product_gid || $listing->status !== 'approved') {
+                continue;
+            }
+            $item = $setup['items'][$listing->id] ?? null;
+            $box = $setup['packages'][$item['package'] ?? ''] ?? null;
+            if (! $box || ! self::validParcel($box)) {
+                continue;
+            }
+            $measured ??= $listing->id;
+            if ($listing->levels->contains(fn ($level) => $level->shopify_location_gid === 'eb:shipping:'.$maker->id && $level->quantity > 0)) {
+                return ['launch', 'Review rates in Shop setup'];
+            }
+        }
+
+        return $measured ? ['items&listing='.$measured, 'Set aside shipping stock'] : ['items', 'Choose products to ship'];
+    }
+
+    public static function validParcel(array $parcel): bool
+    {
+        foreach (['length', 'width', 'height', 'weight'] as $field) {
+            if (! is_numeric($parcel[$field] ?? null) || ! is_finite((float) $parcel[$field]) || $parcel[$field] <= 0) {
+                return false;
+            }
+        }
+        // FedEx rounds each side up for its length plus girth limit. Keep exact dimensions for the rate.
+        $sides = array_map('ceil', [$parcel['length'], $parcel['width'], $parcel['height']]);
+
+        return $parcel['weight'] <= 2400 && max($sides) <= 108 && 2 * array_sum($sides) - max($sides) <= 165;
+    }
+
     public static function checkFit(array $item, array $box): void
     {
         $size = [$item['length'], $item['width'], $item['height']];

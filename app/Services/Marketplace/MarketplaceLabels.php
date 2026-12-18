@@ -3,9 +3,11 @@
 namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\Audit;
+use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\LedgerEntry;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
@@ -71,6 +73,23 @@ class MarketplaceLabels
             'Use the FedEx shipping page to confirm handoff or void all unused labels first.');
     }
 
+    private function owner(int $makerId, int $identity, bool $lock = false): void
+    {
+        $member = Membership::where('maker_id', $makerId)->where('identity_id', $identity)
+            ->where('role', 'owner')->where('active', true)->whereHas('identity', fn ($q) => $q->where('active', true))
+            ->when($lock, fn ($q) => $q->lockForUpdate())->first();
+        abort_unless($member, 403);
+    }
+
+    /** Bind the full reviewed parcel to the captured checkout, not just a box index or price. */
+    private function binding(Order $order, array $box = []): string
+    {
+        return hash('sha256', json_encode([
+            $order->checkout_id, $order->checkout->provider_payment_ref, $order->checkout->snapshot['carrier'],
+            $order->test_mode, array_diff_key($box, ['operation' => true, 'quote' => true]),
+        ], JSON_THROW_ON_ERROR));
+    }
+
     private function uuid(Order $order, array $box): string
     {
         return Uuid::uuid5(Uuid::NAMESPACE_URL, 'mm-fedex:'.$order->checkout->snapshot['carrier']['account'].':'.$box['shipment_id'])->toString();
@@ -84,6 +103,12 @@ class MarketplaceLabels
 
         $active = Operation::whereIn('kind', ['fedex_requote', 'fedex_repack'])->where('status', 'quoted')
             ->whereIn('subject_id', $order->lines()->where('maker_id', $makerId)->select('id'))->get();
+        // A later capture or a changed parcel list must not inherit a previous replacement by index.
+        if ($active->isNotEmpty()) {
+            $source = $this->binding($order);
+            abort_if($active->contains(fn ($op) => isset($op->payload['source']) && $op->payload['source'] !== $source), 409,
+                'The paid order changed. Contact support to review the shipment.');
+        }
         // A repack supersedes only this maker's plan. The paid receipt is immutable.
         $plan = $active->firstWhere('kind', 'fedex_repack');
         if ($plan) {
@@ -114,7 +139,10 @@ class MarketplaceLabels
     {
         // Serialize new costs with statement approval, then lock the order and its lines.
         Setting::whereKey(1)->lockForUpdate()->firstOrFail();
+        $checkout = Checkout::lockForUpdate()->findOrFail($order->checkout_id);
         $order = Order::lockForUpdate()->findOrFail($order->id);
+        abort_unless($checkout->id === $order->checkout_id, 409);
+        $order->setRelation('checkout', $checkout);
         $lines = $order->lines()->where('maker_id', $makerId)->orderBy('id')->lockForUpdate()->get();
         abort_if($lines->isEmpty(), 404);
 
@@ -123,16 +151,20 @@ class MarketplaceLabels
 
     private function paid(Order $order): void
     {
+        $this->check(FedExParcelMap::captured($order), 'Wait for the final captured order before shipping.');
         $verified = $order->provider === 'paypal' ? app(MarketplacePayPal::class)->reconcile($order->checkout)
             : app(MarketplaceNativeCheckout::class)->reconcile($order->checkout);
-        $this->check($verified?->id === $order->id, 'Confirm the original payment before shipping.');
+        $this->check($verified?->id === $order->id && $verified->status === 'paid' && $verified->checkout_id === $order->checkout_id, 'Confirm the original payment before shipping.');
+    }
+
+    public function cleared(Order $order): bool
+    {
+        return FedExParcelMap::captured($order) && ! app(MarketplaceOrders::class)->financialReviewPending($order);
     }
 
     private function clearForShipping(Order $order, Collection $lines): void
     {
-        $this->check($order->status === 'paid' && $order->checkout->status === 'paid' && $order->currency === 'USD'
-            && ! app(MarketplaceOrders::class)->financialReviewPending($order)
-            && Maker::whereKey($lines->first()->maker_id)->where('status', 'approved')->exists(),
+        $this->check($this->cleared($order) && Maker::whereKey($lines->first()->maker_id)->where('status', 'approved')->exists(),
             'Resolve payment, refund and shipping reviews before shipping.');
         $this->check(! $lines->contains(fn ($line) => $line->fulfilled_at), 'This order has already shipped.');
     }
@@ -173,7 +205,7 @@ class MarketplaceLabels
         $fedex = app(MarketplaceFedEx::class);
         $carrier = $order->checkout->snapshot['carrier'];
         $this->check(config('marketplace.fedex.labels') && $fedex->configured()
-            && $order->test_mode !== app(\App\Services\ManagedWebsite\WebsiteStripeService::class)->live()
+            && $order->test_mode !== $fedex->live()
             && $carrier['account'] === $fedex->account()
             && ($order->test_mode || (config('marketplace.fedex.live_verified') && ! $this->blocked($maker))),
             'Label purchases are paused. Check the original FedEx account and your balance.');
@@ -202,19 +234,21 @@ class MarketplaceLabels
 
     public function repack(Order $order, int $makerId, int $identity, string $version): void
     {
-        $before = DB::transaction(function () use ($order, $makerId, $version) {
+        [$before, $source] = DB::transaction(function () use ($order, $makerId, $identity, $version) {
             [$current, $lines, $boxes] = $this->locked($order, $makerId);
+            $this->owner($makerId, $identity, true);
 
-            return $this->repackInputs($current, $lines, $boxes, $version);
+            return [$this->repackInputs($current, $lines, $boxes, $version), $this->binding($current)];
         });
         [$packed, $destination, $service] = $before;
         $choices = app(MarketplaceFedEx::class)->rate($packed, $destination);
         $parcels = collect($choices)->first(fn ($rates) => count($rates) === count($packed)
             && collect($rates)->every(fn ($rate) => $rate['service'] === $service));
         $this->check((bool) $parcels, 'The original FedEx service is unavailable for the new boxes. Contact support.');
-        DB::transaction(function () use ($order, $makerId, $identity, $version, $before, $parcels) {
+        DB::transaction(function () use ($order, $makerId, $identity, $version, $before, $parcels, $source) {
             [$order, $lines, $boxes] = $this->locked($order, $makerId);
-            $this->check($before === $this->repackInputs($order, $lines, $boxes, $version),
+            $this->owner($makerId, $identity, true);
+            $this->check($source === $this->binding($order) && $before === $this->repackInputs($order, $lines, $boxes, $version),
                 'Packing settings changed. Check the order and try again.');
             $original = collect($order->checkout->snapshot['carrier']['parcels'])->pluck('shipment_id');
             $this->check($this->contentsMatch($lines, collect($parcels))
@@ -225,7 +259,7 @@ class MarketplaceLabels
                 ->where('status', 'quoted')->update(['status' => 'superseded']);
             $line = $lines->first(fn ($line) => $line->quantity > $line->refunded_quantity);
             $plan = Operation::create(['uuid' => Uuid::uuid4()->toString(), 'kind' => 'fedex_repack', 'status' => 'quoted',
-                'subject_id' => $line->id, 'payload' => compact('identity', 'version', 'parcels')]);
+                'subject_id' => $line->id, 'payload' => compact('identity', 'version', 'parcels', 'source')]);
             Audit::create(['identity_id' => $identity, 'action' => 'postage.repacked', 'subject_id' => $plan->id,
                 'details' => ['order' => $order->id, 'maker' => $makerId, 'boxes' => count($parcels)]]);
         });
@@ -233,6 +267,9 @@ class MarketplaceLabels
 
     public function replace(Order $order, int $makerId, int $index, int $identity): void
     {
+        $this->owner($makerId, $identity);
+        $order = $order->fresh(['checkout']);
+        $source = $this->binding($order);
         $boxes = $this->boxes($order, $makerId);
         $box = $boxes->get($index);
         abort_unless($box, 404);
@@ -242,7 +279,7 @@ class MarketplaceLabels
         $carrier = $order->checkout->snapshot['carrier'];
         $fedex = app(MarketplaceFedEx::class);
         $this->check(($prior?->status === 'voided' || $expired) && $fedex->account() === $carrier['account']
-            && $fedex->configured() && $order->test_mode !== app(\App\Services\ManagedWebsite\WebsiteStripeService::class)->live()
+            && $fedex->configured() && $order->test_mode !== $fedex->live()
             && config('marketplace.fedex.labels') && ($order->test_mode || (config('marketplace.fedex.live_verified') && ! $this->blocked($makerId))),
             'Wait for FedEx to confirm the void before requesting a replacement.');
         $original = \Illuminate\Support\Arr::only($box, ['maker_id', 'origin', 'return', 'items', 'parcel', 'service']);
@@ -251,12 +288,14 @@ class MarketplaceLabels
         $this->check($choice && $choice['shipment_id'] !== $box['shipment_id'],
             'The original service is unavailable. Contact support before changing delivery.');
         $rate = \Illuminate\Support\Arr::only($choice, ['shipment_id', 'rate_id', 'days', 'cents']);
-        DB::transaction(function () use ($order, $makerId, $identity, $index, $box, $rate) {
+        DB::transaction(function () use ($order, $makerId, $identity, $index, $box, $rate, $source) {
             [$order,$lines,$boxes] = $this->locked($order, $makerId);
+            $this->owner($makerId, $identity, true);
             $this->available($order, $lines, $boxes);
             $current = $boxes->get($index);
             $this->check((bool) $current, 'This parcel changed. Refresh before continuing.');
-            $this->check($box['uuid'] === $current['uuid'] && $box['operation']?->status === $current['operation']?->status
+            $this->check($source === $this->binding($order) && $box['uuid'] === $current['uuid'] && $box['operation']?->status === $current['operation']?->status
+                && ! in_array($rate['shipment_id'], array_column($order->checkout->snapshot['carrier']['parcels'], 'shipment_id'), true)
                 && ! $boxes->contains('shipment_id', $rate['shipment_id'])
                 && ! Operation::where('uuid', $this->uuid($order, $rate))->exists(),
                 'This shipment changed. Refresh this page before requesting a replacement.');
@@ -265,14 +304,18 @@ class MarketplaceLabels
             }
             $prior = $box['operation']?->uuid ?? $box['quote']->uuid;
             Operation::create(['uuid' => Uuid::uuid4()->toString(), 'kind' => 'fedex_requote', 'status' => 'quoted',
-                'subject_id' => $lines->first(fn ($line) => isset($box['items'][$line->listing_id]))->id, 'payload' => compact('identity', 'prior', 'index', 'rate')]);
+                'subject_id' => $lines->first(fn ($line) => isset($box['items'][$line->listing_id]))->id, 'payload' => compact('identity', 'prior', 'index', 'rate', 'source')]);
         });
     }
 
-    public function buy(Order $order, int $makerId, int $index, int $accepted, int $identity, ?string $quote = null): Operation
+    public function buy(Order $order, int $makerId, int $index, int $accepted, int $identity, ?string $quote = null, ?string $reviewed = null): Operation
     {
-        $box = $this->boxes($order, $makerId)->get($index);
+        $this->owner($makerId, $identity);
+        $order = $order->fresh(['checkout']);
+        $boxes = $this->boxes($order, $makerId);
+        $box = $boxes->get($index);
         abort_unless($box && $box['cents'] === $accepted, 422);
+        abort_if($reviewed !== null && $reviewed !== $box['uuid'], 409);
         $this->check($box['quote']?->uuid === $quote && (! $quote || $box['operation'] || $box['quote']->created_at->addMinutes(15)->isFuture()),
             'Review the current replacement price before buying.');
         if ($box['operation']) {
@@ -280,11 +323,14 @@ class MarketplaceLabels
         }
         $this->check(config('marketplace.fedex.labels') && app(MarketplaceFedEx::class)->configured()
             && ($order->test_mode || config('marketplace.fedex.live_verified')), 'Label purchases are paused. You can still review existing shipments.');
+        $this->available($order, $order->lines()->where('maker_id', $makerId)->get(), $boxes);
+        $binding = $this->binding($order, $box);
         $this->paid($order);
         $this->provider->shipment($order, $box, 'preflight');
-        $op = DB::transaction(function () use ($order, $makerId, $index, $identity, $box) {
+        $op = DB::transaction(function () use ($order, $makerId, $index, $identity, $box, $binding) {
             [$order,$lines,$boxes] = $this->locked($order, $makerId);
-            $this->check(isset($boxes[$index]) && ! $boxes[$index]['operation'] && $box['uuid'] === $boxes[$index]['uuid']
+            $this->owner($makerId, $identity, true);
+            $this->check(isset($boxes[$index]) && ! $boxes[$index]['operation'] && $binding === $this->binding($order, $boxes[$index])
                 && $box['quote']?->uuid === $boxes[$index]['quote']?->uuid,
                 'This shipment already has a label request. Refresh its status.');
             $this->check(! $box['quote'] || $box['quote']->created_at->addMinutes(15)->isFuture(), 'This quote expired. Check the current rate before buying.');
@@ -293,23 +339,30 @@ class MarketplaceLabels
 
             return Operation::create(['uuid' => $this->uuid($order, $box), 'kind' => self::KIND, 'subject_id' => $lines->first(fn ($line) => isset($box['items'][$line->listing_id]))->id,
                 'status' => 'sending', 'payload' => ['maker' => $makerId, 'order' => $order->id, 'index' => $index,
-                    'shipment' => $box['shipment_id'], 'identity' => $identity, 'test' => $order->test_mode]]);
+                    'shipment' => $box['shipment_id'], 'binding' => $binding, 'identity' => $identity, 'test' => $order->test_mode]]);
         });
 
         // A crash or timeout leaves a durable hold. Recovery only GETs this exact shipment.
         return $this->sync($op, 'buy');
     }
 
+    public static function canVoid(Operation $op): bool
+    {
+        return $op->status === 'purchased' && in_array($op->result['status'], ['unknown', 'pre_transit'], true)
+            && ! $op->result['refund'] && $op->created_at->gt(now()->subDays(90));
+    }
+
     public function requestVoid(Operation $op, int $identity): Operation
     {
+        $this->owner($op->payload['maker'], $identity);
         if (in_array($op->status, ['void_pending', 'voided'], true)) {
             return $op;
         }
         $op = $this->refresh($op);
         DB::transaction(function () use ($op, $identity) {
+            $this->owner($op->payload['maker'], $identity, true);
             $op = Operation::lockForUpdate()->findOrFail($op->id);
-            $this->check($op->status === 'purchased' && in_array($op->result['status'], ['unknown', 'pre_transit'], true)
-                && ! $op->result['refund'], 'Only an unused label can be voided.');
+            $this->check(self::canVoid($op), 'Only unused FedEx labels within 90 days can be voided.');
             $op->update(['status' => 'void_pending']);
             Audit::create(['identity_id' => $identity, 'action' => 'postage.void_requested', 'subject_id' => $op->id]);
         });
@@ -334,7 +387,17 @@ class MarketplaceLabels
         $order = Order::findOrFail($orderId);
         $box = $this->boxes($order, $makerId)[$index];
         abort_unless($box['operation']?->id === $op->id, 409);
-        $evidence = $this->provider->shipment($order, $box, $action);
+        $this->check(! isset($op->payload['binding']) || $op->payload['binding'] === $this->binding($order, $box),
+            'The confirmed package changed. Contact support before continuing.');
+        try {
+            $evidence = $this->provider->shipment($order, $box, $action);
+        } catch (ValidationException $e) {
+            // Also catch conflicts first seen on recovery after a lost buy response.
+            if (isset($e->errors()['shipping_rate'])) {
+                Operation::whereKey($op->id)->where('status', 'sending')->update(['status' => 'review']);
+            }
+            throw $e;
+        }
 
         return DB::transaction(function () use ($order, $makerId, $op, $evidence, $action) {
             [$order,$lines] = $this->locked($order, $makerId);
@@ -370,7 +433,7 @@ class MarketplaceLabels
                 'refunded' => 'voided',
                 'submitted' => 'void_pending',
                 'rejected','not_applicable' => $line->fulfilled_at ? 'shipped' : 'purchased',
-                default => $current->status === 'sending' ? 'purchased' : $current->status,
+                default => in_array($current->status, ['sending', 'review'], true) ? 'purchased' : $current->status,
             };
             if ($status === 'voided') {
                 $this->entry($line, 'postage_void', $evidence['cents'], $current->uuid);
@@ -403,6 +466,9 @@ class MarketplaceLabels
         $order = Order::findOrFail($op->payload['order']);
         $box = $this->boxes($order, $op->payload['maker'])[$op->payload['index']];
         abort_unless($box['operation']?->id === $op->id, 409);
+        $this->check($this->cleared($order) && (! isset($op->payload['binding']) || $op->payload['binding'] === $this->binding($order, $box))
+            && $this->contentsMatch($order->lines()->where('maker_id', $op->payload['maker'])->get(), $this->boxes($order, $op->payload['maker'])),
+            'Check the captured order and remaining quantities before printing.');
         $proof = $this->provider->shipment($order, $box);
         $this->check($proof['label'] === $op->result['label'] && $proof['tracking'] === $op->result['tracking']
             && $proof['cents'] === $op->result['cents'] && (! isset($op->result['tracker']) || $proof['tracker'] === $op->result['tracker'])
@@ -501,6 +567,8 @@ class MarketplaceLabels
 
     public function dispatch(Order $order, int $makerId, int $identity, ?string $handoff = null): void
     {
+        $this->owner($makerId, $identity);
+        $order = $order->fresh(['checkout']);
         $boxes = $this->boxes($order, $makerId);
         if ($boxes->every(fn ($box) => in_array($box['operation']?->status, ['shipped', 'delivered'], true))) {
             return;
@@ -513,13 +581,15 @@ class MarketplaceLabels
         }
         DB::transaction(function () use ($order, $makerId, $identity, $expected) {
             [$order,$lines,$boxes] = $this->locked($order, $makerId);
+            $this->owner($makerId, $identity, true);
             $this->check($expected === self::handoff($boxes), 'The labels changed. Review each box before handoff.');
             $this->available($order, $lines, $boxes);
             $lines = $lines->filter(fn ($line) => $line->quantity > $line->refunded_quantity);
             $details = $order->fulfillment_details ?? [];
             foreach ($boxes as $box) {
                 $op = Operation::lockForUpdate()->findOrFail($box['operation']->id);
-                $this->check($op->status === 'purchased', 'Every parcel needs an active label before handoff.');
+                $this->check($op->status === 'purchased' && (! isset($op->payload['binding']) || $op->payload['binding'] === $this->binding($order, $box)),
+                    'Every parcel needs an active label before handoff.');
                 foreach ($lines as $line) {
                     if (isset($box['items'][$line->listing_id])) {
                         $details['fedex_tracking'][$line->id][] = self::tracking($op->result['tracking'], $op->result['status']);
@@ -567,13 +637,18 @@ class MarketplaceLabels
 
     public function adjust(Operation $op, int $actor, string $reference, string $evidence, int $delta): void
     {
+        $reference = strtoupper(trim($reference));
         $this->check($op->kind === self::KIND && $op->result && $delta !== 0 && abs($delta) <= 100000
-            && preg_match('/^[A-Z0-9][A-Z0-9._:-]{4,99}$/D', strtoupper($reference)) && strlen(trim($evidence)) >= 10,
+            && preg_match('/^[A-Z0-9][A-Z0-9._:-]{4,99}$/D', $reference) && strlen(trim($evidence)) >= 10,
             'Provide a carrier adjustment ID, invoice evidence and a nonzero confirmed amount.');
         DB::transaction(function () use ($op, $actor, $reference, $evidence, $delta) {
             [$order,$lines] = $this->locked(Order::findOrFail($op->payload['order']), $op->payload['maker']);
             $line = $lines->firstWhere('id', $op->subject_id);
-            $id = hash('sha256', ($order->test_mode ? 'test:' : 'live:').strtoupper($reference));
+            $current = Operation::where('kind', self::KIND)->lockForUpdate()->findOrFail($op->id);
+            $this->check($line && $current->subject_id === $line->id && $current->result && $current->uuid === $op->uuid
+                && $current->payload['order'] === $line->order_id && $current->payload['maker'] === $line->maker_id,
+                'Confirm the original carrier invoice and shipment.');
+            $id = hash('sha256', ($order->test_mode ? 'test:' : 'live:').$reference);
             $this->check(! LedgerEntry::where('source_key', 'postage_adjustment:'.$id)->exists(), 'This adjustment has already been recorded.');
             $this->entry($line, 'postage_adjustment', $delta, $id);
             Operation::create(['uuid' => Uuid::uuid5(Uuid::NAMESPACE_URL, 'mm-adjust:'.$id)->toString(), 'kind' => 'fedex_adjustment',

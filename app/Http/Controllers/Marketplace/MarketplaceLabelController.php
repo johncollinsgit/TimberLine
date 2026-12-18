@@ -37,7 +37,8 @@ class MarketplaceLabelController
         $adjustments = Operation::where('kind', 'fedex_adjustment')->whereIn('subject_id', $history->pluck('id'))->get();
         $blocked = ! $order->test_mode && $this->labels->blocked($id);
         $matches = $this->labels->contentsMatch($lines, $boxes);
-        $eligible = $maker->status === 'approved' && ! $blocked && ! $order->review_required && $order->status === 'paid'
+        $cleared = $this->labels->cleared($order);
+        $eligible = $maker->status === 'approved' && ! $blocked && $cleared
             && ! $lines->contains(fn ($line) => $line->fulfilled_at)
             && config('marketplace.fedex.labels') && app(MarketplaceFedEx::class)->configured()
             && ($order->test_mode || config('marketplace.fedex.live_verified'))
@@ -49,7 +50,7 @@ class MarketplaceLabelController
             && $lines->contains(fn ($line) => $line->quantity > $line->refunded_quantity)
             ? $this->labels->repackVersion($lines, $boxes) : null;
 
-        return response()->view('marketplace.labels', compact('maker', 'order', 'boxes', 'lines', 'adjustments', 'blocked', 'buy', 'history', 'matches', 'repack', 'shippingCredit'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.labels', compact('maker', 'order', 'boxes', 'lines', 'cleared', 'adjustments', 'blocked', 'buy', 'history', 'matches', 'repack', 'shippingCredit'))->header('Cache-Control', 'private, no-store');
     }
 
     public function update(Request $request, int $id, int $order): RedirectResponse
@@ -59,7 +60,7 @@ class MarketplaceLabelController
         $input = $request->validate([
             'handoff' => 'nullable|string|size:64', 'quote' => 'nullable|uuid', 'action' => 'required|in:buy,void,refresh,ship,replace,repack',
             'version' => 'required_if:action,repack|string|size:64', 'index' => 'required_unless:action,ship,repack|integer|min:0',
-            'accepted' => 'required_if:action,buy|integer|min:1', 'confirm' => 'required_if:action,void,ship|accepted_if:action,void,ship',
+            'parcel' => 'nullable|uuid', 'accepted' => 'required_if:action,buy|integer|min:1', 'confirm' => 'required_if:action,void,ship|accepted_if:action,void,ship',
         ]);
         if ($input['action'] === 'repack') {
             $this->labels->repack($order, $id, $identity, $input['version']);
@@ -69,8 +70,11 @@ class MarketplaceLabelController
             $box = $boxes->get($input['index']);
             abort_unless($box && (in_array($input['action'], ['buy', 'replace'], true) || $box['operation']), 404);
             abort_unless($box['quote']?->uuid === ($input['quote'] ?? null), 409, 'This shipment changed. Review the current label.');
+            if ($input['action'] === 'buy') {
+                abort_unless($box['uuid'] === ($input['parcel'] ?? null), 409, 'Review the current box before buying a label.');
+            }
             match ($input['action']) {
-                'buy' => $this->labels->buy($order, $id, $input['index'], $input['accepted'], $identity, $input['quote'] ?? null),
+                'buy' => $this->labels->buy($order, $id, $input['index'], $input['accepted'], $identity, $input['quote'] ?? null, $input['parcel']),
                 'replace' => $this->labels->replace($order, $id, $input['index'], $identity),
                 'void' => $this->labels->requestVoid($box['operation'], $identity),
                 'refresh' => $this->labels->refresh($box['operation']),
@@ -87,7 +91,7 @@ class MarketplaceLabelController
         [$maker,$order,$boxes] = $this->context($request, $id, $order);
         $box = $boxes->get($index);
         abort_unless($box, 404);
-        abort_if($order->review_required || $order->status !== 'paid', 409, 'Review this shipment before packing.');
+        abort_unless($this->labels->cleared($order), 409, 'Review this shipment before packing.');
         $lines = $order->lines()->where('maker_id', $id)->get()->keyBy('listing_id');
         abort_unless($this->labels->contentsMatch($lines, $boxes), 409, 'Repack the remaining items before printing.');
         $items = [];
@@ -114,7 +118,7 @@ class MarketplaceLabelController
         abort_unless($op, 404);
 
         return response($this->labels->document($op), 200, [
-            'Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="FedEx-'.$order.'-'.($index + 1).'.pdf"',
+            'Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="FedEx-'.$order->id.'-'.($index + 1).'.pdf"',
             'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff', 'Referrer-Policy' => 'no-referrer',
         ]);
     }

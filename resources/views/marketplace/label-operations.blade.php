@@ -23,6 +23,9 @@ details[name="fedex-review"]>summary::-webkit-details-marker {display:none}
     <section class="panel">
         <h2>{{ $line->maker->name }} &middot; {{ $line->order->number }} @if($line->order->test_mode) &middot; TEST @endif</h2>
         <p>{{ $op->payload['shipment'] }} &middot; {{ str_replace('_',' ',$op->status) }}</p>
+        @if($op->status==='review')
+            <p role="status">The FedEx postage amounts disagree. Check the original shipment and invoice with EasyPost. Do not retry the purchase.</p>
+        @endif
         @if($op->result)
             <p>{{ $op->result['tracking'] }} &middot; &#36;{{ number_format($op->result['cents']/100,2) }} &middot; {{ str_replace('_',' ',$op->result['status']) }}</p>
         @endif

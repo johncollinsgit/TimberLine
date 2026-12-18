@@ -19,6 +19,13 @@ class FedExLabelEvidence
         }
     }
 
+    private function amount(mixed $value, int $expected): void
+    {
+        if ($expected <= 0 || FedExParcelMap::cents($value) !== $expected) {
+            throw ValidationException::withMessages(['shipping_rate' => 'FedEx returned a different postage amount. Do not ship or buy another label. Contact support to review the original shipment.']);
+        }
+    }
+
     /** Only the frozen, paid shipment may be purchased, refunded, or recovered. */
     public function shipment(Order $order, array $box, string $action = 'refresh'): array
     {
@@ -49,14 +56,13 @@ class FedExLabelEvidence
             $this->check(($box['parcel'][$field] ?? 0) > 0 && (float) ($shipment['parcel'][$field] ?? 0) === (float) $box['parcel'][$field]);
         }
         $rate = $shipment['selected_rate'] ?? collect($shipment['rates'] ?? [])->firstWhere('id', $box['rate_id']);
-        $this->check(($rate['id'] ?? '') === $box['rate_id'] && ($rate['carrier'] ?? '') === 'FedEx'
+        $this->check(($rate['id'] ?? '') === $box['rate_id'] && in_array($rate['carrier'] ?? '', ['FedEx', 'FedExDefault'], true)
             && ($rate['shipment_id'] ?? $shipment['id']) === $shipment['id']
             && ($rate['mode'] ?? $shipment['mode']) === $shipment['mode']
             && ($rate['carrier_account_id'] ?? '') === config('marketplace.fedex.account')
-            && ($rate['currency'] ?? '') === 'USD' && ($rate['service'] ?? '') === $box['service']
-            && preg_match('/^(\d{1,5})(?:\.(\d{1,2}))?$/D', $rate['rate'] ?? '', $parts));
-        $cost = 100 * (int) $parts[1] + (int) str_pad($parts[2] ?? '', 2, '0');
-        $this->check($cost > 0 && $cost === $box['cents']);
+            && ($rate['currency'] ?? '') === 'USD' && ($rate['service'] ?? '') === $box['service']);
+        $cost = $box['cents'];
+        $this->amount($rate['rate'] ?? null, $cost);
         if ($action === 'preflight' || $action === 'unused') {
             $this->check(empty($shipment['selected_rate']) && empty($shipment['postage_label']) && empty($shipment['tracking_code'])
                 && empty($shipment['refund_status']) && empty($shipment['tracker']));
@@ -72,16 +78,16 @@ class FedExLabelEvidence
         // Carrier-billed FedEx rates have no EasyPost postage fee. Where EasyPost
         // collects postage, verify the charged fee independently of the selected rate.
         $fees = collect($shipment['fees'] ?? [])->whereStrict('type', 'PostageFee');
-        if ($fees->isNotEmpty()) {
+        if ($rate['carrier'] === 'FedExDefault' || $fees->isNotEmpty()) {
             $fee = $fees->first();
             $this->check($fees->count() === 1 && ($fee['charged'] ?? null) === true
-                && preg_match('/^(\d{1,5})(?:\.(\d{1,2})0*)?$/D', $fee['amount'] ?? '', $amount)
-                && (int) $amount[1] * 100 + (int) str_pad($amount[2] ?? '', 2, '0') === $cost
                 && ($fee['refunded'] ?? null) === ($refund === 'refunded'));
+            $this->amount($fee['amount'] ?? null, $cost);
         }
         $tracker = $shipment['tracker'] ?? null;
         if ($tracker) {
             $this->check(preg_match('/^trk_[a-zA-Z0-9_]+$/D', $tracker['id'] ?? '')
+                && in_array($tracker['carrier'] ?? 'FedEx', ['FedEx', 'FedExDefault'], true)
                 && ($tracker['tracking_code'] ?? null) === $shipment['tracking_code']
                 && ($tracker['shipment_id'] ?? $shipment['id']) === $shipment['id']
                 && ($tracker['mode'] ?? $shipment['mode']) === $shipment['mode']);

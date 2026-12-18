@@ -1,3 +1,11 @@
+## Markets & Makers shipping · December 17, 2026
+
+Pickup & shipping shows a live box size check and the next setup step.
+The maker's order groups photos, quantities, rates and tracking by box.
+An unresolved purchase offers a status check. A price conflict holds
+the label for review. [Shipping guidance](../operations/markets-and-makers-shipping.md)
+includes the sandbox results and open verification steps.
+
 ## Markets & Makers card cancellations · December 17, 2026
 
 The card pilot shows a 30-minute countdown for eligible orders. Buyers can
