@@ -5,6 +5,7 @@ import "./shopify/command-menu";
 import "./bootstrap";
 import "./public-premium-motion";
 import "./evergrove-navigation";
+if (document.querySelector("[data-evergrove-calculator]")) import("./evergrove-planner");
 
 const contextualModules = [
   {

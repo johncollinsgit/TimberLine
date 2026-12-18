@@ -13,9 +13,14 @@ class EvergroveServicesController extends Controller
 {
     public function home(): View
     {
-        return view('evergrove.home', [
-            'content' => (array) config('evergrove', []),
-            'tools' => (array) config('evergrove.tools', []),
+        return view('evergrove.home');
+    }
+
+    public function service(string $service): View
+    {
+        return view('evergrove.service', [
+            'section' => $service,
+            'card' => config('evergrove_site.cards.'.$service),
         ]);
     }
 

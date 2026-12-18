@@ -583,6 +583,10 @@ Route::get('/assistant/activity', function (Request $request, ShopifyEmbeddedUrl
     return redirect()->to($urlGenerator->route('shopify.app.assistant.activity', [], false, $request));
 })->name('shopify.embedded.assistant.activity');
 Route::get('/go/{code}', [MarketingShortLinkRedirectController::class, 'show'])->name('marketing.short-links.redirect');
+foreach ($evergrovePublicHosts as $host) {
+    Route::domain($host)->get('/services/{service}', [EvergroveServicesController::class, 'service'])
+        ->whereIn('service', [...array_keys(config('evergrove_site.cards')), 'pricing', 'tools']);
+}
 Route::get('/lander', [EvergroveServicesController::class, 'lander'])->name('evergrove.lander');
 Route::get('/book', [EvergroveServicesController::class, 'book'])
     ->middleware(EnsureEvergroveProposalHost::class)

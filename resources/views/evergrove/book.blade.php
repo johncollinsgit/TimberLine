@@ -9,7 +9,7 @@
 <head>
     @include('partials.head', [
         'app_name' => 'Evergrove Software', 'title' => 'Book a Consultation | Evergrove Software', 'exact_title' => true,
-        'description' => 'I help business owners run their business better. Tell us about your business and book a 1-hour video consultation with Evergrove Software.', 'brand_assets' => $brandAssets,
+        'description' => 'I help business owners run their business better. Tell us about your business and book a 30-minute video consultation with Evergrove Software.', 'brand_assets' => $brandAssets,
     ])
     @vite(['resources/css/evergrove-booking.css', 'resources/js/evergrove-booking.js'])
 </head>
@@ -26,7 +26,7 @@
                 <div class="eg-field-pair"><label>Your name<input name="name" autocomplete="name" maxlength="190" required value="{{ $errors->hurdle->any() ? old('name') : '' }}"></label><label>Email address<input type="email" name="email" autocomplete="email" maxlength="190" required value="{{ $errors->hurdle->any() ? old('email') : '' }}"></label></div>
                 <label>Business name <span>(optional)</span><input name="company" autocomplete="organization" maxlength="190" value="{{ $errors->hurdle->any() ? old('company') : '' }}"></label>
                 <label>What’s the biggest thing making your business harder to run?<textarea name="pain_point" rows="3" maxlength="3000" required placeholder="Missed leads? Too much paperwork? Tools that don’t connect? Tell me in your own words.">{{ $errors->hurdle->any() ? old('pain_point') : '' }}</textarea></label>
-                <div class="eg-form-actions"><button type="submit" class="eg-button eg-button-primary">Let’s talk about my business <span aria-hidden="true">→</span></button></div>
+                <div class="eg-form-actions"><button type="submit" class="eg-button eg-button-primary">Let’s talk about my business</button></div>
                 <p class="eg-brief-note">This sends your note to Evergrove so I can respond by email. It does not book an appointment. <a href="/privacy">Privacy policy</a></p>
             </form>@endif
         </section>
@@ -34,19 +34,19 @@
         @if($bookingUrl || $briefSaved)
         <section id="choose-time" class="eg-schedule-section" aria-labelledby="schedule-title"><p class="eg-kicker">{{ $briefSaved ? 'Your brief is saved' : 'Live Google Calendar availability' }}</p>
             @if ($bookingUrl)
-                <h2 id="schedule-title">Choose a time that works for you.</h2><p>Book your 1-hour Google Meet video consultation below. {{ $briefSaved ? 'Use the same email you entered in your brief.' : 'Use the same email for your booking and the business brief below so I can prepare.' }} Google will send the confirmation and meeting details when you finish booking.</p>
+                <h2 id="schedule-title">Choose a time that works for you.</h2><p>Book your 30-minute Google Meet video consultation below. {{ $briefSaved ? 'Use the same email you entered in your brief.' : 'Use the same email for your booking and the business brief below so I can prepare.' }} Google will send the confirmation and meeting details when you finish booking.</p>
                 <p class="eg-brief-note">The calendar shows current available dates and times in your selected time zone. Unavailable times cannot be booked.</p>
                 <a href="{{ $bookingUrl }}" class="eg-button eg-button-primary" target="_blank" rel="noopener noreferrer">Choose a Time in Google <span aria-hidden="true">↗</span></a>
                 <p class="eg-brief-note">If the calendar doesn’t load below, use the button to open it in a new tab.</p>
-                <iframe src="{{ $bookingUrl }}{{ str_contains($bookingUrl, '?') ? '&' : '?' }}gv=true" title="Choose a time for your 1-hour video consultation in Google Calendar" class="eg-google-schedule" loading="lazy" referrerpolicy="no-referrer"></iframe>
+                <iframe src="{{ $bookingUrl }}{{ str_contains($bookingUrl, '?') ? '&' : '?' }}gv=true" title="Choose a time for your 30-minute video consultation in Google Calendar" class="eg-google-schedule" loading="lazy" referrerpolicy="no-referrer"></iframe>
             @else
-                <h2 id="schedule-title">Let’s find a time to talk.</h2><p>Your consultation request is in. We’ll follow up by email to arrange your 1-hour video conversation. An appointment has not been reserved yet.</p>
+                <h2 id="schedule-title">Let’s find a time to talk.</h2><p>Your consultation request is in. We’ll follow up by email to arrange your 30-minute video conversation. An appointment has not been reserved yet.</p>
             @endif
         </section>
         @endif
         <section id="business-brief" class="eg-consultation-hero eg-booking-first" aria-labelledby="booking-title">
             <div class="eg-consultation-copy">
-                <p class="eg-kicker">Book your 1-hour video consultation</p>
+                <p class="eg-kicker">Book your 30-minute video consultation</p>
                 <h2 id="booking-title">I help business owners run their business <em>better.</em></h2>
                 <p class="eg-consultation-lede">Tell me about your business and what you’d like to improve, then choose a time for your video consultation.</p>
                 <p class="eg-consultation-meta">60 minutes <span aria-hidden="true">·</span> Google Meet <span aria-hidden="true">·</span> No obligation</p>
@@ -78,8 +78,8 @@
                     <label>Do you have a budget range in mind? <span>(optional)</span><select name="budget_range"><option value="">No range selected</option>@foreach(($content['budget_ranges'] ?? []) as $value => $label)<option value="{{ $value }}" @selected(old('budget_range') === $value)>{{ $label }}</option>@endforeach</select></label>
                     <p class="eg-brief-note">By continuing, you’re sending this brief to Evergrove to prepare for and follow up on your consultation. Please don’t include passwords or sensitive customer information. <a href="/privacy">Privacy policy</a></p>
                 </fieldset>
-                <div class="eg-form-actions"><button type="button" class="eg-form-back" data-step-back hidden>← Back</button><button type="button" class="eg-button eg-button-primary" data-step-next hidden>Continue <span aria-hidden="true">→</span></button><button type="submit" class="eg-button eg-button-primary" data-brief-submit>{{ $bookingUrl ? 'Save my brief & choose a time' : 'Request my 1-hour video consultation' }} <span aria-hidden="true">→</span></button></div>
-                <p class="eg-brief-note">{{ $bookingUrl ? 'Next: choose your appointment in Google Calendar. Your meeting is confirmed only after you finish booking there.' : 'Online scheduling is being finalized. Send your brief and we’ll follow up to arrange your 1-hour video consultation.' }}</p>
+                <div class="eg-form-actions"><button type="button" class="eg-form-back" data-step-back hidden>Back</button><button type="button" class="eg-button eg-button-primary" data-step-next hidden>Continue</button><button type="submit" class="eg-button eg-button-primary" data-brief-submit>{{ $bookingUrl ? 'Save my brief & choose a time' : 'Request my 30-minute video consultation' }}</button></div>
+                <p class="eg-brief-note">{{ $bookingUrl ? 'Next: choose your appointment in Google Calendar. Your meeting is confirmed only after you finish booking there.' : 'Online scheduling is being finalized. Send your brief and we’ll follow up to arrange your 30-minute video consultation.' }}</p>
             </form>
             @endif
         </section>

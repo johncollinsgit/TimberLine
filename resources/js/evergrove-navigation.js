@@ -1,5 +1,8 @@
 const mobileNavigation = document.querySelector('[data-evergrove-mobile-nav]');
 if (mobileNavigation) {
+    document.addEventListener('focusin', event => {
+        if (!mobileNavigation.contains(event.target)) mobileNavigation.open = false;
+    });
     mobileNavigation.addEventListener('click', event => {
         if (event.target.closest('a')) mobileNavigation.open = false;
     });

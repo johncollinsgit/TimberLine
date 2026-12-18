@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ServiceInquiry;
 use App\Services\Operations\OperatorAlertService;
 use App\Support\Onboarding\UsBusinessConfirmation;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -13,20 +14,21 @@ use Throwable;
 
 class EvergroveServiceInquiryController extends Controller
 {
-    public function store(Request $request, OperatorAlertService $operatorAlerts): RedirectResponse
+    public function store(Request $request, OperatorAlertService $operatorAlerts): RedirectResponse|JsonResponse
     {
         $businessSizeKeys = array_keys((array) config('evergrove.business_sizes', []));
         $timelineKeys = array_keys((array) config('evergrove.timeline_options', []));
         $budgetKeys = array_keys((array) config('evergrove.budget_ranges', []));
 
         $validated = $request->validate([
+            'contact_fax' => ['nullable', 'string', 'max:0'],
             'name' => ['required', 'string', 'max:190'],
             'email' => ['required', 'email', 'max:190'],
             'company' => ['nullable', 'string', 'max:190'],
             'website' => ['nullable', 'url', 'max:300'],
             'business_size' => ['nullable', 'string', Rule::in($businessSizeKeys)],
             'current_tools' => ['nullable', 'string', 'max:1000'],
-            'pain_point' => ['nullable', 'string', 'max:5000'],
+            'pain_point' => ['required_if:source_page,evergrove/site', 'nullable', 'string', 'max:5000'],
             'timeline' => ['nullable', 'string', Rule::in($timelineKeys)],
             'budget_range' => ['nullable', 'string', Rule::in($budgetKeys)],
             'source_page' => ['nullable', 'string', 'max:120'],
@@ -114,6 +116,10 @@ class EvergroveServiceInquiryController extends Controller
             } catch (Throwable $exception) {
                 report($exception);
             }
+        }
+
+        if ($sourcePage === 'evergrove/site' && $request->expectsJson()) {
+            return response()->json(['saved' => true], 201);
         }
 
         return back()->with('status', $enterprise

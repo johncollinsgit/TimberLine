@@ -2,7 +2,7 @@
     $brandAssets = (array) config('evergrove.brand_assets', []);
     $assetVersion = (string) ($brandAssets['cache_tag'] ?? 'eg3');
     $lockup = asset((string) ($brandAssets['lockup'] ?? 'brand/evergrove-logo.png')).'?v='.$assetVersion;
-    $navigationLinks = ['/#services' => 'What We Build', '/#everbranch' => 'Everbranch', '/book' => 'Book'];
+    $navigationLinks = ['/#services' => 'Services', '/services/everbranch' => 'Everbranch', '/tools/project-estimate' => 'Estimate', '/book' => 'Book'];
 @endphp
 
 <header class="eg-site-header">
@@ -18,7 +18,7 @@
         </div>
 
         <div class="eg-site-actions">
-            <a href="/#contact" class="eg-nav-button">Start a Project</a>
+            <a href="/#contact" class="eg-nav-button">Talk to John</a>
         </div>
 
         <details class="eg-mobile-nav" data-evergrove-mobile-nav>
@@ -29,7 +29,7 @@
                 @foreach($navigationLinks as $href => $label)
                     <a href="{{ $href }}" @if($href === '/book' && request()->routeIs('evergrove.book')) aria-current="page" @endif>{{ $label }}</a>
                 @endforeach
-                <a href="/#contact" class="eg-nav-button">Start a Project</a>
+                <a href="/#contact" class="eg-nav-button">Talk to John</a>
             </div>
         </details>
     </nav>
