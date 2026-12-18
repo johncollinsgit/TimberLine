@@ -102,7 +102,7 @@ class EvergroveChannelInstallation
         $row = $this->installation($domain)->first();
         $state = $this->state($domain);
         $panel = ['shop' => $domain, 'state' => $state, 'direct' => $row?->kind === 'mm_direct_store_install', 'profile' => null,
-            'visible' => 0, 'checkoutSelected' => false, 'sandbox' => false];
+            'visible' => 0, 'checkoutSelected' => false, 'sandbox' => false, 'reviewCheckout' => false];
         if ($state === 'agreement_required' && $row->status === 'connected' && config('marketplace.host') && \Illuminate\Support\Facades\Route::has('marketplace.public.channel.disconnect')) {
             $handle = Str::random(56);
             cache()->put('mm-shopify-disconnect:'.hash('sha256', $handle), $this->connectionIdentity($row), now()->addMinutes(20));
@@ -135,6 +135,9 @@ class EvergroveChannelInstallation
             $items = ChannelVariant::publiclyVisible()->where('maker_id', $maker->id)->where('shop_domain', $domain);
             $panel['visible'] = ($panel['direct'] ? $items->where('channel_installation_id', $row->id) : $items->where('shopify_store_id', $row->subject_id))->distinct()->count('product_id');
             $panel['sandbox'] = ($row->payload['mode'] ?? null) === 'test';
+            $panel['reviewCheckout'] = MarketplaceHostedShopify::allowsReviewCheckout([
+                'direct' => $panel['direct'], 'mode' => $row->payload['mode'] ?? null, 'shop_gid' => $row->payload['shop_gid'] ?? null,
+            ]);
             $panel['checkoutSelected'] = config('evergrove_channel.paid_enabled') && in_array($row->id, \App\Models\Marketplace\Setting::find(1)?->readiness['live_shopify_installations'] ?? [], true);
         }
 

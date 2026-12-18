@@ -16,9 +16,7 @@
         main:has(#start),main:has(#connect){max-width:560px}
         [hidden],:empty#result{display:none!important}
         s-section:not(:defined){display:block;padding:16px;background:white;border:1px solid #dedede;border-radius:12px}
-        header,.measure,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-        header{padding-bottom:18px;border-bottom:1px solid #e4eae6}
-        img{max-width:100%;height:auto}
+        .measure{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
         h1,h2,p{margin:0}
         h1{font-size:1.45rem}
         h2{font-size:1.05rem}
@@ -27,22 +25,15 @@
         .domain{margin:4px 0 0;font-size:14px}
         s-banner:not(:defined),#result{display:block;border-radius:10px;background:#fdf3dc;padding:12px;font-size:14px;margin:12px 0}
         s-banner[tone=info]:not(:defined){background:#eef4f9}
-        .annotated{display:grid;grid-template-columns:1fr 2fr;gap:20px}
-        aside{padding:12px 4px 0}
-        s-section{display:block}
+        s-section,s-query-container{display:block}
+        s-grid:not(:defined){display:grid;gap:16px}
         .content{display:grid;gap:12px}
-        .content p,aside p{margin-bottom:0}
-        @media(max-width:660px){footer details{flex-basis:100%}footer summary{justify-content:center;border-top:1px solid #d9e1db}}
+        .content p{margin-bottom:0}
         .measure{font-size:15px;padding:10px 0;border-bottom:1px solid #e5eae6}
         .measure strong{font-size:17px}
-        a,summary{font:inherit;font-weight:600;color:#005bd3;cursor:pointer;text-underline-offset:3px}
-        footer a,summary{display:flex;align-items:center;min-height:44px}
+        a{font:inherit;font-weight:600;color:#005bd3;cursor:pointer;text-underline-offset:3px}
         .fees{padding:0 8px;margin:0}
-        footer{margin-top:8px;justify-content:center;gap:2px 24px}
-        footer details[open]{width:100%;background:white;border-radius:12px;padding:10px 18px}
         :focus-visible{outline:3px solid #14795d;outline-offset:3px}
-        @media(max-width:660px){.annotated{grid-template-columns:1fr;gap:10px}header img{width:144px}footer{gap:0 14px}}
-        @media(max-width:370px){header img{width:126px}header{gap:8px}}
     </style>
 </head>
 <body>
