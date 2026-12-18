@@ -55,19 +55,30 @@ class MarketplacePayoutReconciliation
             $this->recordTransfer($attempt, $transfer);
             $attempt->refresh();
         }
-        if (! in_array($attempt->status, ['transferred', 'deposited'], true)) {
+        if (! in_array($attempt->status, ['transferred', 'deposited', 'failed'], true)) {
             return;
         }
-        $client = $this->platform->client($payload['request']['destination']);
+        $destination = $payload['request']['destination'];
         $result = $attempt->result;
-        if (isset($result['payout_id'])) {
+        $failedPayouts = [];
+        if ($attempt->status === 'failed') {
+            // The transfer succeeded. Only a new deposit of its exact destination payment can clear the hold.
+            abort_unless(preg_match('/^po_[a-zA-Z0-9]+$/D', $result['payout_id'] ?? '')
+                && preg_match('/^tr_[a-zA-Z0-9]+$/D', $result['transfer_id'] ?? '')
+                && preg_match('/^py_[a-zA-Z0-9]+$/D', $result['destination_payment'] ?? '')
+                && is_int($result['created'] ?? null) && $payload['request']['currency'] === 'usd'
+                && $destination && $destination === app(MakerStripeOnboarding::class)->destination($payload['maker_id']), 409);
+            $failedPayouts = [...($result['failed_payout_ids'] ?? []), $result['payout_id']];
+        }
+        $client = $this->platform->client($destination);
+        if (! $failedPayouts && isset($result['payout_id'])) {
             $response = $client->get(MarketplaceSupplierTransfers::API.'payouts/'.$result['payout_id']);
             abort_unless($response->successful() && $response->json('id') === $result['payout_id'], 503);
             $payout = $response->json();
         } else {
-            $payout = $this->findPayout($client, $result, $payload['request']['amount']);
+            $payout = $this->findPayout($client, $result, $payload['request']['amount'], $failedPayouts);
             if (! $payout) {
-                abort_if($attempt->created_at->lt(now()->subDays(14)), 409, 'Check the connected account for a delayed payout.');
+                abort_if(! $failedPayouts && $attempt->created_at->lt(now()->subDays(14)), 409, 'Check the connected account for a delayed payout.');
 
                 return;
             }
@@ -89,10 +100,16 @@ class MarketplacePayoutReconciliation
             && ($payout['livemode'] ?? null) === $this->platform->live() && ($payout['automatic'] ?? false) === true;
     }
 
-    private function findPayout(PendingRequest $client, array $transfer, int $amount): ?array
+    private function findPayout(PendingRequest $client, array $transfer, int $amount, array $failedPayouts): ?array
     {
+        $match = null;
         foreach ($this->rows($client, 'payouts', ['created' => ['gte' => $transfer['created']]]) as $payout) {
             if (! $this->validPayout($payout) || ($payout['reconciliation_status'] ?? null) !== 'completed') {
+                continue;
+            }
+            if ($failedPayouts && (in_array($payout['id'], $failedPayouts, true)
+                || ! is_int($payout['created'] ?? null) || $payout['created'] < $transfer['created']
+                || ($payout['status'] ?? null) !== 'paid' || ! empty($payout['reversed_by']))) {
                 continue;
             }
             // Payouts can group multiple transfers. An amount or date alone is never a match.
@@ -100,12 +117,15 @@ class MarketplacePayoutReconciliation
                 if (($entry['source'] ?? null) === $transfer['destination_payment']) {
                     abort_unless(($entry['currency'] ?? null) === 'usd' && ($entry['amount'] ?? null) === $amount, 409);
 
-                    return $payout;
+                    // Do not unlock newer sales on an ambiguous first deposit.
+                    // Check every page before accepting the original or a replacement.
+                    abort_if($match !== null, 409, 'Review ambiguous bank payouts.');
+                    $match = $payout;
                 }
             }
         }
 
-        return null;
+        return $match;
     }
 
     private function rows(PendingRequest $client, string $endpoint, array $filters): \Generator
@@ -130,7 +150,7 @@ class MarketplacePayoutReconciliation
         DB::transaction(function () use ($attempt, $payoutId, $status) {
             Setting::whereKey(1)->lockForUpdate()->firstOrFail();
             $locked = Operation::lockForUpdate()->findOrFail($attempt->id);
-            if ($locked->status !== $attempt->status || $locked->result !== $attempt->result) {
+            if ($locked->status !== $attempt->status || $locked->result !== $attempt->result || $locked->payload !== $attempt->payload) {
                 return;
             }
             if ($locked->status === $status && isset($locked->result['payout_id'])) {
@@ -141,8 +161,18 @@ class MarketplacePayoutReconciliation
             abort_unless($statement->maker_id === $locked->payload['maker_id']
                 && $statement->amount_cents === $locked->payload['request']['amount']
                 && $statement->bank_reference === $locked->result['transfer_id']
-                && $statement->status === ($locked->status === 'deposited' ? 'paid' : 'transferred'), 409);
-            $locked->update(['status' => $status, 'result' => [...$locked->result, 'payout_id' => $payoutId]]);
+                && $statement->status === match ($locked->status) {
+                    'deposited' => 'paid',
+                    'failed' => 'payout_failed',
+                    default => 'transferred',
+                }, 409);
+            $result = $locked->result;
+            if ($locked->status === 'failed') {
+                abort_unless($status === 'deposited'
+                    && app(MakerStripeOnboarding::class)->destination($statement->maker_id) === $locked->payload['request']['destination'], 409);
+                $result['failed_payout_ids'][] = $result['payout_id'];
+            }
+            $locked->update(['status' => $status, 'result' => [...$result, 'payout_id' => $payoutId]]);
             // A bank may return a payout after Stripe first marks it paid. Preserve the transfer.
             if ($status === 'deposited') {
                 $statement->update(['status' => 'paid', 'paid_at' => now()]);

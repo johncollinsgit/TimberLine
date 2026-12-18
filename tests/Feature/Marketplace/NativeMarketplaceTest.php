@@ -2196,6 +2196,12 @@ function marketCardFixture($test, int $count = 1): array
             return Http::response($state->intent);
         }
         if ($path === '/v1/payment_intents/pi_order/capture') {
+            // These manual PaymentIntents have a single capture. Stripe rejects even final_capture=true.
+            expect($request->data())->not->toHaveKey('final_capture')
+                ->and($request->header('Idempotency-Key'))->toBe(['mm-capture-'.$state->intent['metadata']['marketplace_checkout']]);
+            if (! empty($state->captureUnavailable)) {
+                return Http::response([], 503);
+            }
             $state->captures++;
             $amount = (int) $request['amount_to_capture'];
             $state->intent['latest_charge'] = [...$state->intent['latest_charge'], 'captured' => true, 'amount_captured' => $amount, 'balance_transaction' => ['fee' => 193]];
@@ -2245,15 +2251,40 @@ function marketCardFixture($test, int $count = 1): array
 
                 return Http::response($transfer);
             }
+            if (in_array($path, ['/v1/payouts', '/v1/balance_transactions'], true)) {
+                expect($request->method())->toBe('GET')
+                    ->and($destination)->toBeIn(['acct_mugs', 'acct_vases'])
+                    ->and($request->header('Stripe-Account'))->toBe([$destination]);
+                $maker = substr($destination, 5);
+                $transfer = $state->transfers[$destination];
+                $unrelated = 'po_other'.$maker;
+                $matching = 'po_'.$maker;
+                if ($path === '/v1/payouts') {
+                    $batch = ['object' => 'payout', 'created' => $transfer['created'], 'currency' => 'usd', 'livemode' => false,
+                        'type' => 'bank_account', 'automatic' => true, 'reconciliation_status' => 'completed', 'status' => 'paid'];
+                    // Find one match on page two and require a complete scan after the other match on page one.
+                    [$first, $second] = $maker === 'mugs' ? [$unrelated, $matching] : [$matching, $unrelated];
+                    $cursor = $request['starting_after'] ?? null;
+                    expect($cursor)->toBeIn([null, $first]);
+
+                    return Http::response(['has_more' => $cursor === null, 'data' => [
+                        [...$batch, 'id' => $cursor === null ? $first : $second],
+                    ]]);
+                }
+                // Each unrelated batch has the right amount but belongs to another payment.
+                expect($request['payout'])->toBeIn([$unrelated, $matching]);
+                $state->batches[$destination][] = $request['payout'];
+                $source = $request['payout'] === $matching ? $transfer['destination_payment'] : 'py_other'.$maker;
+
+                return Http::response(['has_more' => false, 'data' => [[
+                    'amount' => $transfer['amount'], 'currency' => 'usd', 'source' => $source,
+                ]]]);
+            }
 
             return Http::response(match ($path) {
                 '/v1/balance_settings' => ['object' => 'balance_settings', 'payouts' => ['schedule' => ['interval' => 'daily'], 'status' => 'enabled']],
                 '/v1/disputes' => ['has_more' => false, 'data' => []],
                 '/v1/balance' => ['livemode' => false, 'available' => [['amount' => 20000, 'currency' => 'usd']]],
-                '/v1/payouts' => ['has_more' => false, 'data' => [['id' => 'po_'.substr($destination, 5), 'object' => 'payout',
-                    'currency' => 'usd', 'livemode' => false, 'type' => 'bank_account', 'automatic' => true, 'reconciliation_status' => 'completed', 'status' => 'paid']]],
-                '/v1/balance_transactions' => ['has_more' => false, 'data' => [['amount' => $state->transfers[$destination]['amount'],
-                    'currency' => 'usd', 'source' => $state->transfers[$destination]['destination_payment']]]],
             });
         }
         throw new RuntimeException('Unexpected API '.$path);
@@ -2314,6 +2345,23 @@ test('card window reprices a two maker bag, locks competing checkouts and captur
         ->and(Order::first()->tax_cents)->toBe(392)->and(Order::first()->shipping_cents)->toBe(600)
         ->and(Order::first()->lines()->sole()->listing_id)->toBe($f['listing']->id)
         ->and(StockReservation::whereNotNull('committed_at')->count())->toBe(1);
+});
+
+test('card window retries an uncaptured intent with the same single capture request and key', function () {
+    $this->freezeSecond();
+    extract(marketCardFixture($this));
+    marketCardAuthorize($state);
+    $this->post($url.'/refresh')->assertRedirect();
+    $this->travel(30)->minutes();
+    $state->captureUnavailable = true;
+    $this->artisan('marketplace:process-cards')->assertFailed();
+    expect($checkout->refresh()->status)->toBe('card_capture')->and($state->captures)->toBe(0)->and(Order::count())->toBe(0);
+    $state->captureUnavailable = false;
+    $this->artisan('marketplace:process-cards')->assertSuccessful();
+    $this->artisan('marketplace:process-cards')->assertSuccessful();
+    $requests = Http::recorded(fn ($request) => str_ends_with($request->url(), '/payment_intents/pi_order/capture'))->values();
+    expect($requests)->toHaveCount(2)->and($requests[0][0]->data())->toBe($requests[1][0]->data())
+        ->and($state->captures)->toBe(1)->and(Order::sole()->total_cents)->toBe(9844);
 });
 
 test('card window captures the original two credits once and records a partial refund tax reversal', function () {
@@ -2412,6 +2460,7 @@ test('card window settles two fulfilled makers independently and matches each si
     extract(marketCardFixture($this));
     config(['marketplace.stripe_platform.automatic_payouts' => true, 'marketplace.stripe_platform.refund_reserve_cents' => 5000]);
     $state->transfers = [];
+    $state->batches = [];
     $second = Identity::create(['email' => 'juniper@example.test', 'active' => true]);
     Membership::create(['maker_id' => $other->maker_id, 'identity_id' => $second->id, 'role' => 'owner', 'active' => true]);
     foreach ([[$f['maker']->id, $f['identity']->id, 'acct_mugs'], [$other->maker_id, $second->id, 'acct_vases']] as [$maker, $owner, $account]) {
@@ -2441,8 +2490,16 @@ test('card window settles two fulfilled makers independently and matches each si
     expect($state->transfers['acct_mugs']['amount'])->toBe(4935)->and($state->transfers['acct_vases']['amount'])->toBe(3200)
         ->and($settlement->settle($other->maker_id))->toBeNull();
     $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
-    foreach ([$mug, $vase] as $statement) {
-        expect(\App\Services\Marketplace\MarketplaceSupplierTransfers::depositStatus($statement->fresh()))->toBe('deposited');
+    expect($state->batches['acct_mugs'])->toBe(['po_othermugs', 'po_mugs'])
+        ->and($state->batches['acct_vases'])->toBe(['po_vases', 'po_othervases']);
+    foreach (['mugs' => $mug, 'vases' => $vase] as $maker => $statement) {
+        $operation = \App\Models\Marketplace\Operation::where('kind', \App\Services\Marketplace\MarketplaceMakerSettlements::KIND)
+            ->where('subject_id', $statement->id)->sole();
+        expect(\App\Services\Marketplace\MarketplaceSupplierTransfers::depositStatus($statement->fresh()))->toBe('deposited')
+            ->and($operation->payload['request']['destination'])->toBe('acct_'.$maker)
+            ->and($operation->result)->toMatchArray([
+                'transfer_id' => 'tr_'.$maker, 'destination_payment' => 'py_'.$maker, 'payout_id' => 'po_'.$maker,
+            ]);
     }
 });
 

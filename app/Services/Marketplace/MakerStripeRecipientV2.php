@@ -13,6 +13,9 @@ class MakerStripeRecipientV2
 
     public const INCLUDE = ['defaults', 'configuration.recipient', 'identity', 'requirements'];
 
+    // Account Links added account_dashboard after the version pinned for account creation and retries.
+    private const DASHBOARD_LINK_VERSION = '2026-11-18.endive';
+
     public function __construct(private MarketplaceStripePlatform $platform) {}
 
     public function request(Maker $maker, Identity $owner, array $metadata): array
@@ -88,7 +91,9 @@ class MakerStripeRecipientV2
     {
         $type = $dashboard ? 'account_dashboard' : 'account_onboarding';
         $details = ['refresh_url' => str_replace('{action}', 'refresh', $callback)];
-        if (! $dashboard) {
+        if ($dashboard) {
+            $client = (clone $client)->replaceHeaders(['Stripe-Version' => self::DASHBOARD_LINK_VERSION]);
+        } else {
             $details['return_url'] = str_replace('{action}', 'return', $callback);
         }
 

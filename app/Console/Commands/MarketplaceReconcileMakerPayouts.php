@@ -29,7 +29,7 @@ class MarketplaceReconcileMakerPayouts extends Command
         }
         // A late bank return can follow an initially successful automatic payout.
         $attempts = Operation::where('kind', MarketplaceMakerSettlements::KIND)
-            ->where(fn ($query) => $query->whereIn('status', ['sending', 'transferred'])
+            ->where(fn ($query) => $query->whereIn('status', ['sending', 'transferred', 'failed'])
                 ->orWhere(fn ($paid) => $paid->where('status', 'deposited')->where('updated_at', '>=', now()->subDays(14))));
         foreach ($attempts->lazyById() as $attempt) {
             try {

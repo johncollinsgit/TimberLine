@@ -178,7 +178,13 @@ it('resumes an expired Stripe link with the original recipient and verifies its 
         expect($request->hasHeader('Authorization', 'Bearer sk_test_markets'))->toBeTrue()
             ->and($request->header('Stripe-Account'))->toBe($path === '/v1/balance_settings' ? ['acct_maker'] : []);
         if (str_starts_with($path, '/v2/')) {
-            expect($request->header('Stripe-Version'))->toBe([TenantStripeConnectionService::ACCOUNTS_V2_VERSION]);
+            $dashboard = $path === '/v2/core/account_links' && data_get($request->data(), 'use_case.type') === 'account_dashboard';
+            expect($request->header('Stripe-Version'))->toBe([$dashboard ? '2026-11-18.endive' : TenantStripeConnectionService::ACCOUNTS_V2_VERSION]);
+            if ($dashboard) {
+                $details = $request['use_case']['account_dashboard'];
+                expect(array_keys($details))->toBe(['refresh_url'])
+                    ->and($details['refresh_url'])->toStartWith($this->start.'/refresh/');
+            }
             if ($request->method() === 'POST') {
                 expect($request->hasHeader('Content-Type', 'application/json'))->toBeTrue();
             } else {
@@ -224,6 +230,7 @@ it('resumes an expired Stripe link with the original recipient and verifies its 
     $this->get($links[2]['refresh_url'])->assertRedirect('https://accounts.stripe.com/r/acct_maker#alu_test_dashboard');
     expect(app(MakerStripeOnboarding::class)->destination($this->maker->id))->toBe('acct_maker')
         ->and($operation->fresh()->result)->toBe(['account' => 'acct_maker'])
+        ->and($operation->fresh()->payload['api_version'])->toBe(TenantStripeConnectionService::ACCOUNTS_V2_VERSION)
         ->and(Http::recorded(fn ($r) => $r->url() === 'https://api.stripe.com/v2/core/accounts'))->toHaveCount(1);
     $this->membership->update(['active' => false]);
     expect(app(MakerStripeOnboarding::class)->destination($this->maker->id))->toBeNull();
