@@ -49,6 +49,12 @@ On a disposable installation, verify that **Connection settings → Disconnect m
 3. Exercise publishing, bulk edits, checkout, attribution and a refund through the review installation. Confirm the reduced order webhook fields still identify the checkout. Review the protected customer data request against actual operating controls.
 4. The published plan passed the development subscription and meter checks. Repeat the test when pricing changes. Confirm a real paid subscription only after production authorization.
 
+### Reviewer checkout
+
+Set `MARKETPLACE_SHOPIFY_REVIEW_SHOP_GID` to the permanent Shopify shop ID of the approved Partner development store on the isolated SQLite review deployment. The app also checks that the connected shop still has Shopify's development plan when it creates or reopens a cart. Leave paid channel billing disabled in that environment.
+
+Connect as the review maker, accept the merchant agreement, share one published test variant and accept its commission terms. Open the item from **View my shop** and select **Continue to Shopify checkout**. Confirm the development store's test gateway before placing the order. Check the maker's sales statement, refund the test order in Shopify and verify stock and the fee balance. Test orders record a statement without sending billable usage. The Shopify-hosted plan selector can be tested separately with a no-charge development approval.
+
 ## Development store verification
 
 Use `evergrove-markets-makers-channel-qa.myshopify.com` (Shop ID `101596627251`) for QA. The app ID is `457023356929`. The existing QA connection is named `markets-and-makers-qa` and uses publication `gid://shopify/Publication/324272455987`. Its external account is the dedicated QA fixture. A live maker must authenticate their own marketplace account.

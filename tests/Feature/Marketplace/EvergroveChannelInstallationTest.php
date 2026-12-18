@@ -61,6 +61,12 @@ beforeEach(function () {
             EvergroveChannelInstallation::IDENTITY => ['shop' => ['id' => 'gid://shopify/Shop/1111', 'myshopifyDomain' => $this->shop, 'plan' => ['partnerDevelopment' => true]],
                 'currentAppInstallation' => ['app' => ['apiKey' => config('evergrove_channel.client_id'), 'id' => 'gid://shopify/App/'.config('evergrove_channel.app_id')],
                     'accessScopes' => array_map(fn ($s) => ['handle' => $s], $this->state->scopes)]],
+            \App\Services\Marketplace\MarketplaceHostedShopify::GRANT => [
+                'shop' => ['id' => $this->state->grantShop ?? 'gid://shopify/Shop/1111', 'myshopifyDomain' => $this->shop, 'currencyCode' => 'USD',
+                    'primaryDomain' => ['host' => $this->shop], 'plan' => ['partnerDevelopment' => $this->state->grantDevelopment ?? true]],
+                'currentAppInstallation' => ['app' => ['id' => 'gid://shopify/App/'.config('evergrove_channel.app_id')],
+                    'accessScopes' => array_map(fn ($s) => ['handle' => $s], $this->state->scopes)],
+            ],
             EvergroveChannelInstallation::CHANNELS => ['channels' => ['nodes' => [...($this->state->others ?? []), ...($this->state->created ? [$channel] : [])], 'pageInfo' => ['hasNextPage' => false]]],
             EvergroveChannelInstallation::CREATE => ['channelCreate' => ['channel' => $channel, 'userErrors' => []]],
             EvergroveChannelInstallation::PUBLICATIONS => ['publications' => ['nodes' => [
@@ -357,6 +363,51 @@ test('an independent shop connects from Shopify and only its published variants 
     expect(\App\Models\Marketplace\ChannelVariant::publiclyVisible()->count())->toBe(0);
 });
 
+test('review checkout requires the designated development store and fresh Shopify confirmation', function () {
+    \Illuminate\Support\Facades\Queue::fake();
+    config(['evergrove_channel.app_id' => '461063225345', 'evergrove_channel.paid_enabled' => false,
+        'evergrove_channel.review_shop_gid' => 'gid://shopify/Shop/1111']);
+    $token = mmHostedSession($this->shop);
+    $link = $this->install->startFromShopify($token);
+    $this->install->prepareDirect($link, $this->maker, $this->signer->id, $this->consent);
+    $this->install->connect($token);
+    $settings = $this->install->settings($this->shop);
+    $row = \App\Models\Marketplace\ChannelVariant::create([
+        'maker_id' => $this->maker->id, 'channel_installation_id' => $settings['installation_id'],
+        'shop_domain' => $this->shop, 'product_id' => '10', 'variant_id' => '11',
+        'title' => 'Development sample', 'checked_at' => now(), 'visible' => true,
+        'snapshot' => ['price_cents' => 2000, 'available' => true],
+    ]);
+    $api = app(\App\Services\Marketplace\MarketplaceHostedShopify::class);
+    $channels = app(\App\Services\Marketplace\StoreOrderChannels::class);
+    $this->mock(\App\Services\Marketplace\ShopifyChannelCommission::class)->shouldReceive('ready')->andReturn(false);
+
+    $environment = app()->environment();
+    try {
+        app()->instance('env', 'review');
+        expect($channels->ready($row))->toBeFalse();
+        $channels->accept($row, $this->signer->id, $channels::terms());
+        expect($channels->ready($row))->toBeTrue()
+            ->and($this->install->panel($this->shop)['reviewCheckout'])->toBeTrue()
+            ->and($api->verify($this->shop, $this->maker->id)['mode'])->toBe('test');
+
+        $this->state->grantDevelopment = false;
+        expect(fn () => $api->verify($this->shop, $this->maker->id))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class, 'designated Shopify development store');
+        $this->state->grantDevelopment = true;
+        $this->state->grantShop = 'gid://shopify/Shop/9999';
+        expect(fn () => $api->verify($this->shop, $this->maker->id))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class, 'designated Shopify development store');
+
+        config(['evergrove_channel.review_shop_gid' => 'gid://shopify/Shop/9999']);
+        expect($channels->ready($row))->toBeFalse();
+        config(['evergrove_channel.review_shop_gid' => 'gid://shopify/Shop/1111']);
+        app()->instance('env', 'production');
+        expect($channels->ready($row))->toBeFalse()
+            ->and($this->install->panel($this->shop)['reviewCheckout'])->toBeFalse();
+    } finally {
+        app()->instance('env', $environment);
+    }
+});
+
 test('a second page keeps exact variant choices, weights and availability even when SKUs repeat', function () {
     \Illuminate\Support\Facades\Queue::fake();
     $this->maker->update(['tenant_id' => null]);
@@ -467,6 +518,7 @@ test('a signed Shopify return can recover an expired request only for its origin
 });
 
 test('embedded channel sends the connected owner to the right shop with authenticated publishing data and separate checkout', function () {
+    config(['evergrove_channel.handle' => 'markets-makers-1', 'evergrove_channel.app_id' => '461063225345', 'evergrove_channel.paid_enabled' => false]);
     $this->maker->update(['private_details' => ['retail_fee_benefit' => ['verified_by' => 1, 'expires_at' => now()->addMonth()->toIso8601String()]]]);
     $this->install->prepare($this->maker, $this->signer->id, $this->consent);
     $params = ['shop' => $this->shop, 'timestamp' => now()->timestamp];
@@ -476,9 +528,9 @@ test('embedded channel sends the connected owner to the right shop with authenti
         ->assertSee('active US market')->assertSee('USD as its store currency')->assertSee('Ready to confirm')->assertDontSee('Awaiting approval');
     $auth = ['Authorization' => 'Bearer '.mmHostedSession($this->shop)];
     $panel = $this->postJson($this->url.'/connect', [], $auth)->assertOk()->json('panel');
-    expect($panel)->toContain('Shop connected', 'Choose products', '/maker/'.$this->maker->id.'/store-catalog', 'Development store · Test orders only', '7.5%', 'Connection settings')
+    expect($panel)->toContain('Markets &amp; Makers account', 'Shop connected', 'Choose products', '/maker/'.$this->maker->id.'/store-catalog',
+        'Development store · Test orders only', '7.5%', 'Manage connection in Shopify', '<s-query-container>', '<s-section heading="Publishing">')
         ->not->toContain('fixture-admin', 'Renew connection', 'Checkout is off');
-    config(['evergrove_channel.handle' => 'markets-makers-1', 'evergrove_channel.paid_enabled' => true]);
     $this->get($home)->assertOk()->assertSee('/charges/markets-makers-1/pricing_plans')->assertDontSee('/charges/markets-makers/pricing_plans');
     $this->get($home)->assertOk()->assertSee('Review seller setup')->assertSee('View my shop')->assertDontSee('fixture-storefront');
     $this->postJson($this->url.'/publication')->assertUnauthorized();

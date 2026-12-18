@@ -24,6 +24,9 @@
         @if(!$canShopPay && filled($row->snapshot['photo'] ?? null))<img src="{{ $row->snapshot['photo'] }}" alt="{{ $row->title }}" width="580" loading="lazy">@endif
         <p>@if(filled($row->snapshot['option'] ?? null) && $row->snapshot['option'] !== 'Default Title'){{ $row->snapshot['option'] }} · @endif<strong>${{ number_format($row->snapshot['price_cents'] / 100, 2) }}</strong></p>
         @if($canBuy)
+            @if(app()->environment('review'))
+                <p class="fine-print"><strong>Development store. Use Shopify test payment details.</strong></p>
+            @endif
             <form method="post" action="{{ route('marketplace.public.channel.checkout', $row->id) }}" @class(['hosted-pay-options' => $canShopPay])>@csrf
                 <input type="hidden" name="key" value="{{ (string) Str::uuid() }}">
                 <div class="hosted-product-pick">

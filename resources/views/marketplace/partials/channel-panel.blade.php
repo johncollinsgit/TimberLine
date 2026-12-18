@@ -4,13 +4,13 @@
     $workspace = $profile ? $market.'/maker/'.$profile['id'] : $market.'/account';
     $connected = $state === 'connected' && $profile;
 @endphp
-<s-section accessibilityLabel="Markets & Makers account">
-    <header>
-        <img src="/images/marketplace/markets-makers-wordmark.png?v=tent" alt="Markets &amp; Makers" width="178" height="60">
+<s-section heading="Markets &amp; Makers account">
+    <s-stack direction="inline" gap="base" alignItems="center">
         <s-badge tone="{{ $connected ? 'success' : 'info' }}">{{ $connected ? 'Shop connected' : match ($state) {
-            'prepared' => 'Ready to confirm', 'pending' => 'Pending review', default => 'Setup',
+            'prepared' => 'Ready to confirm', 'pending' => 'Pending review',
+            'agreement_required', 'renewal_required' => 'Paused', 'revoked' => 'Disconnected', default => 'Setup',
         } }}</s-badge>
-    </header>
+    </s-stack>
     <div class="identity">
         <h1 tabindex="-1">{{ $connected ? $profile['name'] : match($state) {
             'prepared' => 'Confirm your shop',
@@ -31,12 +31,19 @@
     @endif
     @if($connected)
         @if($sandbox)
-            <s-banner tone="info">Development store · Test orders only. {{ $visible ? 'No real payments or payouts.' : 'Choose a product to get started.' }}</s-banner>
+            <s-banner tone="info">Development store · Test orders only. {{ !$visible ? 'Choose a product to get started.' : ($reviewCheckout ? 'Use a Shopify test payment method.' : 'Preview your shared products.') }}</s-banner>
         @elseif(!$direct && $visible && config('evergrove_channel.paid_enabled'))
             <s-banner tone="info">Maker approved · Check individual products for checkout availability.</s-banner>
         @else
             <s-banner tone="info">Maker approved · {{ $checkoutSelected ? 'Check individual products for checkout availability.' : 'Checkout is off. '.($visible ? 'Review seller setup to continue.' : 'Choose a product to get started.') }}</s-banner>
         @endif
+        <s-stack direction="inline" gap="base">
+            <s-button href="{{ $market }}/makers/{{ $profile['slug'] }}?section=products&amp;visitor=1" target="_blank">View my shop</s-button>
+            @if(!empty($disconnectUrl))
+                <s-button href="{{ $disconnectUrl }}" target="_blank">Disconnect maker account</s-button>
+            @endif
+            <s-link href="shopify://admin/settings/apps" target="_top">Manage connection in Shopify</s-link>
+        </s-stack>
     @elseif($state === 'prepared' && $profile)
         <p>Link this store to <strong>{{ $profile['name'] }}</strong>. You choose what appears on your maker page. Connecting won’t turn on paid checkout.</p>
         <s-button variant="primary" id="connect">Confirm connection</s-button>
@@ -71,11 +78,12 @@
     @endif
 </s-section>
 @if($connected)
-    <div class="annotated">
-        <aside>
-            <h2>Products</h2>
-            <p>{{ $direct ? 'Publish products to Markets & Makers in Shopify, then choose the options to share.' : 'Check the products you want on your maker page. Publish them to this channel in Shopify for checkout.' }}</p>
-        </aside>
+    <s-query-container>
+    <s-grid gridTemplateColumns="@container (inline-size > 600px) 'minmax(12rem, 1fr) minmax(0, 2fr)', 1fr" gap="large">
+        <s-stack gap="small">
+            <s-heading>Products</s-heading>
+            <s-paragraph color="subdued">{{ $direct ? 'Publish products to Markets & Makers in Shopify, then choose the options to share.' : 'Check the products you want on your maker page. Publish them to this channel in Shopify for checkout.' }}</s-paragraph>
+        </s-stack>
         <s-section heading="Publishing">
             <div class="content">
                 <div class="measure"><span>Published to this channel</span><strong id="published" role="status">Checking…</strong></div>
@@ -93,7 +101,7 @@
                         {{ $publishingIssueCount === 1 ? '1 product needs attention' : $publishingIssueCount.' products need attention' }}
                         <ul>
                             @foreach($publishingIssues as $productId => $message)
-                                <li><a target="_top" href="shopify://admin/products/{{ $productId }}">Product #{{ $productId }}</a> — {{ $message }}</li>
+                                <li><s-link target="_top" href="shopify://admin/products/{{ $productId }}">Product #{{ $productId }}</s-link> · {{ $message }}</li>
                             @endforeach
                         </ul>
                         @if($publishingIssueCount > count($publishingIssues))
@@ -113,12 +121,14 @@
                 </s-stack>
             </div>
         </s-section>
-    </div>
-    <div class="annotated">
-        <aside>
-            <h2>Checkout &amp; earnings</h2>
-            <p>Your store collects payment, fulfills orders and handles returns. Your processor charges card fees separately.</p>
-        </aside>
+    </s-grid>
+    </s-query-container>
+    <s-query-container>
+    <s-grid gridTemplateColumns="@container (inline-size > 600px) 'minmax(12rem, 1fr) minmax(0, 2fr)', 1fr" gap="large">
+        <s-stack gap="small">
+            <s-heading>Checkout &amp; earnings</s-heading>
+            <s-paragraph color="subdued">Your store collects payment, fulfills orders and handles returns. Your processor charges card fees separately.</s-paragraph>
+        </s-stack>
         <s-section heading="Sales">
             <div class="content">
                 <div class="measure"><span>Marketplace commission</span><strong>{{ $rates[$profile['retail'] ? 'retail' : 'standard'] }}</strong></div>
@@ -126,13 +136,14 @@
                 <s-stack direction="inline" gap="small">
                 <s-button href="{{ $workspace }}/launch" target="_blank">Review seller setup</s-button>
                 <s-button href="{{ $workspace }}/channel-orders" target="_blank">Sales &amp; commissions</s-button>
-                @if(config('evergrove_channel.paid_enabled'))
+                @if(config('evergrove_channel.app_id') === '461063225345' || config('evergrove_channel.paid_enabled'))
                     <s-button href="https://admin.shopify.com/store/{{ Str::before($shop, '.') }}/charges/{{ config('evergrove_channel.handle') }}/pricing_plans" target="_top">Review Shopify billing</s-button>
                 @endif
                 </s-stack>
             </div>
         </s-section>
-    </div>
+    </s-grid>
+    </s-query-container>
 @else
     <p class="fees">Commission is {{ $rates['standard'] }} on merchandise or {{ $rates['retail'] }} with verified Retail. Your processor charges card fees separately. Paid checkout requires a separate agreement.</p>
 @endif
@@ -145,21 +156,3 @@
         <s-link target="_blank" href="{{ $market }}/policies/privacy">Privacy policy</s-link>
     </s-stack>
 </s-section>
-<footer>
-    @if($connected)
-        <a target="_blank" rel="noopener" href="{{ $market }}/makers/{{ $profile['slug'] }}?section=products&amp;visitor=1">View my shop</a>
-    @else
-        <a target="_blank" rel="noopener" href="{{ $market }}">Explore Markets &amp; Makers</a>
-    @endif
-    @if($connected)
-        <details>
-            <summary>Connection settings</summary>
-            @if(!empty($disconnectUrl))
-                <p>The maker account owner can disconnect this shop and stop new orders. Existing orders still need fulfillment.</p>
-                <a href="{{ $disconnectUrl }}" target="_blank" rel="noopener noreferrer">Disconnect maker account</a>
-            @endif
-            <p>To uninstall the channel, select Markets &amp; Makers in Shopify settings and confirm removal.</p>
-            <a href="shopify://admin/settings/apps" target="_top">Manage connection in Shopify</a>
-        </details>
-    @endif
-</footer>

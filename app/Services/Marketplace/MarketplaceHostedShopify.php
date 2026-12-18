@@ -15,7 +15,7 @@ class MarketplaceHostedShopify
 
     public const FEE = 'hosted_store_commission';
 
-    public const GRANT = 'query HostedGrant { shop { myshopifyDomain currencyCode primaryDomain { host } } currentAppInstallation { app { id } accessScopes { handle } } }';
+    public const GRANT = 'query HostedGrant { shop { id myshopifyDomain currencyCode primaryDomain { host } plan { partnerDevelopment } } currentAppInstallation { app { id } accessScopes { handle } } }';
 
     public const CART = 'mutation HostedCart($input: CartInput!, $channelId: ID) @inContext(channelId: $channelId) { cartCreate(input: $input) { cart { id checkoutUrl lines(first:41) { nodes { quantity merchandise { ... on ProductVariant { id price { amount currencyCode } } } } } } userErrors { field message } } }';
 
@@ -27,6 +27,20 @@ class MarketplaceHostedShopify
     public static function offersShopPay(ChannelVariant $row): bool
     {
         return filled($row->shop_domain) && self::shopPayDomain($row->maker->slug) === $row->shop_domain;
+    }
+
+    public static function allowsReviewCheckout(array $settings): bool
+    {
+        $shop = config('evergrove_channel.review_shop_gid');
+
+        return app()->environment('review')
+            && config('database.default') === 'sqlite'
+            && config('evergrove_channel.app_id') === '461063225345'
+            && ! config('evergrove_channel.paid_enabled')
+            && ($settings['direct'] ?? false) === true
+            && ($settings['mode'] ?? null) === 'test'
+            && is_string($shop) && preg_match('~^gid://shopify/Shop/[1-9][0-9]*$~D', $shop)
+            && ($settings['shop_gid'] ?? null) === $shop;
     }
 
     public function settings(string $domain): array
@@ -73,6 +87,11 @@ class MarketplaceHostedShopify
             && data_get($data, 'currentAppInstallation.app.id') === $settings['app_id']
             && $scopes->intersect(['read_orders', 'write_orders'])->isNotEmpty()
             && $scopes->contains('unauthenticated_read_product_listings') && $scopes->contains('unauthenticated_write_checkouts'), 423, 'Verify the Markets & Makers installation and its checkout grants.');
+
+        if (self::allowsReviewCheckout($settings)) {
+            abort_unless(data_get($data, 'shop.id') === $settings['shop_gid'] && data_get($data, 'shop.plan.partnerDevelopment') === true,
+                423, 'Test checkout requires the designated Shopify development store.');
+        }
 
         return ['app_id' => $settings['app_id'], 'primary_host' => data_get($data, 'shop.primaryDomain.host'), 'mode' => $settings['mode']];
     }
@@ -129,6 +148,10 @@ class MarketplaceHostedShopify
             abort_unless(array_column($lines, 'quantity', 'selection_id') === $items, 409, 'Your checkout items have changed.');
             abort_unless(($snap['shop_pay_requested'] ?? false) === $shopPay, 409, 'This checkout is already open. Continue with the original payment choice.');
             if ($checkout->status === 'ready') {
+                if (self::allowsReviewCheckout($settings)) {
+                    $this->verify($snap['domain'], $snap['maker_id']);
+                }
+
                 return $checkout;
             }
             abort_unless($checkout->status === 'creating', 409, 'This checkout already has a receipt.');
