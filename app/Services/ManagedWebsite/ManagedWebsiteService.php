@@ -36,6 +36,16 @@ class ManagedWebsiteService
             return $themes;
         }
 
+        $pilot = app(WebsiteRetailPublicationPilot::class);
+        if ($tenant && $pilot->targets($tenant)
+            && $pilot->allows($tenant, TenantSite::query()->forTenant($tenant)->first())) {
+            $theme = $this->starters->find($tenant, WebsiteRetailPublicationPilot::THEME);
+
+            if ($theme) {
+                return [$theme, ...$this->themeCatalog->all()];
+            }
+        }
+
         return $this->themeCatalog->all();
     }
 
@@ -355,9 +365,11 @@ class ManagedWebsiteService
         abort_if($policy->registered($site->tenant) && ! $policy->eligible($site->tenant), 423, 'An active paid plan is required to publish. Your saved content is safe.');
 
         DB::transaction(function () use ($site, $actor): void {
-            if (app(ManagedWebsiteSelfServicePolicy::class)->registered($site->tenant)) {
+            $registered = app(ManagedWebsiteSelfServicePolicy::class)->registered($site->tenant);
+            if ($registered || app(WebsiteRetailPublicationPilot::class)->targets($site->tenant)) {
                 $site = TenantSite::query()->whereKey($site->id)->where('tenant_id', $site->tenant_id)->lockForUpdate()->firstOrFail();
-                abort_unless(app(WebsitePilotService::class)->readyToPublish($site, $site->setup), 422, 'Add your business name and email before publishing.');
+                abort_unless(app(WebsitePilotService::class)->readyToPublish($site, $site->setup), 422,
+                    $registered ? 'Add your business name and email before publishing.' : 'Finish the Website checklist before publishing.');
             }
             $pages = $site->pages()->with('draftVersion')->get();
             abort_if($pages->isEmpty() || $pages->firstWhere('slug', '/') === null, 422, 'A Home page is required before publishing.');
