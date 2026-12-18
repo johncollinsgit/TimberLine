@@ -60,7 +60,7 @@ class PilotReviews
                 'Awaiting carrier review', route('marketplace.operator.labels', ['holds' => 1]),
             ],
             'transfers' => [
-                Statement::whereIn('status', ['review', 'approved'])->whereNull('paid_at')->count(),
+                Statement::whereIn('status', ['review', 'approved', 'sending', 'transferred', 'payout_failed', 'stopped'])->whereNull('paid_at')->count(),
                 'Unpaid or awaiting review', route('marketplace.operator.index', ['tab' => 'statements']),
             ],
             'mismatches' => [

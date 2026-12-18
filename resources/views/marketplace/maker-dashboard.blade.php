@@ -39,8 +39,7 @@
             @include('marketplace.partials.sales-customers')
         @endif
     @elseif($tab === 'earnings')
-        <a class="text-link" href="?tab=agreements">Review selling terms</a>
-<section data-mm-pane id="earnings" class="subsection"><h2>Your earnings</h2><div class="panel"><p>Eligible entries awaiting statement review <strong>${{ number_format($balance['eligible'] / 100, 2) }}</strong></p><p>Awaiting fulfillment or financial review <strong>${{ number_format($balance['pending'] / 100, 2) }}</strong></p><p class="help">These balances include live merchandise, shipping credits and refund adjustments. An operator approves the statement, pays through the bank and records the transfer reference below.</p></div><div class="data-table"><table><thead><tr><th>Statement</th><th>Amount</th><th>Status</th><th>Payment reference</th></tr></thead><tbody>@forelse($statements as $statement)<tr><td>{{ $statement->created_at->format('M j, Y') }}</td><td>${{ number_format($statement->amount_cents/100,2) }}</td><td>{{ ucfirst($statement->status) }}</td><td>{{ $statement->bank_reference ?: 'Not paid' }}</td></tr>@empty<tr><td colspan="4">Reviewed supplier statements appear here.</td></tr>@endforelse</tbody></table></div></section>
+        @include('marketplace.partials.maker-finances')
     @else
         @include('marketplace.partials.maker-business')
     @endif

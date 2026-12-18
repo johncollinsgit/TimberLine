@@ -49,17 +49,27 @@ class MarketplaceNativeCheckout
         if (! $settings->shipping_policy || ! $settings->return_policy || ! $settings->privacy_policy || ! filter_var($settings->support_email, FILTER_VALIDATE_EMAIL)) {
             $reasons[] = 'Publish shipping, returns, privacy, and support information.';
         }
-        if (! config('marketplace.stripe_webhook_secret')) {
+        $platform = app(MarketplaceStripePlatform::class);
+        if (config('marketplace.stripe_platform.enabled')) {
+            if (! $platform->enabled() || ! $platform->webhookSecret()) {
+                $reasons[] = 'Verify the dedicated marketplace account and payment callbacks.';
+            }
+        } elseif (! config('marketplace.stripe_webhook_secret')) {
             $reasons[] = 'Configure signed Markets and Makers payment callbacks.';
         }
         if (app(WebsiteStripeService::class)->live() && ! config('marketplace.stripe_live_verified')) {
             $reasons[] = 'Complete merchant test payments and verify live payment callbacks before launch.';
         }
-        if (app(WebsiteStripeService::class)->live() && $store) {
+        if (config('marketplace.stripe_platform.enabled')) {
+            if (! $platform->paymentVerified()) {
+                $reasons[] = 'Verify a signed test payment on the marketplace platform before opening checkout.';
+            }
+        } elseif (app(WebsiteStripeService::class)->live() && $store) {
             $merchant = $store->tenant->paymentAccount()->first()?->provider_account_id;
             $legacyTest = $merchant && ($settings->readiness['stripe_test_store_id'] ?? null) === $store->id
                 && ($settings->readiness['stripe_test_account_id'] ?? '') === $merchant;
-            if (! $legacyTest && ! (app(MarketplaceStripeSandbox::class)->verified($store)?->payload['binding']['live_account_id'] ?? null)) {
+            $verification = app(MarketplaceStripeSandbox::class)->verified($store);
+            if (! $legacyTest && (! ($verification?->payload['binding']['live_account_id'] ?? null) || ($verification->payload['binding']['own_account'] ?? false))) {
                 $reasons[] = 'Reconcile a signed test payment for this dedicated merchant store first.';
             }
         }
@@ -67,23 +77,58 @@ class MarketplaceNativeCheckout
         return array_unique($reasons);
     }
 
-    private function merchant(): array
+    private function merchant(string $provider): array
     {
         $store = app(MarketplaceAccess::class)->store();
         abort_unless($store, 423, 'The merchant store is not configured.');
         $account = $store->tenant->paymentAccount()->first();
         abort_unless($account?->isReady() && $account->routingMode() === 'direct', 423, 'Complete this store’s own payment account setup.');
+        if ($provider === 'stripe' && config('marketplace.stripe_platform.enabled')) {
+            $platform = app(MarketplaceStripePlatform::class);
+            abort_unless($platform->enabled() && $platform->accountId() === $account->provider_account_id, 423);
+
+            return [
+                'stripe_platform' => true, 'store_id' => $store->id, 'tenant_id' => $store->tenant_id,
+                'account_id' => $platform->accountId(), 'platform_fingerprint' => $platform->fingerprint(),
+                'livemode' => $platform->live(), 'api_version' => WebsiteStripeService::API_VERSION,
+            ];
+        }
 
         return ['store_id' => $store->id, 'tenant_id' => $store->tenant_id, 'account_id' => $account->provider_account_id, 'platform_fingerprint' => app(WebsiteStripeService::class)->accountFingerprint(), 'livemode' => app(WebsiteStripeService::class)->live(), 'api_version' => WebsiteStripeService::API_VERSION];
     }
 
     public function client(array $merchant)
     {
+        if (($merchant['stripe_platform'] ?? false) === true) {
+            return app(MarketplaceStripePlatform::class)->forOrder($merchant);
+        }
         abort_unless(hash_equals((string) ($merchant['platform_fingerprint'] ?? ''), app(WebsiteStripeService::class)->accountFingerprint()) && (bool) $merchant['livemode'] === app(WebsiteStripeService::class)->live() && preg_match('/^acct_[A-Za-z0-9]+$/D', (string) $merchant['account_id']), 423, 'Restore the original authorized payment environment before reconciliation.');
         $key = (string) config('services.stripe.secret');
         abort_unless(str_starts_with($key, 'sk_test_') || str_starts_with($key, 'sk_live_'), 423);
 
         return Http::asForm()->withBasicAuth($key, '')->withoutRedirecting()->acceptJson()->timeout(20)->connectTimeout(8)->withHeaders(['Stripe-Account' => $merchant['account_id'], 'Stripe-Version' => $merchant['api_version']]);
+    }
+
+    private function flatShipping(Listing $listing, array $settings): int
+    {
+        return $listing->shipping_fee_cents ?? (int) ($settings['shipping_per_maker_cents'] ?? 600);
+    }
+
+    /** Show the same per-unit rounding and per-maker shipping as checkout. Carrier quotes replace flat rates. */
+    public function bagPrices(array $group, array $settings, bool $rated): array
+    {
+        $discount = 0;
+        $shipping = [];
+        $ships = $group['key'] === 'shipping';
+        foreach ($group['lines'] as $entry) {
+            $item = $entry['listing'];
+            $discount += MarketplaceRates::percentage($item->price_cents, (int) ($settings['promotion_bps'] ?? 0)) * $entry['quantity'];
+            if ($ships && ! $rated && empty($settings['free_shipping_promotion'])) {
+                $shipping[$item->maker_id] = max($shipping[$item->maker_id] ?? 0, $this->flatShipping($item, $settings));
+            }
+        }
+
+        return ['discount' => $discount, 'shipping' => $rated && $ships ? null : array_sum($shipping)];
     }
 
     public function prepare(Request $request, string $group, string $uuid, string $provider = 'stripe'): Checkout
@@ -96,7 +141,7 @@ class MarketplaceNativeCheckout
         $groups = $cart->groups($request);
         abort_unless(isset($groups[$group]) && count($groups[$group]['lines']) <= 90, 422, 'This checkout group is empty or too large.');
         $owner = $cart->owner($request);
-        $merchant = $this->merchant();
+        $merchant = $this->merchant($provider);
         $reserve = function () use ($request, $groups, $group, $uuid, $owner, $merchant, $provider): Checkout {
             app(MarketplaceAccess::class)->settings();
             DB::table('marketplace_settings')->where('id', 1)->lockForUpdate()->first();
@@ -124,14 +169,14 @@ class MarketplaceNativeCheckout
                 app(SellerLaunch::class)->guard($listing, $group, checkStock: false);
                 $policy = app(EventPickupOffers::class)->termsFor($listing, $group, $entry['quantity'], app(MarketplaceAccess::class)->identity($request), $entry);
                 $amounts = $rates->checkoutAmounts($listing, $rate);
-                $discount = intdiv($listing->price_cents * $promotion + 5000, 10000);
+                $discount = MarketplaceRates::percentage($listing->price_cents, $promotion);
                 abort_unless($listing->price_cents - $discount >= 50, 422, 'The discounted item must be at least $0.50.');
                 $destination = app(ExternalOrderStores::class)->destination($listing, $entry['quantity'], $merchant['livemode']);
                 $lines[] = [...$destination, ...$policy, ...array_intersect_key($entry, ['video_tag_id' => true]), 'cart_key' => $entry['key'], 'listing_id' => $listing->id, 'maker_id' => $listing->maker_id, 'title' => $listing->title, 'lead_time' => MakerShippingSetup::prepEstimate($listing), 'quantity' => $entry['quantity'], 'images' => $listing->images, ...$amounts, 'discount_unit_cents' => $discount, 'net_unit_cents' => $listing->price_cents - $discount, 'revision' => $listing->revision, 'location_gid' => app(MarketplaceStock::class)->location($listing, $group)];
                 if ($rated) {
                     $shippingEntries[] = ['listing' => $listing, 'quantity' => $entry['quantity']];
                 } elseif ($group === 'shipping') {
-                    $shippingByMaker[$listing->maker_id] = max($shippingByMaker[$listing->maker_id] ?? 0, $listing->shipping_fee_cents ?? (int) ($settings->readiness['shipping_per_maker_cents'] ?? 600));
+                    $shippingByMaker[$listing->maker_id] = max($shippingByMaker[$listing->maker_id] ?? 0, $this->flatShipping($listing, $settings->readiness));
                 }
             }
             if ($rated) {
@@ -162,10 +207,11 @@ class MarketplaceNativeCheckout
             $shippingCollected = $freeShipping ? 0 : array_sum($shippingByMaker);
             $fingerprint = hash('sha256', json_encode([$lines, $shippingByMaker, $shippingCollected, $shippingActor, $merchant, $provider, ...($carrier ? [$carrier] : [])]));
             if ($existing = Checkout::where('uuid', $uuid)->first()) {
+                abort_if($existing->identity_id && $existing->identity_id !== app(MarketplaceAccess::class)->identity($request)?->id, 404);
                 abort_unless($existing->session_hash === $owner && ($existing->snapshot['fingerprint'] ?? '') === $fingerprint, 409, 'This request has different checkout terms.');
 
                 if (in_array($existing->status, ['expired', 'cancelled'], true)) {
-                    $request->session()->forget('marketplace_fedex_quote');
+                    $fedex->retireQuote($request, $existing);
                     throw ValidationException::withMessages(['checkout' => 'That checkout closed. Review your bag and check delivery again.']);
                 }
 
@@ -173,6 +219,7 @@ class MarketplaceNativeCheckout
             }
             $pending = Checkout::where('session_hash', $owner)->where('group_key', $group)->whereIn('provider', ['stripe', 'shop_pay', 'paypal'])->whereIn('status', ['creating', 'sending', 'ready', 'unknown', 'wallet_ready', 'wallet_session', 'wallet_submitting', 'wallet_submitted', 'wallet_unknown', 'paypal_ready', 'paypal_creating', 'paypal_approval', 'paypal_capture_sending', 'paypal_capture_unknown'])->latest('id')->first();
             if ($pending) {
+                abort_if($pending->identity_id && $pending->identity_id !== app(MarketplaceAccess::class)->identity($request)?->id, 404);
                 if (in_array($pending->status, ['sending', 'unknown'], true) && ($pending->snapshot['fingerprint'] ?? '') !== $fingerprint) {
                     throw ValidationException::withMessages(['checkout' => 'We are checking your previous payment link. Return to your bag shortly. Contact support if it stays on hold.']);
                 }
@@ -256,6 +303,7 @@ class MarketplaceNativeCheckout
         $firstSend = ! empty($checkout->provider_cart['before_session']);
         $requestStarted = false;
         $validationRejected = false;
+        $taxSetup = false;
         try {
             $cart = $checkout->provider_cart;
             $delivery = $checkout->snapshot['carrier']['destination'] ?? null;
@@ -283,21 +331,26 @@ class MarketplaceNativeCheckout
             $requestStarted = true;
             $response = $client->post('https://api.stripe.com/v1/checkout/sessions', $checkout->provider_cart['request']);
             // A malformed or missing response, conflict, 5xx or retry can still mask an open session.
+            // Stripe can reject automatic tax before a Session exists, without error.param.
+            // Never release an uncertain earlier attempt based on a later rejection.
+            $taxSetup = in_array($response->json('error.message_code'), [
+                'automatic_tax_no_merchant_location', 'all_line_items_missing_product_tax_code',
+            ], true);
             $validationRejected = $response->status() === 400 && $response->json('error.type') === 'invalid_request_error'
-                && filled($response->json('error.param')) && ! $response->json('id');
+                && ($taxSetup || filled($response->json('error.param'))) && ! $response->json('id');
             abort_unless($response->successful(), 502, 'Payment checkout could not be confirmed.');
             $session = $response->json();
             abort_unless(preg_match('/^cs_(test_|live_)?[A-Za-z0-9]+$/D', $session['id'] ?? '') && parse_url($session['url'] ?? '', PHP_URL_SCHEME) === 'https' && parse_url($session['url'], PHP_URL_HOST) === 'checkout.stripe.com', 502);
             $checkout = $this->attachSession($checkout, $session);
         } catch (Throwable $error) {
-            $released = DB::transaction(function () use ($checkout, $firstSend, $requestStarted, $validationRejected) {
+            $released = DB::transaction(function () use ($checkout, $firstSend, $requestStarted, $validationRejected, $taxSetup) {
                 $locked = Checkout::lockForUpdate()->findOrFail($checkout->id);
                 if ($locked->status !== 'sending' || $locked->provider_session_ref
                     || ($locked->provider_cart['attempt_id'] ?? null) !== $checkout->provider_cart['attempt_id']) {
                     return false;
                 }
                 if ($firstSend && ((! $requestStarted && ! empty($locked->provider_cart['before_session'])) || $validationRejected)) {
-                    $this->cancelUnsent($locked);
+                    $this->cancelUnsent($locked, $taxSetup ? 'stripe_tax_setup' : 'no_checkout_session');
 
                     return true;
                 }
@@ -306,7 +359,10 @@ class MarketplaceNativeCheckout
                 return false;
             });
             if ($released) {
-                $request->session()->forget('marketplace_fedex_quote');
+                app(MarketplaceFedEx::class)->retireQuote($request, $checkout);
+                if ($taxSetup) {
+                    throw ValidationException::withMessages(['checkout' => 'Checkout is temporarily unavailable. Your bag is saved and you haven’t been charged.']);
+                }
                 throw ValidationException::withMessages(['checkout' => 'No payment link was created. Review your bag and try again.']);
             }
             throw ValidationException::withMessages(['checkout' => 'We are checking your payment link. Return to your bag shortly. Your items are still reserved.']);
@@ -318,10 +374,10 @@ class MarketplaceNativeCheckout
     }
 
     /** Called only while holding the checkout lock, before any possible session or on first-request validation failure. */
-    private function cancelUnsent(Checkout $checkout): void
+    private function cancelUnsent(Checkout $checkout, string $reason = 'no_checkout_session'): void
     {
         app(MarketplaceStock::class)->settle($checkout, false);
-        $checkout->update(['status' => 'cancelled', 'failure_code' => 'no_checkout_session']);
+        $checkout->update(['status' => 'cancelled', 'failure_code' => $reason]);
     }
 
     private function attachSession(Checkout $checkout, array $session): Checkout
@@ -331,6 +387,18 @@ class MarketplaceNativeCheckout
             abort_unless(in_array($locked->status, ['sending', 'unknown'], true)
                 && (! $locked->provider_session_ref || $locked->provider_session_ref === $session['id']), 409);
             $url = $session['url'] ?? null;
+            if ($locked->snapshot['merchant']['stripe_platform'] ?? false) {
+                $live = $locked->snapshot['merchant']['livemode'];
+                abort_unless(($session['livemode'] ?? null) === $live
+                    && str_starts_with($session['id'], $live ? 'cs_live_' : 'cs_test_')
+                    && ($session['currency'] ?? null) === 'usd'
+                    && ($session['client_reference_id'] ?? null) === $locked->uuid
+                    && data_get($session, 'metadata.marketplace_checkout') === $locked->uuid
+                    && data_get($session, 'metadata.marketplace_nonce') === $locked->snapshot['nonce']
+                    && in_array($session['status'] ?? null, ['open', 'complete', 'expired'], true)
+                    && ($session['status'] !== 'open' || (is_string($url) && basename((string) parse_url($url, PHP_URL_PATH)) === $session['id'])),
+                    409, 'Verify the original checkout before continuing.');
+            }
             $open = ($session['status'] ?? 'open') === 'open' && $locked->expires_at->isFuture()
                 && is_string($url) && parse_url($url, PHP_URL_SCHEME) === 'https' && parse_url($url, PHP_URL_HOST) === 'checkout.stripe.com';
             $locked->update(['status' => $open ? 'ready' : 'unknown', 'failure_code' => null,
@@ -392,11 +460,69 @@ class MarketplaceNativeCheckout
         }
     }
 
+    public function canResume(Checkout $checkout): bool
+    {
+        if ($checkout->status !== 'ready' || ! $checkout->expires_at?->isFuture()) {
+            return false;
+        }
+        $url = $checkout->provider_cart['url'] ?? null;
+
+        return is_string($url) && parse_url($url, PHP_URL_SCHEME) === 'https' && parse_url($url, PHP_URL_HOST) === 'checkout.stripe.com'
+            && ($checkout->snapshot['merchant'] ?? null) === $this->merchant('stripe');
+    }
+
+    public function closeSession(Checkout $checkout): void
+    {
+        $id = $checkout->provider_cart['id'] ?? '';
+        abort_unless($checkout->provider === 'stripe' && $checkout->status === 'ready'
+            && $id === $checkout->provider_session_ref && preg_match('/^cs_(test_|live_)?[a-zA-Z0-9]+$/D', $id), 409);
+
+        try {
+            $this->client($checkout->snapshot['merchant'])
+                ->withHeaders(['Idempotency-Key' => 'marketplace-close-'.$checkout->uuid])
+                ->post('https://api.stripe.com/v1/checkout/sessions/'.$id.'/expire');
+        } catch (\Illuminate\Http\Client\ConnectionException) {
+            // A lost response may mean Stripe already closed the session.
+        }
+
+        // A payment may have won the race. Only the original provider read can release or commit stock.
+        try {
+            $this->reconcile($checkout);
+        } catch (\Illuminate\Http\Client\ConnectionException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) {
+            throw ValidationException::withMessages(['checkout' => 'We couldn’t confirm the payment status. Check again shortly.'])->redirectTo('/cart');
+        }
+    }
+
     private function payload(Checkout $checkout, Request $request): array
     {
         $base = $request->getSchemeAndHttpHost();
         $meta = ['marketplace_checkout' => $checkout->uuid, 'marketplace_store' => (string) $checkout->snapshot['merchant']['store_id'], 'marketplace_nonce' => $checkout->snapshot['nonce']];
-        $payload = ['mode' => 'payment', 'payment_method_types' => ['card'], 'automatic_tax' => ['enabled' => true], 'billing_address_collection' => 'required', 'customer_creation' => 'always', 'expires_at' => $checkout->expires_at->timestamp, 'success_url' => $base.'/checkout/'.$checkout->uuid, 'cancel_url' => $base.'/cart', 'client_reference_id' => $checkout->uuid, 'metadata' => $meta, 'payment_intent_data' => ['metadata' => $meta], 'line_items' => array_map(fn ($line) => ['quantity' => $line['quantity'], 'price_data' => ['currency' => 'usd', 'unit_amount' => $line['net_unit_cents'], 'tax_behavior' => 'exclusive', 'product_data' => array_filter(['name' => $line['title'], 'metadata' => ['marketplace_listing_id' => (string) $line['listing_id']], 'images' => array_values(array_filter($line['images'] ?? [], fn ($image) => str_starts_with($image, 'https://')))])]], $checkout->snapshot['lines'])];
+        $payload = [
+            'mode' => 'payment',
+            'payment_method_types' => ['card'],
+            'automatic_tax' => ['enabled' => true],
+            'billing_address_collection' => 'auto',
+            'customer_creation' => 'always',
+            'expires_at' => $checkout->expires_at->timestamp,
+            'success_url' => $base.'/checkout/'.$checkout->uuid,
+            'cancel_url' => $base.'/cart',
+            'client_reference_id' => $checkout->uuid,
+            'metadata' => $meta,
+            'payment_intent_data' => ['metadata' => $meta],
+            'line_items' => array_map(fn ($line) => [
+                'quantity' => $line['quantity'],
+                'price_data' => [
+                    'currency' => 'usd',
+                    'unit_amount' => $line['net_unit_cents'],
+                    'tax_behavior' => 'exclusive',
+                    'product_data' => array_filter([
+                        'name' => $line['title'],
+                        'metadata' => ['marketplace_listing_id' => (string) $line['listing_id']],
+                        'images' => array_values(array_filter($line['images'] ?? [], fn ($image) => str_starts_with($image, 'https://'))),
+                    ]),
+                ],
+            ], $checkout->snapshot['lines']),
+        ];
         if ($checkout->group_key === 'shipping') {
             if (isset($checkout->snapshot['carrier'])) {
                 $payload['custom_text']['submit']['message'] = 'FedEx delivery to the address confirmed in your bag. Return to your bag to change the address.';
@@ -421,7 +547,7 @@ class MarketplaceNativeCheckout
         $response = $this->client($merchant)->get('https://api.stripe.com/v1/checkout/sessions/'.$checkout->provider_cart['id'], ['expand' => ['payment_intent.latest_charge.balance_transaction', 'customer']]);
         abort_unless($response->successful(), 502, 'The original payment provider could not be read.');
         $session = $response->json();
-        abort_unless(($session['id'] ?? '') === $checkout->provider_cart['id'] && ($session['metadata']['marketplace_checkout'] ?? '') === $checkout->uuid && ($session['metadata']['marketplace_nonce'] ?? '') === $checkout->snapshot['nonce'] && (bool) ($session['livemode'] ?? null) === (bool) $merchant['livemode'] && ($session['currency'] ?? '') === 'usd', 422, 'The original merchant payment does not match.');
+        abort_unless(($session['id'] ?? '') === $checkout->provider_cart['id'] && ($session['metadata']['marketplace_checkout'] ?? '') === $checkout->uuid && ($session['metadata']['marketplace_nonce'] ?? '') === $checkout->snapshot['nonce'] && ($session['livemode'] ?? null) === $merchant['livemode'] && ($session['currency'] ?? '') === 'usd', 422, 'The original merchant payment does not match.');
         if (($session['status'] ?? '') === 'expired' && ($session['payment_status'] ?? '') === 'unpaid') {
             DB::transaction(function () use ($checkout): void {
                 $locked = Checkout::query()->lockForUpdate()->findOrFail($checkout->id);
@@ -667,15 +793,20 @@ class MarketplaceNativeCheckout
         $this->reconcileRefunds($line->order);
     }
 
-    private function reconcileRefunds(Order $order): void
+    public function reconcileRefunds(Order $order, bool $beforeTransfer = false): void
     {
         $checkout = $order->checkout;
         $response = $this->client($checkout->snapshot['merchant'])->get('https://api.stripe.com/v1/refunds', ['payment_intent' => $checkout->provider_cart['payment_intent_id'], 'limit' => 100]);
         abort_unless($response->successful() && $response->json('has_more') === false && is_array($response->json('data')), 422, 'Refund history needs review.');
-        DB::transaction(function () use ($order, $response, $checkout): void {
+        DB::transaction(function () use ($order, $response, $checkout, $beforeTransfer): void {
             DB::table('marketplace_settings')->where('id', 1)->lockForUpdate()->first();
             $order = Order::query()->lockForUpdate()->findOrFail($order->id);
             foreach ($response->json('data') as $refund) {
+                if ($beforeTransfer) {
+                    abort_unless(in_array($refund['status'] ?? null, ['succeeded', 'failed', 'canceled'], true)
+                        && ($refund['payment_intent'] ?? null) === $checkout->provider_cart['payment_intent_id'],
+                        409, 'Resolve this payment’s outstanding refunds before paying the maker.');
+                }
                 $operation = Operation::where('uuid', data_get($refund, 'metadata.marketplace_refund', ''))->where('kind', 'native_refund')->first();
                 if (! $operation || $operation->payload['payment_intent'] !== $checkout->provider_cart['payment_intent_id']) {
                     if (($refund['status'] ?? '') === 'succeeded') {

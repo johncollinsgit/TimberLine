@@ -413,6 +413,10 @@ Schedule::call(function (): void {
     }
 })->name('marketplace:prune-local-ad-visits')->dailyAt('03:15')->withoutOverlapping();
 Schedule::command('marketplace:reconcile --limit=25')->everyFiveMinutes()->withoutOverlapping(10)->runInBackground();
+Schedule::command('marketplace:settle-makers')->weeklyOn(1, '08:00')->timezone('America/New_York')
+    ->when(fn () => config('marketplace.stripe_platform.automatic_payouts'))->withoutOverlapping()->runInBackground();
+Schedule::command('marketplace:reconcile-maker-payouts')->everyThirtyMinutes()
+    ->when(fn () => config('marketplace.stripe_platform.enabled'))->withoutOverlapping()->runInBackground();
 
 Schedule::call(function (): void {
     \App\Models\Marketplace\Operation::where('kind', 'mm_direct_store_install')->where('status', 'connected')->select('id')->chunkById(100, function ($rows): void {

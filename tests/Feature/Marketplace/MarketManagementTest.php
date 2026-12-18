@@ -3,6 +3,7 @@
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\LedgerEntry;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
@@ -12,9 +13,11 @@ use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\RateAcceptance;
+use App\Models\Marketplace\Statement;
 use App\Models\Marketplace\Store;
 use App\Models\Marketplace\StoreLink;
 use App\Models\Tenant;
+use App\Models\TenantPaymentAccount;
 use App\Models\User;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceMarkets;
@@ -261,6 +264,50 @@ test('all operator destinations preserve filters and the maker console remains s
     $this->get('https://marketsandmakers.test/maker/'.$f['maker']->id.'?tab=more')->assertOk()->assertSeeText('No Everbranch subscription required');
     $this->assertDatabaseCount('tenant_user', 1);
     Http::assertNothingSent();
+});
+
+test('the maker finance screen separates sandbox statements from live deposits and unassigned earnings', function () {
+    $f = marketAdminFixture();
+    $makerId = $f['maker']->id;
+    $screen = 'https://marketsandmakers.test/maker/'.$makerId.'?tab=earnings';
+    $this->withSession(['marketplace_identity' => $f['identity']->id]);
+    foreach ([false, true] as $sandbox) {
+        $sale = marketTestSale($f, $sandbox);
+        $statement = Statement::create([
+            'uuid' => (string) Str::uuid(), 'maker_id' => $makerId, 'status' => $sandbox ? 'transferred' : 'paid',
+            'amount_cents' => $sandbox ? 8500 : 5100, 'bank_reference' => $sandbox ? 'tr_test' : 'Bank-deposit-example',
+        ]);
+        $line = ['order_line_id' => $sale->lines()->firstOrFail()->id, 'maker_id' => $makerId, 'eligible_at' => now()];
+        LedgerEntry::create($line + ['statement_id' => $statement->id, 'source_key' => 'sale-'.$sale->id,
+            'kind' => 'merchandise', 'amount_cents' => $statement->amount_cents]);
+        LedgerEntry::create($line + ['source_key' => 'shipping-'.$sale->id,
+            'kind' => 'shipping', 'amount_cents' => $sandbox ? 1200 : 600]);
+    }
+    Statement::create(['uuid' => (string) Str::uuid(), 'maker_id' => $makerId, 'status' => 'released', 'amount_cents' => 1299]);
+    $this->get($screen)->assertOk()->assertSeeText('Bank-deposit-example')->assertSeeText('$6.00')->assertDontSeeText('$12.99')
+        ->assertDontSeeText('On the way')->assertDontSeeText('$12.00');
+
+    TenantPaymentAccount::create([
+        'tenant_id' => $f['tenant']->id, 'provider' => 'stripe_connect', 'provider_account_id' => 'acct_mmsandbox',
+        'status' => 'ready', 'charges_enabled' => true, 'payouts_enabled' => true, 'metadata' => ['routing_mode' => 'direct'],
+    ]);
+    config(['marketplace.stripe_platform.enabled' => true, 'marketplace.stripe_platform.live' => false,
+        'marketplace.stripe_platform.account_id' => 'acct_mmsandbox', 'marketplace.stripe_platform.secret' => 'sk_test_mmsandbox',
+        'marketplace.stripe_platform.webhook_secret' => 'whsec_mmtest',
+        'marketplace.stripe_platform.automatic_payouts' => true, 'services.stripe.secret' => 'sk_test_platform']);
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $this->withVite();
+    }
+    $page = $this->get($screen)->assertOk()->assertSeeText('Sandbox')->assertSeeText('On the way')
+        ->assertSeeText('Product earnings')->assertSeeText('$12.00')->assertDontSeeText('$6.00')
+        ->assertDontSeeText('Bank-deposit-example')->assertDontSee('tr_test');
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $directory = storage_path('framework/testing/marketplace-console');
+        if (! is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+        file_put_contents($directory.'/maker-finance-setup.html', $page->getContent());
+    }
 });
 
 test('export marketplace management browser fixtures', function (): void {

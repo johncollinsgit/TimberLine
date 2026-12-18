@@ -1,7 +1,7 @@
 @foreach($shopGroups as $key => $shop)
-    <section class="panel">
+    <section class="panel hosted">
         <h2>{{ $shop['maker'] }}</h2>
-        <p>This shop takes its own payment and handles delivery and returns.</p>
+        <p>Separate checkout · This shop handles delivery and returns.</p>
         @foreach($shop['lines'] as $line)
             <div class="cart-line">
                 <div><strong>{{ $line['title'] }}</strong> @if(filled($line['option']) && $line['option'] !== 'Default Title') · {{ $line['option'] }} @endif · Qty {{ $line['quantity'] }}
@@ -12,7 +12,7 @@
                 <form method="post" action="{{ route('marketplace.public.channel.bag.remove') }}">@csrf
                     <input type="hidden" name="group" value="{{ $key }}">
                     <input type="hidden" name="selection" value="{{ $line['id'] }}">
-                    <button class="text-button">Remove</button>
+                    <button class="text-button" aria-label="Remove {{ $line['title'] }}">Remove</button>
                 </form>
                 @endunless
             </div>

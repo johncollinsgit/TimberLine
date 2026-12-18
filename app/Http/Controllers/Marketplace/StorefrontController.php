@@ -9,16 +9,19 @@ use App\Models\Marketplace\CustomerTopEight;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
+use App\Models\Marketplace\Order;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\Setting;
 use App\Services\Marketplace\CustomerFavorites;
 use App\Services\Marketplace\EditorialShopCatalog;
 use App\Services\Marketplace\HomeProducts;
+use App\Services\Marketplace\HostedShopBag;
 use App\Services\Marketplace\MakerFollows;
 use App\Services\Marketplace\MarketConnections;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCheckout;
 use App\Services\Marketplace\MarketplaceFeed;
+use App\Services\Marketplace\MarketplaceNativeCheckout;
 use App\Services\Marketplace\MarketplaceShopCategories;
 use App\Services\Marketplace\PublicDiscovery;
 use App\Services\Marketplace\ShopifyVideoAttribution;
@@ -286,15 +289,32 @@ class StorefrontController extends Controller
         $fedex = app(\App\Services\Marketplace\MarketplaceFedEx::class);
         $rated = $fedex->required();
         $quote = $rated ? $fedex->current($request, $groups['shipping']['lines'] ?? []) : null;
-        $freeShipping = ! empty(app(MarketplaceAccess::class)->settings()->readiness['free_shipping_promotion']);
-        $pendingDelivery = $rated && isset($groups['shipping']) ? Checkout::where('session_hash', $checkout->owner($request))
-            ->where('provider', 'stripe')->where('group_key', 'shipping')->where('status', 'ready')->where('expires_at', '>', now())->latest('id')->first() : null;
+        $settings = app(MarketplaceAccess::class)->settings()->readiness ?? [];
+        $checkoutReady = $checkout->blockers() === [];
+        $native = config('marketplace.checkout_provider') === 'everbranch';
+        $holds = $checkout->cardHolds($request)->orderBy('id')->get()->keyBy('group_key');
+        $prices = [];
+        if ($native && $checkoutReady) {
+            foreach ($groups as $key => $group) {
+                if (! isset($holds[$key]) && ! isset($delivery['blocked'][$key])) {
+                    $prices[$key] = app(MarketplaceNativeCheckout::class)->bagPrices($group, $settings, $rated);
+                }
+            }
+        }
 
-        return view('marketplace.cart', [...compact('groups', 'delivery', 'quote', 'rated', 'freeShipping', 'pendingDelivery'), 'shopGroups' => app(\App\Services\Marketplace\HostedShopBag::class)->groups($request), 'shopPayReady' => config('marketplace.checkout_provider') === 'everbranch' && app(\App\Services\Marketplace\MarketplaceWallet::class)->ready(), 'checkoutReady' => $checkout->blockers() === []]);
+        return response()->view('marketplace.cart', [
+            ...compact('groups', 'delivery', 'quote', 'rated', 'holds', 'prices', 'checkoutReady'),
+            'freeShipping' => ! empty($settings['free_shipping_promotion']),
+            'addressHint' => $rated && ! $quote && isset($prices['shipping']) ? $fedex->addressHint($request) : null,
+            'shopGroups' => app(HostedShopBag::class)->groups($request),
+            'shopPayReady' => $native && app(\App\Services\Marketplace\MarketplaceWallet::class)->ready(),
+            'paypalReady' => $native && $checkoutReady && app(\App\Services\Marketplace\MarketplacePayPal::class)->ready(),
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function shipping(Request $request, MarketplaceCheckout $checkout, \App\Services\Marketplace\MarketplaceFedEx $fedex)
     {
+        $checkout->requireEditable($request, 'shipping');
         $entries = $checkout->groups($request)['shipping']['lines'] ?? [];
         abort_unless($entries && count($entries) <= 90 && $fedex->required() && ! $checkout->blockers(), 422);
         foreach ($entries as $entry) {
@@ -323,10 +343,26 @@ class StorefrontController extends Controller
         return redirect('/cart')->with('status', 'Delivery updated.');
     }
 
-    public function remove(Request $request)
+    public function quantity(Request $request, MarketplaceCheckout $checkout, \App\Services\Marketplace\BagDelivery $delivery)
+    {
+        $data = $request->validate([
+            'key' => 'required|string|max:120',
+            'previous' => 'required|integer|between:1,99',
+            'quantity' => 'required|integer|between:1,99',
+        ]);
+        $delivery->quantity($request, $checkout, $data['key'], (int) $data['previous'], (int) $data['quantity']);
+
+        return redirect('/cart');
+    }
+
+    public function remove(Request $request, MarketplaceCheckout $checkout)
     {
         $data = $request->validate(['key' => 'required|string|max:120']);
+        $checkout->cleanPaidGroups($request);
         $cart = $request->session()->get('marketplace_cart', []);
+        if (isset($cart[$data['key']])) {
+            $checkout->requireEditable($request, $cart[$data['key']]['group']);
+        }
         unset($cart[$data['key']]);
         $request->session()->put('marketplace_cart', $cart);
 
@@ -341,18 +377,53 @@ class StorefrontController extends Controller
         return redirect()->away($attempt->provider_cart['url']);
     }
 
+    public function closeCheckout(Request $request, string $uuid, MarketplaceCheckout $checkout, MarketplaceNativeCheckout $native)
+    {
+        $attempt = Checkout::where('uuid', $uuid)->where('session_hash', $checkout->owner($request))
+            ->where('provider', 'stripe')->firstOrFail();
+        abort_if($attempt->identity_id && $attempt->identity_id !== app(MarketplaceAccess::class)->identity($request)?->id, 404);
+        if ($attempt->status === 'ready') {
+            $native->closeSession($attempt);
+            $attempt->refresh();
+        }
+        if ($attempt->status === 'paid') {
+            return redirect()->route('marketplace.public.checkout.status', $uuid);
+        }
+        if (! in_array($attempt->status, ['expired', 'cancelled'], true)) {
+            return redirect('/cart')->withErrors(['checkout' => 'We’re still checking this payment. Check again shortly.']);
+        }
+        app(\App\Services\Marketplace\MarketplaceFedEx::class)->retireQuote($request, $attempt);
+
+        return redirect('/cart')->with('status', 'Checkout closed. You can edit your bag.');
+    }
+
     public function progress(Request $request, string $uuid, MarketplaceCheckout $checkout)
     {
-        $attempt = Checkout::query()->where('uuid', $uuid)->where('session_hash', $checkout->owner($request))->with('order.lines')->firstOrFail();
-        $checkout->cleanPaidGroups($request);
+        $attempt = Checkout::query()->where('uuid', $uuid)->where('session_hash', $checkout->owner($request))->firstOrFail();
+        abort_if($attempt->identity_id && (int) $attempt->identity_id !== app(MarketplaceAccess::class)->identity($request)?->id, 404);
+        if ($request->wantsJson()) {
+            $finished = in_array($attempt->status, ['expired', 'cancelled'], true)
+                || ($attempt->status === 'paid' && $attempt->order()->exists());
 
-        $choices = null;
-        if ($attempt->status === 'paid' && $attempt->order && ($member = app(MarketplaceAccess::class)->identity($request))
-            && $member->id === (int) $attempt->order->identity_id) {
-            $choices = app(MarketConnections::class)->choices($member, $attempt->order);
+            return response()->json(compact('finished'))
+                ->header('Cache-Control', 'private, no-store');
         }
 
-        return response()->view('marketplace.checkout-status', compact('attempt', 'choices'))->header('Cache-Control', 'private, no-store');
+        $attempt->load('order.lines');
+        $choices = null;
+        $canViewOrder = false;
+        $remaining = 0;
+        if ($attempt->status === 'paid' && $attempt->order) {
+            $remaining = count($checkout->groups($request)) + count(app(HostedShopBag::class)->groups($request));
+            $member = app(MarketplaceAccess::class)->identity($request);
+            $canViewOrder = $member && Order::forBuyer($member)->whereKey($attempt->order->id)->exists();
+            if ($canViewOrder && $member->id === (int) $attempt->order->identity_id) {
+                $choices = app(MarketConnections::class)->choices($member, $attempt->order);
+            }
+        }
+
+        return response()->view('marketplace.checkout-status', compact('attempt', 'choices', 'remaining', 'canViewOrder'))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function shopifyVideoChoice(Request $request)

@@ -1,0 +1,280 @@
+<?php
+
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Membership;
+use App\Models\Marketplace\Operation;
+use App\Models\Marketplace\Store;
+use App\Models\Tenant;
+use App\Models\TenantPaymentAccount;
+use App\Services\Billing\TenantStripeConnectionService;
+use App\Services\Marketplace\MakerStripeOnboarding;
+use App\Services\Marketplace\MarketplaceStripePlatform;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
+use Ramsey\Uuid\Uuid;
+
+beforeEach(function () {
+    config([
+        'marketplace.enabled' => true, 'marketplace.host' => 'marketsandmakers.test',
+        'marketplace.checkout_provider' => 'everbranch', 'marketplace.checkout_enabled' => false,
+        'services.stripe.account_id' => 'acct_everbranch', 'services.stripe.secret' => 'sk_test_everbranch',
+        'marketplace.stripe_platform.enabled' => true, 'marketplace.stripe_platform.live' => false,
+        'marketplace.stripe_platform.secret' => 'sk_test_markets', 'marketplace.stripe_platform.account_id' => 'acct_markets',
+        'marketplace.stripe_platform.webhook_secret' => 'whsec_mmtest',
+        'marketplace.stripe_platform.automatic_payouts' => true,
+    ]);
+    Route::middleware('web')->group(base_path('routes/marketplace.php'));
+    $routes = new Illuminate\Routing\RouteCollection;
+    foreach (collect(Route::getRoutes()->getRoutes())->sortByDesc(fn ($route) => $route->getDomain() === 'marketsandmakers.test') as $route) {
+        $routes->add($route);
+    }
+    Route::setRoutes($routes);
+    $this->withoutVite();
+    Http::preventStrayRequests();
+
+    $tenant = Tenant::create(['name' => 'Markets and Makers', 'slug' => 'markets-and-makers']);
+    Store::create(['tenant_id' => $tenant->id, 'name' => $tenant->name, 'host' => 'marketsandmakers.test', 'verified_at' => now()]);
+    TenantPaymentAccount::create([
+        'tenant_id' => $tenant->id, 'provider' => 'stripe_connect', 'provider_account_id' => 'acct_markets', 'status' => 'ready',
+        'charges_enabled' => true, 'payouts_enabled' => true, 'details_submitted' => true, 'metadata' => ['routing_mode' => 'direct'],
+    ]);
+    $this->owner = Identity::create(['email' => 'maker@studio.example.test', 'active' => true]);
+    $this->maker = Maker::create(['name' => 'Fern Pottery', 'slug' => 'fern-pottery', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Test pottery']);
+    $this->membership = Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->owner->id, 'role' => 'owner', 'active' => true]);
+    $this->screen = "https://marketsandmakers.test/maker/{$this->maker->id}?tab=earnings";
+    $this->start = "https://marketsandmakers.test/maker/{$this->maker->id}/payouts";
+    $this->withSession(['marketplace_identity' => $this->owner->id]);
+    $this->recipient = [
+        'id' => 'acct_maker', 'object' => 'v2.core.account', 'livemode' => false, 'dashboard' => 'express',
+        'identity' => ['country' => 'us'], 'applied_configurations' => ['recipient'],
+        'defaults' => ['currency' => 'usd', 'responsibilities' => ['fees_collector' => 'application', 'losses_collector' => 'application', 'requirements_collector' => 'stripe']],
+        'configuration' => ['recipient' => ['capabilities' => ['stripe_balance' => [
+            'stripe_transfers' => ['status' => 'active'], 'payouts' => ['status' => 'active'],
+        ]]]],
+        'metadata' => ['marketplace_maker_id' => (string) $this->maker->id, 'marketplace_platform_id' => 'acct_markets', 'marketplace_mode' => 'test'],
+        'requirements' => ['entries' => []],
+        'external_accounts' => ['data' => [['last4' => 'sensitive_1234']]],
+    ];
+    $this->incomplete = [...$this->recipient, 'requirements' => ['entries' => [['minimum_deadline' => ['status' => 'currently_due'], 'awaiting_action_from' => 'user']]]];
+    $this->platform = ['id' => 'acct_markets', 'country' => 'US'];
+    $this->daily = ['object' => 'balance_settings', 'payouts' => ['schedule' => ['interval' => 'daily'], 'status' => 'enabled']];
+    $this->url = 'https://connect.stripe.com/setup/c/acct_maker/test-onboarding';
+    $this->link = ['object' => 'v2.core.account_link', 'account' => 'acct_maker', 'livemode' => false, 'url' => $this->url, 'use_case' => ['type' => 'account_onboarding']];
+});
+
+it('shows an offline finance summary and blocks unapproved shops, revoked owners and live credentials', function () {
+    $response = $this->get($this->screen)->assertOk()
+        ->assertSeeText('Set up payouts')->assertSeeText('Sandbox')->assertDontSee('acct_');
+    expect($response->headers->get('Cache-Control'))->toContain('private', 'no-store');
+    $this->maker->update(['status' => 'pending']);
+    $this->post($this->start, ['action' => 'start'])->assertForbidden();
+    $this->maker->update(['status' => 'approved']);
+    $this->membership->update(['active' => false]);
+    $this->get($this->screen)->assertForbidden();
+    $this->post($this->start, ['action' => 'start'])->assertForbidden();
+    $this->membership->update(['active' => true]);
+    config(['marketplace.stripe_platform.live' => true]);
+    $this->get($this->screen)->assertDontSeeText('Set up payouts')->assertDontSeeText('Sandbox');
+    $this->post($this->start, ['action' => 'start'])->assertForbidden();
+    Http::assertNothingSent();
+});
+
+it('resumes an expired Stripe link with the original recipient and verifies its status on return', function () {
+    $links = [];
+    Http::fake(function (Request $request) use (&$links) {
+        $path = parse_url($request->url(), PHP_URL_PATH);
+        expect($request->hasHeader('Authorization', 'Bearer sk_test_markets'))->toBeTrue()
+            ->and($request->header('Stripe-Account'))->toBe($path === '/v1/balance_settings' ? ['acct_maker'] : []);
+        if (str_starts_with($path, '/v2/')) {
+            expect($request->header('Stripe-Version'))->toBe([TenantStripeConnectionService::ACCOUNTS_V2_VERSION]);
+            if ($request->method() === 'POST') {
+                expect($request->hasHeader('Content-Type', 'application/json'))->toBeTrue();
+            } else {
+                expect($request['include'])->toBe(['defaults', 'configuration.recipient', 'identity', 'requirements']);
+            }
+        }
+
+        return match ($path) {
+            '/v1/account' => Http::response($this->platform),
+            '/v1/balance_settings' => Http::response($this->daily),
+            '/v2/core/accounts' => Http::response($this->incomplete),
+            '/v2/core/accounts/acct_maker' => Http::response(count($links) >= 2 ? $this->recipient : $this->incomplete),
+            '/v2/core/account_links' => (function () use ($request, &$links) {
+                expect($request['account'])->toBe('acct_maker');
+                $type = $request['use_case']['type'];
+                $links[] = $request['use_case'][$type];
+
+                return Http::response($type === 'account_dashboard'
+                    ? [...$this->link, 'url' => 'https://accounts.stripe.com/r/acct_maker#alu_test_dashboard', 'use_case' => ['type' => $type]]
+                    : $this->link);
+            })(),
+        };
+    });
+    $this->post($this->start, ['action' => 'start', 'account' => 'acct_other'])->assertRedirect($this->url);
+    $operation = Operation::where('kind', 'mm_maker_recipient')->sole();
+    Http::assertSent(fn (Request $request) => $request->url() === 'https://api.stripe.com/v2/core/accounts'
+        && $request->hasHeader('Idempotency-Key', $operation->uuid) && $request['dashboard'] === 'express'
+        && $request['configuration'] === ['recipient' => ['capabilities' => ['stripe_balance' => ['stripe_transfers' => ['requested' => true]]]]]
+        && $request['defaults']['responsibilities'] === ['fees_collector' => 'application', 'losses_collector' => 'application']
+        && $request['identity']['country'] === 'us' && $request['defaults']['currency'] === 'usd'
+        && $request['contact_email'] === $this->owner->email && $request['metadata'] === $this->recipient['metadata']);
+    expect($links[0]['refresh_url'])->toStartWith($this->start.'/refresh/')
+        ->and(app(MakerStripeOnboarding::class)->destination($this->maker->id))->toBeNull();
+    $this->get($links[0]['refresh_url'])->assertRedirect($this->url);
+    $this->withSession(['marketplace_identity' => null])->get($links[1]['return_url'])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->owner->id]);
+    $this->get($links[0]['return_url'])->assertRedirect($this->screen);
+    expect($operation->fresh()->status)->toBe('incomplete');
+    $this->get($links[1]['return_url'])->assertRedirect($this->screen);
+    $this->get($this->screen)->assertSeeText('Bank connected')->assertSeeText('Mondays')->assertDontSee('acct_maker');
+    $this->post($this->start, ['action' => 'manage'])->assertRedirect('https://accounts.stripe.com/r/acct_maker#alu_test_dashboard');
+    $this->get($links[2]['refresh_url'])->assertRedirect('https://accounts.stripe.com/r/acct_maker#alu_test_dashboard');
+    expect(app(MakerStripeOnboarding::class)->destination($this->maker->id))->toBe('acct_maker')
+        ->and($operation->fresh()->result)->toBe(['account' => 'acct_maker'])
+        ->and(Http::recorded(fn ($r) => $r->url() === 'https://api.stripe.com/v2/core/accounts'))->toHaveCount(1);
+    $this->membership->update(['active' => false]);
+    expect(app(MakerStripeOnboarding::class)->destination($this->maker->id))->toBeNull();
+});
+
+it('does not open another account for a manually assigned shop or a mismatched platform', function () {
+    config(['marketplace.supplier_transfers.accounts' => [$this->maker->id => 'acct_historic']]);
+    $this->get($this->screen)->assertDontSeeText('Set up payouts');
+    $this->post($this->start, ['action' => 'start'])->assertForbidden();
+    config(['marketplace.supplier_transfers.accounts' => [], 'marketplace.stripe_platform.account_id' => 'acct_other']);
+    $this->post($this->start, ['action' => 'start'])->assertForbidden();
+    Http::assertNothingSent();
+});
+
+it('resumes the original v1 Express account without creating another recipient', function () {
+    $makerId = $this->maker->id;
+    $metadata = $this->recipient['metadata'];
+    Operation::create(['kind' => 'mm_maker_recipient', 'subject_id' => $makerId, 'status' => 'incomplete',
+        'uuid' => Uuid::uuid5(Uuid::NAMESPACE_URL, "mm:recipient:test:acct_markets:{$makerId}")->toString(),
+        'payload' => ['owner_id' => $this->owner->id, 'request' => ['type' => 'express', 'metadata' => $metadata]],
+        'result' => ['account' => 'acct_legacy']]);
+    $recipient = ['id' => 'acct_legacy', 'object' => 'account', 'country' => 'US', 'type' => 'express', 'metadata' => $metadata,
+        'details_submitted' => true, 'capabilities' => ['transfers' => 'active'], 'payouts_enabled' => true,
+        'settings' => ['payouts' => ['schedule' => ['interval' => 'daily']]]];
+    Http::fake([
+        'https://api.stripe.com/v1/account' => Http::response($this->platform),
+        'https://api.stripe.com/v1/accounts/acct_legacy' => Http::sequence()
+            ->push([...$recipient, 'details_submitted' => false])->push($recipient)->push($recipient),
+        'https://api.stripe.com/v1/account_links' => Http::response(['object' => 'account_link', 'url' => 'https://connect.stripe.com/setup/c/acct_legacy/token']),
+        'https://api.stripe.com/v1/accounts/acct_legacy/login_links' => Http::response(['object' => 'login_link', 'url' => 'https://connect.stripe.com/express/acct_legacy/token']),
+    ]);
+    $this->post($this->start, ['action' => 'start'])->assertRedirect('https://connect.stripe.com/setup/c/acct_legacy/token');
+    $this->post($this->start, ['action' => 'check'])->assertRedirect($this->screen);
+    $this->post($this->start, ['action' => 'manage'])->assertRedirect('https://connect.stripe.com/express/acct_legacy/token');
+    expect(app(MakerStripeOnboarding::class)->destination($makerId))->toBe('acct_legacy');
+});
+
+it('authorizes automatic bank deposits during setup but pauses transfers on a later schedule change', function () {
+    $manual = ['object' => 'balance_settings', 'payouts' => ['schedule' => ['interval' => 'manual'], 'status' => 'enabled']];
+    Http::fake([
+        'https://api.stripe.com/v1/account' => Http::response($this->platform),
+        'https://api.stripe.com/v2/core/accounts' => Http::response($this->recipient),
+        'https://api.stripe.com/v2/core/accounts/acct_maker?*' => Http::response($this->recipient),
+        'https://api.stripe.com/v1/balance_settings' => Http::sequence()->push($manual)->push($this->daily)->push($manual),
+    ]);
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->screen);
+    $service = app(MakerStripeOnboarding::class);
+    expect($service->destination($this->maker->id))->toBe('acct_maker');
+    $client = app(MarketplaceStripePlatform::class)->client();
+    expect(fn () => $service->verifyDestination($client, $this->maker->id, 'acct_maker'))->toThrow(Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect($service->destination($this->maker->id))->toBeNull()
+        ->and(Http::recorded(fn ($r) => $r->url() === 'https://api.stripe.com/v1/balance_settings' && $r->method() === 'POST'))->toHaveCount(1);
+    Http::assertSent(fn ($r) => $r->url() === 'https://api.stripe.com/v1/balance_settings' && $r->method() === 'POST'
+        && $r->hasHeader('Stripe-Account', 'acct_maker') && $r->data() === ['payouts' => ['schedule' => ['interval' => 'daily']]]);
+});
+
+it('refuses v2 recipients outside the agreed account, geography, capabilities and liability', function (string $path, mixed $invalid) {
+    $recipient = $this->incomplete;
+    data_set($recipient, $path, $invalid);
+    Http::fake([
+        'https://api.stripe.com/v1/account' => Http::response($this->platform),
+        'https://api.stripe.com/v2/core/accounts' => Http::response($recipient),
+    ]);
+    $this->post($this->start, ['action' => 'start'])->assertSessionHasErrors('payouts');
+    expect(app(MakerStripeOnboarding::class)->destination($this->maker->id))->toBeNull();
+})->with([
+    ['livemode', true],
+    ['dashboard', 'full'],
+    ['identity.country', 'ca'],
+    ['applied_configurations', ['merchant', 'recipient']],
+    ['defaults.responsibilities.losses_collector', 'stripe'],
+    ['defaults.responsibilities.fees_collector', 'stripe'],
+    ['defaults.currency', 'cad'],
+]);
+
+it('resolves pending verification in the background and never shares dashboard links with another owner', function () {
+    Http::fake([
+        'https://api.stripe.com/v1/account' => Http::response($this->platform),
+        'https://api.stripe.com/v1/balance_settings' => Http::response($this->daily),
+        'https://api.stripe.com/v2/core/accounts' => Http::response($this->incomplete),
+        'https://api.stripe.com/v2/core/account_links' => Http::response($this->link),
+        'https://api.stripe.com/v2/core/accounts/acct_maker?*' => Http::sequence()
+            ->push(array_replace_recursive($this->incomplete, ['requirements' => ['entries' => [['awaiting_action_from' => 'stripe']]]]))->push($this->recipient),
+    ]);
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->url);
+    $service = app(MakerStripeOnboarding::class);
+    expect($service->refreshPending())->toBe(1);
+    $this->get($this->screen)->assertSeeText('Verification in progress');
+    expect($service->refreshPending())->toBe(1)->and($service->destination($this->maker->id))->toBe('acct_maker');
+    $other = Identity::create(['email' => 'other@studio.example.test', 'active' => true]);
+    Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $other->id, 'role' => 'owner', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $other->id])->post($this->start, ['action' => 'manage'])->assertForbidden();
+    Http::assertNotSent(fn ($r) => data_get($r->data(), 'use_case.type') === 'account_dashboard');
+});
+
+it('requires verified transfers and automatic bank deposits before releasing the recipient', function (array $changes, string $label) {
+    Http::fake([
+        'https://api.stripe.com/v1/account' => Http::response($this->platform),
+        'https://api.stripe.com/v2/core/accounts' => Http::response(array_replace_recursive($this->recipient, $changes)),
+        'https://api.stripe.com/v1/balance_settings' => Http::response(['object' => 'balance_settings', 'payouts' => ['status' => 'disabled']]),
+    ]);
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->screen);
+    $this->get($this->screen)->assertSeeText($label)->assertDontSeeText('Bank connected');
+    expect(app(MakerStripeOnboarding::class)->destination($this->maker->id))->toBeNull();
+})->with([
+    'pending review' => [['requirements' => ['entries' => [['minimum_deadline' => ['status' => 'past_due'], 'awaiting_action_from' => 'stripe']]]], 'Verification in progress'],
+    'inactive transfers' => [['configuration' => ['recipient' => ['capabilities' => ['stripe_balance' => ['stripe_transfers' => ['status' => 'pending']]]]]], 'Verification in progress'],
+    'disabled payouts' => [[], 'Setup needs review'],
+    'rejected account' => [['configuration' => ['recipient' => ['capabilities' => ['stripe_balance' => ['payouts' => ['status' => 'rejected']]]]]], 'Setup needs review'],
+]);
+
+it('replays one frozen account request after an ambiguous result and stops before idempotency expires', function () {
+    Http::fake(['https://api.stripe.com/v1/account' => Http::response($this->platform),
+        'https://api.stripe.com/v2/core/accounts' => Http::response([], 503)]);
+    $this->post($this->start, ['action' => 'start'])->assertSessionHasErrors('payouts');
+    $this->owner->update(['email' => 'changed@studio.example.test']);
+    $this->travel(2)->days();
+    $this->post($this->start, ['action' => 'start'])->assertSessionHasErrors('payouts');
+    $this->travel(28)->days();
+    $this->post($this->start, ['action' => 'start'])->assertForbidden();
+    $requests = Http::recorded(fn ($r) => $r->url() === 'https://api.stripe.com/v2/core/accounts')->values();
+    expect($requests)->toHaveCount(2)
+        ->and($requests[0][0]->header('Idempotency-Key'))->toBe($requests[1][0]->header('Idempotency-Key'))
+        ->and($requests[0][0]->data())->toBe($requests[1][0]->data());
+    $this->get($this->screen)->assertSeeText('Setup needs review');
+});
+
+it('fails closed on a foreign recipient or an unsafe hosted onboarding link', function (string $issue) {
+    $recipient = $this->incomplete;
+    if ($issue === 'wrong owner') {
+        $recipient['metadata']['marketplace_maker_id'] = '1234567';
+    } elseif ($issue !== 'unsafe link') {
+        $recipient['id'] = $issue;
+    }
+    Http::fake([
+        'https://api.stripe.com/v1/account' => Http::response($this->platform),
+        'https://api.stripe.com/v2/core/accounts' => Http::response($recipient),
+        'https://api.stripe.com/v2/core/account_links' => Http::response([...$this->link, 'url' => 'https://accounts.stripe.com.example.test/r/acct_maker#test']),
+    ]);
+    $this->post($this->start, ['action' => 'start'])->assertSessionHasErrors('payouts');
+    expect(app(MakerStripeOnboarding::class)->destination($this->maker->id))->toBeNull();
+    if ($issue !== 'unsafe link') {
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), 'account_links'));
+    }
+})->with(['wrong owner', 'acct_everbranch', 'acct_markets', 'unsafe link']);

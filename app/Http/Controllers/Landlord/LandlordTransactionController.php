@@ -38,11 +38,13 @@ class LandlordTransactionController extends Controller
             $stripeActivityCount = $receipts->count();
         }
         $refunds = TenantBillingRefund::query()
-            ->with(['tenant:id,name', 'receipt:id,invoice_number,total_amount_cents,currency', 'billingOrder:id,agreement_id', 'directInvoice:id,customer_name'])
+            ->with(['tenant:id,name', 'receipt:id,invoice_number,total_amount_cents,currency,provider_subscription_id', 'billingOrder:id,agreement_id,line_items', 'directInvoice:id,customer_name,line_items'])
             ->latest('created_at')->limit(250)->get();
         $costs = OperatorRecurringCost::query()->orderByDesc('effective_on')->orderByDesc('id')->limit(250)->get();
 
-        $transactions = $paymentRows
+        // An empty Eloquent result keeps its model collection type after map().
+        // These rows are arrays, including on a day with only refunds or costs.
+        $transactions = $paymentRows->toBase()
             ->merge($this->refundRows($refunds))
             ->merge($this->costRows($costs))
             ->filter(function (array $row) use ($direction, $query): bool {
@@ -54,7 +56,7 @@ class LandlordTransactionController extends Controller
                 }
 
                 return str(implode(' ', [
-                    $row['title'], $row['counterparty'], $row['reference'], $row['status'],
+                    $row['title'], $row['income_source'] ?? '', $row['counterparty'], $row['reference'], $row['status'],
                     collect($row['items'])->pluck('label')->implode(' '),
                 ]))->contains($query, true);
             })
@@ -107,7 +109,7 @@ class LandlordTransactionController extends Controller
         $paymentIntentIds = $intents->pluck('payment_intent_id')->filter()->unique()->values();
         $providerInvoiceIds = $intents->pluck('invoice_id')->filter()->unique()->values();
         $receipts = TenantBillingReceipt::query()
-            ->with(['refunds:id,tenant_billing_receipt_id,status,amount_cents', 'billingOrder:id,provider_payment_intent_id', 'directInvoice:id,provider_payment_intent_id'])
+            ->with(['refunds:id,tenant_billing_receipt_id,status,amount_cents', 'billingOrder:id,provider_payment_intent_id,line_items', 'directInvoice:id,provider_payment_intent_id,line_items'])
             ->where(function ($query) use ($paymentIntentIds): void {
                 $query->whereHas('billingOrder', fn ($orders) => $orders->whereIn('provider_payment_intent_id', $paymentIntentIds))
                     ->orWhereHas('directInvoice', fn ($invoices) => $invoices->whereIn('provider_payment_intent_id', $paymentIntentIds));
@@ -115,6 +117,11 @@ class LandlordTransactionController extends Controller
             ->orderBy('id')
             ->get()
             ->keyBy(fn (TenantBillingReceipt $receipt): string => trim((string) ($receipt->billingOrder?->provider_payment_intent_id ?? $receipt->directInvoice?->provider_payment_intent_id)));
+        // A renewal can have its own Stripe invoice without a new local billing order.
+        // Match it for display only. Refund eligibility still requires the exact intent.
+        $renewals = TenantBillingReceipt::query()->where('provider', 'stripe')
+            ->whereIn('provider_receipt_id', $providerInvoiceIds)->whereNotNull('provider_subscription_id')
+            ->whereNull('tenant_direct_invoice_id')->pluck('provider_subscription_id', 'provider_receipt_id');
         $directInvoices = TenantDirectInvoice::query()
             ->where(function ($query) use ($paymentIntentIds, $providerInvoiceIds): void {
                 $query->whereIn('provider_payment_intent_id', $paymentIntentIds)
@@ -124,7 +131,7 @@ class LandlordTransactionController extends Controller
         $directInvoicesByIntent = $directInvoices->filter(fn (TenantDirectInvoice $invoice): bool => filled($invoice->provider_payment_intent_id))->keyBy('provider_payment_intent_id');
         $directInvoicesByInvoice = $directInvoices->filter(fn (TenantDirectInvoice $invoice): bool => filled($invoice->provider_invoice_id))->keyBy('provider_invoice_id');
 
-        return $intents->map(function (array $intent) use ($receipts, $directInvoicesByIntent, $directInvoicesByInvoice): array {
+        return $intents->map(function (array $intent) use ($receipts, $directInvoicesByIntent, $directInvoicesByInvoice, $renewals): array {
             $reference = trim((string) ($intent['invoice_id'] ?? '')) ?: (string) $intent['payment_intent_id'];
             /** @var TenantBillingReceipt|null $receipt */
             $receipt = $receipts->get((string) $intent['payment_intent_id']);
@@ -142,6 +149,10 @@ class LandlordTransactionController extends Controller
                 'direction' => 'incoming',
                 'kind' => 'payment',
                 'title' => $directInvoice ? 'Invoice payment' : 'Stripe payment',
+                'income_source' => $this->incomeSource(
+                    $directInvoice?->line_items ?? $receipt?->directInvoice?->line_items ?? $receipt?->billingOrder?->line_items,
+                    $receipt?->provider_subscription_id ?? $renewals->get($intent['invoice_id'] ?? ''),
+                ),
                 'counterparty' => (string) $intent['customer'],
                 'reference' => $reference,
                 'status' => (string) $intent['status'],
@@ -220,6 +231,7 @@ class LandlordTransactionController extends Controller
                 'direction' => 'incoming',
                 'kind' => 'payment',
                 'title' => $title,
+                'income_source' => $this->incomeSource($receipt->directInvoice?->line_items ?? $receipt->billingOrder?->line_items, $receipt->provider_subscription_id),
                 'counterparty' => (string) ($receipt->tenant?->name ?? 'Workspace'),
                 'reference' => $reference,
                 'status' => $status,
@@ -250,6 +262,7 @@ class LandlordTransactionController extends Controller
                 'direction' => 'outgoing',
                 'kind' => 'refund',
                 'title' => 'Customer refund',
+                'income_source' => $this->incomeSource($refund->directInvoice?->line_items ?? $refund->billingOrder?->line_items, $refund->receipt?->provider_subscription_id),
                 'counterparty' => (string) ($refund->tenant?->name ?? 'Workspace'),
                 'reference' => (string) ($refund->provider_refund_id ?: 'Refund request #'.$refund->id),
                 'status' => (string) $refund->status,
@@ -291,6 +304,33 @@ class LandlordTransactionController extends Controller
                 'reminder' => null,
             ];
         });
+    }
+
+    // The shared billing account has two brands. Never infer them from a customer's
+    // name, freeform Stripe description or the gross value of a marketplace order.
+    private function incomeSource(?array $lines, ?string $subscription): ?string
+    {
+        if (! $lines) {
+            return filled($subscription) ? 'Everbranch' : null;
+        }
+        $brands = [];
+        foreach ($lines as $line) {
+            $category = $line['category'] ?? $line['cost_category'] ?? '';
+            if ($category === 'discount' || ($line['collectible_by_everbranch'] ?? true) === false) {
+                continue;
+            }
+            $brand = match ($category) {
+                'everbranch_service' => 'Everbranch',
+                'evergrove_implementation', 'evergrove_supplemental_work', 'evergrove_milestone' => 'Evergrove',
+                default => null,
+            };
+            if (! $brand) {
+                return null;
+            }
+            $brands[$brand] = true;
+        }
+
+        return count($brands) > 1 ? 'Evergrove + Everbranch' : array_key_first($brands);
     }
 
     /** @param array<int,mixed> $raw @return array<int,array{label:string,amount_cents:int}> */

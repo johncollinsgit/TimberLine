@@ -22,7 +22,7 @@
             'Maker desk & booth fees' => $approved ? $base.'?tab=booth-fees' : null,
             'Customers' => $base.'?tab=customers',
             'Maker stats' => route('marketplace.public.maker.stats', $maker->id),
-            'Earnings & statements' => $base.'?tab=earnings',
+            'Finances & payouts' => $base.'?tab=earnings',
             'Cash box & SNAP closeout' => $approved ? route('marketplace.public.maker.closeout', $maker->id) : null,
             'Accepted terms' => $base.'?tab=agreements',
             'Selling fees' => route('marketplace.public.fees'),

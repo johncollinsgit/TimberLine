@@ -70,7 +70,7 @@ class MarketplaceRates
             self::percentage($gross, $policy['processing_bps']), $policy['processing_cents']);
     }
 
-    private static function percentage(int $cents, int $basisPoints): int
+    public static function percentage(int $cents, int $basisPoints): int
     {
         return intdiv($cents * $basisPoints + 5000, 10000);
     }

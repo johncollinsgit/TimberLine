@@ -92,11 +92,17 @@ Missed pickup terms allow 24 to 168 hours in daily steps, default 48. Freeze the
 
 ### Checkout and maker payments
 
+The [Connect rollout and test plan](../operations/markets-and-makers-connect.md) covers the dedicated marketplace account, Express onboarding, automated transfers and bank reconciliation. The feature switches default to off.
+
+Shoppers pay once per compatible Markets & Makers shipping or pickup group. Changing quantities or delivery preserves unrelated groups. An open payment can be resumed or closed before editing. Payment confirmation comes from Stripe. A return to the store alone cannot release earnings. A signed-in shopper's receipt stays private to that shopper.
+
+An approved shop owner opens **More → Finances → Set up payouts**. Stripe collects identity and bank information. Finances separates pending earnings, amounts awaiting transfer and deposit history. Once automatic payments are enabled, eligible balances are scheduled on Mondays. Arrival depends on Stripe and the bank.
+
 A Shopify store connected through an Everbranch Retail workspace needs the same seller rehearsal, approval, publication, item agreement, active Shopify commission plan and individual launch switch as a direct installation. Match the store and maker before activating the channel. Removing the channel revokes its launch selection. Shopify collects the customer payment. Only attributed, confirmed live sales qualify for the usage meter. Never treat a usage event as collected revenue.
 
 At Markets & Makers checkout, processing is separate from the merchandise commission. Review payout entries after fulfillment and reconciliation. Keep existing negotiated agreements intact. For unconfigured makers use the verified bank process. Never send both a transfer and a manual payment for one statement.
 
-**Optional Stripe Connect transfers** are off by default. Enable only after Stripe confirms that the dedicated US merchant that received the direct charges can itself act as the transfer platform, with the supplier onboarded under that account. Verify provider and payout authority, and reconcile a sandbox exercise before enabling live transfers. The Everbranch platform balance cannot fund these payments.
+**Existing operator-managed Stripe transfers** remain available for separately verified legacy recipients. Keep them separate from self-service enrollment. Enable only after Stripe confirms the dedicated US merchant can act as the transfer platform and the supplier is onboarded there. The Everbranch billing account cannot fund these payments.
 
 1. Store a restricted merchant credential in `MARKETPLACE_SUPPLIER_STRIPE_SECRET` with account read and transfer read/write access. Set `MARKETPLACE_SUPPLIER_ACCOUNTS` to a private JSON mapping of maker IDs to independently verified connected account IDs. Check the recipient's `marketplace_maker_id` Stripe metadata against the maker record. Set `MARKETPLACE_SUPPLIER_TRANSFERS` only after verification.
 2. Use **Supplier statements** for eligible live Stripe orders only. Review the balance and any refunds. Approve the statement. The marketplace owner verifies the displayed destination and separately confirms the transfer. A Stripe transfer credits the maker’s Stripe balance. Bank delivery is tracked separately by Stripe.

@@ -205,23 +205,69 @@ class MarketplaceFedEx
         }
         $request->session()->put(self::SESSION, Crypt::encryptString(json_encode([
             'terms' => $terms, 'destination' => $destination, 'choices' => $choices,
+            'buyer' => app(MarketplaceAccess::class)->identity($request)?->id,
+            'owner' => app(MarketplaceCheckout::class)->owner($request),
             'expires' => now()->addMinutes(15)->timestamp, 'uuid' => (string) Str::uuid(),
         ], JSON_THROW_ON_ERROR)));
     }
 
-    public function current(Request $request, array $entries): ?array
+    /** A previous rate may prefill a short-lived address. Only current() can authorize its use at checkout. */
+    public function addressHint(Request $request): ?array
     {
-        $saved = $request->session()->get(self::SESSION);
-        if (! $saved || ! $entries || ! $this->configured()) {
+        $quote = $this->savedQuote($request);
+
+        return $quote['destination'] ?? null;
+    }
+
+    public function retireQuote(Request $request, \App\Models\Marketplace\Checkout $attempt): void
+    {
+        if (! isset($attempt->snapshot['carrier']) || ! $quote = $this->savedQuote($request)) {
+            return;
+        }
+        if ($quote['uuid'] !== $attempt->uuid) {
+            return;
+        }
+        if ($attempt->status === 'paid') {
+            $request->session()->forget(self::SESSION);
+
+            return;
+        }
+
+        // Keep the address briefly for editing without reusing the closed payment request.
+        $quote['expires'] = min($quote['expires'], now()->timestamp);
+        $request->session()->put(self::SESSION, Crypt::encryptString(json_encode($quote, JSON_THROW_ON_ERROR)));
+    }
+
+    private function savedQuote(Request $request): ?array
+    {
+        if (! $saved = $request->session()->get(self::SESSION)) {
             return null;
         }
         try {
             $quote = json_decode(Crypt::decryptString($saved), true);
+        } catch (\Illuminate\Contracts\Encryption\DecryptException) {
+            return null;
+        }
+        if (($quote['expires'] ?? 0) < now()->subMinutes(30)->timestamp
+            || ($quote['buyer'] ?? null) !== app(MarketplaceAccess::class)->identity($request)?->id
+            || ($quote['owner'] ?? null) !== app(MarketplaceCheckout::class)->owner($request)) {
+            return null;
+        }
+
+        return $quote;
+    }
+
+    public function current(Request $request, array $entries): ?array
+    {
+        if (! $entries || ! $this->configured() || ! $quote = $this->savedQuote($request)) {
+            return null;
+        }
+        try {
             if (($quote['expires'] ?? 0) > now()->timestamp
                 && hash_equals($quote['terms'], $this->terms($request, $entries, $this->pack($entries)))) {
                 return $quote;
             }
-        } catch (ValidationException|\Illuminate\Contracts\Encryption\DecryptException) {
+        } catch (ValidationException) {
             // Require a new quote after changes to packaging or credentials.
         }
 

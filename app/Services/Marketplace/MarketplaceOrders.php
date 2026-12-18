@@ -390,6 +390,7 @@ class MarketplaceOrders
         }
 
         return $this->providerWorkPending($order) || $order->review_required || isset($order->fulfillment_details['stripe_disputes'])
+            || ! empty($order->fulfillment_details['unallocated_refunds'])
             || ! $order->shipping_allocated_at || collect($order->shipping_refunds ?? [])->contains(fn ($refund) => $refund['status'] !== 'allocated');
     }
 
@@ -437,19 +438,19 @@ class MarketplaceOrders
             && LedgerEntry::where('source_key', 'refund:'.Str::afterLast($refundId, '/').':'.$operation->subject_id)->exists();
     }
 
-    public function unassignedEarnings(int $makerId): array
+    public function unassignedEarnings(int $makerId, bool $test = false): array
     {
-        $balance = LedgerEntry::liveForMaker($makerId)->whereNull('statement_id')
+        $balance = LedgerEntry::forMaker($makerId, $test)->whereNull('statement_id')
             ->selectRaw('SUM(CASE WHEN eligible_at IS NULL THEN amount_cents ELSE 0 END) AS pending, SUM(CASE WHEN eligible_at IS NOT NULL THEN amount_cents ELSE 0 END) AS eligible')
             ->first();
 
         return ['pending' => (int) $balance->pending, 'eligible' => (int) $balance->eligible];
     }
 
-    private function assertSupplierReady(int $makerId): void
+    public function assertSupplierReady(int $makerId, bool $test = false): void
     {
-        $orderIds = OrderLine::query()->where('maker_id', $makerId)->pluck('order_id')->unique();
-        foreach (Order::query()->whereIn('id', $orderIds)->where('test_mode', false)->get() as $order) {
+        $orderIds = OrderLine::query()->where('maker_id', $makerId)->select('order_id');
+        foreach (Order::query()->whereIn('id', $orderIds)->where('test_mode', $test)->lazyById() as $order) {
             abort_if($this->financialReviewPending($order), 409, 'Resolve this maker’s order and shipping refund reviews before approving a bank payment.');
         }
     }
@@ -461,7 +462,10 @@ class MarketplaceOrders
                 app(EventPickupSettlement::class)->sync($pickupLine);
             }
         }
-        if ($order->test_mode || $this->financialReviewPending($order)) {
+        if ($order->test_mode && ! $this->sandboxSettlement($order)) {
+            return;
+        }
+        if ($this->financialReviewPending($order)) {
             return;
         }
         foreach ($order->lines()->get() as $line) {
@@ -474,6 +478,20 @@ class MarketplaceOrders
                 $entries->whereIn('kind', ['merchandise', 'refund', 'postage', 'postage_void'])->update(['eligible_at' => now()]);
             }
         }
+    }
+
+    /** Only the isolated Connect rehearsal can exercise eligibility for a test order. */
+    private function sandboxSettlement(Order $order): bool
+    {
+        if (! app()->environment('local', 'testing') || ! config('marketplace.stripe_platform.automatic_payouts')
+            || $order->provider !== 'stripe') {
+            return false;
+        }
+        $platform = app(MarketplaceStripePlatform::class);
+        $merchant = $order->checkout?->snapshot['merchant'] ?? [];
+
+        return $platform->enabled() && ! $platform->live() && ($merchant['stripe_platform'] ?? false) === true
+            && ($merchant['livemode'] ?? null) === false && ($merchant['account_id'] ?? null) === $platform->accountId();
     }
 
     public function statement(int $makerId, int $actor): Statement
@@ -538,7 +556,7 @@ class MarketplaceOrders
     public function assertUnusedTransfer(string $reference): void
     {
         $reference = mb_strtolower(trim($reference));
-        $used = Statement::where('status', 'paid')->whereRaw('lower(trim(bank_reference)) = ?', [$reference])->exists();
+        $used = Statement::whereIn('status', ['paid', 'transferred', 'payout_failed'])->whereRaw('lower(trim(bank_reference)) = ?', [$reference])->exists();
         // Organizer transfer references are encrypted, including those entered before launch.
         abort_if($used || OrganizerPickupStatement::where('status', 'paid')->select('id', 'payment_reference')
             ->lazyById(100)->contains(fn ($row) => mb_strtolower(trim((string) $row->payment_reference)) === $reference),

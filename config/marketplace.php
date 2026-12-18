@@ -57,6 +57,15 @@ return [
     ))),
     'checkout_enabled' => (bool) env('MARKETPLACE_CHECKOUT_ENABLED', false),
     'checkout_provider' => env('MARKETPLACE_CHECKOUT_PROVIDER', 'everbranch'),
+    'stripe_platform' => [
+        'enabled' => (bool) env('MARKETPLACE_STRIPE_PLATFORM_ENABLED', false),
+        'account_id' => env('MARKETPLACE_STRIPE_PLATFORM_ACCOUNT_ID'),
+        'secret' => env('MARKETPLACE_STRIPE_PLATFORM_SECRET'),
+        'webhook_secret' => env('MARKETPLACE_STRIPE_PLATFORM_WEBHOOK_SECRET'),
+        'live' => (bool) env('MARKETPLACE_STRIPE_PLATFORM_LIVE', false),
+        'automatic_payouts' => (bool) env('MARKETPLACE_AUTOMATIC_PAYOUTS', false),
+        'initial_hold_days' => (int) env('MARKETPLACE_INITIAL_HOLD_DAYS', 14),
+    ],
     // The dedicated merchant must itself be a Connect platform. Never draw on Everbranch's balance.
     'supplier_transfers' => [
         'enabled' => (bool) env('MARKETPLACE_SUPPLIER_TRANSFERS', false),
@@ -65,6 +74,7 @@ return [
     ],
     'stripe_webhook_secret' => env('MARKETPLACE_STRIPE_WEBHOOK_SECRET'),
     'stripe_sandbox' => [
+        'own_account' => (bool) env('MARKETPLACE_STRIPE_TEST_OWN_ACCOUNT', false),
         'store_id' => env('MARKETPLACE_STRIPE_TEST_STORE_ID'),
         'account_id' => env('MARKETPLACE_STRIPE_TEST_CONNECTED_ACCOUNT_ID'),
         'live_account_id' => env('MARKETPLACE_STRIPE_TEST_BOUND_LIVE_ACCOUNT_ID'),

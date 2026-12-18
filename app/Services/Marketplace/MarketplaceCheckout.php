@@ -8,6 +8,7 @@ use App\Models\Marketplace\InventoryAllocation;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\Setting;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -76,6 +77,7 @@ class MarketplaceCheckout
                     }
                 }
             }
+            app(MarketplaceFedEx::class)->retireQuote($request, $checkout);
             $done[] = $checkout->id;
         }
         $request->session()->put('marketplace_cart', $cart);
@@ -84,12 +86,27 @@ class MarketplaceCheckout
         $request->session()->put('marketplace_cleared_checkouts', $done);
     }
 
+    public function cardHolds(Request $request): Builder
+    {
+        return Checkout::where('session_hash', $this->owner($request))->where('provider', 'stripe')
+            ->whereIn('status', ['creating', 'sending', 'unknown', 'ready']);
+    }
+
+    public function requireEditable(Request $request, string $group): void
+    {
+        if ($this->cardHolds($request)->where('group_key', $group)->exists()) {
+            throw ValidationException::withMessages(['checkout' => 'Finish or close the open checkout before changing these items.'])->redirectTo('/cart');
+        }
+    }
+
     public function groups(Request $request): array
     {
         $this->cleanPaidGroups($request);
         $groups = [];
-        foreach ($request->session()->get('marketplace_cart', []) as $key => $entry) {
-            $listing = Listing::query()->with('maker')->whereKey($entry['listing_id'])->first();
+        $cart = $request->session()->get('marketplace_cart', []);
+        $listings = Listing::with('maker', 'levels')->whereKey(array_column($cart, 'listing_id'))->get()->keyBy('id');
+        foreach ($cart as $key => $entry) {
+            $listing = $listings->get($entry['listing_id']);
             if (! $listing) {
                 continue;
             }
@@ -104,6 +121,8 @@ class MarketplaceCheckout
 
     public function add(Request $request, Listing $listing, int $quantity, string $group): void
     {
+        $this->cleanPaidGroups($request);
+        $this->requireEditable($request, $group);
         $this->assertAvailable($listing, $group);
         app(SellerLaunch::class)->guard($listing, $group);
         $cart = $request->session()->get('marketplace_cart', []);

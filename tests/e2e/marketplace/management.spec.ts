@@ -150,6 +150,29 @@ test('maker opens their sales trend, changes periods and reaches advertising', a
     expect(writes).toEqual([]);
 });
 
+test('maker payout setup and statements stay readable on phones and desktop', async ({ page }, info) => {
+    const { errors, writes } = await fixture(page, 'maker');
+    await expect(page.getByRole('link', { name: 'Finances', exact: true })).toHaveAttribute('href', /tab=earnings$/);
+    for (const width of [320, 390, 1280]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto('/maker/1?tab=finance-setup');
+        const start = page.getByRole('button', { name: 'Set up payouts' });
+        await expect(start).toBeInViewport();
+        expect((await start.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+        await expect(page.getByText('Sandbox', { exact: false })).toBeVisible();
+        await page.getByText('On the way').click();
+        await expect(page.getByText('Product earnings')).toBeVisible();
+        await page.getByText('Product earnings').scrollIntoViewIfNeeded();
+        await expect(page.getByText('Product earnings')).toBeInViewport();
+        await page.getByText('On the way').click();
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+        await noOverflow(page);
+        await page.screenshot({ path: 'storage/framework/testing/marketplace-console/finances-' + width + '-' + info.project.name + '.png' });
+    }
+    expect(errors).toEqual([]);
+    expect(writes).toEqual([]);
+});
+
 test('all real operator sections and maker hash destinations remain usable',async({page})=>{
     await page.setViewportSize({width:1440,height:1000});const {errors,writes}=await fixture(page,'operator');
     for(const tab of tabs){

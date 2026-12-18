@@ -210,6 +210,8 @@ Remove the ID and rebuild configuration to withdraw only this preview.
 
 ### Merchant workspace (separate launch)
 
+For the dedicated Stripe account, maker enrollment, callback proof and weekly settlement, use the [Connect rollout and test plan](markets-and-makers-connect.md). The deployment and live payment decisions remain separate.
+
 Prepare the dedicated workspace using a verified existing owner:
 
 ```sh

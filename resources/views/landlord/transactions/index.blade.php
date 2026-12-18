@@ -87,7 +87,10 @@
                             <tr class="align-top hover:bg-zinc-50/70">
                                 <td class="whitespace-nowrap px-3 py-2.5 text-xs text-zinc-600"><time>{{ $transaction['occurred_at']?->timezone(config('app.timezone'))->format('M j, Y') ?? 'Unavailable' }}<span class="block text-zinc-400">{{ $transaction['occurred_at']?->timezone(config('app.timezone'))->format('g:i A') }}</span></time></td>
                                 <td class="px-3 py-2.5"><span class="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset {{ $statusTone }}">{{ $transaction['status_label'] }}</span></td>
-                                <td class="whitespace-nowrap px-3 py-2.5 font-medium text-zinc-800">{{ $transaction['title'] }}</td>
+                                <td class="whitespace-nowrap px-3 py-2.5 font-medium text-zinc-800">
+                                    {{ $transaction['title'] }}
+                                    @if(!empty($transaction['income_source']))<span class="block text-xs text-emerald-800">{{ $transaction['income_source'] }}</span>@endif
+                                </td>
                                 <td class="px-3 py-2.5 text-zinc-700">{{ $transaction['counterparty'] }}</td>
                                 <td class="whitespace-nowrap px-3 py-2.5 text-xs text-zinc-600">{{ $transaction['payment_method'] }}</td>
                                 <td class="max-w-xs px-3 py-2.5 text-xs text-zinc-600">
