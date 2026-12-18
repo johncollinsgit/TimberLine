@@ -1,16 +1,18 @@
-<details class="eb-admin-panel eb-admin-disclosure rounded-[20px]" id="website-domains" @if($errors->has('domain') || session('domain_wizard_id')) open @endif>
-    <summary><span><span class="eb-admin-row-icon"><flux:icon.globe-alt class="size-4" /></span><span><strong>Domains</strong><small>{{ $siteDomains->first()?->hostname ?: parse_url($platformUrl, PHP_URL_HOST) }}</small></span></span><span><x-ui.status-badge :tone="$siteDomains->contains('status', 'active') ? 'success' : 'neutral'">{{ $siteDomains->contains('status', 'active') ? 'Connected' : 'Included' }}</x-ui.status-badge><flux:icon.chevron-right class="eb-admin-disclosure-chevron size-4" /></span></summary>
+<details class="eb-admin-panel eb-admin-disclosure rounded-[20px]" id="website-domains" @if($errors->hasAny(['domain', 'destination', 'address']) || session('domain_wizard_id')) open @endif>
+    <summary><span><span class="eb-admin-row-icon"><flux:icon.globe-alt class="size-4" /></span><span><strong>Domains</strong><small>{{ parse_url($publicUrl ?? $platformUrl, PHP_URL_HOST) }}</small></span></span><span><x-ui.status-badge :tone="$siteDomains->contains('status', 'active') ? 'success' : 'neutral'">{{ $siteDomains->contains('status', 'active') ? 'Connected' : 'Included' }}</x-ui.status-badge><flux:icon.chevron-right class="eb-admin-disclosure-chevron size-5" /></span></summary>
     <div class="eb-domain-settings">
-        <div class="eb-domain-included"><div><strong>{{ parse_url($platformUrl, PHP_URL_HOST) }}</strong><small>Your included address. Publish whenever you are ready.</small></div>@if($publishedHomeAvailable ?? false)<a class="eb-admin-button" href="{{ $platformUrl }}" target="_blank" rel="noopener">Open site</a>@endif</div>
+        @include('managed-website.domain-included')
         @error('domain')<p class="text-sm text-rose-700" role="alert">{{ $message }}</p>@enderror
-        @if(! $domainsEnabled)
-            <p class="eb-admin-notice">Custom domain access needs approval. Your included address is ready for publishing.</p>
+        @if($privateTrial ?? false)
+            <p class="mt-2 text-sm">Activate your plan to connect your own domain.</p>
+        @elseif(! $domainsEnabled)
+            <p class="eb-admin-notice">Custom domain access needs approval. <a class="font-semibold underline" href="{{ route('account-help.index', ['tenant' => $tenant->id]) }}">Request access in Help</a></p>
         @else
-            @if($siteDomains->isEmpty())
+            @if($siteDomains->isNotEmpty())<details class="mt-2"><summary class="cursor-pointer py-3 text-sm font-semibold text-emerald-900">Connect another domain</summary>@endif
                 <form method="POST" action="{{ route('managed-website.domains.request', ['tenant' => $tenant->slug]) }}" class="eb-domain-add">@csrf
                     <label for="website-domain">Your domain</label>
                     <div><input id="website-domain" name="domain" value="{{ old('domain') }}" required autocomplete="url" placeholder="www.yourbusiness.com"><button class="eb-admin-button eb-admin-button--primary" type="submit">Connect my domain</button></div>
-                    <p class="text-sm text-zinc-600">Start with www for the simplest connection. Keep your domain with its current provider. Use the host name alone, without https:// or a page path.</p>
+                    <p class="text-sm text-zinc-600">Use www and your domain name. Leave out https:// and page paths.</p>
                     <details class="text-sm text-zinc-700">
                         <summary class="cursor-pointer font-semibold">How your address connects</summary>
                         <ol class="ml-5 mt-2 list-decimal space-y-1">
@@ -22,10 +24,10 @@
                     </details>
                     <button class="eb-admin-button" name="assistance" value="1" type="submit">Handle this for me</button>
                 </form>
-            @endif
+            @if($siteDomains->isNotEmpty())</details>@endif
             @foreach($siteDomains as $domain)
                 <article class="eb-domain-record" @if(($automaticDomains ?? false) && $domain->status !== 'active' && Route::has('managed-website.domains.status')) data-domain-status-url="{{ route('managed-website.domains.status', ['domain' => $domain, 'tenant' => $tenant->slug]) }}" @endif>
-                    <div class="eb-domain-record-head"><div><strong>{{ $domain->hostname }}</strong><small>{{ $domain->status === 'active' ? 'Primary address' : ($domain->status === 'verified' ? 'Ownership confirmed' : 'Waiting for DNS') }}</small></div><x-ui.status-badge :tone="$domain->status === 'active' ? 'success' : 'warning'">{{ $domain->status === 'active' ? 'Live' : 'Connecting' }}</x-ui.status-badge></div>
+                    <div class="eb-domain-record-head"><div><strong>{{ $domain->hostname }}</strong><small>{{ $domain->status === 'active' ? ($domain->is_primary ? 'Primary address' : 'Connected address') : ($domain->status === 'verified' ? 'Ownership confirmed' : 'Waiting for DNS') }}</small></div><x-ui.status-badge :tone="$domain->status === 'active' ? 'success' : 'warning'">{{ $domain->status === 'active' ? 'Live' : 'Connecting' }}</x-ui.status-badge></div>
                     @if($domain->status !== 'active')
                         @if($automaticDomains ?? false)<p class="my-3 text-sm" data-domain-progress role="status">Add the records once. We will check automatically and connect your published site when DNS and security are ready.</p>@endif
                         <p hidden data-domain-recovery class="my-3"><a class="eb-admin-button" href="{{ route('managed-website.index', ['tenant' => $tenant->slug]) }}"><x-everbranch.action-leaf /><span data-domain-recovery-label>Review domains</span></a></p>
@@ -44,19 +46,86 @@
                             <form method="POST" action="{{ route('managed-website.domains.verify', ['domain' => $domain, 'tenant' => $tenant->slug]) }}">@csrf<button class="eb-admin-button" type="submit">Check connection</button></form>
                             @if($domain->status === 'verified')<form method="POST" action="{{ route('managed-website.domains.activate', ['domain' => $domain, 'tenant' => $tenant->slug]) }}">@csrf<button class="eb-admin-button eb-admin-button--primary" type="submit">Activate domain</button></form>@endif
                             <form method="POST" action="{{ route('managed-website.domains.request', ['tenant' => $tenant->slug]) }}">@csrf<input type="hidden" name="domain" value="{{ $domain->hostname }}"><button class="eb-admin-button" name="assistance" value="1" type="submit">Handle this for me</button></form>
-                            <form method="POST" action="{{ route('managed-website.domains.cancel', ['domain' => $domain, 'tenant' => $tenant->slug]) }}" onsubmit="return confirm('Remove this domain setup?')">@csrf<button class="eb-admin-button" type="submit">Remove</button></form>
+                            <form method="POST" action="{{ route('managed-website.domains.cancel', ['domain' => $domain, 'tenant' => $tenant->slug]) }}" onsubmit="return confirm('Cancel this domain setup?')">@csrf<button class="eb-admin-button" type="submit">Cancel setup</button></form>
                         </div>
                     @else
-                        <form method="POST" action="{{ route('managed-website.domains.deactivate', ['domain' => $domain, 'tenant' => $tenant->slug]) }}" onsubmit="return confirm('Disable this custom domain? Your Everbranch address will still work.')">@csrf<button class="eb-admin-danger" type="submit">Disable domain</button></form>
+                        <div class="eb-domain-actions">
+                            <a class="eb-admin-button" href="https://{{ $domain->hostname }}" target="_blank" rel="noopener">Open site</a>
+                            <button class="eb-admin-button" type="button" data-domain-copy="https://{{ $domain->hostname }}">Copy</button>
+                            @if(($canEditAddress ?? false) && !$domain->is_primary)
+                                <form method="POST" action="{{ route('managed-website.domains.primary', ['tenant' => $tenant->id]) }}">@csrf<button class="eb-admin-button" type="submit" name="domain_id" value="{{ $domain->id }}">Make primary</button></form>
+                            @endif
+                            <form method="POST" action="{{ route('managed-website.domains.deactivate', ['domain' => $domain, 'tenant' => $tenant->slug]) }}" onsubmit="return confirm('Disable this custom domain? Your Everbranch address will still work.')">@csrf<button class="eb-admin-danger" type="submit">Disconnect</button></form>
+                        </div>
                     @endif
+                    @if(!empty($moveTargets) && $moveTargets->isNotEmpty())@include('managed-website.domain-move')@endif
                 </article>
             @endforeach
+            @if(($canEditAddress ?? false) && $site->domains->contains('status', 'disabled'))
+                <details class="mt-2" @if($domainMoves->filter()->isNotEmpty()) open @endif>
+                    <summary class="cursor-pointer py-3 text-sm font-semibold text-emerald-900">Disconnected domains</summary>
+                    @foreach($site->domains->where('status', 'disabled') as $domain)
+                        <article class="eb-domain-record">
+                            <div class="eb-domain-record-head flex-wrap gap-2">
+                                <strong>{{ $domain->hostname }}</strong>
+                                <form method="POST" action="{{ route('managed-website.domains.request', ['tenant' => $tenant->id]) }}">@csrf
+                                    <button class="eb-admin-button" type="submit" name="domain" value="{{ $domain->hostname }}">Reconnect</button>
+                                </form>
+                            </div>
+                            @if($moveTargets->isNotEmpty())@include('managed-website.domain-move')@endif
+                        </article>
+                    @endforeach
+                </details>
+            @endif
         @endif
         <p data-domain-copy-status class="text-sm" role="status" aria-live="polite"></p>
-        <details class="eb-domain-safety"><summary>What changes?</summary><p>We verify ownership, website routing, and the security certificate before activation. We never need your registrar password. Your published versions and Everbranch address stay available.</p></details>
+        @unless($privateTrial ?? false)
+            <details class="eb-domain-safety"><summary>Moving a domain?</summary><p>Choose a published site you own, then verify your DNS records. For another owner or a site that is missing, <a class="font-semibold underline" href="{{ route('account-help.index', ['tenant' => $tenant->id]) }}">request a review in Help</a>.</p></details>
+        @endunless
     </div>
 </details>
 <script>
+(() => {
+    const guide = document.getElementById('website-domains');
+    if (!guide) return;
+    const open = () => {
+        guide.open = true;
+        guide.scrollIntoView({block:'start'});
+    };
+    document.querySelectorAll('a[href="#website-domains"]').forEach(link => link.addEventListener('click', open));
+    if (location.hash === '#website-domains') open();
+    const form = guide.querySelector('[data-address-check]');
+    if (!form) return;
+    const toggle = guide.querySelector('[data-change-address]');
+    const field = form.querySelector('[name="address"]');
+    const preview = form.querySelector('#address-preview');
+    toggle.addEventListener('click', () => {
+        form.hidden = !form.hidden;
+        toggle.setAttribute('aria-expanded', String(!form.hidden));
+        if (!form.hidden) field.select();
+    });
+    if (!form.hidden) field.focus();
+    let timer;
+    field.addEventListener('input', () => {
+        clearTimeout(timer);
+        const label = field.value.trim().toLowerCase();
+        const address = label + '.' + preview.dataset.baseDomain;
+        preview.textContent = label ? address : 'Enter a name for your website.';
+        if (!label || !field.validity.valid) return;
+        timer = setTimeout(async () => {
+            const url = new URL(form.dataset.addressCheck, location.origin);
+            url.searchParams.set('address', label);
+            try {
+                const result = await fetch(url, {credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json'}});
+                if (!result.ok) return;
+                const checked = await result.json();
+                if (checked.address === field.value.trim().toLowerCase()) {
+                    preview.textContent = address + (checked.available ? ' is available.' : ' is unavailable. Try another name.');
+                }
+            } catch { /* Saving checks availability again. */ }
+        }, 280);
+    });
+})();
 document.querySelectorAll('[data-domain-copy]').forEach(button => button.addEventListener('click', async () => {
     const status = document.querySelector('[data-domain-copy-status]');
     try { await navigator.clipboard.writeText(button.dataset.domainCopy); status.textContent = 'Copied.'; }

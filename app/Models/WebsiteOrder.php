@@ -78,8 +78,14 @@ class WebsiteOrder extends Model
     public function localPreparationRefundPending(): bool
     {
         $preparation = $this->localPreparationStatus();
-        if (! $preparation || $this->fulfillment_status !== $preparation || $this->payment_status !== 'paid'
-            || $this->cancelled_at || $this->order_status === 'cancelled') {
+
+        return $preparation && $this->fulfillment_status === $preparation && $this->nativeRefundPending();
+    }
+
+    public function nativeRefundPending(): bool
+    {
+        if ($this->source !== 'native' || $this->payment_status !== 'paid' || $this->cancelled_at
+            || $this->order_status === 'cancelled' || $this->fulfillment_status === 'cancelled') {
             return false;
         }
 

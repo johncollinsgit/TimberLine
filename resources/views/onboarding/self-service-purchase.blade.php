@@ -1,3 +1,4 @@
+@php $purchaseScope = request()->attributes->get('multiple_workspaces') ? ['tenant_id' => $tenant->id] : ['tenant' => $tenant->slug]; @endphp
 <x-layouts::app :title="__('Your plan')">
     <main class="mx-auto max-w-4xl space-y-6 p-4 text-zinc-900 md:p-8">
         <h1 class="text-2xl font-semibold">{{ $paid ? 'Plan active' : ($purchased ? 'Your subscription' : (data_get($trial ?? [], 'state') === 'active' ? 'Your trial' : 'Review your plan')) }}</h1>
@@ -15,9 +16,9 @@
                 <h2 class="text-xl font-semibold">{{ $store ? 'Continue with your website' : 'Build your website' }}</h2>
                 <p class="my-4">@if($store)Your plan is active. Online orders require pilot approval.@else Your subscription is active. Publishing and accepting customer payments are separate steps.@endif</p>
                 @if($store)
-                    <a class="fb-btn fb-btn-primary" href="{{ route('managed-website.index', ['tenant' => $tenant->slug]) }}">Continue with your store</a>
+                    <a class="fb-btn fb-btn-primary" href="{{ route('managed-website.index', $purchaseScope) }}">Continue with your store</a>
                 @else
-                <form method="post" action="{{ route('self-service.purchase.branches', ['tenant' => $tenant->slug]) }}">
+                <form method="post" action="{{ route('self-service.purchase.branches', $purchaseScope) }}">
                     @csrf @method('PUT')<input type="hidden" name="branches[]" value="managed_website">
                     <button type="submit" class="fb-btn fb-btn-primary"><x-everbranch.action-leaf />Build website</button>
                 </form>
@@ -27,14 +28,14 @@
                     <h2 class="text-xl font-semibold">Check your billing</h2>
                     <p class="my-4">Update your payment method or review invoices to restore publishing.</p>
                 @endif
-                <form method="post" action="{{ route('self-service.purchase.portal', ['tenant' => $tenant->slug]) }}" class="mt-5">
+                <form method="post" action="{{ route('self-service.purchase.portal', $purchaseScope) }}" class="mt-5">
                     @csrf<button type="submit" class="fb-btn fb-btn-secondary"><x-everbranch.action-leaf />Manage billing</button>
                 </form>
             </section>
             @if($paid && !$store)
             <details class="rounded-[20px] border border-zinc-200 bg-white p-6">
                 <summary class="cursor-pointer font-semibold">Add included branches</summary>
-                <form method="post" action="{{ route('self-service.purchase.branches', ['tenant' => $tenant->slug]) }}" class="mt-5 space-y-4">
+                <form method="post" action="{{ route('self-service.purchase.branches', $purchaseScope) }}" class="mt-5 space-y-4">
                     @csrf @method('PUT')
                     @foreach($modules as $module)<label class="flex gap-3"><input name="branches[]" type="checkbox" value="{{ $module['key'] }}">{{ $module['display_name'] }}</label>@endforeach
                     <button type="submit" class="fb-btn fb-btn-primary"><x-everbranch.action-leaf />Add branches</button>
@@ -60,18 +61,18 @@
                 </details>
                 @unless($pending || $store)<a class="text-sm underline" href="{{ route('platform.build') }}">Change template</a>@endunless
                 @if($pending)
-                    <div class="my-5 rounded-xl bg-emerald-50 p-4" data-purchase-pending data-status-url="{{ route('self-service.purchase.status', ['tenant' => $tenant->slug], false) }}">
+                    <div class="my-5 rounded-xl bg-emerald-50 p-4" data-purchase-pending data-status-url="{{ route('self-service.purchase.status', $purchaseScope, false) }}">
                         <p role="status" data-payment-status>Waiting for payment confirmation.</p>
                         <p class="mt-2 text-sm">Your saved checkout will be reused. Returning here does not create a second charge.</p>
                         @unless($store)<p class="mt-2 text-sm">Add more included branches after payment.</p>@endunless
-                        <p hidden data-payment-recovery class="mt-3"><a class="fb-btn fb-btn-secondary" href="{{ route('self-service.purchase', ['tenant' => $tenant->slug]) }}"><x-everbranch.action-leaf /><span data-payment-recovery-label>Check payment</span></a></p>
+                        <p hidden data-payment-recovery class="mt-3"><a class="fb-btn fb-btn-secondary" href="{{ route('self-service.purchase', $purchaseScope) }}"><x-everbranch.action-leaf /><span data-payment-recovery-label>Check payment</span></a></p>
                     </div>
                 @endif
                 @if($store && !$ready)
                     <p class="my-5 rounded-xl bg-amber-50 p-4" role="status">Store checkout is not open yet. Your private work stays saved. You can review your drafts or ask us about activation.</p>
                     <a class="fb-btn fb-btn-secondary" href="{{ route('platform.contact', ['intent' => 'walkthrough']) }}">Ask about activation</a>
                 @else
-                <form method="post" action="{{ route('self-service.purchase.checkout', ['tenant' => $tenant->slug]) }}" class="mt-6 space-y-5">
+                <form method="post" action="{{ route('self-service.purchase.checkout', $purchaseScope) }}" class="mt-6 space-y-5">
                     @csrf
                     <input type="hidden" name="quote_hash" value="{{ $quote['quote_hash'] }}">
                     @foreach($selected as $key)<input type="hidden" name="branches[]" value="{{ $key }}">@endforeach

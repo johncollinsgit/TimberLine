@@ -18,6 +18,7 @@ use App\Services\ManagedWebsite\ManagedWebsiteService;
 use App\Services\ManagedWebsite\WebsiteCommerceService;
 use App\Services\ManagedWebsite\WebsitePageAddresses;
 use App\Services\ManagedWebsite\WebsitePilotService;
+use App\Services\ManagedWebsite\WebsiteRetailPublicationPilot;
 use App\Services\ManagedWebsite\WebsiteStarterCatalog;
 use App\Services\ManagedWebsite\WebsiteThemeLibrary;
 use App\Services\Mobile\TenantMobileSupportService;
@@ -28,6 +29,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ManagedWebsiteController extends Controller
@@ -41,6 +43,13 @@ class ManagedWebsiteController extends Controller
         $policy = app(\App\Services\ManagedWebsite\ManagedWebsiteSelfServicePolicy::class);
         $presentation = app(\App\Services\ManagedWebsite\WebsiteStorefrontPresentation::class);
         $library = app(WebsiteThemeLibrary::class);
+        $moves = app(\App\Services\ManagedWebsite\WebsiteDomainMove::class);
+        $canEditAddress = $site && $websites->editorEnabledFor($tenant)
+            && $moves->owns($request->user(), (int) $tenant->id)
+            && ! app(\App\Services\ManagedWebsite\ConnectedWebsiteService::class)->connected($site);
+        $customDomains = $site?->domains->whereIn('status', ['active', 'pending', 'verified', 'disabled']) ?? collect();
+        $destinations = $canEditAddress && $customDomains->isNotEmpty() ? $moves->destinations($request->user(), $site) : collect();
+        $retailPublicationPilot = app(WebsiteRetailPublicationPilot::class)->allows($tenant, $site);
 
         return view('managed-website.index', [
             'tenant' => $tenant,
@@ -49,7 +58,7 @@ class ManagedWebsiteController extends Controller
             'templates' => $this->templates(),
             'savedDesigns' => $site ? $library->saved($site)->get() : collect(),
             'designRevision' => $site ? $library->revision($site) : null,
-            'addressLinks' => $site ? WebsitePageAddresses::links($site) : [],
+            'addressLinks' => $site ? WebsitePageAddresses::links($site, $request) : [],
             'isEditorEnabled' => $websites->editorEnabledFor($tenant),
             'canViewDrafts' => $websites->draftViewingEnabledFor($tenant),
             'canPublishSite' => $websites->publishingEnabled() && $access->canPublish($tenant, $request->user())
@@ -61,15 +70,20 @@ class ManagedWebsiteController extends Controller
                 && $websites->publicPage($tenant, '') !== null,
             'shippingRollout' => $site && app(\App\Services\ManagedWebsite\WebsiteCommerceShippingService::class)->rolloutEnabledFor($tenant),
             'isSelfServiceWebsite' => app(\App\Services\ManagedWebsite\ManagedWebsiteSelfServicePolicy::class)->eligible($tenant),
+            'retailPublicationPilot' => $retailPublicationPilot,
             'themes' => $websites->themes($tenant),
-            'recommendedThemeKey' => app(WebsiteStarterCatalog::class)->recommendedKey($tenant),
+            'recommendedThemeKey' => $retailPublicationPilot ? WebsiteRetailPublicationPilot::THEME : app(WebsiteStarterCatalog::class)->recommendedKey($tenant),
             'domainsEnabled' => $domains->enabledFor($tenant),
+            'canEditAddress' => $canEditAddress,
+            'moveTargets' => $destinations,
+            'domainMoves' => $destinations->isNotEmpty()
+                ? $customDomains->mapWithKeys(fn (TenantSiteDomain $domain) => [$domain->id => $moves->pending($domain, $request->user())])
+                : collect(),
             'automaticDomains' => app(\App\Services\ManagedWebsite\ManagedWebsiteSelfServicePolicy::class)->eligible($tenant)
                 && app(\App\Services\ManagedWebsite\CloudflareWebsiteDomains::class)->ready(),
             'domainTarget' => $domains->connectionTarget(),
-            'domainConnectionRecords' => $site?->domains
-                ? $site->domains->mapWithKeys(fn (TenantSiteDomain $domain): array => [$domain->id => $domains->connectionRecords($domain)])
-                : collect(),
+            'domainConnectionRecords' => $customDomains->whereIn('status', ['pending', 'verified'])
+                ->mapWithKeys(fn (TenantSiteDomain $domain): array => [$domain->id => $domains->connectionRecords($domain)]),
             'publicUrl' => $site ? $domains->publicUrl($site) : null,
             'platformUrl' => $site ? $domains->platformUrl($site) : null,
             'setup' => $setup,
@@ -104,6 +118,9 @@ class ManagedWebsiteController extends Controller
         DB::transaction(function () use ($tenant, $request, $data, $websites, $pilot, $commerce): void {
             Tenant::query()->whereKey($tenant->id)->lockForUpdate()->firstOrFail();
             $existing = TenantSite::query()->forTenant($tenant)->lockForUpdate()->first();
+            if (filled($data['service_title'] ?? null) && app(WebsiteRetailPublicationPilot::class)->allows($tenant, $existing)) {
+                throw ValidationException::withMessages(['service_title' => 'Add products from your catalog.']);
+            }
             abort_if(($existing && (! isset($data['site_version']) || isset($data['new_site']))) || (! $existing && isset($data['site_version'])),
                 409, 'This website changed in another tab. Reopen it before saving.');
             $allowed = collect($websites->themes($tenant))->pluck('key')->all();
@@ -288,7 +305,7 @@ class ManagedWebsiteController extends Controller
         $site = TenantSite::query()->forTenant($tenant)->firstOrFail();
         $maxKilobytes = max(1024, (int) ceil(((int) config('managed_website.media_max_bytes', 10485760)) / 1024));
         $data = $request->validate([
-            'image' => ['required', 'file', 'mimetypes:image/jpeg,image/png,image/webp,image/avif', 'max:'.$maxKilobytes],
+            'image' => \App\Services\ManagedWebsite\WebsiteCatalogRules::photoRules($maxKilobytes),
             'alt_text' => ['nullable', 'string', 'max:500'],
         ]);
         $file = $data['image'];

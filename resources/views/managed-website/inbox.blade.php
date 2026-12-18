@@ -104,6 +104,18 @@
                                 @endforeach
                             </details>
                         @endif
+                        @if($item->customerReplies?->isNotEmpty())
+                            <details @if($unread || !empty($filters['q'])) open @endif>
+                                <summary class="min-h-11 cursor-pointer py-3 text-sm font-semibold">Customer replies</summary>
+                                @foreach($item->customerReplies->reverse() as $reply)
+                                    <div class="my-2 border-l-2 border-emerald-700 pl-3 text-sm">
+                                        <strong>{{ $reply->subject ?: 'Reply' }}</strong>
+                                        <p class="whitespace-pre-line">{{ $reply->body }}</p>
+                                        <small>{{ $reply->received_at?->format('M j, Y g:i a') }}</small>
+                                    </div>
+                                @endforeach
+                            </details>
+                        @endif
                         @if(!$canEdit)
                             <p class="text-sm text-zinc-600">Read-only inbox</p>
                         @endif

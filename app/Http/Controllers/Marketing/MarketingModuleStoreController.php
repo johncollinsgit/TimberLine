@@ -9,6 +9,9 @@ use App\Services\Billing\SelfServiceOffer;
 use App\Services\Billing\SelfServicePurchaseEligibility;
 use App\Services\Billing\TenantBillingNextStepResolver;
 use App\Services\Integrations\ShopifyChannelAccess;
+use App\Services\ManagedWebsite\ConnectedWebsiteService;
+use App\Services\ManagedWebsite\ManagedWebsiteService;
+use App\Services\ManagedWebsite\WebsitePurchaseRewards;
 use App\Services\Marketing\AdvancedDiagnostics;
 use App\Services\Navigation\BranchMenuPreferences;
 use App\Services\Navigation\UnifiedAppNavigationService;
@@ -60,6 +63,21 @@ class MarketingModuleStoreController extends Controller
         if ($personal) {
             $owned = collect($storePayload['modules'])->where('module_state.has_access', true)->pluck('module_key');
             $scope = ['tenant' => $tenant->slug];
+            if (($offer['key'] ?? null) === 'store' && $owned->contains('rewards')) {
+                // Store earning is an owner setting. General marketing access cannot enable it.
+                $branchTools['rewards'] = null;
+                if ($owner && $request->user()->is_active && $request->user()->hasVerifiedEmail()
+                    && app(ManagedWebsiteService::class)->draftViewingEnabledFor($tenant)
+                    && ($site = $tenant->managedSite) && ! app(ConnectedWebsiteService::class)->connected($site)) {
+                    $settings = app(WebsitePurchaseRewards::class)->settings($site);
+                    if ($settings['eligible'] || $settings['enabled']) {
+                        $branchTools['rewards'] = ['kind' => 'link', 'label' => 'Store reward settings',
+                            'paused' => ! $settings['rollout'],
+                            'ready' => $settings['enabled'] && $settings['rollout'] && $settings['eligible'] && $settings['terms'],
+                            'url' => route('managed-website.index', $scope).'#store-rewards'];
+                    }
+                }
+            }
             if ($owned->contains('diagnostics_advanced') && app(AdvancedDiagnostics::class)->available($tenant, $request->user())) {
                 $branchTools['diagnostics_advanced'] = ['kind' => 'link', 'label' => 'Review diagnostics',
                     'url' => route('marketing.diagnostics.index', $scope)];

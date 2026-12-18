@@ -44,6 +44,92 @@ beforeEach(function () {
     };
 });
 
+test('redirect search reaches every product and collection and preserves campaign attribution only', function () {
+    $url = $this->url;
+    $items = [];
+    foreach (range(1, 101) as $i) {
+        $items[] = [
+            'tenant_id' => $this->tenant->id, 'tenant_site_id' => $this->site->id, 'status' => 'active',
+            'title' => "Fictional mug $i", 'handle' => 'mug-'.$i,
+            'seo' => json_encode(['handle_history' => ['retired-'.$i]]),
+        ];
+    }
+    \App\Models\WebsiteCollection::insert($items);
+    \App\Models\WebsiteProduct::insert(array_map(fn ($item) => $item + ['service_details' => $item['seo']], $items));
+    $this->get($url('').'&redirect_search=retired-101')->assertOk()->assertSeeText('URL redirects (2)')
+        ->assertSeeText('/products/retired-101')->assertSeeText('/shop?collection=retired-101')
+        ->assertDontSeeText('/products/retired-88')->assertSee('#address', false);
+    $this->get($url('').'&redirect_page=9')->assertOk()->assertSeeText('URL redirects (202)')->assertSeeText('/shop?collection=retired-101');
+    $this->get($this->origin.'/collections/retired-101?utm_source=flyer&q=mug&token=private')
+        ->assertStatus(301)->assertRedirect($this->origin.'/shop?collection=mug-101&utm_source=flyer&q=mug');
+    $this->get($this->origin.'/products/retired-101?utm_source=flyer&token=private')
+        ->assertStatus(301)->assertRedirect($this->origin.'/products/mug-101?utm_source=flyer');
+});
+
+test('legacy imports preview privately, publish together and never redirect reserved or unowned destinations', function () {
+    $url = $this->url;
+    $endpoint = $url('/redirects');
+    $version = $this->site->draft_site_version_id;
+    $this->post($endpoint, ['action' => 'preview', 'site_version' => $version,
+        'csv' => UploadedFile::fake()->createWithContent('links.csv', "Redirect from,Redirect to\n/pages/our-story,/about\n/old-shop,/shop\n"),
+    ])->assertOk()->assertSeeText('Review redirects')->assertSeeText('/pages/our-story');
+    expect($this->site->fresh()->draft_site_version_id)->toBe($version);
+    foreach ([['/checkout', '/about'], ['/account/orders/secret', '/'], ['/about', '/shop'],
+        ['/old', 'https://elsewhere.example'], ['/missing', '/missing'], ['/old', '/products/another-store']] as [$from, $to]) {
+        $this->post($endpoint, ['action' => 'import', 'site_version' => $version, 'rows' => [
+            ['from' => '/other', 'to' => '/'], compact('from', 'to'),
+        ]])->assertSessionHasErrors('redirects');
+    }
+    expect($this->site->fresh()->draft_site_version_id)->toBe($version);
+    $this->post($endpoint, ['action' => 'import', 'site_version' => $version, 'rows' => [
+        ['from' => '/pages/our-story', 'to' => '/about'], ['from' => '/old-shop', 'to' => '/shop'],
+    ]])->assertSessionHasNoErrors()->assertRedirect();
+    $this->post($endpoint, ['action' => 'remove', 'from' => '/old-shop', 'site_version' => $version])->assertConflict();
+    $this->get($this->origin.'/pages/our-story')->assertNotFound();
+    $this->websites->publish($this->site->fresh(), $this->owner);
+    $this->get($this->origin.'/pages/our-story?utm_source=flyer&secret=hidden')->assertStatus(301)
+        ->assertRedirect($this->origin.'/about?utm_source=flyer');
+    $this->post($endpoint, ['action' => 'edit', 'site_version' => $this->site->fresh()->draft_site_version_id,
+        'from' => '/old-shop', 'to' => '/about'])->assertSessionHasNoErrors();
+    $this->post($endpoint, ['action' => 'remove', 'from' => '/pages/our-story',
+        'site_version' => $this->site->fresh()->draft_site_version_id])->assertSessionHasNoErrors();
+    $this->get($this->origin.'/old-shop')->assertRedirect($this->origin.'/shop');
+    $this->websites->publish($this->site->fresh(), $this->owner);
+    $this->get($this->origin.'/old-shop')->assertRedirect($this->origin.'/about');
+    $this->get($this->origin.'/pages/our-story')->assertNotFound();
+    Http::assertNothingSent();
+});
+
+test('imported links follow unpublished renames and keep only valid product variants', function () {
+    $url = $this->url;
+    $page = $this->site->pages()->where('slug', 'about')->firstOrFail();
+    $product = \App\Models\WebsiteProduct::create(['tenant_id' => $this->tenant->id, 'tenant_site_id' => $this->site->id, 'status' => 'active', 'handle' => 'new-mug', 'title' => 'Mug']);
+    $variant = $product->variants()->create(['tenant_id' => $this->tenant->id, 'price_cents' => 1500, 'title' => 'Blue']);
+    $rename = fn ($slug) => $this->put($url('/pages/'.$page->id.'/address'), [
+        'site_version' => $this->site->fresh()->draft_site_version_id, 'slug' => $slug,
+    ])->assertSessionHasNoErrors();
+    $rename('draft-story');
+    $this->post($url('/redirects'), ['action' => 'import', 'site_version' => $this->site->fresh()->draft_site_version_id,
+        'rows' => [['from' => '/pages/story', 'to' => '/draft-story'], ['from' => '/products/old', 'to' => '/products/new-mug']],
+    ])->assertSessionHasNoErrors();
+    $rename('final-story');
+    $this->websites->publish($this->site->fresh(), $this->owner);
+    $this->get($this->origin.'/pages/story')->assertRedirect($this->origin.'/final-story');
+    $this->get($this->origin.'/products/old?variant='.$variant->id.'&utm_source=spring&private=hidden')
+        ->assertStatus(301)->assertRedirect($this->origin.'/products/new-mug?variant='.$variant->id.'&utm_source=spring');
+    $this->get($this->origin.'/products/old?variant=99999')->assertNotFound();
+});
+
+test('invalid page addresses reopen the right editor with the attempted path', function () {
+    $url = $this->url;
+    $page = $this->site->pages()->where('slug', 'about')->firstOrFail();
+    $this->from($url(''))->put($url('/pages/'.$page->id.'/address'), [
+        'site_version' => $this->site->draft_site_version_id, 'slug' => 'checkout', 'address_page' => $page->id,
+    ])->assertSessionHasErrors('slug');
+    $this->get($url(''))->assertOk()->assertSee('value="checkout" x-model="slug"', false)->assertSee('autofocus aria-invalid="true"', false);
+    expect($page->fresh()->slug)->toBe('about');
+});
+
 test('downloaded theme can be edited and imported privately with photos and an automatic checkpoint', function () {
     $url = $this->url;
     $live = $this->site->published_site_version_id;
@@ -157,7 +243,7 @@ test('Shopify page variants restore in section order and keep template-specific 
     $this->post($url('/themes/duplicate'), ['theme' => $saved->id, 'name' => 'Copy'])->assertRedirect()->assertSessionDoesntHaveErrors();
     $copy = $this->library->saved($this->site)->first();
     $this->post($url('/themes/'.$copy->id.'/rename'), ['name' => 'Private process'])->assertRedirect()->assertSessionDoesntHaveErrors();
-    $response = $this->get($url('/themes/download').'&theme='.$copy->id)->assertDownload();
+    $response = $this->get($url('/themes/download').'&theme='.$copy->id)->assertOk()->assertDownload();
     $archive = UploadedFile::fake()->createWithContent('design.zip', file_get_contents($response->baseResponse->getFile()->getPathname()));
     $this->post($url('/themes/import'), ['theme' => $archive])->assertRedirect()->assertSessionDoesntHaveErrors();
     $import = $this->library->saved($this->site)->first();

@@ -1,8 +1,10 @@
 <?php
 
+use App\Jobs\ProcessWebsiteShippingEvent;
 use App\Models\CandleCashRedemption;
 use App\Models\CandleCashReward;
 use App\Models\CandleCashTransaction;
+use App\Models\IntegrationConnection;
 use App\Models\MarketingProfile;
 use App\Models\Order;
 use App\Models\Tenant;
@@ -19,15 +21,21 @@ use App\Models\WebsiteOrder;
 use App\Models\WebsiteOrderNotification;
 use App\Models\WebsitePayment;
 use App\Models\WebsiteProductReview;
+use App\Models\WebsiteShipment;
+use App\Models\WebsiteShipmentEvent;
 use App\Models\WebsiteStripeWebhookEvent;
 use App\Services\Billing\SelfServicePurchaseEligibility;
 use App\Services\ManagedWebsite\ManagedWebsiteService;
 use App\Services\ManagedWebsite\StoreReadiness;
 use App\Services\ManagedWebsite\WebsiteCheckoutService;
 use App\Services\ManagedWebsite\WebsiteCommerceService;
+use App\Services\ManagedWebsite\WebsiteCommerceShippingService;
+use App\Services\ManagedWebsite\WebsiteInbox;
 use App\Services\ManagedWebsite\WebsitePaymentService;
 use App\Services\ManagedWebsite\WebsitePurchaseRewards;
 use App\Services\ManagedWebsite\WebsiteRewardRedemption;
+use App\Services\ManagedWebsite\WebsiteShipmentLifecycleService;
+use App\Services\ManagedWebsite\WebsiteShippingSetupService;
 use App\Services\ManagedWebsite\WebsiteShopperIdentity;
 use App\Services\Marketing\CandleCashService;
 use App\Services\Marketing\CustomerCommerceLinkService;
@@ -38,10 +46,12 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Tests\Support\WebsiteEasyPostFixture;
 use Tests\Support\WebsiteStripeFixture;
 
 beforeEach(function (): void {
@@ -79,6 +89,9 @@ beforeEach(function (): void {
     $this->earlyWebhook = false;
     Http::preventStrayRequests();
     Http::fake(function ($request) {
+        if (isset($this->carrier) && str_starts_with($request->url(), 'https://api.easypost.com/')) {
+            return ($this->carrier)($request);
+        }
         if ($this->providerDown) {
             throw new ConnectionException('Fixture provider unavailable');
         }
@@ -536,13 +549,14 @@ function paymentRetestDirectSession($test): array
     $order = ($test->begin)()['order'];
     $payment = $order->payments()->sole();
     $test->tax = 137;
+    $total = $order->subtotal_cents + $order->shipping_cents + $test->tax;
     $test->state = 'paid';
     $test->overrides = [
         'automatic_tax' => ['liability' => ['type' => 'self', 'account' => null]],
         'payment_intent' => ['on_behalf_of' => null, 'transfer_data' => null,
             'latest_charge' => ['id' => 'ch_retest', 'object' => 'charge', 'paid' => true, 'captured' => true, 'status' => 'succeeded',
                 'livemode' => false, 'currency' => 'usd', 'payment_intent' => 'pi_fixture_'.$payment->id,
-                'amount' => 2137, 'amount_captured' => 2137, 'amount_refunded' => 0, 'refunded' => false, 'disputed' => false]],
+                'amount' => $total, 'amount_captured' => $total, 'amount_refunded' => 0, 'refunded' => false, 'disputed' => false]],
     ];
     // A webhook identifies an attempt. The expanded GET determines the receipt and final tax.
     $event = WebsiteStripeFixture::event($order, 'evt_direct_test');
@@ -598,6 +612,101 @@ test('connected card webhook retries a failed read and signed out-of-order event
     Http::assertNotSent(fn ($request) => ! $request->hasHeader('Stripe-Account', $event['account']));
     Http::assertSent(fn ($request) => $request->method() === 'POST' && str_ends_with($request->url(), '/v1/refunds')
         && ! isset($request['reverse_transfer']) && $request['refund_application_fee'] === 'true');
+});
+
+test('a single shipped checkout survives signed provider retries through delivery, inbox and both refunds', function (): void {
+    $work = ($this->receiptWorker)();
+    config(['managed_website.commerce_shipping_enabled' => true, 'managed_website.commerce_shipping_tenant_ids' => [$this->tenant->id]]);
+    IntegrationConnection::query()->create(['tenant_id' => $this->tenant->id, 'provider' => 'easypost', 'external_account_id' => 'native:'.Str::uuid(),
+        'status' => IntegrationConnection::STATUS_CONNECTED, 'access_token' => 'EZTK_fixture', 'external_account_secret' => 'carrier-secret']);
+    $setup = app(WebsiteShippingSetupService::class);
+    $setup->savePolicy($this->site, ['mode' => 'test', 'services' => ['USPS:GroundAdvantage']], $this->actor);
+    $setup->savePackage($this->site, ['name' => 'Parcel', 'length_inches' => 12, 'width_inches' => 10, 'height_inches' => 6, 'weight_ounces' => 3,
+        'inner_length_inches' => 10, 'inner_width_inches' => 8, 'inner_height_inches' => 4, 'max_items' => 4, 'max_weight_ounces' => 64, 'is_default' => true], $this->actor);
+    $this->variant->update(['shipping_weight_ounces' => 12, 'shipping_length_inches' => 3, 'shipping_width_inches' => 2, 'shipping_height_inches' => 1]);
+    $this->carrier = function ($request) {
+        $path = parse_url($request->url(), PHP_URL_PATH);
+        if ($path === '/v2/shipments') {
+            return Http::response(['id' => 'shp_parcel', 'mode' => 'test', 'to_address' => $request['shipment']['to_address'],
+                'rates' => [['id' => 'rate_parcel', 'carrier' => 'USPS', 'service' => 'GroundAdvantage', 'rate' => '5.25', 'currency' => 'USD']]]);
+        }
+        if ($path === '/v2/shipments/shp_parcel/buy') {
+            $this->tracker = ['id' => 'trk_parcel', 'object' => 'Tracker', 'mode' => 'test', 'shipment_id' => 'shp_parcel', 'tracking_code' => 'TEST9400', 'carrier' => 'USPS',
+                'status' => 'pre_transit', 'updated_at' => now()->toIso8601String(), 'public_url' => 'https://track.easypost.com/fixture'];
+        }
+        if (in_array($path, ['/v2/shipments/shp_parcel', '/v2/shipments/shp_parcel/buy'], true)) {
+            return Http::response(['tracker' => $this->tracker ?? null] + WebsiteEasyPostFixture::shipment(WebsiteShipment::sole(), isset($this->tracker)));
+        }
+        if ($path === '/v2/trackers/trk_parcel') {
+            return Http::response($this->tracker);
+        }
+        if ($path === '/v2/events/evt_parcel') {
+            return Http::response(['id' => 'evt_parcel', 'object' => 'Event', 'description' => 'tracker.updated',
+                'mode' => 'test', 'user_id' => 'user_parcel', 'result' => $this->tracker]);
+        }
+        throw new RuntimeException('Unexpected carrier fixture request: '.$path);
+    };
+    $shipping = app(WebsiteCommerceShippingService::class);
+    $lifecycle = app(WebsiteShipmentLifecycleService::class);
+    $destination = ['name' => 'Retail Buyer', 'street1' => '10 Market Center St', 'city' => 'Austin', 'state' => 'TX', 'zip' => '78702', 'country' => 'US'];
+    $quote = $shipping->quote($this->cart, $destination)[0];
+    $this->buyer = ['fulfillment_method' => 'ship', 'shipping_address' => $destination, 'shipping_rate_quote_id' => $quote->id] + $this->buyer;
+    [$order, $payment, $event, $send] = paymentRetestDirectSession($this);
+    $send($event)->assertOk();
+    $send($event)->assertOk();
+    $work();
+    expect($order->fresh()->payment_status)->toBe('paid')
+        ->and($order->fresh()->shipping_cents)->toBe(525)->and($order->fresh()->tax_cents)->toBe(137)
+        ->and($order->fresh()->total_cents)->toBe(2662)->and($payment->fresh()->amount_cents)->toBe(2662)
+        ->and($this->variant->fresh()->inventory_quantity)->toBe(0);
+    $shipment = $shipping->purchaseLabel($order->fresh(), $quote, $this->actor);
+    expect($shipping->purchaseLabel($order->fresh(), $quote, $this->actor)->id)->toBe($shipment->id);
+    $lifecycle->pack($shipment, $this->actor);
+    $work();
+    $lifecycle->handoff($shipment, $this->actor);
+    $work();
+
+    Queue::fake([ProcessWebsiteShippingEvent::class]);
+    $this->travel(1)->minute();
+    $this->tracker['status'] = 'delivered';
+    $this->tracker['updated_at'] = now()->toIso8601String();
+    $path = '/webhooks/website-easypost';
+    $time = now()->format('D, d M Y H:i:s O');
+    $payload = json_encode(['id' => 'evt_parcel', 'object' => 'Event', 'user_id' => 'user_parcel', 'mode' => 'test',
+        'description' => 'tracker.updated', 'result' => $this->tracker], JSON_THROW_ON_ERROR);
+    $headers = ['CONTENT_TYPE' => 'application/json', 'HTTP_X_TIMESTAMP' => $time, 'HTTP_X_PATH' => $path,
+        'HTTP_X_HMAC_SIGNATURE_V2' => 'hmac-sha256-hex='.hash_hmac('sha256', $time.'POST'.$path.$payload, 'carrier-secret')];
+    foreach ([1, 2] as $retry) {
+        $this->call('POST', $path, [], [], [], $headers, $payload)->assertOk();
+        $row = WebsiteShipmentEvent::where('event_type', 'provider_event')->sole();
+        (new ProcessWebsiteShippingEvent($row->id))->handle($lifecycle);
+    }
+    expect($shipment->fresh()->status)->toBe('delivered')->and($order->fresh()->fulfillment_status)->toBe('fulfilled');
+    $work();
+    foreach ([500, 2162] as $amount) {
+        $key = (string) Str::uuid();
+        $this->commerce->refund($order->fresh(), $this->actor, $amount, '', $key);
+        $refund = ['id' => 'evt_refund_'.$amount, 'type' => 'refund.updated', 'data' => ['object' => end($this->refunds)]] + $event;
+        $send($refund)->assertOk();
+        $send($refund)->assertOk();
+        $this->commerce->refund($order->fresh(), $this->actor, $amount, '', $key);
+        $work();
+    }
+    $send(['id' => 'evt_late_payment'] + $event)->assertOk();
+    $notices = WebsiteOrderNotification::where('website_order_id', $order->id)->orderBy('id')->get();
+    $messages = Mail::mailer('receipt_queue_test')->getSymfonyTransport()->messages();
+    $inbox = app(WebsiteInbox::class)->items($this->site, $this->actor, ['kind' => 'order', 'q' => $order->number]);
+    expect($order->fresh()->payment_status)->toBe('refunded')->and($order->fresh()->refunded_cents)->toBe(2662)
+        ->and(WebsiteInventoryMovement::where('reason', 'website_sale')->count())->toBe(1)
+        ->and($this->variant->fresh()->inventory_quantity)->toBe(0)
+        ->and(Http::recorded(fn ($request) => str_ends_with($request->url(), '/buy')))->toHaveCount(1)
+        ->and(Http::recorded(fn ($request) => str_ends_with($request->url(), '/refunds') && $request->method() === 'POST'))->toHaveCount(2)
+        ->and($notices->pluck('kind')->all())->toBe(['confirmed', 'preparing', 'shipped', 'delivered', 'refund_confirmed', 'refund_confirmed'])
+        ->and($notices->pluck('status')->unique()->all())->toBe(['accepted'])
+        ->and($inbox->pluck('item_id')->sort()->values()->all())->toBe($notices->modelKeys())
+        ->and(DB::table('jobs')->where('queue', 'website-order-notifications')->count())->toBe(0)
+        ->and($messages)->toHaveCount(6)
+        ->and($messages->last()->getOriginalMessage()->getTextBody())->toContain('Refund confirmed: $21.62 USD');
 });
 
 test('a connected refund preceding the first paid event cannot confirm stock or allow pickup while refund readback is down', function (): void {

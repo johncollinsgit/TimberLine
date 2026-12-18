@@ -25,6 +25,7 @@ use App\Services\ManagedWebsite\WebsiteCommerceService;
 use App\Services\ManagedWebsite\WebsiteCommerceShippingService;
 use App\Services\ManagedWebsite\WebsiteProductCsvService;
 use App\Services\ManagedWebsite\WebsiteQuoteAttributionService;
+use App\Services\ManagedWebsite\WebsiteRedirects;
 use App\Services\ManagedWebsite\WebsiteRewardRedemption;
 use App\Services\ManagedWebsite\WebsiteShipmentLifecycleService;
 use App\Services\ManagedWebsite\WebsiteShippingAccessService;
@@ -574,7 +575,7 @@ class WebsiteCommerceController extends Controller
         if ($collection !== '' && ! $selectedCollection) {
             $moved = (clone $collectionQuery)->whereJsonContains('seo->handle_history', $collection)->firstOrFail();
 
-            return redirect()->to('/shop?'.http_build_query(['collection' => $moved->handle] + $filters), 301);
+            return redirect()->to('/shop?'.http_build_query(['collection' => $moved->handle] + $filters + WebsiteRedirects::campaign($request)), 301);
         }
         $collections = $collectionQuery->orderBy('title')->limit(100)->get();
         if ($selectedCollection && ! $collections->contains('id', $selectedCollection->id)) {
@@ -616,11 +617,17 @@ class WebsiteCommerceController extends Controller
             ->with(['variants' => fn ($query) => $query->where('tenant_id', $tenant->id)->withActiveHolds()]);
         $product = (clone $catalog)->where('handle', $handle)->first();
         if (! $product) {
-            $moved = $catalog->whereJsonContains('service_details->handle_history', $handle)->firstOrFail();
+            $moved = $catalog->whereJsonContains('service_details->handle_history', $handle)->first();
+            if (! $moved) {
+                $path = app(WebsiteRedirects::class)->published($site, '/products/'.$handle);
+                abort_unless($path, 404);
+
+                return redirect()->to(WebsiteRedirects::url($request, $path, $site), 301);
+            }
             $variant = $request->query('variant');
             abort_if($variant !== null && (! is_string($variant) || ! ctype_digit($variant) || ! $moved->variants->contains('id', (int) $variant)), 404);
 
-            return redirect()->to('/products/'.rawurlencode($moved->handle).($variant !== null ? '?variant='.(int) $variant : ''), 301);
+            return redirect()->to(WebsiteRedirects::url($request, '/products/'.rawurlencode($moved->handle).($variant !== null ? '?variant='.(int) $variant : '')), 301);
         }
         $input = $request->validate(['variant' => ['nullable', 'integer', 'min:1']]);
         $variantChoices = $product->variants->map(function (WebsiteProductVariant $variant) use ($product): array {

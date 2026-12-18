@@ -117,6 +117,47 @@ html[data-eb-design="workbench"] body.mf-app-shell[data-eb-workspace] {
 .eb-location svg { opacity: .5; flex-shrink: 0; }
 .eb-location :is(strong,a) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .eb-location strong { font-weight: 640; }
+[data-eb-design] .mf-global-brand:has(.eb-store-switch) { gap: .45rem; }
+.eb-store-switch {
+  display: inline-flex; align-items: center; min-height: 44px; min-width: 0; max-width: min(20rem,32vw);
+  gap: .55rem; color: inherit; text-align: left; cursor: pointer; border-radius: .7rem;
+}
+.eb-store-home { width: 44px; min-height: 44px; display: grid; place-items: center; flex: none; }
+.eb-store-home img { width: 40px; height: 36px; border-radius: .55rem; object-fit: cover; }
+.eb-store-switch svg { flex-shrink: 0; }
+.eb-store-switch strong { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; font-weight: 650; }
+.eb-store-switch:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+#eb-stores {
+  position: fixed; inset: calc(var(--eb-bar) + .25rem) auto auto .5rem; margin: 0;
+  width: min(22rem,calc(100vw - 1rem)); max-height: calc(100dvh - var(--eb-bar) - 1rem);
+  border: 1px solid #d2ded6; border-radius: 1rem; background: #fffefa; padding: .5rem;
+  color: #1b392e; box-shadow: 0 12px 40px #142d2430; font: 500 1rem/1.3 var(--eb-source);
+}
+#eb-stores:popover-open { display: flex; flex-direction: column; }
+#eb-stores input { min-height: 44px; padding: .5rem .65rem; border: 1px solid #b5c8be; border-radius: .6rem; font-size: 1rem; }
+#eb-stores .eb-store-list { overflow-y: auto; overscroll-behavior: contain; }
+#eb-stores .eb-store-option:not([hidden]), #eb-stores .eb-store-add {
+  display: flex; align-items: center; gap: .55rem; padding: .6rem; min-height: 48px; color: inherit;
+  border-radius: .6rem; text-decoration: none;
+}
+#eb-stores .eb-store-option { justify-content: space-between; overflow-wrap: anywhere; }
+#eb-stores .eb-store-option strong { font-weight: 700; }
+#eb-stores .eb-store-option small { display: block; color: #476455; font-size: .875rem; }
+#eb-stores .eb-store-option[aria-current], #eb-stores a:hover { background: #ecf4ec; }
+#eb-stores .eb-store-add { margin-top: .35rem; font-weight: 700; color: #fffefa; background: #174637; justify-content: center; }
+#eb-stores .eb-store-add:hover { background: #0c352b; }
+@media (max-width:1023px) {
+  /* Several mobile engines render the lightest variable-font axis at every weight. */
+  html[data-eb-design] body.mf-app-shell[data-eb-workspace]:has(.eb-store-switch) {
+    --eb-source: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .eb-store-switch { max-width: 100%; gap: .25rem; }
+  .eb-store-switch strong { font-size: .9375rem; font-weight: 650; }
+}
+@media (max-width:540px) {
+  .eb-store-home { display: none; }
+  .eb-store-switch strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
+}
 [data-eb-design] .mf-global-bar .mf-global-actions { flex-shrink: 0; gap: .35rem; }
 [data-eb-design] .mf-global-bar :is(.mf-global-search,.mf-global-bud,.eb-person-help,.mf-global-employee-preview) {
   flex: none;

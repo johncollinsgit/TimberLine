@@ -51,7 +51,7 @@ class StudioSponsorshipController extends Controller
     {
         $site = $this->site($request);
         $offers = StudioOffer::where('tenant_site_id', $site->id)->with('briefs.order')->latest()->paginate(20);
-        $origin = rtrim(app(ManagedWebsiteDomainService::class)->platformUrl($site), '/');
+        $origin = rtrim(app(ManagedWebsiteDomainService::class)->stableUrl($site), '/');
 
         return view('studio.sponsorship-editor', compact('site', 'offers', 'origin', 'studio'));
     }

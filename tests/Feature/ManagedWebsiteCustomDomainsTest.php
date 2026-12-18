@@ -11,9 +11,12 @@ use App\Models\User;
 use App\Services\ManagedWebsite\CloudflareWebsiteDomains;
 use App\Services\ManagedWebsite\ManagedWebsiteDomainService;
 use App\Services\ManagedWebsite\ManagedWebsiteSelfServicePolicy;
+use App\Services\ManagedWebsite\WebsiteDomainMove;
+use App\Services\ManagedWebsite\WebsiteIncludedAddress;
 use App\Services\Tenancy\PreAuthTenantContextResolver;
 use App\Support\Tenancy\TenantHostBuilder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 
 function customDomainPolicyFixture(): ManagedWebsiteSelfServicePolicy
@@ -47,6 +50,9 @@ beforeEach(function (): void {
         {
             if (config('managed_website.test_missing_proof')) {
                 return [];
+            }
+            if (config('managed_website.test_move_proof')) {
+                return [config('managed_website.test_move_proof')];
             }
             $hostname = substr($name, strlen('_everbranch-verify.'));
             $domain = TenantSiteDomain::withoutGlobalScopes()->where('hostname', $hostname)->first();
@@ -125,6 +131,208 @@ function publishedCustomDomainPage(Tenant $tenant, TenantSite $site, string $slu
 
     return $page;
 }
+
+function addressOwnerPair(): array
+{
+    [$tenant, $actor, $source] = customDomainPilot('Dahlia Gallery', 'dahlia-gallery');
+    [$other, , $target] = customDomainPilot('Elm Pottery', 'elm-pottery');
+    $actor->tenants()->updateExistingPivot($tenant->id, ['role' => 'owner', 'membership_active' => true]);
+    $actor->tenants()->attach($other->id, ['role' => 'owner', 'membership_active' => true]);
+    config()->set('managed_website.editor_tenant_ids', [$tenant->id, $other->id]);
+    config()->set('managed_website.custom_domain_tenant_ids', [$tenant->id, $other->id]);
+
+    return [$actor, $source, $target];
+}
+
+test('an owner checks and changes the included address without changing the workspace or losing old links', function (): void {
+    [$actor, $source, $target] = addressOwnerPair();
+    $addresses = app(WebsiteIncludedAddress::class);
+    $rename = route('managed-website.domains.rename', ['tenant' => $source->tenant_id]);
+    $this->actingAs($actor)->withSession(['tenant_id' => $target->tenant_id])
+        ->getJson(route('managed-website.domains.availability', ['tenant' => $source->tenant_id, 'address' => 'dahlia-arts']))
+        ->assertOk()->assertJson(['available' => true, 'url' => 'https://dahlia-arts.theeverbranch.com']);
+    $this->post($rename, [
+        'address' => 'Dahlia-Arts', 'current_address' => 'dahlia-gallery.theeverbranch.com',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    expect($addresses->current($source->fresh()))->toBe('dahlia-arts.theeverbranch.com')
+        ->and($addresses->current($target->fresh()))->toBe('elm-pottery.theeverbranch.com')
+        ->and($source->fresh()->subdomain)->toBe('dahlia-gallery')
+        ->and($source->tenant->slug)->toBe('dahlia-gallery')
+        ->and($addresses->suggest('Dahlia Arts'))->toBe('dahlia-arts-2');
+    $this->get(route('managed-website.index', ['tenant' => $source->tenant_id]))
+        ->assertOk()->assertSee('dahlia-arts.theeverbranch.com')->assertSeeText('Change')->assertSee('data-address-check', false);
+    $this->get('https://dahlia-gallery.theeverbranch.com/?utm_campaign=spring&other=ignore')
+        ->assertRedirect('https://dahlia-arts.theeverbranch.com/?utm_campaign=spring')->assertStatus(301);
+    $this->get('https://dahlia-arts.theeverbranch.com/')->assertOk()->assertSee('Dahlia Gallery');
+    $this->get('https://dahlia-arts.theeverbranch.com/login')->assertNotFound();
+    $this->get('https://dahlia-arts.theeverbranch.com/dashboard')->assertNotFound();
+    publishedCustomDomainPage($source->tenant, $source, 'pottery-classes', 'Pottery classes');
+    $this->get('https://dahlia-gallery.theeverbranch.com/pottery-classes')->assertRedirect('https://dahlia-arts.theeverbranch.com/pottery-classes');
+    $this->get('https://dahlia-arts.theeverbranch.com/pottery-classes')->assertOk()->assertSee('Pottery classes');
+    $this->get('https://dahlia-arts.theeverbranch.com/classes')->assertNotFound();
+    $this->get('https://dahlia-gallery.theeverbranch.com/not-a-public-page')->assertNotFound();
+
+    $addresses->rename($source, $actor, 'dahlia-second', 'dahlia-arts.theeverbranch.com');
+    foreach (['dahlia-arts', 'dahlia-gallery'] as $old) {
+        $this->get('https://'.$old.'.theeverbranch.com/products/art?variant=5&utm_source=email')
+            ->assertStatus(301)->assertRedirect('https://dahlia-second.theeverbranch.com/products/art?variant=5&utm_source=email');
+    }
+    $this->get('https://dahlia-arts.theeverbranch.com/invoices/private-token')->assertNotFound();
+    $this->post('https://dahlia-arts.theeverbranch.com/cart/items/1')->assertNotFound();
+    $this->post($rename, [
+        'address' => 'unsaved-name', 'current_address' => 'dahlia-arts.theeverbranch.com',
+    ])->assertSessionHasErrors('address');
+    foreach (['dahlia-gallery', 'dahlia-arts', 'dahlia-second', 'app', 'www', 'sites', 'two.words', '0002', 'xn--abc', '-bad'] as $taken) {
+        expect($addresses->available($taken, $target))->toBeFalse();
+    }
+    expect(fn () => Tenant::query()->create(['name' => 'Another owner', 'slug' => 'dahlia-arts']))->toThrow(Illuminate\Validation\ValidationException::class);
+    $addresses->rename($source, $actor, 'dahlia-gallery', 'dahlia-second.theeverbranch.com');
+    $this->get('https://dahlia-second.theeverbranch.com/')->assertRedirect('https://dahlia-gallery.theeverbranch.com/');
+    $this->get('https://dahlia-gallery.theeverbranch.com/')->assertOk();
+});
+
+test('a draft may reserve a private address and only the active owner can change it', function (): void {
+    [$actor, $source] = addressOwnerPair();
+    $source->forceFill(['public_enabled' => false, 'status' => 'draft'])->save();
+    $addresses = app(WebsiteIncludedAddress::class);
+    $addresses->rename($source, $actor, 'my-private-store', 'dahlia-gallery.theeverbranch.com');
+    $rename = route('managed-website.domains.rename', ['tenant' => $source->tenant_id]);
+    $this->get('https://my-private-store.theeverbranch.com/')->assertNotFound();
+    $actor->tenants()->updateExistingPivot($source->tenant_id, ['role' => 'admin']);
+    $this->actingAs($actor)->post($rename, [
+        'address' => 'changed-by-admin', 'current_address' => 'my-private-store.theeverbranch.com',
+    ])->assertForbidden();
+    expect($addresses->current($source->fresh()))->toBe('my-private-store.theeverbranch.com');
+});
+
+test('move requires a new proof and rechecks permissions, routing and provider readiness before cutover', function (string $status): void {
+    [$actor, $source, $target] = addressOwnerPair();
+    $moves = app(WebsiteDomainMove::class);
+    $domains = app(ManagedWebsiteDomainService::class);
+    $row = $domains->request($source, 'www.dahlia-art.example', $actor);
+    $row->forceFill(['status' => $status, 'is_primary' => $status === 'active'])->save();
+    $original = $row->verification_token;
+    $url = route('managed-website.domains.move', ['tenant' => $source->tenant_id, 'domain' => $row]);
+    $this->actingAs($actor)->withSession(['tenant_id' => $target->tenant_id])
+        ->post($url, ['action' => 'start', 'destination' => $target->id])->assertRedirect()->assertSessionHasNoErrors();
+    $pending = $moves->pending($row, $actor);
+    expect($pending['value'])->not->toBe($domains->verificationValue($row));
+    $this->get(route('managed-website.index', ['tenant' => $source->tenant_id]))
+        ->assertOk()->assertSee('Verify and move')->assertSee($pending['value']);
+    $input = ['action' => 'complete', 'move_id' => $pending['id']];
+    $this->post($url, $input)->assertSessionHasErrors('domain');
+    config()->set('managed_website.test_move_proof', $pending['value']);
+    config()->set('managed_website.test_wrong_routing', true);
+    $this->post($url, $input)->assertSessionHasErrors('domain');
+    expect($row->fresh()->status)->toBe($status)
+        ->and($row->fresh()->tenant_id)->toBe($source->tenant_id)
+        ->and($domains->tenantForActiveHost($row->hostname)?->id)->toBe($status === 'active' ? $source->tenant_id : null);
+    config()->set('managed_website.test_wrong_routing', false);
+    $actor->tenants()->updateExistingPivot($target->tenant_id, ['membership_active' => false]);
+    $this->post($url, $input)->assertStatus(409);
+    $actor->tenants()->updateExistingPivot($target->tenant_id, ['membership_active' => true]);
+    $this->post($url, $input)->assertRedirect()->assertSessionHasNoErrors();
+    expect($domains->tenantForActiveHost($row->hostname)?->id)->toBe($target->tenant_id)
+        ->and($row->fresh()->verification_token)->not->toBe($original)
+        ->and($domains->publicUrl($source->fresh()))->toBe('https://dahlia-gallery.theeverbranch.com/')
+        ->and($domains->publicUrl($target->fresh()))->toBe('https://www.dahlia-art.example')
+        ->and($source->publishEvents()->where('event_type', 'domain.moved_out')->count())->toBe(1)
+        ->and($target->publishEvents()->where('event_type', 'domain.moved_in')->count())->toBe(1);
+    $this->post($url, $input)->assertNotFound();
+    expect(fn () => $domains->deactivate($row, $actor))->toThrow(Illuminate\Database\Eloquent\ModelNotFoundException::class);
+    $this->get('https://www.dahlia-art.example/')->assertOk()->assertSee('Elm Pottery')->assertDontSee('Dahlia Gallery');
+})->with(['active', 'disabled', 'pending']);
+
+test('a move checks the exact provider hostname and certificate, then preserves the original host on a failed or stale check', function (): void {
+    [$actor, $source, $target] = addressOwnerPair();
+    config()->set('managed_website.cloudflare', ['enabled' => true, 'zone_id' => str_repeat('a', 32), 'api_token' => 'fixture-token']);
+    app()->instance(CloudflareWebsiteDomains::class, new CloudflareWebsiteDomains);
+    Http::preventStrayRequests();
+    $domains = app(ManagedWebsiteDomainService::class);
+    $row = $domains->request($source, 'www.live-move.example', $actor);
+    $row->forceFill(['status' => 'active', 'is_primary' => true])->save();
+    $moves = app(WebsiteDomainMove::class);
+    $moves->begin($row, $target->id, $actor);
+    $pending = $moves->pending($row, $actor);
+    config()->set('managed_website.test_move_proof', $pending['value']);
+    $ready = ['hostname' => $row->hostname, 'status' => 'active', 'ssl' => ['status' => 'active']];
+    Http::fakeSequence('api.cloudflare.com/*')
+        ->push(['success' => true, 'result' => [['hostname' => 'www.someone-else.example'] + $ready]])
+        ->push(['success' => true, 'result' => [['status' => 'pending'] + $ready]])
+        ->push(['success' => true, 'result' => [['ssl' => ['status' => 'pending_validation']] + $ready]])
+        ->push(['success' => true, 'result' => [$ready]]);
+    foreach (range(1, 3) as $attempt) {
+        expect(fn () => $moves->complete($row, $pending['id'], $actor))->toThrow(Illuminate\Validation\ValidationException::class);
+        expect($domains->tenantForActiveHost($row->hostname)?->id)->toBe($source->tenant_id);
+    }
+    $moves->complete($row, $pending['id'], $actor);
+    Http::assertSentCount(4);
+    Http::assertNotSent(fn ($request) => $request->method() !== 'GET' || $request['hostname'] !== $row->hostname);
+    expect($domains->tenantForActiveHost($row->hostname)?->id)->toBe($target->tenant_id);
+    expect(fn () => $moves->complete($row, $pending['id'], $actor))->toThrow(Symfony\Component\HttpKernel\Exception\HttpException::class);
+    Http::assertSentCount(4);
+});
+
+test('a stale setup job cannot verify an old domain after it has moved to another business', function (): void {
+    [$actor, $source, $target] = addressOwnerPair();
+    $domains = app(ManagedWebsiteDomainService::class);
+    $row = $domains->request($source, 'www.delayed.example', $actor);
+    $moves = app(WebsiteDomainMove::class);
+    $moves->begin($row, $target->id, $actor);
+    $pending = $moves->pending($row, $actor);
+    config()->set('managed_website.test_move_proof', $pending['value']);
+    $moves->complete($row, $pending['id'], $actor);
+    expect(fn () => $domains->verify($row, null))->toThrow(Illuminate\Database\Eloquent\ModelNotFoundException::class);
+    expect($domains->tenantForActiveHost($row->hostname)?->id)->toBe($target->tenant_id)
+        ->and($row->fresh()->status)->toBe('active')
+        ->and($row->fresh()->last_error)->toBeNull();
+});
+
+test('failed final routing checks roll back both the move and the prior primary address', function (): void {
+    [$actor, $source, $target] = addressOwnerPair();
+    $domains = app(ManagedWebsiteDomainService::class);
+    $row = $domains->request($source, 'www.before.example', $actor);
+    $row->forceFill(['status' => 'active', 'is_primary' => true])->save();
+    $prior = $domains->request($target, 'www.after.example', $actor);
+    $prior->forceFill(['status' => 'active', 'is_primary' => true])->save();
+    $moves = app(WebsiteDomainMove::class);
+    $moves->begin($row, $target->id, $actor);
+    $pending = $moves->pending($row, $actor);
+    config()->set('managed_website.test_move_proof', $pending['value']);
+    $routing = Mockery::mock(ManagedWebsiteDomainService::class);
+    $routing->shouldReceive('activationEnabledFor')->andReturn(true);
+    $routing->shouldReceive('verificationRecordName')->andReturn($pending['name']);
+    $routing->shouldReceive('connectionTarget')->andReturn($pending['routing']);
+    $routing->shouldReceive('isPlatformHost')->andReturn(false);
+    $routing->shouldReceive('checkProof')->once();
+    $routing->shouldReceive('tenantForActiveHost')->once()->andReturn(null);
+    $failed = new WebsiteDomainMove($routing, app(\App\Services\ManagedWebsite\ManagedWebsiteService::class), app(WebsiteIncludedAddress::class));
+    expect(fn () => $failed->complete($row, $pending['id'], $actor))->toThrow(Illuminate\Validation\ValidationException::class);
+    expect($row->fresh()->tenant_id)->toBe($source->tenant_id)
+        ->and($prior->fresh()->is_primary)->toBeTrue()
+        ->and($domains->publicUrl($source->fresh()))->toBe('https://www.before.example')
+        ->and($domains->publicUrl($target->fresh()))->toBe('https://www.after.example')
+        ->and($source->publishEvents()->where('event_type', 'domain.moved_out')->exists())->toBeFalse();
+});
+
+test('canceled expired and superseded moves do not change the live site', function (): void {
+    [$actor, $source, $target] = addressOwnerPair();
+    $domains = app(ManagedWebsiteDomainService::class);
+    $row = $domains->request($source, 'www.shared-name.example', $actor);
+    $row->forceFill(['status' => 'active'])->save();
+    $moves = app(WebsiteDomainMove::class);
+    $moves->begin($row, $target->id, $actor);
+    $first = $moves->pending($row, $actor);
+    $moves->begin($row, $target->id, $actor);
+    $second = $moves->pending($row, $actor);
+    expect($first['value'])->not->toBe($second['value']);
+    $moves->cancel($row, $second['id'], $actor);
+    expect($moves->pending($row, $actor))->toBeNull();
+    $moves->begin($row, $target->id, $actor);
+    $this->travel(25)->hours();
+    expect($moves->pending($row, $actor))->toBeNull()
+        ->and($domains->tenantForActiveHost($row->hostname)?->id)->toBe($source->tenant_id);
+});
 
 test('a custom domain stays pending until verified and is bound to one site', function (): void {
     [, $actor, $site] = customDomainPilot();

@@ -529,6 +529,65 @@ test('new photo sections start with the related business image and the phone pic
     } finally { await f.close(); }
 });
 
+test('catalog file pickers accept photos with an empty browser MIME type and the address keeps manual edits', async () => {
+    const f = await fixture({catalog: true});
+    try {
+        await f.page.setViewportSize({width: 320, height: 640});
+        const attach = (name, bytes) => f.page.locator('input[type=file]').evaluate((input, [name, data]) => {
+            const files = new DataTransfer();
+            files.items.add(new File([Uint8Array.from(atob(data), c => c.charCodeAt(0))], name, {type: ''}));
+            input.files = files.files;
+            input.dispatchEvent(new Event('change', {bubbles: true}));
+        }, [name, bytes]);
+        await attach('fictional.png', png.toString('base64'));
+        await expect.poll(() => f.state.uploads).toBe(1);
+        await expect(f.page.locator('input[name=image_url]')).toHaveValue(f.origin + '/website-catalog-media/7');
+        await f.page.setContent(`<form data-catalog-key="1.1.product" data-record="new">
+            <input name="revision" value="0" type="hidden"><input name="title"><input id="address" name="handle" aria-invalid="true">
+            <p data-address-prefix="https://linen.example/products/"></p><div data-catalog-status></div><div data-catalog-recovery></div>
+            <input name="images[]" type="file" multiple data-photo-limit="10"><div data-catalog-gallery></div><p data-gallery-error></p>
+        </form>`);
+        await f.page.addScriptTag({path: path.join(root, 'public/js/website-catalog.js')});
+        const address = f.page.locator('#address');
+        await expect(address).toBeFocused();
+        await f.page.locator('[name=title]').fill('Linen shirt');
+        await expect(address).toHaveValue('linen-shirt');
+        await address.fill('linen');
+        await f.page.locator('[name=title]').fill('Summer shirt');
+        await expect(f.page.locator('[data-address-prefix]')).toHaveText('https://linen.example/products/linen');
+        const webp = 'UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoEAAQAAUAmJaQAA3AA/v02aAA=';
+        await attach('shirt.txt', webp);
+        await expect(f.page.locator('[data-gallery-error]')).toContainText('Choose JPEG');
+        await attach('shirt.WebP', webp);
+        await expect(f.page.locator('[data-gallery-error]')).toBeEmpty();
+        await expect.poll(() => f.page.locator('[data-catalog-gallery] img').evaluate(img => img.naturalWidth)).toBe(4);
+        assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+});
+
+test('switching stores protects click-only catalog edits but ignores collection searches', async () => {
+    const f = await fixture({catalog: true});
+    try {
+        const picker = fs.readFileSync(path.join(root, 'resources/views/layouts/app/store-picker.blade.php'), 'utf8');
+        const script = picker.match(/<script>([\s\S]*?)<\/script>/)[1];
+        await f.page.setContent(`<section id="eb-stores"><a href="#other" class="eb-store-option">Other store</a></section>
+            <main id="app-main"><form method="post" data-catalog-key="1.1.collection" data-record="7">
+            <input type="hidden" name="revision" value="1"><input type="search">
+            <button type="button" data-catalog-change>Add product</button></form></main>`);
+        await f.page.addScriptTag({content: script});
+        await f.page.addScriptTag({path: path.join(root, 'public/js/website-catalog.js')});
+        const prompts = [];
+        f.page.on('dialog', async dialog => { prompts.push(dialog.type()); await dialog.dismiss(); });
+        await f.page.getByRole('searchbox').fill('Kitchen');
+        await f.page.getByText('Other store').click();
+        assert.deepEqual(prompts, []);
+        await f.page.getByText('Add product').click();
+        await f.page.getByText('Other store').click();
+        assert.deepEqual(prompts, ['confirm']);
+        assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+});
+
 test('catalog photo upload waits for confirmation and keeps its item when another photo is removed', async () => {
     const f = await fixture({catalog: true, multiple: true});
     try {

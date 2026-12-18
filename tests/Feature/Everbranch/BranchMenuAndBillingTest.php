@@ -75,8 +75,8 @@ test('Store and Standard cannot charge twice through a legacy checkout or activa
     Http::assertNothingSent();
 })->with([['store', 'managed_website', 'managed_website'], ['store', 'sms', 'order_calendar'], ['standard', 'email', 'bulk_email_marketing']]);
 
-test('a paid Store opens native Inbox, Wishlist and owner review moderation from its Branch directory', function (): void {
-    config(['managed_website.editor_enabled' => true]);
+test('a paid Store opens native Inbox and Wishlist with owner controls for reviews and purchase rewards', function (): void {
+    config(['managed_website.editor_enabled' => true, 'managed_website.store_rewards_enabled' => false]);
     $this->profile->update(['plan_key' => 'base', 'metadata' => ['self_service_registration' => true, 'self_service_offer' => 'store']]);
     foreach (config('module_catalog.offers.store.included_module_keys') as $key) {
         grantPersonalBranch($this->workspace, $key)->update(['billing_status' => 'included', 'entitlement_source' => 'self_service_purchase', 'price_source' => 'store_offer']);
@@ -86,6 +86,11 @@ test('a paid Store opens native Inbox, Wishlist and owner review moderation from
     $eligibility->shouldReceive('paidForTenant', 'hasVerifiedPurchase')->andReturn(true);
     $context = ['tenant' => $this->workspace->slug];
     $page = $this->get(route('marketing.modules', $context))->assertOk();
+    $rewards = route('managed-website.index', $context).'#store-rewards';
+    expect($page->viewData('branchTools')['rewards'])->toMatchArray(['paused' => true, 'ready' => false]);
+    $page->assertSeeText('Paused');
+    expect(str_contains($page->getContent(), 'class="branch-directory__button" href="'.e($rewards).'"'))->toBeTrue('Store rewards link');
+    $this->get(route('managed-website.index', $context))->assertOk()->assertSee('id="store-rewards"', false);
     expect(collect($page->viewData('moduleStorePayload')['modules'])->where('included_in_offer', true)->pluck('module_key')->sort()->values()->all())
         ->toBe(['customers', 'managed_website', 'messaging', 'reviews', 'rewards', 'wishlist']);
     $links = [
@@ -99,6 +104,7 @@ test('a paid Store opens native Inbox, Wishlist and owner review moderation from
         expect(str_contains($page->getContent(), 'class="branch-directory__button" href="'.e($url).'"'))->toBeTrue($key);
     }
     $this->owner->tenants()->updateExistingPivot($this->workspace->id, ['role' => 'manager']);
+    $this->get(route('marketing.modules', $context))->assertOk()->assertDontSee($rewards)->assertDontSeeText('Store reward settings');
     $this->get(route('marketing.modules', $context))->assertOk()->assertViewHas('branchMenu', fn ($menu) => isset($menu['messaging'], $menu['wishlist']) && ! isset($menu['reviews']));
     Http::assertNothingSent();
 });

@@ -4,6 +4,7 @@ use App\Http\Controllers\StoreThemeController;
 use Illuminate\Support\Facades\Route;
 
 // Inside the managed website group, with the same module and membership gates.
+Route::post('/redirects', [StoreThemeController::class, 'redirects'])->name('redirects.save');
 Route::get('/themes/download', [StoreThemeController::class, 'download'])->name('themes.download');
 Route::post('/themes/import', [StoreThemeController::class, 'import'])->name('themes.import');
 Route::post('/themes/duplicate', [StoreThemeController::class, 'duplicate'])->name('themes.duplicate');

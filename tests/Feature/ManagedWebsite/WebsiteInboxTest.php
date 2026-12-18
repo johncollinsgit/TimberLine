@@ -5,6 +5,7 @@ use App\Models\FormSubmission;
 use App\Models\MarketingProfile;
 use App\Models\MarketingProfileLink;
 use App\Models\MessagingConversation;
+use App\Models\MessagingConversationMessage;
 use App\Models\Tenant;
 use App\Models\TenantAccessProfile;
 use App\Models\TenantForm;
@@ -18,6 +19,7 @@ use App\Models\WebsiteOrderNotification;
 use App\Services\Billing\SelfServicePurchaseEligibility;
 use App\Services\ManagedWebsite\ManagedWebsiteService;
 use App\Services\ManagedWebsite\WebsiteInbox;
+use App\Services\ManagedWebsite\WebsiteInboxReplyAddress;
 use App\Services\Marketing\MarketingEmailUnsubscribeService;
 use App\Services\Marketing\Messaging\TenantMessagingGateway;
 use Illuminate\Support\Facades\Http;
@@ -72,6 +74,64 @@ test('Store direct Inbox requests still require the messaging Branch', function 
     Mail::assertNothingSent();
 });
 
+test('an authenticated shopper response reopens its original website inquiry and is safe to replay', function () {
+    config(['managed_website.inbox_reply_domain' => 'replies.everbranch.example',
+        'managed_website.inbox_reply_tenant_ids' => [$this->tenant->id],
+        'managed_website.inbox_reply_oauth_secret' => $secret = 'fake-test-secret-used-only-for-this-fixture']);
+    $url = $this->url;
+    $path = $url('/inbox/'.$this->question->id.'/reply');
+    $replyAddress = app(WebsiteInboxReplyAddress::class)->forSubmission($this->site, $this->question);
+    $this->postJson($path, ['attempt' => $id = (string) Str::uuid(), 'subject' => 'Collection time', 'reply' => 'Friday at 2.', 'confirmed' => 1])->assertRedirect();
+    Mail::assertSent(WebsiteQuoteReplyMail::class, fn ($mail) => $mail->hasReplyTo($replyAddress));
+    $original = $this->question->fresh()->metadata['reply_history'][$id]['message_id'];
+    $this->patch($url('/inbox/form/'.$this->question->id), ['assigned_to' => $this->actor->id, 'read' => true])->assertRedirect();
+    $endpoint = 'https://app.theeverbranch.com/webhooks/sendgrid/website-inbox';
+    $credentials = ['client_id' => 'everbranch-website-replies', 'client_secret' => $secret, 'grant_type' => 'client_credentials'];
+    $grant = $this->post($endpoint.'/token', $credentials)->assertOk();
+    expect($grant->baseResponse->headers->hasCacheControlDirective('no-store'))->toBeTrue();
+    $headers = ['Authorization' => 'Bearer '.$grant->json('access_token')];
+    $payload = ['from' => 'Contact Buyer <buyer@example.test>', 'envelope' => json_encode(['to' => [$replyAddress]], JSON_THROW_ON_ERROR),
+        'to' => $replyAddress, 'subject' => 'Re: Collection time', 'text' => "See you then.\n<script>untrusted</script>",
+        'headers' => "Message-ID: <customer-note@example.test>\r\nIn-Reply-To: <$original>\r\nAuto-Submitted: no\r\n"];
+    $this->post($endpoint.'/token', ['client_secret' => 'wrong'] + $credentials)->assertUnauthorized();
+    $this->post($endpoint.'?token=ignored-query-token', $payload)->assertUnauthorized();
+    $this->post('https://fictional-orchard.theeverbranch.com/webhooks/sendgrid/website-inbox', $payload, $headers)->assertNotFound();
+    $this->post($endpoint, ['from' => 'different@example.test'] + $payload, $headers)->assertOk()->assertJsonPath('accepted', false);
+    $this->post($endpoint, ['headers' => "Message-ID: <customer-note@example.test>\r\nIn-Reply-To: <some-other-thread@example.test>\r\n"] + $payload, $headers)
+        ->assertOk()->assertJsonPath('accepted', false);
+    $this->post($endpoint, ['headers' => $payload['headers']."Auto-Submitted: auto-replied\r\n"] + $payload, $headers)
+        ->assertOk()->assertJsonPath('accepted', false);
+    foreach ([$this->quote->id, $this->other->id] as $unrelated) {
+        $differentAddress = substr_replace($replyAddress, (string) $unrelated, 4, strlen((string) $this->question->id));
+        $this->post($endpoint, ['envelope' => json_encode(['to' => [$differentAddress]])] + $payload, $headers)->assertOk()->assertJsonPath('accepted', false);
+    }
+    $this->post($endpoint, ['envelope' => json_encode(['to' => ['elsewhere@example.test']])] + $payload, $headers)->assertOk()->assertJsonPath('accepted', false);
+    expect(MessagingConversationMessage::query()->count())->toBe(0);
+
+    $this->post($endpoint, $payload, $headers)->assertOk()->assertJsonPath('accepted', true);
+    $this->post($endpoint, $payload, $headers)->assertOk()->assertJsonPath('accepted', true);
+    $state = MessagingConversation::query()->where('channel', 'website_inbox')->sole();
+    expect($state->source_id)->toBe((string) $this->question->id)
+        ->and($state->unread_count)->toBe(1)->and($state->assigned_to)->toBe($this->actor->id)
+        ->and($state->messages()->count())->toBe(1)
+        ->and(MessagingConversation::query()->where('channel', '!=', 'website_inbox')->exists())->toBeFalse();
+    $this->get($url('/inbox').'&view=unread&q=See+you+then')->assertOk()->assertSee('Customer replies')->assertSee('See you then.')
+        ->assertDontSee('<script>untrusted</script>', false)->assertDontSee('Quote Buyer');
+    $this->patch($url('/inbox/form/'.$this->question->id), ['read' => true])->assertRedirect();
+    $this->post($endpoint, $payload, $headers)->assertOk();
+    expect($state->fresh()->unread_count)->toBe(0);
+
+    $this->postJson($path, ['attempt' => (string) Str::uuid(), 'subject' => 'Re: Collection time', 'reply' => 'Thanks.', 'confirmed' => 1])->assertRedirect();
+    Mail::assertSent(WebsiteQuoteReplyMail::class, fn ($mail) => $mail->reply === 'Thanks.'
+        && ($mail->headers()->text['In-Reply-To'] ?? null) === '<customer-note@example.test>');
+    $this->travel(6)->minutes();
+    $this->post($endpoint, $payload, $headers)->assertUnauthorized();
+    $this->travelBack();
+    config(['managed_website.inbox_reply_oauth_secret' => str_repeat('r', 32)]);
+    $this->post($endpoint, $payload, $headers)->assertUnauthorized();
+    Http::assertNothingSent();
+});
+
 test('native contact submissions require the host tenant and the actual published contact block', function () {
     $host = 'https://'.$this->site->subdomain.'.theeverbranch.com';
     $foreign = TenantSite::query()->create(['tenant_id' => $this->foreign->id, 'status' => 'published', 'public_enabled' => true, 'subdomain' => 'other-inquiries']);
@@ -90,6 +150,27 @@ test('native contact submissions require the host tenant and the actual publishe
     $this->postJson($host.$uri, [])->assertNotFound();
     expect(FormSubmission::query()->count())->toBe(3);
     Mail::assertNothingSent();
+    Http::assertNothingSent();
+});
+
+test('a pilot inbox reply emits the protected reply address over SMTP', function () {
+    config([
+        'managed_website.inbox_reply_domain' => 'replies.everbranch.example',
+        'managed_website.inbox_reply_tenant_ids' => [$this->tenant->id],
+        'managed_website.inbox_reply_oauth_secret' => str_repeat('t', 40),
+    ]);
+    Mail::swap($this->nativeMailManager);
+    $url = ($this->url)('/inbox/'.$this->quote->id.'/reply');
+    $replyAddress = app(WebsiteInboxReplyAddress::class)->forSubmission($this->site, $this->quote);
+    $attempt = (string) Str::uuid();
+    $capture = WebsiteLoopbackMailbox::capture(fn () => $this->postJson($url, [
+        'attempt' => $attempt, 'subject' => 'Friday collection', 'reply' => 'Ready at 2pm.', 'confirmed' => 1,
+    ])->assertRedirect());
+    $original = $this->quote->fresh()->metadata['reply_history'][$attempt]['message_id'];
+    expect($capture)->toHaveCount(1)
+        ->and($capture[0]['to'])->toBe(['buyer@example.test'])
+        ->and($capture[0]['raw'])->toContain($replyAddress)->toContain('<'.$original.'>')
+        ->and($capture[0]['raw'])->not->toContain(str_repeat('t', 40));
     Http::assertNothingSent();
 });
 
@@ -259,6 +340,34 @@ test('the shared inbox filters original records and scopes read and assignment s
     expect($notice->fresh()->status)->toBe('accepted');
     Mail::assertNothingSent();
     Http::assertNothingSent();
+});
+
+test('an inbox item returns to Unassigned when its assignee loses access to that item', function () {
+    $url = $this->url;
+    $staff = User::factory()->create(['is_active' => true]);
+    $staff->tenants()->attach($this->tenant->id, ['role' => 'manager', 'membership_active' => true]);
+    $staff->tenants()->attach($this->foreign->id, ['role' => 'manager', 'membership_active' => true]);
+    $order = WebsiteOrder::create(['tenant_id' => $this->tenant->id, 'tenant_site_id' => $this->site->id,
+        'number' => 'WEB-STAFF-333', 'lookup_token' => Str::random(56), 'currency' => 'usd', 'source' => 'native',
+        'payment_status' => 'paid', 'fulfillment_method' => 'ship', 'fulfillment_status' => 'unfulfilled',
+        'subtotal_cents' => 1000, 'total_cents' => 1000, 'customer_snapshot' => ['email' => 'private-buyer@example.test']]);
+    $notice = WebsiteOrderNotification::create(['tenant_id' => $this->tenant->id, 'website_order_id' => $order->id,
+        'transition_key' => hash('sha256', 'assignment'), 'kind' => 'confirmed', 'status' => 'accepted',
+        'snapshot' => ['order_number' => $order->number, 'message' => 'Order confirmed']]);
+    $orderUrl = $url('/inbox/order/'.$notice->id);
+    $unassigned = $url('/inbox').'&view=unassigned';
+    $this->patch($orderUrl, ['assigned_to' => $staff->id, 'read' => 1])->assertSessionHasNoErrors()->assertRedirect();
+    $this->patch($url('/inbox/form/'.$this->question->id), ['assigned_to' => $staff->id])->assertSessionHasNoErrors()->assertRedirect();
+    $this->get($unassigned)->assertOk()->assertDontSee('WEB-STAFF-333')->assertDontSee('Contact Buyer');
+    $staff->tenants()->updateExistingPivot($this->tenant->id, ['role' => 'marketing_manager']);
+    $this->get($unassigned)->assertOk()->assertSee('WEB-STAFF-333')->assertDontSee('Contact Buyer');
+    $this->patchJson($orderUrl, ['assigned_to' => $staff->id])->assertUnprocessable();
+    $staff->tenants()->updateExistingPivot($this->tenant->id, ['membership_active' => false]);
+    $this->get($unassigned)->assertOk()->assertSee('WEB-STAFF-333')->assertSee('Contact Buyer');
+    $this->get($url('/inbox').'&view=unread')->assertOk()->assertDontSee('WEB-STAFF-333');
+    $this->patch($orderUrl, ['assigned_to' => $this->actor->id])->assertSessionHasNoErrors()->assertRedirect();
+    $this->get($url('/inbox').'&view=mine')->assertOk()->assertSee('WEB-STAFF-333');
+    Mail::assertNothingSent();
 });
 
 test('customer inbox finds older explicitly linked order notices and rejects conflicting associations', function () {

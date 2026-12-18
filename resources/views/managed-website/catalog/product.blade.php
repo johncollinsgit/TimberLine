@@ -2,7 +2,9 @@
 <flux:main><div class="eb-catalog eb-product-form mx-auto max-w-[1320px] space-y-3 pb-8">
     @if($site->exists) @include('managed-website.catalog.nav') @else <link rel="stylesheet" href="{{ asset('css/website-catalog.css') }}?v=inventory-2"> @endif
     @if(session('status'))<p role="status" class="rounded-lg bg-emerald-50 p-4 text-sm text-emerald-900">{{ session('status') }}</p>@endif
-    @if($errors->any())<div role="alert" class="rounded-lg bg-rose-50 p-4 text-sm text-rose-900">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
+    @foreach(collect($errors->getMessages())->except('handle')->flatten() as $error)
+        <p role="alert" class="rounded-lg bg-rose-50 p-3 text-sm text-rose-900">{{ $error }}</p>
+    @endforeach
     <header class="flex flex-wrap items-center justify-between gap-3"><div><h1 class="mt-2 text-3xl font-bold">{{ $product?->title ?? 'Add product' }}</h1></div>
         <div class="flex flex-wrap items-center gap-3">
             @if($product && !session('catalog_saved') && $canPreview && $product->status !== 'archived')
@@ -31,7 +33,11 @@
         <input type="hidden" name="variants_json">
         <input type="hidden" name="catalog_form" value="1"><input type="hidden" name="revision" value="{{ old('revision',data_get($product?->service_details,'catalog_revision',0)) }}">
         <div class="min-w-0 space-y-4">
-            <section class="space-y-5 rounded-xl border bg-white p-4 shadow-sm"><label class="block text-sm font-semibold">Title<input required name="title" maxlength="190" class="mt-2 block w-full rounded-lg border-zinc-300 text-base" value="{{ old('title',$product?->title) }}"></label><label class="block text-sm font-semibold">Description<textarea name="description" rows="2" maxlength="8000" class="mt-2 block w-full rounded-lg border-zinc-300 text-sm leading-6">{{ old('description',$product?->description) }}</textarea></label></section>
+            <section class="space-y-3 rounded-xl border bg-white p-4 shadow-sm">
+                <label class="block text-sm font-semibold">Title<input required name="title" maxlength="190" class="mt-1 block w-full rounded-lg border-zinc-300 text-base" value="{{ old('title',$product?->title) }}"></label>
+                @include('managed-website.catalog.address', ['label' => 'Product', 'record' => $product, 'path' => '/products/'])
+                <label class="block text-sm font-semibold">Description<textarea name="description" rows="2" maxlength="8000" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm leading-6">{{ old('description',$product?->description) }}</textarea></label>
+            </section>
             @php
                 $productPhotos = collect(old('retained_media', $product?->media ?? []))->map(fn ($url) => [
                     'url' => $url,
@@ -42,7 +48,7 @@
                 <h2 class="font-bold">Photos</h2><div data-catalog-drop class="mt-3 rounded-xl border border-dashed border-emerald-300 p-4">
                 @if(!$site->exists)
                     <label class="block text-sm font-semibold">Drop photos or choose files
-                        <input name="images[]" type="file" multiple accept="image/jpeg,image/png,image/webp,image/avif" data-photo-limit="{{ $trialCatalog ? 10 : 12 }}" class="mt-3 block max-w-full text-sm">
+                        <input name="images[]" type="file" multiple accept="image/jpeg,image/png,image/webp,image/avif,.jpg,.jpeg,.png,.webp,.avif" data-photo-limit="{{ $trialCatalog ? 10 : 12 }}" class="mt-3 block max-w-full text-sm">
                     </label>
                     <div data-catalog-gallery class="mt-3 flex flex-wrap gap-2"></div>
                     <p class="mt-2 text-xs text-zinc-600">The first photo is your cover. Up to {{ $trialCatalog ? 10 : 12 }} photos, 10 MB each.</p>
@@ -85,7 +91,7 @@
                 </div><button type="button" x-show="!variant.id && variants.length>1" data-catalog-change @click="variants.splice(index,1)" class="mt-3 text-xs text-rose-700">Remove new variant</button></fieldset></template></div>
             </section>
             <details class="rounded-xl border bg-white p-4 shadow-sm"><summary class="font-bold">Product details</summary><label class="block text-sm font-semibold">Features<textarea name="details" rows="4" class="mt-2 block w-full rounded-lg border-zinc-300 text-sm" placeholder="One feature or detail per line">{{ old('details',data_get($product?->service_details,'details')) }}</textarea></label></details>
-            <details class="space-y-4 rounded-xl border bg-white p-4 shadow-sm"><summary class="cursor-pointer font-bold">Search listing and address</summary><label class="block text-sm font-semibold">URL handle<input name="handle" value="{{ old('handle',$product?->handle) }}" maxlength="160" pattern="[a-z0-9]+(-[a-z0-9]+)*" class="mt-2 block w-full rounded-lg border-zinc-300 text-sm"></label><label class="block text-sm font-semibold">Search title<input name="seo_title" value="{{ old('seo_title',data_get($product?->seo,'title')) }}" maxlength="190" class="mt-2 block w-full rounded-lg border-zinc-300 text-sm"></label><label class="block text-sm font-semibold">Search description<textarea name="seo_description" maxlength="320" rows="3" class="mt-2 block w-full rounded-lg border-zinc-300 text-sm">{{ old('seo_description',data_get($product?->seo,'description')) }}</textarea></label></details>
+            <details class="space-y-4 rounded-xl border bg-white p-4 shadow-sm"><summary class="cursor-pointer font-bold">Search listing</summary><label class="block text-sm font-semibold">Search title<input name="seo_title" value="{{ old('seo_title',data_get($product?->seo,'title')) }}" maxlength="190" class="mt-2 block w-full rounded-lg border-zinc-300 text-sm"></label><label class="block text-sm font-semibold">Search description<textarea name="seo_description" maxlength="320" rows="3" class="mt-2 block w-full rounded-lg border-zinc-300 text-sm">{{ old('seo_description',data_get($product?->seo,'description')) }}</textarea></label></details>
         </div>
         <aside class="min-w-0 space-y-4">
             @if($trialCatalog || !$site->exists)
@@ -102,7 +108,7 @@
         </aside>
         <footer class="sticky bottom-0 flex justify-end border-t bg-white py-3 lg:col-span-2"><button class="fb-btn fb-btn-primary w-full sm:w-auto">{{ $trialCatalog || !$site->exists ? 'Save private draft' : 'Save product' }}</button></footer>
     </form>
-    <script src="{{ asset('js/website-catalog.js') }}?v=title-2"></script>
+    <script src="{{ asset('js/website-catalog.js') }}?v=picker-2"></script>
     @if($product)
         <form method="POST" action="{{ route('managed-website.products.duplicate',$product) }}">@csrf <button class="fb-btn fb-btn-secondary">Duplicate as draft</button></form>
     @endif

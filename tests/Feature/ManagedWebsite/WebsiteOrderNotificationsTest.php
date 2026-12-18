@@ -76,6 +76,97 @@ test('accepted transitions have one encrypted frozen notification and one accept
     Mail::assertSentCount(1);
 });
 
+test('signed SendGrid outcomes belong to the exact native receipt attempt and never resend it', function (): void {
+    $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+    config([
+        'marketing.messaging.responses.verify_sendgrid_event_signature' => true,
+        'marketing.messaging.responses.sendgrid_event_public_key' => openssl_pkey_get_details($key)['key'],
+        'website_order_delivery.sendgrid_tenant_ids' => [$this->tenant->id],
+        'mail.mailers.native_test' => ['transport' => 'smtp', 'host' => 'smtp.sendgrid.net', 'port' => 587],
+    ]);
+    ($this->record)();
+    $notice = WebsiteOrderNotification::query()->sole();
+    $this->notifications->deliver($notice->id);
+    $notice->refresh();
+    expect($notice->status)->toBe('accepted')->and($notice->snapshot['sendgrid_evidence'] ?? null)->toBeNull();
+    $argument = \App\Services\ManagedWebsite\WebsiteOrderDeliveryEvidence::ARGUMENT;
+    $eventReference = null;
+    Mail::assertSent(WebsiteOrderUpdateMail::class, function ($mail) use ($argument, &$eventReference) {
+        $headers = json_decode($mail->headers()->text['X-SMTPAPI'], true);
+        $eventReference = $headers['unique_args'][$argument];
+
+        return is_string($eventReference) && $headers['filters']['clicktrack']['settings']['enable'] === 0
+            && ! str_contains($eventReference, $mail->update['recipient']);
+    });
+    $when = now()->timestamp;
+    $event = [$argument => $eventReference, 'event' => 'delivered', 'email' => 'private-buyer@example.test', 'timestamp' => $when + 1];
+    $endpoint = route('marketing.webhooks.sendgrid-events');
+    $post = function (array $event) use ($key, $endpoint, $when) {
+        $body = json_encode([$event], JSON_THROW_ON_ERROR);
+        openssl_sign($when.$body, $signature, $key, OPENSSL_ALGO_SHA256);
+
+        return $this->call('POST', $endpoint, [], [], [], ['CONTENT_TYPE' => 'application/json',
+            'HTTP_X_TWILIO_EMAIL_EVENT_WEBHOOK_SIGNATURE' => base64_encode($signature),
+            'HTTP_X_TWILIO_EMAIL_EVENT_WEBHOOK_TIMESTAMP' => (string) $when], $body);
+    };
+    $this->postJson($endpoint, [$event])->assertForbidden();
+    $post(array_replace($event, ['email' => 'another@example.test']))->assertOk();
+    $post(array_replace($event, [$argument => \Illuminate\Support\Facades\Crypt::encryptString($notice->id.':'.Str::uuid())]))->assertOk();
+    expect($notice->fresh()->snapshot['sendgrid_evidence'] ?? null)->toBeNull();
+    $post($event)->assertOk()->assertJsonPath('matched', 0);
+    $post($event)->assertOk();
+    $post(array_replace($event, ['event' => 'bounce', 'timestamp' => $when]))->assertOk();
+    expect($notice->fresh()->snapshot['sendgrid_evidence'])->toBe(['type' => 'delivered', 'at' => $when + 1]);
+    $post(array_replace($event, ['event' => 'bounce', 'timestamp' => $when + 2]))->assertOk();
+    expect($notice->fresh()->snapshot['sendgrid_evidence'])->toBe(['type' => 'bounce', 'at' => $when + 2])
+        ->and($notice->fresh()->status)->toBe('accepted')
+        ->and($notice->fresh()->attempts)->toBe(1);
+    $this->notifications->deliver($notice->id);
+    Mail::assertSentCount(1);
+    Http::assertNothingSent();
+});
+
+test('a late signed SendGrid event stops a reviewed retry before its first transport call', function (): void {
+    $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+    config([
+        'marketing.messaging.responses.verify_sendgrid_event_signature' => true,
+        'marketing.messaging.responses.sendgrid_event_public_key' => openssl_pkey_get_details($key)['key'],
+        'website_order_delivery.sendgrid_tenant_ids' => [$this->tenant->id],
+        'mail.mailers.native_test' => ['transport' => 'smtp', 'host' => 'smtp.sendgrid.net', 'port' => 587],
+    ]);
+    $reference = null;
+    $argument = \App\Services\ManagedWebsite\WebsiteOrderDeliveryEvidence::ARGUMENT;
+    $transport = Mockery::mock(WebsiteOrderNotificationTransport::class)->makePartial();
+    $transport->shouldReceive('send')->once()->andReturnUsing(function ($notice, $mail) use (&$reference, $argument) {
+        $reference = json_decode($mail->headers()->text['X-SMTPAPI'], true)['unique_args'][$argument];
+
+        throw new RuntimeException('Connection ended without the SMTP acceptance response.');
+    });
+    app()->instance(WebsiteOrderNotificationTransport::class, $transport);
+    ($this->record)();
+    $row = WebsiteOrderNotification::query()->sole();
+    $this->notifications->deliver($row->id);
+    expect($row->fresh()->status)->toBe('unknown');
+    $this->notifications->resolveUnknown($this->order, $row->id, $this->actor, 'confirmed_not_accepted', 'The provider review found no acceptance at the time.');
+    $this->notifications->retryBlocked($this->order, $row->id, $this->actor, 'Retry approved after reviewing the original send.');
+    expect($row->fresh()->status)->toBeIn(['pending', 'queued']);
+
+    $timestamp = now()->timestamp;
+    $body = json_encode([[
+        $argument => $reference, 'event' => 'delivered', 'email' => 'private-buyer@example.test', 'timestamp' => $timestamp,
+    ]], JSON_THROW_ON_ERROR);
+    openssl_sign($timestamp.$body, $signature, $key, OPENSSL_ALGO_SHA256);
+    $this->call('POST', route('marketing.webhooks.sendgrid-events'), [], [], [], ['CONTENT_TYPE' => 'application/json',
+        'HTTP_X_TWILIO_EMAIL_EVENT_WEBHOOK_SIGNATURE' => base64_encode($signature),
+        'HTTP_X_TWILIO_EMAIL_EVENT_WEBHOOK_TIMESTAMP' => (string) $timestamp], $body)->assertOk();
+
+    $this->notifications->deliver($row->id);
+    expect($row->fresh()->status)->toBe('unknown')
+        ->and($row->fresh()->failure_code)->toBe('sendgrid_delivery_reported')
+        ->and($row->fresh()->snapshot['sendgrid_evidence'])->toBe(['type' => 'delivered', 'at' => $timestamp]);
+    Http::assertNothingSent();
+});
+
 test('loopback SMTP captures one discounted receipt and both pickup updates for their original recipient', function () {
     Mail::swap($this->nativeMailManager);
     $this->order->update(['fulfillment_method' => 'pickup', 'discount_cents' => 250, 'total_cents' => 1049]);
@@ -413,6 +504,52 @@ test('an obsolete queued preparing notice cannot follow a delivery update', func
     $this->notifications->deliver($row->id);
     expect($row->fresh()->status)->toBe('superseded');
     Mail::assertNothingSent();
+});
+
+test('delayed checkout and packing notices cannot promise a stopped shipment', function (array $stopped): void {
+    $shipment = ($this->shipment)();
+    ($this->record)();
+    ($this->record)('packed', 'preparing', $shipment);
+    $this->order->update($stopped);
+    foreach (WebsiteOrderNotification::all() as $notice) {
+        $this->notifications->deliver($notice->id);
+    }
+    expect(WebsiteOrderNotification::where('status', 'superseded')->where('attempts', 0)->count())->toBe(2);
+    Mail::assertNothingSent();
+})->with([
+    'payment review' => [['payment_status' => 'paid_review']],
+    'partial refund' => [['payment_status' => 'partially_refunded', 'refunded_cents' => 500]],
+    'full refund' => [['payment_status' => 'refunded', 'refunded_cents' => 1299]],
+    'cancelled order' => [['order_status' => 'cancelled']],
+    'cancelled fulfillment' => [['fulfillment_status' => 'cancelled']],
+]);
+
+test('delayed shipping notices wait for refund reconciliation and do not hide an actual carrier handoff', function (): void {
+    $shipment = ($this->shipment)();
+    ($this->record)();
+    ($this->record)('packed', 'preparing', $shipment);
+    $meta = ['checkout_version' => 1, 'paid_confirmed' => true, 'inventory_committed' => true,
+        'refunds' => ['request' => ['status' => 'pending', 'amount_cents' => 500]]];
+    $payment = $this->order->payments()->create(['tenant_id' => $this->tenant->id, 'provider' => 'stripe', 'status' => 'paid',
+        'amount_cents' => $this->order->total_cents, 'currency' => 'usd', 'metadata' => $meta]);
+    foreach (WebsiteOrderNotification::all() as $notice) {
+        $this->notifications->deliver($notice->id);
+    }
+    expect(WebsiteOrderNotification::where('status', 'retry')->where('failure_code', 'refund_pending')->where('attempts', 0)->count())->toBe(2);
+    Mail::assertNothingSent();
+    $meta['refunds']['request']['status'] = 'failed';
+    $payment->update(['metadata' => $meta]);
+    $this->travel(6)->minutes();
+    expect($this->notifications->scan()['enqueued'])->toBe(2);
+    foreach (WebsiteOrderNotification::all() as $notice) {
+        $this->notifications->deliver($notice->id);
+    }
+    Mail::assertSentCount(2);
+    $this->order->update(['payment_status' => 'refunded', 'refunded_cents' => 1299]);
+    $shipment->update(['status' => 'in_transit']);
+    ($this->record)('shipped', 'shipped', $shipment);
+    $this->notifications->deliver(WebsiteOrderNotification::where('kind', 'shipped')->sole()->id);
+    Mail::assertSent(WebsiteOrderUpdateMail::class, fn ($mail) => $mail->update['kind'] === 'shipped');
 });
 
 test('queued shipped notices are superseded when the latest parcel has an exception', function (string $status, bool $active): void {

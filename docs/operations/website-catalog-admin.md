@@ -59,6 +59,20 @@ collection forms. Existing native customer/order controllers remain separate.
 
 The backend's `publicCatalog` includes only active products and available variants;
 stock availability is explicit. Page preview uses the current active catalog.
+The address field beside the title shows the public storefront URL for native
+products and collections. Open an editor with `#address` to focus that field.
+New titles suggest the ending until the merchant edits it. Editing a saved
+title preserves the existing address.
+
+Collection editors fetch 25 product choices per page. Search matches a title
+or variant SKU within this store. Choices from earlier pages stay selected in
+their chosen order. The automatic preview uses the same field and tag matching
+rules as Save. Paging the preview has no effect on which products the rule adds.
+
+The photo pickers accept JPEG, PNG, WebP and AVIF filenames when the browser
+omits the file type. Both upload paths check the file's media type, dimensions
+and size on the server before storing it.
+
 Product photos, descriptions, prices, SEO and collection memberships take effect
 without a static-page publish. New product and collection handles resolve through
 dynamic storefront routes. Quote requests validate current scoped records/options

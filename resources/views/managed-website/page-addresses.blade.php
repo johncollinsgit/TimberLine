@@ -10,6 +10,8 @@
             @php
                 $path = \App\Services\ManagedWebsite\WebsitePageAddresses::slug($site, $websitePage);
                 $removed = \App\Services\ManagedWebsite\WebsitePageAddresses::hidden($site, $websitePage);
+                $editingAddress = $errors->has('slug') && (string) old('address_page') === (string) $websitePage->id;
+                $attemptedPath = $editingAddress && is_string(old('slug')) ? old('slug') : $path;
                 $params = ['page' => $websitePage] + $workspace;
                 $editPage = route($isEditorEnabled ? 'managed-website.editor' : 'managed-website.editor.preview.site', $params);
             @endphp
@@ -47,12 +49,16 @@
                     </div>
                 </div>
                 @if(!$removed && $isEditorEnabled && $websitePage->slug !== '/')
-                    <details class="px-4 text-sm" x-data="{ slug: @js($path) }">
+                    <details class="px-4 text-sm" x-data="{ slug: @js($attemptedPath) }" @if($editingAddress) open @endif>
                         <summary class="cursor-pointer font-semibold text-emerald-800">Edit page address</summary>
                         <form method="POST" class="mt-2 flex flex-wrap items-end gap-2" action="{{ route('managed-website.pages.address', $params) }}">
                             @csrf @method('PUT')
                             <input type="hidden" name="site_version" value="{{ $site->draft_site_version_id }}">
-                            <label>Page address<input class="ml-2 rounded-lg border border-zinc-300 p-2" required name="slug" maxlength="160" pattern="[a-z0-9]+(-[a-z0-9]+)*" value="{{ $path }}" x-model="slug"></label>
+                            <input type="hidden" name="address_page" value="{{ $websitePage->id }}">
+                            <label class="grid min-w-0 flex-1 gap-1">Page address
+                                <input class="min-h-11 w-full min-w-0 rounded-lg border border-zinc-300 p-2 text-base" required name="slug" maxlength="160" pattern="[a-z0-9]+(-[a-z0-9]+)*" value="{{ $attemptedPath }}" x-model="slug" @if($editingAddress) autofocus aria-invalid="true" aria-describedby="address-error" @endif>
+                                @if($editingAddress)<span id="address-error" role="alert" class="text-red-800">{{ $errors->first('slug') }}</span>@endif
+                            </label>
                             <button class="eb-admin-button" type="submit">Save address</button>
                         </form>
                         <p class="mt-2 break-all text-zinc-600">{{ $homeUrl }}/<span x-text="slug">{{ $path }}</span></p>
@@ -65,31 +71,20 @@
     @if($isEditorEnabled && $pageLimit && $pages->count() >= $pageLimit)
         <p class="p-4 text-sm">Your trial includes {{ $pageLimit }} pages. Edit an existing page or activate your plan for more.</p>
     @elseif($isEditorEnabled)
-        <details class="eb-admin-inline-create" x-data="{ slug: '', manual: false }">
+        @php $addingPage = !$errors->has('redirects') && !old('address_page') && ($errors->has('slug') || $errors->has('title')); @endphp
+        <details class="eb-admin-inline-create" @if($addingPage) open @endif x-data="{ slug: @js($addingPage ? old('slug', '') : ''), manual: @js($addingPage) }">
             <summary>Add page</summary>
             <form method="POST" action="{{ route('managed-website.pages.store', $workspace) }}">
                 @csrf
-                <input required name="title" aria-label="Page title" placeholder="Page title" maxlength="190"
+                <input required name="title" aria-label="Page title" value="{{ $addingPage ? old('title') : '' }}" placeholder="Page title" maxlength="190"
                     @input="if(!manual) slug=$event.target.value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').slice(0,160).replace(/^-|-$/g,'')">
-                <input required name="slug" aria-label="Page address" maxlength="160" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="page-address" x-model="slug" @input="manual=true">
+                <input required name="slug" aria-label="Page address" @if($addingPage) autofocus aria-invalid="true" @endif maxlength="160" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="page-address" x-model="slug" @input="manual=true">
+                @if($addingPage)<p class="text-sm text-red-800" role="alert">{{ $errors->first('slug') ?: $errors->first('title') }}</p>@endif
                 <select name="page_type" aria-label="Page layout"><option value="landing">Landing page</option><option value="services">Services</option><option value="about">About</option><option value="contact">Contact</option><option value="faq">FAQ</option></select>
                 <button class="eb-admin-button eb-admin-button--primary" type="submit">Add page</button>
             </form>
             <p class="mt-2 break-all text-sm text-zinc-600">{{ $homeUrl }}/<span x-text="slug"></span></p>
         </details>
     @endif
-    <details class="border-t border-zinc-200 p-4 text-sm" x-data="{ term: '' }">
-        <summary class="cursor-pointer font-semibold">URL redirects ({{ count($addressLinks ?? []) }})</summary>
-        @if(empty($addressLinks))
-            <p class="mt-3">When a published address changes, its old link will appear here.</p>
-        @else
-            <input class="my-3 w-full rounded-lg border p-2" type="search" aria-label="Search redirects" placeholder="Search old or current addresses" x-model="term">
-            @foreach($addressLinks as $redirect)
-                <div class="flex flex-wrap items-center justify-between gap-2 border-t py-2" x-show="$el.textContent.toLowerCase().includes(term.trim().toLowerCase())">
-                    <span class="break-all">{{ $redirect['from'] }} <strong>redirects to</strong> {{ $redirect['to'] }}</span>
-                    <a href="{{ $redirect['edit'] }}" class="font-semibold underline">{{ $redirect['state'] }} · Edit destination</a>
-                </div>
-            @endforeach
-        @endif
-    </details>
+    @include('managed-website.redirects')
 </section>

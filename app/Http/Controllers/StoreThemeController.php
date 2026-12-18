@@ -9,6 +9,7 @@ use App\Services\ManagedWebsite\ConnectedWebsiteService;
 use App\Services\ManagedWebsite\ManagedWebsiteDraftHistory;
 use App\Services\ManagedWebsite\ManagedWebsiteService;
 use App\Services\ManagedWebsite\WebsitePageAddresses;
+use App\Services\ManagedWebsite\WebsiteRedirects;
 use App\Services\ManagedWebsite\WebsiteThemeArchive;
 use App\Services\ManagedWebsite\WebsiteThemeLibrary;
 use Illuminate\Http\RedirectResponse;
@@ -137,6 +138,44 @@ class StoreThemeController extends Controller
         return back()->with('status', $page->published_version_id && $data['slug'] === $page->slug
             ? 'The draft uses your live address again.'
             : 'Draft address updated. Publish to change the public link.');
+    }
+
+    public function redirects(Request $request, WebsiteRedirects $redirects): RedirectResponse|\Illuminate\View\View
+    {
+        $data = $request->validate([
+            'action' => ['required', 'in:add,edit,remove,preview,import'],
+            'site_version' => ['required', 'integer', 'min:1'],
+            'from' => ['required_if:action,add,edit,remove', 'string', 'max:255'],
+            'to' => ['exclude_if:action,remove', 'required_if:action,add,edit', 'string', 'max:255'],
+            'csv' => ['required_if:action,preview', 'file', 'extensions:csv', 'max:256'],
+            'rows' => ['required_if:action,import', 'array', 'list', 'min:1', 'max:200'],
+            'rows.*.from' => ['required', 'string', 'max:255'],
+            'rows.*.to' => ['required', 'string', 'max:255'],
+        ]);
+        if ($data['action'] === 'preview') {
+            $site = $this->site($request);
+            $rows = $redirects->validate($site, $redirects->csv($data['csv']));
+
+            return view('managed-website.redirect-preview', ['site' => $site, 'rows' => $rows]);
+        }
+
+        DB::transaction(function () use ($request, $data, $redirects) {
+            $site = $this->site($request, true);
+            abort_unless((int) $site->draft_site_version_id === (int) $data['site_version'], 409, 'Your draft changed. Check the latest redirects before saving.');
+            $current = $site->draftSiteVersion?->settings['legacy_redirects'] ?? [];
+            if ($data['action'] === 'remove') {
+                abort_unless(isset($current[$data['from']]), 404);
+                unset($current[$data['from']]);
+            } else {
+                $rows = $data['action'] === 'import' ? $data['rows'] : [$data];
+                $current = $redirects->validate($site, $rows, $data['action'] === 'edit') + $current;
+            }
+            $this->websites->saveSiteDraft($site, [], $request->user(), redirects: $current);
+            $this->websites->recordEvent($site, null, $request->user(), 'site.redirects_changed', ['action' => $data['action'], 'total' => count($current)]);
+        });
+
+        return redirect()->route('managed-website.index', ['tenant_id' => $request->attributes->get('current_tenant_id'), 'redirect_page' => 1])
+            ->withFragment('redirects')->with('status', 'Redirects saved. Publish to update live links.');
     }
 
     public function restorePage(Request $request, TenantSitePage $page, WebsitePageAddresses $addresses): RedirectResponse

@@ -42,6 +42,25 @@ test('all eligible tenants get separate lists and a product editor with photogra
     $this->get(route('managed-website.collections.create'))->assertOk();
 });
 
+test('catalog editors expose full public addresses by title and focus rejected endings', function () {
+    $tenant = ['tenant' => $this->tenant->slug];
+    $product = $this->catalog->saveProduct($this->site, null, $this->data, $this->actor);
+    $this->post(route('managed-website.collections.store', $tenant), ['title' => 'Furniture'])->assertSessionHasNoErrors()->assertRedirect();
+    $collection = WebsiteCollection::forTenant($this->tenant)->where('handle', 'furniture')->sole();
+    foreach ([
+        ['products', $product, '/products/oak-chair'],
+        ['collections', $collection, '/shop?collection=furniture'],
+    ] as [$kind, $record, $path]) {
+        $edit = route('managed-website.'.$kind.'.edit', [$record] + $tenant);
+        $this->get($edit)->assertOk()->assertSeeInOrder(['name="title"', 'id="address" name="handle"', 'https://catalog-shop.theeverbranch.com'.$path, 'name="description"'], false);
+        $create = route('managed-website.'.$kind.'.create', $tenant);
+        $this->from($create)->post(route('managed-website.'.$kind.'.store', $tenant), ['title' => 'Different name', 'handle' => $record->handle])
+            ->assertRedirect($create)->assertSessionHasErrors('handle');
+        $this->get($create)->assertOk()->assertSee('name="handle" value="'.$record->handle.'"', false)
+            ->assertSee('aria-invalid="true" autofocus', false)->assertSeeText('That address is taken. Try a different ending.');
+    }
+});
+
 test('inventory counts and history use the latest locked quantity and reject replay, stale forms and foreign IDs', function () {
     $item = $this->catalog->saveProduct($this->site, null, $this->data, $this->actor);
     $variant = $item->variants->sole();
@@ -258,6 +277,39 @@ test('foreign products variants and collection memberships are rejected', functi
     $data['variants'][0]['id'] = $variant->id;
     $this->postJson(route('managed-website.products.store'), $data)->assertUnprocessable();
     $this->get(route('managed-website.products.index'))->assertDontSeeText('Foreign');
+});
+
+test('large collection picker pages by scoped SKU and title, preserves off-page selections and previews exact automatic matches', function () {
+    $attributes = ['tenant_id' => $this->tenant->id, 'tenant_site_id' => $this->site->id, 'product_type' => 'physical'];
+    $items = collect(range(1, 62))->map(fn ($i) => WebsiteProduct::create($attributes + [
+        'title' => sprintf('Linen %03d', $i), 'handle' => 'linen-'.$i, 'status' => $i === 62 ? 'archived' : 'draft',
+        'service_details' => ['tags' => $i === 61 ? 'winter, orangeade' : 'winter, Orange'],
+    ]));
+    $items[58]->variants()->create(['tenant_id' => $this->tenant->id, 'title' => 'Yellow', 'price_cents' => 325, 'sku' => 'SKU%_59']);
+    $other = Tenant::create(['name' => 'Other catalog', 'slug' => 'other-catalog']);
+    WebsiteProduct::create(['tenant_id' => $other->id, 'title' => 'Linen foreign', 'handle' => 'other', 'status' => 'active'] + $attributes);
+    $scope = ['tenant' => $this->tenant->id];
+    $picker = fn ($query) => $this->getJson(route('managed-website.collections.create', $query + $scope + ['picker' => 1]));
+    $this->get(route('managed-website.collections.create', $scope))->assertOk()->assertSee('Linen 025')->assertDontSee('Linen 026')->assertDontSee('SKU%_59');
+    $picker([])->assertOk()->assertJsonPath('tenant', $this->tenant->id)->assertJsonPath('pages', 3)
+        ->assertJsonPath('total', 62)->assertJsonCount(25, 'items')->assertJsonMissingPath('items.0.service_details');
+    $picker(['page' => 3, 'term' => 'Linen'])->assertOk()->assertJsonCount(12, 'items')->assertJsonPath('items.0.title', 'Linen 051');
+    $picker(['term' => '%_'])->assertOk()->assertJsonCount(1, 'items')->assertJsonPath('items.0.id', $items[58]->id);
+    $picker(['membership' => 'tags', 'term' => 'orange', 'page' => 3])->assertOk()->assertJsonPath('total', 60)->assertJsonCount(10, 'items');
+    $picker(['membership' => 'invalid'])->assertUnprocessable();
+    $picker(['page' => 0])->assertUnprocessable();
+    $chosen = [$items[58]->id, $items[1]->id, $items[42]->id];
+    $this->post(route('managed-website.collections.store', $scope), ['title' => 'Seasonal', 'product_ids' => $chosen])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    $group = WebsiteCollection::forTenant($this->tenant)->where('handle', 'seasonal')->sole();
+    expect($group->products()->pluck('website_products.id')->all())->toBe($chosen);
+    $edit = route('managed-website.collections.edit', [$group] + $scope);
+    $this->get($edit)->assertOk()->assertSeeTextInOrder(['Linen 059', 'Linen 002', 'Linen 043'])->assertDontSee('Linen 026');
+    $this->from($edit)->put(route('managed-website.collections.update', [$group] + $scope), [
+        'title' => 'Seasonal', 'handle' => 'not valid', 'manual_selection' => '1', 'revision' => 1,
+    ])->assertSessionHasErrors('handle');
+    $this->get($edit)->assertOk()->assertDontSee('Linen 059');
+    expect($group->products()->pluck('website_products.id')->all())->toBe($chosen);
 });
 
 test('collection editing manages membership and rejects stale updates', function () {

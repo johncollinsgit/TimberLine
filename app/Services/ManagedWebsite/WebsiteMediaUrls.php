@@ -127,7 +127,7 @@ class WebsiteMediaUrls
             (string) config('tenancy.domains.canonical.landlord_host'),
             (string) config('tenancy.domains.canonical.public_host'),
             $site->subdomain.'.'.config('tenancy.domains.canonical.base_domain'),
-            ...$site->domains()->where('status', 'active')->pluck('hostname')->all(),
+            ...$site->domains()->whereIn('status', ['active', 'included'])->pluck('hostname')->all(),
         ])));
     }
 }

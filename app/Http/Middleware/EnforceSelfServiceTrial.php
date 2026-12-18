@@ -18,7 +18,7 @@ use Symfony\Component\HttpFoundation\Response;
 /** Default-deny trial actions: adding a new route never grants free provider use. */
 class EnforceSelfServiceTrial
 {
-    private const READ = ['workspace.guide', 'self-service.purchase', 'self-service.purchase.status', 'workspace-settings.index', 'workspace-settings.setup', 'workspace-settings.business', 'workspace-settings.personal',
+    private const READ = ['workspace.guide', 'workspace.open', 'self-service.purchase', 'self-service.purchase.status', 'workspace-settings.index', 'workspace-settings.setup', 'workspace-settings.business', 'workspace-settings.personal',
         'documents.index', 'documents.preview', 'documents.download',
         'marketing.customers', 'marketing.customers.data', 'marketing.customers.create', 'marketing.customers.show',
         'field-service.index', 'field-service.jobs.data', 'field-service.jobs.show', 'field-service.jobs.updates', 'field-service.calendar',
@@ -26,16 +26,16 @@ class EnforceSelfServiceTrial
         'managed-website.preview.shop', 'managed-website.preview.product', 'managed-website.catalog.media',
         'managed-website.products.index', 'managed-website.products.create', 'managed-website.products.edit',
         'managed-website.collections.index', 'managed-website.collections.create', 'managed-website.collections.edit',
-        'managed-website.themes.download',
+        'managed-website.themes.download', 'managed-website.domains.availability',
         'managed-website.media.index', 'managed-website.thumbnails.show', 'managed-website.history.index',
         'account-help.index', 'account-help.show'];
 
     private const WRITE = ['documents.store', 'documents.links', 'documents.destroy',
         'marketing.customers.store-create', 'marketing.customers.update',
         'field-service.jobs.store', 'field-service.jobs.update', 'field-service.jobs.details.update',
-        'managed-website.create', 'managed-website.setup.save', 'managed-website.themes.apply', 'managed-website.store-launch',
+        'managed-website.create', 'managed-website.setup.save', 'managed-website.themes.apply', 'managed-website.store-launch', 'managed-website.domains.rename',
         'managed-website.themes.import', 'managed-website.themes.restore', 'managed-website.themes.duplicate',
-        'managed-website.themes.rename', 'managed-website.themes.remove', 'managed-website.pages.address', 'managed-website.pages.restore',
+        'managed-website.themes.rename', 'managed-website.themes.remove', 'managed-website.pages.address', 'managed-website.pages.restore', 'managed-website.redirects.save',
         'managed-website.products.store', 'managed-website.products.update', 'managed-website.products.duplicate',
         'managed-website.collections.store', 'managed-website.collections.update',
         'managed-website.editor.theme.save', 'managed-website.editor.save', 'managed-website.media.store',
@@ -102,7 +102,7 @@ class EnforceSelfServiceTrial
         if (in_array($request->method(), ['GET', 'HEAD'], true)) {
             abort_unless(self::allowsReadRoute($name), 423, 'This feature is available after you activate your plan.');
             abort_if(in_array($name, ['managed-website.products.create', 'managed-website.products.edit',
-                'managed-website.collections.create', 'managed-website.collections.edit'], true)
+                'managed-website.collections.create', 'managed-website.collections.edit', 'managed-website.domains.availability'], true)
                 && ! $this->trials->activeForTenant($tenant), 423, 'Activate a plan to edit your saved catalog.');
 
             abort_if($name === 'marketing.customers.create' && ! $this->trials->activeForTenant($tenant), 423, 'Activate your plan to add customers. Your private work is saved.');
