@@ -52,7 +52,7 @@ final class OrderUpdateTexts
         $lines = OrderLine::select('order_id')->where('updated_at', '>=', $since)
             ->orWhereIn('id', EventPickupLine::select('order_line_id')->whereBetween('reminder_at', [$since, now()])->orWhere('updated_at', '>=', $since))
             ->orWhereIn('order_id', Audit::select('subject_id')->where('action', 'order.pickup_updated')->where('created_at', '>=', $since))
-            ->orWhereIn('id', Operation::select('subject_id')->where('kind', MarketplaceLabels::KIND)->where('status', 'delivered')
+            ->orWhereIn('id', Operation::select('subject_id')->whereIn('kind', MarketplaceLabels::KINDS)->where('status', 'delivered')
                 ->whereIn('id', Audit::select('subject_id')->where('action', MarketplaceLabels::DELIVERY_CONFIRMED)->where('created_at', '>=', $since)));
         $orders = Order::whereIn('id', $lines)->where('test_mode', false)->where('status', 'paid')->where('review_required', false);
         foreach ($orders->select('id')->lazyById(100) as $candidate) {
@@ -193,10 +193,10 @@ final class OrderUpdateTexts
 
                 return;
             }
-            $tracking = collect($order->fulfillment_details['fedex_tracking'][$line->id] ?? []);
+            $tracking = collect($order->trackingPackages($line->id));
             $delivered = $tracking->where('status', 'delivered')->pluck('number')->filter();
             if ($delivered->isNotEmpty()) {
-                $labels = Operation::where('kind', MarketplaceLabels::KIND)->where('subject_id', $line->id)
+                $labels = Operation::whereIn('kind', MarketplaceLabels::KINDS)->where('subject_id', $line->id)
                     ->where('status', 'delivered')->get();
                 foreach ($labels as $label) {
                     if (($label->result['status'] ?? '') === 'delivered' && $delivered->containsStrict($label->result['tracking'] ?? null)) {

@@ -132,6 +132,6 @@ final class BagDelivery
             $cart[$listing->id.':'.$entry['group']] = [...$entry, ...$selection];
         }
         $request->session()->put('marketplace_cart', $cart);
-        $request->session()->forget('marketplace_fedex_quote');
+        $request->session()->forget(MarketplaceShipping::SESSION);
     }
 }

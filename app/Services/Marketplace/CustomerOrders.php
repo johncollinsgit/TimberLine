@@ -96,8 +96,8 @@ final class CustomerOrders
                 return ['line' => $line->id, 'ready' => $order->canShowPickupCode($line), 'title' => $line->title, 'maker_id' => $line->maker_id, 'quantity' => $line->quantity,
                     'photo' => $listing ? ($order->itemPhoto($line) ?? $listing->images[0] ?? null) : null, 'url' => $listing ? route('marketplace.public.product', $listing->slug) : null,
                     'market_id' => $event?->market_id, 'market_name' => $event?->terms['market'] ?? null,
-                    'tracking' => $order->fulfillment_details['fedex_tracking'][$line->id] ?? [],
-                    'manual_handoff' => ! $pickup && $line->fulfilled_at && $line->tracking_number && empty($order->fulfillment_details['fedex_tracking'][$line->id]),
+                    'tracking' => $order->trackingPackages($line->id),
+                    'manual_handoff' => ! $pickup && $line->fulfilled_at && $line->tracking_number && $order->trackingPackages($line->id) === [],
                     'location' => $event ? null : $location, 'status' => $line->fulfillment_status, 'refunded' => $line->refunded_quantity];
             })->all()];
     }

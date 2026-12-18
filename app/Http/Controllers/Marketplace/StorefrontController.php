@@ -283,9 +283,9 @@ class StorefrontController extends Controller
     {
         $groups = $checkout->groups($request);
         $delivery = app(\App\Services\Marketplace\BagDelivery::class)->choices($request, $groups);
-        $fedex = app(\App\Services\Marketplace\MarketplaceFedEx::class);
-        $rated = $fedex->required();
-        $quote = $rated ? $fedex->current($request, $groups['shipping']['lines'] ?? []) : null;
+        $shippingRates = app(\App\Services\Marketplace\MarketplaceShipping::class);
+        $rated = $shippingRates->required();
+        $quote = $rated ? $shippingRates->current($request, $groups['shipping']['lines'] ?? []) : null;
         $freeShipping = ! empty(app(MarketplaceAccess::class)->settings()->readiness['free_shipping_promotion']);
         $pendingDelivery = $rated && isset($groups['shipping']) ? Checkout::where('session_hash', $checkout->owner($request))
             ->where('provider', 'stripe')->where('group_key', 'shipping')->where('status', 'ready')->where('expires_at', '>', now())->latest('id')->first() : null;
@@ -293,17 +293,17 @@ class StorefrontController extends Controller
         return view('marketplace.cart', [...compact('groups', 'delivery', 'quote', 'rated', 'freeShipping', 'pendingDelivery'), 'shopGroups' => app(\App\Services\Marketplace\HostedShopBag::class)->groups($request), 'shopPayReady' => config('marketplace.checkout_provider') === 'everbranch' && app(\App\Services\Marketplace\MarketplaceWallet::class)->ready(), 'checkoutReady' => $checkout->blockers() === []]);
     }
 
-    public function shipping(Request $request, MarketplaceCheckout $checkout, \App\Services\Marketplace\MarketplaceFedEx $fedex)
+    public function shipping(Request $request, MarketplaceCheckout $checkout, \App\Services\Marketplace\MarketplaceShipping $shippingRates)
     {
         $entries = $checkout->groups($request)['shipping']['lines'] ?? [];
-        abort_unless($entries && count($entries) <= 90 && $fedex->required() && ! $checkout->blockers(), 422);
+        abort_unless($entries && count($entries) <= 90 && $shippingRates->required() && ! $checkout->blockers(), 422);
         foreach ($entries as $entry) {
             $listing = $entry['listing'];
             abort_unless($listing->status === 'approved' && $listing->maker->status === 'approved'
                 && app(\App\Services\Marketplace\MarketplaceRates::class)->accepted($listing), 422);
             app(\App\Services\Marketplace\SellerLaunch::class)->guard($listing, 'shipping');
         }
-        $fedex->quote($request, $entries);
+        $shippingRates->quote($request, $entries);
 
         return redirect('/cart#shipping');
     }

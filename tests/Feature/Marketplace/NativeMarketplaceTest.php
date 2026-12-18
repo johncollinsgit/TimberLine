@@ -15,9 +15,11 @@ use App\Models\Tenant;
 use App\Models\TenantPaymentAccount;
 use App\Models\User;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceCarrier;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceNativeCheckout;
 use App\Services\Marketplace\MarketplaceRates;
+use App\Services\Marketplace\MarketplaceShipping;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -1418,7 +1420,7 @@ test('FedEx quotes three boxes for one maker and a separate maker and credits ea
             ])->all()]);
         }
         if (str_contains($r->url(), '/checkout/sessions/cs_test_quote')) {
-            $shipping = app(\App\Services\Marketplace\MarketplaceFedEx::class)->stripeAddress($address);
+            $shipping = app(\App\Services\Marketplace\MarketplaceShipping::class)->stripeAddress($address);
             if ($bad) {
                 $shipping['address']['postal_code'] = '90210';
             }
@@ -1752,4 +1754,96 @@ test('pickup by confirmed name requires current grant, ready status and an owner
     expect($audit->identity_id)->toBe($f['identity']->id)
         ->and($audit->getRawOriginal('details'))->not->toContain('Smith')->not->toContain($code);
     $asBuyer()->get($buyerPage)->assertDontSee('Show pickup code');
+});
+
+function pilotPostalRates(): void
+{
+    config(['marketplace.usps' => ['enabled' => true, 'labels' => true, 'live_verified' => false,
+        'key' => 'EZTK_postalfixture', 'account' => 'ca_postal']]);
+    Http::fake(function ($request) {
+        expect($request->url())->toBe('https://api.easypost.com/v2/shipments')
+            ->and($request['shipment']['carrier_accounts'])->toBe(['ca_postal'])
+            ->and($request['shipment']['options'])->toBe(['label_format' => 'PDF', 'label_size' => '4x6']);
+        $rate = ['carrier' => 'USPS', 'mode' => 'test', 'currency' => 'USD', 'carrier_account_id' => 'ca_postal',
+            'rate' => '6.83', 'service' => 'GroundAdvantage', 'delivery_days' => 3, 'id' => 'rate_postal'];
+
+        return Http::response(['mode' => 'test', 'id' => 'shp_postal', 'to_address' => ['id' => 'adr_postal'], 'rates' => [
+            [...$rate, 'rate' => '0.01', 'carrier_account_id' => 'ca_unrelated'],
+            [...$rate, 'rate' => '0.02', 'mode' => 'production'],
+            [...$rate, 'rate' => '0.03', 'carrier' => 'FedEx'],
+            [...$rate, 'rate' => '0.04', 'service' => 'MediaMail'],
+            [...$rate, 'rate' => '0.05', 'shipment_id' => 'shp_other'],
+            [...$rate, 'rate' => '9.96', 'service' => 'Priority', 'id' => 'rate_priority'],
+            $rate,
+        ]]);
+    });
+}
+
+test('makers without Shopify can rehearse USPS with checkout paused and without charging or reserving stock', function () {
+    $f = nativeMarketFixture();
+    $address = sellerPilotFixture($f);
+    pilotPostalRates();
+    config(['marketplace.checkout_enabled' => false, 'marketplace.seller_checks' => true]);
+    $maker = $f['maker'];
+    $path = 'https://marketsandmakers.test/maker/'.$maker->id;
+    $launch = app(\App\Services\Marketplace\SellerLaunch::class);
+    $this->withSession(['marketplace_identity' => $f['identity']->id])->get($path.'/delivery')->assertOk()
+        ->assertSee('USPS')->assertSee('Ground Advantage')->assertSee('Priority Mail')->assertSee('Test mode');
+    $this->post($path.'/launch', ['revision' => $launch->revision([]), 'action' => 'path', 'path' => 'marketplace'])->assertRedirect();
+    $this->get($path.'/launch')->assertOk()->assertSee('Test USPS shipping');
+    $this->post($path.'/launch', ['revision' => $launch->revision($launch->plan($maker)), 'action' => 'test',
+        'method' => 'shipping', ...$address])->assertSessionHasNoErrors();
+    $this->get($path.'/launch')->assertOk()->assertSee('USPS Ground Advantage $6.83')->assertSee('USPS Priority Mail $9.96')->assertSee('Test rates');
+    expect(app(MarketplaceNativeCheckout::class)->blockers())->not->toBeEmpty()
+        ->and($launch->allowed($f['listing'], 'shipping'))->toBeFalse()
+        ->and(Checkout::count())->toBe(0)->and(StockReservation::count())->toBe(0);
+    Http::assertSentCount(1);
+});
+
+test('postal quotes are bound to the service, account and current retail connection', function () {
+    $f = nativeMarketFixture();
+    $address = sellerPilotFixture($f);
+    pilotPostalRates();
+    $base = 'https://marketsandmakers.test';
+    $this->post($base.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => 'shipping'])->assertRedirect('/cart');
+    $this->get($base.'/cart')->assertSee('Check USPS rates');
+    $this->post($base.'/cart/shipping', [...$address, 'street1' => 'PO Box 30'])->assertRedirect('/cart#shipping');
+    $quote = $this->get($base.'/cart')->assertSee('Ground Advantage')->assertSee('Priority Mail')->assertSee('$6.83')
+        ->assertSee('$9.96')->assertDontSee('FedEx')->assertDontSee('ca_postal')->viewData('quote');
+    expect(array_keys($quote['choices']))->toBe(['ground', 'priority'])
+        ->and($quote['choices']['priority'][0])->toMatchArray(['service' => 'Priority', 'account' => MarketplaceCarrier::Usps->account(),
+            'rate_id' => 'rate_priority', 'carrier' => 'USPS', 'address_hash' => hash('sha256', 'adr_postal')]);
+    config(['marketplace.usps.account' => 'ca_rotated']);
+    expect($this->get($base.'/cart')->viewData('quote'))->toBeNull();
+    config(['marketplace.usps.account' => 'ca_postal']);
+    $f['maker']->update(['tenant_id' => $f['tenant']->id]);
+    \App\Models\ShopifyStore::create(['tenant_id' => $f['tenant']->id, 'shop_domain' => 'example.myshopify.com', 'store_key' => 'retail',
+        'store_role' => 'retail', 'access_token' => 'fixture', 'installed_at' => now()]);
+    expect(MarketplaceCarrier::supportsUsps($f['maker']))->toBeFalse()
+        ->and($this->get($base.'/cart')->viewData('quote'))->toBeNull();
+    $this->post($base.'/checkout', ['uuid' => $quote['uuid'], 'speed' => 'priority', 'group' => 'shipping'])->assertSessionHasErrors('shipping');
+    Http::assertSentCount(1);
+});
+
+test('postal limits are enforced by package and Priority Mail has a smaller size limit', function () {
+    $f = nativeMarketFixture();
+    $address = sellerPilotFixture($f);
+    pilotPostalRates();
+    $shipping = app(MarketplaceShipping::class);
+    $details = $f['maker']->private_details;
+    $details['delivery']['packages']['medium'] = ['length' => 60, 'width' => 20, 'height' => 14, 'weight' => 1, 'capacity' => 2];
+    $details['delivery']['items'][$f['listing']->id]['weight'] = 600;
+    $pack = function () use ($f, $shipping, &$details) {
+        $f['maker']->update(['private_details' => $details]);
+
+        return $shipping->pack([['listing' => $f['listing']->fresh(), 'quantity' => 2]]);
+    };
+    $boxes = $pack();
+    expect($boxes)->toHaveCount(2)->and(array_keys($shipping->rate([$boxes[0]], $address)))->toBe(['ground']);
+    $details['delivery']['packages']['medium']['length'] = 65;
+    expect($pack)->toThrow(\Illuminate\Validation\ValidationException::class);
+    $details['delivery']['packages']['medium']['length'] = 60;
+    $details['delivery']['items'][$f['listing']->id]['weight'] = 1120;
+    expect($pack)->toThrow(\Illuminate\Validation\ValidationException::class);
+    Http::assertSentCount(1);
 });

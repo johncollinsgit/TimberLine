@@ -105,9 +105,9 @@ class MarketplaceNativeCheckout
             $shippingByMaker = [];
             $carrier = null;
             $shippingEntries = [];
-            $fedex = app(MarketplaceFedEx::class);
-            $rated = $group === 'shipping' && $fedex->required();
-            abort_if($rated && $provider !== 'stripe', 422, 'Choose card checkout for a FedEx shipment.');
+            $shippingRates = app(MarketplaceShipping::class);
+            $rated = $group === 'shipping' && $shippingRates->required();
+            abort_if($rated && $provider !== 'stripe', 422, 'Choose card checkout for a shipment.');
             $settings = app(MarketplaceAccess::class)->settings();
             $promotion = (int) ($settings->readiness['promotion_bps'] ?? 0);
             abort_unless($promotion >= 0 && $promotion <= 10000, 422);
@@ -135,7 +135,7 @@ class MarketplaceNativeCheckout
                 }
             }
             if ($rated) {
-                $carrier = $fedex->selected($request, $shippingEntries, $uuid);
+                $carrier = $shippingRates->selected($request, $shippingEntries, $uuid);
                 foreach ($carrier['parcels'] as $parcel) {
                     $id = $parcel['maker_id'];
                     $shippingByMaker[$id] = ($shippingByMaker[$id] ?? 0) + $parcel['cents'];
@@ -165,7 +165,7 @@ class MarketplaceNativeCheckout
                 abort_unless($existing->session_hash === $owner && ($existing->snapshot['fingerprint'] ?? '') === $fingerprint, 409, 'This request has different checkout terms.');
 
                 if (in_array($existing->status, ['expired', 'cancelled'], true)) {
-                    $request->session()->forget('marketplace_fedex_quote');
+                    $request->session()->forget(MarketplaceShipping::SESSION);
                     throw ValidationException::withMessages(['checkout' => 'That checkout closed. Review your bag and check delivery again.']);
                 }
 
@@ -261,7 +261,7 @@ class MarketplaceNativeCheckout
             $delivery = $checkout->snapshot['carrier']['destination'] ?? null;
             if (($checkout->group_key !== 'shipping' || $delivery) && empty($checkout->provider_cart['customer_id'])) {
                 $pickup = $checkout->snapshot['pickup'] ?? null;
-                $customerPayload = array_filter(['email' => $checkout->provider_cart['request']['customer_email'] ?? null, 'shipping' => $delivery ? app(MarketplaceFedEx::class)->stripeAddress($delivery) : ['name' => $pickup['name'], 'address' => $pickup['tax_address']], 'metadata' => ['marketplace_checkout' => $checkout->uuid]]);
+                $customerPayload = array_filter(['email' => $checkout->provider_cart['request']['customer_email'] ?? null, 'shipping' => $delivery ? app(MarketplaceShipping::class)->stripeAddress($delivery) : ['name' => $pickup['name'], 'address' => $pickup['tax_address']], 'metadata' => ['marketplace_checkout' => $checkout->uuid]]);
                 $customer = $this->client($checkout->snapshot['merchant'])->withHeaders(['Idempotency-Key' => 'marketplace-pickup-customer-'.$checkout->uuid])->post('https://api.stripe.com/v1/customers', $customerPayload);
                 abort_unless($customer->successful() && preg_match('/^cus_[A-Za-z0-9]+$/D', (string) $customer->json('id')), 502, 'The tax location could not be confirmed.');
                 $payload = $checkout->provider_cart['request'];
@@ -306,7 +306,7 @@ class MarketplaceNativeCheckout
                 return false;
             });
             if ($released) {
-                $request->session()->forget('marketplace_fedex_quote');
+                $request->session()->forget(MarketplaceShipping::SESSION);
                 throw ValidationException::withMessages(['checkout' => 'No payment link was created. Review your bag and try again.']);
             }
             throw ValidationException::withMessages(['checkout' => 'We are checking your payment link. Return to your bag shortly. Your items are still reserved.']);
@@ -399,7 +399,7 @@ class MarketplaceNativeCheckout
         $payload = ['mode' => 'payment', 'payment_method_types' => ['card'], 'automatic_tax' => ['enabled' => true], 'billing_address_collection' => 'required', 'customer_creation' => 'always', 'expires_at' => $checkout->expires_at->timestamp, 'success_url' => $base.'/checkout/'.$checkout->uuid, 'cancel_url' => $base.'/cart', 'client_reference_id' => $checkout->uuid, 'metadata' => $meta, 'payment_intent_data' => ['metadata' => $meta], 'line_items' => array_map(fn ($line) => ['quantity' => $line['quantity'], 'price_data' => ['currency' => 'usd', 'unit_amount' => $line['net_unit_cents'], 'tax_behavior' => 'exclusive', 'product_data' => array_filter(['name' => $line['title'], 'metadata' => ['marketplace_listing_id' => (string) $line['listing_id']], 'images' => array_values(array_filter($line['images'] ?? [], fn ($image) => str_starts_with($image, 'https://')))])]], $checkout->snapshot['lines'])];
         if ($checkout->group_key === 'shipping') {
             if (isset($checkout->snapshot['carrier'])) {
-                $payload['custom_text']['submit']['message'] = 'FedEx delivery to the address confirmed in your bag. Return to your bag to change the address.';
+                $payload['custom_text']['submit']['message'] = 'Delivery to the address confirmed in your bag. Return to your bag to change the address.';
             } else {
                 $payload['shipping_address_collection'] = ['allowed_countries' => ['US']];
             }
@@ -470,7 +470,7 @@ class MarketplaceNativeCheckout
         $email = app(EventPickupOffers::class)->buyerEmail($checkout, strtolower(trim($session['customer_details']['email'] ?? '')));
         $address = data_get($session, 'collected_information.shipping_details', data_get($session, 'shipping_details'));
         if ($destination = $checkout->snapshot['carrier']['destination'] ?? null) {
-            $expectedShipping = app(MarketplaceFedEx::class)->stripeAddress($destination);
+            $expectedShipping = app(MarketplaceShipping::class)->stripeAddress($destination);
             $saved = data_get($session, 'customer.shipping');
             abort_unless(data_get($session, 'customer.id') === $checkout->provider_cart['customer_id'], 422);
             foreach (array_filter([$saved, $address]) as $actual) {

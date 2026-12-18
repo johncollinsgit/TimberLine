@@ -6,9 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Maker;
 use App\Services\Marketplace\MakerPromise;
 use App\Services\Marketplace\MarketplaceAccess;
-use App\Services\Marketplace\MarketplaceFedEx;
+use App\Services\Marketplace\MarketplaceCarrier;
 use App\Services\Marketplace\MarketplaceLabels;
 use App\Services\Marketplace\MarketplaceLaunch;
+use App\Services\Marketplace\MarketplaceShipping;
 use App\Services\Marketplace\MarketplaceWallet;
 use App\Services\Marketplace\SellerLaunch;
 use Illuminate\Http\Request;
@@ -26,7 +27,7 @@ class SellerLaunchController extends Controller
             ->header('Cache-Control', 'private, no-store');
     }
 
-    public function update(Request $request, int $id, MarketplaceAccess $access, SellerLaunch $launch, MarketplaceFedEx $fedex)
+    public function update(Request $request, int $id, MarketplaceAccess $access, SellerLaunch $launch, MarketplaceShipping $shippingRates)
     {
         $maker = $access->maker($request, $id);
         abort_unless($access->canPlanMarketDates($request, $maker), 403);
@@ -36,7 +37,7 @@ class SellerLaunchController extends Controller
             'method' => 'required_if:action,test|in:shipping,pickup,shopify',
             'rights' => 'accepted_if:action,submit', 'maker_promise' => 'accepted_if:action,submit']);
         $action = $data['action'];
-        $test = $action === 'test' ? $launch->rehearsal($maker, $data['method'], $data['method'] === 'shipping' ? $fedex->address($request) : null) : null;
+        $test = $action === 'test' ? $launch->rehearsal($maker, $data['method'], $data['method'] === 'shipping' ? $shippingRates->address($request) : null) : null;
         $launch->save($maker, $data['revision'], $owner->id, $action, function ($plan, $shop) use ($data, $action, $test, $launch, $owner) {
             abort_unless(in_array($shop->status, ['pending', 'approved'], true), 403);
             if ($action === 'path') {
@@ -76,7 +77,7 @@ class SellerLaunchController extends Controller
         });
     }
 
-    public function index(Request $request, SellerLaunch $launch, MarketplaceLaunch $channels, MarketplaceFedEx $fedex)
+    public function index(Request $request, SellerLaunch $launch, MarketplaceLaunch $channels)
     {
         $request->validate(['q' => 'nullable|string|max:80']);
         $makers = Maker::query()->when($request->filled('q'), fn ($q) => $q->where('name', 'like', '%'.$request->input('q').'%'))
@@ -85,7 +86,7 @@ class SellerLaunchController extends Controller
         $choices = $channels->options();
         $selected = $channels->selection(app(MarketplaceAccess::class)->settings());
         $wallet = app(MarketplaceWallet::class)->ready();
-        $shipping = $fedex->configured() && config('marketplace.fedex.labels');
+        $shipping = MarketplaceCarrier::cases();
         $attention = app(MarketplaceLabels::class)->attention();
 
         return response()->view('marketplace.seller-readiness', compact('makers', 'rows', 'choices', 'selected', 'wallet', 'shipping', 'attention'))

@@ -13,6 +13,7 @@ use App\Models\WebsiteProductVariant;
 use App\Services\Marketplace\EventPickupPolicy;
 use App\Services\Marketplace\MakerShippingSetup;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceCarrier;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceMarkets;
 use Illuminate\Http\Request;
@@ -80,7 +81,9 @@ class MakerDeliveryController extends Controller
 
         $sourceGroups = $item ? [] : $this->sourceGroups($maker, $listings);
 
-        return response()->view('marketplace.maker-delivery', compact('sourceGroups', 'maker', 'setup', 'steps', 'step', 'revision', 'policy', 'item', 'listings', 'values', 'locations', 'connected'))
+        $carrier = MarketplaceCarrier::forMaker($maker);
+
+        return response()->view('marketplace.maker-delivery', compact('carrier', 'sourceGroups', 'maker', 'setup', 'steps', 'step', 'revision', 'policy', 'item', 'listings', 'values', 'locations', 'connected'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -148,9 +151,11 @@ class MakerDeliveryController extends Controller
                         unset($setup['packages'][$key]);
                     } else {
                         $box = $this->measure($request, true);
+                        $carrier = MarketplaceCarrier::forMaker($maker);
+                        MakerShippingSetup::checkPackage($carrier, $box);
                         foreach ($setup['items'] as $used) {
                             if ($used['package'] === $key) {
-                                MakerShippingSetup::checkFit($used, $box);
+                                MakerShippingSetup::checkFit($used, $box, $carrier);
                             }
                         }
                         $setup['packages'][$key ?: (string) Str::uuid()] = $box;
@@ -292,8 +297,9 @@ class MakerDeliveryController extends Controller
         if ($selected->count() !== count($ids) || $selected->contains(fn ($listing) => $listing->revision !== (int) $targets[$listing->id])) {
             throw ValidationException::withMessages(['targets' => 'An option changed. Refresh and check your selection.']);
         }
+        $carrier = MarketplaceCarrier::forMaker($maker);
         foreach ($ids as $id) {
-            MakerShippingSetup::checkFit($setup['items'][$id], $setup['packages'][$data['package']]);
+            MakerShippingSetup::checkFit($setup['items'][$id], $setup['packages'][$data['package']], $carrier);
             $setup['items'][$id]['package'] = $data['package'];
         }
 
@@ -333,7 +339,7 @@ class MakerDeliveryController extends Controller
                 throw ValidationException::withMessages(['package' => 'Choose a measured box from your shop.']);
             }
             $measure = $this->measure($request, false);
-            MakerShippingSetup::checkFit($measure, $setup['packages'][$box]);
+            MakerShippingSetup::checkFit($measure, $setup['packages'][$box], MarketplaceCarrier::forMaker($maker));
             $setup['items'][$item->id] = [...$measure, 'package' => $box, 'fragile' => $request->boolean('fragile'),
                 'separate' => $request->boolean('separate') || $request->boolean('fragile')];
         } else {

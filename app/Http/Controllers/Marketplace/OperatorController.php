@@ -113,7 +113,7 @@ class OperatorController extends Controller
             }
             $readiness['promotion_subsidy_limit_cents'] = MarketplaceShopify::cents($data['promotion_subsidy_limit']);
             if (config('marketplace.checkout_provider') === 'everbranch') {
-                $native = $request->validate(['shipping_per_maker' => [app(\App\Services\Marketplace\MarketplaceFedEx::class)->required() ? 'exclude' : 'required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'], 'promotion_percent' => ['required', 'numeric', 'min:0', 'max:100']]);
+                $native = $request->validate(['shipping_per_maker' => [app(\App\Services\Marketplace\MarketplaceShipping::class)->required() ? 'exclude' : 'required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'], 'promotion_percent' => ['required', 'numeric', 'min:0', 'max:100']]);
                 if (isset($native['shipping_per_maker'])) {
                     $readiness['shipping_per_maker_cents'] = MarketplaceShopify::cents($native['shipping_per_maker']);
                 }
@@ -193,7 +193,7 @@ class OperatorController extends Controller
                 $listing->forceFill(['status' => 'paused', 'published_revision' => null])->save();
             }
             if ($data['action'] === 'location') {
-                abort_if(app(\App\Services\Marketplace\MarketplaceFedEx::class)->required(), 422);
+                abort_if(app(\App\Services\Marketplace\MarketplaceShipping::class)->required(), 422);
                 $fee = $request->validate(['shipping_fee' => ['nullable', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/']])['shipping_fee'] ?? null;
                 $listing->forceFill(['shipping_fee_cents' => $fee !== null ? MarketplaceShopify::cents($fee) : null])->save();
                 Audit::create(['actor_user_id' => $request->user()->id, 'action' => 'listing.shipping_rate_updated', 'subject_id' => $listing->id, 'details' => ['shipping_fee_cents' => $listing->shipping_fee_cents]]);

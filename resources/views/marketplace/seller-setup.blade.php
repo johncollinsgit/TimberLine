@@ -118,7 +118,7 @@
                         <form method="post" class="stack">@csrf
                             <input type="hidden" name="revision" value="{{ $revision }}"><input type="hidden" name="method" value="{{ $method }}">
                             @if($method==='shipping')<p>Use a test delivery address to quote one stocked item. No postage will be bought.</p>
-                                @include('marketplace.partials.fedex-address')
+                                @include('marketplace.partials.shipping-address')
                             @elseif($method==='pickup')<p>Check stock, your location and the terms your customer will see.</p>
                             @else<p>Check your billing subscription and an available variant. Your customer pays on Shopify.</p>@endif
                             <button class="button secondary" name="action" value="test">Test {{ $label }}</button>
