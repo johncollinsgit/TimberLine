@@ -36,13 +36,13 @@ test('marketing modules page renders tenant-aware module catalog for authenticat
     $this->actingAs($user)
         ->get(route('marketing.modules'))
         ->assertOk()
-        ->assertSeeText('Your plan. Your branches. Your next step.')
+        ->assertSeeText('Plan and Branches')
         ->assertSeeText('Find a Branch')
         ->assertSeeText('Categories')
         ->assertSeeText('SMS')
         ->assertSeeText('Browse Branches')
         ->assertSee('data-branch-card', false)
-        ->assertSee('x-model.debounce.100ms="query"', false);
+        ->assertSee('x-model="query"', false);
 });
 
 test('marketing modules page can activate and request module access', function (): void {

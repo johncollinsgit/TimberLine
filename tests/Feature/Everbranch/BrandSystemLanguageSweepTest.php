@@ -68,10 +68,11 @@ test('tenant module store uses feature and access language instead of entitlemen
     $this->actingAs($user)
         ->get(route('marketing.modules'))
         ->assertOk()
-        ->assertSeeText('Your plan. Your branches. Your next step.')
-        ->assertSeeText('Follow a short guide before confirming a change.')
+        ->assertSeeText('Plan and Branches')
+        ->assertSeeText('Review pricing and requirements before you confirm.')
         ->assertSeeText('Setup guidance')
-        ->assertSeeText('Access: Requires add-on access or a request')
+        ->assertSeeText('Your workspace owner manages agreement and billing details.')
+        ->assertDontSeeText('Review your agreement and receipts')
         ->assertDontSeeText('Tenant-aware module catalog')
         ->assertDontSeeText('Entitlement:');
 });

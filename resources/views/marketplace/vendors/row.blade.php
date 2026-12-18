@@ -6,7 +6,7 @@
     $methods = \App\Services\Marketplace\VendorDesk::METHODS;
     $revision = $vendor->revision;
 @endphp
-<article class="paper vd-row" id="vendor-{{ $vendor->id }}">
+<article class="paper vd-row">
     <header class="vd-record">
         <div>
             <h2>{{ $vendor->name }}</h2>
@@ -18,6 +18,15 @@
         <span>{{ $vendor->fee_cents === null ? 'Fee not set' : '$'.$money($vendor->fee_cents).' fee' }} · {{ '$'.$money($vendor->paid_cents) }} paid</span>
         <strong class="vd-tag {{ $vendor->balanceCents() ? 'vd-warn' : '' }}">{{ $vendor->paymentStatus() }} · {{ '$'.$money($vendor->balanceCents()) }} balance</strong>
     </p>
+    @if($open)
+        <div class="inline-actions">
+            <a class="ms-link" href="{{ route('marketplace.public.organizer.layout', $market->id) }}#vendor-{{ $vendor->maker_id ? 'm'.$vendor->maker_id : 'v'.$vendor->id }}">Booth map &amp; check-in</a>
+            @if($vendor->status==='confirmed' && $vendor->maker?->status==='approved')
+                <a class="ms-link" href="{{ route('marketplace.public.organizer.messages', ['marketId'=>$market->id,'channel'=>'shop_'.$vendor->id]) }}">Message vendor</a>
+            @endif
+            <a class="ms-link" href="{{ route('marketplace.public.organizer.payments',$market->id) }}">Booth payments</a>
+        </div>
+    @endif
     @if($vendor->hold_until)
         <p class="call-note">{{ $vendor->hold_until->isPast() ? 'Past hold deadline' : 'Held until' }} · {{ $vendor->hold_until->timezone($market->timezone)->format('M j, g:i a T') }} · {{ ['manual'=>'Review manually','release'=>'Release if unpaid','waitlist'=>'Waitlist if unpaid'][$details['overdue']] }}</p>
     @endif

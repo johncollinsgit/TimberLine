@@ -29,7 +29,7 @@ class ScopeSelfServiceTrialRequests
         // Public media and signed account recovery retain their original checks.
         // Only authenticated application routes need the additional admission fence.
         $middlewareStack = collect($request->route()->gatherMiddleware());
-        if ($middlewareStack->contains('tenant.access')) {
+        if ($middlewareStack->contains('tenant.access') || $middlewareStack->contains('mobile.tenant')) {
             // Its resolved, authorized context invokes the same admission and
             // quota guard. Never use a client-selected workspace to bypass it.
             return $next($request);
@@ -42,6 +42,15 @@ class ScopeSelfServiceTrialRequests
             return $next($request);
         }
         $trials = app(SelfServiceTrialService::class);
+        // Account operations have no workspace route parameter. Keep trial-only
+        // accounts blocked and remove every web-only tenant from both directories.
+        if ($request->routeIs('mobile.v1.workspaces', 'mobile.v1.teams.workspaces', 'mobile.v1.auth.refresh',
+            'mobile.v1.account.preferences', 'mobile.v1.account.preferences.update',
+            'mobile.v1.account.push-device.register', 'mobile.v1.account.push-device.unregister')) {
+            $request->attributes->set('mobile_trial_tenant_ids', $trials->assertMobileAccessAllowed($user));
+
+            return $next($request);
+        }
         $tenants = $trials->candidateTenantsForUser($user);
         foreach ($tenants as $tenant) {
             if ($trials->unpaidTrialForTenant($tenant)) {

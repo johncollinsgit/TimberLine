@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Onboarding;
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
 use App\Services\Onboarding\BranchSelectionService;
+use App\Services\Onboarding\FirstLoginWorkspaceProvisioner;
 use App\Services\Onboarding\SelfServiceTemplateSelectionService;
 use App\Services\Tenancy\TenantModuleCatalogService;
 use Illuminate\Http\RedirectResponse;
@@ -13,9 +14,30 @@ use Illuminate\Http\Response;
 
 class BranchSelectionController extends Controller
 {
-    public function show(Request $request, BranchSelectionService $selection, ?SelfServiceTemplateSelectionService $templates = null): Response
+    public function show(Request $request, BranchSelectionService $selection, ?SelfServiceTemplateSelectionService $templates = null): Response|RedirectResponse
     {
         $templates ??= app(SelfServiceTemplateSelectionService::class);
+        // Store intent is an onboarding preference. Admission stays with the trial
+        // and billing services. Existing owners can review a separate new store.
+        if ($request->query('intent') === 'store') {
+            if ($request->user()?->tenants()->exists()) {
+                return redirect()->route(FirstLoginWorkspaceProvisioner::canAddStore($request->user())
+                    ? 'workspace.first-login.additional' : 'dashboard');
+            }
+            if (! config('self_service.registration_enabled')) {
+                return redirect()->route('platform.contact', ['intent' => 'walkthrough']);
+            }
+            $branch = $request->query('branch');
+            $included = $selection->normalize(config('module_catalog.offers.store.included_module_keys', []), false);
+            $request->session()->put([
+                'everbranch.store_start' => true,
+                'everbranch.store_branch' => in_array($branch, $included, true) ? $branch : null,
+                SelfServiceTemplateSelectionService::SESSION_KEY => 'candle_maker',
+                BranchSelectionService::SESSION_KEY => $included,
+            ]);
+
+            return redirect()->route($request->user() ? 'workspace.first-login' : 'self-service.signup');
+        }
         $keys = (array) $request->session()->get(BranchSelectionService::SESSION_KEY, []);
         $templateKey = $request->session()->get(SelfServiceTemplateSelectionService::SESSION_KEY, data_get($request->user()?->onboarding_guide_answers, 'business_template'));
         try {
@@ -48,6 +70,7 @@ class BranchSelectionController extends Controller
         ]);
         $templateKey = $templates->normalize($input['template'] ?? null);
         $branches = $templateKey !== null ? $templates->branches($templateKey) : $selection->normalize((array) ($input['branches'] ?? []));
+        $request->session()->forget(['everbranch.store_start', 'everbranch.store_branch']);
         $request->session()->put(BranchSelectionService::SESSION_KEY, $branches);
         if ($templateKey !== null) {
             $request->session()->put(SelfServiceTemplateSelectionService::SESSION_KEY, $templateKey);
@@ -58,6 +81,7 @@ class BranchSelectionController extends Controller
                 $user = \App\Models\User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
                 $user->forceFill(['onboarding_guide_answers' => [
                     ...(array) $user->onboarding_guide_answers,
+                    'store_start' => false, 'store_branch' => null,
                     'branch_selection' => (array) $request->session()->get(BranchSelectionService::SESSION_KEY, []),
                     ...($templateKey !== null ? ['business_template' => $templateKey] : []),
                 ]])->save();

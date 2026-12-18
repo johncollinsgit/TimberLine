@@ -362,8 +362,15 @@ Schedule::command('team:remind-operations')->everyMinute()->when(fn () => (bool)
 Schedule::command('ai-branch:prune --apply')->dailyAt('03:40')->withoutOverlapping(20);
 
 // Read-only provider reconciliation continues for accepted events while checkout is off.
+Schedule::call(fn () => app(\App\Services\Marketplace\TextEnrollment::class)->run())
+    ->name('marketplace:text-confirmations')->everyFiveMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && config('marketplace_alerts.sms_enabled'));
 Schedule::call(fn () => app(\App\Services\Marketplace\MarketplaceEventAlerts::class)->run())
     ->name('marketplace:event-alerts')->everyFifteenMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && (config('marketplace_alerts.email_enabled') || config('marketplace_alerts.sms_enabled')));
+
+Schedule::call(fn () => app(\App\Services\Marketplace\MarketRoleTexts::class)->run())
+    ->name('marketplace:market-texts')->everyFiveMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && config('marketplace_alerts.sms_enabled'));
+Schedule::call(fn () => app(\App\Services\Marketplace\OrderUpdateTexts::class)->run())
+    ->name('marketplace:order-texts')->everyFiveMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && config('marketplace_alerts.sms_enabled'));
 
 Schedule::command('marketplace:market-mondays')->hourlyAt(5)->mondays()->between('08:00', '17:59')->timezone('America/New_York')->withoutOverlapping(60)->when(fn () => config('marketplace.enabled') && config('marketplace.monday_delivery'));
 Schedule::command('marketplace:booth-reconcile')->everyFiveMinutes()->withoutOverlapping(20)->when(fn () => config('marketplace.enabled') && config('marketplace.booth_invoices'));
@@ -373,7 +380,8 @@ Schedule::command('marketplace:event-pickups')->everyFiveMinutes()->withoutOverl
 Schedule::call(function (): void {
     \App\Models\Marketplace\Operation::where('kind', 'mm_support_alert')->where('status', 'pending')->orderBy('id')->limit(50)->pluck('id')
         ->each(fn ($id) => \App\Jobs\NotifyMarketplaceSupport::dispatch($id));
-})->name('marketplace:notify-support')->everyFiveMinutes()->withoutOverlapping();
+    app(\App\Services\Marketplace\MarketplaceSupportSms::class)->reconcile();
+})->name('marketplace:notify-support')->everyFiveMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled'));
 
 Schedule::call(function (): void {
     \App\Models\Marketplace\Operation::where('kind', 'mm_direct_commission')->where('status', 'pending')->chunkById(100, function ($rows): void {
@@ -386,6 +394,9 @@ Schedule::call(function (): void {
         }
     });
 })->name('marketplace:shopify-commissions')->everyFiveMinutes()->withoutOverlapping();
+
+Schedule::call(fn () => app(\App\Services\Marketplace\ChannelPrivacy::class)->prune())
+    ->name('marketplace:shopify-channel-privacy')->dailyAt('03:25')->when(fn () => config('marketplace.enabled'))->withoutOverlapping();
 
 Artisan::command('marketplace:fedex-tracking', function () {
     $count = app(\App\Services\Marketplace\MarketplaceLabels::class)->refreshTracking();

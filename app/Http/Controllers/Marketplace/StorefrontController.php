@@ -13,6 +13,7 @@ use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\Setting;
 use App\Services\Marketplace\CustomerFavorites;
 use App\Services\Marketplace\EditorialShopCatalog;
+use App\Services\Marketplace\HomeProducts;
 use App\Services\Marketplace\MakerFollows;
 use App\Services\Marketplace\MarketConnections;
 use App\Services\Marketplace\MarketplaceAccess;
@@ -20,6 +21,7 @@ use App\Services\Marketplace\MarketplaceCheckout;
 use App\Services\Marketplace\MarketplaceFeed;
 use App\Services\Marketplace\MarketplaceShopCategories;
 use App\Services\Marketplace\PublicDiscovery;
+use App\Services\Marketplace\ShopifyVideoAttribution;
 use App\Services\Marketplace\StoreProductCards;
 use App\Services\Marketplace\VideoEngagement;
 use Illuminate\Http\Request;
@@ -37,17 +39,15 @@ class StorefrontController extends Controller
         $term = trim($request->validate(['find' => 'nullable|string|max:100'])['find'] ?? '');
         $identity = $access->identity($request);
         $discovery = app(PublicDiscovery::class);
-        [$listings, $store, $goods] = $discovery->products($term);
+        $products = app(HomeProducts::class)->cards($request, $identity, $term);
         [$videos] = $discovery->videos($term, limit: 8);
         $markets = $discovery->markets($term, limit: 8);
         $makers = $discovery->makers($term, limit: 8);
-        $storeProducts = $store->getCollection()->filter(fn ($card) => $card['selected'] !== null);
         $savedListings = $identity ? DB::table('marketplace_product_preferences')
             ->where(['identity_id' => $identity->id, 'kind' => 'saved'])
-            ->whereIn('listing_id', $listings->pluck('id'))->pluck('listing_id') : collect();
+            ->whereIn('listing_id', $products->where('kind', 'listing')->pluck('item.id'))->pluck('listing_id') : collect();
 
-        return response()->view('marketplace.landing', compact('term', 'identity', 'markets', 'makers', 'videos', 'listings', 'storeProducts', 'savedListings') + [
-            'goods' => $goods->sortBy(fn ($item) => $item['home_order'] ?? PHP_INT_MAX)->take(12),
+        return response()->view('marketplace.landing', compact('term', 'identity', 'markets', 'makers', 'videos', 'products', 'savedListings') + [
             'shopIdentity' => $identity,
             'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($identity),
         ])
@@ -355,16 +355,25 @@ class StorefrontController extends Controller
         return response()->view('marketplace.checkout-status', compact('attempt', 'choices'))->header('Cache-Control', 'private, no-store');
     }
 
-    public function policy(string $type)
+    public function shopifyVideoChoice(Request $request)
     {
-        $titles = ['shipping' => 'Shipping & pickup', 'return' => 'Returns', 'privacy' => 'Privacy'];
+        $choice = $request->validate(['choice' => 'required|in:allow,decline']);
+        ShopifyVideoAttribution::choose($request, $choice['choice'] === 'allow');
+
+        return redirect()->to(route('marketplace.public.policy', 'privacy').'#shopify-video', 303);
+    }
+
+    public function policy(Request $request, string $type)
+    {
+        $titles = ['shipping' => 'Shipping & pickup', 'return' => 'Returns', 'privacy' => 'Privacy Policy', 'terms' => 'Terms of Service'];
         abort_unless(isset($titles[$type]), 404);
         $settings = Setting::find(1);
 
-        return view('marketplace.policy', [
-            'type' => $type, 'title' => $titles[$type], 'body' => $settings?->getAttribute($type.'_policy'),
+        return response()->view('marketplace.policy', [
+            'videoAttribution' => $type === 'privacy' && ShopifyVideoAttribution::allowed($request),
+            'type' => $type, 'title' => $titles[$type], 'body' => $type === 'terms' ? null : $settings?->getAttribute($type.'_policy'),
             'supportEmail' => $settings?->support_email,
-        ]);
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     private function listings()

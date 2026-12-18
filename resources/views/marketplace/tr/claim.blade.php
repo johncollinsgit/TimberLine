@@ -11,8 +11,11 @@
 <button class="primary">Request admin review</button>
 </form>
 @else
-<p>Sign in with your business account, then return here to submit your claim.</p>
-<a class="primary" href="{{ route('marketplace.public.account') }}" target="_blank" rel="noopener">Sign in</a>
-<a class="outline" href="{{ request()->url() }}">Continue after sign-in</a>
+<p>Use your business account. We’ll bring you back to request ownership of this listing.</p>
+<form method="post">@csrf
+    <button name="entry" value="join" class="primary">Create an account</button>
+    <button name="entry" value="login" class="outline">Sign in</button>
+</form>
+<a class="textlink" href="{{ route('marketplace.public.tr.connect',$business->id) }}">Invite the owner or get notified</a>
 @endif
 @endsection

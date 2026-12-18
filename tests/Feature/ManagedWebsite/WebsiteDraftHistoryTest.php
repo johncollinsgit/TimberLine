@@ -25,7 +25,7 @@ beforeEach(function (): void {
         'managed_website.public_render_enabled' => true, 'managed_website.screenshot_enabled' => false,
         'managed_website.editor_tenant_ids' => []]);
     $this->owner = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'role' => 'self_service_pending', 'requested_via' => 'self_service_registration', 'onboarding_guide_answers' => ['business_template' => 'generic']]);
-    $this->actingAs($this->owner)->post(route('workspace.first-login.store'), ['workspace_name' => 'Fictional History Studio', 'template_key' => 'generic', 'start_path' => 'self'])->assertRedirect();
+    $this->actingAs($this->owner)->post(route('workspace.first-login.store'), ['us_business' => '1', 'workspace_name' => 'Fictional History Studio', 'template_key' => 'generic', 'start_path' => 'self'])->assertRedirect();
     $this->owner->refresh();
     $this->actingAs($this->owner);
     $this->tenant = $this->owner->tenants()->sole();

@@ -1,67 +1,46 @@
-<x-layouts::app :title="'Marketing Campaigns'">
-    <div class="mx-auto w-full max-w-[1800px] px-3 py-4 sm:px-4 sm:py-6 md:px-6 space-y-6 min-w-0">
-        <x-marketing.partials.section-shell
-            :section="$section"
-            :sections="$sections"
-            title="Campaigns"
-            description="Campaign orchestration for segment targeting, variants, recipient preparation, and approval tracking."
-            hint-title="Campaign lifecycle"
-            hint-text="Campaigns are prepared and approved here, then executed through Twilio SMS or SendGrid email with delivery tracking."
-        />
-
-        <section class="rounded-3xl border border-zinc-200 bg-zinc-50 p-5 sm:p-6">
-            <div class="flex items-center justify-between gap-3">
-                <h2 class="text-lg font-semibold text-zinc-950">Campaign Workspace</h2>
-                <a href="{{ route('marketing.campaigns.create') }}" wire:navigate class="inline-flex rounded-full border border-zinc-300 bg-emerald-100 px-4 py-2 text-sm font-semibold text-zinc-950">
-                    Create Campaign
-                </a>
+<x-layouts::app title="Marketing Campaigns">
+    <div class="cm">
+        @include('marketing.campaigns.navigation')
+        <header class="cm-between">
+            <h1>Campaigns</h1>
+            <a class="cm-btn primary" href="{{ route('marketing.campaigns.create') }}">+ New campaign</a>
+        </header>
+        <section class="cm-panel">
+            <form class="cm-filter" method="GET" action="{{ route('marketing.campaigns') }}">
+                <input type="search" aria-label="Search campaigns" placeholder="Find a campaign, subject or group" name="search" value="{{ request()->string('search') }}">
+                <select name="channel" aria-label="Channel">
+                    <option value="">All channels</option>
+                    <option value="email" @selected(request('channel') === 'email')>Email</option>
+                    <option value="sms" @selected(request('channel') === 'sms')>Text (SMS)</option>
+                </select>
+                <select name="status" aria-label="Status">
+                    <option value="">All statuses</option>
+                    @foreach(['draft','ready_for_review','active','queued','scheduled','sending','sent','completed','paused','archived','failed'] as $status)
+                        <option value="{{ $status }}" @selected(request('status') === $status)>{{ Str::headline($status) }}</option>
+                    @endforeach
+                </select>
+                <button class="cm-btn">Search</button>
+                @if(request()->anyFilled(['search','channel','status']))<a class="cm-link" href="{{ route('marketing.campaigns') }}">Reset</a>@endif
+            </form>
+            <div class="cm-table campaigns">
+                <div class="cm-row cm-columns"><span>Campaign</span><span>Status</span><span>Audience</span><span>Recipients</span><span></span></div>
+                @forelse($campaigns as $campaign)
+                    @php($url = route('marketing.campaigns.show', $campaign))
+                    <div class="cm-row">
+                        <div>
+                            <a class="cm-name" href="{{ $url }}">{{ $campaign->name }}</a>
+                            <div class="cm-muted">{{ $campaign->channel === 'email' ? 'Email' : 'Text (SMS)' }} · Updated {{ $campaign->updated_at?->format('M j, Y') }}</div>
+                        </div>
+                        <div><span class="cm-status">{{ Str::headline($campaign->status) }}</span></div>
+                        <div>@include('marketing.campaigns.groups')</div>
+                        <a class="cm-link" href="{{ $url }}?audience=1#audience">{{ number_format($campaign->recipients_count) }}<span class="cm-mobile"> {{ Str::plural('recipient', $campaign->recipients_count) }}</span></a>
+                        <a class="cm-btn" href="{{ $url }}" aria-label="View {{ $campaign->name }}">View campaign</a>
+                    </div>
+                @empty
+                    <div class="cm-pad cm-muted">{{ request()->anyFilled(['search','channel','status']) ? 'No campaigns match these filters.' : 'Start with New campaign to write a message and choose a group.' }}</div>
+                @endforelse
             </div>
-
-            <div class="mt-4 overflow-x-auto rounded-2xl border border-zinc-200">
-                <table class="min-w-full text-sm">
-                    <thead class="bg-zinc-50 text-zinc-600">
-                        <tr>
-                            <th class="px-4 py-3 text-left">Name</th>
-                            <th class="px-4 py-3 text-left">Status</th>
-                            <th class="px-4 py-3 text-left">Channel</th>
-                            <th class="px-4 py-3 text-left">Objective</th>
-                            <th class="px-4 py-3 text-left">Segment</th>
-                            <th class="px-4 py-3 text-left">Recipients</th>
-                            <th class="px-4 py-3 text-left">Launched</th>
-                            <th class="px-4 py-3 text-left">Updated</th>
-                            <th class="px-4 py-3 text-right">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-zinc-200">
-                        @forelse($campaigns as $campaign)
-                            <tr class="hover:bg-zinc-50">
-                                <td class="px-4 py-3 text-zinc-800">
-                                    {{ $campaign->name }}
-                                    <div class="text-xs text-zinc-500">{{ $campaign->description ?: '—' }}</div>
-                                </td>
-                                <td class="px-4 py-3 text-zinc-700">{{ $campaign->status }}</td>
-                                <td class="px-4 py-3 text-zinc-700">{{ strtoupper($campaign->channel) }}</td>
-                                <td class="px-4 py-3 text-zinc-700">{{ $campaign->objective ?: '—' }}</td>
-                                <td class="px-4 py-3 text-zinc-700">{{ $campaign->segment?->name ?: 'Unlinked' }}</td>
-                                <td class="px-4 py-3 text-zinc-700">{{ number_format((int) $campaign->recipients_count) }}</td>
-                                <td class="px-4 py-3 text-zinc-600">{{ optional($campaign->launched_at)->format('Y-m-d') ?: '—' }}</td>
-                                <td class="px-4 py-3 text-zinc-600">{{ optional($campaign->updated_at)->format('Y-m-d') }}</td>
-                                <td class="px-4 py-3 text-right">
-                                    <div class="inline-flex flex-wrap justify-end gap-2">
-                                        <a href="{{ route('marketing.campaigns.show', $campaign) }}" wire:navigate class="inline-flex rounded-full border border-zinc-300 bg-zinc-50 px-3 py-1 text-xs font-semibold text-zinc-700">Open</a>
-                                        <a href="{{ route('marketing.campaigns.edit', $campaign) }}" wire:navigate class="inline-flex rounded-full border border-zinc-300 bg-zinc-50 px-3 py-1 text-xs font-semibold text-zinc-700">Edit</a>
-                                    </div>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="9" class="px-4 py-8 text-center text-zinc-500">No campaigns created yet.</td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-            <div class="pt-3">{{ $campaigns->links() }}</div>
+            @if($campaigns->hasPages())<div class="cm-pad">{{ $campaigns->links() }}</div>@endif
         </section>
     </div>
 </x-layouts::app>

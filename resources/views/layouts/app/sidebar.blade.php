@@ -67,6 +67,9 @@
       ->filter(fn (mixed $switch): bool => is_array($switch) && trim((string) ($switch['href'] ?? '')) !== '')
       ->values();
   $workspaceDirectory = $consoleSwitches->firstWhere('key', 'workspace-directory');
+  $memberWorkspaces = collect($navigationShell['member_workspaces'] ?? []);
+  $canAddStore = $navigationShell['can_add_store'] ?? false;
+  $showStorePicker = $isTenantWorkspace && ! $workspaceDirectory && ($memberWorkspaces->count() > 1 || $canAddStore);
   $workspaceShortcuts = $consoleSwitches->whereIn('group', ['Pinned', 'Recent']);
   $brandMarkSrc = (string) $tenantBrand['icon_url'];
   $brandLightLogoSrc = (string) $tenantBrand['light_logo_url'];
@@ -135,10 +138,12 @@
     <flux:sidebar.toggle class="lg:hidden mf-global-sidebar-toggle" icon="bars-2" />
     @if($contextBackHref)
       <a href="{{ $contextBackHref }}" wire:navigate class="eb-context-back" aria-label="Back to {{ request()->routeIs('field-service.jobs.show') ? 'jobs' : 'customers' }}">
-        <flux:icon.chevron-left class="size-5" aria-hidden="true" />
+        <span class="font-semibold">Back</span>
       </a>
     @endif
-    @if($workspaceNavPhoto)
+    @if($showStorePicker)
+      @include('layouts.app.store-picker')
+    @elseif($workspaceNavPhoto)
       <a class="eb-mobile-context eb-mobile-home" href="{{ $workspaceHome }}" wire:navigate aria-label="Open {{ $activeTenant->name }} workspace home">
         <img class="eb-nav-photo" src="{{ $workspaceNavPhoto }}" width="44" height="36" alt="" decoding="async">
         <strong>{{ $title ?? 'Workspace' }}</strong>
@@ -150,6 +155,7 @@
         <span>{{ $isLandlordShell ? 'Owner console' : 'Everbranch' }}</span>
       </div>
     @endif
+    @unless($showStorePicker)
     <a href="{{ $hrefDashboard }}" wire:navigate class="mf-global-brand-link" aria-label="Open Everbranch home">
       <span class="mf-global-brand-mark" aria-hidden="true"><img src="{{ asset('brand/everbranch-mark.svg') }}" alt="" /></span>
       <span class="eb-carved-name"><img src="{{ asset('brand/everbranch-wordmark.svg') }}" width="125" height="21" alt="Everbranch"></span>
@@ -159,6 +165,7 @@
       <flux:icon.chevron-right class="size-3.5" aria-hidden="true" />
       <strong>{{ $locationLabel }}</strong>
     </div>
+    @endunless
   </div>
   @include('layouts.app.workspace-navigation')
 
@@ -573,6 +580,13 @@
     function scrollTop() {
       const main = document.getElementById('app-main');
       const doScroll = () => {
+        // A phone can focus an invalid input before Livewire resets the
+        // scroll position. Keep the field and its recovery message together.
+        const invalid = main?.querySelector('[autofocus][aria-invalid="true"], [role="alert"][autofocus]');
+        if (invalid?.getClientRects().length) {
+          invalid.scrollIntoView({ block: 'center', behavior: 'instant' });
+          return;
+        }
         // Preserve native anchor navigation, including the ticket form below Bud on phones.
         if (window.location.hash && document.getElementById(window.location.hash.slice(1))) return;
         if (main) {
@@ -597,6 +611,8 @@
 @if(request()->routeIs('app.start', 'dashboard', 'marketing.overview', 'field-service.index', 'account-help.index', 'pouring.index', 'workspace.guide', 'client.projects.index', 'soccer.workspace', 'watershed.fellowship')
     || (request()->routeIs('workspace-settings.index') && $user && $invitationTenant instanceof \App\Models\Tenant && \App\Support\Auth\HomeRedirect::needsPersonalSetupLanding($user, $invitationTenant)))
     @if($invitationTenant instanceof \App\Models\Tenant && $user && !\App\Support\Auth\HomeRedirect::isPlatformOperator($user)
+        && session('switched_workspace_id') !== $invitationTenant->id
+        && data_get($invitationTenant->accessProfile?->metadata, 'self_service_offer') !== 'store'
         && app(\App\Services\Onboarding\WorkspaceSetupInvitation::class)->pending($invitationTenant, $user))
         @include('onboarding.partials.workspace-invitation', ['tenant' => $invitationTenant])
     @endif

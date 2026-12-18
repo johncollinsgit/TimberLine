@@ -14,8 +14,10 @@
             <a href="{{ route('platform.promo') }}#guide-tab-websites">Websites</a>
             <a href="{{ route('platform.plans') }}">Plans</a>
             <a href="{{ route('login') }}">Log in</a>
-            <a class="eb-studio-support-nav__cta" href="{{ route('platform.plans') }}"><x-everbranch.action-leaf />Pricing</a>
+            @unless(request()->routeIs('platform.plans'))
+                <a class="eb-studio-support-nav__cta" href="{{ route('platform.plans') }}"><x-everbranch.action-leaf />Pricing</a>
+            @endunless
         </div>
+        @include('platform.partials.ask-everbranch')
     </nav>
 </header>
-@include('platform.partials.ask-everbranch')

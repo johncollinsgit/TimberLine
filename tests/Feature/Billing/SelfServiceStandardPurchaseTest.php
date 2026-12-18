@@ -9,10 +9,16 @@ use App\Models\TenantBillingSubscription;
 use App\Models\TenantCommercialOverride;
 use App\Models\TenantModuleEntitlement;
 use App\Models\User;
+use App\Services\Billing\SelfServiceOffer;
 use App\Services\Billing\SelfServicePurchaseEligibility;
 use App\Services\Billing\SelfServiceStandardPurchaseService;
+use App\Services\Billing\StorePricing;
 use App\Services\Billing\StripeWebhookIngestService;
+use App\Services\Bud\TenantBudService;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Validation\ValidationException;
 
 function standardBuyer(): array
 {
@@ -29,11 +35,22 @@ function standardIntent(Tenant $tenant): array
     return (array) data_get(TenantCommercialOverride::withoutGlobalScopes()->where('tenant_id', $tenant->id)->first()->billing_mapping, 'self_service_purchase');
 }
 
+function storeOfferBuyer(): array
+{
+    [$tenant, $actor] = standardBuyer();
+    TenantAccessProfile::query()->where('tenant_id', $tenant->id)->update([
+        'plan_key' => 'base', 'metadata' => ['self_service_registration' => true, 'self_service_offer' => 'store'],
+    ]);
+    $actor->forceFill(['role' => 'admin'])->save();
+
+    return [$tenant, $actor];
+}
+
 function standardSession(array $intent, bool $paid = true): array
 {
     return ['id' => 'cs_standard', 'object' => 'checkout.session', 'url' => 'https://checkout.stripe.com/c/pay/fixture',
         'mode' => 'subscription', 'status' => $paid ? 'complete' : 'open', 'payment_status' => $paid ? 'paid' : 'unpaid',
-        'client_reference_id' => $intent['id'], 'currency' => 'usd', 'amount_subtotal' => 79800, 'livemode' => false,
+        'client_reference_id' => $intent['id'], 'currency' => 'usd', 'amount_subtotal' => ($intent['quote']['offer_key'] ?? '') === 'store' ? $intent['quote']['subtotal_cents'] : 79800, 'livemode' => $intent['livemode'] ?? false,
         'customer' => $paid ? 'cus_standard' : null, 'invoice' => $paid ? 'in_standard' : null, 'subscription' => $paid ? 'sub_standard' : null,
         'metadata' => ['purpose' => 'self_service_standard', 'purchase_id' => $intent['id'], 'quote_hash' => $intent['quote']['quote_hash'], 'tenant_id' => (string) $intent['quote']['tenant_id']],
     ];
@@ -50,16 +67,25 @@ function standardProvider(Tenant $tenant, array $overrides = []): void
         if ($path === '/v1/tax/settings') {
             return Http::response(['status' => $overrides['tax_status'] ?? 'active']);
         }
+        if ($path === '/v1/billing_portal/configurations/bpc_StoreFixture') {
+            return Http::response(array_replace_recursive([
+                'id' => 'bpc_StoreFixture', 'active' => true, 'is_default' => false, 'livemode' => $overrides['livemode'] ?? false,
+                'features' => [
+                    'invoice_history' => ['enabled' => true], 'payment_method_update' => ['enabled' => true],
+                    'subscription_cancel' => ['enabled' => true, 'mode' => 'at_period_end'], 'subscription_update' => ['enabled' => false],
+                ],
+            ], $overrides['portal'] ?? []));
+        }
         $intent = standardIntent($tenant);
         if ($path === '/v1/checkout/sessions' || $path === '/v1/checkout/sessions/cs_standard') {
             return Http::response([...standardSession($intent, $request->method() !== 'POST'), ...($overrides['session'] ?? [])]);
         }
         if ($path === '/v1/subscriptions/sub_standard') {
             return Http::response([
-                'id' => 'sub_standard', 'object' => 'subscription', 'status' => $overrides['subscription_status'] ?? 'active', 'livemode' => false,
+                'id' => 'sub_standard', 'object' => 'subscription', 'status' => $overrides['subscription_status'] ?? 'active', 'livemode' => $overrides['livemode'] ?? false,
                 'customer' => 'cus_standard', 'latest_invoice' => $overrides['latest_invoice'] ?? 'in_standard', 'current_period_end' => now()->addMonth()->timestamp,
                 'metadata' => ['purchase_id' => $intent['id']],
-                'items' => ['data' => [['quantity' => 1, 'price' => ['currency' => 'usd', 'unit_amount' => 29900, 'recurring' => ['interval' => 'month', 'interval_count' => 1]]]]],
+                'items' => ['data' => [['quantity' => 1, 'price' => ['currency' => 'usd', 'unit_amount' => $overrides['monthly_cents'] ?? 29900, 'recurring' => ['interval' => 'month', 'interval_count' => 1]]]]],
             ]);
         }
         if ($path === '/v1/invoices/in_standard') {
@@ -111,7 +137,8 @@ function confirmStandard(Tenant $tenant, string $type = 'checkout.session.comple
     $event = ['id' => $id, 'type' => $type, 'livemode' => false, 'created' => now()->timestamp,
         'data' => ['object' => standardSession(standardIntent($tenant))], ...$changes];
     $payload = json_encode($event, JSON_THROW_ON_ERROR);
-    $time = now()->timestamp;
+    // Stripe signature tolerance uses the wall clock, independent of the offer date.
+    $time = time();
     $signature = 't='.$time.',v1='.hash_hmac('sha256', $time.'.'.$payload, 'whsec_standard');
 
     return app(StripeWebhookIngestService::class)->ingest($payload, $signature);
@@ -119,11 +146,384 @@ function confirmStandard(Tenant $tenant, string $type = 'checkout.session.comple
 
 beforeEach(function (): void {
     config()->set('self_service_purchase.enabled', true);
+    config()->set('self_service_purchase.store_portal_configuration', 'bpc_StoreFixture');
     config()->set('self_service_purchase.webhook_verified', true);
     config()->set('services.stripe.secret', 'sk_test_standard_fixture');
     config()->set('services.stripe.account_id', 'acct_standard');
     config()->set('services.stripe.webhook_secret', 'whsec_standard');
     config()->set('services.stripe.api_base', 'https://api.stripe.com');
+});
+
+test('Store pricing changes at New York midnight without refreshing cached configuration', function (): void {
+    Http::preventStrayRequests();
+    $this->travelTo(CarbonImmutable::parse('2027-02-01 04:59:59 UTC'));
+    $intro = StorePricing::current();
+    expect(StorePricing::cutoff()->toIso8601String())->toBe('2027-02-01T00:00:00-05:00')
+        ->and(StorePricing::introductory())->toBeTrue()
+        ->and($intro['version'])->toBe('store-24-v1')->and($intro['monthly_cents'])->toBe(2400);
+    $this->travelTo(CarbonImmutable::parse('2027-02-01 05:00:00 UTC'));
+    expect(StorePricing::introductory())->toBeFalse()
+        ->and(StorePricing::current())->toBe(StorePricing::regular())
+        ->and(StorePricing::regular())->toBe(array_replace($intro, ['version' => 'store-39-v1', 'monthly_cents' => 3900]));
+    Http::assertNothingSent();
+});
+
+test('an audited Store trial keeps its starting price after expiry and ignores client supplied pricing', function (string $started, int $amount, string $version): void {
+    $this->travelTo(CarbonImmutable::parse($started));
+    Notification::fake();
+    Http::preventStrayRequests();
+    config()->set(['self_service.registration_enabled' => true, 'self_service.trial_enabled' => true, 'self_service_purchase.store_enabled' => true]);
+    $actor = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'role' => 'self_service_pending',
+        'requested_via' => 'self_service_registration', 'onboarding_guide_answers' => ['store_start' => true]]);
+    $this->actingAs($actor)->post(route('workspace.first-login.store'), [
+        'workspace_name' => 'Fictional Trial Shop', 'us_business' => '1', 'offer_version' => 'store-24-v1', 'monthly_cents' => 1,
+        'self_service_trial' => ['started_at' => '2026-12-01T00:00:00+00:00'],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    $tenant = $actor->tenants()->firstOrFail();
+    $clock = $tenant->accessProfile->metadata['self_service_trial'];
+    $this->travelTo(CarbonImmutable::parse('2027-04-01 12:00 UTC'));
+    $actor->refresh();
+    $service = app(SelfServiceStandardPurchaseService::class);
+    $quote = $service->quote($tenant, $actor, []);
+    expect(StorePricing::current()['monthly_cents'])->toBe(3900)
+        ->and(SelfServiceOffer::forTenant($tenant->id)['monthly_cents'])->toBe($amount)
+        ->and($quote['offer_version'])->toBe($version)->and($quote['terms_version'])->toBe('everbranch-'.$version)
+        ->and($quote['monthly_cents'])->toBe($amount)->and($quote['setup_cents'])->toBe(0)
+        ->and($quote['subtotal_cents'])->toBe($amount)
+        ->and($tenant->accessProfile()->first()->metadata['self_service_trial'])->toBe($clock);
+    Http::assertNothingSent();
+    standardProvider($tenant, ['monthly_cents' => $amount,
+        'invoice' => ['subtotal' => $amount, 'total' => $amount, 'amount_paid' => $amount], 'payment' => ['amount_received' => $amount]]);
+    expect(startStandard($tenant, $actor)['ok'])->toBeTrue();
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && $request['line_items[0][price_data][unit_amount]'] === $amount
+        && $request['line_items[0][price_data][recurring][interval]'] === 'month'
+        && ! isset($request['line_items[1][price_data][unit_amount]']));
+    expect(confirmStandard($tenant)['ok'])->toBeTrue()->and(confirmStandard($tenant)['ok'])->toBeTrue()
+        ->and(TenantBillingReceipt::withoutGlobalScopes()->sole()->subtotal_amount_cents)->toBe($amount)
+        ->and(app(\App\Services\Onboarding\SelfServiceTrialService::class)->status($tenant))->toMatchArray(['state' => 'paid', 'started_at' => null])
+        ->and(SelfServiceOffer::forTenant($tenant)['monthly_cents'])->toBe($amount)
+        // MySQL reorders object keys. Keep strict types, the quote hash and all list ordering.
+        ->and(collect(standardIntent($tenant)['quote'])->sortKeys()->all())->toBe(collect($quote)->sortKeys()->all());
+})->with([
+    'last second of January in New York' => ['2027-02-01 04:59:59 UTC', 2400, 'store-24-v1'],
+    'first second of February in New York' => ['2027-02-01 05:00:00 UTC', 3900, 'store-39-v1'],
+]);
+
+test('Store cannot submit a stale unaccepted price after the cutoff without a qualifying trial', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2027-02-01 04:59:59 UTC'));
+    [$tenant, $actor] = storeOfferBuyer();
+    config()->set('self_service_purchase.store_enabled', true);
+    Http::preventStrayRequests();
+    $service = app(SelfServiceStandardPurchaseService::class);
+    $oldQuote = $service->quote($tenant, $actor, []);
+    $this->travelTo(CarbonImmutable::parse('2027-02-01 05:00:00 UTC'));
+    expect(fn () => $service->checkout($tenant, $actor, [], ['terms_accepted' => true, 'quote_hash' => $oldQuote['quote_hash']]))
+        ->toThrow(ValidationException::class);
+    expect(TenantBillingFulfillment::withoutGlobalScopes()->count())->toBe(0);
+    Http::assertNothingSent();
+});
+
+test('Store accepted purchases remain frozen across the price change and replay', function (bool $paid): void {
+    $this->travelTo(CarbonImmutable::parse('2027-02-01 04:45:00 UTC'));
+    [$tenant, $actor] = storeOfferBuyer();
+    config()->set('self_service_purchase.store_enabled', true);
+    $provider = ['monthly_cents' => 2400, 'invoice' => ['subtotal' => 2400, 'total' => 2400, 'amount_paid' => 2400],
+        'payment' => ['amount_received' => 2400]];
+    standardProvider($tenant, $provider);
+    expect(startStandard($tenant, $actor)['ok'])->toBeTrue();
+    $original = standardIntent($tenant);
+    if ($paid) {
+        expect(confirmStandard($tenant)['ok'])->toBeTrue();
+    }
+    $this->travelTo(CarbonImmutable::parse('2027-02-01 05:01:00 UTC'));
+    $service = app(SelfServiceStandardPurchaseService::class);
+    expect(StorePricing::current()['monthly_cents'])->toBe(3900)
+        ->and(SelfServiceOffer::forTenant($tenant)['monthly_cents'])->toBe(2400)
+        ->and(collect($service->quoteForReview($tenant, $actor, []))->sortKeys()->all())->toBe(collect($original['quote'])->sortKeys()->all());
+    config()->set('bud.core_enabled', true);
+    $answer = app(TenantBudService::class)->respond($tenant, $actor, 'How much is my Store plan?');
+    expect($answer['reply'])->toContain('$24/month')->not->toContain('$39/month');
+    if (! $paid) {
+        standardProvider($tenant, ['session' => ['status' => 'open', 'payment_status' => 'unpaid', 'subscription' => null, 'invoice' => null]]);
+        expect(startStandard($tenant, $actor)['ok'])->toBeTrue();
+        Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+    }
+    standardProvider($tenant, $provider);
+    expect(confirmStandard($tenant)['ok'])->toBeTrue()->and(confirmStandard($tenant)['ok'])->toBeTrue()
+        ->and(standardIntent($tenant)['id'])->toBe($original['id'])
+        ->and(standardIntent($tenant)['quote'])->toBe($original['quote'])
+        ->and(TenantBillingReceipt::withoutGlobalScopes()->sole()->subtotal_amount_cents)->toBe(2400)
+        ->and(TenantBillingSubscription::withoutGlobalScopes()->count())->toBe(1);
+    Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+})->with(['accepted pending checkout' => false, 'paid subscription' => true]);
+
+test('a stale Store quote cannot replace a separate purchase or change its authorized price', function (string $change): void {
+    $this->travelTo(CarbonImmutable::parse('2027-02-01 04:59:59 UTC'));
+    [$tenant, $actor] = storeOfferBuyer();
+    config()->set('self_service_purchase.store_enabled', true);
+    $service = app(SelfServiceStandardPurchaseService::class);
+    $stale = $service->quote($tenant, $actor, []);
+    $this->travelTo(CarbonImmutable::parse('2027-02-01 05:00:00 UTC'));
+    standardProvider($tenant);
+    expect(startStandard($tenant, $actor)['ok'])->toBeTrue();
+    $override = TenantCommercialOverride::withoutGlobalScopes()->where('tenant_id', $tenant->id)->firstOrFail();
+    $mapping = $override->billing_mapping;
+    $intent = &$mapping['self_service_purchase'];
+    match ($change) {
+        'stale quote' => $intent['quote'] = $stale,
+        'other purchase' => $intent['id'] = 'unrelated',
+        'wrong recurring line' => $intent['request']['line_items[0][price_data][unit_amount]'] = 2400,
+        'wrong currency' => $intent['request']['line_items[0][price_data][currency]'] = 'eur',
+        'wrong interval' => $intent['request']['line_items[0][price_data][recurring][interval]'] = 'week',
+        'extra setup' => $intent['request']['line_items[1][price_data][unit_amount]'] = 100,
+    };
+    $override->forceFill(['billing_mapping' => $mapping])->save();
+    Http::swap(new \Illuminate\Http\Client\Factory);
+    Http::preventStrayRequests();
+    expect(SelfServiceOffer::forTenant($tenant)['monthly_cents'])->toBe(3900);
+    expect(fn () => $service->checkout($tenant, $actor, [], ['terms_accepted' => true, 'quote_hash' => $intent['quote']['quote_hash']]))
+        ->toThrow(ValidationException::class);
+    Http::assertNothingSent();
+    expect(TenantBillingReceipt::withoutGlobalScopes()->count())->toBe(0);
+})->with(['stale quote', 'other purchase', 'wrong recurring line', 'wrong currency', 'wrong interval', 'extra setup']);
+
+test('Store refuses the prior recurring amount on a new regular-price subscription', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2027-02-01 05:00:00 UTC'));
+    [$tenant, $actor] = storeOfferBuyer();
+    config()->set('self_service_purchase.store_enabled', true);
+    standardProvider($tenant, ['monthly_cents' => 2400, 'invoice' => ['subtotal' => 3900, 'total' => 3900, 'amount_paid' => 3900],
+        'payment' => ['amount_received' => 3900]]);
+    expect(startStandard($tenant, $actor)['ok'])->toBeTrue()
+        ->and(confirmStandard($tenant)['ok'])->toBeFalse()
+        ->and(app(SelfServicePurchaseEligibility::class)->paidForTenant($tenant))->toBeFalse()
+        ->and(TenantBillingReceipt::withoutGlobalScopes()->count())->toBe(0)
+        ->and(TenantModuleEntitlement::withoutGlobalScopes()->count())->toBe(0);
+});
+
+test('Store stays private with no checkout request while the independent rollout is closed', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2027-01-15 12:00:00 UTC'));
+    [$tenant, $actor] = storeOfferBuyer();
+    config()->set('self_service_purchase.store_enabled', false);
+    Http::fake();
+    $this->withoutVite()->actingAs($actor)
+        ->withSession(['tenant_id' => $tenant->id, 'everbranch.branch_selection' => ['sms', 'campaigns']])
+        ->get(route('self-service.purchase', ['tenant' => $tenant->slug]))
+        ->assertOk()->assertSeeText('Everbranch Store')->assertSeeText('$24.00')->assertSeeText('No setup fee')
+        ->assertSeeText('Store checkout is not open yet')->assertDontSeeText('$499')->assertDontSeeText('$299')
+        ->assertDontSee('name="terms_accepted"', false);
+    expect(startStandard($tenant, $actor)['ok'])->toBeFalse()
+        ->and(TenantBillingFulfillment::withoutGlobalScopes()->count())->toBe(0);
+    $legacy = app(\App\Services\Billing\StripeHostedBillingService::class);
+    expect($legacy->createAddonCheckoutSession($tenant, $actor, 'managed_website')['ok'])->toBeFalse()
+        ->and($legacy->createCheckoutSession($tenant, $actor, [])['ok'])->toBeFalse();
+    Http::assertNothingSent();
+});
+
+test('opening Store subscriptions discloses the sales pilot before signup, activation and checkout recovery', function (): void {
+    $this->withoutVite();
+    $this->travelTo(CarbonImmutable::parse('2027-01-15 12:00:00 UTC'));
+    config()->set([
+        'self_service_purchase.store_enabled' => true,
+        'self_service.trial_enabled' => true, 'self_service.registration_enabled' => true,
+        'managed_website.store_sales_enabled' => false,
+    ]);
+    $notice = 'Online orders require pilot approval.';
+    Http::preventStrayRequests();
+    $this->get('/platform/plans')->assertOk()
+        ->assertSeeTextInOrder(['Everbranch Store', $notice, 'Start an online store'])
+        ->assertDontSeeText('Store checkout is not open yet');
+    [$tenant, $actor] = storeOfferBuyer();
+    $review = fn () => $this->actingAs($actor)->withSession(['tenant_id' => $tenant->id])
+        ->get(route('self-service.purchase', ['tenant' => $tenant->slug]))->assertOk();
+    $review()->assertSeeTextInOrder(['Review Store plan', $notice, 'I accept', 'Activate plan']);
+    Http::assertNothingSent();
+
+    standardProvider($tenant);
+    expect(startStandard($tenant, $actor)['ok'])->toBeTrue();
+    $review()->assertSeeTextInOrder([$notice, 'I accept', 'Resume checkout']);
+    expect(TenantBillingFulfillment::withoutGlobalScopes()->count())->toBe(1);
+});
+
+test('Store activation charges only its monthly line and grants just the six included tools after verification', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2027-01-15 12:00:00 UTC'));
+    [$tenant, $actor] = storeOfferBuyer();
+    config()->set('self_service_purchase.store_enabled', true);
+    standardProvider($tenant, [
+        'monthly_cents' => 2400,
+        'invoice' => ['subtotal' => 2400, 'total' => 2400, 'amount_paid' => 2400],
+        'payment' => ['amount_received' => 2400],
+    ]);
+    $service = app(SelfServiceStandardPurchaseService::class);
+    $quote = $service->quote($tenant, $actor, []);
+    expect($quote['offer_key'])->toBe('store')->and($quote['quote_hash_version'])->toBe(3)
+        ->and($quote['monthly_cents'])->toBe(2400)->and($quote['setup_cents'])->toBe(0)
+        ->and($quote['subtotal_cents'])->toBe(2400)
+        ->and($quote['branches'])->toBe(['customers', 'managed_website', 'messaging', 'reviews', 'rewards', 'wishlist']);
+    expect(fn () => $service->quote($tenant, $actor, ['sms']))->toThrow(\Illuminate\Validation\ValidationException::class);
+    expect(startStandard($tenant, $actor)['ok'])->toBeTrue();
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && $request['line_items[0][price_data][unit_amount]'] === 2400
+        && $request['line_items[0][price_data][recurring][interval]'] === 'month'
+        && ! isset($request['line_items[1][price_data][unit_amount]']));
+    expect($service->quoteForReview($tenant, $actor, [])['quote_hash'])->toBe($quote['quote_hash'])
+        ->and(app(SelfServicePurchaseEligibility::class)->paidForTenant($tenant))->toBeFalse();
+    expect(confirmStandard($tenant)['ok'])->toBeTrue()
+        ->and(confirmStandard($tenant)['ok'])->toBeTrue()
+        ->and(app(SelfServicePurchaseEligibility::class)->paidForTenant($tenant))->toBeTrue()
+        ->and(TenantBillingSubscription::withoutGlobalScopes()->sole()->purchase_key)->toBe('offer.store')
+        ->and(TenantBillingReceipt::withoutGlobalScopes()->sole()->subtotal_amount_cents)->toBe(2400)
+        ->and(TenantBillingFulfillment::withoutGlobalScopes()->sole()->desired_plan_key)->toBe('store')
+        ->and(TenantModuleEntitlement::withoutGlobalScopes()->orderBy('module_key')->pluck('module_key')->all())->toBe($quote['branches']);
+    $access = app(\App\Services\Tenancy\TenantModuleAccessResolver::class);
+    foreach ($quote['branches'] as $key) {
+        expect($access->canAccess($tenant->id, $key))->toBeTrue($key);
+    }
+    foreach (['field_service', 'reporting', 'campaigns', 'bulk_email_marketing', 'sms'] as $key) {
+        expect($access->canAccess($tenant->id, $key))->toBeFalse($key);
+    }
+    expect(fn () => $service->activateIncludedBranches($tenant, $actor, ['campaigns']))->toThrow(\Illuminate\Validation\ValidationException::class);
+    $catalog = app(\App\Services\Tenancy\TenantModuleCatalogService::class);
+    expect($catalog->activateModuleForTenant($tenant->id, 'sms', $actor->id)['ok'])->toBeFalse()
+        ->and(collect($catalog->tenantStorePayload($tenant->id, 'marketing')['modules'])->pluck('purchase')->filter()->all())->toBe([]);
+    expect(confirmStandard($tenant, 'customer.subscription.deleted', 'evt_store_canceled')['ok'])->toBeTrue()
+        ->and(app(SelfServicePurchaseEligibility::class)->paidForTenant($tenant))->toBeFalse()
+        ->and(app(SelfServicePurchaseEligibility::class)->hasVerifiedPurchase($tenant))->toBeTrue();
+});
+
+test('a paid Store needs publication, setup, rehearsal, pilot approval and owner confirmation before taking orders', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2027-01-15 12:00:00 UTC'));
+    $this->withoutVite();
+    [$tenant, $actor] = storeOfferBuyer();
+    config()->set([
+        'self_service_purchase.store_enabled' => true, 'services.stripe.secret' => 'sk_live_fictional_pilot_only',
+        'tenant_payments.setup_enabled' => true, 'tenant_payments.self_service_setup_enabled' => true,
+        'tenant_payments.self_service_collection_enabled' => true, 'tenant_payments.stripe_direct_webhooks_verified' => true,
+        'managed_website.editor_enabled' => true, 'managed_website.publishing_enabled' => true, 'managed_website.public_render_enabled' => true,
+        'managed_website.commerce_enabled' => true, 'managed_website.commerce_operations_enabled' => true,
+        'managed_website.commerce_operations_tenant_ids' => [], 'managed_website.screenshot_enabled' => false,
+        'managed_website.order_notifications_enabled' => true, 'managed_website.order_notifications_sender_approved' => true,
+        'managed_website.order_notifications_mailer' => 'native_test', 'managed_website.order_notifications_from_address' => 'orders@everbranch.example',
+        'managed_website.order_notifications_from_name' => 'Everbranch order updates', 'mail.mailers.native_test' => ['transport' => 'array'],
+        'tenancy.domains.canonical.base_domain' => 'theeverbranch.com', 'managed_website.stripe_connect_webhook_secret' => 'whsec_fictional_pilot',
+        'commercial.billing_readiness.tenant_payments' => ['enabled' => true, 'tenant_slugs' => [], 'connect_webhooks_verified' => true,
+            'automatic_tax_enabled' => true, 'tax_decision_confirmed' => true],
+    ]);
+    standardProvider($tenant, [
+        'monthly_cents' => 2400, 'livemode' => true,
+        'invoice' => ['subtotal' => 2400, 'total' => 2400, 'amount_paid' => 2400, 'livemode' => true],
+        'payment' => ['amount_received' => 2400, 'livemode' => true],
+    ]);
+    expect(startStandard($tenant, $actor)['ok'])->toBeTrue()
+        ->and(confirmStandard($tenant, changes: ['livemode' => true])['ok'])->toBeTrue();
+    Http::fake();
+    $launch = app(App\Services\ManagedWebsite\StoreReadiness::class);
+    $commerce = app(App\Services\ManagedWebsite\WebsiteCommerceService::class);
+    $websites = app(App\Services\ManagedWebsite\ManagedWebsiteService::class);
+    $site = $websites->createSite($tenant, $actor);
+    expect($launch->forTenant($tenant)['state'])->toBe('Private draft');
+    app(App\Services\ManagedWebsite\WebsitePilotService::class)->saveSetup($tenant, $site, [
+        'contact_name' => $tenant->name, 'contact_email' => 'pilot@example.test',
+    ], $actor);
+    $websites->publish($site->fresh(), $actor);
+    expect($launch->forTenant($tenant)['state'])->toBe('Website published');
+    App\Models\TenantPaymentAccount::query()->create(['tenant_id' => $tenant->id, 'provider_account_id' => 'acct_FictionalPilot',
+        'status' => 'ready', 'charges_enabled' => true, 'payouts_enabled' => true, 'details_submitted' => true, 'metadata' => ['routing_mode' => 'direct']]);
+    app(App\Services\ManagedWebsite\WebsiteShippingSetupService::class)->saveLocation($site, [
+        'name' => 'Pickup', 'street1' => '101 Example St', 'city' => 'Raleigh', 'state' => 'NC', 'zip' => '27601', 'is_default' => 1,
+    ], $actor);
+    $product = $commerce->saveProduct($site, ['title' => 'Cup', 'status' => 'active', 'product_type' => 'physical',
+        'track_inventory' => true, 'inventory_quantity' => 3, 'price' => '12.50']);
+    expect($launch->forTenant($tenant)['state'])->toBe('Checkout ready')
+        ->and($commerce->checkoutReadiness($tenant)['ready'])->toBeFalse();
+    $url = route('managed-website.store-launch', ['tenant' => $tenant->slug]);
+    $this->actingAs($actor)->get(route('managed-website.commerce.shipping', ['tenant' => $tenant->slug]))
+        ->assertOk()->assertSeeText('Pickup locations')->assertDontSeeText('Carrier services and destinations')
+        ->assertDontSeeText('Reviewed package presets')->assertDontSeeText('Review product weights');
+    $this->actingAs($actor)->post($url, ['action' => 'review', 'variant_id' => $product->variants()->firstOrFail()->id,
+        'quantity' => 1, 'fulfillment' => 'pickup'])->assertRedirect();
+    $ticket = ['test_id' => $launch->settings($site)['test']['id']];
+    $this->post($url, ['action' => 'place'] + $ticket)->assertRedirect();
+    $this->post($url, ['action' => 'fulfill'] + $ticket)->assertRedirect();
+    $open = ['action' => 'open', 'confirm_open' => 1] + $ticket;
+    $this->post($url, $open)->assertForbidden();
+    config()->set('managed_website.commerce_operations_tenant_ids', [$tenant->id]);
+    $this->post($url, $open)->assertForbidden();
+    config()->set('managed_website.store_sales_enabled', true);
+    $this->post($url, ['action' => 'open'] + $ticket)->assertSessionHasErrors('confirm_open');
+    $this->post($url, $open)->assertRedirect();
+    expect($launch->forTenant($tenant)['state'])->toBe('Accepting orders')
+        ->and($commerce->checkoutReadiness($tenant)['ready'])->toBeTrue();
+    Http::assertNothingSent();
+    $host = 'https://'.$site->subdomain.'.theeverbranch.com';
+    $email = 'shopper@example.test';
+    $token = Illuminate\Support\Str::random(64);
+    Illuminate\Support\Facades\Cache::put('website-shopper-link:'.hash('sha256', $token),
+        ['tenant_id' => $tenant->id, 'site_id' => $site->id, 'email' => $email], now()->addMinutes(15));
+    $this->post($host.'/account/verify/'.$token)->assertRedirect()->assertSessionHas('website_verification_'.$site->id);
+    $customer = App\Models\WebsiteCustomer::query()->forTenant($tenant)->where('email', $email)->firstOrFail();
+    $identity = app(App\Services\ManagedWebsite\WebsiteShopperIdentity::class);
+    $session = session()->driver();
+    expect($identity->checkoutEvidence($session, $site, $customer, $email))->toBe([]);
+    $profile = App\Models\MarketingProfile::query()->create(['tenant_id' => $tenant->id, 'first_name' => 'Shopper', 'email' => $email]);
+    $link = app(App\Services\Marketing\CustomerCommerceLinkService::class)
+        ->link($actor, $tenant->id, $profile, 'website_customer', (string) $customer->id, 'Owner verified this association in person.');
+    expect($identity->checkoutEvidence($session, $site, $customer, 'other@example.test'))->toBe([]);
+    $other = clone $site;
+    $other->tenant_id = $tenant->id + 1;
+    expect($identity->checkoutEvidence($session, $other, $customer, $email))->toBe([]);
+    $actor->tenants()->updateExistingPivot($tenant->id, ['membership_active' => false]);
+    expect($identity->checkoutEvidence($session, $site, $customer, $email))->toBe([]);
+    $actor->tenants()->updateExistingPivot($tenant->id, ['membership_active' => true]);
+    Http::swap(new Illuminate\Http\Client\Factory);
+    Http::fake([...Tests\Support\WebsiteStripeFixture::support(),
+        'https://api.stripe.com/v1/checkout/sessions' => Http::response(['id' => 'cs_pilot', 'url' => 'https://checkout.stripe.com/cs_pilot']),
+    ]);
+    $cart = $commerce->addToCart($commerce->cartFor($site, null), $product->variants()->firstOrFail(), 1);
+    $buyer = ['name' => 'Shopper', 'email' => $email, 'fulfillment_method' => 'pickup', 'reviewed_identity' => ['link_id' => 999]];
+    $checkout = app(App\Services\ManagedWebsite\WebsiteCheckoutService::class);
+    $result = $checkout->begin($cart, $buyer, $host.'/success', $host.'/cart', 'stripe', $session);
+    expect(data_get($result['order']->fresh()->service_request, 'reviewed_identity'))->toMatchArray([
+        'tenant_id' => $tenant->id, 'site_id' => $site->id, 'customer_id' => $customer->id,
+        'profile_id' => $profile->id, 'link_id' => $link->id,
+    ])->and(App\Models\CandleCashTransaction::query()->count())->toBe(0);
+    $this->post($host.'/account/logout')->assertRedirect()->assertSessionMissing('website_verification_'.$site->id);
+    expect($identity->checkoutEvidence(session()->driver(), $site, $customer, $email))->toBe([]);
+    $retry = $checkout->begin($cart, $buyer, $host.'/success', $host.'/cart', 'stripe', session()->driver());
+    expect($retry['order']->id)->toBe($result['order']->id)
+        ->and(data_get($retry['order']->service_request, 'reviewed_identity.link_id'))->toBe($link->id);
+    Http::assertSentCount(2);
+    Http::assertNotSent(fn ($request) => str_contains($request->body(), 'reviewed_identity'));
+    config()->set('commercial.billing_readiness.tenant_payments.tax_decision_confirmed', false);
+    expect($launch->forTenant($tenant)['state'])->toBe('Website published')
+        ->and($commerce->checkoutReadiness($tenant)['ready'])->toBeFalse();
+    $this->post($url, ['action' => 'pause'])->assertRedirect();
+    config()->set('commercial.billing_readiness.tenant_payments.tax_decision_confirmed', true);
+    expect($launch->forTenant($tenant)['state'])->toBe('Checkout ready')
+        ->and($commerce->checkoutReadiness($tenant)['ready'])->toBeFalse();
+    expect(fn () => $checkout->begin($cart, $buyer, $host.'/success', $host.'/cart', 'stripe', session()->driver()))
+        ->toThrow(Symfony\Component\HttpKernel\Exception\HttpException::class);
+    Http::assertSentCount(2);
+});
+
+test('Store rejects a legacy quote, a changed setup fee and the wrong monthly charge', function (): void {
+    [$tenant, $actor] = standardBuyer();
+    $service = app(SelfServiceStandardPurchaseService::class);
+    $standard = $service->quote($tenant, $actor, ['managed_website']);
+    TenantAccessProfile::query()->where('tenant_id', $tenant->id)->update(['metadata' => ['self_service_registration' => true, 'self_service_offer' => 'store']]);
+    config()->set('self_service_purchase.store_enabled', true);
+    standardProvider($tenant);
+    expect(fn () => $service->checkout($tenant, $actor, [], ['terms_accepted' => true, 'quote_hash' => $standard['quote_hash']]))
+        ->toThrow(\Illuminate\Validation\ValidationException::class);
+    Http::assertNothingSent();
+    expect(startStandard($tenant, $actor)['ok'])->toBeTrue()
+        ->and(confirmStandard($tenant)['ok'])->toBeFalse()
+        ->and(app(SelfServicePurchaseEligibility::class)->paidForTenant($tenant))->toBeFalse();
+    $override = TenantCommercialOverride::withoutGlobalScopes()->where('tenant_id', $tenant->id)->firstOrFail();
+    $mapping = $override->billing_mapping;
+    $mapping['self_service_purchase']['quote']['setup_cents'] = 49900;
+    $override->forceFill(['billing_mapping' => $mapping])->save();
+    expect(fn () => $service->quoteForReview($tenant, $actor, []))->toThrow(\Illuminate\Validation\ValidationException::class);
 });
 
 test('an inactive owner membership cannot quote or resume a pending purchase', function (): void {
@@ -564,6 +964,57 @@ function standardPortalProvider(array $changes = []): void
     });
 }
 
+test('Store refuses to start checkout when the provider cannot honor billing controls', function (array $portal): void {
+    $this->travelTo(CarbonImmutable::parse('2027-01-15 12:00:00 UTC'));
+    [$tenant, $actor] = storeOfferBuyer();
+    config()->set(['self_service_purchase.store_enabled' => true, 'services.stripe.secret' => 'sk_live_fictional_only']);
+    standardProvider($tenant, ['livemode' => true, 'portal' => $portal]);
+    expect(startStandard($tenant, $actor)['ok'])->toBeFalse();
+    Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+})->with([
+    'unrelated' => [['id' => 'bpc_Other']],
+    'archived' => [['active' => false]],
+    'test configuration' => [['livemode' => false]],
+    'account default' => [['is_default' => true]],
+    'no invoices' => [['features' => ['invoice_history' => ['enabled' => false]]]],
+    'no card updates' => [['features' => ['payment_method_update' => ['enabled' => false]]]],
+    'no cancellation' => [['features' => ['subscription_cancel' => ['enabled' => false]]]],
+    'immediate cancellation' => [['features' => ['subscription_cancel' => ['mode' => 'immediately']]]],
+    'plan changes' => [['features' => ['subscription_update' => ['enabled' => true]]]],
+]);
+
+test('Store requires its dedicated billing portal before purchase and checks it again on return', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2027-01-15 12:00:00 UTC'));
+    [$tenant, $actor] = storeOfferBuyer();
+    $service = app(SelfServiceStandardPurchaseService::class);
+    config()->set('self_service_purchase.store_enabled', true);
+    foreach (['', 'cus_other', 'bpc_invalid?'] as $invalid) {
+        config()->set('self_service_purchase.store_portal_configuration', $invalid);
+        expect($service->readiness('store')['ready'])->toBeFalse()
+            ->and($service->readiness('standard')['ready'])->toBeTrue();
+    }
+    config()->set('self_service_purchase.store_portal_configuration', 'bpc_StoreFixture');
+    standardProvider($tenant, [
+        'monthly_cents' => 2400, 'invoice' => ['subtotal' => 2400, 'total' => 2400, 'amount_paid' => 2400],
+        'payment' => ['amount_received' => 2400],
+    ]);
+    expect(startStandard($tenant, $actor)['ok'])->toBeTrue()
+        ->and(confirmStandard($tenant)['ok'])->toBeTrue();
+    config()->set('self_service_purchase.store_enabled', false);
+    standardPortalProvider(['session' => ['configuration' => 'bpc_StoreFixture']]);
+    expect($service->createBillingPortal($tenant, $actor)['ok'])->toBeTrue();
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && $request['configuration'] === 'bpc_StoreFixture' && $request['customer'] === 'cus_standard');
+    foreach ([['configuration' => 'bpc_Other'], [], ['configuration' => 'bpc_StoreFixture', 'livemode' => null]] as $session) {
+        standardPortalProvider(['session' => $session]);
+        expect($service->createBillingPortal($tenant, $actor)['ok'])->toBeFalse();
+    }
+    standardPortalProvider();
+    config()->set('self_service_purchase.store_portal_configuration', '');
+    expect($service->createBillingPortal($tenant, $actor)['ok'])->toBeFalse();
+    Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+});
+
 test('the original owner opens platform billing controls when new purchases are paused', function (): void {
     [$tenant, $actor] = standardBuyer();
     standardProvider($tenant);
@@ -581,7 +1032,7 @@ test('the original owner opens platform billing controls when new purchases are 
     expect($service->createBillingPortal($tenant, $actor)['ok'])->toBeTrue();
     expect($service->createBillingPortal($tenant, $actor)['ok'])->toBeTrue();
     Http::assertSent(fn ($request): bool => $request->method() === 'POST' && str_ends_with(parse_url($request->url(), PHP_URL_PATH), '/billing_portal/sessions')
-        && $request['customer'] === 'cus_standard'
+        && $request['customer'] === 'cus_standard' && ! isset($request['configuration'])
         && $request['return_url'] === 'https://app.theeverbranch.com/workspace/purchase?tenant=northline-works');
     Http::assertNotSent(fn ($request): bool => $request->method() === 'POST' && ! str_contains($request->url(), '/billing_portal/sessions'));
     expect(TenantBillingFulfillment::withoutGlobalScopes()->count())->toBe(1)

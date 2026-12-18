@@ -6,9 +6,15 @@ use App\Models\Tenant;
 use App\Models\TenantSite;
 use App\Models\WebsiteCustomer;
 use App\Models\WebsiteOrder;
+use App\Models\WebsiteProduct;
 use App\Services\ManagedWebsite\ManagedWebsiteService;
+use App\Services\ManagedWebsite\StoreReadiness;
+use App\Services\ManagedWebsite\WebsiteShopperIdentity;
+use App\Services\ManagedWebsite\WebsiteStorefrontPresentation;
+use App\Services\ManagedWebsite\WebsiteWishlist;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -19,6 +25,7 @@ class WebsiteShopperAccountController extends Controller
     public function index(Request $request, ManagedWebsiteService $websites): View
     {
         [$tenant, $site] = $this->publicSite($request, $websites);
+        $returnToProduct = $request->integer('product') > 0 && app(StoreReadiness::class)->isStore($tenant);
         $customer = $this->sessionCustomer($request, $tenant, $site);
         $orders = $customer ? WebsiteOrder::query()->withoutPosSimulation()->forTenant($tenant)
             ->where('tenant_site_id', $site->id)->where('website_customer_id', $customer->id)
@@ -27,37 +34,76 @@ class WebsiteShopperAccountController extends Controller
             ->forWebsiteCustomer($customer, (int) $tenant->id) : null;
         $rewardsLabel = app(\App\Services\Tenancy\TenantDisplayLabelResolver::class)->label((int) $tenant->id, 'rewards_label', 'Rewards');
 
-        return view('managed-website.account', compact('site', 'customer', 'orders', 'customerCommerce', 'rewardsLabel'));
+        $savedProducts = $customer ? app(WebsiteWishlist::class)->forAccount($request, $site) : null;
+
+        return view('managed-website.account', compact('site', 'customer', 'orders', 'customerCommerce', 'rewardsLabel', 'savedProducts', 'returnToProduct'));
     }
 
     public function requestLink(Request $request, ManagedWebsiteService $websites): RedirectResponse
     {
         [$tenant, $site] = $this->publicSite($request, $websites);
-        $email = strtolower(trim((string) $request->validate(['email' => ['required', 'email:rfc', 'max:190']])['email']));
+        $input = $request->validate(['email' => ['required', 'email:rfc', 'max:190'], 'product' => ['nullable', 'integer', 'min:1']]);
+        $email = strtolower(trim((string) $input['email']));
+        $unavailable = ['email' => 'Sign-in email is temporarily unavailable. Please try again later.'];
+        if (config('mail.driver') || ! $this->canSendLink((string) config('mail.default'))) {
+            return back()->withErrors($unavailable);
+        }
         $token = Str::random(64);
         $key = $this->tokenKey($token);
-        Cache::put($key, ['tenant_id' => $tenant->id, 'site_id' => $site->id, 'email' => $email], now()->addMinutes(15));
+        $stored = Cache::put($key, ['tenant_id' => $tenant->id, 'site_id' => $site->id, 'email' => $email, 'product' => $input['product'] ?? null], now()->addMinutes(15));
+        if (! $stored) {
+            return back()->withErrors($unavailable);
+        }
         $url = $request->getSchemeAndHttpHost().route('managed-website.store.account.verify', ['token' => $token], false);
         $brand = $tenant->brandProfile?->display_name ?: $tenant->name;
+        $purpose = ! empty($input['product']) ? 'return to your product' : 'view your order history';
         try {
-            Mail::raw("Sign in to your {$brand} account and view your order history:\n\n{$url}\n\nThis link expires in 15 minutes. If you didn't request it, you can ignore this email.", function ($message) use ($email, $brand): void {
+            $sent = Mail::raw("Sign in to your {$brand} account and {$purpose}:\n\n{$url}\n\nThis link expires in 15 minutes. If you didn't request it, you can ignore this email.", function ($message) use ($email, $brand): void {
                 $message->to($email)->subject('Your '.$brand.' sign-in link');
             });
-        } catch (\Throwable $exception) {
+        } catch (\Throwable) {
+            $sent = null;
+        }
+        if (! $sent) {
             Cache::forget($key);
-            throw $exception;
+
+            return back()->withErrors($unavailable);
         }
 
         return back()->with('account_status', 'Check your email for a sign-in link. It expires in 15 minutes.');
     }
 
-    public function verify(Request $request, string $token, ManagedWebsiteService $websites): View
+    /** A sign-in credential cannot be logged or redirected, even by a fallback mailer. */
+    private function canSendLink(string $name, array $seen = []): bool
+    {
+        $mailer = (array) config('mail.mailers.'.$name, []);
+        $override = data_get($mailer, 'to', config('mail.to'));
+        if (! $mailer || isset($override['address']) || isset($seen[$name])) {
+            return false;
+        }
+        $transport = $mailer['transport'] ?? null;
+        if (! in_array($transport, ['failover', 'roundrobin'], true)) {
+            return $transport && $transport !== 'log' && ($transport !== 'array' || app()->environment('testing'));
+        }
+        $seen[$name] = true;
+        foreach ((array) ($mailer['mailers'] ?? []) as $child) {
+            if (! is_string($child) || ! $this->canSendLink($child, $seen)) {
+                return false;
+            }
+        }
+
+        return ! empty($mailer['mailers']);
+    }
+
+    public function verify(Request $request, string $token, ManagedWebsiteService $websites): Response
     {
         [$tenant, $site] = $this->publicSite($request, $websites);
         $payload = Cache::get($this->tokenKey($token));
         abort_unless(is_array($payload) && (int) ($payload['tenant_id'] ?? 0) === (int) $tenant->id && (int) ($payload['site_id'] ?? 0) === (int) $site->id, 404);
 
-        return view('managed-website.account-verify', compact('site', 'token'));
+        return response()->view('managed-website.account-verify', compact('site', 'token'), 200, [
+            'Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer', 'X-Robots-Tag' => 'noindex',
+        ]);
     }
 
     public function consume(Request $request, string $token, ManagedWebsiteService $websites): RedirectResponse
@@ -65,7 +111,10 @@ class WebsiteShopperAccountController extends Controller
         [$tenant, $site] = $this->publicSite($request, $websites);
         $payload = Cache::get($this->tokenKey($token));
         abort_unless(is_array($payload) && (int) ($payload['tenant_id'] ?? 0) === (int) $tenant->id && (int) ($payload['site_id'] ?? 0) === (int) $site->id, 404);
-        $payload = Cache::pull($this->tokenKey($token));
+        // Cache::pull reads and then deletes. Only one POST may claim a valid link.
+        $key = $this->tokenKey($token);
+        abort_unless(Cache::add($key.':claimed', true, now()->addMinutes(15)), 404);
+        $payload = Cache::pull($key);
         abort_unless(is_array($payload) && (int) ($payload['tenant_id'] ?? 0) === (int) $tenant->id && (int) ($payload['site_id'] ?? 0) === (int) $site->id, 404);
         $email = (string) ($payload['email'] ?? '');
         abort_unless(filter_var($email, FILTER_VALIDATE_EMAIL), 404);
@@ -73,6 +122,16 @@ class WebsiteShopperAccountController extends Controller
         abort_unless($customer->status === 'active', 403);
         $request->session()->regenerate();
         $request->session()->put($this->sessionKey($site), (int) $customer->id);
+        app(WebsiteShopperIdentity::class)->verified($request->session(), $site, $customer, $email);
+
+        if (! empty($payload['product']) && app(StoreReadiness::class)->isStore($tenant)
+            && app(WebsiteStorefrontPresentation::class)->capabilities($site, $request)['can_account']) {
+            $product = WebsiteProduct::query()->forTenant($tenant)->where('tenant_site_id', $site->id)
+                ->where('status', 'active')->where('product_type', 'physical')->find($payload['product']);
+            if ($product) {
+                return redirect()->route('managed-website.store.products.show', ['handle' => $product->handle]);
+            }
+        }
 
         return redirect()->route('managed-website.store.account')->with('account_status', 'Welcome back.');
     }
@@ -81,6 +140,7 @@ class WebsiteShopperAccountController extends Controller
     {
         [, $site] = $this->publicSite($request, $websites);
         $request->session()->forget($this->sessionKey($site));
+        app(WebsiteShopperIdentity::class)->forget($request->session(), $site);
         $request->session()->regenerateToken();
 
         return redirect()->route('managed-website.store.account');
@@ -130,6 +190,9 @@ class WebsiteShopperAccountController extends Controller
 
     private function sessionCustomer(Request $request, Tenant $tenant, TenantSite $site): ?WebsiteCustomer
     {
+        if (app(StoreReadiness::class)->isStore($tenant)) {
+            return app(WebsiteShopperIdentity::class)->shopper($request, $site);
+        }
         $id = (int) $request->session()->get($this->sessionKey($site), 0);
 
         return $id > 0 ? WebsiteCustomer::query()->forTenant($tenant)->whereKey($id)->where('status', 'active')->first() : null;

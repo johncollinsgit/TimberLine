@@ -110,8 +110,9 @@ test('everbranch public host keeps the everbranch product surface', function ():
     $this->get('http://theeverbranch.com/')
         ->assertOk()
         ->assertViewIs('platform.watercolor-home')
-        ->assertSeeText('A companion for your business')
-        ->assertDontSeeText('Project estimator');
+        ->assertSeeText('Your business, all in one place.')
+        ->assertDontSeeText('Project estimator')
+        ->assertDontSeeText('Website and software project estimate');
 });
 
 test('everbranch contact page stores messages in the landlord queue', function (): void {

@@ -82,7 +82,8 @@ final class CustomerOrders
         $pickup = str_starts_with($order->group_key, 'pickup:');
         $location = $pickup ? ($order->fulfillment_details['pickup']['name'] ?? $order->checkout?->snapshot['pickup']['name'] ?? null) : null;
 
-        return ['date' => $order->created_at, 'number' => $order->number, 'total' => $order->total_cents,
+        return ['id' => $order->id, 'messages' => $order->status === 'paid' && ! $order->review_required,
+            'date' => $order->created_at, 'number' => $order->number, 'total' => $order->total_cents,
             'source' => $order->review_required ? 'Under review' : ($pickup ? 'Pickup order' : 'Shipping'),
             'receipt' => route('marketplace.public.account.order', $order->id),
             'items' => $order->lines->map(function (OrderLine $line) use ($listings, $pickup, $location, $order) {
@@ -92,8 +93,8 @@ final class CustomerOrders
                 }
                 $event = $pickup ? $line->eventPickup : null;
 
-                return ['title' => $line->title, 'maker_id' => $line->maker_id, 'quantity' => $line->quantity,
-                    'photo' => $listing?->images[0] ?? null, 'url' => $listing ? route('marketplace.public.product', $listing->slug) : null,
+                return ['line' => $line->id, 'ready' => $order->canShowPickupCode($line), 'title' => $line->title, 'maker_id' => $line->maker_id, 'quantity' => $line->quantity,
+                    'photo' => $listing ? ($order->itemPhoto($line) ?? $listing->images[0] ?? null) : null, 'url' => $listing ? route('marketplace.public.product', $listing->slug) : null,
                     'market_id' => $event?->market_id, 'market_name' => $event?->terms['market'] ?? null,
                     'tracking' => $order->fulfillment_details['fedex_tracking'][$line->id] ?? [],
                     'manual_handoff' => ! $pickup && $line->fulfilled_at && $line->tracking_number && empty($order->fulfillment_details['fedex_tracking'][$line->id]),

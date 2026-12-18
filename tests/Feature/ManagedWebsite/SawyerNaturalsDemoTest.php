@@ -78,18 +78,18 @@ test('email link grants only the shopper’s own Website order history', functio
     foreach ([$customer, $other] as $index => $shopper) {
         WebsiteOrder::query()->create(['tenant_id' => $tenant->id, 'tenant_site_id' => $site->id, 'website_customer_id' => $shopper->id, 'number' => 'WEB-ABC1234'.$index, 'lookup_token' => Str::random(56), 'payment_status' => 'paid', 'fulfillment_status' => 'unfulfilled', 'fulfillment_method' => 'ship', 'currency' => 'usd', 'subtotal_cents' => 2500, 'total_cents' => 2500, 'customer_snapshot' => ['email' => $shopper->email]]);
     }
-    $mailBody = '';
-    Mail::shouldReceive('raw')->once()->andReturnUsing(function (string $body) use (&$mailBody): void {
-        $mailBody = $body;
-    });
+    config()->set('mail.default', 'array');
     $host = 'https://sawyer-test.theeverbranch.com';
     $this->post($host.'/account/link', ['email' => 'buyer@example.com'])->assertRedirect();
+    $mailBody = Mail::mailer('array')->getSymfonyTransport()->messages()->sole()->getOriginalMessage()->getTextBody();
     preg_match('#https://[^\s]+/account/verify/([A-Za-z0-9]+)#', $mailBody, $matches);
     expect($matches)->toHaveCount(2);
     $token = $matches[1];
     sawyerTestSite('another-sawyer');
     $this->post('https://another-sawyer.theeverbranch.com/account/verify/'.$token)->assertNotFound();
-    $this->get($host.'/account/verify/'.$token)->assertOk();
+    $screen = $this->get($host.'/account/verify/'.$token)->assertOk()
+        ->assertHeader('Referrer-Policy', 'no-referrer')->assertHeader('X-Robots-Tag', 'noindex');
+    expect($screen->headers->get('Cache-Control'))->toContain('no-store');
     $this->post($host.'/account/verify/'.$token)->assertRedirect();
     $this->get($host.'/account')->assertOk()->assertSee('WEB-ABC12340')->assertDontSee('WEB-ABC12341');
     $this->post($host.'/account/profile', ['first_name' => 'Updated', 'last_name' => 'Buyer', 'phone' => '864-555-0100'])->assertRedirect();

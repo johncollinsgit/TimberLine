@@ -9,7 +9,7 @@ import './website-retail-controls.test.mjs';
 import './website-domain-status-recovery.test.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const build = path.join(root, 'public/build');
+const build = path.resolve(root, process.env.EVERBRANCH_EDITOR_TEST_BUILD || 'public/build');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j4s8AAAAASUVORK5CYII=', 'base64');
 const escape = value => String(value).replaceAll('&', '&amp;').replaceAll("'", '&#39;').replaceAll('<', '&lt;');
 
@@ -112,6 +112,46 @@ async function fixture(options = {}) {
     catch (error) { const labels = await page.locator('label').allTextContents(); const inputs = await page.locator('textarea').count(); await close(); throw new Error(`Editor did not mount: ${errors.join('; ')} ${failures.join('; ')}. Labels ${JSON.stringify(labels)}; textareas ${inputs}. ${error.message}`); }
     return {state, page, origin, errors, close};
 }
+
+test('a phone can duplicate, move and undo a section without dragging or publishing', async () => {
+    const f = await fixture();
+    try {
+        const button = name => f.page.getByRole('button', {name, exact: true});
+        for (const width of [320, 390, 768]) {
+            await f.page.setViewportSize({width, height: 844});
+            assert.equal(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+            for (const label of ['Move up', 'Move down', 'Duplicate']) {
+                const box = await button(label).boundingBox();
+                assert.ok(box.height >= 44 && box.x >= 0 && box.x + box.width <= width);
+            }
+        }
+        await f.page.setViewportSize({width: 375, height: 812});
+        await expect(button('Move up')).toBeDisabled();
+        await button('Duplicate').click();
+        await expect(f.page.locator('.eb-arrange')).toContainText('Hero · 2 of 3');
+        await f.page.getByLabel(/^Text/).fill('My independent second hero');
+        await button('Move down').click();
+        await expect(button('Move down')).toBeDisabled();
+        await button('Undo').click();
+        await expect(f.page.locator('.eb-arrange')).toContainText('Hero · 2 of 3');
+        await button('Redo').click();
+        await expect(f.page.locator('.eb-arrange')).toContainText('Hero · 3 of 3');
+        await button('Save').click();
+        await expect.poll(() => f.state.savedPage?.blocks?.[2]?.body).toBe('My independent second hero');
+        assert.notEqual(f.state.savedPage.blocks[0].id, f.state.savedPage.blocks[2].id);
+        assert.equal(f.state.savedPage.blocks[0].body, 'Initial draft');
+        await button('View draft').click();
+        await expect(button('Back to editing')).toBeInViewport();
+        await button('Back to editing').click();
+        await expect(button('Move up')).toBeInViewport();
+        await f.page.reload();
+        await expect(f.page.locator('.eb-tree__sections button')).toHaveCount(3);
+        await f.page.locator('.eb-tree__sections button').last().click();
+        await expect(f.page.getByLabel(/^Text/)).toHaveValue('My independent second hero');
+        assert.equal(f.state.published, null);
+        assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+});
 
 test('a retailer deliberately adds Shop to its draft menu and retains it after reload without publication', async () => {
     const f = await fixture({retailShop:true, menu:true});
@@ -485,6 +525,65 @@ test('new photo sections start with the related business image and the phone pic
             fs.mkdirSync(process.env.EVERBRANCH_PHOTO_SCREENSHOT_DIR, {recursive: true});
             await f.page.screenshot({path: path.join(process.env.EVERBRANCH_PHOTO_SCREENSHOT_DIR, 'everbranch-photo-picker-phone.png'), fullPage: true});
         }
+        assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+});
+
+test('catalog file pickers accept photos with an empty browser MIME type and the address keeps manual edits', async () => {
+    const f = await fixture({catalog: true});
+    try {
+        await f.page.setViewportSize({width: 320, height: 640});
+        const attach = (name, bytes) => f.page.locator('input[type=file]').evaluate((input, [name, data]) => {
+            const files = new DataTransfer();
+            files.items.add(new File([Uint8Array.from(atob(data), c => c.charCodeAt(0))], name, {type: ''}));
+            input.files = files.files;
+            input.dispatchEvent(new Event('change', {bubbles: true}));
+        }, [name, bytes]);
+        await attach('fictional.png', png.toString('base64'));
+        await expect.poll(() => f.state.uploads).toBe(1);
+        await expect(f.page.locator('input[name=image_url]')).toHaveValue(f.origin + '/website-catalog-media/7');
+        await f.page.setContent(`<form data-catalog-key="1.1.product" data-record="new">
+            <input name="revision" value="0" type="hidden"><input name="title"><input id="address" name="handle" aria-invalid="true">
+            <p data-address-prefix="https://linen.example/products/"></p><div data-catalog-status></div><div data-catalog-recovery></div>
+            <input name="images[]" type="file" multiple data-photo-limit="10"><div data-catalog-gallery></div><p data-gallery-error></p>
+        </form>`);
+        await f.page.addScriptTag({path: path.join(root, 'public/js/website-catalog.js')});
+        const address = f.page.locator('#address');
+        await expect(address).toBeFocused();
+        await f.page.locator('[name=title]').fill('Linen shirt');
+        await expect(address).toHaveValue('linen-shirt');
+        await address.fill('linen');
+        await f.page.locator('[name=title]').fill('Summer shirt');
+        await expect(f.page.locator('[data-address-prefix]')).toHaveText('https://linen.example/products/linen');
+        const webp = 'UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoEAAQAAUAmJaQAA3AA/v02aAA=';
+        await attach('shirt.txt', webp);
+        await expect(f.page.locator('[data-gallery-error]')).toContainText('Choose JPEG');
+        await attach('shirt.WebP', webp);
+        await expect(f.page.locator('[data-gallery-error]')).toBeEmpty();
+        await expect.poll(() => f.page.locator('[data-catalog-gallery] img').evaluate(img => img.naturalWidth)).toBe(4);
+        assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+});
+
+test('switching stores protects click-only catalog edits but ignores collection searches', async () => {
+    const f = await fixture({catalog: true});
+    try {
+        const picker = fs.readFileSync(path.join(root, 'resources/views/layouts/app/store-picker.blade.php'), 'utf8');
+        const script = picker.match(/<script>([\s\S]*?)<\/script>/)[1];
+        await f.page.setContent(`<section id="eb-stores"><a href="#other" class="eb-store-option">Other store</a></section>
+            <main id="app-main"><form method="post" data-catalog-key="1.1.collection" data-record="7">
+            <input type="hidden" name="revision" value="1"><input type="search">
+            <button type="button" data-catalog-change>Add product</button></form></main>`);
+        await f.page.addScriptTag({content: script});
+        await f.page.addScriptTag({path: path.join(root, 'public/js/website-catalog.js')});
+        const prompts = [];
+        f.page.on('dialog', async dialog => { prompts.push(dialog.type()); await dialog.dismiss(); });
+        await f.page.getByRole('searchbox').fill('Kitchen');
+        await f.page.getByText('Other store').click();
+        assert.deepEqual(prompts, []);
+        await f.page.getByText('Add product').click();
+        await f.page.getByText('Other store').click();
+        assert.deepEqual(prompts, ['confirm']);
         assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
 });

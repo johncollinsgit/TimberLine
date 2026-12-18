@@ -5,6 +5,7 @@ namespace App\Services\Bud;
 use App\Models\Tenant;
 use App\Models\TenantBudSetting;
 use App\Models\User;
+use App\Services\Billing\SelfServiceOffer;
 use App\Services\Mobile\TenantMobileSupportService;
 use App\Services\Operations\OperatorAlertService;
 
@@ -86,6 +87,7 @@ class TenantBudService
     {
         $humanRequested = preg_match('/\b(human|real person|talk to someone|contact support|open a ticket|create a ticket|still stuck|did not work|didn.t work)\b/i', $question) === 1;
         $unavailable = ! (bool) config('bud.core_enabled', true);
+        $offer = $humanRequested || $unavailable ? [] : SelfServiceOffer::forTenant($tenant);
         $answer = $humanRequested || $unavailable ? [
             'reply' => $unavailable ? 'The workspace guide is unavailable. Everbranch support can help with your next step.' : 'The Everbranch team will help you from here.',
             'confidence' => 'low', 'uncertain' => true, 'follow_up' => null,
@@ -94,7 +96,8 @@ class TenantBudService
             'surface' => 'account_help',
             'workflow' => $workflow,
             'bud_tier' => 'Bud Core',
-            'offer_summary' => (string) config('product_surfaces.public_offer.summary', ''),
+            'offer_key' => $offer['key'] ?? null,
+            'monthly_cents' => $offer['monthly_cents'] ?? null,
         ], $this->workspaceContext->forTenant($tenant)), $transcript);
         if (($answer['uncertain'] ?? false) === true) {
             $context = array_slice($transcript, -12);

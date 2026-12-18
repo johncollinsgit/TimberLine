@@ -11,6 +11,7 @@ use App\Models\TenantSitePageVersion;
 use App\Models\TenantSitePublishEvent;
 use App\Models\TenantSiteVersion;
 use App\Models\User;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -35,6 +36,16 @@ class ManagedWebsiteService
             return $themes;
         }
 
+        $pilot = app(WebsiteRetailPublicationPilot::class);
+        if ($tenant && $pilot->targets($tenant)
+            && $pilot->allows($tenant, TenantSite::query()->forTenant($tenant)->first())) {
+            $theme = $this->starters->find($tenant, WebsiteRetailPublicationPilot::THEME);
+
+            if ($theme) {
+                return [$theme, ...$this->themeCatalog->all()];
+            }
+        }
+
         return $this->themeCatalog->all();
     }
 
@@ -49,21 +60,31 @@ class ManagedWebsiteService
         abort_unless(is_array($theme), 422, 'That website theme is not available.');
 
         return DB::transaction(function () use ($site, $theme, $actor): TenantSite {
-            $existing = $site->pages()->pluck('slug')->all();
-            $additional = count(array_diff(array_unique(array_column((array) $theme['pages'], 'slug')), $existing));
+            $existing = $site->pages()->where('tenant_id', $site->tenant_id)->lockForUpdate()->get()
+                ->keyBy(fn ($page) => WebsitePageAddresses::slug($site, $page));
+            $theme = WebsitePageAddresses::retarget($theme, WebsitePageAddresses::currentPaths($site, $existing));
+            $additional = count(array_diff(array_unique(array_column((array) $theme['pages'], 'slug')), $existing->keys()->all()));
             $this->assertTrialPageCapacity($site, $additional);
             $navigation = [];
             foreach ((array) $theme['pages'] as $definition) {
-                $page = TenantSitePage::query()->firstOrCreate(
-                    ['tenant_site_id' => $site->id, 'slug' => (string) $definition['slug']],
-                    ['tenant_id' => $site->tenant_id, 'page_type' => $definition['page_type'], 'title' => $definition['title'], 'is_navigation_visible' => true]
-                );
+                $page = $existing->get($definition['slug']);
+                if ($page && WebsitePageAddresses::hidden($site, $page)) {
+                    throw ValidationException::withMessages(['theme' => 'Restore the archived page at /'.$definition['slug'].' before using this design.']);
+                }
+                $page ??= $site->pages()->create([
+                    'tenant_id' => $site->tenant_id, 'slug' => $definition['slug'], 'page_type' => $definition['page_type'],
+                    'title' => $definition['title'], 'is_navigation_visible' => true,
+                ]);
                 $page->forceFill(['title' => $definition['title'], 'page_type' => $definition['page_type'], 'is_navigation_visible' => true])->save();
                 $this->saveDraft($site, $page, ['title' => $definition['title'], 'blocks' => $definition['blocks'], 'seo' => $definition['seo']], $actor);
                 $navigation[] = ['label' => $definition['title'], 'url' => $definition['slug'] === '/' ? '/' : '/'.ltrim($definition['slug'], '/'), 'type' => 'page'];
             }
             $navigation = (array) ($theme['navigation'] ?? $navigation);
             $settings = (array) $theme['settings'];
+            // A design's sample promotion cannot change an active merchant's shipping prices.
+            if (isset($settings['free_shipping_threshold_cents']) && data_get($site->fresh()->settings, 'shipping') !== null) {
+                unset($settings['free_shipping_threshold_cents']);
+            }
             $settings['theme_thumbnail'] = $theme['thumbnail'] ?? null;
             $this->saveSiteDraft($site, ['settings' => $settings, 'navigation' => $navigation, 'source_manifest' => $theme['source_manifest'] ?? []], $actor);
             $this->event($site, null, $actor, 'site.theme_applied', ['theme_key' => $theme['key'], 'page_count' => count($navigation)]);
@@ -106,17 +127,15 @@ class ManagedWebsiteService
         return $policy->registered($tenant) ? $policy->draftViewable($tenant) : $this->editorEnabledFor($tenant);
     }
 
-    /** Serialize registered-workspace writes and recheck the clock after waiting. */
+    /** Serialize draft and shipping changes. Recheck the trial clock after waiting. */
     public function withDraftWriteLock(TenantSite $site, callable $write): mixed
     {
         $policy = app(ManagedWebsiteSelfServicePolicy::class);
-        if (! $policy->registered($site->tenant)) {
-            return $write();
-        }
+        $registered = $policy->registered($site->tenant);
 
-        return DB::transaction(function () use ($site, $write): mixed {
+        return DB::transaction(function () use ($site, $write, $registered): mixed {
             TenantSite::query()->whereKey($site->id)->where('tenant_id', $site->tenant_id)->lockForUpdate()->firstOrFail();
-            abort_unless($this->editorEnabledFor($site->tenant), 423, 'Private editing is paused. Your saved draft is available to preview. Activate a plan to continue.');
+            abort_unless(! $registered || $this->editorEnabledFor($site->tenant), 423, 'Private editing is paused. Your saved draft is available to preview. Activate a plan to continue.');
 
             return $write();
         });
@@ -167,7 +186,7 @@ class ManagedWebsiteService
         $includedHost = $site->subdomain.'.'.$baseDomain;
 
         return $host !== '' && ($baseDomain !== '' && hash_equals($includedHost, $host)
-            || $site->domains()->where('status', 'active')->where('hostname', $host)->exists());
+            || $site->domains()->whereIn('status', ['active', 'included'])->where('hostname', $host)->exists());
     }
 
     public function createSite(Tenant $tenant, ?User $actor): TenantSite
@@ -229,18 +248,26 @@ class ManagedWebsiteService
     }
 
     /** @param array<string,mixed> $input */
-    public function saveSiteDraft(TenantSite $site, array $input, ?User $actor): TenantSiteVersion
+    public function saveSiteDraft(TenantSite $site, array $input, ?User $actor, ?array $pageAddresses = null, ?array $redirects = null): TenantSiteVersion
     {
-        return $this->withDraftWriteLock($site, fn (): TenantSiteVersion => $this->writeSiteDraft($site, $input, $actor));
+        return $this->withDraftWriteLock($site, fn (): TenantSiteVersion => $this->writeSiteDraft($site, $input, $actor, $pageAddresses, $redirects));
     }
 
-    protected function writeSiteDraft(TenantSite $site, array $input, ?User $actor): TenantSiteVersion
+    protected function writeSiteDraft(TenantSite $site, array $input, ?User $actor, ?array $pageAddresses, ?array $redirects): TenantSiteVersion
     {
-        $current = $this->siteVersion($site, true);
-        $settings = $this->sanitizeSettings(array_replace((array) ($current?->settings ?? $site->settings ?? []), (array) ($input['settings'] ?? [])));
-        // This legacy restriction is server-owned. Ordinary theme/menu edits
-        // cannot remove it, and client settings cannot introduce one.
-        $trustedSite = TenantSite::query()->whereKey($site->id)->where('tenant_id', $site->tenant_id)->firstOrFail();
+        // A cached relationship can predate another save, including earlier edits in this request.
+        $trustedSite = TenantSite::query()->whereKey($site->id)->where('tenant_id', $site->tenant_id)->lockForUpdate()->firstOrFail();
+        $current = $this->siteVersion($trustedSite, true);
+        $settings = $this->sanitizeSettings(array_replace((array) ($current?->settings ?? $trustedSite->settings ?? []), (array) ($input['settings'] ?? [])));
+        // Only address management can set these. Editor and imported settings cannot.
+        $redirects ??= $trustedSite->settings['legacy_redirects'] ?? [];
+        if ($redirects !== []) {
+            $settings['legacy_redirects'] = $redirects;
+        }
+        $pageAddresses ??= $trustedSite->settings['page_addresses'] ?? [];
+        if ($pageAddresses !== []) {
+            $settings['page_addresses'] = $pageAddresses;
+        }
         $quoteOnly = data_get($trustedSite->settings, 'domain_choice') === 'everbranch_subdomain'
             || TenantSiteVersion::query()->where('tenant_id', $site->tenant_id)->where('tenant_site_id', $site->id)
                 ->whereIn('id', array_filter([$trustedSite->draft_site_version_id, $trustedSite->published_site_version_id]))
@@ -268,10 +295,11 @@ class ManagedWebsiteService
         ]);
         $site->forceFill([
             'draft_site_version_id' => $version->id,
-            // Compatibility only. Public rendering uses publishedSiteVersion.
-            'settings' => $settings,
+            // Retain server-owned settings from the locked site, never an editor or theme version.
+            'settings' => Arr::only((array) $trustedSite->settings, ['shipping', 'connected_renderer', 'catalog_initialized']) + $settings,
             'updated_by_user_id' => $actor?->id,
         ])->save();
+        $site->setRelation('draftSiteVersion', $version);
         $this->event($site, null, $actor, 'site.draft_saved', ['site_version_id' => $version->id]);
         app(ManagedWebsiteDraftHistory::class)->pruneSite($site);
         if ((bool) config('managed_website.screenshot_enabled', false)) {
@@ -341,9 +369,11 @@ class ManagedWebsiteService
         abort_if($policy->registered($site->tenant) && ! $policy->eligible($site->tenant), 423, 'An active paid plan is required to publish. Your saved content is safe.');
 
         DB::transaction(function () use ($site, $actor): void {
-            if (app(ManagedWebsiteSelfServicePolicy::class)->registered($site->tenant)) {
+            $registered = app(ManagedWebsiteSelfServicePolicy::class)->registered($site->tenant);
+            if ($registered || app(WebsiteRetailPublicationPilot::class)->targets($site->tenant)) {
                 $site = TenantSite::query()->whereKey($site->id)->where('tenant_id', $site->tenant_id)->lockForUpdate()->firstOrFail();
-                abort_unless(app(WebsitePilotService::class)->readyToPublish($site, $site->setup), 422, 'Add your business name and email before publishing.');
+                abort_unless(app(WebsitePilotService::class)->readyToPublish($site, $site->setup), 422,
+                    $registered ? 'Add your business name and email before publishing.' : 'Finish the Website checklist before publishing.');
             }
             $pages = $site->pages()->with('draftVersion')->get();
             abort_if($pages->isEmpty() || $pages->firstWhere('slug', '/') === null, 422, 'A Home page is required before publishing.');
@@ -351,6 +381,9 @@ class ManagedWebsiteService
             abort_unless($siteDraft instanceof TenantSiteVersion, 422, 'Save your website theme before publishing.');
 
             foreach ($pages as $page) {
+                if (! WebsitePageAddresses::publish($site, $page, $siteDraft->settings['page_addresses'] ?? [])) {
+                    continue;
+                }
                 $draft = $page->draftVersion;
                 if (! $draft) {
                     continue;
@@ -434,6 +467,15 @@ class ManagedWebsiteService
         }
         $slug = trim('/'.trim($path, '/'), '/');
         $slug = $slug === '' ? '/' : $slug;
+        foreach ($site->publishedSiteVersion?->settings['page_addresses'] ?? [] as $id => $entry) {
+            if (! $entry['removed'] && in_array($slug, $entry['aliases'], true)
+                && $site->pages()->whereKey($id)->where('tenant_id', $site->tenant_id)->where('slug', $entry['slug'])->whereNotNull('published_version_id')->exists()) {
+                return ['site' => $site, 'redirect' => '/'.$entry['slug']];
+            }
+        }
+        if ($slug !== '/' && ($target = app(WebsiteRedirects::class)->published($site, '/'.$slug))) {
+            return ['site' => $site, 'redirect' => $target];
+        }
         $cacheKey = 'managed-website:public:'.$site->id.':'.sha1($slug);
 
         return Cache::remember($cacheKey, (int) config('managed_website.cache_seconds', 300), function () use ($site, $slug): ?array {
@@ -531,7 +573,9 @@ class ManagedWebsiteService
             return false;
         }
 
-        return str_starts_with($value, '/') || str_starts_with($value, '#') || preg_match('/^(tel|mailto):/i', $value) === 1 || filter_var($value, FILTER_VALIDATE_URL);
+        return (str_starts_with($value, '/') && ! str_starts_with($value, '//'))
+            || str_starts_with($value, '#') || preg_match('/^(tel|mailto):/i', $value) === 1
+            || (preg_match('#^https?://#i', $value) === 1 && filter_var($value, FILTER_VALIDATE_URL));
     }
 
     /** @param array<string,mixed> $settings @return array<string,mixed> */

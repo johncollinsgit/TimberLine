@@ -7,6 +7,7 @@
 @php
     $tenantId = request()?->attributes->get('current_tenant_id');
     $resolvedTenantId = is_numeric($tenantId) ? (int) $tenantId : null;
+    $outreach = app(\App\Services\Marketing\StoreMarketingAccess::class)->permissions($resolvedTenantId);
     $resolvedLabels = app(\App\Services\Tenancy\TenantDisplayLabelResolver::class)->resolve($resolvedTenantId);
     $displayLabels = is_array($resolvedLabels['labels'] ?? null) ? (array) $resolvedLabels['labels'] : [];
     $rewardsLabel = trim((string) ($displayLabels['rewards_label'] ?? $displayLabels['rewards'] ?? 'Rewards'));
@@ -19,6 +20,26 @@
 
 <x-layouts::app :title="'Customer'">
     <div class="mx-auto w-full max-w-[1800px] px-3 py-4 sm:px-4 sm:py-6 md:px-6 space-y-6 min-w-0">
+        @if($outreach['store'])
+            @php
+                $storeTenant = request()->attributes->get('current_tenant');
+            @endphp
+            <section class="eb-contact-overview flex flex-wrap items-center justify-between gap-3">
+                <div class="min-w-0 break-words">
+                    <a href="{{ route('marketing.customers') }}" class="inline-flex min-h-11 items-center font-semibold underline">Customers</a>
+                    <h1 class="text-2xl font-semibold">{{ trim($profile->first_name.' '.$profile->last_name) ?: 'Customer details' }}</h1>
+                    <p>{{ $profile->email }} {{ $profile->phone }}</p>
+                    @if($profile->archived_at)<p>Archived</p>@endif
+                    @if($profile->notes)<p class="mt-2 whitespace-pre-line">{{ $profile->notes }}</p>@endif
+                </div>
+                @if($storeTenant && auth()->user()->canAccessMarketing() && app(\App\Services\ManagedWebsite\WebsiteInbox::class)->enabled($storeTenant)
+                    && \App\Models\TenantSite::query()->forTenant($storeTenant)->exists())
+                    <a href="{{ route('managed-website.inbox.index', ['tenant' => $storeTenant->slug, 'customer' => $profile->id]) }}" class="fb-btn fb-btn-primary min-h-12">View conversations</a>
+                @endif
+            </section>
+            @if(session('toast.message'))<p role="status">{{ session('toast.message') }}</p>@endif
+            @if($errors->any())<div role="alert">{{ $errors->first() }}</div>@endif
+        @else
         <x-marketing.partials.section-shell
             :section="$section"
             :sections="$sections"
@@ -28,7 +49,23 @@
             hint-text="This profile is a marketing-layer identity record. Source links and communication history are additive overlays on operational data, not replacements."
         />
 
-        <x-customer-commerce :snapshot="$customerCommerce ?? null" :rewards-label="$rewardsLabel" />
+        @endif
+        @if($outreach['store'] && empty($customerCommerce['purchases']) && empty($customerCommerce['issues']) && empty($customerCommerce['rewards']['history']) && !(float) data_get($customerCommerce, 'rewards.balance'))
+            <section class="eb-contact-summary">
+                <strong>Purchases &amp; {{ $rewardsLabel }}</strong>
+                <p>No linked purchases or rewards yet.</p>
+            </section>
+        @else
+            <x-customer-commerce :snapshot="$customerCommerce ?? null" :rewards-label="$rewardsLabel" />
+        @endif
+        @if($outreach['store'])
+            <details class="eb-contact-panel" @if($errors->any()) open @endif>
+                <summary>Edit customer</summary>
+                @include('marketing.customers.store-edit')
+            </details>
+            <details class="eb-contact-panel">
+                <summary>Preferences and activity</summary>
+        @endif
         <x-customer-commerce-link :profile="$profile" />
 
         <section class="rounded-3xl border border-zinc-200 bg-zinc-50 p-5 sm:p-6">
@@ -41,7 +78,7 @@
                     <div class="mt-1 text-xs text-zinc-500">Marketing Profile #{{ $profile->id }}</div>
                 </div>
                 <div class="flex flex-wrap justify-end gap-2">
-                    @if(auth()->user()?->canAccessMarketing())
+                    @if($outreach['sms'] && auth()->user()?->canAccessMarketing())
                         @if(filled($profile->phone) || filled($profile->normalized_phone))
                             <a href="{{ route('marketing.messages.send', ['profile_id' => $profile->id]) }}" class="inline-flex rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-950 hover:bg-blue-100">
                                 Text customer
@@ -67,7 +104,7 @@
                 </div>
             </div>
 
-            <p class="mt-3 text-xs text-zinc-500">Texts use Everbranch consent and delivery controls. Email opens your device email app and is not tracked by Everbranch.</p>
+            <p class="mt-3 text-xs text-zinc-500">@if($outreach['sms'])Texts use Everbranch consent and delivery controls. @endif Email opens your device email app and is not tracked by Everbranch.</p>
 
             <div class="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
                 <article class="rounded-2xl border border-zinc-200 bg-zinc-50 p-4">
@@ -109,6 +146,7 @@
             </div>
         </section>
 
+        @unless($outreach['store'])
         <section class="rounded-3xl border border-zinc-200 bg-zinc-50 p-5 sm:p-6">
             <h2 class="text-lg font-semibold text-zinc-950">Identity + Address Update</h2>
             <p class="mt-1 text-sm text-zinc-600">Primary profile fields for location-aware segmentation and future localized campaigns.</p>
@@ -133,6 +171,7 @@
                 </button>
             </form>
         </section>
+        @endunless
 
         <section class="rounded-3xl border border-zinc-200 bg-zinc-50 p-5 sm:p-6 space-y-4">
             <h2 class="text-lg font-semibold text-zinc-950">External Enrichment (Read-Only)</h2>
@@ -842,6 +881,8 @@
                         'date_to' => $selectedDateTo,
                         'status' => $selectedStatus,
                     ], fn ($value) => is_string($value) && trim($value) !== '');
+                    $diagnosticTenant = request()->attributes->get('current_tenant');
+                    $diagnostics = app(\App\Services\Marketing\AdvancedDiagnostics::class);
                     $timelineExportUrl = route('marketing.customers.email-deliveries.export', array_merge(
                         ['marketingProfile' => $profile],
                         $timelineExportQuery
@@ -899,6 +940,11 @@
                         @if($hasTimelineFilters)
                             <a href="{{ route('marketing.customers.show', $profile) }}" class="inline-flex rounded-full border border-zinc-300 bg-zinc-50 px-3 py-2 text-xs font-semibold text-zinc-800">
                                 Reset
+                            </a>
+                        @endif
+                        @if($diagnosticTenant && $diagnostics->available($diagnosticTenant, auth()->user()) && $diagnostics->canFilterCustomers($diagnosticTenant))
+                            <a href="{{ route('marketing.diagnostics.index', ['tenant' => $diagnosticTenant->slug, 'customer' => $profile->id]) }}" class="fb-btn fb-btn-secondary">
+                                Review delivery issues
                             </a>
                         @endif
                         <a href="{{ $timelineExportUrl }}" class="inline-flex rounded-full border border-sky-300/35 bg-sky-100 px-3 py-2 text-xs font-semibold text-sky-900">
@@ -1325,8 +1371,10 @@
             </article>
         </section>
 
+        @if($outreach['campaigns'] || $outreach['sms'] || $outreach['email'])
         <section class="rounded-3xl border border-zinc-200 bg-zinc-50 p-5 sm:p-6 space-y-4">
             <h3 class="text-sm font-semibold text-zinc-950">Quick Actions</h3>
+            @if($outreach['campaigns'])
             <x-admin.help-hint tone="neutral" title="Action safety">
                 Quick actions create recommendations or queue campaign recipients. They do not directly send provider messages.
             </x-admin.help-hint>
@@ -1354,8 +1402,10 @@
                 </div>
             </article>
 
+            @endif
             <div class="grid gap-4 lg:grid-cols-2">
                 <div class="space-y-3">
+                    @if($outreach['campaigns'])
                     <form method="POST" action="{{ route('marketing.recommendations.create-for-profile', $profile) }}">
                         @csrf
                         <input type="hidden" name="redirect_to" value="profile" />
@@ -1363,14 +1413,20 @@
                             Create One-Off Recommendation
                         </button>
                     </form>
+                    @endif
+                    @if($outreach['sms'])
                     <a href="{{ route('marketing.message-templates.create', ['channel' => 'sms', 'profile_id' => $profile->id]) }}" wire:navigate class="inline-flex rounded-full border border-zinc-300 bg-zinc-50 px-4 py-2 text-sm font-semibold text-zinc-800">
                         Open Prefilled SMS Draft
                     </a>
+                    @endif
+                    @if($outreach['email'])
                     <a href="{{ route('marketing.message-templates.create', ['channel' => 'email', 'profile_id' => $profile->id]) }}" wire:navigate class="inline-flex rounded-full border border-zinc-300 bg-zinc-50 px-4 py-2 text-sm font-semibold text-zinc-800">
                         Open Prefilled Email Draft
                     </a>
+                    @endif
                 </div>
 
+                @if($outreach['campaigns'])
                 <div class="space-y-3">
                     <form method="POST" action="{{ route('marketing.campaigns.add-profile', ['campaign' => ($campaignOptions->first()?->id ?? 0)]) }}" class="grid gap-2">
                         @csrf
@@ -1389,8 +1445,10 @@
                         </button>
                     </form>
                 </div>
+                @endif
             </div>
 
+            @if($outreach['campaigns'])
             <div class="grid gap-4 lg:grid-cols-2">
                 <article class="rounded-2xl border border-zinc-200 bg-zinc-50 p-4">
                     <h4 class="text-sm font-semibold text-zinc-950">Matching Segments</h4>
@@ -1417,10 +1475,13 @@
                     <pre class="mt-3 whitespace-pre-wrap text-xs text-zinc-700">{{ json_encode(($latestScore?->reasons_json ?? $scoreResult['reasons'] ?? []), JSON_PRETTY_PRINT) }}</pre>
                 </article>
             </div>
+            @endif
         </section>
+        @endif
 
         <script>
             (() => {
+                @if($outreach['campaigns'])
                 const form = document.querySelector('form[action*="/marketing/campaigns/"][action*="/add-profile"]');
                 const select = document.getElementById('campaign_select');
                 if (!form || !select) return;
@@ -1431,6 +1492,7 @@
                 };
                 select.addEventListener('change', updateAction);
                 updateAction();
+                @endif
 
                 const groupForm = document.getElementById('add_to_group_form');
                 const groupSelect = document.getElementById('customer_group_select');
@@ -1445,6 +1507,7 @@
                 }
             })();
         </script>
+        @if($outreach['store'])</details>@endif
     </div>
 </x-layouts::app>
 

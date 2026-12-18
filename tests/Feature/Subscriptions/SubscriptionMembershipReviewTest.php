@@ -157,22 +157,46 @@ test('a schedule action id cannot become membership authority', function () {
     expect($this->service->program($this->row->fresh()))->toBeNull();
 });
 
-test('the membership command previews by default and requires an explicit private-file reviewed apply', function () {
-    $path = tempnam(sys_get_temp_dir(), 'club-membership-review-');
-    file_put_contents($path, json_encode($this->input));
-    chmod($path, 0600);
+test('the membership command requires verifiable private file permissions for preview and reviewed apply', function () {
+    $path = realpath(tempnam(sys_get_temp_dir(), 'club-membership-review-'));
     try {
+        chmod($path, 0600);
+        file_put_contents($path, json_encode($this->input, JSON_THROW_ON_ERROR));
         $options = ['--tenant' => $this->s->tenant->slug, '--actor' => $this->s->actor->id, '--agreement' => $this->row->id, '--file' => $path];
         $before = SubscriptionBillingAction::count();
+        $requests = Http::recorded()->count();
+        $preview = $this->service->preview($this->row->tenant_id, $this->s->actor, $this->row->id, $this->input);
+        $apply = ['--apply' => true, '--reviewed-hash' => $preview['review_hash'], '--request-id' => $this->uuid, '--revision' => $preview['revision']];
+        if (PHP_OS_FAMILY === 'Windows') {
+            foreach ([$options, $options + $apply] as $arguments) {
+                $this->artisan('subscriptions:membership', $arguments)->expectsOutputToContain('verify Unix mode 0600')->assertFailed();
+            }
+            expect(SubscriptionBillingAction::count())->toBe($before)
+                ->and($this->service->program($this->row->fresh()))->toBeNull()
+                ->and(Http::recorded()->count())->toBe($requests);
+
+            return;
+        }
+
+        foreach ([basename($path), 'file://'.$path, '/'.$path, dirname($path).'/./'.basename($path)] as $invalid) {
+            $this->artisan('subscriptions:membership', ['--file' => $invalid] + $options)->expectsOutputToContain('private regular 0600')->assertFailed();
+        }
+        // Model a public directory without writing anything to the real web root.
+        $public = public_path();
+        try {
+            app()->usePublicPath(dirname($path));
+            $this->artisan('subscriptions:membership', $options)->expectsOutputToContain('private regular 0600')->assertFailed();
+        } finally {
+            app()->usePublicPath($public);
+        }
         $this->artisan('subscriptions:membership', $options)->expectsOutputToContain('preview_only')->assertSuccessful();
         expect(SubscriptionBillingAction::count())->toBe($before);
-        $preview = $this->service->preview($this->row->tenant_id, $this->s->actor, $this->row->id, $this->input);
-        $this->artisan('subscriptions:membership', $options + ['--apply' => true, '--reviewed-hash' => $preview['review_hash'],
-            '--request-id' => $this->uuid, '--revision' => $preview['revision']])->expectsOutputToContain('membership_recorded')->assertSuccessful();
+        $this->artisan('subscriptions:membership', $options + $apply)->expectsOutputToContain('membership_recorded')->assertSuccessful();
         expect($this->service->program($this->row))->toBe('candle_club');
         chmod($path, 0644);
         clearstatcache(true, $path);
-        $this->artisan('subscriptions:membership', $options)->assertFailed();
+        $this->artisan('subscriptions:membership', $options)->expectsOutputToContain('private regular 0600')->assertFailed();
+        expect(Http::recorded()->count())->toBe($requests);
     } finally {
         unlink($path);
     }

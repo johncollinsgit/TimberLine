@@ -21,10 +21,12 @@ test('electrician industry selection records interest independently of optional 
     $this->get(route($intent === 'demo' ? 'platform.demo' : 'platform.request-access'))->assertOk()->assertSee('value="electrician"', false);
     $this->post(route('platform.access-request'), [
         'intent' => $intent, 'name' => 'Fictional Electrician', 'email' => 'quality-electrician@example.com',
+        ...($intent === 'production' ? ['us_business' => '1'] : []),
         'business_type' => 'electrician', 'preferred_plan_key' => 'standard', 'branches_interest' => ['field_service'],
     ])->assertRedirect(route('platform.request-submitted', ['intent' => $intent], absolute: false))->assertSessionHasNoErrors();
     $request = CustomerAccessRequest::query()->where('email', 'quality-electrician@example.com')->sole();
     expect(data_get($request->metadata, 'business_type'))->toBe('electrician')
+        ->and(data_get($request->metadata, 'country'))->toBe($intent === 'production' ? 'US' : null)
         ->and(data_get($request->metadata, 'preferred_plan_key'))->toBe('standard')
         ->and(data_get($request->metadata, 'branches_interest'))->toBe(['field_service'])
         ->and($request->status)->toBe('pending')
@@ -43,7 +45,7 @@ test('electrician industry selection records interest independently of optional 
 
 test('public intake still rejects unsupported industry keys', function (): void {
     $this->post(route('platform.access-request'), [
-        'intent' => 'production', 'name' => 'Fictional Owner', 'email' => 'quality-unsupported@example.com',
+        'intent' => 'production', 'us_business' => '1', 'name' => 'Fictional Owner', 'email' => 'quality-unsupported@example.com',
         'business_type' => 'unsupported_quality_industry',
     ])->assertSessionHasErrors('business_type');
     expect(CustomerAccessRequest::query()->count())->toBe(0);

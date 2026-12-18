@@ -1009,6 +1009,20 @@ class CandleCashService
         });
     }
 
+    /** Both issued codes and native checkout holds consume the same storefront allowance. */
+    public function storefrontLimitReached(MarketingProfile $profile, int $limit, bool $lock = false): bool
+    {
+        return CandleCashRedemption::query()
+            ->where('marketing_profile_id', $profile->id)
+            ->where(function ($query): void {
+                $query->where(fn ($issued) => $issued->where('status', 'issued')
+                    ->where(fn ($expiry) => $expiry->whereNull('expires_at')->orWhere('expires_at', '>', now())))
+                    ->orWhere(fn ($native) => $native->where('platform', 'native_store')->where('status', 'reserved'));
+            })
+            ->when($lock, fn ($query) => $query->lockForUpdate())
+            ->limit($limit)->get(['id'])->count() >= $limit;
+    }
+
     protected function requestLockedStorefrontRedemption(
         MarketingProfile $profile,
         CandleCashReward $reward,
@@ -1064,14 +1078,7 @@ class CandleCashService
             }
         }
 
-        $openIssuedCount = CandleCashRedemption::query()
-            ->where('marketing_profile_id', $profile->id)
-            ->where('status', 'issued')
-            ->where(function ($query): void {
-                $query->whereNull('expires_at')->orWhere('expires_at', '>', now());
-            })
-            ->count();
-        if ($openIssuedCount >= $this->maxOpenStorefrontCodes($tenantId)) {
+        if ($this->storefrontLimitReached($profile, $this->maxOpenStorefrontCodes($tenantId), true)) {
             return [
                 'ok' => false,
                 'balance' => $this->currentBalance($profile),

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Tenant;
 use App\Models\TenantCommercialOverride;
 use App\Models\User;
+use App\Services\Billing\SelfServiceOffer;
 use App\Services\Billing\SelfServicePurchaseEligibility;
 use App\Services\Billing\SelfServiceStandardPurchaseService;
 use App\Services\Onboarding\BranchSelectionService;
@@ -20,7 +21,10 @@ class SelfServicePurchaseController extends Controller
     {
         [$tenant, $user] = $this->context($request);
         $tenant->loadMissing('setupStatus');
-        $branches = $selection->normalize((array) $request->session()->get(BranchSelectionService::SESSION_KEY, $tenant->setupStatus?->module_interests ?? []), false);
+        $offer = SelfServiceOffer::forTenant($tenant);
+        abort_if($offer === [], 403);
+        $store = $offer['key'] === 'store';
+        $branches = $store ? $offer['included_module_keys'] : $selection->normalize((array) $request->session()->get(BranchSelectionService::SESSION_KEY, $tenant->setupStatus?->module_interests ?? []), false);
         $pending = $this->pending($tenant);
         $quote = $purchases->quoteForReview($tenant, $user, $branches);
         if ($pending) {
@@ -28,10 +32,12 @@ class SelfServicePurchaseController extends Controller
         }
 
         return response()->view('onboarding.self-service-purchase', [
-            'tenant' => $tenant, 'quote' => $quote, 'modules' => $selection->modules(), 'selected' => $branches,
+            'tenant' => $tenant, 'quote' => $quote, 'offer' => $offer, 'store' => $store,
+            'modules' => array_filter($selection->modules(), fn (array $module): bool => in_array($module['key'], $offer['included_module_keys'], true)),
+            'selected' => $branches,
             'paid' => $eligibility->paidForTenant($tenant),
             'purchased' => $eligibility->hasVerifiedPurchase($tenant),
-            'pending' => $pending, 'ready' => $purchases->readiness()['ready'],
+            'pending' => $pending, 'ready' => $purchases->readiness($offer['key'])['ready'],
             'trial' => app(\App\Services\Onboarding\SelfServiceTrialService::class)->status($tenant),
         ]);
     }
@@ -79,10 +85,13 @@ class SelfServicePurchaseController extends Controller
     {
         [$tenant, $user] = $this->context($request);
         $input = $request->validate(['branches' => ['required', 'array', 'max:50'], 'branches.*' => ['string', 'max:80']]);
-        $purchases->activateIncludedBranches($tenant, $user, $input['branches']);
+        $enabled = $purchases->activateIncludedBranches($tenant, $user, $input['branches']);
+        if (array_diff($input['branches'], $enabled) !== []) {
+            return back()->with('status_error', 'Some Branches still need setup or approval. Check your Branches before continuing.');
+        }
 
         if (in_array('managed_website', $input['branches'], true)) {
-            return redirect()->route('managed-website.index', ['tenant' => $tenant->slug])->with('status', 'Website is included. Choose your design.');
+            return redirect()->route('managed-website.index', ['tenant' => $tenant->slug])->with('status', 'Website is included. Continue with your store.');
         }
 
         return back()->with('status', 'Included branches added.');

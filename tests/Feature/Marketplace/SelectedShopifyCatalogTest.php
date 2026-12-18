@@ -21,6 +21,7 @@ beforeEach(function (): void {
     config(['marketplace.host' => 'marketsandmakers.test', 'marketplace.enabled' => true, 'marketplace.checkout_provider' => 'everbranch',
         'services.shopify.stores.retail.client_secret' => 'signed-fixture', 'app.url' => 'https://app.theeverbranch.test']);
     Route::middleware('web')->group(base_path('routes/marketplace.php'));
+    Route::middleware('web')->group(base_path('routes/evergrove-market-channel.php'));
     $routes = new Illuminate\Routing\RouteCollection;
     foreach (collect(Route::getRoutes()->getRoutes())->sortBy(fn ($route) => str_starts_with((string) $route->getName(), 'marketplace.public.') ? 0 : 1) as $route) {
         $routes->add($route);
@@ -71,8 +72,60 @@ beforeEach(function (): void {
 
             return Http::response(['data' => ['webhookSubscriptionCreate' => ['webhookSubscription' => $source->hooks[$topic], 'userErrors' => []]]]);
         }
+        if (str_contains($query, 'SelectedCatalogChoices')) {
+            $nodes = collect($request['variables']['ids'])->map(function ($gid) use ($node, $source) {
+                $selected = Str::afterLast($gid, '/');
+                $node['product']['inCollection'] = $selected !== ($source->left ?? '');
+
+                return $selected === '199' ? null : array_replace($node, ['legacyResourceId' => $selected]);
+            });
+
+            return Http::response(['data' => ['shop' => $shop, 'nodes' => $nodes->all()]]);
+        }
+        if (str_contains($query, 'SelectedCatalogOptions')) {
+            $options = collect(range(520, 539))->map(fn ($id) => ['legacyResourceId' => (string) $id, 'title' => 'Option '.$id, 'price' => '16.00', 'availableForSale' => true]);
+
+            return Http::response(['data' => ['shop' => $shop, 'product' => [
+                'id' => 'gid://shopify/Product/216', 'status' => 'ACTIVE', 'onlineStoreUrl' => 'https://maker.example.test/products/bowl',
+                'variants' => ['nodes' => $options->all(), 'pageInfo' => ['hasNextPage' => false]],
+            ]]]);
+        }
         if (str_contains($query, 'SelectedCatalogBrowse')) {
-            return Http::response(['data' => ['shop' => $shop, 'productVariants' => ['nodes' => [$node], 'pageInfo' => ['hasNextPage' => false]]]]);
+            $variables = $request['variables'];
+            $group = $variables['group'];
+            $first = ! $variables['after'];
+            $product = $node['product'];
+            $product['id'] = 'gid://shopify/Product/216';
+            $more = false;
+            $nodes = [$node];
+            if ($group) {
+                expect($variables['id'])->toBe('gid://shopify/Collection/7');
+                $more = $first;
+                if (! $first) {
+                    $product['legacyResourceId'] = '219';
+                    $product['title'] = 'Serving plates';
+                    $product['id'] = 'gid://shopify/Product/219';
+                }
+                $nodes = collect($first ? range(500, 519) : range(540, 545))->map(fn ($id) => array_replace($node, ['legacyResourceId' => (string) $id, 'title' => 'Option '.$id]))->all();
+            }
+            $product['variantsCount'] = ['count' => $more ? 40 : count($nodes)];
+            $product['variants'] = ['nodes' => $nodes, 'pageInfo' => ['hasNextPage' => $more, 'endCursor' => 'options2']];
+            $edges = [['cursor' => 'product1', 'node' => $product], ['cursor' => 'skip-draft', 'node' => ['status' => 'DRAFT']]];
+            $page = ['edges' => $edges, 'pageInfo' => ['hasNextPage' => $more, 'endCursor' => 'page2']];
+            $response = ['shop' => $shop, 'collections' => ['nodes' => [
+                ['legacyResourceId' => '7', 'title' => 'Holiday Collection', 'productsCount' => ['count' => 2], 'image' => ['url' => 'https://cdn.shopify.com/cover-test.jpg']],
+                ['legacyResourceId' => '8', 'title' => 'Gift ideas', 'productsCount' => ['count' => 12],
+                    'image' => ['url' => 'https://cdn.shopify.com.invalid/invalid.jpg'], 'products' => ['nodes' => [
+                        ['featuredMedia' => ['image' => ['url' => 'https://cdn.shopify.com/first-product.jpg']]],
+                    ]]],
+            ], 'pageInfo' => ['hasNextPage' => false]]];
+            if ($group) {
+                $response['collection'] = ['legacyResourceId' => '7', 'title' => 'Holiday Collection', 'products' => $page];
+            } else {
+                $response['products'] = $page;
+            }
+
+            return Http::response(['data' => $response]);
         }
         expect($query)->toContain('SelectedCatalogVariant', 'measurement { weight { value unit } }')->and($request['variables']['id'])->toBe('gid://shopify/ProductVariant/172');
 
@@ -95,8 +148,14 @@ test('shop and maker cards keep source products together and select the exact vi
     $add('210', 15, 'Stale size', 2200)->update(['checked_at' => now()->subHours(2)]);
     $add('211', 16, 'Unisex', 1500); // Same title, different source product.
     for ($n = 1; $n <= 11; $n++) {
-        $add((string) (300 + $n), 30 + $n, 'Default Title', 1200, true, sprintf('Z shirt %02d', $n));
+        $last = $add((string) (300 + $n), 30 + $n, 'Default Title', 1200, $n !== 11, sprintf('Z shirt %02d', $n));
     }
+    $available = $add('311', 42, 'Long', 3200, true, 'Z shirt 11');
+    $anchor = 'store-product-'.$last->id;
+    $this->get($this->host)->assertOk()->assertSee('/shop?store_page=2#'.$anchor, false)
+        ->assertSee($available->snapshot['photo'])->assertSee('$32.00')->assertDontSee($last->snapshot['photo']);
+    $this->get($this->host.'/shop?store_page=2')->assertOk()->assertSee('id="'.$anchor.'"', false)
+        ->assertSee($available->snapshot['photo'])->assertSee('$32.00')->assertSee('/shop/store/'.$available->id, false);
 
     foreach (['/shop?q=shirt', '/makers/selected-goods?section=products'] as $path) {
         $page = $this->get($this->host.$path)->assertOk()->assertSee('Medium')->assertSee('Small · Sold out')
@@ -230,4 +289,105 @@ test('updates require separate owner permission and recover only missing subscri
     $this->post($this->manage.'/updates', ['updates' => '1'])->assertRedirect();
     $this->post($this->manage.'/updates', ['updates' => '1'])->assertRedirect();
     expect($this->provider->creates)->toBe(5)->and(array_keys($this->provider->hooks))->toBe(ShopifySelectedCatalog::TOPICS);
+});
+
+test('a connected Shop Pay pilot owner gets one direct picker instead of a second retail catalog', function () {
+    config(['marketplace.hosted_shop_pay_shops' => [$this->maker->slug => $this->shop->shop_domain]]);
+    $connection = \App\Models\Marketplace\Operation::create(['uuid' => (string) \Illuminate\Support\Str::uuid(), 'kind' => 'mm_direct_store_install',
+        'status' => 'connected', 'subject_id' => $this->maker->id, 'payload' => ['domain' => $this->shop->shop_domain, 'maker_id' => $this->maker->id]]);
+    $this->withSession(['marketplace_identity' => $this->owner->id])->get($this->manage)->assertOk()
+        ->assertSeeText('Choose products')->assertSee('store='.$connection->id, false)->assertDontSee('data-review-selection', false)
+        ->assertDontSeeText('Check store access')->assertDontSee('fictional-token');
+    Http::assertNothingSent();
+});
+
+test('owner sees catalog availability independently from channel approval and selected variants', function () {
+    config(['evergrove_channel.client_secret' => 'fixture-only']);
+    $this->withSession(['marketplace_identity' => $this->owner->id]);
+    $this->get($this->manage)->assertOk()->assertSeeText('Catalog connected')->assertSeeText('Connect Shopify')
+        ->assertSee('data-review-selection', false)->assertSeeText('Handmade bowl')->assertSeeText('Select all shown on this page')->assertSee('aria-checked="false"', false)
+        ->assertSee('name="variants[]"', false)->assertSee('name="share"', false)->assertDontSee('fictional-token');
+    $install = app(\App\Services\Marketplace\EvergroveChannelInstallation::class);
+    $install->prepare($this->maker, $this->owner->id, ['data_agreement' => '1', 'agreement_store' => $this->shop->shop_domain,
+        'agreement_digest' => \App\Services\Marketplace\ChannelAgreement::digest()]);
+    $this->get($this->manage)->assertOk()->assertSeeText('Waiting for Shopify')->assertSeeText('Retry in Shopify');
+    $this->post($this->manage, ['variant' => '172', 'share' => '1'])->assertRedirect();
+    $this->get($this->manage)->assertOk()->assertSeeText('Shared products')->assertDontSee('name="share"', false);
+    $this->travel(31)->minutes();
+    $this->get($this->manage)->assertOk()->assertSeeText('Request expired')->assertSeeText('Catalog connected');
+    $this->provider->offline = true;
+    $this->get($this->manage)->assertOk()->assertDontSeeText('Catalog connected')->assertSeeText('Shared products');
+});
+
+test('a maker must explicitly check variants before sharing and can never import a whole page by omission', function () {
+    $form = ['catalog_page' => 'preview.myshopify.com', 'share' => '1'];
+    $this->post($this->manage, $form + ['variants' => ['172']])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->owner->id]);
+    $this->post($this->manage, $form)->assertSessionHasErrors('variants');
+    $this->post($this->manage, ['catalog_page' => 'preview.myshopify.com', 'variants' => ['172']])->assertSessionHasErrors('share');
+    $this->postJson($this->manage, $form + ['variants' => ['172', '172']])->assertUnprocessable();
+    $this->postJson($this->manage, $form + ['variants' => array_map('strval', range(1, 25))])->assertUnprocessable();
+    $this->postJson($this->manage, ['catalog_page' => 'other.myshopify.com', 'variants' => ['172'], 'share' => '1'])->assertConflict();
+    Http::assertNothingSent();
+    $this->postJson($this->manage, $form + ['variants' => ['172', '199']])->assertUnprocessable();
+    expect(ChannelVariant::count())->toBe(0);
+    foreach ([1, 2] as $pass) {
+        $this->post($this->manage, $form + ['variants' => ['172', '177']])->assertRedirect($this->manage);
+    }
+    expect(ChannelVariant::orderBy('variant_id')->pluck('variant_id')->map(fn ($id) => (string) $id)->all())->toBe(['172', '177']);
+});
+
+test('a selection from another channel never changes the Retail catalog being submitted', function () {
+    config(['evergrove_channel.client_secret' => 'fixture-only']);
+    $this->withSession(['marketplace_identity' => $this->owner->id]);
+    $this->post($this->manage, ['variant' => '172', 'share' => '1'])->assertRedirect();
+    $model = ChannelVariant::where('maker_id', $this->maker->id)->firstOrFail();
+    $installation = \App\Models\Marketplace\Operation::create(['uuid' => (string) \Illuminate\Support\Str::uuid(), 'subject_id' => $this->maker->id,
+        'kind' => 'mm_direct_store_install', 'status' => 'connected', 'payload' => ['domain' => 'second.myshopify.com']]);
+    $copy = $model->replicate();
+    $copy->fill(['title' => 'ZZ other shop', 'variant_id' => '4444', 'shopify_store_id' => null, 'channel_installation_id' => $installation->id, 'shop_domain' => 'second.myshopify.com'])->save();
+    $this->get($this->manage)->assertOk()->assertViewHas('domain', 'preview.myshopify.com')->assertSeeText('ZZ other shop');
+});
+
+test('shopify collections preview multiple pages and share only explicit reviewed options after rechecking membership', function () {
+    $this->withSession(['marketplace_identity' => $this->owner->id]);
+    $this->get($this->manage)->assertOk()->assertSeeTextInOrder(['Shopify collections', 'Holiday Collection', 'Your catalog']);
+    $url = $this->manage.'?collection=7';
+    $page = $this->get($url)->assertOk()->assertSeeText('46 published options')->assertSeeText('Select entire collection')
+        ->assertSeeText('Option 545')->assertDontSee('value="172"', false)->assertDontSee('checked="checked"', false);
+    $form = ['catalog_page' => $this->shop->shop_domain, 'collection' => '7', 'share' => '1',
+        'preview' => $page->viewData('page')['review'], 'variants' => array_map('strval', range(500, 544))];
+    $this->postJson($this->manage, $form)->assertUnprocessable();
+    $form['confirm_collection'] = '1';
+    $this->postJson($this->manage, ['variants' => ['172']] + $form)->assertUnprocessable();
+    $this->postJson($this->manage, ['collection' => '8'] + $form)->assertUnprocessable();
+    $this->provider->left = '544';
+    $this->postJson($this->manage, $form)->assertUnprocessable();
+    expect(ChannelVariant::count())->toBe(0);
+    $this->provider->left = '';
+    $this->post($this->manage, $form)->assertRedirect($url);
+    expect(ChannelVariant::count())->toBe(45)->and(ChannelVariant::where('variant_id', '545')->exists())->toBeFalse();
+    $this->travel(61)->minutes();
+    $this->postJson($this->manage, ['variants' => ['545']] + $form)->assertUnprocessable();
+    expect(ChannelVariant::count())->toBe(45);
+});
+
+it('opens a collection into complete product cards, even if a product spans multiple Shopify pages', function () {
+    $this->getJson($this->manage.'?picker=1&collection=7')->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->owner->id]);
+    $this->get($this->manage)->assertOk()->assertSee('data-catalog-collections', false)->assertSeeText('Gift ideas')
+        ->assertSee('cover-test.jpg')->assertSee('first-product.jpg')->assertDontSee('invalid.jpg')
+        ->assertSee('data-expand aria-expanded="false"', false);
+    $page = $this->getJson($this->manage.'?picker=1&collection=7')->assertOk()
+        ->assertJsonCount(2, 'products')->assertJsonCount(40, 'products.0.variants')->assertJsonCount(6, 'products.1.variants')
+        ->assertJsonPath('products.0.variants.39.id', '539')->assertJsonPath('next', null)->assertDontSee('fictional-token');
+    $group = $page->json('review');
+    $catalog = $this->getJson($this->manage.'?picker=1')->assertOk()->json('review');
+    $form = ['catalog_page' => $this->shop->shop_domain, 'share' => '1', 'variants' => ['500', '539', '540', '172'], 'reviews' => [$group, $catalog]];
+    $this->postJson($this->manage, $form)->assertUnprocessable();
+    $form['confirm_collection'] = '1';
+    $this->postJson($this->manage, ['variants' => ['500', '999']] + $form)->assertUnprocessable();
+    expect(ChannelVariant::count())->toBe(0);
+    $this->post($this->manage, $form)->assertRedirect($this->manage);
+    expect(ChannelVariant::count())->toBe(4);
 });

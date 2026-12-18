@@ -65,7 +65,7 @@ class ManagedWebsiteDomainService
             return 'https://'.config('tenancy.domains.canonical.landlord_host').$path;
         }
 
-        return rtrim($nativeOrigin ?? $this->publicUrl($site), '/').'/invoices/'.$order->lookup_token;
+        return rtrim($nativeOrigin ?? $this->stableUrl($site), '/').'/invoices/'.$order->lookup_token;
     }
 
     /**
@@ -74,6 +74,11 @@ class ManagedWebsiteDomainService
      * per-customer DNS work is required; publishing is the only go-live step.
      */
     public function platformUrl(TenantSite $site): string
+    {
+        return app(WebsiteIncludedAddress::class)->url($site);
+    }
+
+    public function stableUrl(TenantSite $site): string
     {
         return (string) $this->hosts->urlForHostPath($this->hosts->hostForSlug((string) $site->subdomain), '/');
     }
@@ -121,6 +126,9 @@ class ManagedWebsiteDomainService
         }
 
         return DB::transaction(function () use ($site, $hostname, $actor, $existing): TenantSiteDomain {
+            if ($existing) {
+                $existing = $this->lockDomain($existing);
+            }
             $domain = $existing ?: new TenantSiteDomain([
                 'tenant_id' => $site->tenant_id,
                 'tenant_site_id' => $site->id,
@@ -153,7 +161,7 @@ class ManagedWebsiteDomainService
     {
         $domain->loadMissing('site');
         $this->requireSelfServicePurchase($domain->site);
-        abort_if(in_array($domain->status, ['active', 'disabled'], true), 422, 'This domain is not waiting for connection.');
+        abort_unless(in_array($domain->status, ['pending', 'verified'], true), 422, 'This domain is not waiting for connection.');
         $verificationToken = (string) $domain->verification_token;
         $recordName = $this->verificationRecordName($domain->hostname);
         $expected = $this->verificationValue($domain);
@@ -203,24 +211,10 @@ class ManagedWebsiteDomainService
         }
         abort_unless($domain->status === 'verified', 422, 'Verify ownership before activating this domain.');
         abort_unless($domain->site->status === 'published' && $domain->site->public_enabled, 422, 'Publish the website before activating a custom domain.');
-        // Recheck proof and provider readiness now. A stale "verified" row cannot
-        // activate a hostname whose DNS or certificate is no longer valid.
-        if (! in_array($this->verificationValue($domain), $this->txtRecords($this->verificationRecordName($domain->hostname)), true)) {
-            throw ValidationException::withMessages(['domain' => 'The ownership record is missing. Restore it and check the connection again.']);
-        }
-        if ($this->connectionTarget() === '' || ! in_array(strtolower(rtrim($this->connectionTarget(), '.')), $this->cnameRecords($domain->hostname), true)) {
-            throw ValidationException::withMessages(['domain' => 'The website record does not point to Everbranch yet. Check the CNAME record, or ask us to handle the connection.']);
-        }
-        $edge = $this->cloudflare->check($domain->hostname);
-        if (! $edge['ready']) {
-            $domain->forceFill(['last_error' => $edge['message'], 'verification_checked_at' => now()])->save();
-            throw ValidationException::withMessages(['domain' => $edge['message']]);
-        }
+        $this->checkProof($domain, $this->verificationValue($domain));
 
         DB::transaction(function () use ($domain, $actor): void {
-            $current = TenantSiteDomain::query()->whereKey($domain->id)->lockForUpdate()->firstOrFail();
-            abort_unless($current->status === 'verified' && hash_equals((string) $domain->verification_token, (string) $current->verification_token), 409, 'Domain setup changed. Check the connection again.');
-            $domain = $current;
+            $domain = $this->lockDomain($domain);
             TenantSiteDomain::query()->where('tenant_site_id', $domain->tenant_site_id)->update(['is_primary' => false]);
             $domain->refresh();
             $domain->forceFill([
@@ -260,7 +254,7 @@ class ManagedWebsiteDomainService
             try {
                 return $this->activate($domain, null);
             } catch (ValidationException $exception) {
-                $domain->forceFill(['last_error' => (string) collect($exception->errors())->flatten()->first()])->save();
+                $this->recordError($domain, (string) collect($exception->errors())->flatten()->first());
             }
         }
 
@@ -269,14 +263,7 @@ class ManagedWebsiteDomainService
 
     public function deactivate(TenantSiteDomain $domain, ?User $actor): void
     {
-        $domain->loadMissing('site');
-        $domain->forceFill([
-            'status' => 'disabled',
-            'is_primary' => false,
-            'activated_at' => null,
-            'updated_by_user_id' => $actor?->id,
-        ])->save();
-        app(ManagedWebsiteService::class)->recordEvent($domain->site, null, $actor, 'domain.deactivated', ['hostname' => $domain->hostname]);
+        $this->disable($domain, $actor, 'domain.deactivated');
     }
 
     /**
@@ -288,16 +275,57 @@ class ManagedWebsiteDomainService
     {
         abort_if($domain->status === 'active', 422, 'Use the live-domain control to disable an active website address.');
 
-        $domain->loadMissing('site');
-        $domain->forceFill([
-            'status' => 'disabled',
-            'is_primary' => false,
-            'activated_at' => null,
-            'last_error' => null,
-            'updated_by_user_id' => $actor?->id,
-        ])->save();
+        $this->disable($domain, $actor, 'domain.setup_cancelled');
+    }
 
-        app(ManagedWebsiteService::class)->recordEvent($domain->site, null, $actor, 'domain.setup_cancelled', ['hostname' => $domain->hostname]);
+    public function checkProof(TenantSiteDomain $domain, string $expected, bool $moving = false): void
+    {
+        abort_if($this->isReservedHost($domain->hostname), 422);
+        if (! in_array($expected, $this->txtRecords($this->verificationRecordName($domain->hostname)), true)) {
+            throw ValidationException::withMessages(['domain' => 'The ownership record is missing. Restore it and check the connection again.']);
+        }
+        if ($this->connectionTarget() === '' || ! in_array(strtolower(rtrim($this->connectionTarget(), '.')), $this->cnameRecords($domain->hostname), true)) {
+            throw ValidationException::withMessages(['domain' => 'The website record does not point to Everbranch yet. Check the CNAME record, or ask us to handle the connection.']);
+        }
+        // A live hostname must already exist at the provider. Only a fresh
+        // proof for a non-live address can prepare a missing edge record.
+        $edge = $this->cloudflare->check($domain->hostname, $moving && $domain->status !== 'active');
+        if (! $edge['ready']) {
+            if (! $moving) {
+                $this->recordError($domain, $edge['message']);
+            }
+            throw ValidationException::withMessages(['domain' => $edge['message']]);
+        }
+    }
+
+    private function recordError(TenantSiteDomain $domain, string $message): void
+    {
+        TenantSiteDomain::query()->forTenantId($domain->tenant_id)->whereKey($domain->id)
+            ->where('verification_token', $domain->getRawOriginal('verification_token'))->where('status', $domain->status)
+            ->update(['last_error' => $message, 'verification_checked_at' => now()]);
+    }
+
+    private function lockDomain(TenantSiteDomain $expected): TenantSiteDomain
+    {
+        $domain = TenantSiteDomain::query()->forTenantId($expected->tenant_id)->whereKey($expected->id)->lockForUpdate()->firstOrFail();
+        abort_unless($domain->tenant_site_id === $expected->tenant_site_id && $domain->status === $expected->status
+            && hash_equals((string) $domain->verification_token, (string) $expected->verification_token), 409, 'Domain setup changed. Check the connection again.');
+        abort_if($this->isReservedHost($domain->hostname) || in_array($domain->status, WebsiteIncludedAddress::STATUSES, true), 422);
+
+        return $domain;
+    }
+
+    private function disable(TenantSiteDomain $domain, ?User $actor, string $event): void
+    {
+        DB::transaction(function () use ($domain, $actor, $event): void {
+            $current = $this->lockDomain($domain);
+            $current->forceFill([
+                'status' => 'disabled', 'is_primary' => false, 'activated_at' => null,
+                'last_error' => null, 'updated_by_user_id' => $actor?->id,
+            ])->save();
+            app(ManagedWebsiteService::class)->recordEvent($current->site, null, $actor, $event, ['hostname' => $current->hostname]);
+            $domain->refresh();
+        });
     }
 
     public function tenantForActiveHost(string $host): ?Tenant

@@ -1,13 +1,20 @@
-import test from 'node:test';
+import test, {after} from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {chromium, webkit, expect} from '@playwright/test';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
+const views = fs.mkdtempSync(path.join(tmpdir(), 'everbranch-retail-preview-'));
+after(() => {
+    assert.equal(path.dirname(views), path.resolve(tmpdir()));
+    assert.match(path.basename(views), /^everbranch-retail-preview-[a-zA-Z0-9]+$/);
+    fs.rmSync(views, {recursive: true});
+});
 // Real Blade + shipped JS/CSS. This synthetic server records only fictional
 // selections; full application HTTP/tenant/stock checks live in the Pest suite.
 async function retailFixture() {
@@ -15,17 +22,18 @@ async function retailFixture() {
     let origin;
     const server = http.createServer(async (request, response) => {
         const url = new URL(request.url, origin);
-        if (request.method === 'GET' && ['/js/website-retail.js', '/css/website-retail.css'].includes(url.pathname)) {
+        if (request.method === 'GET' && ['/js/website-retail.js', '/css/website-retail.css', '/css/website-cart.css'].includes(url.pathname)) {
             response.writeHead(200, {'Content-Type': url.pathname.endsWith('.js') ? 'text/javascript' : 'text/css'});
             response.end(fs.readFileSync(path.join(root, 'public', url.pathname))); return;
         }
         if (request.method === 'GET' && url.pathname === '/fixture-product.png') { response.writeHead(200, {'Content-Type': 'image/png'}); response.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j4s8AAAAASUVORK5CYII=', 'base64')); return; }
-        const design = (url.pathname === '/website/preview/shop' ? 'shop-preview' : /^\/website\/preview\/products\/20$/.test(url.pathname) ? 'preview' : null) || /^\/product\/(native|sawyer|gated)$/.exec(url.pathname)?.[1]
+        const design = (/^\/(domains|cart-(?:native|sawyer))$/.exec(url.pathname)?.[1]) || (url.pathname === '/website/preview/shop' ? 'shop-preview' : /^\/website\/preview\/products\/20$/.test(url.pathname) ? 'preview' : null) || /^\/product\/(native|sawyer|gated)$/.exec(url.pathname)?.[1]
             || (/^\/layout\/(starter|native|serif|sawyer)$/.exec(url.pathname)?.[1] ? 'layout-' + url.pathname.split('/').at(-1) : null);
         if (request.method === 'GET' && design) {
             const selected = url.searchParams.get('variant') || '2';
-            const rendered = spawnSync('php', ['tests/Fixtures/ManagedWebsite/retail-controls.php', origin, design, selected], {cwd: root, encoding: 'utf8', env: {...process.env, APP_ENV: 'testing', APP_KEY: 'base64:MTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTI=', DB_CONNECTION: 'sqlite', DB_DATABASE: ':memory:', CACHE_STORE: 'array', SESSION_DRIVER: 'array', MAIL_MAILER: 'array', QUEUE_CONNECTION: 'sync', LOG_CHANNEL: 'null', VIEW_COMPILED_PATH: path.join(root, 'storage/framework/views'), TELESCOPE_ENABLED: 'false', NIGHTWATCH_ENABLED: 'false', PULSE_ENABLED: 'false'}});
-            if (rendered.status !== 0) { response.writeHead(500); response.end('Fictional rendering failed'); return; }
+            const rendered = spawnSync('php', ['tests/Fixtures/ManagedWebsite/retail-controls.php', origin, design, selected], {cwd: root, encoding: 'utf8', env: {...process.env, APP_ENV: 'testing', APP_KEY: 'base64:MTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTI=', DB_CONNECTION: 'sqlite', DB_DATABASE: ':memory:', CACHE_STORE: 'array', SESSION_DRIVER: 'array', MAIL_MAILER: 'array', QUEUE_CONNECTION: 'sync', LOG_CHANNEL: 'null', VIEW_COMPILED_PATH: views, TELESCOPE_ENABLED: 'false', NIGHTWATCH_ENABLED: 'false', PULSE_ENABLED: 'false'}});
+            // Laravel can render a console exception on stdout and still exit with status zero.
+            if (rendered.status !== 0 || !/^\s*<!doctype html>/i.test(rendered.stdout)) { response.writeHead(500); response.end('Fictional rendering failed'); return; }
             response.writeHead(200, {'Content-Type': 'text/html'}); response.end(rendered.stdout); return;
         }
         if (request.method === 'GET' && url.pathname === '/products/fictional-linen-shirt') {
@@ -44,6 +52,86 @@ async function retailFixture() {
 }
 
 for (const [name, engine] of [['Chromium', chromium], ['WebKit', webkit]]) {
+    test(`domain editing ${name}: open directly, preview names and choose an owned destination`, async () => {
+        const fixture = await retailFixture();
+        const browser = await engine.launch({headless: true});
+        try {
+            const page = await browser.newPage({hasTouch: true});
+            const errors = [];
+            page.on('pageerror', e => errors.push(e.message));
+            await page.route('**/*', route => {
+                const url = new URL(route.request().url());
+                if (url.origin !== fixture.origin) return route.abort();
+                if (url.pathname !== '/website/domains/availability') return route.continue();
+                const address = url.searchParams.get('address');
+                return route.fulfill({json: {address, available: address !== 'app' && url.searchParams.get('tenant') === '70'}});
+            });
+            for (const width of [320, 390, 1366]) {
+                await page.setViewportSize({width, height: 844});
+                assert.equal((await page.goto(fixture.origin + '/domains')).status(), 200);
+                await page.getByRole('link', {name: 'Domains', exact: true}).tap();
+                await page.getByRole('button', {name: 'Change', exact: true}).tap();
+                const field = page.locator('#included-address');
+                await field.fill('app');
+                await expect(page.locator('#address-preview')).toContainText('is unavailable');
+                await field.fill('dahlia-art');
+                await expect(page.locator('#address-preview')).toContainText('dahlia-art.theeverbranch.com is available');
+                await page.getByText('Move to another website', {exact:true}).tap();
+                await page.locator('select[name="destination"]').selectOption('6');
+                await expect(page.locator('select[name="destination"]')).toHaveValue('6');
+                assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+                assert.ok((await field.boundingBox()).height >= 44);
+            }
+            assert.deepEqual(errors, []);
+        } finally { await browser.close(); await fixture.close(); }
+    });
+
+    test(`cart ${name}: pickup, local delivery and shipping preserve the right address and payment state`, async () => {
+        const fixture = await retailFixture();
+        const browser = await engine.launch({headless: true});
+        try {
+            const context = await browser.newContext({hasTouch:true});
+            await context.route('**/*', route => new URL(route.request().url()).origin === fixture.origin ? route.continue() : route.abort());
+            const page = await context.newPage();
+            const errors = [];
+            page.on('pageerror', e => errors.push(e.message));
+            for (const design of ['native','sawyer']) {
+                assert.equal((await page.goto(fixture.origin + '/cart-' + design)).status(), 200);
+                const form = page.locator('form.cart-fields');
+                const method = form.locator('[name="fulfillment_method"]');
+                const pay = form.getByRole('button',{name:'Continue to secure payment'});
+                const street = form.locator('[name="shipping_address[street1]"]');
+                const rates = form.locator('[data-find-rates]');
+                await expect(pay).toBeEnabled();
+                await expect(street).toBeHidden();
+                await expect(page.getByText('Fern · 2 × $24.00')).toBeVisible();
+                for (const width of [320,390,1366]) {
+                    await page.setViewportSize({width,height:844});
+                    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+                    const tight = await page.locator('.eb-cart :is(button, input, select, summary):visible').evaluateAll(nodes =>
+                        nodes.filter(n=>n.getBoundingClientRect().height < 44 || n.getBoundingClientRect().width < 44).map(n=>n.name || n.textContent));
+                    assert.deepEqual(tight,[]);
+                    await method.selectOption('local_delivery');
+                    await expect(street).toBeVisible();
+                    await expect(rates).toBeHidden();
+                    await expect(form.getByText(/FedEx/)).toBeHidden();
+                    await street.fill('23 Sample Way');
+                    await expect(pay).toBeEnabled();
+                    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+                    await method.selectOption('ship');
+                    await expect(pay).toBeDisabled();
+                    await expect(rates).toBeVisible();
+                    await expect(street).toHaveValue('23 Sample Way');
+                    await method.selectOption('pickup');
+                    await expect(pay).toBeEnabled();
+                    assert.equal(await form.evaluate(el=>new FormData(el).has('shipping_address[street1]')),false);
+                }
+            }
+            assert.deepEqual(errors,[]);
+            assert.deepEqual(fixture.submitted,[]);
+        } finally { await browser.close(); await fixture.close(); }
+    });
+
     test(`retail private preview ${name}: real photo cards and read-only options work on phone and desktop`, async () => {
         const fixture = await retailFixture(); const browser = await engine.launch({headless: true});
         try {
@@ -55,13 +143,23 @@ for (const [name, engine] of [['Chromium', chromium], ['WebKit', webkit]]) {
                 assert.equal((await page.goto(fixture.origin + '/website/preview/shop?tenant=fictional-retail')).status(), 200);
                 await expect(page.getByText('Private catalog preview. Shopping and payment are disabled.')).toBeVisible();
                 await expect(page.getByRole('heading', {name:'Fictional Linen Studio', exact:true})).toBeVisible();
-                assert.equal(await page.locator('img').evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0)), true);
+                await expect(page.getByText('From $39.50', {exact: true})).toBeVisible();
+                await expect(page.getByText('Draft product', {exact: true})).toBeVisible();
+                await expect(page.getByText('Draft collection', {exact: true})).toBeVisible();
+                const photos = page.locator('img');
+                await expect(photos).toHaveCount(2);
+                for (const photo of await photos.all()) {
+                    await photo.scrollIntoViewIfNeeded();
+                    await expect.poll(() => photo.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
+                }
                 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
                 assert.equal(await page.locator('form[method=POST]').count(), 0);
                 assert.equal(await page.getByRole('link', {name:/^(Cart|Account)$/}).count(), 0);
                 await expect(page.getByRole('link', {name:'View collection', exact:true})).toHaveAttribute('href', fixture.origin + '/website/preview/shop?tenant=fictional-retail&collection=linen');
                 await page.getByRole('link', {name:'View Fictional linen shirt', exact:true}).click();
                 await expect(page.getByLabel('Choose an option')).toHaveCount(1);
+                await page.getByLabel('Choose an option').selectOption('1');
+                await expect(page.locator('[data-variant-availability]')).toHaveText('Currently unavailable');
                 await page.getByLabel('Choose an option').selectOption('100');
                 await expect(page.locator('[data-variant-price]')).toHaveText('$100.00');
                 await expect(page.locator('[data-variant-availability]')).toHaveText('In stock');

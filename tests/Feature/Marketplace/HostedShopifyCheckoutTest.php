@@ -13,10 +13,13 @@ use App\Models\ShopifyStore;
 use App\Models\Tenant;
 use App\Services\Marketplace\HostedOrderReceipt;
 use App\Services\Marketplace\MarketplaceHostedShopify;
+use App\Services\Marketplace\ShopifyChannelCommission;
+use App\Services\Marketplace\ShopifyVideoAttribution;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Tests\Support\ShopifyCommissionPlan;
 
 beforeEach(function () {
     $domain = 'connected-channel.myshopify.com';
@@ -47,12 +50,29 @@ beforeEach(function () {
     $state = $this->state;
     Http::preventStrayRequests();
     Http::fake(function (Request $request) use ($domain, $state) {
+        if ($request->url() === 'https://partners.shopify.com/101/api/2026-10/graphql.json') {
+            expect($request['query'])->toBe(ShopifyChannelCommission::SUBSCRIPTION)
+                ->and($request['variables'])->toBe(['app' => $state->app, 'shop' => 'gid://shopify/Shop/112']);
+
+            return Http::response(['data' => ['activeSubscription' => ShopifyCommissionPlan::forShop($domain, 'gid://shopify/Shop/112', $state->app)]]);
+        }
+        if ($request->url() === 'https://api.shopify.com/auth/access_token') {
+            return Http::response(['access_token' => 'fixture-billing']);
+        }
+        if ($request->url() === 'https://api.shopify.com/app/2026-10/events') {
+            expect($request->hasHeader('Authorization', 'Bearer fixture-billing'))->toBeTrue()
+                ->and($request['event_handle'])->toBe(ShopifyChannelCommission::METER)->and($request['shop_id'])->toBe('gid://shopify/Shop/112');
+            $state->events[] = $request->data();
+
+            return Http::response([], 202);
+        }
         $money = fn ($amount) => ['shopMoney' => ['amount' => $amount, 'currencyCode' => 'USD']];
         $query = $request['query'];
         if ($query === MarketplaceHostedShopify::CART) {
             expect($request->url())->toBe('https://'.$domain.'/api/2026-10/graphql.json');
             expect($request->header('X-Shopify-Storefront-Access-Token'))->toBe(['storefront-fixture']);
             $input = $request['variables']['input'];
+            $state->cartInput = $input;
             expect($input['sourceName'])->toBe('markets-and-makers')->and($input['lines'])->toBe([['quantity' => 2, 'merchandiseId' => 'gid://shopify/ProductVariant/88']]);
             $state->attributes = $input['attributes'];
             $state->carts++;
@@ -66,6 +86,10 @@ beforeEach(function () {
             return Http::response(['data' => ['shop' => ['myshopifyDomain' => $domain, 'currencyCode' => 'USD', 'primaryDomain' => ['host' => $domain]],
                 'currentAppInstallation' => ['app' => ['id' => 'gid://shopify/App/12345'], 'accessScopes' => array_map(fn ($x) => ['handle' => $x],
                     ['read_orders', 'read_products', 'unauthenticated_read_product_listings', 'unauthenticated_write_checkouts'])]]]);
+        }
+        if ($query === HostedOrderReceipt::ORIGIN) {
+            return Http::response(['data' => ['shop' => ['myshopifyDomain' => $domain],
+                'order' => ['id' => 'gid://shopify/Order/100', 'app' => ['id' => $state->app]]]]);
         }
         expect($query)->toBe(HostedOrderReceipt::ORDER);
         if ($state->unavailable) {
@@ -105,6 +129,53 @@ it('continues from the selected store option to its own authorized Shopify cart'
     $this->withSession(['marketplace_identity' => $this->buyer->id])->get($preview)->assertOk()->assertSee($preview.'/checkout', false);
     $this->post($preview.'/checkout', ['key' => $this->key, 'quantity' => 2])->assertRedirect('https://connected-channel.myshopify.com/checkout/fixture');
     expect($this->state->carts)->toBe(1); // The provider fixture verifies merchandiseId is variant 88.
+});
+
+it('requests Shop Pay on the attributed cart and applies the verified retail fee exactly once', function () {
+    expect(config('marketplace.hosted_shop_pay_shops'))->toBe(['modern-forestry-nmeiji' => 'modernforestry.myshopify.com']);
+    config(['marketplace.hosted_shop_pay_shops' => [$this->maker->slug => $this->row->shop_domain], 'marketplace.shop_pay_enabled' => false]);
+    $this->maker->update(['private_details' => ['retail_fee_benefit' => ['verified_by' => 1, 'expires_at' => now()->addMonth()->toIso8601String()]]]);
+    $this->row->update(['snapshot' => [...$this->row->snapshot, 'option' => '16 oz', 'photo' => '/images/marketplace/modern-forestry/pouring-candles.webp']]);
+    $this->mock(\App\Services\Marketplace\ShopifySelectedCatalog::class)->shouldReceive('refresh')->twice()->with($this->row->id);
+    $url = $this->base.'/shop/store/'.$this->row->id;
+    $data = ['quantity' => 2, 'key' => $this->key, 'wallet' => 'shop_pay'];
+    $this->get($url)->assertOk()->assertDontSee('Buy with Shop Pay');
+    $this->post($url.'/checkout', $data)->assertStatus(423);
+    $this->withSession(['marketplace_identity' => $this->owner->id])->post($this->base.'/maker/'.$this->maker->id.'/selected-catalog/'.$this->row->id.'/fulfillment',
+        ['accept' => 1, 'terms' => \App\Services\Marketplace\StoreOrderChannels::terms()])->assertRedirect()->assertSessionHasNoErrors();
+    $this->withSession(['marketplace_identity' => $this->buyer->id])->get($url)->assertOk()->assertSee('name="wallet" value="shop_pay"', false)
+        ->assertSee('Add to bag')->assertSee('Other payment methods')->assertSee('Buy with Shop Pay');
+    $this->post($url.'/checkout', $data)->assertStatus(303)->assertRedirect('https://connected-channel.myshopify.com/checkout/fixture');
+    $this->post($url.'/checkout', $data)->assertRedirect();
+    $this->post($url.'/checkout', ['quantity' => 2, 'key' => $this->key])->assertConflict();
+    $snapshot = Checkout::sole()->snapshot;
+    expect($this->state->carts)->toBe(1)->and($this->state->cartInput['buyerIdentity'])->toBe(['preferences' => ['wallet' => ['shop_pay']]])
+        ->and(array_column($this->state->attributes, 'value', 'key'))->toBe(['markets_makers_checkout' => $this->key, 'markets_makers_reference' => $snapshot['nonce']])
+        ->and($snapshot['commission_bps'])->toBe(750)->and(Checkout::sole()->paid_at)->toBeNull();
+    $event = (string) Str::uuid();
+    ($this->send)($event)->assertNoContent();
+    ($this->send)($event)->assertNoContent();
+    $commission = Operation::where('kind', MarketplaceHostedShopify::FEE)->sole();
+    expect($commission->result['fee_cents'])->toBe(300);
+    $this->state->payment = 'PARTIALLY_REFUNDED';
+    $this->state->units = 1;
+    $this->state->subtotal = $this->state->refunded = '20.00';
+    ($this->send)()->assertNoContent();
+    expect($commission->fresh()->result['fee_cents'])->toBe(150);
+});
+
+it('keeps the wallet tied to both maker and shop and leaves ordinary checkout unchanged', function () {
+    $url = $this->base.'/shop/store/'.$this->row->id.'/checkout';
+    $data = ['quantity' => 2, 'key' => $this->key];
+    $this->postJson($url, $data + ['wallet' => 'bogus'])->assertUnprocessable()->assertJsonValidationErrors('wallet');
+    foreach (['unrelated' => $this->row->shop_domain, $this->maker->slug => 'different.myshopify.com'] as $slug => $domain) {
+        config(['marketplace.hosted_shop_pay_shops' => [$slug => $domain]]);
+        $this->post($url, $data + ['wallet' => 'shop_pay'])->assertUnprocessable();
+    }
+    expect(Checkout::count())->toBe(0);
+    config(['marketplace.hosted_shop_pay_shops' => [$this->maker->slug => $this->row->shop_domain]]);
+    ($this->buy)()->assertRedirect();
+    expect($this->state->cartInput)->not->toHaveKey('buyerIdentity');
 });
 
 it('takes an attributed Shopify checkout only with maker terms and recognizes one verified sale, refunds and merchant commission', function () {
@@ -212,4 +283,163 @@ it('shows held billing corrections separately from order allocation issues to HQ
     }
     $this->actingAs(\App\Models\User::factory()->create())->get($url)->assertForbidden();
     $this->actingAs($user)->get($url)->assertOk()->assertSee('Refund needs review')->assertSee('#held')->assertDontSee('#unrelated');
+});
+
+it('requires approved billing and launch and meters only the agreed commission once, excluding card fees', function (bool $retail, int $expected) {
+    $domain = $this->row->shop_domain;
+    if ($retail) {
+        $this->maker->update(['private_details' => ['retail_fee_benefit' => ['verified_by' => 17, 'expires_at' => now()->addMonth()->toIso8601String()]]]);
+    }
+    $install = Operation::create(['kind' => 'mm_hosted_store_install', 'uuid' => Str::uuid(), 'subject_id' => $this->row->shopify_store_id, 'status' => 'connected',
+        'payload' => ['maker_id' => $this->maker->id, 'tenant_id' => $this->maker->tenant_id, 'domain' => $domain, 'mode' => 'live']]);
+    $config = config('marketplace.order_channels');
+    $config[$domain] = [...$config[$domain], 'mode' => 'live', 'installation_id' => $install->id, 'store_id' => $this->row->shopify_store_id, 'direct' => false, 'shop_gid' => 'gid://shopify/Shop/112'];
+    config(['marketplace.order_channels' => $config, 'evergrove_channel.paid_enabled' => false]);
+    $channels = app(\App\Services\Marketplace\StoreOrderChannels::class);
+    $channels->accept($this->row, $this->owner->id, $channels::terms());
+    $launch = app(\App\Services\Marketplace\SellerLaunch::class);
+    $summary = $launch->summary($this->maker);
+    expect($summary['connected'])->toBeTrue()->and($summary['hosted']->sole()->id)->toBe($this->row->id)
+        ->and($channels->configured($this->row))->toBeFalse();
+    config(['evergrove_channel.app_id' => '12345', 'evergrove_channel.paid_enabled' => true, 'evergrove_channel.partner_id' => '101', 'evergrove_channel.partner_token' => 'fixture']);
+    $options = app(\App\Services\Marketplace\MarketplaceLaunch::class)->options();
+    expect($options['shopify:'.$install->id]['blockers'])->toBe([])
+        ->and($channels->ready($this->row))->toBeFalse();
+    $settings = app(\App\Services\Marketplace\MarketplaceAccess::class)->settings();
+    $settings->update(['readiness' => ['live_shopify_installations' => [$install->id]]]);
+    $wrong = clone $this->row;
+    $wrong->shopify_store_id += 10;
+    expect($channels->ready($wrong))->toBeFalse()->and($channels->ready($this->row))->toBeTrue();
+    $this->state->test = false;
+    ($this->buy)()->assertRedirect('https://connected-channel.myshopify.com/checkout/fixture');
+    ($this->send)()->assertNoContent();
+    ($this->send)()->assertNoContent();
+    $receipt = Operation::where('kind', MarketplaceHostedShopify::FEE)->sole();
+    $bill = Operation::where('kind', 'mm_direct_commission')->sole();
+    expect($receipt->result['fee_cents'])->toBe($expected)->and($bill->subject_id)->toBe($receipt->id)
+        ->and($bill->payload['shop_id'])->toBe('gid://shopify/Shop/112')->and(Order::count())->toBe(0);
+    $billing = app(ShopifyChannelCommission::class);
+    $billing->reconcile($bill->id);
+    $billing->reconcile($bill->id);
+    expect($bill->fresh()->result['submitted_cents'])->toBe($expected);
+    $this->travel(1)->minute();
+    $this->state->payment = 'REFUNDED';
+    $this->state->units = 0;
+    $this->state->subtotal = '0.00';
+    $this->state->refunded = '44.50';
+    $event = (string) Str::uuid();
+    ($this->send)($event)->assertNoContent();
+    ($this->send)($event)->assertNoContent();
+    $billing->reconcile($bill->id);
+    $billing->reconcile($bill->id);
+    expect($receipt->fresh()->status)->toBe('reversed')->and($bill->fresh()->result['submitted_cents'])->toBe(0)
+        ->and($bill->fresh()->status)->toBe('submitted')->and(array_column(array_column($this->state->events, 'attributes'), 'value'))->toBe([$expected, -$expected])
+        ->and(array_unique(array_column($this->state->events, 'idempotency_key')))->toHaveCount(2);
+    $stored = Checkout::sole();
+    expect($stored->provider_order_gid)->toStartWith('mm:')
+        ->and($stored->getRawOriginal('provider_cart'))->not->toContain('gid://shopify/Order/')
+        ->and($stored->provider_cart['order_gid'])->toBe('gid://shopify/Order/100')
+        ->and($stored->provider_cart)->not->toHaveKey('url');
+})->with(['standard' => [false, 400], 'active Retail benefit' => [true, 300]]);
+
+it('shows separate commission and processing amounts on the native payout examples', function () {
+    $this->get($this->base.'/seller-fees')->assertOk()->assertSee('$43.25')->assertSee('$44.50')
+        ->assertSee('$5.00 commission')->assertSee('$3.75 commission')->assertSee('$1.75 payment processing');
+});
+
+it('lets guests shop without video attribution and respects a withdrawn choice or browser opt-out', function (string $choice, ?int $tag) {
+    $privacy = $this->base.'/policies/privacy';
+    $url = $privacy.'/shopify-video';
+    $this->get($privacy)->assertOk()->assertSeeText('Reporting is off')->assertSeeText('Allow video sales reporting');
+    $this->post($url, ['choice' => 'invalid'])->assertSessionHasErrors('choice');
+    $key = 'marketplace.channel_video_tags.'.$this->row->id;
+    if ($choice !== 'default') {
+        $this->post($url, ['choice' => 'allow'])->assertStatus(303)->assertRedirect($privacy.'#shopify-video');
+        $this->get($privacy)->assertOk()->assertSeeText('Reporting is on')->assertSeeText('Turn off video sales reporting');
+    }
+    $this->withSession([$key => ['tag' => 8, 'expires' => now()->addMinutes(30)->timestamp]]);
+    if ($choice === 'decline') {
+        $this->post($url, ['choice' => 'decline'])->assertStatus(303)->assertSessionMissing($key);
+    }
+    if ($choice === 'expired') {
+        $this->travel(31)->minutes();
+    }
+    if ($choice === 'gpc') {
+        $this->withHeader('Sec-GPC', '1');
+    }
+    ($this->buy)()->assertStatus(303)->assertSessionMissing($key);
+    expect(Checkout::sole()->snapshot['video_tag_id'])->toBe($tag);
+    if ($choice === 'gpc') {
+        $this->get($privacy)->assertSeeText('Global Privacy Control')->assertDontSeeText('Allow video sales reporting');
+        $this->post($url, ['choice' => 'allow'])->assertSessionMissing('marketplace.shopify_video_consent');
+    }
+})->with([['default', null], ['allow', 8], ['decline', null], ['gpc', null], ['expired', null]]);
+
+it('only remembers Shopify video links visited after explicit permission and for the chosen option', function () {
+    $request = Illuminate\Http\Request::create('/watch');
+    $request->setLaravelSession(session()->driver());
+    ShopifyVideoAttribution::remember($request, 5, 27);
+    expect($request->session()->has('marketplace.channel_video_tags'))->toBeFalse();
+    ShopifyVideoAttribution::choose($request, true);
+    expect(ShopifyVideoAttribution::tag($request, 5))->toBeNull();
+    ShopifyVideoAttribution::remember($request, 5, 27);
+    expect(ShopifyVideoAttribution::tag($request, 5))->toBe(27)->and(ShopifyVideoAttribution::tag($request, 6))->toBeNull();
+    $this->travel(30)->minutes();
+    expect(ShopifyVideoAttribution::tag($request, 5))->toBeNull();
+});
+
+it('discards unrelated order references and processes a matching refund before a delayed payment once', function () {
+    $domain = $this->row->shop_domain;
+    $deliver = function (string $id) use ($domain) {
+        $raw = json_encode(['id' => 701, 'order_id' => 100]);
+
+        return $this->call('POST', 'https://app.theeverbranch.test/webhooks/marketplace/channel-orders/shopify', [], [], [], [
+            'CONTENT_TYPE' => 'application/json', 'HTTP_X_SHOPIFY_SHOP_DOMAIN' => $domain,
+            'HTTP_X_SHOPIFY_TOPIC' => 'refunds/create', 'HTTP_X_SHOPIFY_EVENT_ID' => $id,
+            'HTTP_X_SHOPIFY_HMAC_SHA256' => base64_encode(hash_hmac('sha256', $raw, 'test-hook', true)),
+        ], $raw);
+    };
+    ($this->send)()->assertNoContent();
+    $deliver((string) Str::uuid())->assertNoContent();
+    Http::assertNothingSent();
+    ($this->buy)()->assertRedirect();
+    $this->state->app = 'gid://shopify/App/42';
+    $deliver((string) Str::uuid())->assertNoContent();
+    expect(PaymentEvent::count())->toBe(0);
+    $this->state->app = 'gid://shopify/App/12345';
+    $this->state->payment = 'REFUNDED';
+    $this->state->refunded = '44.50';
+    $this->state->subtotal = '0.00';
+    $this->state->units = 0;
+    $id = (string) Str::uuid();
+    $deliver($id)->assertNoContent();
+    $deliver($id)->assertNoContent();
+    expect(PaymentEvent::sole()->status)->toBe('processed');
+    ($this->send)()->assertNoContent();
+    $fee = Operation::where('kind', MarketplaceHostedShopify::FEE)->sole();
+    expect(Checkout::sole()->status)->toBe('refunded')->and($fee->status)->toBe('reversed')
+        ->and($fee->result['fee_cents'])->toBe(0)->and(Operation::where('kind', 'mm_direct_commission')->count())->toBe(0);
+});
+
+it('expires only abandoned channel carts and finished deliveries and preserves pending investigations', function () {
+    ($this->buy)()->assertRedirect();
+    $checkout = Checkout::sole();
+    $paid = $checkout->replicate();
+    $paid->forceFill(['uuid' => (string) Str::uuid(), 'status' => 'paid', 'paid_at' => now()])->save();
+    $other = $checkout->replicate();
+    $other->forceFill(['uuid' => (string) Str::uuid(), 'provider' => 'native'])->save();
+    $event = PaymentEvent::create(['provider' => MarketplaceHostedShopify::PROVIDER, 'merchant_key' => $this->row->shop_domain,
+        'event_id' => (string) Str::uuid(), 'payload_hash' => hash('sha256', 'fixture'), 'payload' => [], 'status' => 'failed']);
+    $done = $event->replicate();
+    $done->forceFill(['event_id' => (string) Str::uuid(), 'status' => 'processed', 'processed_at' => now()])->save();
+    $privacy = app(\App\Services\Marketplace\ChannelPrivacy::class);
+    $this->travel(28)->days();
+    $privacy->prune();
+    expect(Checkout::count())->toBe(3)->and(PaymentEvent::count())->toBe(2);
+    $this->travel(3)->days();
+    $privacy->prune();
+    expect(Checkout::count())->toBe(3)->and(PaymentEvent::sole()->id)->toBe($event->id);
+    $event->update(['status' => 'processed', 'processed_at' => now()]);
+    $privacy->prune();
+    expect(Checkout::orderBy('id')->pluck('id')->all())->toBe([$paid->id, $other->id])->and(PaymentEvent::count())->toBe(1);
 });

@@ -19,14 +19,35 @@ class MarketplaceNotifications
     {
         return DB::table('marketplace_customer_notifications')
             ->where('identity_id', $identity->id)
+            ->where(fn ($q) => $q->whereNotIn('kind', ['market_question', 'market_answer'])
+                ->orWhereIn('subject_id', MarketOrganizerChat::noticeThreads($identity)))
             ->where(fn ($q) => $q->where('kind', '!=', 'application_review')->orWhereIn('subject_id',
                 MarketOrganizer::select('market_id')->where('identity_id', $identity->id)->where('status', 'approved')))
             ->where(fn ($q) => $q->whereNull('maker_id')->orWhereIn('maker_id', Membership::select('maker_id')
                 ->where('identity_id', $identity->id)->where('role', 'owner')->where('active', true)))
+            ->where(fn ($q) => $q->where('kind', '!=', 'buyer_order_message')->orWhereIn('subject_id',
+                Order::forBuyer($identity)->where('status', 'paid')->where('review_required', false)->where('test_mode', false)->select('id')))
             ->where(fn ($q) => $q->whereNotIn('kind', ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option', 'return_update'])->orWhereIn('subject_id',
                 Order::select('id')->where('email_hash', hash('sha256', $identity->email))))
             ->where(fn ($q) => $q->whereNotIn('kind', ['community_like', 'community_reply', 'social_recommendation'])
                 ->orWhereIn('subject_id', CommunityEntry::visible()->select('id')));
+    }
+
+    /** One aggregate for the bell and inbox, scoped again for the active shop's tab. */
+    public function badges(\Illuminate\Http\Request $request, ?int $shop = null): ?object
+    {
+        if (! $request->routeIs('marketplace.public.*') || ! $request->session()->has('marketplace_identity')) {
+            return null;
+        }
+        $identity = app(MarketplaceAccess::class)->identity($request);
+        if (! $identity) {
+            return null;
+        }
+
+        return $this->inbox($identity)->whereNull('read_at')
+            ->selectRaw("COUNT(*) as total, COUNT(CASE WHEN kind IN ('maker_chat','shopper_chat','market_question','market_answer') THEN 1 END) as chats")
+            ->selectRaw("COUNT(CASE WHEN kind = 'maker_chat' AND maker_id = ? THEN 1 END) as shop_chats", [$shop])
+            ->first();
     }
 
     public function communityLike(CommunityEntry $item, Identity $viewer, bool $liked): void
@@ -53,6 +74,46 @@ class MarketplaceNotifications
         if ($item->status === 'published' && $item->parent_id && $item->parent->identity_id !== $item->identity_id) {
             $this->record($item->parent->identity_id, 'community_reply', (string) $item->id, $item->id, null, 'Someone commented on your post.');
         }
+    }
+
+    /** Keep all private text and shopper names out of the notification stream. */
+    public function conversation(int $shopper, int $maker, int $thread, ?int $message, bool $fromMaker): void
+    {
+        if ($fromMaker) {
+            $this->record($shopper, 'shopper_chat', (string) $message, $maker, null, 'A maker sent you a private message.');
+
+            return;
+        }
+        $this->notifyOwners(Maker::findOrFail($maker), 'maker_chat', $message ? (string) $message : 'invite:'.$thread,
+            $message ? 'Your shop received a private message.' : 'A shopper invited your shop to start a conversation.', subject: $thread);
+    }
+
+    public function readConversation(Identity $reader, bool $fromMaker, int $maker, int $thread, array $displayed): void
+    {
+        $kind = $fromMaker ? 'maker_chat' : 'shopper_chat';
+        $keys = array_map(fn ($id) => $this->deliveryKey($kind, (string) $id), $displayed);
+        if ($fromMaker) {
+            $keys[] = $this->deliveryKey($kind, 'invite:'.$thread);
+        }
+        $this->inbox($reader)->where('kind', $kind)->where('subject_id', $fromMaker ? $thread : $maker)
+            ->whereIn('event_key', $keys)->whereNull('read_at')->update(['read_at' => now()]);
+    }
+
+    public function organizerChat(int $recipient, bool $asTeam, int $thread, int $line): void
+    {
+        $this->record($recipient, $asTeam ? 'market_answer' : 'market_question', (string) $line, $thread, null,
+            $asTeam ? 'An organizer replied to your market question.' : 'A shopper sent a private market question.');
+    }
+
+    public function readOrganizerChat(Identity $reader, bool $asTeam, int $thread, array $displayed): void
+    {
+        if (! $displayed) {
+            return;
+        }
+        $kind = $asTeam ? 'market_question' : 'market_answer';
+        $keys = array_map(fn ($id) => $this->deliveryKey($kind, (string) $id), $displayed);
+        $this->inbox($reader)->where('kind', $kind)->where('subject_id', $thread)
+            ->whereIn('event_key', $keys)->whereNull('read_at')->update(['read_at' => now()]);
     }
 
     public function followed(Identity $shopper, Maker $maker): void
@@ -113,6 +174,25 @@ class MarketplaceNotifications
         $this->record($recipient, $kind, $event, $order->id, null, $message);
 
         return true;
+    }
+
+    public function pickupChat(Identity $recipient, int $entry, string $event): void
+    {
+        $this->record($recipient->id, 'pickup_contact_chat', $event, $entry, null, 'You have a pickup conversation to review.');
+    }
+
+    public function clearPickupChat(int $entry): void
+    {
+        DB::table('marketplace_customer_notifications')->where('kind', 'pickup_contact_chat')->where('subject_id', $entry)->delete();
+    }
+
+    public function orderMessage(Identity $buyer, Maker $maker, int $order, bool $fromShop, string $event): void
+    {
+        if ($fromShop) {
+            $this->record($buyer->id, 'buyer_order_message', $event, $order, null, 'A shop sent you a message about your order.');
+        } else {
+            $this->notifyOwners($maker, 'maker_order_message', $event, 'A buyer sent a message about an order.', subject: $order);
+        }
     }
 
     public function postage(OrderLine $line, string $event, string $message): void
@@ -178,6 +258,30 @@ class MarketplaceNotifications
         }
 
         return $this->notifyOwners($maker, 'vendor_reminder', (string) $auditId, \Illuminate\Support\Str::limit($message, 250), subject: $vendorId);
+    }
+
+    public function organizerJoined(MarketOrganizer $claim, string $name, ?string $venue): void
+    {
+        $event = $claim->identity_id.':'.($venue ?: 'date-'.$claim->market_id);
+        $message = \Illuminate\Support\Str::limit($name.' now has a verified organizer. See market dates and vendor opportunities.', 250);
+        $owners = Membership::where('active', true)->where('role', 'owner')->where('identity_id', '!=', $claim->identity_id)
+            ->whereHas('identity', fn ($q) => $q->where('active', true))
+            ->whereHas('maker', fn ($q) => $q->where('status', 'approved'))
+            ->select('identity_id')->distinct();
+        $owners->chunkById(300, function ($group) use ($event, $claim, $message) {
+            DB::table('marketplace_customer_notifications')->insertOrIgnore($group->map(fn ($owner) => [
+                'identity_id' => $owner->identity_id, 'event_key' => $this->deliveryKey('organizer_joined', $event),
+                'kind' => 'organizer_joined', 'subject_id' => $claim->market_id, 'message' => $message, 'created_at' => now(),
+            ])->all());
+        }, 'identity_id');
+        if ($venue === TravelersRest::VENUE) {
+            app(DirectoryConnections::class)->announce(0, $claim->market_id);
+        }
+    }
+
+    public function directoryAlert(Identity $subscriber, int $makerId, int $subject, string $message): void
+    {
+        $this->record($subscriber->id, $makerId ? 'maker_joined' : 'tr_organizer', 'tr:'.$makerId, $subject, null, $message);
     }
 
     private function notifyOwners(Maker $maker, string $kind, string $event, string $message, ?int $except = null, ?int $subject = null): int

@@ -10,6 +10,7 @@ use App\Models\Marketplace\VideoCatalogSource;
 use App\Services\Marketplace\CustomerFavorites;
 use App\Services\Marketplace\MakerVideoCatalog;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\ShopifyVideoAttribution;
 use Illuminate\Http\Request;
 
 class TaggedProductController extends Controller
@@ -31,7 +32,7 @@ class TaggedProductController extends Controller
         $card = $catalog->resolve($video->maker, $tag->product_key);
         abort_unless($card && $card['available'] && $card['lane'] === 'maker_store', 410);
         if ($selection = $this->selection($video, $tag)) {
-            $request->session()->put('marketplace.channel_video_tags.'.$selection->id, ['tag' => $tag->id, 'expires' => now()->addMinutes(30)->timestamp]);
+            ShopifyVideoAttribution::remember($request, $selection->id, $tag->id);
 
             return redirect()->route('marketplace.public.selected-catalog.visit', $selection->id);
         }

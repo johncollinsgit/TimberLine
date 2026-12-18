@@ -1,0 +1,84 @@
+@extends('marketplace.layout')
+@section('title', 'Shop '.$market->name)
+@push('head')
+<style>
+.market-shopping {max-width:1120px;margin-inline:auto}
+.market-shopping .msc-links,.market-shopping .msc-heading {display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+.market-shopping .msc-links {justify-content:flex-start;padding:16px 0;gap:6px}
+.market-shopping .msc-links a {display:inline-flex;min-height:42px;align-items:center;padding:6px 13px;background:white;border:1px solid #dadfd9;border-radius:9px;text-decoration:none;font-weight:600}
+.market-shopping .msc-links a[aria-current] {background:#173e2e;color:white}
+.market-shopping .msc-cards {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr));gap:18px;margin-bottom:24px}
+.market-shopping .msc-card {display:flex;flex-direction:column;gap:6px;min-width:0;overflow-wrap:anywhere;text-decoration:none}
+.market-shopping .msc-card img {width:100%;aspect-ratio:5/4;object-fit:cover;border-radius:12px;background:#f1eee5}
+.market-shopping .msc-card small {color:#496556;font-weight:600}
+.market-shopping .msc-card strong {font-size:18px}
+.market-shopping .msc-card:hover strong {text-decoration:underline}
+.market-shopping .msc-group {margin:24px 0;border-top:1px solid #dedfd7;padding-top:18px}
+@media(max-width:580px){.market-shopping .msc-cards {grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}}
+</style>
+@endpush
+@section('content')
+<div class="page-shell market-shopping">
+    <div class="msc-heading">
+        <a class="back-link" href="{{ route('marketplace.public.markets.show',$market->slug) }}">Market details</a>
+        <a class="text-link" href="{{ route('marketplace.public.account.orders') }}">Your orders</a>
+        <a class="button compact" href="{{ route('marketplace.public.cart') }}">View bag</a>
+    </div>
+    <h1>Shop {{ $market->name }}</h1>
+    <p>{{ $market->dateLabel() }} · {{ $market->address }}</p>
+    <nav class="msc-links" aria-label="Choose a maker">
+        <a href="{{ route('marketplace.public.markets.shop',$market->slug) }}" @if(!$maker) aria-current="page" @endif>All makers</a>
+        @foreach($market->makers as $vendor)
+            <a href="{{ route('marketplace.public.markets.shop', ['slug'=>$market->slug, 'maker'=>$vendor->id]) }}" @if($maker?->is($vendor)) aria-current="page" @endif>{{ $vendor->name }}</a>
+        @endforeach
+    </nav>
+    @if($offers->isNotEmpty())
+        <section class="msc-group">
+            <h2>Pick up at this market</h2>
+            <p>Choose items from different makers for the same date. Review each maker’s terms and collect each item at their booth.</p>
+            <div class="msc-cards">
+                @foreach($offers as $offer)
+                    <a class="msc-card" href="{{ route('marketplace.public.product', $offer->listing->slug) }}#event-pickup-{{ $offer->id }}">
+                        @if($photo = $offer->listing->images[0] ?? null)<img src="{{ $photo }}" alt="" loading="lazy">@endif
+                        <small>{{ $offer->maker->name }}</small>
+                        <strong>{{ $offer->listing->title }} {{ $offer->listing->variant_label }}</strong>
+                        <span>${{ number_format($offer->listing->price_cents/100,2) }} · {{ $offer->kind === 'resellable' ? 'View pickup terms' : 'Maker approval required' }}</span>
+                    </a>
+                @endforeach
+            </div>
+        </section>
+    @else
+        <p class="notice">No items in this view are available for pickup on this date.</p>
+    @endif
+    @if($store->total())
+        <section class="msc-group">
+            <h2>From the makers’ shops</h2>
+            <p>Browse and save these finds. A shop listing does not reserve it for this market.</p>
+            <div class="msc-cards">
+                @foreach($store as $card)
+                    @php($row = $card['selected'])
+                    <a class="msc-card" href="{{ route('marketplace.public.selected-catalog.visit',$row->id) }}">
+                        @if($photo = $row->snapshot['photo'] ?? null)<img src="{{ $photo }}" alt="" loading="lazy">@endif
+                        <small>{{ $row->maker->name }}</small>
+                        <strong>{{ $row->title }}</strong>
+                        <span>From ${{ number_format($card['variants']->min('snapshot.price_cents')/100,2) }}</span>
+                    </a>
+                @endforeach
+            </div>
+            {{ $store->links('marketplace.partials.pagination') }}
+        </section>
+    @endif
+    <section class="msc-group">
+        <h2>Meet the makers</h2>
+        <div class="msc-cards">
+            @forelse($market->makers as $vendor)
+                <a class="msc-card" href="{{ route('marketplace.public.maker', ['slug'=>$vendor->slug, 'section'=>'products']) }}">
+                    @if($vendor->image_url)<img src="{{ $vendor->image_url }}" alt="" loading="lazy">@endif
+                    <strong>{{ $vendor->name }}</strong>
+                    <span>Browse this shop</span>
+                </a>
+            @empty<p>The maker lineup will appear here once confirmed.</p>@endforelse
+        </div>
+    </section>
+</div>
+@endsection

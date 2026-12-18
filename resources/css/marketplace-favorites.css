@@ -39,3 +39,21 @@
 .top-eight-maker { flex-wrap: wrap; }
 .top-eight-cover { flex: 0 0 100%; width: 100%; height: auto; aspect-ratio: 9/4; object-fit: cover; border-radius: .55rem; }
 .top-eight-cover[src$="/modern-forestry/pouring-candles.webp"] { object-position: 50% 8%; }
+
+.mm-notifications .notice-tabs{display:flex;gap:20px;margin:6px 0 12px}
+.mm-notifications .notice-tabs a{display:grid;place-items:center;min-height:44px;font-size:1rem;text-decoration:none;color:#39604c}
+.mm-notifications .notice-tabs a:last-child{margin-left:auto;text-decoration:underline;text-underline-offset:3px}
+.mm-notifications .notice-tabs a[aria-current]{font-weight:700;color:#123c2a;box-shadow:inset 0 -3px #1b4f37}
+.mm-notifications .market-notices{padding:0 16px;margin:0;background:#fffefa;border:1px solid #d2ddd1;border-radius:18px}
+.mm-notifications .market-notices li:first-child{border-top:0}
+.mm-notifications .chat-notice,.mm-notifications .chat-notice a{display:flex;align-items:center;gap:10px}
+.mm-notifications .chat-notice a{flex:1;color:#163e2e;text-decoration:none}
+.mm-notifications .chat-notice a:hover strong{text-decoration:underline}
+.mm-notifications .chat-notice a strong,.mm-notifications .chat-notice a span span{display:block}
+.mm-notifications .chat-notice a strong{font-size:1.07rem}
+.mm-notifications .chat-notice:has(form) strong::after{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:#21704d;margin:0 0 1px 8px}
+.mm-notifications .chat-notice form{margin:0}
+.mm-notifications .chat-notice button{background:#e7f1e5;color:#194b37;display:grid;place-items:center;border:0;border-radius:50%;width:44px;height:44px;cursor:pointer}
+.mm-notifications .notice-read{margin:8px 0;text-align:right}
+.mm-notifications .notice-read button{min-height:44px;font-size:.95rem;color:#305b45}
+@media(max-width:365px){.mm-notifications .notice-tabs{gap:14px}.mm-notifications .notice-tabs a{font-size:.93rem}.mm-notifications .market-notices{padding:0 10px}}

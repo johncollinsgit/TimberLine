@@ -52,12 +52,7 @@ class ShopPayWalletPreflight
         // Test the documented Wallet operation without a buyer or payment method.
         $this->inspect();
         $source = 'everbranch-setup-probe:'.Str::uuid();
-        $money = ['amount' => '1.00', 'currencyCode' => 'USD'];
-        $request = ['locale' => 'en', 'presentmentCurrency' => 'USD', 'subtotal' => $money, 'total' => $money,
-            'lineItems' => [['label' => 'Fictional integration probe — no payment submitted', 'quantity' => 1,
-                'requiresShipping' => false, 'originalItemPrice' => $money, 'originalLinePrice' => $money,
-                'finalItemPrice' => $money, 'finalLinePrice' => $money]]];
-        $data = $this->graphql('storefront', 'mutation EverbranchWalletProbe($source: String!, $request: ShopPayPaymentRequestInput!) { shopPayPaymentRequestSessionCreate(sourceIdentifier: $source, paymentRequest: $request) { shopPayPaymentRequestSession { token sourceIdentifier checkoutUrl } userErrors { field message } } }', ['source' => $source, 'request' => $request]);
+        $data = $this->graphql('storefront', 'mutation EverbranchWalletProbe($source: String!) { shopPayPaymentRequestSessionCreate(sourceIdentifier: $source) { shopPayPaymentRequestSession { token sourceIdentifier checkoutUrl } userErrors { field message } } }', ['source' => $source]);
         $result = (array) ($data['shopPayPaymentRequestSessionCreate'] ?? []);
         $session = (array) ($result['shopPayPaymentRequestSession'] ?? []);
         $url = (string) ($session['checkoutUrl'] ?? '');

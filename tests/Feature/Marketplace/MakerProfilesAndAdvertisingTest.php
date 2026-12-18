@@ -315,3 +315,72 @@ test('operators can rehearse four rates and proportional credits without booking
     expect(DB::table('marketplace_ad_reports')->count())->toBe(0)->and(DB::table('marketplace_ad_requests')->count())->toBe(0)
         ->and(\App\Models\Marketplace\Order::count())->toBe(0);
 });
+
+test('home and Maker Feed spotlights require separate approvals, dates and view counts', function () {
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-07 16:00:00', 'UTC'));
+    $listing = Listing::create(['maker_id' => $this->maker->id, 'slug' => 'stoneware', 'title' => 'Stoneware bowl',
+        'category' => 'Ceramics', 'description' => 'Stoneware', 'price_cents' => 2000,
+        'images' => ['https://example.test/bowl.jpg'], 'status' => 'approved']);
+    $service = app(\App\Services\Marketplace\MarketplaceLocalAds::class);
+    $visitor = \Illuminate\Http\Request::create($this->host, 'GET', [], [], [], ['HTTP_USER_AGENT' => 'Mozilla/5.0']);
+    $visitor->setLaravelSession(new \Illuminate\Session\Store('visitor', new \Illuminate\Session\ArraySessionHandler(60)));
+    $prices = \App\Services\Marketplace\MarketplaceAdvertising::prices();
+    expect($prices['home'])->toBe($prices['maker_feed']);
+    $inquiry = $this->host.'/maker/'.$this->maker->id.'/advertising';
+    $owner = ['marketplace_identity' => $this->owner->id];
+    $campaigns = [];
+    foreach (['maker_feed', 'home', 'home'] as $index => $placement) {
+        $this->withSession($owner)->post($inquiry, ['placement' => $placement, 'title' => 'Bowl '.$index, 'brief' => 'New stoneware',
+            'budget' => $prices[$placement] / 100, 'desired_start' => '2026-12-07'])->assertRedirect()->assertSessionHasNoErrors();
+        $id = DB::table('marketplace_ad_requests')->where('title', 'Bowl '.$index)->value('id');
+        $campaigns[] = $id;
+        $review = $this->ops.'/advertising/'.$id;
+        $proposal = ['listing_id' => $listing->id, 'headline' => 'Bowl promotion '.$index, 'copy' => 'Small batch.',
+            'starts_on' => '2026-12-07', 'ends_on' => '2026-12-08'];
+        $this->actingAs($this->staff)->post($review.'/proposal', $proposal)->assertConflict();
+        $this->post($review, ['status' => 'reviewing', 'response' => 'Review proposed dates.'])->assertRedirect();
+        $this->post($review.'/proposal', $proposal)->assertRedirect();
+        $ad = \App\Models\Marketplace\LocalAd::findOrFail($id);
+        $decision = $inquiry.'/'.$id.'/decision';
+        $approval = ['revision' => $ad->revision, 'consent' => 1, 'decision' => 'approve'];
+        if ($index === 1) {
+            $this->get($this->ops.'/advertising')->assertOk()->assertSeeText('No-charge Local Ad · Markets & Makers home page');
+            $this->withSession($owner)->get($this->host.'/advertising')->assertOk()
+                ->assertSeeText('Home page spotlight')->assertSeeText('Markets & Makers home page')->assertSeeText('Public Maker Feed');
+            $this->post($review.'/report', ['report_date' => '2026-12-07', 'evidence' => 'Test', 'spend_cents' => 1])
+                ->assertSessionHasErrors('spend_cents');
+            $this->withSession($owner)->post($decision, [...$approval, 'consent' => '0'])->assertSessionHasErrors('consent');
+            expect($service->placement($visitor, 'home'))->toBeNull();
+        }
+        if ($index === 2) {
+            $this->withSession($owner)->post($decision, $approval)->assertConflict();
+        } else {
+            $this->withSession($owner)->post($decision, $approval)->assertRedirect()->assertSessionHasNoErrors();
+        }
+        if ($index === 0) {
+            expect($service->placement($visitor, 'home'))->toBeNull();
+        }
+    }
+
+    [$feed, $home] = $campaigns;
+    $ticket = $service->placement($visitor, 'home');
+    expect($ticket['ad']->request_id)->toBe($home)
+        ->and($service->placement($visitor)['ad']->request_id)->toBe($feed)
+        ->and($service->placement($visitor, 'invalid'))->toBeNull();
+    $listing->update(['images' => ['https://example.test/edited.jpg']]);
+    expect($service->placement($visitor, 'home'))->toBeNull();
+    $listing->update(['images' => ['https://example.test/bowl.jpg']]);
+    $this->travel(2)->seconds();
+    foreach (['view', 'view', 'click', 'click'] as $kind) {
+        $service->measure($visitor, $home, $kind, $ticket['issued'], $ticket['token']);
+    }
+    expect($service->placement($visitor, 'home'))->toBeNull()
+        ->and($service->placement($visitor)['ad']->request_id)->toBe($feed);
+    $this->assertDatabaseHas('marketplace_local_ad_days', ['request_id' => $home, 'views' => 1, 'clicks' => 1]);
+    $this->assertDatabaseCount('marketplace_ad_reports', 0);
+    $this->travel(1)->day();
+    expect($service->placement($visitor, 'home')['ad']->request_id)->toBe($home);
+    $this->post($this->ops.'/advertising/'.$home, ['status' => 'closed', 'response' => 'Closed.'])->assertRedirect();
+    expect($service->placement($visitor, 'home'))->toBeNull()
+        ->and($service->placement($visitor)['ad']->request_id)->toBe($feed);
+});

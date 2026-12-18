@@ -17,12 +17,27 @@ class ChannelVariant extends Model
     protected $hidden = ['product_id', 'variant_id', 'inventory_item_id'];
 
     /** A channel refresh replaces this together with the catalog row. Clearing the snapshot clears it too. */
-    public static function sealedReference(array $variant): string
+    public static function sealedReference(array $variant, array $collections = [], array $covers = []): string
     {
         return Crypt::encryptString(json_encode([
+            'collections' => $collections,
+            'collection_photos' => $covers,
             'sku' => $variant['sku'] ?? null,
             'quantity' => ($variant['inventoryItem']['tracked'] ?? true) ? ($variant['sellableOnlineQuantity'] ?? null) : null,
         ], JSON_THROW_ON_ERROR));
+    }
+
+    /** Only for the authenticated source picker. Collection membership is private shop metadata. */
+    public function privateCollectionData(): array
+    {
+        $snapshot = $this->fromJson($this->attributes['snapshot'] ?? null);
+        if (! isset($snapshot['seller_reference'])) {
+            return [];
+        }
+
+        $data = json_decode(Crypt::decryptString($snapshot['seller_reference']), true, flags: JSON_THROW_ON_ERROR);
+
+        return ['collections' => $data['collections'] ?? [], 'collection_photos' => $data['collection_photos'] ?? []];
     }
 
     public function getSnapshotAttribute(?string $value): ?array

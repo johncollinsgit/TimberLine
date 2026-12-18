@@ -58,7 +58,7 @@ function templateFlowOwner(Tests\TestCase $test, string $preset): array
     $test->assertGuest();
     $test->post(route('login'), ['email' => $email, 'password' => $password])->assertRedirect(route('workspace.first-login', absolute: false));
     $test->get(route('workspace.first-login'))->assertOk();
-    $test->post(route('workspace.first-login.store'), ['workspace_name' => 'Fictional '.$preset, 'template_key' => 'law', 'start_path' => 'self'])->assertRedirectContains('/workspace/guide');
+    $test->post(route('workspace.first-login.store'), ['us_business' => '1', 'workspace_name' => 'Fictional '.$preset, 'template_key' => 'law', 'start_path' => 'self'])->assertRedirectContains('/workspace/guide');
     Auth::forgetGuards();
     $owner->refresh();
     $tenant = $owner->tenants()->sole();
@@ -66,7 +66,7 @@ function templateFlowOwner(Tests\TestCase $test, string $preset): array
     return [$owner, $tenant, fn (string $path): string => 'https://app.theeverbranch.com'.$path.'?tenant='.$tenant->slug];
 }
 
-test('each business template completes a neutral illustrated six-page private website after fresh email login', function (string $preset): void {
+test('each business template completes a neutral illustrated private website after fresh email login', function (string $preset): void {
     [$owner, $tenant, $url] = templateFlowOwner($this, $preset);
     $catalog = app(WebsiteStarterCatalog::class);
     $key = $catalog->recommendedKey($tenant);
@@ -81,8 +81,9 @@ test('each business template completes a neutral illustrated six-page private we
     $this->post($url('/website/setup'), ['theme_key' => $key, 'contact_name' => $name, 'contact_email' => 'website-fixture@gmail.com', 'contact_phone' => '+1 (555) 010-1234', 'hours' => 'By appointment', 'service_area' => 'Fictional demonstration'])
         ->assertRedirect()->assertSessionHasNoErrors();
     $site = TenantSite::query()->forTenant($tenant)->with(['pages.draftVersion', 'draftSiteVersion', 'setup'])->sole();
-    expect($site->pages)->toHaveCount(6)
-        ->and($site->pages->pluck('slug')->unique())->toHaveCount(6)
+    $pageCount = in_array($preset, ['candle_maker', 'apparel'], true) ? 3 : 6;
+    expect($site->pages)->toHaveCount($pageCount)
+        ->and($site->pages->pluck('slug')->unique())->toHaveCount($pageCount)
         ->and($site->draftSiteVersion->settings['theme_name'])->toBe($name)
         ->and($site->draftSiteVersion->settings['business_contact']['email'])->toBe('website-fixture@gmail.com')
         ->and($site->setup->business_mode)->toBe(config('website_starters.'.$preset.'.mode'))

@@ -22,13 +22,13 @@ class SelfServiceTrialService
     public function __construct(private readonly SelfServicePurchaseEligibility $purchases, private readonly LandlordOperatorActionAuditService $audit) {}
 
     /** Called only during the original verified, fresh-workspace transaction. */
-    public function startForFreshWorkspace(Tenant $tenant, User $owner): array
+    public function startForFreshWorkspace(Tenant $tenant, User $owner, ?string $additionalStoreRequest = null): array
     {
         if (! config('self_service.trial_enabled', true)) {
             return $this->status($tenant);
         }
 
-        return DB::transaction(function () use ($tenant, $owner): array {
+        return DB::transaction(function () use ($tenant, $owner, $additionalStoreRequest): array {
             Tenant::query()->whereKey($tenant->id)->lockForUpdate()->firstOrFail();
             $profile = TenantAccessProfile::query()->where('tenant_id', $tenant->id)->lockForUpdate()->firstOrFail();
             $metadata = (array) $profile->metadata;
@@ -42,7 +42,11 @@ class SelfServiceTrialService
                 && (int) ($metadata['self_service_owner_id'] ?? 0) === (int) $owner->id
                 && $profile->source === 'self_serve_first_login'
                 && $tenant->created_at && $tenant->created_at->greaterThanOrEqualTo(now()->subMinute())
-                && $owner->tenants()->count() === 1
+                && ($owner->tenants()->count() === 1 || ($additionalStoreRequest !== null
+                    && ($metadata['additional_store_request'] ?? null) === $additionalStoreRequest
+                    && ($metadata['self_service_offer'] ?? null) === 'store'
+                    && $owner->tenants()->whereKeyNot($tenant->id)->wherePivot('membership_active', true)
+                        ->wherePivotIn('role', ['owner', 'tenant_owner'])->exists()))
                 && $owner->tenants()->whereKey($tenant->id)->wherePivot('role', 'owner')->wherePivot('membership_active', true)->exists(), 403);
             abort_unless(LandlordOperatorAction::withoutGlobalScopes()->where('tenant_id', $tenant->id)->where('actor_user_id', $owner->id)
                 ->where('action_type', 'self_service.workspace_created')->where('target_id', (string) $profile->id)->where('status', 'success')->exists(), 403);
@@ -117,7 +121,11 @@ class SelfServiceTrialService
             return [...$out, 'state' => $converted ? 'converted' : ($active ? 'active' : 'expired'),
                 'started_at' => $started->toIso8601String(), 'ends_at' => $ends->toIso8601String(),
                 'remaining_days' => $active ? (int) ceil(now()->diffInSeconds($ends) / 86400) : 0,
-                'can_edit_private' => $active, 'can_view_private' => true, 'upgrade_required' => ! $active, 'limits' => $clock['limits']];
+                'can_edit_private' => $active, 'can_view_private' => true, 'upgrade_required' => ! $active, 'limits' => $clock['limits'],
+                // Preserve the audited clock while restricting Store to its own tools.
+                'private_modules' => ($metadata['self_service_offer'] ?? 'standard') === 'store'
+                    ? array_values(array_diff(self::PRIVATE_MODULES, ['field_service', 'documents']))
+                    : self::PRIVATE_MODULES];
         } catch (\Throwable) {
             return $out;
         }
@@ -165,11 +173,17 @@ class SelfServiceTrialService
         abort_if($this->unpaidTrialForTenant($tenant), 423, 'Activate your plan before using paid services.');
     }
 
-    public function assertMobileAccessAllowed(User $user): void
+    /** A private trial must not disable another active workspace under the same login.
+     * @return list<int> Workspace IDs to exclude from native app directories.
+     */
+    public function assertMobileAccessAllowed(User $user): array
     {
-        foreach ($this->candidateTenantsForUser($user) as $tenant) {
-            $this->assertPaidUsageAllowed($tenant);
-        }
+        $excluded = $this->candidateTenantsForUser($user)
+            ->filter(fn (Tenant $tenant) => $this->unpaidTrialForTenant($tenant))->modelKeys();
+        abort_if($excluded !== [] && ! $user->tenants()->wherePivot('membership_active', true)
+            ->whereNotIn('tenants.id', $excluded)->exists(), 423, 'Your private trial is available in the web workspace.');
+
+        return $excluded;
     }
 
     public function candidateTenantsForUser(User $user): \Illuminate\Database\Eloquent\Collection

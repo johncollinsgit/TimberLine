@@ -1,3 +1,63 @@
+## Multiple stores and addresses · December 17, 2026
+
+Select the business name to switch stores or add an independent US Store.
+Each additional store has its own catalog, orders, customers, 14-day trial
+and subscription. Its trial start fixes its offer. Existing workspaces keep
+their agreements. An additional address for the same site creates no plan.
+
+Website forms keep the intended business across tabs. Conflicting selections
+stop the save. The setup editor keeps typed values available when it cannot
+confirm a save. Page validation returns to the field on small screens.
+Website redirects support search, CSV review and draft changes before publication.
+
+## Catalog and inbox · December 17, 2026
+
+The product and collection editors show the editable address and full storefront
+URL beside the title. Invalid addresses return focus to that field. The photo
+picker handles missing browser file types. Collection search pages by title or
+SKU and keeps selected products in order. Inbox items return to Unassigned
+when their assignee loses access.
+
+## Website addresses · December 17, 2026
+
+Domains opens in one tap. Owners can check and change an included address,
+copy links, select a primary domain and move a custom domain between their
+published sites after fresh verification. A canceled connection stays visible
+under Disconnected domains for reconnection or a move.
+
+## Switching stores · December 17, 2026
+
+Select your business name to search active memberships by name or web address.
+Switching keeps the current website section when available and leaves individual
+records and searches behind. Unsaved form edits prompt before leaving.
+
+Verified owners can use **Add store** to choose a U.S. store name and check its
+address before starting an independent 14-day trial. Catalogs, orders, trial
+dates and billing agreements stay separate. The native app continues to list
+eligible workspaces while private trials are available in the browser.
+
+## Campaign management · December 17, 2026
+
+Managers can search campaigns by name, subject or group and read the message beside its audience. Linked groups open the member list and show the campaigns using that group. Recipient search and pagination cover the full audience. Review and approval are separate from sending, with the channel and count shown before confirmation. Results, delivery details and message versions open on demand.
+
+## Shopping, market updates and support · December 16, 2026
+
+The homepage rotates products from different makers, prioritizes followed shops and identifies approved home ads. Saving a card preserves its position. Travelers Rest search accepts TR and both common spellings. Cancelled dates clearly show their status and cannot be marked attending.
+
+Text alerts are available from the account, notification screen and maker and organizer tools. Members choose each topic separately or save a single date. The settings page shows whether delivery is paused. The help page offers web requests, the support number, texting and voicemail. Staff see delivery receipts in the inbox. Eligible buyers can answer a private repurchase question or report an issue from their order.
+
+## Market day tools · December 16, 2026
+
+The market editor now shows compact controls for branding, banner photos, visitor notes and announcements. The mobile preview expands on demand. Visitors can check parking and accessibility, contact the organizer and see application options when available. Time-limited updates appear beside the affected date or above the market page. Private organizer conversations use the inbox and notification bell.
+
+## Market pages and the Travelers Rest organizer desk · December 16, 2026
+
+Organizers can preview a market name, logo, color and welcome message alongside upcoming dates. The preview sits next to the controls on desktop and above them on phones. Market details opens directions and related event tools. Travelers Rest managers can add, edit, remove or restore makers from the directory. The reusable market page includes saved makers, follows, attendance, approved videos, inbox counts and contact options for eligible shops.
+
+## Markets & Makers picks, visits and inbox · December 16, 2026
+
+Each collection starts collapsed with a cover photo. Open one for a two-column product grid, check a product for all variants or use the variant popup to choose individual sizes. Review the exact options before sharing. The delivery page groups private drafts by fulfillment method. The Travelers Rest photo banner has a pause control, with separate buttons to follow the market and attend a date. Inbox and New message are available to shoppers and shop owners. Replies appear newest first. The bell shows unread counts and links to a message filter. The account page groups settings, profile changes, saved markets and sign-in recovery.
+
 ## Evergrove Software public site · December 16, 2026
 
 The watercolor homepage leads with website management and offers six paths.
@@ -4223,3 +4283,13 @@ controls and provider actions.
 New direct accounts open Home with tasks for the work they chose. A shop can start a private site, then find products and orders as they become available. A general office can open customers and files. Field crews keep job tools and see inventory and team actions according to their access. An included module alone no longer selects the service dashboard.
 
 Website lists appear when the business has a site. Opening an old list bookmark before setup explains how to begin in that workspace. Existing permission, payment and publishing requirements still apply.
+
+
+## Mobile Shopify and maker pages · December 16, 2026
+
+The maker dashboard and account now link directly to Shopify. Shop tools
+are grouped and searchable. The public directory accepts a maker name or city.
+A single More menu on profiles contains alerts, sharing and personal actions.
+The catalog uses square checkboxes, a filter-aware page toggle and a persistent
+count with an explicit share action. Independent checkout controls stay with
+the selected products.

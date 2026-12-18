@@ -25,7 +25,7 @@ class SelfServicePurchaseEligibility
             return false;
         }
         $subscription = TenantBillingSubscription::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('provider', 'stripe')
-            ->where('purchase_key', 'offer.standard')->where('provider_subscription_reference', $intent['subscription_id'])
+            ->where('purchase_key', 'offer.'.SelfServiceOffer::keyForQuote((array) ($intent['quote'] ?? [])))->where('provider_subscription_reference', $intent['subscription_id'])
             ->where('status', 'active')->where('current_period_ends_at', '>', now())->first();
 
         return $subscription && ($subscription->metadata['self_service_purchase_id'] ?? '') === $intent['id'];
@@ -49,8 +49,12 @@ class SelfServicePurchaseEligibility
         if (! in_array($intent['status'] ?? '', ['paid', 'suspended'], true) || empty($intent['id']) || empty($intent['fulfillment_id']) || empty($intent['session_id']) || empty($intent['subscription_id'])) {
             return false;
         }
+        $offerKey = SelfServiceOffer::keyForQuote((array) ($intent['quote'] ?? []));
+        if ($offerKey === '' || ($profile->metadata['self_service_offer'] ?? 'standard') !== $offerKey) {
+            return false;
+        }
         $fulfillment = TenantBillingFulfillment::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('provider', 'stripe')
-            ->where('desired_plan_key', 'standard')->whereIn('status', ['applied', 'suspended'])->whereNotNull('applied_at')->find($intent['fulfillment_id']);
+            ->where('desired_plan_key', $offerKey)->whereIn('status', ['applied', 'suspended'])->whereNotNull('applied_at')->find($intent['fulfillment_id']);
         if (! $fulfillment || $fulfillment->state_hash !== hash('sha256', $intent['id'])
             || $fulfillment->provider_checkout_session_id !== $intent['session_id'] || $fulfillment->provider_subscription_reference !== $intent['subscription_id']) {
             return false;

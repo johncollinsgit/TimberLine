@@ -14593,7 +14593,23 @@ body.eb-workflow-picker-open {
 .eb-domain-steps table { border-collapse: collapse; font-size: 0.68rem; width: 100%; }
 .eb-domain-steps th,
 .eb-domain-steps td { border-bottom: 1px solid #dddddd; padding: 0.4rem; text-align: left; }
-.eb-domain-actions { align-items: center; display: flex; gap: 0.45rem; margin-top: 0.75rem; }
+.eb-domain-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.75rem; }
+#website-domains { scroll-margin-top: 5rem; }
+#website-domains :is(.eb-domain-included, .eb-domain-record-head) { gap: .5rem; flex-wrap: wrap; }
+#website-domains :is(strong, small, code) { overflow-wrap: anywhere; }
+#website-domains :is(.eb-domain-included, .eb-domain-record-head) strong { font-size: .925rem; }
+#website-domains :is(.eb-domain-included, .eb-domain-record-head) small { font-size: .8rem; color: #49665a; }
+#website-domains .eb-domain-add input { min-width: 0; max-width: 100%; font-size: 1rem; }
+#website-domains .eb-domain-settings :is(button, .eb-admin-button, input:not([type=hidden])) { min-height: 44px; }
+#website-domains .eb-domain-add > div { flex-wrap: wrap; }
+@media (max-width: 560px) {
+    #website-domains .eb-domain-add > div > * { flex: 1 1 100%; width: 100%; }
+    #website-domains .eb-domain-actions > * { flex: 1 1 auto; }
+    #website-domains .eb-domain-actions form button { width: 100%; }
+    #website-domains .eb-domain-steps :is(table, tbody, tr, td) { display: block; width: 100%; }
+    #website-domains .eb-domain-steps thead { position: absolute; clip-path: inset(50%); }
+    #website-domains .eb-domain-steps td { font-size: .875rem; padding: .25rem 0; }
+}
 .eb-admin-danger { color: #b42318; font-size: 0.72rem; font-weight: 650; margin-top: 0.65rem; }
 .eb-domain-safety { border-top: 1px solid #dedede; color: #676767; font-size: 0.7rem; margin-top: 0.9rem; padding-top: 0.75rem; }
 .eb-domain-safety summary { color: #3d3d3d; cursor: pointer; font-weight: 650; }
@@ -14608,6 +14624,60 @@ body.eb-workflow-picker-open {
 .eb-theme-row img { background: #eeeeee; border: 1px solid #d7d7d7; border-radius: 0.3rem; height: 3.75rem; object-fit: cover; width: 6rem; }
 .eb-theme-row strong { color: #292929; font-size: 0.78rem; }
 .eb-theme-row small { color: #737373; font-size: 0.7rem; line-height: 1.45; margin-top: 0.18rem; }
+
+.eb-design-library summary, #website-pages summary { cursor: pointer; font-weight: 600; }
+.eb-design-library .eb-theme-row form { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+.eb-design-library .eb-theme-row label { align-items: center; max-width: 12rem; }
+.eb-design-library .eb-admin-panel, #website-pages .eb-admin-row-main { overflow-wrap: anywhere; }
+.eb-design-library .eb-admin-button, #website-pages .eb-admin-button,
+#website-domains .eb-admin-button { min-height: 2.65rem; justify-content: center; font-size: .875rem; }
+#website-pages .eb-admin-row { border: 0; padding-bottom: .25rem; }
+#website-pages .eb-admin-row-actions { flex-wrap: wrap; gap: .5rem; }
+#website-pages .eb-admin-row-actions :is(button,a) { font-size: .84rem; padding: .55rem .25rem; }
+#website-pages .eb-admin-row-main strong { font-size: .925rem; }
+#website-pages .eb-admin-row-main small { font-size: .8rem; color: #555; }
+#website-domains .eb-admin-disclosure-chevron { width: 1.5rem; height: 1.5rem; stroke-width: 2.6; color: #155642; }
+#website-domains > summary small { font-size: .8125rem; line-height: 1.35; color: #49665a; }
+#website-domains > summary strong, #website-domains .eb-domain-add label { font-size: .9375rem; }
+#website-domains .eb-domain-included { background: #f6f8f2; border-color: #d8e4d8; }
+#website-pages details > summary, #website-domains .eb-domain-settings details > summary {
+    display: flex; align-items: center; gap: .625rem; min-height: 44px; font-size: .9375rem; list-style: none;
+}
+#website-pages summary::-webkit-details-marker, #website-domains summary::-webkit-details-marker { display: none; }
+#website-pages details:not(.eb-admin-inline-create) > summary::before, #website-domains .eb-domain-settings details > summary::before {
+    content: ""; display: inline-block; width: .65rem; height: .65rem; flex: none;
+    border-right: 3px solid #155642; border-bottom: 3px solid #155642; transform: rotate(-45deg);
+}
+#website-pages details[open]:not(.eb-admin-inline-create) > summary::before, #website-domains .eb-domain-settings details[open] > summary::before {
+    transform: translateY(-2px) rotate(45deg);
+}
+#website-pages :is([id^="address-"],input[name="slug"]), #website-domains { scroll-margin-top: 6rem; }
+#website-pages #redirects form[method="GET"] { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; }
+#website-pages #redirects button[value="add"], #website-pages #redirects button[value="preview"],
+#website-domains #change-website-address button { background: #194e3c; color: #fff; border-color: #194e3c; }
+@media (max-width: 560px) {
+    #website-domains > summary > span:first-child { flex: 1; min-width: 0; }
+    #website-domains > summary > span:last-child > :not(svg) { display: none; }
+    #website-domains[open] > summary small { display: none; }
+    #website-domains .eb-domain-included > div:last-child { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+    #website-domains .eb-domain-included > div:last-child > :nth-child(3):last-child { grid-column: 1 / -1; }
+}
+
+@media (max-width: 720px) {
+    #website-pages .eb-admin-row, #website-domains .eb-domain-included, #website-domains .eb-domain-add > div,
+    .eb-design-library .eb-theme-row form { align-items: stretch; flex-direction: column; gap: .5rem; }
+    #website-pages .eb-admin-row-actions { justify-content: flex-start; gap: .5rem; }
+    #website-pages .eb-admin-row-actions :is(button,a) { display: inline-flex; align-items: center; min-height: 44px; padding: .4rem .55rem; border-radius: .6rem; background: #f4f5f4; }
+    #website-pages .eb-admin-inline-create form { grid-template-columns: minmax(0,1fr); }
+    .eb-design-library :is(input,button,form), #website-pages input, #website-domains input { max-width: 100%; min-width: 0; }
+    .eb-design-library input:not([type=checkbox]), #website-pages input, #website-domains input { font-size: 1rem; }
+    .eb-design-library form:has(input:not([type=hidden])), #website-pages details form { display: grid; width: 100%; grid-template-columns: minmax(0,1fr); }
+    .eb-design-library .eb-theme-row { grid-template-columns: 5rem minmax(0,1fr); gap: .75rem; }
+    .eb-design-library .eb-theme-row form { grid-column: 1 / -1; }
+    .eb-design-library .eb-theme-row label { max-width: none; font-size: .875rem; }
+    .eb-design-library .eb-admin-button, #website-pages .eb-admin-button, #website-domains .eb-admin-button { min-height: 44px; width: 100%; white-space: normal; }
+    .eb-design-library summary, #website-pages summary { padding-block: .625rem; }
+}
 
 /* Home follows the same scan-first hierarchy as Shopify Admin while the
    living branch network gives Everbranch one ownable, data-adjacent moment. */

@@ -1,0 +1,50 @@
+.tr-connections {display:grid;gap:14px;margin:15px 0;max-width:680px}
+.tr-connections .tr-choice {padding:clamp(14px,3vw,24px);border:1px solid #d7e1d9;background:#fff;border-radius:15px;min-width:0}
+.tr-connections h3 {margin:0;color:#17382d;font-size:1.25rem}
+.tr-choice img {float:right;object-fit:cover;border-radius:10px;margin-left:10px}
+.tr-choice p,.tr-choice label {font-size:.96rem;line-height:1.45;color:#496155;margin:8px 0 14px}
+.tr-choice form,.tr-claim-link {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.tr-choice form label {display:flex;align-items:center;gap:9px;margin:0;width:100%}
+.tr-choice input[type=checkbox]{width:19px;min-height:auto;flex:none}
+.tr-claim-link input {flex:1;min-width:100px;width:auto;font-size:16px;border-radius:9px;border:1px solid #d7e1d9;padding:10px}
+.tr-choice [hidden],.tr-choice [role=status]:empty {display:none}
+.tr-choice:target {outline:2px solid #91ae89;outline-offset:2px;scroll-margin-top:100px}
+.directory-claim,.tr-connect{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.directory-claim{width:100%;padding:5px 0 0;font-size:14px}
+.directory-claim a,.tr-connect a{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 12px;background:var(--soft);color:var(--ink);border-radius:10px;text-decoration:none;font-weight:650}
+.tr-connect a:first-child,.directory-claim a:first-child{background:var(--brand);color:var(--on-brand)}
+.tr-connect a.textlink{background:transparent;padding:0 4px}
+header nav a.guest-directory{display:grid;place-items:center;min-width:38px;min-height:42px}
+header nav a.guest-directory svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8}
+@media(max-width:390px){header nav:has(.guest-directory){gap:5px}header nav:has(.guest-directory) img{max-width:88px}}
+
+.trdesk .tr-connections .tr-choice {margin:0;padding:18px}
+.trdesk .tr-choice h3 {margin:0}
+.trdesk .tr-choice#invite {overflow:hidden}
+.trdesk .tr-choice img.invite-banner {display:block;float:none;margin:-18px -18px 15px;width:calc(100% + 36px);max-width:none;height:auto;max-height:144px;border-radius:0;object-fit:cover}
+.trdesk .tr-choice form {margin:12px 0 0;padding:0;border:0}
+.trdesk .tr-claim-link {margin:12px 0}
+.trdesk .tr-choice form input[type=checkbox]{width:20px;height:20px;accent-color:var(--ink);margin:0}
+.trdesk .tr-choice button{min-height:42px}
+.trdesk .tr-choice input[readonly]{width:100px}
+.trdesk .tr-choice .textlink {color:var(--ink);font-size:14px}
+.trdesk .tr-choice .outline {padding-inline:12px}
+.trdesk .tr-choice [role=status] {color:var(--ink);font-weight:600}
+.copy .tr-connect .textlink {margin:0;color:var(--ink)}
+.directory-claim {justify-content:flex-start;gap:8px}
+.guide-actions .directory-claim a {font-size:14px}
+@media(max-width:600px){
+    header nav:has(.guest-directory) .tagline {display:none}
+    header nav:has(.guest-directory)>a:first-child {margin-right:auto}
+    header nav:has(.guest-directory) {gap:clamp(6px,3vw,17px)}
+    header nav:has(.guest-directory) .mediaLink {margin:0}
+    .tr-connections .tr-choice {padding:14px}
+    .directory-claim a {flex:1;white-space:nowrap}
+    .directory-claim {grid-column:1/-1}
+    .trdesk .tr-choice button {flex:auto}
+}
+@media(max-width:359px){
+    header nav:has(.guest-directory){gap:6px}
+    header nav:has(.guest-directory) img {max-width:70px}
+    .guide-actions .directory-claim a {font-size:13px;padding:0 6px}
+}

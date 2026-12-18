@@ -14,7 +14,14 @@
             $savedThemeKey = data_get($site?->draftSiteVersion?->settings ?? $site?->settings, 'theme_key', 'custom');
             $selectedThemeKey = old('theme_key', $site ? $savedThemeKey : ($recommendedThemeKey ?? data_get($themes, '0.key')));
         @endphp
-        <div class="mx-auto max-w-6xl space-y-5 pb-12">
+        <div class="eb-website-overview mx-auto max-w-6xl space-y-5 pb-12">
+            @php
+                $showStoreMenu = $site && $canViewDrafts && data_get($retailGuide ?? [], 'can_manage_catalog', true)
+                    && app(\App\Services\ManagedWebsite\StoreReadiness::class)->isStore($tenant);
+            @endphp
+            @if($showStoreMenu)
+                @include('managed-website.catalog.nav', ['trialCatalog' => $privateTrial, 'canEdit' => $isEditorEnabled])
+            @endif
             @if(session('status'))<div class="border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-950" role="status">{{ session('status') }}</div>@endif
             @if($errors->any())
                 <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950" role="alert">
@@ -58,12 +65,15 @@
                 @php
                     $draftTheme = $site->draftSiteVersion;
                 @endphp
-                @php $siteDomains = $site->domains->where('status', '!=', 'disabled')->sortByDesc('is_primary'); @endphp
+                @php $siteDomains = $site->domains->whereIn('status', ['pending', 'verified', 'active'])->sortByDesc('is_primary'); @endphp
 
                 <section class="eb-admin-panel p-5" aria-label="Website status">
                     <div class="flex flex-wrap items-start justify-between gap-3">
                         <div>
-                            <p class="text-xs font-bold uppercase tracking-widest text-emerald-800">Website status</p>
+                            <p class="sr-only">Website status</p>
+                            @unless($draftTheme?->thumbnail_path || $previewPage)
+                                <p class="break-all text-sm text-zinc-600">{{ parse_url($platformUrl, PHP_URL_HOST) }}</p>
+                            @endunless
                             <h2 class="mt-1 text-xl font-semibold text-zinc-950">{{ $publishedHomeAvailable ? 'Your homepage is published' : ($site->public_enabled ? ($displayOff ? 'Website saved · Public display off' : 'Public homepage unavailable') : 'Your draft is private') }}</h2>
                             <p class="mt-1 max-w-xl text-sm leading-6 text-zinc-600">
                                 @if($publishedHomeAvailable)
@@ -75,7 +85,7 @@
                                 @elseif($privateTrial)
                                     Preview your pages here. Activate your plan when you’re ready to publish.
                                 @elseif($remainingSteps->isNotEmpty())
-                                    Next up · {{ $remainingSteps->first()['label'] }}. Review the checklist before publishing.
+                                    Next up · {{ $remainingSteps->first()['label'] }}
                                 @else
                                     Check the private preview on your phone and computer before publishing.
                                 @endif
@@ -104,12 +114,15 @@
                     <a class="eb-admin-button" href="#website-pages">Pages</a>
                     @if($isEditorEnabled)<a class="eb-admin-button" href="#theme-library-heading">Design</a>@endif
                     @unless($privateTrial)
-                        @if($isEditorEnabled && data_get($retailGuide ?? [], 'can_manage_catalog', true))
+                        @if(!$showStoreMenu && $isEditorEnabled && data_get($retailGuide ?? [], 'can_manage_catalog', true))
                             <a class="eb-admin-button" href="{{ route('managed-website.products.index', ['tenant' => $tenant->slug]) }}">Shop</a>
                         @endif
-                        <a class="eb-admin-button" href="#website-domains">Domains</a>
                     @endunless
+                    @if(!$privateTrial || ($canEditAddress ?? false))
+                        <a class="eb-admin-button" href="#website-domains" aria-controls="website-domains">Domains</a>
+                    @endif
                 </nav>
+                @if($draftTheme?->thumbnail_path || $previewPage)
                 <section class="eb-site-theme-card" aria-labelledby="active-website-heading">
                     <div class="eb-site-preview-stage">
                         @if($draftTheme?->thumbnail_path)
@@ -122,21 +135,20 @@
                                 <div class="eb-site-browser-bar"><span></span><span></span><span></span><strong>{{ parse_url($platformUrl, PHP_URL_HOST) }}</strong></div>
                                 <iframe title="Website draft preview" src="{{ route('managed-website.editor.preview', ['page' => $previewPage, 'overview' => 1]) }}"></iframe>
                             </div>
-                        @else
-                            <p class="text-sm text-zinc-500">Your real draft preview will appear after you add a page.</p>
                         @endif
                     </div>
                     <div class="eb-site-theme-footer">
                         <div>
                             <div class="eb-site-theme-name">
                                 <h2 id="active-website-heading">{{ data_get($draftTheme?->settings, 'theme_name', data_get($site->settings, 'theme_name', 'Website')) }}</h2>
-                                <x-ui.status-badge tone="neutral">Draft preview</x-ui.status-badge>
+                                @if($previewPage)<x-ui.status-badge tone="neutral">Draft preview</x-ui.status-badge>@endif
                             </div>
                             <p>{{ parse_url($platformUrl, PHP_URL_HOST) }} · {{ $pages->count() }} {{ str('page')->plural($pages->count()) }}</p>
                         </div>
 
                     </div>
                 </section>
+                @endif
 
                 @if(!$privateTrial && ($isEditorEnabled || $canPublishSite))
                     <section class="eb-admin-panel p-5" aria-label="Publishing checklist">
@@ -167,24 +179,24 @@
                 @endif
 
                 @if($retailGuide ?? null)@include('managed-website.retail-setup')@endif
+                @if(app(\App\Services\ManagedWebsite\StoreReadiness::class)->isStore($tenant))
+                    @include('managed-website.store-launch')
+                @endif
 
-                <section id="website-pages" class="eb-admin-panel" aria-labelledby="website-pages-heading">
-                    <div class="eb-admin-panel-heading"><h2 id="website-pages-heading">Pages</h2><span>{{ $pages->count() }}</span></div>
-                    <div class="eb-admin-rows">@foreach($pages as $websitePage)<div class="eb-admin-row"><a class="eb-admin-row-main" href="{{ $isEditorEnabled ? route('managed-website.editor', ['page' => $websitePage]) : route('managed-website.editor.preview.site', ['page' => $websitePage]) }}"><span class="eb-admin-row-icon"><flux:icon.document-text class="size-4" /></span><span><strong>{{ $websitePage->title }}</strong><small>{{ $websitePage->slug }}</small></span></a><div class="eb-admin-row-actions"><span data-website-version-history data-history-url="{{ route('managed-website.history.index', ['page' => $websitePage]) }}" data-label="History for {{ $websitePage->title }}"></span><a href="{{ $isEditorEnabled ? route('managed-website.editor', ['page' => $websitePage]) : route('managed-website.editor.preview.site', ['page' => $websitePage]) }}">{{ $isEditorEnabled ? 'Edit' : 'Preview' }}</a>@if($isEditorEnabled && $websitePage->slug !== '/')<form method="POST" action="{{ route('managed-website.pages.destroy', ['page' => $websitePage]) }}" onsubmit="return confirm('Permanently delete this page and its entire version history? If published, it will disappear from the live site without another publish. This cannot be undone.')">@csrf @method('DELETE')<button type="submit">Delete</button></form>@endif</div></div>@endforeach</div>
-                    @if($isEditorEnabled)<details class="eb-admin-inline-create"><summary>Add page</summary><form method="POST" action="{{ route('managed-website.pages.store') }}">@csrf<input required name="title" placeholder="Page title"><input required name="slug" placeholder="page-address"><select name="page_type"><option value="landing">Landing page</option><option value="services">Services</option><option value="about">About</option><option value="contact">Contact</option><option value="faq">FAQ</option></select><button class="eb-admin-button eb-admin-button--primary" type="submit">Add page</button></form></details>@endif
-                </section>
-
-                @unless($privateTrial)@include('managed-website.domain-guide')@endunless
-
+                @include('managed-website.page-addresses')
+                @if(!$privateTrial || ($canEditAddress ?? false))@include('managed-website.domain-guide')@endif
                 @if($isEditorEnabled)
-                <section aria-labelledby="theme-library-heading"><div class="eb-section-heading"><div><h2 id="theme-library-heading">Designs</h2><p>Replacing a design replaces matching draft pages. Your live site changes only after publishing.</p></div></div><div class="eb-theme-list">@foreach($themes as $theme)<article class="eb-theme-row"><img src="{{ $theme['thumbnail'] }}" alt="{{ $theme['name'] }} starter theme preview"><div><strong>{{ $theme['name'] }}</strong><small>{{ $theme['description'] }}</small></div><form method="POST" action="{{ route('managed-website.themes.apply') }}" class="space-y-2">@csrf<input type="hidden" name="theme_key" value="{{ $theme['key'] }}"><label class="flex gap-2 text-xs"><input type="checkbox" name="replace_confirmed" value="1" required>Replace draft content</label><button class="eb-admin-button" type="submit">Replace design</button></form></article>@endforeach</div></section>
+                    @include('managed-website.design-library')
                 @endif
             @endif
         </div>
     </flux:main>
     @if($isEditorEnabled)
     <dialog id="website-setup" aria-labelledby="setup-title" class="m-auto rounded-2xl w-[min(92vw,620px)] border border-zinc-200 bg-white p-0 shadow-2xl backdrop:bg-zinc-950/40">
-        <form method="POST" action="{{ route('managed-website.setup.save') }}" class="p-6" data-wizard data-start-step="{{ $setupErrorStep }}">@csrf
+        <form method="POST" action="{{ route('managed-website.setup.save', ['tenant_id' => $tenant->id]) }}" class="p-6" data-wizard data-start-step="{{ $setupErrorStep }}">@csrf
+            <input type="hidden" name="tenant_id" value="{{ $tenant->id }}">
+            @unless($site)<input type="hidden" name="new_site" value="1">@endunless
+            <p role="alert" data-save-error class="mb-3 hidden rounded-lg bg-amber-50 p-3 text-sm text-amber-950"></p>
             @if($site?->draft_site_version_id)<input type="hidden" name="site_version" value="{{ $site->draft_site_version_id }}">@endif
             <div class="flex items-center justify-between border-b border-zinc-200 pb-4"><div><p class="text-xs font-bold uppercase tracking-[.15em] text-emerald-800">Website setup</p><h2 id="setup-title" class="mt-1 text-xl font-bold text-zinc-950">{{ $site ? 'Edit website details' : 'Create your private draft' }}</h2>
                 <p class="mt-2 text-sm text-zinc-600" role="status" data-step-count></p></div><button type="button" class="text-xl text-zinc-500" onclick="this.closest('dialog').close()" aria-label="Close">×</button></div>
@@ -206,9 +218,12 @@
                 </div>
                 @endif
             </section>
-            <section data-step="3" class="hidden space-y-4 pt-5"><h3 class="text-lg font-bold">3. Business details</h3><p class="text-sm text-zinc-600">These details appear on your website after publishing. {{ ($isSelfServiceWebsite ?? false) || $privateTrial ? 'Add a name and email to publish. You can leave the rest blank.' : 'You can save now and finish the remaining details before you publish.' }}</p><div class="grid gap-3 sm:grid-cols-2"><label class="text-sm font-semibold">Business name<input name="contact_name" maxlength="120" value="{{ old('contact_name', $setup?->contact_name ?: $tenant->name) }}" class="mt-1 block w-full rounded border-zinc-300"></label><label class="text-sm font-semibold">Email<input name="contact_email" type="email" value="{{ old('contact_email', $setup?->contact_email) }}" class="mt-1 block w-full rounded border-zinc-300"></label><label class="text-sm font-semibold">Phone <span class="font-normal">(optional)</span><input name="contact_phone" value="{{ old('contact_phone', $setup?->contact_phone) }}" class="mt-1 block w-full rounded border-zinc-300"></label><label class="text-sm font-semibold">Hours <span class="font-normal">(optional)</span><input name="hours" value="{{ old('hours', $setup?->hours) }}" placeholder="Mon–Fri, 8am–5pm" class="mt-1 block w-full rounded border-zinc-300"></label><label class="text-sm font-semibold sm:col-span-2">Service area <span class="font-normal">(optional)</span><input name="service_area" value="{{ old('service_area', $setup?->service_area) }}" placeholder="Towns, counties, or neighborhoods you serve" class="mt-1 block w-full rounded border-zinc-300"></label></div></section>
+            <section data-step="3" class="hidden space-y-4 pt-5"><h3 class="text-lg font-bold">3. Business details</h3><p class="text-sm text-zinc-600">These details appear on your website after publishing. {{ ($isSelfServiceWebsite ?? false) || ($retailPublicationPilot ?? false) || $privateTrial ? 'Add a name and email to publish. You can leave the rest blank.' : 'You can save now and finish the remaining details before you publish.' }}</p><div class="grid gap-3 sm:grid-cols-2"><label class="text-sm font-semibold">Business name<input name="contact_name" maxlength="120" value="{{ old('contact_name', $setup?->contact_name ?: $tenant->name) }}" class="mt-1 block w-full rounded border-zinc-300"></label><label class="text-sm font-semibold">Email<input name="contact_email" type="email" value="{{ old('contact_email', $setup?->contact_email) }}" class="mt-1 block w-full rounded border-zinc-300"></label><label class="text-sm font-semibold">Phone <span class="font-normal">(optional)</span><input name="contact_phone" value="{{ old('contact_phone', $setup?->contact_phone) }}" class="mt-1 block w-full rounded border-zinc-300"></label><label class="text-sm font-semibold">Hours <span class="font-normal">(optional)</span><input name="hours" value="{{ old('hours', $setup?->hours) }}" placeholder="Mon–Fri, 8am–5pm" class="mt-1 block w-full rounded border-zinc-300"></label><label class="text-sm font-semibold sm:col-span-2">Service area <span class="font-normal">(optional)</span><input name="service_area" value="{{ old('service_area', $setup?->service_area) }}" placeholder="Towns, counties, or neighborhoods you serve" class="mt-1 block w-full rounded border-zinc-300"></label></div></section>
             <section data-step="4" class="hidden space-y-4 pt-5">
-                @if($privateTrial)
+                @if($retailPublicationPilot ?? false)
+                    <h3 class="text-lg font-bold">4. Private preview</h3>
+                    <p class="text-sm leading-6 text-zinc-600">Save your draft and preview it before publishing. Add products from your catalog.</p>
+                @elseif($privateTrial)
                     <h3 class="text-lg font-bold">4. Private preview</h3>
                     <p class="text-sm leading-6 text-zinc-600">Save your draft, then try the desktop and mobile previews. Activate your plan to publish or connect a domain.</p>
                 @else
@@ -268,11 +283,45 @@
                     next.click();
                 }
             });
-            form.addEventListener('submit', event => {
+            form.addEventListener('submit', async event => {
+                event.preventDefault();
                 if (step < steps.length) {
-                    event.preventDefault();
                     next.click();
+                    return;
                 }
+                const save = finish.querySelector('button');
+                if (save.disabled) return;
+                const alert = form.querySelector('[data-save-error]');
+                alert.classList.add('hidden');
+                save.disabled = true;
+                try {
+                    const response = await fetch(form.action, {
+                        method: 'POST', body: new FormData(form), redirect: 'error',
+                        headers: {Accept: 'application/json'}
+                    });
+                    const result = await response.json();
+                    if (response.ok && result.location) {
+                        window.location.assign(result.location);
+                        return;
+                    }
+                    const field = Object.keys(result.errors ?? {})[0];
+                    if (field) {
+                        const input = form.elements.namedItem(field);
+                        const panel = form.querySelector('[name="' + CSS.escape(field) + '"]')?.closest('[data-step]');
+                        if (panel) render(Number(panel.dataset.step));
+                        input?.focus?.();
+                        alert.textContent = result.errors[field][0];
+                    } else {
+                        alert.textContent = response.status === 409
+                            ? 'This website changed. Your entries are still here. Reopen the website in another tab to compare.'
+                            : 'Couldn’t save. Check your access to this business and try again.';
+                    }
+                } catch {
+                    alert.textContent = 'Save unconfirmed. Check the website in another tab before trying again.';
+                }
+                alert.classList.remove('hidden');
+                alert.scrollIntoView({block: 'nearest'});
+                save.disabled = false;
             });
             form.addEventListener('invalid', event => {
                 const panel = event.target.closest('[data-step]');

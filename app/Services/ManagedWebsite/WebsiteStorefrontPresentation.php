@@ -46,6 +46,7 @@ class WebsiteStorefrontPresentation
             'merchant_ready' => $readiness['ready'],
             'checkout_blockers' => $readiness['blockers'],
             'secure_store_url' => $secureStoreUrl,
+            'renamed_store' => $secureStoreUrl && $site->domains()->where('status', 'included')->exists(),
         ];
     }
 
@@ -59,10 +60,9 @@ class WebsiteStorefrontPresentation
             ->when($quoteOnly && ! $preview, fn ($query) => $query->where('product_type', 'quote'));
         $products = WebsiteProduct::query()->forTenantId($site->tenant_id)->where('tenant_site_id', $site->id)
             ->whereIn('status', $statuses)->when($quoteOnly && ! $preview, fn ($query) => $query->where('product_type', 'quote'))
-            ->with(['variants' => fn ($query) => $query->where('tenant_id', $site->tenant_id)->orderBy('id')->limit(100)])
+            ->with(['variants' => fn ($query) => $query->where('tenant_id', $site->tenant_id)->withActiveHolds()->orderBy('id')->limit(100)])
             ->orderBy('id')->limit(8)->get()->map(function (WebsiteProduct $product) use ($site, $preview, $previewUrls): array {
-                $sellable = $product->variants->filter(fn ($variant) => $variant->is_available
-                    && (! $product->track_inventory || $variant->inventory_quantity === null || $variant->inventory_quantity > 0));
+                $sellable = $product->variants->filter(fn ($variant) => $variant->storefrontMaximum($product->track_inventory) > 0);
                 $price = ($sellable->isNotEmpty() ? $sellable : $product->variants)->min('price_cents');
                 $image = collect($product->media ?? [])->map(fn ($url) => $this->media->forSite($site, $url))->filter()->first();
 
@@ -112,12 +112,14 @@ class WebsiteStorefrontPresentation
         $access = app(TenantPaymentSetupAccess::class);
         $unpaid = app(ManagedWebsiteSelfServicePolicy::class)->unpaidTrial($site->tenant);
         $actor = $request->user();
-        $canManageCatalog = ! $unpaid && app(ManagedWebsiteService::class)->editorEnabledFor($site->tenant)
+        $canManageCatalog = app(ManagedWebsiteService::class)->editorEnabledFor($site->tenant)
             && $actor instanceof User && $actor->is_active
             && $actor->tenants()->whereKey($site->tenant_id)->wherePivot('membership_active', true)
                 ->wherePivotIn('role', ['owner', 'tenant_owner', 'admin', 'manager', 'marketing_manager'])->exists();
 
         return [
+            'draft_products' => (clone $products)->where('status', 'draft')->count(),
+            'draft_collections' => WebsiteCollection::query()->forTenantId($site->tenant_id)->where('tenant_site_id', $site->id)->where('status', 'draft')->count(),
             'product_count' => $count, 'active_products' => $activeCount, 'missing_photos' => $missingPhotos,
             'collections' => $collections, 'missing_collection_photos' => $missingCollectionPhotos, 'unlinked_collections' => $unlinkedCollections,
             'collections_ready' => $collections > 0 && $missingCollectionPhotos === 0 && $unlinkedCollections === 0,

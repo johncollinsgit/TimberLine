@@ -2,6 +2,8 @@
     @if($maker->status === 'approved')
         <div class="inline-actions">
             <a class="button" href="{{ route('marketplace.public.plus.workspace', $maker->id) }}">Upcoming markets</a>
+            <a class="button secondary" href="?tab=booth-fees">Maker desk &amp; booth fees</a>
+            <a class="button secondary" href="?tab=pickups">Pickups</a>
             <a class="button secondary" href="{{ route('marketplace.public.maker.closeout', $maker->id) }}">Cash box &amp; SNAP closeout</a>
         </div>
     @endif

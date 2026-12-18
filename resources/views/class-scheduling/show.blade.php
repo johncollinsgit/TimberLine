@@ -25,13 +25,22 @@
                                 <div><h3 class="font-semibold text-zinc-950">{{ $enrollment->name }}</h3><p class="mt-1 text-sm text-zinc-600">{{ $enrollment->email }}{{ $enrollment->phone ? ' · '.$enrollment->phone : '' }} · {{ $enrollment->seats }} {{ Str::plural('seat', $enrollment->seats) }}</p><div class="mt-2 flex flex-wrap gap-2">@foreach($enrollment->reminders as $reminder)<span class="rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-zinc-600">{{ $reminder->channel }} · {{ $reminder->scheduled_for->format('M j g:i A') }} · {{ $reminder->status }}</span>@endforeach</div></div>
                                 @if($enrollment->customer)<a href="{{ route('marketing.customers.show', $enrollment->customer) }}" class="text-sm font-semibold text-emerald-800">Open customer →</a>@endif
                             </div>
+                            @php
+                                $canEmail = $enrollment->email_reminders_enabled && filled($enrollment->email);
+                                $canText = $enrollment->sms_reminders_enabled && filled($enrollment->normalized_phone);
+                            @endphp
+                            @if($scheduledClass->status === 'published' && $scheduledClass->starts_at->isFuture() && $enrollment->status === 'confirmed' && ($canEmail || $canText))
                             <form method="POST" action="{{ route('class-scheduling.reminders.store', $enrollment) }}" class="mt-4 grid gap-2 rounded-2xl bg-zinc-50 p-3 sm:grid-cols-[120px_1fr_1fr_auto]">
                                 @csrf
-                                <select name="channel" class="rounded-xl border-zinc-200 text-sm"><option value="email">Email</option><option value="sms">Text</option></select>
+                                <select name="channel" aria-label="Reminder method" class="rounded-xl border-zinc-200 text-sm">
+                                    @if($canEmail)<option value="email">Email</option>@endif
+                                    @if($canText)<option value="sms">Text</option>@endif
+                                </select>
                                 <input type="datetime-local" name="scheduled_for" required max="{{ $scheduledClass->starts_at->copy()->subMinute()->format('Y-m-d\TH:i') }}" class="rounded-xl border-zinc-200 text-sm">
                                 <input name="message" placeholder="Optional reminder note" class="rounded-xl border-zinc-200 text-sm">
                                 <button class="rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white">Schedule</button>
                             </form>
+                            @endif
                         </article>
                     @empty
                         <div class="rounded-2xl border border-dashed border-zinc-300 p-6 text-sm text-zinc-600">No customers are enrolled yet.</div>

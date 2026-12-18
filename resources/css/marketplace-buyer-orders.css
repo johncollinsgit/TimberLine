@@ -1,0 +1,28 @@
+.buyer-orders.mm-main { width:min(100% - 26px,1040px); padding:22px 0; }
+.buyer-orders .mm-record>summary { list-style:none; }
+.buyer-orders .mm-record>summary::-webkit-details-marker { display:none; }
+.mm-main .ms-directory .buyer-receipt { border:0; margin:0; box-shadow:none; padding:0; }
+.buyer-receipt .buyer-item { grid-template-columns:64px minmax(0,1fr); padding-block:10px; }
+.buyer-receipt .buyer-item img { object-fit:cover; }
+.buyer-receipt .buyer-item:first-child { border-top:0; }
+.buyer-receipt .buyer-reveal { margin:9px 0 0; display:flex; min-height:44px; }
+.buyer-receipt .od-card+.od-card { border-top:1px solid #d8e1d8; }
+.buyer-receipt .od-work { padding:10px 12px; }
+.buyer-receipt :is(.buyer-details,header) { padding-inline:14px; }
+.buyer-receipt .od-contact header { padding:0; }
+.buyer-receipt>.od-card .od-contact { padding:16px; }
+.buyer-token { text-align:center; padding-block:10px; }
+.buyer-token img { margin:auto; width:min(100%,174px); }
+.buyer-token strong { font:700 18px/1.4 monospace; letter-spacing:1.5px; }
+.buyer-receipt .buyer-token { margin-left:-64px; }
+.od-share { font-size:14px; }
+.od-share summary { padding:10px 0; cursor:pointer; font-weight:600; }
+.od-share form { display:grid; gap:12px; }
+.od-card [data-chat-change] button { min-height:42px; }
+#order-messages .od-contact { border:0; border-radius:12px; margin:12px 0; }
+#order-messages [hidden] { display:none !important; }
+@media(max-width:760px) {
+    .buyer-receipt .buyer-item { grid-template-columns:50px minmax(0,1fr); }
+    .buyer-receipt .buyer-token { margin-left:-50px; }
+    .buyer-orders .ms-pill { max-width:25vw; vertical-align:middle; overflow:hidden; text-overflow:ellipsis; }
+}

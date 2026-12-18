@@ -318,9 +318,11 @@ test('export marketplace management browser fixtures', function (): void {
     }
     $response = $this->get('https://app.theeverbranch.test/marketplace/operations/makers/'.$f['maker']->id)->assertOk();
     file_put_contents($directory.'/operator-maker.html', $response->getContent());
+    $editor = $this->withSession(['status' => 'Earlier import'])->get('https://app.theeverbranch.test/marketplace/operations/venues/travelers-rest-farmers-market/design');
+    file_put_contents($directory.'/market-design.html', $editor->assertOk()->assertDontSeeText('Earlier import')->getContent());
     $response = $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/maker/'.$f['maker']->id)->assertOk();
     file_put_contents($directory.'/maker.html', $response->getContent());
-    foreach (['more', 'products', 'markets', 'orders', 'agreements', 'connection', 'business-details', 'storefronts', 'earnings'] as $tab) {
+    foreach (['more', 'products', 'customers', 'markets', 'orders', 'agreements', 'connection', 'business-details', 'storefronts', 'earnings'] as $tab) {
         $page = $this->get('https://marketsandmakers.test/maker/'.$f['maker']->id.'?tab='.$tab)->assertOk();
         file_put_contents($directory.'/maker-'.$tab.'.html', $page->getContent());
     }
@@ -462,4 +464,306 @@ test('maker fulfillment pagination retains the orders section across more than t
     $response = $this->get($url.'?page=2')->assertOk()->assertSee('page=1#orders', false)->assertSee('rel="prev">Previous</a>', false)->assertSeeText('Fictional owned item 1')->assertDontSeeText('Fictional owned item 21');
     expect($response->viewData('lines')->total())->toBe(21)->and($response->viewData('lines')->count())->toBe(1);
     Http::assertNothingSent();
+});
+
+test('maker customers show paid shop merchandise once per order without holds or other sellers', function (): void {
+    $f = marketAdminFixture();
+    $other = $f['maker']->replicate();
+    $other->slug = 'other-business';
+    $other->save();
+    $sale = marketTestSale($f);
+    $sale->lines()->update(['refunded_quantity' => 1]);
+    $foreign = $sale->lines()->first()->replicate();
+    $foreign->forceFill(['maker_id' => $other->id, 'title' => 'Private unrelated product', 'provider_line_gid' => 'li_other'])->save();
+    marketTestSale($f)->update(['number' => 'SECOND']);
+    marketTestSale($f, true)->update(['number' => 'TEST-EXCLUDED']);
+    marketTestSale($f)->update(['review_required' => true, 'number' => 'HELD-EXCLUDED']);
+    marketTestSale($f)->update(['status' => 'cancelled', 'number' => 'CANCELLED-EXCLUDED']);
+    $path = 'https://marketsandmakers.test/maker/';
+    $this->withSession(['marketplace_identity' => $f['identity']->id])->get($path.$other->id.'?tab=customers')->assertForbidden();
+    $this->get($path.$f['maker']->id.'?tab=customers')->assertOk()->assertSee('buyer@market.example.test')
+        ->assertSee('Returning customer')->assertSee('SECOND')->assertSee('$135.00')->assertSee('$45.00')
+        ->assertDontSee('Private unrelated product')->assertDontSee('TEST-EXCLUDED')->assertDontSee('HELD-EXCLUDED')
+        ->assertDontSee('CANCELLED-EXCLUDED')->assertDontSee('Example buyer')->assertDontSee($sale->email_hash);
+    Membership::where('maker_id', $f['maker']->id)->update(['active' => false]);
+    $this->get($path.$f['maker']->id.'?tab=customers')->assertForbidden();
+});
+
+test('maker product index groups current Shopify options and does not publish private inventory', function (): void {
+    $f = marketAdminFixture();
+    $f['maker']->update(['tenant_id' => $f['tenant']->id]);
+    $store = \App\Models\ShopifyStore::create(['tenant_id' => $f['tenant']->id, 'shop_domain' => 'sample.myshopify.com',
+        'store_key' => 'retail', 'store_role' => 'retail', 'installed_at' => now(), 'access_token' => 'test-only']);
+    foreach (['Small', 'Medium', 'Private', 'Stale'] as $id => $label) {
+        \App\Models\Marketplace\ChannelVariant::create([
+            'maker_id' => $f['maker']->id, 'shopify_store_id' => $store->id, 'shop_domain' => $store->shop_domain,
+            'product_id' => '42', 'variant_id' => (string) (100 + $id), 'inventory_item_id' => (string) (500 + $id),
+            'title' => 'Acorn coaster', 'visible' => $id !== 2, 'checked_at' => $id === 3 ? now()->subHours(2) : now(),
+            'snapshot' => ['option' => $label.' option', 'available' => true, 'price_cents' => 800 + $id * 200, 'seller_reference' => \App\Models\Marketplace\ChannelVariant::sealedReference([
+                'sellableOnlineQuantity' => 11 + $id, 'inventoryItem' => ['tracked' => true], 'sku' => 'NEVER-SHOW-SKU',
+            ])],
+        ]);
+    }
+    $page = $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/maker/'.$f['maker']->id.'?tab=products');
+    $page->assertOk()->assertSee('Acorn coaster')->assertSee('2 variants')->assertSee('Small option')->assertSee('Medium option')
+        ->assertSee('From $8.00')->assertSee('$10.00')->assertDontSee('Private option')->assertDontSee('Stale option')->assertDontSee('NEVER-SHOW-SKU')
+        ->assertSee('23 units')->assertSee('11 units')->assertSee('12 units')->assertSee('Shopify inventory');
+    $this->get('https://marketsandmakers.test/makers/'.$f['maker']->slug.'?section=products')->assertOk()
+        ->assertDontSee('23 units')->assertDontSee('11 units')->assertDontSee('NEVER-SHOW-SKU')->assertDontSee('seller_reference');
+    expect(substr_count($page->getContent(), 'data-mm-status="shared"'))->toBe(1);
+    Http::assertNothingSent();
+});
+
+test('export maker directory examples for isolated browser tests', function (): void {
+    if (! getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $this->markTestSkipped('Synthetic rendered fixtures are opt-in for isolated browser checks.');
+    }
+    $this->withVite();
+    $f = marketAdminFixture();
+    $maker = $f['maker'];
+    $maker->update(['name' => 'Fieldwork Studio', 'tenant_id' => $f['tenant']->id]);
+    $f['listing']->update(['title' => 'Speckled stoneware mug', 'price_cents' => 3200, 'stock_quantity' => 18, 'images' => ['/images/marketplace/categories/ceramics.jpg']]);
+    $store = \App\Models\ShopifyStore::create(['tenant_id' => $maker->tenant_id, 'shop_domain' => 'sample.myshopify.com',
+        'store_key' => 'retail', 'store_role' => 'retail', 'installed_at' => now(), 'access_token' => 'test-only']);
+    $titles = ['Amber woods candle', 'Botanical print', 'Hammered brass hoops', 'Mountain laurel candle'];
+    foreach (['candles', 'art-prints', 'jewelry', 'candles'] as $index => $photo) {
+        foreach (['Small', 'Large'] as $size => $option) {
+            $id = $index * 2 + $size;
+            \App\Models\Marketplace\ChannelVariant::create([
+                'maker_id' => $maker->id, 'shopify_store_id' => $store->id, 'shop_domain' => $store->shop_domain,
+                'product_id' => (string) ($index + 20), 'variant_id' => (string) (100 + $id), 'inventory_item_id' => (string) (500 + $id),
+                'title' => $titles[$index], 'visible' => true, 'checked_at' => now(),
+                'snapshot' => ['seller_reference' => \App\Models\Marketplace\ChannelVariant::sealedReference([
+                    'inventoryItem' => ['tracked' => $id !== 7], 'sellableOnlineQuantity' => [7, 9, 4, 8, 3, 0, 12, 4][$id],
+                ]), 'option' => $option, 'available' => $id !== 5, 'photo' => '/images/marketplace/categories/'.$photo.'.jpg',
+                    'price_cents' => 1800 + 400 * $index + $size * 800],
+            ]);
+        }
+    }
+    foreach (['alex', 'elena', 'kai', 'riley', 'alex', 'jamie', 'kai'] as $i => $name) {
+        $sale = marketTestSale($f);
+        $snapshot = $sale->checkout->snapshot;
+        $snapshot['lines'][0]['images'] = ['/images/marketplace/categories/'.['candles', 'art-prints', 'jewelry', 'candles'][$i % 4].'.jpg'];
+        $sale->checkout->update(['snapshot' => $snapshot]);
+        $email = $name.'@example.test';
+        $sale->update(['customer' => ['email' => $email], 'email_hash' => hash('sha256', $email), 'number' => 'MM-'.(1052 - $i),
+            'created_at' => now()->subDays($i), 'review_required' => $i === 3]);
+        $sale->update(['total_cents' => (1800 + 400 * ($i % 4)) * ($i % 2 + 1)]);
+        $sale->lines()->update(['title' => $titles[$i % 4], 'quantity' => $i % 2 + 1, 'discount_cents' => 0,
+            'unit_price_cents' => 1800 + 400 * ($i % 4), 'maker_unit_cents' => 1530 + 340 * ($i % 4),
+            'fulfillment_status' => $i < 2 ? 'unfulfilled' : 'fulfilled']);
+    }
+    $organizer = Identity::create(['email' => 'market@example.test', 'active' => true]);
+    foreach (['Riverwalk Market', 'Winter Artisan Fair', 'Saturday on Main', 'Makers at the Mill'] as $i => $name) {
+        $market = Market::create(['name' => $name, 'slug' => Str::slug($name), 'status' => 'published', 'address' => '12 Sample Street',
+            'image_url' => '/images/marketplace/events/'.['greenville-saturday-market.webp', 'trfm-vendor.jpg', 'mcalister-square.jpg', 'brevard-main-street.jpg'][$i],
+            'starts_at' => now()->addWeeks(1 + $i), 'ends_at' => now()->addWeeks(1 + $i)->addHours(6),
+            'created_by' => $f['owner']->id, 'timezone' => 'America/New_York']);
+        \App\Models\Marketplace\MarketOrganizer::create(['market_id' => $market->id, 'identity_id' => $organizer->id,
+            'requested_name' => $organizer->email, 'status' => 'approved', 'reviewed_by' => $f['owner']->id]);
+        \App\Models\Marketplace\VendorAccount::create(['market_id' => $market->id, 'maker_id' => $maker->id, 'name' => $maker->name,
+            'status' => $i === 2 ? 'invited' : 'confirmed', 'fee_cents' => [5000, 7500, 4000, 0][$i], 'paid_cents' => [5000, 2500, 0, 0][$i],
+            'due_on' => now()->addDays(4 + $i * 7), 'booth' => 'B'.($i + 1)]);
+    }
+    $buyer = Identity::create(['email' => 'alex@example.test', 'active' => true]);
+    $messages = app(\App\Services\Marketplace\OrderCorrespondence::class);
+    $first = Order::where('number', 'MM-1052')->firstOrFail();
+    foreach (['MM-1052', 'MM-1051', 'MM-1049', 'MM-1046'] as $number) {
+        $pickup = Order::where('number', $number)->firstOrFail();
+        $pickup->update(['group_key' => 'pickup:1', 'fulfillment_details' => ['pickup' => ['name' => 'Riverwalk Market', 'address' => '12 Sample Street', 'instructions' => 'Find us at booth B1.']]]);
+        if ($number === 'MM-1051') {
+            $pickup->lines()->update(['fulfillment_status' => 'ready']);
+        }
+    }
+    foreach ([
+        [false, ['action' => 'allow']],
+        [false, ['action' => 'contact', 'name' => 'Sam Lee', 'phone' => '(864) 555-0108', 'email' => 'sam@example.test']],
+        [false, ['action' => 'message', 'body' => 'Sam will pick up the candle on Saturday. Where should we meet?']],
+        [true, ['action' => 'message', 'body' => 'We’ll be at booth B1, beside the main entrance. See you Saturday!']],
+        [true, ['action' => 'email', 'body' => 'Confirmed the pickup time by email.']],
+    ] as [$shop, $data]) {
+        $messages->append($first->id, $maker->id, $shop ? $f['identity'] : $buyer, $shop, $data + ['request_id' => (string) Str::uuid()]);
+    }
+    $elena = Identity::create(['email' => 'elena@example.test', 'active' => true]);
+    $ready = Order::where('number', 'MM-1051')->firstOrFail();
+    $messages->append($ready->id, $maker->id, $elena, false, ['action' => 'allow', 'request_id' => (string) Str::uuid()]);
+    $messages->append($ready->id, $maker->id, $elena, false, ['action' => 'message', 'body' => 'Can I stop by around 11?', 'request_id' => (string) Str::uuid()]);
+    $messages->append($ready->id, $maker->id, $elena, false, ['action' => 'contact', 'name' => 'Elena Moss', 'authorize_name' => '1', 'request_id' => (string) Str::uuid()]);
+    $directory = storage_path('framework/testing/marketplace-console');
+    \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+    $this->withSession(['marketplace_identity' => $f['identity']->id]);
+    $messagesPage = $this->get('https://marketsandmakers.test/maker/orders/'.$first->id.'/shops/'.$maker->id.'/contact')->assertOk();
+    file_put_contents($directory.'/maker-demo-contact.html', $messagesPage->getContent());
+    foreach (Order::where('review_required', false)->get() as $invoice) {
+        $url = 'https://marketsandmakers.test/maker/orders/'.$invoice->id.'/shops/'.$maker->id.'/contact?inline=1';
+        $this->withSession(['marketplace_identity' => $f['identity']->id]);
+        $thread = $this->get($url)->assertOk()->assertSee('data-order-thread', false);
+        file_put_contents($directory.'/maker-demo-thread-'.$invoice->id.'.html', $thread->getContent());
+    }
+    foreach (['orders', 'products', 'customers', 'pickups', 'booth-fees'] as $tab) {
+        $response = $this->get('https://marketsandmakers.test/maker/'.$maker->id.'?tab='.$tab)->assertOk();
+        file_put_contents($directory.'/maker-demo-'.$tab.'.html', $response->getContent());
+    }
+
+    $market = Market::where('slug', 'winter-artisan-fair')->firstOrFail();
+    $maker->update(['image_url' => '/images/marketplace/categories/ceramics.jpg']);
+    $market->makers()->attach($maker->id, ['status' => 'approved', 'booth' => 'B2']);
+    $defaults = app(\App\Services\Marketplace\VendorDesk::class)->settings($market->id);
+    $vendor = \App\Models\Marketplace\VendorAccount::where('market_id', $market->id)->firstOrFail();
+    $vendor->update(['accepted_at' => now(), 'details' => array_replace($defaults, ['forms' => ['agreement' => 'needed']])]);
+    foreach (['Juniper Brass', 'Paper & Ink', 'Ridgeline Wax'] as $i => $name) {
+        $shop = Maker::create(['name' => $name, 'slug' => Str::slug($name), 'city' => 'Easley', 'story' => 'Handmade goods', 'status' => 'approved',
+            'image_url' => '/images/marketplace/categories/'.['jewelry', 'art-prints', 'candles'][$i].'.jpg']);
+        $market->makers()->attach($shop->id, ['status' => $i === 2 ? 'invited' : 'approved', 'booth' => $i === 2 ? null : 'A'.($i + 1)]);
+        $account = \App\Models\Marketplace\VendorAccount::create(['market_id' => $market->id, 'maker_id' => $shop->id, 'name' => $name,
+            'status' => $i === 2 ? 'invited' : 'confirmed', 'accepted_at' => $i === 2 ? null : now(), 'details' => $defaults,
+            'fee_cents' => [5000, 0, 6500][$i], 'paid_cents' => $i === 0 ? 5000 : 0, 'due_on' => now()->addDays(4 + $i),
+            'booth' => $i === 2 ? null : 'A'.($i + 1)]);
+        if ($i === 0) {
+            foreach ([$vendor, $account] as $record) {
+                \App\Models\Marketplace\BoothInvoice::create(['intent' => (string) Str::uuid(), 'vendor_id' => $record->id, 'market_id' => $market->id,
+                    'tenant_id' => $f['tenant']->id, 'state' => $record->balanceCents() ? 'open' : 'paid', 'amount_cents' => $record->fee_cents,
+                    'received_cents' => $record->paid_cents, 'details' => ['vendor' => $record->name, 'identity_id' => $organizer->id]]);
+            }
+        }
+    }
+    $this->withSession(['marketplace_identity' => $f['identity']->id]);
+    $desk = $this->get('https://marketsandmakers.test/maker/'.$maker->id.'?tab=booth-fees')->assertOk()
+        ->assertSee('Maker desk')->assertSee('Message organizer')->assertSee('Vendor agreement')->assertDontSee('Juniper Brass');
+    file_put_contents($directory.'/maker-demo-booth-fees.html', $desk->getContent());
+    $this->withSession(['marketplace_identity' => $organizer->id]);
+    $manifest = $this->get(route('marketplace.public.organizer.manifest'))->assertOk();
+    file_put_contents($directory.'/organizer.webmanifest', $manifest->getContent());
+    foreach (['vendors' => 'organizer.vendors', 'payments' => 'organizer.payments', 'map' => 'organizer.layout', 'applications' => 'applications.manage',
+        'messages' => 'organizer.messages', 'closeout' => 'organizer.closeout', 'dashboard' => 'organizer.dashboard', 'reminders' => 'organizer.vendors'] as $name => $action) {
+        $params = match ($name) {
+            'dashboard' => ['date' => $market->id],
+            'messages' => ['marketId' => $market->id, 'channel' => 'vendors'],
+            'reminders' => ['marketId' => $market->id, 'reminders' => 1],
+            default => [$market->id],
+        };
+        $response = $this->get(route('marketplace.public.'.$action, $params))->assertOk()->assertSee('Reminders');
+        if ($name === 'vendors') {
+            $response->assertSee('data-desk-records', false)->assertSee('Send reminder')->assertSee('Message vendor')
+                ->assertSee('Booth, fee &amp; forms', false)->assertSee('Record payment')->assertSee('Square setup pending');
+        }
+        file_put_contents($directory.'/maker-demo-'.$name.'.html', $response->getContent());
+    }
+    $this->withSession(['marketplace_identity' => $f['identity']->id])
+        ->get(route('marketplace.public.organizer.vendors', $market->id))->assertNotFound();
+    // One receipt can contain a different shop without sharing either shop's thread.
+    $shop = Maker::where('slug', 'paper-ink')->firstOrFail();
+    $print = Listing::create(['maker_id' => $shop->id, 'slug' => 'fern-illustration', 'title' => 'Fern illustration', 'category' => 'Art',
+        'description' => 'Local print', 'images' => ['/images/marketplace/categories/art-prints.jpg'], 'price_cents' => 1200, 'status' => 'approved']);
+    $first->lines()->create(['maker_id' => $shop->id, 'listing_id' => $print->id, 'provider_line_gid' => 'demo-print',
+        'title' => $print->title, 'quantity' => 1, 'unit_price_cents' => 1200, 'maker_unit_cents' => 1020, 'rate_id' => $f['rate']->id,
+        'fulfillment_status' => 'ready']);
+    $first->update(['total_cents' => 3000, 'merchandise_cents' => 3000]);
+    $this->withSession(['marketplace_identity' => $buyer->id]);
+    $ordersPage = $this->get('https://marketsandmakers.test/account/orders')->assertOk()->assertSee('Show pickup code')
+        ->assertSee('Contact Paper &amp; Ink', false)->assertDontSee('Private note')->assertDontSee('Confirmed the pickup time by email.');
+    file_put_contents($directory.'/maker-demo-shopper.html', $ordersPage->getContent());
+    foreach (Order::forBuyer($buyer)->get() as $purchase) {
+        foreach ($purchase->lines->unique('maker_id') as $item) {
+            $url = 'https://marketsandmakers.test/account/orders/'.$purchase->id.'/shops/'.$item->maker_id.'/contact?inline=1';
+            $thread = $this->get($url)->assertOk()->assertSee('data-order-thread', false)->assertDontSee('Private note')
+                ->assertDontSee('Confirmed the pickup time by email.')->assertDontSee('data-chat-tab="notes"', false);
+            if ($item->maker_id !== $maker->id) {
+                $thread->assertDontSee('Sam Lee')->assertDontSee('booth B1');
+            }
+            file_put_contents($directory.'/maker-demo-buyer-'.$purchase->id.'-'.$item->maker_id.'.html', $thread->getContent());
+        }
+    }
+
+});
+
+test('a private order keeps notes separate from buyer and verified pickup conversations', function (): void {
+    $f = marketAdminFixture();
+    $sale = marketTestSale($f);
+    $seller = $f['identity'];
+    $buyer = Identity::create(['email' => 'buyer@market.example.test', 'active' => true]);
+    $collector = Identity::create(['email' => 'pickup@market.example.test', 'active' => true]);
+    $sale->update(['identity_id' => $buyer->id, 'group_key' => 'pickup:1']);
+    $host = 'https://marketsandmakers.test';
+    $path = '/orders/'.$sale->id.'/shops/'.$f['maker']->id.'/contact';
+    $shop = $host.'/maker'.$path;
+    $personal = $host.'/account'.$path;
+    $login = fn ($who) => $this->withSession(['marketplace_identity' => $who->id]);
+    $post = fn ($who, $path, $action, array $extra = []) => $login($who)->post($path, $extra + ['action' => $action, 'request_id' => (string) Str::uuid()]);
+    $login($collector)->get($shop)->assertForbidden();
+    $login($collector)->get($personal)->assertNotFound();
+    $login($buyer)->get($host.'/account/orders/'.$sale->id)->assertOk()->assertSee($personal, false);
+    $login($seller)->get($host.'/maker/'.$f['maker']->id.'?tab=pickups')->assertOk()->assertSee($shop, false);
+    $post($seller, $shop, 'message', ['body' => 'Before permission'])->assertForbidden();
+    $post($buyer, $personal, 'allow')->assertRedirect();
+    $post($buyer, $personal, 'note', ['body' => 'Private note'])->assertForbidden();
+    $post($seller, $shop, 'email', ['body' => 'Private call reference'])->assertRedirect();
+    $post($buyer, $personal, 'message', ['body' => 'Saturday at noon'])->assertRedirect();
+    $data = ['request_id' => (string) Str::uuid(), 'body' => 'Bring your bag'];
+    $post($seller, $shop, 'message', $data)->assertRedirect();
+    $post($seller, $shop, 'message', $data)->assertRedirect();
+    $page = $login($buyer)->get($personal)->assertOk()->assertSee('Bring your bag')->assertDontSee('Private call reference');
+    expect(substr_count($page->getContent(), 'Bring your bag'))->toBe(1);
+    $code = app(\App\Services\Marketplace\MarketplaceFulfillment::class)->pickupCode($sale->lines->first());
+    $post($buyer, $personal, 'message', ['body' => 'Code '.strtolower($code)])->assertStatus(422);
+    $contact = ['name' => 'Taylor', 'phone' => '555-0102', 'email' => $collector->email, 'invite' => '1'];
+    $post($buyer, $personal, 'contact', $contact)->assertStatus(422);
+    $post($buyer, $personal, 'contact', $contact + ['permission' => '1'])->assertRedirect();
+    $journal = \App\Models\Marketplace\Operation::where('kind', \App\Services\Marketplace\OrderCorrespondence::KIND)->sole();
+    expect($journal->getRawOriginal('payload'))->not->toContain('Taylor')->not->toContain('Saturday')->not->toContain('Private call');
+    $key = ['recipient' => $journal->payload['contact']['key']];
+    $invitation = $host.'/account/pickup-chat/'.$journal->id;
+    $login($buyer)->get($invitation)->assertNotFound();
+    $login($collector)->get($invitation)->assertOk()->assertSee('Accept pickup chat')->assertDontSee($sale->number)->assertDontSee($buyer->email);
+    $post($seller, $shop, 'collector', $key + ['body' => 'Unauthorized'])->assertForbidden();
+    $post($collector, $invitation, 'accept', $key)->assertRedirect();
+    $post($seller, $shop, 'collector', $key + ['body' => 'Meet at the oak'])->assertRedirect();
+    $post($collector, $invitation, 'message', $key + ['body' => 'Parking nearby'])->assertRedirect();
+    $login($collector)->get($invitation)->assertOk()->assertSee('Meet at the oak')->assertDontSee('Bring your bag')
+        ->assertDontSee('Saturday at noon')->assertDontSee('Private call reference')->assertDontSee($code);
+    $login($seller)->get($shop)->assertOk()->assertSee('Parking nearby')->assertSee('Taylor')->assertSee('555-0102')->assertSee('Private call reference');
+    $login($buyer)->get($personal)->assertDontSee('Parking nearby')->assertDontSee('Meet at the oak');
+    $post($buyer, $personal, 'remove')->assertRedirect();
+    $login($collector)->get($invitation)->assertNotFound();
+    $post($seller, $shop, 'collector', $key + ['body' => 'Old recipient'])->assertForbidden();
+    $post($buyer, $personal, 'stop')->assertRedirect();
+    $post($seller, $shop, 'message', ['body' => 'After opt out'])->assertForbidden();
+    $sale->update(['review_required' => true]);
+    $login($seller)->get($shop)->assertNotFound();
+    expect(DB::table('marketplace_customer_notifications')->pluck('message')->join(' '))->not->toContain('Parking nearby')->not->toContain('Bring your bag');
+    Http::assertNothingSent();
+});
+
+test('the pickup and booth lists only include authorized bookings and separate invitations from debt', function (): void {
+    $f = marketAdminFixture();
+    marketTestSale($f)->update(['number' => 'SHIP-ONLY']);
+    marketTestSale($f)->update(['number' => 'MY-PICKUP', 'group_key' => 'pickup:2']);
+    $organizer = Identity::create(['email' => 'market@example.test', 'active' => true]);
+    foreach (['Confirmed space', 'Pending space', 'External offer', 'Ended event', 'No organizer'] as $i => $name) {
+        $event = Market::create(['name' => $name, 'slug' => Str::slug($name), 'status' => 'published',
+            'starts_at' => now()->subHours(2), 'ends_at' => $i === 3 ? now()->subHour() : now()->addDay(),
+            'address' => 'Sample Avenue', 'created_by' => $f['owner']->id, 'timezone' => 'America/New_York']);
+        if ($i !== 4) {
+            \App\Models\Marketplace\MarketOrganizer::create(['market_id' => $event->id, 'identity_id' => $organizer->id, 'requested_name' => 'Town', 'status' => 'approved', 'reviewed_by' => $f['owner']->id]);
+        }
+        \App\Models\Marketplace\VendorAccount::create(['market_id' => $event->id, 'name' => 'Market booth',
+            'maker_id' => $i === 2 ? null : $f['maker']->id, 'status' => $i === 1 ? 'invited' : 'confirmed',
+            'fee_cents' => 7500, 'paid_cents' => $i === 0 ? 1500 : 0]);
+    }
+    $path = 'https://marketsandmakers.test/maker/'.$f['maker']->id.'?tab=';
+    $this->withSession(['marketplace_identity' => $f['identity']->id])->get($path.'pickups')->assertOk()->assertSee('MY-PICKUP')->assertDontSee('SHIP-ONLY');
+    $this->get($path.'booth-fees')->assertOk()->assertSee('Confirmed space')->assertSee('Pending space')
+        ->assertSee('$60.00</strong> outstanding', false)->assertSee('Part paid')->assertDontSee('External offer')
+        ->assertDontSee('Ended event')->assertDontSee('No organizer')->assertDontSee('Pay now');
+    $organizer->update(['active' => false]);
+    $this->get($path.'booth-fees')->assertOk()->assertDontSee('Confirmed space');
+    Http::assertNothingSent();
+});
+
+test('pickup operations links open the event queue independently of creating a pickup location', function (): void {
+    $routes = Route::getRoutes();
+    expect(route('marketplace.operator.pickup', [], false))->toBe('/marketplace/operations/event-pickup')
+        ->and($routes->getByName('marketplace.operator.pickup')->methods())->toContain('GET')
+        ->and(route('marketplace.operator.pickup.store', [], false))->toBe('/marketplace/operations/pickup')
+        ->and($routes->getByName('marketplace.operator.pickup.store')->methods())->toBe(['POST']);
 });

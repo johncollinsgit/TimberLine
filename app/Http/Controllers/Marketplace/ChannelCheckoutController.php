@@ -24,8 +24,8 @@ class ChannelCheckoutController extends Controller
 {
     public function checkout(Request $request, int $selection, MarketplaceHostedShopify $api)
     {
-        $data = $request->validate(['key' => 'required|uuid', 'quantity' => 'required|integer|min:1|max:99']);
-        $checkout = $api->checkout($request, $selection, $data['key'], (int) $data['quantity']);
+        $data = $request->validate(['key' => 'required|uuid', 'quantity' => 'required|integer|min:1|max:99', 'wallet' => 'sometimes|required|in:shop_pay']);
+        $checkout = $api->checkout($request, $selection, $data['key'], (int) $data['quantity'], isset($data['wallet']));
 
         return redirect()->away($checkout->provider_cart['url'], 303)->header('Cache-Control', 'private, no-store');
     }
@@ -48,8 +48,8 @@ class ChannelCheckoutController extends Controller
 
     public function checkoutBag(Request $request, HostedShopBag $bag)
     {
-        $data = $request->validate(['group' => 'required|string|max:60', 'key' => 'required|uuid']);
-        $checkout = $bag->checkout($request, $data['group'], $data['key']);
+        $data = $request->validate(['group' => 'required|string|max:60', 'key' => 'required|uuid', 'wallet' => 'sometimes|required|in:shop_pay']);
+        $checkout = $bag->checkout($request, $data['group'], $data['key'], isset($data['wallet']));
 
         return redirect()->away($checkout->provider_cart['url'], 303)->header('Cache-Control', 'private, no-store');
     }
@@ -136,10 +136,26 @@ class ChannelCheckoutController extends Controller
         $orderId = $data[$topic === 'refunds/create' ? 'order_id' : 'id'] ?? '';
         abort_unless(preg_match('/^[1-9][0-9]{0,19}$/D', (string) $orderId), 400);
         $gid = 'gid://shopify/Order/'.$orderId;
-        // An installation may also see ordinary store orders. Never persist their customer details.
-        if ($topic !== 'refunds/create' && ! collect($data['note_attributes'] ?? [])->contains('name', 'markets_makers_checkout')
-            && ! Checkout::where('provider', MarketplaceHostedShopify::PROVIDER)->where('group_key', 'shop:'.$settings['maker_id'])->where('provider_order_gid', $gid)->exists()) {
-            return response()->noContent();
+        // A store can send notifications for orders from other channels. Only retain a
+        // reference for our own checkouts, including when a refund arrives before payment.
+        $checkouts = Checkout::where('provider', MarketplaceHostedShopify::PROVIDER)->where('group_key', 'shop:'.$settings['maker_id']);
+        if (! (clone $checkouts)->whereIn('provider_order_gid', \App\Services\Marketplace\ChannelPrivacy::orderReferences($gid))->exists()) {
+            $checkouts->whereNull('provider_order_gid');
+            if ($topic === 'refunds/create') {
+                if (! $checkouts->exists()) {
+                    return response()->noContent();
+                }
+                $origin = $api->graph($domain, $settings, HostedOrderReceipt::ORIGIN, ['id' => $gid]);
+                abort_unless(data_get($origin, 'shop.myshopifyDomain') === $domain && data_get($origin, 'order.id') === $gid, 503);
+                if (data_get($origin, 'order.app.id') !== $settings['app_id']) {
+                    return response()->noContent();
+                }
+            } else {
+                $key = data_get(collect($data['note_attributes'] ?? [])->firstWhere('name', 'markets_makers_checkout'), 'value');
+                if (! is_string($key) || ! Str::isUuid($key) || ! $checkouts->where('uuid', $key)->exists()) {
+                    return response()->noContent();
+                }
+            }
         }
         $event = PaymentEvent::firstOrCreate(['provider' => MarketplaceHostedShopify::PROVIDER, 'merchant_key' => $domain, 'event_id' => $id], [
             'payload_hash' => hash('sha256', $raw), 'payload' => ['gid' => $gid, 'topic' => $topic], 'status' => 'pending',

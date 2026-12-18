@@ -13,6 +13,7 @@ use App\Services\Marketplace\MakerPlus;
 use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketConnections;
 use App\Services\Marketplace\MarketMondays;
+use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\MarketPerks;
 use App\Services\Marketplace\MarketplaceAccess;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -82,6 +83,7 @@ class MarketLifeController extends Controller
         }
 
         $plans = app(\App\Services\Marketplace\ShopperActivity::class)->plans($identity);
+        app(MarketNotices::class)->attach($plans->concat($saved));
 
         return response()->view('marketplace.market-life', compact('identity', 'plans', 'preferences', 'areas', 'delivery', 'saved',
             'choices', 'counts', 'markets', 'stamps', 'claims', 'offers'))
@@ -94,8 +96,12 @@ class MarketLifeController extends Controller
         $request->validate(['going' => 'required|boolean']);
         $key = ['identity_id' => $member->id, 'market_id' => $marketId];
         if ($request->boolean('going')) {
-            Market::where('status', 'published')->whereNull('superseded_by_market_id')
+            $market = Market::where('status', 'published')->whereNull('superseded_by_market_id')
                 ->where('ends_at', '>', now())->findOrFail($marketId);
+            app(MarketNotices::class)->attach($market->newCollection([$market]));
+            if ($market->hasCancellationNotice) {
+                return back()->with('status', 'This date is cancelled. Choose another market date.');
+            }
             DB::table('marketplace_market_rsvps')->insertOrIgnore([...$key, 'going_at' => now()]);
         } else {
             DB::table('marketplace_market_rsvps')->where($key)->delete();

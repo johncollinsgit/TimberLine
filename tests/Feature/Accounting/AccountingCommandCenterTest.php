@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AccountingAuditEvent;
 use App\Models\AccountingCloseItem;
 use App\Models\AccountingProfile;
 use App\Models\EventInstance;
@@ -18,6 +19,8 @@ use App\Services\Accounting\AccountingDateRangeService;
 use App\Services\Accounting\AccountingSetupService;
 use App\Services\Accounting\MonthlyCloseService;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
 
 beforeEach(function (): void {
     $this->withoutVite();
@@ -134,7 +137,7 @@ test('quickbooks remains ledger truth and operational sources are never added to
     ]);
     Order::query()->create([
         'tenant_id' => $tenant->id,
-        'shopify_order_id' => 'shopify-accounting-1',
+        'shopify_order_id' => 910000000001,
         'order_type' => 'retail',
         'ordered_at' => now(),
         'total_price' => 500,
@@ -231,4 +234,87 @@ test('monthly close generation is idempotent and completion can be reopened with
 
     $other = Tenant::query()->create(['name' => 'Isolation', 'slug' => 'accounting-isolation']);
     expect(fn () => $service->setItemStatus($other, AccountingCloseItem::query()->findOrFail($item->id), $owner, true))->toThrow(\Symfony\Component\HttpKernel\Exception\NotFoundHttpException::class);
+});
+
+test('an owner can finish and reopen a saved monthly close without duplicate events on retry', function (): void {
+    Http::preventStrayRequests();
+    [$tenant, $owner, $member] = accountingWorkspace();
+    [$other] = accountingWorkspace('other-accounting');
+    $this->travelTo(CarbonImmutable::parse('2026-07-16 12:00:00'));
+    $connection = IntegrationConnection::create([
+        'tenant_id' => $tenant->id, 'provider' => 'quickbooks', 'external_account_id' => hash('sha256', 'fictional-close'),
+        'status' => IntegrationConnection::STATUS_CONNECTED, 'expires_at' => now()->addHour(),
+    ]);
+    $snapshot = QuickBooksReportingSnapshot::create([
+        'tenant_id' => $tenant->id, 'integration_connection_id' => $connection->id,
+        'range_key' => 'accounting:current_month', 'period_start' => now()->startOfMonth(), 'period_end' => now()->endOfMonth(),
+        'metrics' => ['accounting_method' => 'Accrual', 'total_income' => 1350, 'total_expenses' => 350, 'net_income' => 1000, 'account_lines' => []],
+        'observed_at' => now(),
+    ]);
+    $center = route('accounting.index', ['tenant' => $tenant->slug]);
+    $this->actingAs($owner)->get($center)->assertOk()->assertSeeText('July 2026');
+    $service = app(MonthlyCloseService::class);
+    $period = $service->forMonth($tenant, now());
+    $count = $period->items->count();
+    $item = $period->items->first();
+    $update = fn (AccountingCloseItem $task) => route('accounting.close-items.update', ['tenant' => $tenant->slug, 'item' => $task->id]);
+    $payload = ['completed' => '1'];
+    $this->actingAs($member)->put($update($item), $payload)->assertForbidden();
+    $this->actingAs($owner)->put($update($service->forMonth($other, now())->items->first()), $payload)->assertNotFound();
+    foreach ($period->items as $task) {
+        $this->from($center)->put($update($task), $payload)->assertRedirect($center)->assertSessionHasNoErrors();
+    }
+    $this->get($center)->assertOk()->assertSeeText($count.' of '.$count.' complete');
+    expect($period->fresh()->status)->toBe('ready_for_owner');
+    $stamp = $item->fresh()->completed_at;
+    $this->travel(10)->minutes();
+    $this->from($center)->put($update($item), $payload)->assertRedirect($center);
+    expect($item->fresh()->completed_at->equalTo($stamp))->toBeTrue()
+        ->and(AccountingAuditEvent::forTenantId($tenant->id)->count())->toBe($count);
+    foreach ([1, 2] as $attempt) {
+        $this->from($center)->put($update($item), ['completed' => '0'])->assertRedirect($center);
+    }
+    $this->get($center)->assertOk()->assertSeeText(($count - 1).' of '.$count.' complete');
+    expect($period->fresh()->status)->toBe('open')
+        ->and(AccountingAuditEvent::forTenantId($tenant->id)->count())->toBe($count + 1)
+        ->and(AccountingAuditEvent::forTenantId($other->id)->count())->toBe(0)
+        ->and($snapshot->fresh()->metrics)->toEqual($snapshot->metrics);
+    Http::assertNothingSent();
+});
+
+test('failed audit persistence rolls back a close change and permits one clean retry', function (): void {
+    [$tenant, $owner] = accountingWorkspace();
+    $service = app(MonthlyCloseService::class);
+    $period = $service->forMonth($tenant, now());
+    $item = $period->items->first();
+    $interrupt = true;
+    Event::listen('eloquent.creating: '.AccountingAuditEvent::class, function () use (&$interrupt): void {
+        if ($interrupt) {
+            $interrupt = false;
+            throw new RuntimeException('Simulated audit write failure');
+        }
+    });
+    expect(fn () => $service->setItemStatus($tenant, $item, $owner, true))->toThrow(RuntimeException::class, 'Simulated audit write failure');
+    expect($item->fresh()->status)->toBe('open')
+        ->and($period->fresh()->completed_items)->toBe(0)
+        ->and(AccountingAuditEvent::forTenantId($tenant->id)->count())->toBe(0);
+    $service->setItemStatus($tenant, $item, $owner, true);
+    $service->setItemStatus($tenant, $item, $owner, true);
+    expect($period->fresh()->completed_items)->toBe(1)
+        ->and(AccountingAuditEvent::forTenantId($tenant->id)->count())->toBe(1);
+});
+
+test('a mismatched accounting item cannot expose or change another workspace period', function (): void {
+    [$tenant, $owner] = accountingWorkspace();
+    [$other] = accountingWorkspace('other-accounting');
+    $service = app(MonthlyCloseService::class);
+    $foreign = $service->forMonth($other, now());
+    $item = AccountingCloseItem::create(['tenant_id' => $tenant->id, 'accounting_close_period_id' => $foreign->id,
+        'definition_key' => 'foreign-link', 'title' => 'Private checklist note', 'sort_order' => 90, 'status' => 'open']);
+    $this->actingAs($owner)->put(route('accounting.close-items.update', ['tenant' => $tenant->slug, 'item' => $item->id]), ['completed' => '1'])
+        ->assertNotFound();
+    expect($item->fresh()->status)->toBe('open')
+        ->and(AccountingAuditEvent::query()->count())->toBe(0)
+        ->and($service->forMonth($other, now())->items->pluck('id')->all())->not->toContain($item->id)
+        ->and($foreign->fresh()->completed_items)->toBe(0);
 });

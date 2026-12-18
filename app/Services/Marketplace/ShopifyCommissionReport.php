@@ -96,7 +96,9 @@ final class ShopifyCommissionReport
             'Partner payout' => $amounts['over'],
         ]);
         $issues = [];
-        if ($balance['review'] ?? false) {
+        if (($balance['held'] ?? 0) > 0) {
+            $issues['review'] = 'Usage needs review';
+        } elseif ($balance['review'] ?? false) {
             $issues['correction'] = 'Refund needs review';
         }
         if (! isset($balance['notice']) && ($expected || $billed || $collected)) {

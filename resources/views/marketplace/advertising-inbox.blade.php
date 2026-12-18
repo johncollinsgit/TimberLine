@@ -42,9 +42,9 @@
         <label>Review status<select name="status">@foreach(['reviewing','declined','closed'] as $status)<option @selected($ad->status === $status)>{{ $status }}</option>@endforeach</select></label>
         <label>Response to maker<textarea name="response" maxlength="1500" required>{{ $ad->response }}</textarea></label><button class="button">Save response</button>
     </form>
-    @if($ad->placement === 'maker_feed' && $ad->status === 'reviewing')
+    @if(isset(\App\Services\Marketplace\MarketplaceAdvertising::LOCAL_DESTINATIONS[$ad->placement]) && $ad->status === 'reviewing')
         @php($pilot = $pilots->get($ad->id))
-        <details><summary>No-charge Local Ad</summary>
+        <details><summary>No-charge Local Ad · {{ \App\Services\Marketplace\MarketplaceAdvertising::LOCAL_DESTINATIONS[$ad->placement] }}</summary>
         @if($pilot)<p>{{ ucfirst($pilot->status) }} · {{ $pilot->starts_on }} through {{ $pilot->ends_on }}</p>
         @if(($pilot->approved_at && $pilot->starts_on <= now(config('marketplace.timezone'))->toDateString()) || $delivery->has($ad->id))
         <p>{{ number_format($delivery->get($ad->id)->views ?? 0) }} measured views · {{ number_format($delivery->get($ad->id)->clicks ?? 0) }} measured product clicks</p>@else<p>Delivery has not started.</p>@endif @endif
@@ -55,9 +55,9 @@
             <label>Ad copy<textarea required maxlength="260" name="copy">{{ $pilot?->copy }}</textarea></label>
             <label>First day (Eastern time)<input type="date" required name="starts_on" value="{{ $pilot?->starts_on }}"></label>
             <label>Last day (inclusive)<input type="date" required name="ends_on" value="{{ $pilot?->ends_on }}"></label>
-            <p>The maker reviews the product photo, wording, dates and $0 maximum charge. A revision pauses delivery until the maker approves it.</p>
+            <p>The maker reviews the placement, product photo, wording, dates and $0 maximum charge. A revision pauses delivery until the maker approves it.</p>
             <button class="button">Send proposal for approval</button>
-        </form>@else<p>This maker needs an approved marketplace product for a feed placement.</p>@endif</details>
+        </form>@else<p>This maker needs an approved marketplace product for this placement.</p>@endif</details>
     @endif
     @if(in_array($ad->status, ['reviewing','closed'], true))
     <details><summary>Record verified results</summary><p>Enter the complete report for one day. Saving the same date replaces that day’s figures. Leave unavailable values blank. This records delivery evidence only.</p>

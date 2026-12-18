@@ -41,7 +41,9 @@ class ReconcileWebsiteDomains extends Command
                 } finally {
                     // Rotate skipped/revoked tenants too; one old unapproved
                     // domain cannot starve the rest of the pending queue.
-                    $domain->forceFill(['verification_checked_at' => now()])->save();
+                    TenantSiteDomain::withoutGlobalScopes()->whereKey($domain->id)->where('tenant_id', $domain->tenant_id)
+                        ->where('verification_token', $domain->getRawOriginal('verification_token'))
+                        ->whereIn('status', ['pending', 'verified'])->update(['verification_checked_at' => now()]);
                 }
             });
         }

@@ -32,6 +32,37 @@ class MakerConversations
         Identity::whereKey($shopper)->lockForUpdate()->firstOrFail(['id']);
     }
 
+    public function recipients(Identity $shopper): \Illuminate\Database\Eloquent\Builder
+    {
+        return Maker::where('marketplace_makers.status', 'approved')
+            ->whereDoesntHave('memberships', fn ($q) => $q->where('role', 'owner')->where('active', true)->where('identity_id', $shopper->id))
+            ->whereHas('memberships', fn ($q) => $q->where('role', 'owner')->where('active', true)->whereHas('identity', fn ($i) => $i->where('active', true)));
+    }
+
+    public function contactable(Maker $maker, Identity $shopper): bool
+    {
+        return $this->recipients($shopper)->whereKey($maker->id)->exists();
+    }
+
+    /** An empty thread is explicit permission to write first. A follow alone never grants this. */
+    public function invite(Identity $shopper, int $maker): void
+    {
+        DB::transaction(function () use ($shopper, $maker) {
+            $this->lockShopper($shopper->id);
+            abort_unless($this->contactable(Maker::findOrFail($maker), $shopper) && $this->follow($shopper->id, $maker)->exists(), 404);
+            $thread = $this->pair($shopper->id, $maker)->first();
+            if ($thread) {
+                abort_if($thread->stopped_at, 409);
+
+                return;
+            }
+            $id = DB::table('marketplace_maker_conversations')->insertGetId([
+                'identity_id' => $shopper->id, 'maker_id' => $maker, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            app(MarketplaceNotifications::class)->conversation($shopper->id, $maker, $id, null, false);
+        }, 3);
+    }
+
     public function send(int $shopper, int $maker, bool $fromMaker, array $data): void
     {
         DB::transaction(function () use ($shopper, $maker, $fromMaker, $data): void {
@@ -52,9 +83,10 @@ class MakerConversations
             $id = $thread->id ?? DB::table('marketplace_maker_conversations')->insertGetId([
                 'identity_id' => $shopper, 'maker_id' => $maker, 'created_at' => $now, 'updated_at' => $now,
             ]);
-            MakerMessage::create(['conversation_id' => $id, 'from_maker' => $fromMaker, 'request_id' => $data['request_id'],
+            $message = MakerMessage::create(['conversation_id' => $id, 'from_maker' => $fromMaker, 'request_id' => $data['request_id'],
                 'body' => $data['body'], 'created_at' => $now]);
             $this->pair($shopper, $maker)->update(['updated_at' => $now]);
+            app(MarketplaceNotifications::class)->conversation($shopper, $maker, $id, $message->id, $fromMaker);
         }, 3);
     }
 

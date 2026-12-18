@@ -34,6 +34,28 @@ class MarketplaceFulfillment
         return 'data:image/svg+xml;base64,'.base64_encode($writer->writeString($this->pickupCode($line)));
     }
 
+    /** Both checkout paths require a verified handoff before recording a collection. */
+    public function beginVerifiedCollection(OrderLine $line, array $data, string $uuid): void
+    {
+        DB::transaction(function () use ($line, $data, $uuid): void {
+            $current = OrderLine::lockForUpdate()->findOrFail($line->id);
+            abort_unless($current->fulfillment_status === 'ready' && ! $current->fulfilled_at
+                && ! $current->order->review_required && $current->quantity > $current->refunded_quantity, 422);
+            $byName = ($data['pickup_method'] ?? 'code') === 'name';
+            if ($byName) {
+                app(OrderCorrespondence::class)->verifyNamePickup($current, $data);
+            } else {
+                abort_unless(hash_equals($this->pickupCode($current), strtoupper((string) ($data['pickup_code'] ?? ''))),
+                    422, 'Enter the pickup code shown on the customer’s order.');
+            }
+            app(EventPickupSettlement::class)->beginCollection($current, $data, $uuid);
+            if ($byName) {
+                \App\Models\Marketplace\Audit::create(['action' => 'pickup.name_verified', 'subject_id' => $current->id,
+                    'identity_id' => $data['maker_identity_id'], 'details' => ['request' => $uuid]]);
+            }
+        });
+    }
+
     public function fulfill(OrderLine $line, string $action, array $data, string $uuid): void
     {
         if (in_array($line->order->provider, ['stripe', 'paypal'], true)) {
@@ -46,8 +68,7 @@ class MarketplaceFulfillment
         $pickup = $order->group_key !== 'shipping' && $line->eventPickup?->status !== 'shipping_paid';
         abort_unless(in_array($action, $pickup ? ['ready', 'collected'] : ['shipped'], true), 422);
         if ($action === 'collected') {
-            abort_unless($line->fulfillment_status === 'ready' && hash_equals($this->pickupCode($line), strtoupper((string) ($data['pickup_code'] ?? ''))), 422, 'Enter the pickup code shown on the customer’s order.');
-            app(EventPickupSettlement::class)->beginCollection($line, $data, $uuid);
+            $this->beginVerifiedCollection($line, $data, $uuid);
         }
         if (! $pickup) {
             abort_unless(! empty($data['tracking_number']), 422, 'Add the shipment tracking number.');

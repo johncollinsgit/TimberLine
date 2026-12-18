@@ -46,7 +46,8 @@ test('a fresh email browser confirms then signs in and continues setup without p
     $user = pendingEmailOwner(['password' => $password]);
     $url = (new SelfServiceVerifyEmail)->toMail($user)->actionUrl;
 
-    $response = $this->get($url)->assertOk()->assertSeeText('Email confirmed');
+    $response = $this->get($url)->assertOk()->assertSeeText('Email confirmed')
+        ->assertSeeText('Continue setup')->assertSee(route('login'));
     expect($response->headers->get('Cache-Control'))->toContain('no-store', 'private');
     $this->assertGuest();
     expect($user->fresh()->hasVerifiedEmail())->toBeTrue()

@@ -17,7 +17,8 @@ test('public plans page renders the current offer and separate add-ons', functio
         ->assertOk()
         ->assertSee('data-premium-motion="public"', false)
         ->assertSeeText('Plans')
-        ->assertSeeText('Included core branches')
+        ->assertSeeText('Included with Store')
+        ->assertSeeText('Compare plans')
         ->assertSeeText('Separate premium software')
         ->assertSeeText('Teams')
         ->assertSeeText('$299/month per business')
@@ -172,6 +173,7 @@ test('public access request accepts electrician business type while the customer
     $this->from(route('platform.start'))
         ->post(route('platform.access-request'), [
             'intent' => 'production',
+            'us_business' => '1',
             'name' => 'Acme Ops',
             'email' => 'ops-electrician@acme.example.com',
             'business_type' => 'electrician',
@@ -200,6 +202,7 @@ test('public access request can still accept electrician business type when the 
 test('production access request submission preserves requested tenant slug', function (): void {
     $this->post(route('platform.access-request'), [
         'intent' => 'production',
+        'us_business' => '1',
         'name' => 'Acme Ops',
         'email' => 'ops@acme.example.com',
         'company' => 'Acme Candle Co',
@@ -227,6 +230,7 @@ test('production access request submission notifies wholesale reviewers with a d
 
     $this->post(route('platform.access-request'), [
         'intent' => 'production',
+        'us_business' => '1',
         'name' => 'Acme Ops',
         'email' => 'ops-review@acme.example.com',
         'company' => 'Acme Candle Co',
@@ -257,6 +261,7 @@ test('production access request submission notifies wholesale reviewers with a d
 test('duplicate public submissions reuse the existing pending request', function (): void {
     $this->post(route('platform.access-request'), [
         'intent' => 'production',
+        'us_business' => '1',
         'name' => 'Acme Ops',
         'email' => 'ops2@acme.example.com',
         'company' => 'Acme Candle Co',
@@ -266,6 +271,7 @@ test('duplicate public submissions reuse the existing pending request', function
 
     $this->post(route('platform.access-request'), [
         'intent' => 'production',
+        'us_business' => '1',
         'name' => 'Acme Ops Updated',
         'email' => 'ops2@acme.example.com',
         'company' => 'Acme Candle Co',

@@ -1,6 +1,48 @@
-# Everbranch Simple self service purchase
+# Everbranch Store and existing self-service subscriptions
 
 This is Everbranch's platform subscription lane. It is separate from tenant-owned website checkout, Stripe Connect merchant onboarding, and legacy signed agreements. Existing agreements, old tier mappings, customer payment accounts, and provider-specific activation gates are preserved.
+
+## Offer and launch boundaries
+
+The direct Store path starts at `/platform/start?intent=store`. After verification, provisioning records `self_service_offer=store` in the new account’s access profile. The signed-in tenant’s saved profile selects the offer. Query parameters cannot reprice an existing account. Store quotes use version 3, one recurring line in USD and no setup line. Website, customers, rewards, wishlist, reviews and direct messaging are included. Order management uses the native website. Marketing, SMS, paid integrations and usage charges remain separate.
+
+New merchant workspaces, production requests and assisted launches require the owner to confirm a U.S. business. Save the declaration and timestamp separately from billing information. It does not establish payment or tax eligibility or restrict storefront visitors.
+
+[StorePricing](../../app/Services/Billing/StorePricing.php) switches from `store-24-v1` to `store-39-v1` on February 1, 2027 at 00:00 America/New_York (05:00 UTC). A verified Store trial started before that instant keeps $24/month, even after expiry. Account registration alone does not start the trial. Never extend the trial or replace a pending or accepted purchase to apply a different rate. The pricing countdown uses the same deadline and never authorizes a charge.
+
+Use `EVERBRANCH_STORE_SUBSCRIPTIONS_ENABLED` for plan purchases. It defaults to false and takes precedence over the legacy `EVERBRANCH_STORE_CHECKOUT_ENABLED` setting. Leave the legacy setting unset during rollout so earlier releases keep new purchases closed on rollback. Set `EVERBRANCH_STORE_PORTAL_CONFIGURATION` to the dedicated Stripe portal configuration ID for the same account and mode. Verify invoice history, payment method changes and cancellation at the end of the paid period. Keep plan switching off. The app checks the portal with Stripe before creating or resuming checkout. Live Store subscriptions require a non-default configuration. The portal check never blocks payment reconciliation. Keep the configuration when pausing new purchases so existing customers retain access. Standard purchases continue to use the default portal. The existing purchase, webhook, account and tax checks still apply independently. With Store activation closed, owners can use their private trial. A trial never auto-converts. Keep versionless and v2 Standard quotes, receipts and subscription renewals at their original accepted terms.
+
+## Enterprise pricing inquiries
+
+Everbranch Enterprise is quoted per department workspace, with unlimited seats per department. The [managed deployment](enterprise-client-provisioning.md) uses a separate database and private storage per organization. Departments within the same organization share that database and use role and workspace permissions. Quote migrations, custom connectors and replacements for existing software after reviewing scope. The public form records a pricing request only. It cannot provision a client, grant access, promise an integration or create a payment.
+
+## Assisted launches
+
+[Pricing and support terms](../../config/product_surfaces.php) for new inquiries are independent of the Standard billing offer. The public consultation records the selected terms on the inquiry. A request cannot activate Branches, authorize development, change an existing agreement or create a customer login. Existing offers retain their written scope.
+
+| Plan | Setup | Monthly | Scope |
+| --- | ---: | ---: | --- |
+| Everbranch Store | $0 | $24 through Jan 31, 2027, then $39 for new trials | Self-service with account and product support. Quote hands-on setup or changes separately. |
+| Solo Trades | $150 | $100 | One tradesperson, a website and a customized web app. Up to 30 minutes with John each month for small changes after launch. Agree on team pricing before granting additional seats. |
+| Everbranch Signature | $499 | $299 | A website and customized web app, guided launch and up to two hours of private development with John each month after launch. |
+
+Confirm scope and collect the setup fee before starting the build. Record the website and app handoff separately from monthly work. Quote larger work and optional services for approval in advance. For a move to Store, review custom workflows, integrations, outstanding work and paid services before changing access, preserve customer records and end the included time on the agreed effective date. Manual agreements and time records govern assisted work. No automatic downgrade, extra charge, credit bank or developer time tracker is provided.
+
+For Solo Trades, confirm the one owner and the Website, Customers, Field Service, Documents and Uploads permissions in the agreement. Verify job and attachment access before handoff. Do not promise unapproved payment processing, SMS, bookkeeping sync or estimates.
+
+## Merchant sales
+
+On a Store website, `/website#store-launch` distinguishes private draft, website published, checkout ready and accepting orders. The owner can rehearse a catalog item, confirm it and simulate pickup or shipment. Rehearsal data stays in the access profile. It creates no live order, stock movement, payment, tax, postage or notification. Changing the fulfillment method clears the rehearsal.
+
+Before admitting a pilot merchant, independently verify paid platform activation, merchant account and tax setup, signed payment events, stock, origin and transactional mail. Shipping also requires weights, reviewed packaging, available destinations and a verified production carrier rate. A local rehearsal cannot establish provider acceptance. The existing commerce operations allowlist, live billing evidence, completed rehearsal and explicit verified-owner action are all required for Store sales. Pausing blocks new orders. Existing payment attempts and refunds retain their original provider lifecycle.
+
+## Native Store sales and rewards
+
+The independent `EVERBRANCH_STORE_SALES_ENABLED` switch defaults to false. Leave Store sales off until the pilot evidence above and the outstanding award and refund decisions are reviewed. An existing operations allowlist entry alone cannot open Store checkout.
+
+For a Store purchase, a consumed, site-specific shopper sign-in link can supply identity evidence. A matching active shopper, the same verified address, a single canonical customer link and the retained review by an active owner are required. The new order’s encrypted service request stores the association identifiers and timestamps. Guests and incomplete associations receive no evidence. A retry preserves the original decision. No sign-in token, address digest or profile identifier goes to the payment provider through this handoff.
+
+This association covers purchase history only. Automatic native rewards remain unimplemented. Existing purchase terms and linked profiles alone do not establish when a native sale earns, which merchandise qualifies, which version of terms applied, or how to allocate a partial refund across merchandise, tax and shipping. The current refund evidence records amounts without that allocation. Prior to activation, define and test those rules, including full reversal, prior redemption, disputed charges, retries, wallet caps and conflicting links. A future reconciler must verify the live paid order, committed inventory and current identity before using the existing idempotent shared ledger. This change neither writes rewards nor grants marketing consent.
 
 ## New account and purchase
 
@@ -25,7 +67,7 @@ and [click-tracking troubleshooting](https://www.twilio.com/docs/sendgrid/for-de
 
 After verification, the chosen template is shown once with the business-name form; it is not requested again. A missing template returns to the chooser. The template and business name create one provisional base workspace under a user lock. Included website addresses fit DNS label limits and avoid configured platform hosts. Only this fresh path assigns the owner membership and server cohort marker. The template and safe tool selection survive authentication and provisioning. The purchase page displays the canonical setup/monthly total and acceptance, with tool details collapsed; returning unpaid owners resume this page on login. The workspace guide retains a Your plan link. A URL return displays pending status until the server confirms actual paid evidence.
 
-Only a verified active tenant owner in a newly provisioned cohort (`tenant_access_profiles.metadata.self_service_registration`) can buy. That registration marker grants no paid access. The canonical standard offer supplies setup, monthly cost, currency, included branches and usage disclosure. The review page accepts a server quote hash and current terms version before payment. The first charge is $499 setup plus $299 first month before provider-calculated tax; subsequent invoices charge the frozen $299 monthly amount.
+Only a verified active tenant owner in the self-service cohort (`tenant_access_profiles.metadata.self_service_registration`) can buy. That registration marker grants no paid access. The selected offer supplies setup, monthly cost, currency, included branches and usage disclosure. The review page accepts a server quote hash and current terms version before payment. For existing Standard accounts the first charge is $499 setup plus $299 first month before provider-calculated tax. Subsequent invoices charge the frozen $299 monthly amount.
 
 Before the first provider request, a tenant-serialized intent stores the exact accepted quote, actor, acceptance timestamp/IP/user agent, platform account, test/live environment, checkout request and stable idempotency key in the existing commercial billing mapping. A corresponding existing fulfillment row records its lifecycle. It contains no API credentials. Existing signed billing orders retain their non-null agreement/version/acceptance requirements; self service never fabricates a signature or reuses an unrelated agreement.
 

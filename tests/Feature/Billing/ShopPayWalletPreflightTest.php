@@ -32,8 +32,9 @@ it('uses the Wallet session operation and never submits a payment or exposes its
         ->and(json_encode($result))->not->toContain('fictional-session-secret')->not->toContain('checkoutUrl');
     Http::assertSentCount(2);
     Http::assertSent(fn ($request) => str_contains($request->url(), '/api/2026-10/')
-        && ! str_contains($request->url(), '/admin/api/') && $request['variables']['request']['total']['amount'] === '1.00'
-        && ! isset($request['variables']['request']['paymentMethod']) && ! str_contains($request['query'], 'SessionSubmit'));
+        && ! str_contains($request->url(), '/admin/api/') && $request['variables'] === ['source' => $result['source_identifier']]
+        && str_contains($request['query'], 'shopPayPaymentRequestSessionCreate(sourceIdentifier: $source)')
+        && ! str_contains($request['query'], 'paymentRequest') && ! str_contains($request['query'], 'SessionSubmit'));
 });
 
 it('rejects unknown hosts before sending credentials', function ($host) {

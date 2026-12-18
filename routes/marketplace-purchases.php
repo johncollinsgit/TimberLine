@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Marketplace\OrderFeedbackController;
 use App\Http\Controllers\Marketplace\PurchaseHistoryController;
 use Illuminate\Support\Facades\Route;
 
@@ -10,3 +11,6 @@ Route::controller(PurchaseHistoryController::class)->group(function (): void {
     Route::get('/maker/{id}/receipts', 'requests')->whereNumber('id')->name('purchases.requests');
     Route::post('/maker/{id}/receipts/{uuid}', 'review')->whereNumber('id')->whereUuid('uuid')->middleware('throttle:40,1,mm-review-receipt')->name('purchases.review');
 });
+
+Route::match(['post', 'delete'], '/account/orders/{orderId}/feedback/{makerId}', OrderFeedbackController::class)
+    ->whereNumber(['orderId', 'makerId'])->middleware('throttle:40,1,mm-order-feedback')->name('order.feedback');

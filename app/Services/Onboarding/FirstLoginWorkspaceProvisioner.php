@@ -3,14 +3,17 @@
 namespace App\Services\Onboarding;
 
 use App\Models\Tenant;
+use App\Models\TenantAccessProfile;
 use App\Models\User;
+use App\Services\ManagedWebsite\WebsiteIncludedAddress;
 use App\Services\Tenancy\LandlordCommercialConfigService;
 use App\Services\Tenancy\TenantBlueprintProfileService;
 use App\Services\Tenancy\TenantBrandProfileService;
 use App\Services\Tenancy\TenantModuleCatalogService;
+use App\Support\Onboarding\UsBusinessConfirmation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 /**
@@ -43,7 +46,9 @@ class FirstLoginWorkspaceProvisioner
         string $workspaceName,
         string $templateKey,
         array $selectedModuleKeys,
-        array $guideAnswers
+        array $guideAnswers,
+        ?string $address = null,
+        ?string $additionalStoreRequest = null,
     ): array {
         $tenantId = null;
         $tenantSlug = null;
@@ -54,22 +59,45 @@ class FirstLoginWorkspaceProvisioner
             $templateKey,
             $selectedModuleKeys,
             $guideAnswers,
+            $address,
+            $additionalStoreRequest,
             &$tenantId,
             &$tenantSlug
         ): void {
             // Serialize repeated submissions for the same account before creating anything.
             $user = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             if (in_array((string) $user->requested_via, ['self_service_registration', 'google'], true) && (! $user->is_active || ! $user->hasVerifiedEmail())) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['email' => 'Verify your email before creating a workspace.']);
+                throw ValidationException::withMessages(['email' => 'Verify your email before creating a workspace.']);
             }
-            $existing = $user->tenants()->orderBy('tenants.id')->first();
-            if ($existing) {
+            $additional = $additionalStoreRequest !== null;
+            if ($additional) {
+                abort_unless(self::canAddStore($user) && ($guideAnswers['store_start'] ?? false) === true, 403);
+                // Retrying a lost response must return the original store without resetting its trial.
+                $fingerprint = hash('sha256', json_encode([$workspaceName, $address], JSON_THROW_ON_ERROR));
+                $prior = TenantAccessProfile::query()->where('metadata->self_service_owner_id', $user->id)
+                    ->where('metadata->additional_store_request', $additionalStoreRequest)->first();
+                if ($prior) {
+                    abort_unless(($prior->metadata['additional_store_fingerprint'] ?? null) === $fingerprint, 409,
+                        'This form already created a store. Reopen Add store to start another.');
+                    $existing = $user->tenants()->whereKey($prior->tenant_id)
+                        ->wherePivot('membership_active', true)->wherePivot('role', 'owner')->first();
+                    abort_unless($existing, 403);
+                }
+            } else {
+                $existing = $user->tenants()->orderBy('tenants.id')->first();
+            }
+            if (isset($existing)) {
                 $tenantId = (int) $existing->id;
                 $tenantSlug = (string) $existing->slug;
 
                 return;
             }
-            if (! in_array((string) $user->role, ['admin', 'manager', 'marketing_manager', 'platform_admin'], true)) {
+            $selfService = $additional || (config('self_service.registration_enabled')
+                && in_array((string) $user->requested_via, ['self_service_registration', 'google'], true));
+            if ($selfService && ($guideAnswers['us_business'] ?? false) !== true) {
+                throw ValidationException::withMessages(['us_business' => UsBusinessConfirmation::MESSAGES['us_business.accepted']]);
+            }
+            if (! $additional && ! in_array((string) $user->role, ['admin', 'manager', 'marketing_manager', 'platform_admin'], true)) {
                 $user->forceFill([
                     'role' => 'admin',
                     'is_active' => true,
@@ -77,13 +105,16 @@ class FirstLoginWorkspaceProvisioner
                 ])->save();
             }
 
-            if (Schema::hasColumn('users', 'onboarding_guide_answers')) {
+            if (! $additional && Schema::hasColumn('users', 'onboarding_guide_answers')) {
                 $user->forceFill(['onboarding_guide_answers' => $guideAnswers])->save();
             }
 
+            if ($address !== null && ! app(WebsiteIncludedAddress::class)->available($address)) {
+                throw ValidationException::withMessages(['address' => 'That address is unavailable. Try another name.']);
+            }
             $tenant = Tenant::query()->create([
                 'name' => $workspaceName,
-                'slug' => $this->uniqueTenantSlug($workspaceName),
+                'slug' => $address ?? $this->uniqueTenantSlug($workspaceName),
             ]);
             $tenantId = (int) $tenant->id;
             $tenantSlug = (string) $tenant->slug;
@@ -125,14 +156,15 @@ class FirstLoginWorkspaceProvisioner
 
             // Only this fresh-workspace path can enroll a new self-service buyer.
             // Existing workspaces and signed agreements never acquire this marker.
-            if (config('self_service.registration_enabled')
-                && in_array((string) $user->requested_via, ['self_service_registration', 'google'], true)
-                && $user->is_active && $user->hasVerifiedEmail()) {
+            if ($selfService) {
                 $tenant->users()->updateExistingPivot((int) $user->id, ['role' => 'owner']);
                 $profile->refresh()->forceFill(['metadata' => [
                     ...(array) $profile->metadata,
                     'self_service_registration' => true,
+                    ...UsBusinessConfirmation::metadata(),
+                    ...(($guideAnswers['store_start'] ?? false) === true ? ['self_service_offer' => 'store'] : []),
                     'self_service_owner_id' => (int) $user->id,
+                    ...($additional ? ['additional_store_request' => $additionalStoreRequest, 'additional_store_fingerprint' => $fingerprint] : []),
                     'self_service_registered_at' => now()->toIso8601String(),
                 ]])->save();
                 app(\App\Services\Tenancy\LandlordOperatorActionAuditService::class)->record(
@@ -140,7 +172,7 @@ class FirstLoginWorkspaceProvisioner
                     targetType: 'tenant_access_profile', targetId: $profile->id,
                     afterState: ['plan_key' => 'base', 'self_service_registration' => true]
                 );
-                app(SelfServiceTrialService::class)->startForFreshWorkspace($tenant, $user);
+                app(SelfServiceTrialService::class)->startForFreshWorkspace($tenant, $user, $additionalStoreRequest);
             }
 
             // Module picks are INTENT ONLY — recorded as interests, never enabled.
@@ -165,39 +197,15 @@ class FirstLoginWorkspaceProvisioner
 
     public function uniqueTenantSlug(string $name): string
     {
-        // Keep an included address within DNS label limits and away from the
-        // platform's own hosts before creating a customer's workspace.
-        $base = rtrim(Str::limit(Str::slug($name), 48, ''), '-');
-        $base = $base !== '' ? $base : 'workspace';
-        $hosts = app(\App\Support\Tenancy\TenantHostBuilder::class);
-        $platformHosts = array_filter([
-            $hosts->canonicalLandlordHost(), $hosts->canonicalPublicHost(),
-            (string) config('managed_website.custom_domain_target', ''),
-            ...(array) config('tenancy.landlord.hosts', []),
-            ...(array) config('tenancy.domains.legacy.public_hosts', []),
-            ...(array) config('tenancy.domains.legacy.landlord_hosts', []),
-            ...array_keys((array) config('tenancy.auth.host_map', [])),
-        ]);
-        $reserved = ['www', 'app', 'admin', 'landlord', 'backstage', 'sites'];
-        foreach ($platformHosts as $host) {
-            $host = strtolower(rtrim(trim((string) $host), '.'));
-            $suffix = '.'.$hosts->baseDomain();
-            if (str_ends_with($host, $suffix)) {
-                $label = substr($host, 0, -strlen($suffix));
-                if ($label !== '' && ! str_contains($label, '.')) {
-                    $reserved[] = $label;
-                }
-            }
-        }
-        $slug = $base;
-        $index = 2;
+        return app(WebsiteIncludedAddress::class)->suggest($name);
+    }
 
-        while (in_array($slug, $reserved, true) || Tenant::query()->where('slug', $slug)->exists()) {
-            $slug = $base.'-'.$index;
-            $index++;
-        }
-
-        return $slug;
+    public static function canAddStore(User $user): bool
+    {
+        return config('self_service.registration_enabled') && config('self_service.trial_enabled', true)
+            && $user->is_active && $user->hasVerifiedEmail() && $user->role !== 'platform_admin'
+            && $user->tenants()->wherePivot('membership_active', true)
+                ->wherePivotIn('role', ['owner', 'tenant_owner'])->exists();
     }
 
     /**

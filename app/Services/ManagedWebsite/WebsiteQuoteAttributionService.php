@@ -6,6 +6,7 @@ use App\Models\FormSubmission;
 use App\Models\Tenant;
 use App\Models\WebsiteCustomer;
 use App\Models\WebsiteOrder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Keeps connected-site quote requests in the Website Commerce lane. A quote is
@@ -29,16 +30,24 @@ class WebsiteQuoteAttributionService
             ->when($order !== null, fn ($query) => $query->where('submitted_at', '<=', $order->created_at))
             ->get()
             ->filter(fn (FormSubmission $submission): bool => hash_equals($phone, $this->phone($submission->submitter_phone)))
-            ->each(function (FormSubmission $submission) use ($customer, $order): void {
-                $metadata = (array) ($submission->metadata ?? []);
-                $current = (array) data_get($metadata, 'quote_attribution', []);
-                $metadata['quote_attribution'] = [
-                    'website_customer_id' => $customer->id,
-                    'website_order_id' => $order?->id ?? data_get($current, 'website_order_id'),
-                    'matched_at' => now()->toIso8601String(),
-                    'match' => 'exact_email_and_phone',
-                ];
-                $submission->forceFill(['metadata' => $metadata])->save();
+            ->each(function (FormSubmission $submission) use ($customer, $order, $email, $phone): void {
+                DB::transaction(function () use ($submission, $customer, $order, $email, $phone): void {
+                    // A reply or delivery review may have been saved since we found the match.
+                    $current = FormSubmission::query()->forTenantId((int) $customer->tenant_id)
+                        ->where('source', 'managed_website_quote')->whereRaw('LOWER(submitter_email) = ?', [$email])
+                        ->lockForUpdate()->find($submission->id);
+                    if (! $current || ! hash_equals($phone, $this->phone($current->submitter_phone))) {
+                        return;
+                    }
+                    $metadata = (array) $current->metadata;
+                    $metadata['quote_attribution'] = [
+                        'website_customer_id' => $customer->id,
+                        'website_order_id' => $order?->id ?? data_get($metadata, 'quote_attribution.website_order_id'),
+                        'matched_at' => now()->toIso8601String(),
+                        'match' => 'exact_email_and_phone',
+                    ];
+                    $current->forceFill(['metadata' => $metadata])->save();
+                });
             });
     }
 

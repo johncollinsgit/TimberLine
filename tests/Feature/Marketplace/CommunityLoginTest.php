@@ -390,3 +390,39 @@ test('shopper facebook suggestions require email proof and leave existing profil
     expect($user->name)->toBe('Jo')->and(DB::table('marketplace_customer_profiles')->where('identity_id', $user->id)->value('photo'))->not->toBeEmpty();
     $this->get($this->site.'/account')->assertOk()->assertSee('Jo');
 });
+
+test('a shopper can retry registration after an expired verification without requesting a reset for a missing account', function () {
+    $email = 'new-shopper@example.test';
+    $this->post($this->site.'/join/shopper', ['email' => $email])->assertRedirect('/account');
+    $this->get($this->site.'/account')->assertOk()->assertSee('Check your inbox')->assertSee($email)
+        ->assertSee('Send another link')->assertSee('/join/shopper')->assertDontSee('Forgot password?');
+    $url = Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl;
+    $this->travel(16)->minutes();
+    $retry = $this->get($url)->assertNotFound()->viewData('retryUrl');
+    $this->get($retry)->assertOk()->assertSee('Join as a Shopper')->assertSee('Continue with email');
+    expect(Identity::where('email', $email)->exists())->toBeFalse();
+});
+
+test('sign-in returns shoppers to the requested venue once without silently following', function (string $slug, string $path) {
+    $email = 'venue-visitor@example.test';
+    $member = Identity::create(['email' => $email, 'active' => true]);
+    $this->withSession(['mm_follow_venue' => ['slug' => $slug, 'expires' => now()->addMinutes(15)->timestamp]])
+        ->post($this->site.'/account/link', ['entry' => 'signin', 'role' => 'customer', 'email' => $email])->assertRedirect();
+    $link = Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl;
+    $this->post($link)->assertRedirect($this->site.$path)->assertSessionMissing('mm_follow_venue');
+    $follows = app(\App\Services\Marketplace\MarketFollows::class);
+    expect($follows->venues($member))->toBe([]);
+    $follows->set($member, $slug, true);
+    $this->get($this->site.'/account')->assertOk()->assertSee('Markets you follow')->assertSee(config('marketplace_venues')[$slug]['name'])->assertSee($this->site.$path)->assertSee('Following (1)');
+})->with([['travelers-rest-farmers-market', '/Tr'], ['pendleton-village-green', '/markets/venues/pendleton-village-green']]);
+
+test('expired follow destination is discarded and account settings point to working profile and security controls', function () {
+    $member = Identity::create(['email' => 'settings@example.test', 'active' => true]);
+    $this->withSession(['mm_follow_venue' => ['slug' => 'travelers-rest-farmers-market', 'expires' => now()->subSecond()->timestamp]])
+        ->post($this->site.'/account/link', ['entry' => 'signin', 'role' => 'customer', 'email' => $member->email]);
+    $this->post(Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl)->assertRedirect('/account')->assertSessionMissing('mm_follow_venue');
+    $this->get($this->site.'/account')->assertOk()->assertSee('id="settings"', false)->assertSee('id="profile"', false)->assertSee('/account/security')->assertSee('/stories#feed')->assertSee('/stories?feed=following');
+    $this->get($this->site.'/account/security')->assertOk()->assertSee('Sign-in security');
+    $this->post($this->site.'/account/profile', ['name' => 'Meadow', 'town' => 'Greenville'])->assertRedirect($this->site.'/account#profile');
+    $this->get($this->site.'/account')->assertOk()->assertSee('Meadow')->assertSee('Greenville');
+});

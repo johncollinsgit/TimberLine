@@ -22,6 +22,24 @@ class WebsiteCatalogService
             && in_array($membership->pivot->role, ['admin', 'owner', 'tenant_owner', 'manager', 'marketing_manager'], true), 403);
     }
 
+    /** Start from the saved values for bulk edits and deliberate draft copies. */
+    public function editorValues(WebsiteProduct $product): array
+    {
+        return $product->only(['title', 'handle', 'description', 'product_type', 'status', 'track_inventory']) + [
+            'media' => $product->media ?? [],
+            'collection_ids' => $product->collections->pluck('id')->all(),
+            'seo_title' => data_get($product->seo, 'title', ''), 'seo_description' => data_get($product->seo, 'description', ''),
+            'variants' => $product->variants->map(fn ($variant) => $variant->only(['id', 'title', 'sku', 'inventory_quantity', 'is_available',
+                'shipping_weight_ounces', 'shipping_length_inches', 'shipping_width_inches', 'shipping_height_inches']) + [
+                    'price' => number_format($variant->price_cents / 100, 2, '.', ''),
+                    'compare_at_price' => $variant->compare_at_price_cents === null ? null : number_format($variant->compare_at_price_cents / 100, 2, '.', ''),
+                    'wholesale_price' => $variant->wholesale_price_cents === null ? null : number_format($variant->wholesale_price_cents / 100, 2, '.', ''),
+                    'shipping_mode' => data_get($variant->options, 'shipping_mode', 'parcel'),
+                    'shipping_separately' => (bool) data_get($variant->options, 'shipping_separately', false),
+                ])->all(),
+        ] + array_intersect_key($product->service_details ?? [], array_flip(['image_alt', 'details', 'vendor', 'category', 'tags']));
+    }
+
     public function saveProduct(TenantSite $site, ?WebsiteProduct $product, array $data, User $actor): WebsiteProduct
     {
         $this->assertEditor($site, $actor);
@@ -54,6 +72,7 @@ class WebsiteCatalogService
                 'variants.*.price' => ['required', 'numeric', 'min:0', 'max:1000000', 'decimal:0,2'],
                 'variants.*.compare_at_price' => ['nullable', 'numeric', 'min:0', 'max:1000000', 'decimal:0,2'],
                 'variants.*.wholesale_price' => ['nullable', 'numeric', 'min:0', 'max:1000000', 'decimal:0,2'],
+                'variants.*.original_quantity' => ['nullable', 'integer', 'min:0', 'max:1000000'],
                 'variants.*.inventory_quantity' => ['nullable', 'integer', 'min:0', 'max:1000000'],
                 'variants.*.is_available' => ['required', 'boolean'],
                 'variants.*.shipping_weight_ounces' => ['nullable', 'integer', 'min:1', 'max:1000000'],
@@ -66,10 +85,12 @@ class WebsiteCatalogService
                 'vendor' => ['nullable', 'string', 'max:190'], 'category' => ['nullable', 'string', 'max:190'], 'tags' => ['nullable', 'string', 'max:1000'],
                 'seo_title' => ['nullable', 'string', 'max:190'], 'seo_description' => ['nullable', 'string', 'max:320'],
             ];
-            $data = Validator::make($data, $rules)->validate();
+            $data = Validator::make($data, $rules, WebsiteCatalogRules::ADDRESS_MESSAGES)->validate();
             foreach ($data['media'] as $index => $image) {
                 $data['media'][$index] = app(WebsiteMediaUrls::class)->validatedImage($site, $image, 'media.'.$index);
             }
+            $catalogRules = app(WebsiteCatalogRules::class);
+            $catalogRules->checkTrial($site, $actor, $product, $data['status'], $data['media']);
             if ($product->status === 'active' || $data['status'] === 'active') {
                 abort_unless(app(ManagedWebsiteService::class)->publishingEnabled(), 423, 'Publishing is paused. Active products cannot change right now.');
             }
@@ -79,6 +100,7 @@ class WebsiteCatalogService
             if (isset($details['image_alt'])) {
                 $details['image_alt'] = strip_tags($details['image_alt']);
             }
+            $details['handle_history'] = $catalogRules->aliases($site, $product, $data['handle']);
             $details['catalog_revision'] = (int) ($details['catalog_revision'] ?? 0) + 1;
             $product->fill(array_intersect_key($data, array_flip(['title', 'handle', 'description', 'status', 'product_type', 'track_inventory', 'media'])));
             $product->service_details = $details;
@@ -87,8 +109,12 @@ class WebsiteCatalogService
             // Permit SKU swaps while retaining stable variant IDs and order history.
             $product->variants()->update(['sku' => null]);
             foreach ($data['variants'] as $row) {
-                $variant = ! empty($row['id']) ? $product->variants()->where('tenant_id', $site->tenant_id)->findOrFail($row['id']) : $product->variants()->make(['tenant_id' => $site->tenant_id]);
+                $variant = ! empty($row['id']) ? $product->variants()->where('tenant_id', $site->tenant_id)->lockForUpdate()->findOrFail($row['id']) : $product->variants()->make(['tenant_id' => $site->tenant_id]);
                 $oldQuantity = (int) $variant->inventory_quantity;
+                if ($product->track_inventory || $variant->inventory_quantity !== null) {
+                    WebsiteCatalogInventory::checkStock($variant, $product->track_inventory ? (int) ($row['inventory_quantity'] ?? 0) : null,
+                        isset($row['original_quantity']) ? (int) $row['original_quantity'] : null, 'variants');
+                }
                 $variant->fill(['title' => $row['title'], 'sku' => filled($row['sku'] ?? null) ? $row['sku'] : null,
                     'price_cents' => $this->cents($row['price']), 'compare_at_price_cents' => $this->optionalCents($row['compare_at_price'] ?? null),
                     'wholesale_price_cents' => $this->optionalCents($row['wholesale_price'] ?? null),
@@ -114,9 +140,14 @@ class WebsiteCatalogService
                     WebsiteInventoryMovement::query()->create(['tenant_id' => $site->tenant_id, 'website_product_variant_id' => $variant->id, 'quantity_delta' => $variant->inventory_quantity - $oldQuantity, 'reason' => 'catalog_adjustment', 'actor_user_id' => $actor->id]);
                 }
             }
+            $data['collection_ids'] = $catalogRules->membership($site, $product, $data['collection_ids']);
             $previousIds = $product->collections()->pluck('website_collections.id')->all();
             foreach (array_merge(array_diff($previousIds, $data['collection_ids']), array_diff($data['collection_ids'], $previousIds)) as $id) {
                 $collection = WebsiteCollection::query()->forTenantId($site->tenant_id)->where('tenant_site_id', $site->id)->lockForUpdate()->findOrFail($id);
+                if ($collection->status === 'active') {
+                    abort_unless(app(ManagedWebsiteService::class)->publishingEnabled()
+                        && ! app(ManagedWebsiteSelfServicePolicy::class)->unpaidTrial($site->tenant), 423);
+                }
                 $collection->update(['seo' => array_merge($collection->seo ?? [], ['catalog_revision' => (int) data_get($collection->seo, 'catalog_revision', 0) + 1])]);
             }
             $product->collections()->sync(collect($data['collection_ids'])->mapWithKeys(fn ($id) => [$id => ['tenant_id' => $site->tenant_id]])->all());

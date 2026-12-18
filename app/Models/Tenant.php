@@ -10,6 +10,16 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Tenant extends Model
 {
+    protected static function booted(): void
+    {
+        static::saving(function (self $tenant): void {
+            if ($tenant->isDirty('slug') && filled($tenant->slug)
+                && app(\App\Services\ManagedWebsite\WebsiteIncludedAddress::class)->reservedAlias(strtolower((string) $tenant->slug))) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['slug' => 'That address belongs to an existing website. Choose another name.']);
+            }
+        });
+    }
+
     protected $fillable = [
         'name',
         'slug',

@@ -1,6 +1,7 @@
 @extends('marketplace.tr.layout')
 @section('title','Maker claims')
 @section('body')
+<a class="outline" href="{{ route('marketplace.operator.tr.roster') }}">Manage TR makers</a>
 <p>{{ $count }} directory entries · {{ $claims->total() }} awaiting review</p>
 @foreach($claims as $claim)
 <section><h3>{{ $names[$claim->subject_id] ?? 'Unavailable maker' }}</h3>

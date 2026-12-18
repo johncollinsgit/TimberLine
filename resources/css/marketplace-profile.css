@@ -133,3 +133,74 @@
     .mm-highlights img, .mm-stop-hero img, .mm-profile-video img { transition: transform .45s ease; }
     .mm-highlights a:hover img, .mm-stop-hero:hover img, .mm-profile-video:hover img { transform: scale(1.045); }
 }
+
+/* Shopper-facing maker pages */
+.ms-account,.ms-find { display:flex; align-items:center; gap:12px 22px; flex-wrap:wrap; margin:18px 0; }
+.ms-account { padding:20px; background:#eff4eb; border-radius:16px; }
+.ms-account h2 { flex:1; margin:0; min-width:min(100%,200px); }
+.ms-account a,.ms-find a { min-height:44px; display:inline-flex; align-items:center; }
+.ms-makers .ms-find { max-width:660px; margin:18px 0 30px; }
+.ms-makers .ms-find input { width:auto; flex:1; min-width:126px; border-radius:12px; min-height:48px; font-size:16px; }
+.ms-makers .directory-story p { line-height:1.55; }
+.mm-profile .mm-profile-actions .ms-menu>summary { width:auto; padding:0 22px; color:#1a3729; background:white; border:1px solid #c8d4c6; }
+.mm-profile .mm-profile-actions .ms-menu>summary::after { display:none; }
+.mm-profile .mm-profile-actions .ms-menu>div { width:min(330px,84vw); color:#142f24; max-height:52dvh; overflow:auto; padding:18px; }
+.mm-profile .ms-menu>div a,.mm-profile .ms-menu>div button { display:flex; align-items:center; min-height:44px; color:#183e2e; text-align:left; font-weight:600; }
+.mm-profile .ms-menu>div small { display:block; color:#53645a; }
+.mm-profile .ms-menu .mm-profile-share { padding:14px 0; border-block:1px solid #ddd; }
+.mm-profile .ms-menu .mm-profile-share input { min-width:0; width:100%; font-size:16px; }
+.mm-profile .ms-menu button[hidden] { display:none!important; }
+.ms-link { max-width:560px; margin:auto; overflow-wrap:anywhere; }
+.ms-link .button { display:flex; width:100%; justify-content:center; align-items:center; min-height:50px; margin:14px 0; }
+@media(max-width:600px){
+    .ms-account h2 { flex-basis:100%; }
+    .ms-account .button { width:100%; }
+    .ms-makers .ms-find { gap:10px; }
+    .ms-makers .heading-row { align-items:start; }
+    .mm-profile .mm-profile-nav { justify-content:space-between; gap:4px; }
+    .mm-profile .mm-profile-actions { height:auto; margin-block:12px; }
+}
+
+.ms-account .text-link { font-size:16px; font-weight:600; text-decoration:underline; text-underline-offset:4px; }
+.ms-account a.button,.ms-makers .ms-find .button { border-radius:12px; }
+.ms-makers .heading-row { align-items:center; }
+.ms-makers .heading-row .button.secondary { border:none; padding:0; background:none; text-decoration:underline; text-underline-offset:4px; }
+.ms-makers .ms-find input,.ms-makers .ms-find .button { height:50px; min-height:50px; }
+.ms-makers .directory-story h2 { font-size:1.55rem; }
+@media(max-width:600px){
+    .ms-account { display:grid; grid-template-columns:1fr 1fr; gap:6px 10px; }
+    .ms-account h2,.ms-account .button { grid-column:1/-1; }
+    .ms-account .text-link { justify-content:center; }
+    .ms-makers .heading-row { gap:0; }
+    .ms-makers .ms-find { margin-top:6px; }
+}
+
+/* Profile actions also host the private message button. Keep each target usable at phone widths. */
+@media (max-width: 760px) {
+    .mm-profile .mm-profile-actions {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 6px;
+    }
+    .mm-profile .mm-profile-actions:has(> :nth-child(3)) {
+        grid-template-columns: minmax(82px, 1fr) minmax(0, 1.5fr) auto;
+    }
+    .mm-profile .mm-profile-actions .button,
+    .mm-profile .mm-profile-actions .ms-menu > summary {
+        width: 100%;
+        min-height: 46px;
+        padding: 5px 6px;
+        font-size: clamp(.875rem, 3.95vw, 1rem);
+        text-align: center;
+        overflow-wrap: normal;
+    }
+    .mm-profile .mm-profile-actions .button.secondary {
+        background: #f0f4ea;
+        color: #173927;
+        border: 1px solid #c8d4c6;
+    }
+    .mm-profile .mm-profile-actions .ms-menu > summary {
+        min-width: 56px;
+        padding-inline: 10px;
+    }
+}

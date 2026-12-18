@@ -17,10 +17,11 @@
         @if($order->order_status === 'draft')<p class="print-notice">Draft order. No payment has been collected for this draft.</p>@endif
         @if($order->order_status === 'cancelled')<p class="print-notice">Cancelled order.</p>@endif
         @if($document === 'invoice')<p>Payment: {{ str($order->payment_status)->headline() }} · Currency: {{ strtoupper($order->currency) }}</p>@endif
+        @php($fulfillmentAddress = $order->fulfillmentAddress())
         <section class="print-addresses">
             <div><h2>Customer</h2><p>{{ data_get($order->customer_snapshot, 'name') }}<br>{{ data_get($order->customer_snapshot, 'email') }}</p></div>
-            <div><h2>{{ $order->fulfillment_method === 'ship' ? 'Ship to' : 'Fulfillment' }}</h2>
-                @if($order->shipping_address)<address>{{ data_get($order->shipping_address, 'name') }}<br>{{ data_get($order->shipping_address, 'street1') }}@if(data_get($order->shipping_address, 'street2'))<br>{{ data_get($order->shipping_address, 'street2') }}@endif<br>{{ data_get($order->shipping_address, 'city') }}, {{ data_get($order->shipping_address, 'state') }} {{ data_get($order->shipping_address, 'zip') }}<br>{{ data_get($order->shipping_address, 'country') }}</address>
+            <div><h2>{{ match ($order->fulfillment_method) { 'ship' => 'Ship to', 'local_delivery' => 'Deliver to', default => 'Fulfillment' } }}</h2>
+                @if($fulfillmentAddress)<address>{{ data_get($fulfillmentAddress, 'name') }}<br>{{ data_get($fulfillmentAddress, 'street1') }}@if(data_get($fulfillmentAddress, 'street2'))<br>{{ data_get($fulfillmentAddress, 'street2') }}@endif<br>{{ data_get($fulfillmentAddress, 'city') }}, {{ data_get($fulfillmentAddress, 'state') }} {{ data_get($fulfillmentAddress, 'zip') }}<br>{{ data_get($fulfillmentAddress, 'country') }}</address>
                 @else<p>{{ str($order->fulfillment_method)->headline() }}</p>@endif
             </div>
         </section>

@@ -166,7 +166,7 @@ class TeamWorkController extends Controller
         $hasMore = count($tasks) > $page * 50;
         $tasks = array_map(fn ($task) => $task + ['can_edit' => $this->graph->can($state, $actor, 'task', $task['id'], true)], array_slice($tasks, ($page - 1) * 50, 50));
         $members = in_array($actor['role'], ['guest', 'viewer'], true) ? collect([$request->user()])
-            : $tenant->users()->wherePivot('membership_active', true)->where('users.is_active', true)->get();
+            : $tenant->users()->wherePivot('membership_active', true)->whereIn('users.id', $actor['active_user_ids'])->get();
 
         return response()->json(['viewer' => ['id' => (string) $request->user()->id, 'name' => $request->user()->name], 'workspace' => ['id' => (string) $tenant->id, 'name' => $tenant->name, 'slug' => $tenant->slug], 'projects' => $projects, 'project_search' => $projectSearch, 'tasks' => $tasks, 'page' => $page, 'has_more' => $hasMore, 'total' => $total, 'home' => $home,
             'members' => $members->map(fn ($member) => ['id' => (string) $member->id, 'name' => $member->name])->values(),

@@ -7,6 +7,20 @@
         <div class="preserve-lines">{{ $body }}</div>
     @else
         @switch($type)
+            @case('terms')
+                <section>
+                    <h2>SMS Terms</h2>
+                    <p>Evergrove Software LLC operates Markets &amp; Makers. These terms cover the text alerts you request through your account.</p>
+                    <p>Customers, makers and organizers can connect a mobile number in <a class="text-link" href="{{ route('marketplace.public.plus.preferences') }}">Text alerts</a> and choose which updates to receive. Texts are optional. You can shop, sell or attend without signing up for them.</p>
+                    <p>Depending on your choices, we send recurring automated messages about your events, changes to market schedules, orders, pickups, shipping, deliveries or cancellations. We only send order updates for activity we can verify on Markets &amp; Makers. Purchases completed on another website may have separate notifications.</p>
+                    <p>Message frequency varies with your activity. Message and data rates may apply. Delivery depends on your carrier and may be delayed or unavailable. Check the site for the latest schedule and order status.</p>
+                </section>
+                <section>
+                    <h2>Change your preferences</h2>
+                    <p>Turn off individual updates in your account. Reply <strong>STOP</strong> to end all Markets &amp; Makers alerts at that number. To sign up again, reply START if your carrier requires it, reconnect your number and choose your alerts again.</p>
+                    <p>Reply <strong>HELP</strong> or <a class="text-link" href="{{ route('marketplace.public.help') }}">contact support</a> for help. See how we handle your number in our <a class="text-link" href="{{ route('marketplace.public.policy', 'privacy') }}#text-privacy">privacy policy</a>.</p>
+                </section>
+                @break
             @case('shipping')
                 <section>
                     <h2>Buying from a maker’s website</h2>
@@ -49,10 +63,54 @@
                 </section>
                 <section>
                     <h2>Orders and fulfillment</h2>
-                    <p>For marketplace orders, the payment service handles checkout. The marketplace records order items, payment and fulfillment status, the checkout email and any shipping address. Makers fulfilling their items can see the contact and delivery details they need. Marketplace staff can review orders and refunds. These details stay off public maker and market pages. For a connected Shopify checkout, the maker’s store collects payment and confirms the order, refund and fulfillment status with Markets &amp; Makers. You can open the maker’s confirmation for delivery or return help.</p>
+                    <p>For marketplace orders, the payment service handles checkout. The marketplace records order items, payment and fulfillment status, the checkout email and any shipping address. Makers fulfilling their items can see the contact and delivery details they need. Marketplace staff can review orders and refunds. These details stay off public maker and market pages.</p>
                 </section>
                 @break
         @endswitch
+    @endif
+    @if($type === 'privacy')
+        <section id="text-privacy">
+            <h2>Mobile numbers and text alerts</h2>
+            <p>Evergrove Software LLC uses your mobile number to verify your phone, deliver the Markets &amp; Makers alerts you select and manage opt-outs. We record your selections, consent dates and message delivery status. Contacting support, placing an order or following a maker does not sign you up for alerts.</p>
+            <p>We share the information needed to deliver these messages with our messaging provider, Twilio, and mobile carriers. We do not sell mobile numbers. Your alert number stays off your public profile.</p>
+            <p>We do not sell or share your SMS opt-in data or personal information with third parties for marketing purposes. This includes your mobile number, alert selections and consent records. We do not share that information with affiliates for marketing or promotions.</p>
+            <p>Reply STOP or disconnect your number in your account. Read our <a class="text-link" href="{{ route('marketplace.public.policy', 'terms') }}">text message terms</a>.</p>
+        </section>
+        <section id="directory-invitations">
+            <h2>Market directory invitations</h2>
+            <p>A market directory manager can provide a private business email for a one-time invitation. When a signed-in member confirms an invitation, we send a link to request profile review. The address stays private. We record the request and a protected address identifier to prevent duplicate invitations.</p>
+            <p>Directory notifications appear in your account. You can turn off a pending notification on the listing. Invitations and in-app notifications do not sign you up for marketing or text alerts. <a class="text-link" href="{{ route('marketplace.public.help') }}">Contact us</a> to correct a listing or remove a contact.</p>
+        </section>
+        <section id="shopify">
+            <h2>Connecting a Shopify store</h2>
+            <p>Before you link a store, review the <a class="text-link" href="{{ route('marketplace.public.channel.agreement') }}">merchant data agreement</a>. Owners can save their acceptance receipt in Shopify settings. Send access, correction or deletion requests to <a class="text-link" href="{{ route('marketplace.public.help') }}">Markets &amp; Makers support</a>. We respond to Shopify privacy requests within 30 days, subject to any shorter deadline or legal retention duty.</p>
+            <p>When you connect a store, Evergrove Software uses your Shopify store domain, store and staff IDs, and maker account to verify the connection. We store encrypted access tokens to keep your catalog and order information up to date.</p>
+            <p>You choose which products to publish to Markets &amp; Makers. We use the product descriptions, photos, options, prices and availability from Shopify to show those items to shoppers. To stop sharing an item, remove it from the channel in Shopify. Uninstalling the channel revokes its access to your store.</p>
+        </section>
+        <section>
+            <h2>Checking out with a Shopify store</h2>
+            <p>When you continue to a maker’s Shopify checkout, we send Shopify your selected items, quantities, IP address and a checkout reference to create your cart and match it to the order. The maker’s store collects payment and handles delivery and returns. Its privacy policy applies to the information you enter there.</p>
+            <p>We don’t sell Shopify customer data, use it for unrelated advertising or use it to make decisions with legal or similarly significant effects on you. We limit operational logs and backups to 30 days. We remove unused checkout references within 30 days of expiry. We retain order details for fulfillment, settlement, returns and disputes, and keep only the accounting records required by law after that.</p>
+            <p>We link the checkout to your signed-in account or guest session. We use the Shopify order number and ID, items, quantities, totals, refunds and payment and fulfillment status to show your receipt, report sales to the maker and calculate commissions.</p>
+        </section>
+        <section id="shopify-video">
+            <h2>Video sales reporting for Shopify purchases</h2>
+            <p>With your permission, when you follow a product link in a maker’s video, we remember that link for up to 30 minutes. If you start a Shopify checkout for that item, we can count the purchase in the maker’s video sales totals. You can shop either way.</p>
+            @if(request()->header('Sec-GPC') === '1')
+                <p>Reporting is off because your browser sent a Global Privacy Control signal.</p>
+            @else
+                <p>Reporting is {{ $videoAttribution ? 'on' : 'off' }} for this browser session. Turning it off clears pending links. It does not change purchases you already started.</p>
+                <form method="post" action="{{ route('marketplace.public.policy.shopify-video') }}">
+                    @csrf
+                    <button type="submit" class="button" name="choice" value="{{ $videoAttribution ? 'decline' : 'allow' }}">{{ $videoAttribution ? 'Turn off video sales reporting' : 'Allow video sales reporting' }}</button>
+                </form>
+            @endif
+        </section>
+        <section>
+            <h2>Access and deletion requests</h2>
+            <p>For a Shopify purchase, contact the maker using your order confirmation. When Shopify forwards a privacy request, we use the store, customer and order IDs it provides to locate the relevant records for review. If Shopify sends only an email address to identify the customer, we encrypt that address and use it to find the records.</p>
+            <p>To ask about your Markets &amp; Makers data or request a copy, correction or deletion, visit <a class="text-link" href="{{ route('marketplace.public.help') }}">Help &amp; Support</a>. Include the maker’s name and order number if your request concerns a purchase. Leave out passwords and payment details.</p>
+        </section>
     @endif
     @if($supportEmail)<p>Marketplace questions? <a class="text-link" href="mailto:{{ $supportEmail }}">{{ $supportEmail }}</a></p>@endif
     <nav class="inline-actions" aria-label="Shopping help">

@@ -44,11 +44,14 @@ class CustomerFavoritesController extends Controller
     {
         $identity = $this->access->identity($request);
         abort_unless($identity, 403);
-        $request->validate(['selected' => 'required|boolean', 'from' => 'sometimes|in:favorites,home', 'find' => 'nullable|string|max:100']);
+        $request->validate(['selected' => 'required|boolean', 'from' => 'sometimes|in:favorites,home', 'find' => 'nullable|string|max:100',
+            'home_turn' => 'sometimes|integer|between:0,999999999']);
         $listing = Listing::publiclyVisible()->where('slug', $slug)->firstOrFail();
         $this->favorites->setPreference($identity, $listing, $kind, $request->boolean('selected'));
 
         if ($request->input('from') === 'home') {
+            $this->rememberHomeTurn($request);
+
             return redirect()->route('marketplace.public.home', ['find' => $request->input('find')])->withFragment('home-listing-'.$listing->id);
         }
 
@@ -57,12 +60,21 @@ class CustomerFavoritesController extends Controller
             : redirect()->route('marketplace.public.product', $slug);
     }
 
+    private function rememberHomeTurn(Request $request): void
+    {
+        if (! $request->filled('find')) {
+            $turn = $request->has('home_turn') ? $request->integer('home_turn') : $request->session()->get('marketplace_home_turn');
+            $request->session()->flash('marketplace_saved_home_turn', $turn);
+        }
+    }
+
     public function referral(Request $request, EditorialShopCatalog $catalog, string $makerSlug, string $productSlug)
     {
         $identity = $this->access->identity($request);
         abort_unless($identity, 403);
         $data = $request->validate([
             'selected' => 'required|boolean', 'from' => 'required|in:shop,product,favorites,profile,home', 'find' => 'nullable|string|max:100',
+            'home_turn' => 'sometimes|integer|between:0,999999999',
             'profile_slug' => 'required_if:from,profile|alpha_dash|max:160', 'profile_section' => 'required_if:from,profile|in:overview,products',
             'category_slug' => 'nullable|alpha_dash|max:100', 'filters' => 'sometimes|array:q,city,delivery,budget,category,page',
             'filters.q' => 'nullable|string|max:100', 'filters.city' => 'nullable|string|max:100', 'filters.category' => 'nullable|string|max:80',
@@ -73,6 +85,8 @@ class CustomerFavoritesController extends Controller
         $this->favorites->saveReferral($identity, $item['preference_id'], $request->boolean('selected'));
 
         if ($data['from'] === 'home') {
+            $this->rememberHomeTurn($request);
+
             return redirect()->route('marketplace.public.home', ['find' => $data['find'] ?? null])->withFragment('shop-good-'.$item['preference_id']);
         }
         if ($data['from'] === 'favorites') {

@@ -16,8 +16,11 @@ use App\Services\ManagedWebsite\ManagedWebsiteAccessService;
 use App\Services\ManagedWebsite\ManagedWebsiteDomainService;
 use App\Services\ManagedWebsite\ManagedWebsiteService;
 use App\Services\ManagedWebsite\WebsiteCommerceService;
+use App\Services\ManagedWebsite\WebsitePageAddresses;
 use App\Services\ManagedWebsite\WebsitePilotService;
+use App\Services\ManagedWebsite\WebsiteRetailPublicationPilot;
 use App\Services\ManagedWebsite\WebsiteStarterCatalog;
+use App\Services\ManagedWebsite\WebsiteThemeLibrary;
 use App\Services\Mobile\TenantMobileSupportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -26,6 +29,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ManagedWebsiteController extends Controller
@@ -38,12 +42,23 @@ class ManagedWebsiteController extends Controller
         $checklist = $pilot->checklist($site, $setup);
         $policy = app(\App\Services\ManagedWebsite\ManagedWebsiteSelfServicePolicy::class);
         $presentation = app(\App\Services\ManagedWebsite\WebsiteStorefrontPresentation::class);
+        $library = app(WebsiteThemeLibrary::class);
+        $moves = app(\App\Services\ManagedWebsite\WebsiteDomainMove::class);
+        $canEditAddress = $site && $websites->editorEnabledFor($tenant)
+            && $moves->owns($request->user(), (int) $tenant->id)
+            && ! app(\App\Services\ManagedWebsite\ConnectedWebsiteService::class)->connected($site);
+        $customDomains = $site?->domains->whereIn('status', ['active', 'pending', 'verified', 'disabled']) ?? collect();
+        $destinations = $canEditAddress && $customDomains->isNotEmpty() ? $moves->destinations($request->user(), $site) : collect();
+        $retailPublicationPilot = app(WebsiteRetailPublicationPilot::class)->allows($tenant, $site);
 
         return view('managed-website.index', [
             'tenant' => $tenant,
             'site' => $site,
             'pages' => $site?->pages ?? collect(),
             'templates' => $this->templates(),
+            'savedDesigns' => $site ? $library->saved($site)->get() : collect(),
+            'designRevision' => $site ? $library->revision($site) : null,
+            'addressLinks' => $site ? WebsitePageAddresses::links($site, $request) : [],
             'isEditorEnabled' => $websites->editorEnabledFor($tenant),
             'canViewDrafts' => $websites->draftViewingEnabledFor($tenant),
             'canPublishSite' => $websites->publishingEnabled() && $access->canPublish($tenant, $request->user())
@@ -55,15 +70,20 @@ class ManagedWebsiteController extends Controller
                 && $websites->publicPage($tenant, '') !== null,
             'shippingRollout' => $site && app(\App\Services\ManagedWebsite\WebsiteCommerceShippingService::class)->rolloutEnabledFor($tenant),
             'isSelfServiceWebsite' => app(\App\Services\ManagedWebsite\ManagedWebsiteSelfServicePolicy::class)->eligible($tenant),
+            'retailPublicationPilot' => $retailPublicationPilot,
             'themes' => $websites->themes($tenant),
-            'recommendedThemeKey' => app(WebsiteStarterCatalog::class)->recommendedKey($tenant),
+            'recommendedThemeKey' => $retailPublicationPilot ? WebsiteRetailPublicationPilot::THEME : app(WebsiteStarterCatalog::class)->recommendedKey($tenant),
             'domainsEnabled' => $domains->enabledFor($tenant),
+            'canEditAddress' => $canEditAddress,
+            'moveTargets' => $destinations,
+            'domainMoves' => $destinations->isNotEmpty()
+                ? $customDomains->mapWithKeys(fn (TenantSiteDomain $domain) => [$domain->id => $moves->pending($domain, $request->user())])
+                : collect(),
             'automaticDomains' => app(\App\Services\ManagedWebsite\ManagedWebsiteSelfServicePolicy::class)->eligible($tenant)
                 && app(\App\Services\ManagedWebsite\CloudflareWebsiteDomains::class)->ready(),
             'domainTarget' => $domains->connectionTarget(),
-            'domainConnectionRecords' => $site?->domains
-                ? $site->domains->mapWithKeys(fn (TenantSiteDomain $domain): array => [$domain->id => $domains->connectionRecords($domain)])
-                : collect(),
+            'domainConnectionRecords' => $customDomains->whereIn('status', ['pending', 'verified'])
+                ->mapWithKeys(fn (TenantSiteDomain $domain): array => [$domain->id => $domains->connectionRecords($domain)]),
             'publicUrl' => $site ? $domains->publicUrl($site) : null,
             'platformUrl' => $site ? $domains->platformUrl($site) : null,
             'setup' => $setup,
@@ -77,13 +97,14 @@ class ManagedWebsiteController extends Controller
         ]);
     }
 
-    public function saveSetup(Request $request, ManagedWebsiteService $websites, WebsitePilotService $pilot, WebsiteCommerceService $commerce): RedirectResponse
+    public function saveSetup(Request $request, ManagedWebsiteService $websites, WebsitePilotService $pilot, WebsiteCommerceService $commerce): RedirectResponse|JsonResponse
     {
         $tenant = $this->tenant($request);
         $this->requireEditor($tenant, $websites);
         $data = $request->validate([
             'theme_key' => ['required', 'string', 'max:80'],
-            'site_version' => [Rule::requiredIf(fn (): bool => TenantSite::query()->forTenant($tenant)->exists()), 'nullable', 'integer', 'min:1'],
+            'new_site' => ['sometimes', 'accepted'],
+            'site_version' => [Rule::requiredIf(fn (): bool => ! $request->boolean('new_site') && TenantSite::query()->forTenant($tenant)->exists()), 'nullable', 'integer', 'min:1'],
             'contact_name' => ['nullable', 'string', 'max:190'],
             'contact_email' => ['nullable', 'email:rfc,dns', 'max:190'],
             'contact_phone' => ['nullable', 'string', 'max:80'],
@@ -97,6 +118,11 @@ class ManagedWebsiteController extends Controller
         DB::transaction(function () use ($tenant, $request, $data, $websites, $pilot, $commerce): void {
             Tenant::query()->whereKey($tenant->id)->lockForUpdate()->firstOrFail();
             $existing = TenantSite::query()->forTenant($tenant)->lockForUpdate()->first();
+            if (filled($data['service_title'] ?? null) && app(WebsiteRetailPublicationPilot::class)->allows($tenant, $existing)) {
+                throw ValidationException::withMessages(['service_title' => 'Add products from your catalog.']);
+            }
+            abort_if(($existing && (! isset($data['site_version']) || isset($data['new_site']))) || (! $existing && isset($data['site_version'])),
+                409, 'This website changed in another tab. Reopen it before saving.');
             $allowed = collect($websites->themes($tenant))->pluck('key')->all();
             $currentKey = (string) data_get($existing?->settings, 'theme_key', 'custom');
             if (! in_array($data['theme_key'], [...$allowed, ...($existing ? [$currentKey] : [])], true)) {
@@ -116,7 +142,11 @@ class ManagedWebsiteController extends Controller
             }
         });
 
-        return redirect()->route('managed-website.index')->with('status', 'Your Website setup was saved. You can pick up where you left off anytime.');
+        $request->session()->flash('status', 'Website details saved.');
+
+        return $request->expectsJson()
+            ? response()->json(['location' => route('managed-website.index', ['tenant_id' => $tenant->id])])
+            : redirect()->route('managed-website.index');
     }
 
     public function leads(Request $request): View
@@ -149,7 +179,7 @@ class ManagedWebsiteController extends Controller
         $site = TenantSite::query()->forTenant($tenant)->with(['pages.draftVersion', 'pages.publishedVersion', 'draftSiteVersion', 'publishedSiteVersion'])->findOrFail($page->tenant_site_id);
 
         return view('managed-website.editor', compact('tenant', 'site', 'page') + [
-            'pages' => $site->pages,
+            'pages' => $site->pages->reject(fn ($item) => WebsitePageAddresses::hidden($site, $item)),
             'theme' => $websites->siteVersion($site, true),
             'isPublishingEnabled' => $websites->publishingEnabled(),
             'canPublishSite' => $websites->publishingEnabled()
@@ -158,9 +188,7 @@ class ManagedWebsiteController extends Controller
                     || app(\App\Services\ManagedWebsite\ManagedWebsiteSelfServicePolicy::class)->eligible($tenant)),
             'trial' => app(\App\Services\ManagedWebsite\ManagedWebsiteSelfServicePolicy::class)->trial($tenant),
             'relatedPhotos' => app(WebsiteStarterCatalog::class)->photos($tenant),
-            'retailShopAvailable' => app(\App\Services\ManagedWebsite\ManagedWebsiteSelfServicePolicy::class)->eligible($tenant)
-                && app(\App\Services\ManagedWebsite\WebsiteStorefrontPresentation::class)->capabilities($site, $request, true)['is_retail_starter']
-                && WebsiteProduct::query()->forTenant($tenant)->where('tenant_site_id', $site->id)->where('status', 'active')->exists(),
+            'retailShopAvailable' => WebsiteProduct::query()->forTenant($tenant)->where('tenant_site_id', $site->id)->whereIn('status', ['draft', 'active'])->exists(),
         ]);
     }
 
@@ -277,7 +305,7 @@ class ManagedWebsiteController extends Controller
         $site = TenantSite::query()->forTenant($tenant)->firstOrFail();
         $maxKilobytes = max(1024, (int) ceil(((int) config('managed_website.media_max_bytes', 10485760)) / 1024));
         $data = $request->validate([
-            'image' => ['required', 'file', 'mimetypes:image/jpeg,image/png,image/webp,image/avif', 'max:'.$maxKilobytes],
+            'image' => \App\Services\ManagedWebsite\WebsiteCatalogRules::photoRules($maxKilobytes),
             'alt_text' => ['nullable', 'string', 'max:500'],
         ]);
         $file = $data['image'];
@@ -357,8 +385,15 @@ class ManagedWebsiteController extends Controller
         $data = $request->validate([
             'theme_key' => ['required', 'string', Rule::in(collect($websites->themes($tenant))->pluck('key')->all())],
             'replace_confirmed' => ['accepted'],
+            'revision' => ['sometimes', 'string', 'size:64'],
         ]);
-        $websites->applyTheme($site, (string) $data['theme_key'], $request->user(), $site->setup?->contact_name);
+        DB::transaction(function () use ($site, $websites, $data, $request): void {
+            $site = TenantSite::query()->whereKey($site->id)->where('tenant_id', $site->tenant_id)->lockForUpdate()->firstOrFail();
+            $library = app(WebsiteThemeLibrary::class);
+            abort_if(isset($data['revision']) && ! hash_equals($library->revision($site), $data['revision']), 409, 'Your draft changed. Reload Website to review it.');
+            $library->store($site, $request->user(), $library->snapshot($site), 'Before design change · '.now()->format('M j, H:i'));
+            $websites->applyTheme($site, (string) $data['theme_key'], $request->user(), $site->setup?->contact_name);
+        });
 
         return back()->with('status', 'Theme applied as a draft. Review it in the editor before publishing.');
     }
@@ -466,7 +501,7 @@ class ManagedWebsiteController extends Controller
         ]);
         $websites->withDraftWriteLock($site, function () use ($site, $tenant, $data, $request, $websites): void {
             $websites->assertTrialPageCapacity($site, 1);
-            abort_if($site->pages()->where('slug', $data['slug'])->exists(), 422, 'That page address is already in use.');
+            WebsitePageAddresses::assertFree($site, $data['slug']);
             $page = TenantSitePage::query()->create([
                 'tenant_id' => $tenant->id, 'tenant_site_id' => $site->id, 'slug' => $data['slug'],
                 'page_type' => $data['page_type'], 'title' => $data['title'], 'is_navigation_visible' => true,
@@ -487,9 +522,10 @@ class ManagedWebsiteController extends Controller
         abort_unless((int) $page->tenant_id === (int) $tenant->id, 404);
         abort_if($page->slug === '/', 422, 'The Home page cannot be deleted.');
         $site = TenantSite::query()->forTenant($tenant)->findOrFail($page->tenant_site_id);
-        $websites->withDraftWriteLock($site, fn () => $page->delete());
+        $data = $request->validate(['site_version' => 'required|integer|min:1']);
+        app(WebsitePageAddresses::class)->change($site, $page, $request->user(), null, true, (int) $data['site_version']);
 
-        return back()->with('status', 'Page removed.');
+        return back()->with('status', 'Page removed from your private draft. Publish to take it offline, or restore it from Pages.');
     }
 
     public function savePage(Request $request, TenantSitePage $page, ManagedWebsiteService $websites): RedirectResponse
@@ -568,11 +604,20 @@ class ManagedWebsiteController extends Controller
         return ['id' => $media->id, 'name' => $media->file_name, 'url' => route('managed-website.media.show', ['media' => $media], false), 'catalog_url' => route('managed-website.catalog.media', ['media' => $media], false), 'alt_text' => $media->alt_text, 'mime_type' => $media->mime_type, 'size' => $media->file_size];
     }
 
-    public function submitForm(Request $request, TenantSitePage $page): RedirectResponse
+    public function submitForm(Request $request, TenantSitePage $page, ManagedWebsiteService $websites): RedirectResponse
     {
-        $site = TenantSite::query()->forTenantId((int) $page->tenant_id)->findOrFail($page->tenant_site_id);
-        abort_unless($site->public_enabled && (bool) config('managed_website.public_render_enabled', false), 404);
+        $tenant = $request->attributes->get('host_tenant');
+        abort_unless($tenant instanceof Tenant && $page->tenant_id === $tenant->id && $page->published_version_id, 404);
+        $public = $websites->publicPage($tenant, $page->slug);
+        abort_unless(($public['page']->id ?? null) === $page->id && $public['site']->id === $page->tenant_site_id
+            && $websites->publicHostAllowed($public['site'], $request->getHost()), 404);
+        $site = $public['site'];
+        $version = $page->publishedVersion()->where('tenant_id', $tenant->id)->where('tenant_site_id', $site->id)
+            ->where('tenant_site_page_id', $page->id)->firstOrFail();
+        abort_unless(collect($version->blocks)->contains(fn ($block) => data_get($block, 'type') === 'contact_form'
+            && ! in_array(data_get($block, 'hidden'), ['true', true], true)), 404);
         $data = $request->validate([
+            'attempt' => ['sometimes', 'uuid'],
             'name' => ['required', 'string', 'max:190'],
             'email' => ['required', 'email:rfc,dns', 'max:190'],
             'phone' => ['nullable', 'string', 'max:80'],
@@ -583,12 +628,21 @@ class ManagedWebsiteController extends Controller
             ['tenant_id' => $site->tenant_id, 'slug' => 'managed-website-contact'],
             ['name' => 'Website contact', 'status' => 'active', 'channel' => 'website', 'schema' => ['name', 'email', 'phone', 'message'], 'settings' => ['managed_website' => true]]
         );
-        FormSubmission::query()->create([
-            'tenant_id' => $site->tenant_id, 'tenant_form_id' => $form->id, 'status' => 'submitted', 'source' => 'managed_website',
-            'source_key' => 'managed-website-'.Str::uuid(), 'submitted_at' => now(), 'submitter_name' => $data['name'],
+        abort_unless($form->status === 'active' && $form->channel === 'website', 404);
+        // Older cached forms may lack the attempt field. Current retries share one tenant-scoped submission.
+        $key = hash('sha256', implode(':', [$site->tenant_id, $site->id, $page->id, $data['attempt'] ?? Str::uuid()]));
+        $submission = FormSubmission::query()->firstOrCreate([
+            'tenant_id' => $site->tenant_id, 'tenant_form_id' => $form->id, 'source' => 'managed_website',
+            'source_key' => 'managed-website-'.$key,
+        ], [
+            'status' => 'submitted', 'submitted_at' => now(), 'submitter_name' => $data['name'],
             'submitter_email' => $data['email'], 'submitter_phone' => $data['phone'] ?? null,
-            'payload' => ['message' => $data['message']], 'normalized_payload' => ['page_id' => $page->id],
+            'payload' => ['message' => $data['message']], 'normalized_payload' => ['page_id' => $page->id, 'tenant_site_id' => $site->id],
         ]);
+        if (! $submission->wasRecentlyCreated && ($submission->submitter_name !== $data['name'] || $submission->submitter_email !== $data['email']
+            || $submission->submitter_phone !== ($data['phone'] ?? null) || data_get($submission->payload, 'message') !== $data['message'])) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['message' => 'This form already sent a message. Reload to send a new one.']);
+        }
 
         return back()->with('website_form_status', 'Thanks — your message was received.');
     }
@@ -604,16 +658,22 @@ class ManagedWebsiteController extends Controller
     /** @return array<string,string> */
     protected function draftPreviewLinks(TenantSite $site): array
     {
-        return $site->pages
-            ->filter(fn (TenantSitePage $candidate): bool => (int) $candidate->tenant_id === (int) $site->tenant_id)
+        $pages = $site->pages
+            ->filter(fn (TenantSitePage $candidate): bool => (int) $candidate->tenant_id === (int) $site->tenant_id && ! WebsitePageAddresses::hidden($site, $candidate));
+        $links = $pages
             ->mapWithKeys(function (TenantSitePage $candidate) use ($site): array {
-                $path = trim('/'.trim((string) $candidate->slug, '/'), '/');
+                $path = trim('/'.trim(WebsitePageAddresses::slug($site, $candidate), '/'), '/');
                 $path = $path === '' ? '/' : '/'.$path;
 
                 return [$path => route('managed-website.editor.preview.site', ['page' => $candidate, 'tenant' => $site->tenant->slug])];
             })
-            ->put('/shop', route('managed-website.preview.shop', ['tenant' => $site->tenant->slug]))
             ->all();
+        foreach (WebsitePageAddresses::currentPaths($site, $pages) as $previous => $slug) {
+            $links['/'.$previous] = $links['/'.$slug];
+        }
+        $links['/shop'] = route('managed-website.preview.shop', ['tenant' => $site->tenant->slug]);
+
+        return $links;
     }
 
     protected function requireEditor(Tenant $tenant, ManagedWebsiteService $websites): void

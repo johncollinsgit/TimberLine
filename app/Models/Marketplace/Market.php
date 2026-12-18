@@ -2,6 +2,7 @@
 
 namespace App\Models\Marketplace;
 
+use App\Services\Marketplace\MarketRoleTexts;
 use Illuminate\Database\Eloquent\Model;
 
 class Market extends Model
@@ -10,11 +11,19 @@ class Market extends Model
 
     protected $guarded = [];
 
+    /** Transient guide information only. An announcement never changes the event status. */
+    public bool $hasCancellationNotice = false;
+
     protected static function booted(): void
     {
         static::updated(function (self $market) {
-            if (config('marketplace.enabled') && $market->wasChanged(['status', 'superseded_by_market_id', 'starts_at', 'ends_at', 'timezone', 'address']) &&
-                (config('marketplace_alerts.email_enabled') || config('marketplace_alerts.sms_enabled')) &&
+            if (! config('marketplace.enabled') || ! $market->wasChanged(['status', 'superseded_by_market_id', 'starts_at', 'ends_at', 'timezone', 'address'])) {
+                return;
+            }
+            if (config('marketplace_alerts.sms_enabled')) {
+                app(MarketRoleTexts::class)->capture($market);
+            }
+            if ((config('marketplace_alerts.email_enabled') || config('marketplace_alerts.sms_enabled')) &&
                 \Illuminate\Support\Facades\DB::table('marketplace_saved_events')->where('market_id', $market->id)
                     ->where(fn ($q) => $q->whereNotNull('email_change_watch')->orWhereNotNull('sms_change_watch'))->exists()) {
                 \App\Jobs\NotifySavedMarketChange::dispatch($market->id)->afterCommit();

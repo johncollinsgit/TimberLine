@@ -10,6 +10,7 @@ use Firebase\JWT\JWT;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     $this->url = 'https://app.theeverbranch.test/integrations/markets-and-makers/channel';
@@ -20,6 +21,9 @@ beforeEach(function () {
         'status' => 'approved', 'city' => 'Easley', 'story' => 'Fixture']);
     $this->store = ShopifyStore::create(['tenant_id' => $tenant->id, 'store_key' => 'retail', 'store_role' => 'retail',
         'shop_domain' => $this->shop, 'installed_at' => now(), 'access_token' => 'unrelated-retail-token']);
+    $this->signer = \App\Models\Marketplace\Identity::create(['email' => 'channel-signer@example.test', 'active' => true]);
+    $this->maker->memberships()->create(['identity_id' => $this->signer->id, 'active' => true, 'role' => 'owner']);
+    $this->consent = ['data_agreement' => '1', 'agreement_store' => $this->shop, 'agreement_digest' => \App\Services\Marketplace\ChannelAgreement::digest()];
     $this->install = app(EvergroveChannelInstallation::class);
     $this->state = (object) ['created' => 0, 'uninstalled' => false, 'scopes' => ['read_orders', 'read_product_listings', 'read_publications',
         'unauthenticated_read_product_listings', 'unauthenticated_write_checkouts']];
@@ -43,6 +47,13 @@ beforeEach(function () {
             $this->state->created++;
         }
         $data = match ($request['query']) {
+            EvergroveChannelInstallation::PUBLISHED => $request['variables']['id'] === 'gid://shopify/Publication/123' ? [
+                'publishedProductsCount' => ['count' => $this->state->productCount ?? 7, 'precision' => 'EXACT'],
+                'publication' => ['id' => $this->state->publicationId ?? $request['variables']['id'], 'products' => [
+                    'nodes' => $this->state->nodes ?? [['legacyResourceId' => '501'], ['legacyResourceId' => '502']],
+                    'pageInfo' => ['hasNextPage' => ! $request['variables']['after'], 'endCursor' => 'page-two'],
+                ]],
+            ] : [],
             \App\Services\Marketplace\DirectShopifyCatalog::OPTIONS => ['product' => $this->state->pages[$request['variables']['after']]],
             \App\Services\Marketplace\DirectShopifyCatalog::PAGE => [
                 'shop' => ['myshopifyDomain' => $this->shop, 'currencyCode' => 'USD'],
@@ -74,10 +85,68 @@ function mmHostedSession(string $shop, array $claims = []): string
         'sub' => '12345', 'nbf' => $now - 1, 'iat' => $now - 1, 'exp' => $now + 59], $claims), config('evergrove_channel.client_secret'), 'HS256');
 }
 
+test('partner and store registrations isolate sessions, secrets and installation identities', function () {
+    $key = 'EVERGROVE_MARKET_CHANNEL_PARTNER_APP';
+    $secrets = ['EVERGROVE_MARKET_CHANNEL_CLIENT_SECRET' => 'qa-fixture', 'EVERGROVE_MARKET_CHANNEL_PARTNER_SECRET' => 'partner-fixture'];
+    $prior = array_intersect_key($_ENV, $secrets + [$key => null]);
+    try {
+        $_ENV = $secrets + $_ENV;
+        $_ENV[$key] = 'false';
+        $qa = require config_path('evergrove_channel.php');
+        $_ENV[$key] = 'true';
+        $partner = require config_path('evergrove_channel.php');
+    } finally {
+        $_ENV = $prior + array_diff_key($_ENV, $secrets + [$key => null]);
+    }
+
+    $dir = base_path('apps/markets-and-makers-channel/');
+    $qaToml = file_get_contents($dir.'shopify.app.toml');
+    $partnerToml = file_get_contents($dir.'shopify.app.partner.toml');
+    expect($partner['app_id'])->toBe('461063225345')
+        ->and($partner['client_secret'] === 'partner-fixture')->toBeTrue()
+        ->and($qa['client_secret'] === 'qa-fixture')->toBeTrue()
+        ->and($qa['app_id'])->toBe('457023356929')
+        ->and($partner['handle'])->toBe('markets-makers-1')
+        ->and($qa['handle'])->toBe('markets-makers')
+        ->and($partner['client_id'])->not->toBe($qa['client_id'])
+        ->and($partnerToml)->toContain('client_id = "'.$partner['client_id'].'"')
+        ->and($partnerToml)->toContain(',write_resource_feedbacks,',
+            'include_fields = ["id", "myshopify_domain"]',
+            'include_fields = ["id", "updated_at", "note_attributes"]',
+            'include_fields = ["id", "order_id"]',
+            'compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]')
+        ->and($qaToml)->not->toContain('write_resource_feedbacks');
+    // Preserve all the QA topics and destinations when splitting out the smaller refund payload.
+    $subscriptions = static function (string $toml): array {
+        $subscriptions = [];
+        foreach (array_slice(explode('[[webhooks.subscriptions]]', $toml), 1) as $block) {
+            preg_match('/topics = (\[.*\])/', $block, $topics);
+            preg_match('/uri = "([^"]+)"/', $block, $uri);
+            foreach (json_decode($topics[1], true, flags: JSON_THROW_ON_ERROR) as $topic) {
+                $subscriptions[$topic] = $uri[1];
+            }
+        }
+        ksort($subscriptions);
+
+        return $subscriptions;
+    };
+    $config = static fn (string $toml) => Str::before($toml, '[[webhooks.subscriptions]]');
+    expect($subscriptions($partnerToml))->toBe($subscriptions($qaToml))
+        ->and(str_replace(',write_resource_feedbacks', '', $config($partnerToml)))->toBe(str_replace($qa['client_id'], $partner['client_id'], $config($qaToml)));
+
+    config(['evergrove_channel.client_id' => $qa['client_id']]);
+    $token = mmHostedSession($this->shop);
+    $this->install->prepare($this->maker, $this->signer->id, $this->consent);
+    config(['evergrove_channel.client_id' => $partner['client_id'], 'evergrove_channel.app_id' => $partner['app_id']]);
+    $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.$token])->assertUnauthorized();
+    $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.mmHostedSession($this->shop)])->assertForbidden();
+    Http::assertNothingSent();
+});
+
 test('dedicated channel requires both the marketplace owner preparation and the correct authenticated shop and scopes', function () {
     $connect = fn ($token) => $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.$token]);
     $connect(mmHostedSession($this->shop))->assertForbidden();
-    $this->install->prepare($this->maker, 17);
+    $this->install->prepare($this->maker, $this->signer->id, $this->consent);
     $connect(mmHostedSession($this->shop, ['aud' => 'unrelated-app']))->assertUnauthorized();
     $connect(mmHostedSession('other.myshopify.com'))->assertForbidden();
     Http::assertNothingSent();
@@ -87,7 +156,7 @@ test('dedicated channel requires both the marketplace owner preparation and the 
 });
 
 test('channel setup establishes the merchant publication and refreshes encrypted offline tokens without changing the retail grant', function () {
-    $link = $this->install->prepare($this->maker, 17);
+    $link = $this->install->prepare($this->maker, $this->signer->id, $this->consent);
     expect(parse_url($link, PHP_URL_HOST))->toBe('admin.shopify.com');
     $token = mmHostedSession($this->shop);
     $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.$token])->assertOk();
@@ -106,8 +175,39 @@ test('channel setup establishes the merchant publication and refreshes encrypted
         ->and($this->install->settings($this->shop)['admin_token'])->toBe('fixture-admin-2');
 });
 
+test('email-only customer requests use a sealed lookup when Shopify sends no customer id', function (string $topic) {
+    $email = 'guest@example.test';
+    $deliver = function ($customer, $secret = null) use ($topic) {
+        $raw = json_encode(['shop_id' => 1111, 'shop_domain' => $this->shop, 'customer' => $customer], JSON_THROW_ON_ERROR);
+
+        return $this->call('POST', $this->url.'/webhooks', [], [], [], ['CONTENT_TYPE' => 'application/json',
+            'HTTP_X_SHOPIFY_TOPIC' => $topic, 'HTTP_X_SHOPIFY_SHOP_DOMAIN' => $this->shop,
+            'HTTP_X_SHOPIFY_HMAC_SHA256' => base64_encode(hash_hmac('sha256', $raw, $secret ?? config('evergrove_channel.client_secret'), true))], $raw);
+    };
+    $deliver(['email' => $email], 'unverified')->assertUnauthorized();
+    $deliver(['email' => 'invalid'])->assertStatus(400);
+    $deliver([])->assertStatus(400);
+    expect(ShopifyPrivacyWebhookEvent::count())->toBe(0);
+    $deliver(['email' => $email])->assertNoContent();
+    $deliver(['email' => $email])->assertNoContent();
+    $event = ShopifyPrivacyWebhookEvent::where('topic', $topic)->sole();
+    expect($event->action_required)->toBeTrue()
+        ->and($event->toJson())->not->toContain($email)
+        ->and(\Illuminate\Support\Facades\Crypt::decryptString($event->payload_summary['customer_email_encrypted']))->toBe($email);
+    $deliver(['id' => 123, 'email' => $email])->assertNoContent();
+    $event = ShopifyPrivacyWebhookEvent::latest('id')->first();
+    $raw = $event->getRawOriginal('payload_summary');
+    expect($raw)->toContain('lookup_encrypted')->not->toContain('customer_id', 'order_ids', 'shop_id');
+    expect($event->payload_summary)->toHaveKey('customer_id', 123)->not->toHaveKey('customer_email_encrypted')
+        ->and($event->toJson())->not->toContain($email);
+    $event->update(['status' => ShopifyPrivacyWebhookEvent::STATUS_COMPLETED]);
+    $deliver(['id' => 123, 'email' => $email])->assertNoContent();
+    expect($event->refresh()->action_required)->toBeFalse()->and($event->shop_domain)->toBeNull()
+        ->and($event->payload_summary)->toBe(['app' => 'markets-and-makers'])->and($event->reviewed_at)->not->toBeNull();
+})->with(['customers/data_request', 'customers/redact']);
+
 test('signed lifecycle events revoke only the actual uninstalled grant and route privacy requests to the existing review queue', function () {
-    $this->install->prepare($this->maker, 17);
+    $this->install->prepare($this->maker, $this->signer->id, $this->consent);
     $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.mmHostedSession($this->shop)])->assertOk();
     $deliver = function ($topic, $data, $secret = null) {
         $raw = json_encode($data, JSON_THROW_ON_ERROR);
@@ -143,7 +243,7 @@ test('embedded home verifies the signed launch before allowing the Shopify admin
 });
 
 test('US channel selection ignores unrelated regions and refuses duplicate publications for the same maker channel', function () {
-    $this->install->prepare($this->maker, 17);
+    $this->install->prepare($this->maker, $this->signer->id, $this->consent);
     $this->state->others = [['id' => 'gid://shopify/Channel/77', 'accountId' => 'maker-'.$this->maker->id,
         'specificationHandle' => 'markets-and-makers-ca', 'activeRegions' => ['CA']]];
     $this->state->duplicatePublications = [['id' => 'gid://shopify/Publication/456', 'channels' => ['nodes' => [['id' => 'gid://shopify/Channel/123']], 'pageInfo' => ['hasNextPage' => false]]]];
@@ -167,18 +267,23 @@ test('only an owner of the maker can launch Shopify setup through the public mar
     $member = \App\Models\Marketplace\Identity::create(['email' => 'channel-owner@example.test', 'active' => true]);
     $this->withSession(['marketplace_identity' => $member->id])->post($url, ['connect' => 1])->assertForbidden();
     \App\Models\Marketplace\Membership::create(['identity_id' => $member->id, 'maker_id' => $this->maker->id, 'active' => true, 'role' => 'owner']);
-    $this->post($url, ['connect' => 1])->assertRedirect('https://admin.shopify.com/store/channel-fixture/oauth/install?client_id='.config('evergrove_channel.client_id'));
+    $this->post($url, ['connect' => 1])->assertSessionHasErrors('data_agreement');
+    $this->post($url, ['connect' => 1, 'agreement_digest' => 'stale'] + $this->consent)->assertSessionHasErrors('data_agreement');
+    $this->post($url, ['connect' => 1, 'agreement_store' => 'other.myshopify.com'] + $this->consent)->assertSessionHasErrors('data_agreement');
+    expect(Operation::where('kind', 'mm_data_agreement')->count())->toBe(0);
+    $this->post($url, ['connect' => 1] + $this->consent)->assertRedirect('https://admin.shopify.com/store/channel-fixture/oauth/install?client_id='.config('evergrove_channel.client_id'));
     expect(Operation::where('kind', 'mm_hosted_store_install')->sole()->payload['owner_id'])->toBe($member->id);
 });
 
 test('an abandoned setup expires without reserving the shop for the wrong maker', function () {
-    $this->install->prepare($this->maker, 17);
+    $this->install->prepare($this->maker, $this->signer->id, $this->consent);
     $second = Maker::create(['tenant_id' => $this->maker->tenant_id, 'name' => 'Second maker', 'slug' => 'other-channel-maker',
         'status' => 'approved', 'city' => 'Easley', 'story' => 'Fixture']);
     $install = $this->install;
-    expect(fn () => $install->prepare($second, 18))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $second->memberships()->create(['identity_id' => $this->signer->id, 'active' => true, 'role' => 'owner']);
+    expect(fn () => $install->prepare($second, $this->signer->id, $this->consent))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
     $this->travel(31)->minutes();
-    $install->prepare($second, 18);
+    $install->prepare($second, $this->signer->id, $this->consent);
     expect(Operation::where('kind', 'mm_hosted_store_install')->sole()->payload['maker_id'])->toBe($second->id);
 });
 
@@ -190,7 +295,7 @@ test('an independent shop connects from Shopify and only its published variants 
     \App\Models\Marketplace\Membership::create(['identity_id' => $owner->id, 'maker_id' => $this->maker->id, 'active' => true, 'role' => 'owner']);
     $token = mmHostedSession($this->shop);
     $handle = $this->install->startFromShopify($token);
-    $this->install->prepareDirect($handle, $this->maker, $owner->id);
+    $this->install->prepareDirect($handle, $this->maker, $owner->id, $this->consent);
     $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.mmHostedSession($this->shop, ['sub' => '999'])])->assertForbidden();
     $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.$token])->assertOk();
     $settings = $this->install->settings($this->shop);
@@ -260,7 +365,7 @@ test('a second page keeps exact variant choices, weights and availability even w
     \App\Models\Marketplace\Membership::create(['identity_id' => $owner->id, 'maker_id' => $this->maker->id, 'active' => true, 'role' => 'owner']);
     $token = mmHostedSession($this->shop);
     $handle = $this->install->startFromShopify($token);
-    $this->install->prepareDirect($handle, $this->maker, $owner->id);
+    $this->install->prepareDirect($handle, $this->maker, $owner->id, $this->consent);
     $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.mmHostedSession($this->shop, ['sub' => '999'])])->assertForbidden();
     $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.$token])->assertOk();
     $settings = $this->install->settings($this->shop);
@@ -295,4 +400,106 @@ test('a second page keeps exact variant choices, weights and availability even w
     $this->state->published[0]['status'] = 'DRAFT';
     $catalog->sync($settings['installation_id']);
     expect($catalog->preview($install)['items'])->toBeEmpty();
+});
+
+test('a pilot owner can retry Shopify while retaining the retail store and keeping checkout off', function () {
+    \Illuminate\Support\Facades\Queue::fake();
+    $owner = \App\Models\Marketplace\Identity::create(['email' => 'pilot-owner@example.test', 'active' => true]);
+    $this->maker->memberships()->create(['identity_id' => $owner->id, 'active' => true, 'role' => 'owner']);
+    $this->install->prepare($this->maker, $owner->id, $this->consent);
+    $pending = Operation::where('kind', 'mm_hosted_store_install')->sole();
+    $pending->update(['payload' => [...$pending->payload, 'confirm_by' => now()->subMinute()->timestamp]]);
+    config(['marketplace.hosted_shop_pay_shops' => [$this->maker->slug => $this->shop]]);
+    expect(fn () => $this->install->prepare($this->maker, 999, $this->consent))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect($this->install->prepare($this->maker, $owner->id, $this->consent))->toContain('/oauth/install?client_id=');
+    expect($this->install->state($this->shop))->toBe('prepared');
+    $pending->refresh();
+    $pending->update(['payload' => [...$pending->payload, 'confirm_by' => now()->subMinute()->timestamp]]);
+    expect($this->install->state($this->shop))->toBe('expired');
+    $token = mmHostedSession($this->shop);
+    $handle = $this->install->startFromShopify($token);
+    $this->install->prepareDirect($handle, $this->maker, $owner->id, $this->consent);
+    $pending->refresh();
+    expect($pending->kind)->toBe('mm_hosted_store_install')->and((int) $pending->subject_id)->toBe($this->store->id)
+        ->and($pending->status)->toBe('prepared')->and($pending->payload)->not->toHaveKey('access_token');
+    $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.mmHostedSession($this->shop, ['sub' => '999'])])->assertForbidden();
+    $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.$token])->assertOk();
+    expect($this->install->settings($this->shop))->toMatchArray(['direct' => false, 'store_id' => $this->store->id, 'enabled' => true, 'maker_id' => $this->maker->id])
+        ->and($this->install->panel($this->shop)['checkoutSelected'])->toBeFalse()
+        ->and(\App\Models\Marketplace\ChannelVariant::count())->toBe(0)
+        ->and($this->store->fresh()->access_token)->toBe('unrelated-retail-token');
+});
+
+test('a previously connected workspace is never changed into a pilot sales channel', function () {
+    $owner = \App\Models\Marketplace\Identity::create(['email' => 'retail-owner@example.test', 'active' => true]);
+    $this->maker->memberships()->create(['identity_id' => $owner->id, 'active' => true, 'role' => 'owner']);
+    $this->install->prepare($this->maker, $owner->id, $this->consent);
+    $pending = Operation::where('kind', 'mm_hosted_store_install')->sole();
+    $pending->update(['payload' => [...$pending->payload, 'confirm_by' => now()->subMinute()->timestamp, 'installed_at' => now()->subDay()->timestamp]]);
+    config(['marketplace.hosted_shop_pay_shops' => [$this->maker->slug => $this->shop]]);
+    $handle = $this->install->startFromShopify(mmHostedSession($this->shop));
+    $this->install->prepareDirect($handle, $this->maker, $owner->id, $this->consent);
+    expect($pending->refresh()->kind)->toBe('mm_hosted_store_install')
+        ->and($pending->payload)->toHaveKey('installed_at');
+});
+
+test('a signed Shopify return can recover an expired request only for its original workspace and staff', function () {
+    $owner = \App\Models\Marketplace\Identity::create(['email' => 'channel-owner@example.test', 'active' => true]);
+    $this->maker->memberships()->create(['identity_id' => $owner->id, 'active' => true, 'role' => 'owner']);
+    $other = Maker::create(['tenant_id' => $this->maker->tenant_id, 'name' => 'Second maker', 'slug' => 'other-channel-maker',
+        'status' => 'approved', 'city' => 'Easley', 'story' => 'Fixture']);
+    $other->memberships()->create(['identity_id' => $owner->id, 'active' => true, 'role' => 'owner']);
+    $install = $this->install;
+    $install->prepare($this->maker, $owner->id, $this->consent);
+    expect($install->makerStatus($this->maker, $this->store))->toBe('prepared')
+        ->and($install->makerStatus($other, $this->store))->toBe('unavailable');
+    $pending = Operation::where('kind', 'mm_hosted_store_install')->sole();
+    $pending->update(['payload' => [...$pending->payload, 'confirm_by' => now()->subMinute()->timestamp]]);
+    expect($install->state($this->shop))->toBe('expired');
+    $token = mmHostedSession($this->shop);
+    $handle = $install->startFromShopify($token);
+    expect(fn () => $install->prepareDirect($handle, $other, $owner->id, $this->consent))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $install->prepareDirect($handle, $this->maker, $owner->id, $this->consent);
+    expect(fn () => $install->handoff($handle))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.mmHostedSession($this->shop, ['sub' => '999'])])->assertForbidden();
+    $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.$token])->assertOk();
+    expect($install->makerStatus($this->maker, $this->store))->toBe('connected');
+});
+
+test('embedded channel sends the connected owner to the right shop with authenticated publishing data and separate checkout', function () {
+    $this->maker->update(['private_details' => ['retail_fee_benefit' => ['verified_by' => 1, 'expires_at' => now()->addMonth()->toIso8601String()]]]);
+    $this->install->prepare($this->maker, $this->signer->id, $this->consent);
+    $params = ['shop' => $this->shop, 'timestamp' => now()->timestamp];
+    $params['hmac'] = hash_hmac('sha256', http_build_query($params, '', '&', PHP_QUERY_RFC3986), config('evergrove_channel.client_secret'));
+    $home = $this->url.'?'.http_build_query($params);
+    $this->get($home)->assertOk()->assertSee('Confirm your shop')->assertSee('Fixture maker')->assertDontSee('fixture-admin')
+        ->assertSee('active US market')->assertSee('USD as its store currency')->assertSee('Ready to confirm')->assertDontSee('Awaiting approval');
+    $auth = ['Authorization' => 'Bearer '.mmHostedSession($this->shop)];
+    $panel = $this->postJson($this->url.'/connect', [], $auth)->assertOk()->json('panel');
+    expect($panel)->toContain('Shop connected', 'Choose products', '/maker/'.$this->maker->id.'/store-catalog', 'Development store · Test orders only', '7.5%', 'Connection settings')
+        ->not->toContain('fixture-admin', 'Renew connection', 'Checkout is off');
+    config(['evergrove_channel.handle' => 'markets-makers-1', 'evergrove_channel.paid_enabled' => true]);
+    $this->get($home)->assertOk()->assertSee('/charges/markets-makers-1/pricing_plans')->assertDontSee('/charges/markets-makers/pricing_plans');
+    $this->get($home)->assertOk()->assertSee('Review seller setup')->assertSee('View my shop')->assertDontSee('fixture-storefront');
+    $this->postJson($this->url.'/publication')->assertUnauthorized();
+    $this->get($home)->assertOk()->assertSee('Bulk edit published products')->assertSee('?tab=agreements')->assertSee('Terms and conditions');
+    $this->postJson($this->url.'/publication', [], $auth)->assertOk()->assertExactJson([
+        'count' => 7, 'exact' => true, 'size' => 2, 'next' => 'page-two',
+        'editor' => 'https://admin.shopify.com/store/channel-fixture/bulk/product?resource_name=Product&edit=status%2Csales_channels%2Cvariants.price&return_to=%2Fstore%2Fchannel-fixture%2Fproducts&ids=501%2C502',
+    ]);
+    $this->state->nodes = [['legacyResourceId' => '680']];
+    $this->postJson($this->url.'/publication', ['after' => 'page-two'], $auth)->assertOk()
+        ->assertJsonPath('next', null)->assertJsonPath('size', 1)->assertJsonPath('editor', fn ($url) => str_ends_with($url, '&ids=680'));
+    $this->postJson($this->url.'/publication', ['after' => ['invalid']], $auth)->assertUnprocessable();
+    $this->state->nodes = [['legacyResourceId' => '1&ids=222']];
+    $this->postJson($this->url.'/publication', [], $auth)->assertStatus(503);
+    $this->state->nodes = [];
+    $this->state->productCount = 0;
+    $this->postJson($this->url.'/publication', ['after' => 'page-two'], $auth)->assertOk()->assertJsonPath('editor', null);
+    $this->state->publicationId = 'gid://shopify/Publication/999';
+    $this->postJson($this->url.'/publication', [], $auth)->assertStatus(503);
+    $this->maker->update(['status' => 'pending']);
+    $this->get($home)->assertOk()->assertSee('Your application is pending')->assertDontSee('Choose products')->assertDontSee('Fixture maker');
+    $this->maker->update(['status' => 'suspended']);
+    $this->get($home)->assertOk()->assertSee('Check your maker profile')->assertDontSee('Choose products');
 });

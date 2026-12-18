@@ -15,6 +15,16 @@ async function settingsFixture(page: Page, initial = 'settings-owner') {
             return route.abort();
         }
         if (url.hostname !== '127.0.0.1') return route.abort();
+        if (url.pathname === '/workspace/address-availability') {
+            const name = url.searchParams.get('name') ?? '';
+            const address = url.searchParams.get('address') ?? name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+            const available = address !== '' && address !== 'unavailable-studio';
+            return route.fulfill({ json: {
+                address,
+                available,
+                url: available ? `https://${address}.theeverbranch.com` : null,
+            } });
+        }
         const name = url.pathname === '/qa/guided-settings' ? initial
             : url.pathname === '/workspace/settings/business' ? url.searchParams.get('step') || 'business'
             : url.pathname === '/workspace/setup' ? 'setup'
@@ -97,6 +107,24 @@ test('new owner resumes a saved questionnaire and only saves an account draft', 
     expect(errors).toEqual([]);
 });
 
+
+test('new merchants explicitly confirm their US business before creating a workspace', async ({ page }) => {
+    const { errors, writes } = await settingsFixture(page, 'new-merchant');
+    const confirmation = page.getByRole('checkbox', { name: 'My business is based in the United States.' });
+    await expect(confirmation).not.toBeChecked();
+    await page.locator('input[name="workspace_name"]').fill('Fictional Bay Studio');
+    await expect(confirmation).toHaveJSProperty('required', true);
+    expect(await confirmation.evaluate((input: HTMLInputElement) => input.form!.checkValidity())).toBe(false);
+    await expect(page.getByLabel('Store address')).toHaveValue('fictional-bay-studio');
+    await expect(page.locator('#address-result')).toHaveText('https://fictional-bay-studio.theeverbranch.com');
+    await page.getByText('My business is based in the United States.', { exact: true }).click();
+    await expect(confirmation).toBeChecked();
+    expect(await confirmation.evaluate((input: HTMLInputElement) => input.form!.checkValidity())).toBe(true);
+    await page.getByLabel('Store address').fill('unavailable-studio');
+    await expect(page.locator('#address-result')).toHaveText('Unavailable. Try another address.');
+    expect(writes).toEqual([]);
+    expect(errors).toEqual([]);
+});
 
 test('the alternate first-login page also restores saved answers and reports draft saves', async ({ page }) => {
     const {errors,writes} = await settingsFixture(page, 'new-owner-page');

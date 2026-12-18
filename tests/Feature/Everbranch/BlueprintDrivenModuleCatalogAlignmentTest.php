@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\Tenant;
-use App\Models\TenantAccessProfile;
 use App\Models\TenantBillingFulfillment;
 use App\Models\TenantModuleEntitlement;
 use App\Models\TenantModuleState;
@@ -259,5 +258,5 @@ test('demo sandbox and Modern Forestry recommendation contexts remain distinct',
     $this->actingAs($demoUser)
         ->get('http://everbranch-demo-modules.theeverbranch.com/marketing/modules')
         ->assertOk()
-        ->assertSeeText('Demo tenant context');
+        ->assertSeeText('Demo workspace');
 });

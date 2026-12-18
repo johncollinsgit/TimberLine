@@ -45,7 +45,7 @@ test('a verified public buyer purchases once and publishes a general website wit
     // A new HTTP request reloads the session user after confirmation.
     $this->actingAs($user->refresh());
     $this->post(route('workspace.first-login.store'), [
-        'workspace_name' => 'Fictional Journey Studio', 'template_key' => 'generic', 'start_path' => 'self',
+        'us_business' => '1', 'workspace_name' => 'Fictional Journey Studio', 'template_key' => 'generic', 'start_path' => 'self',
     ])->assertRedirectContains('/workspace/guide');
     $tenant = $user->tenants()->firstOrFail();
     expect($tenant->pivot->role)->toBe('owner');

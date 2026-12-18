@@ -1,7 +1,7 @@
 @extends('managed-website.store-layout')
 @section('store-content')
 @if($storefront['secure_store_url'] ?? null)
-    <p class="store-shell retail-shopping-note" role="status">Continue shopping at our secure Everbranch address. <a href="{{ $storefront['secure_store_url'].'/shop' }}">Shop securely</a></p>
+    <p class="store-shell retail-shopping-note" role="status">Continue shopping at our secure Everbranch address. <a href="{{ $storefront['secure_store_url'].'/shop'.(!empty($storefront['renamed_store']) ? '?secure_shop=1' : '') }}">Shop securely</a></p>
 @endif
 @if(data_get($storeSettings ?? $site->publishedSiteVersion?->settings ?? $site->settings, 'theme_key') === 'sawyer-naturals')
 @include('managed-website.sawyer.shop')
@@ -21,7 +21,7 @@
                 $photo = collect($product->media ?? [])->map(fn ($url) => $mediaUrls->forSite($site, $url))->filter()->first();
                 $photoAlt = data_get($product->service_details, 'image_alt') ?: $product->title;
                 $cardProductUrl = $productUrls[$product->id] ?? (($storePreview ?? false) ? route('managed-website.preview.product', ['product' => $product->id, 'tenant' => $tenant->slug]) : route('managed-website.store.products.show', ['handle' => $product->handle]));
-                $sellable = $product->variants->filter(fn ($variant) => $variant->is_available && (! $product->track_inventory || $variant->inventory_quantity === null || $variant->inventory_quantity > 0));
+                $sellable = $product->variants->filter(fn ($variant) => $variant->storefrontMaximum($product->track_inventory) > 0);
                 $startingPrice = ($sellable->isNotEmpty() ? $sellable : $product->variants)->min('price_cents');
             @endphp
             <article class="store-card">

@@ -232,9 +232,15 @@ it('blocks carrier retrieval for a forged shipment attached to a practice order 
 it('preserves ordinary native order fulfillment notes and unpaid-draft cancellation', function (): void {
     $commerce = app(WebsiteCommerceService::class);
     $paid = ($this->nativeOrder)();
+    expect(fn () => $commerce->fulfill($paid, $this->fixture->manager))->toThrow(HttpException::class, 'Check the order items before fulfilling.');
+    expect($paid->fresh()->fulfillment_status)->toBe('unfulfilled')->and($paid->fulfillments()->exists())->toBeFalse();
+    $line = $paid->lines()->create(['tenant_id' => $paid->tenant_id, 'title' => 'Fictional native pickup item',
+        'product_type' => 'physical', 'quantity' => 2, 'unit_price_cents' => 3550, 'line_total_cents' => 7100, 'snapshot' => []]);
     $commerce->addNote($paid, $this->fixture->manager, 'Fictional native staff note');
     $fulfilled = $commerce->fulfill($paid, $this->fixture->manager, 'Fictional native pickup');
     expect($fulfilled->fulfillment_status)->toBe('fulfilled')->and($fulfilled->fulfillments)->toHaveCount(1)
+        ->and($fulfilled->fulfillments->sole()->lines->sole()->website_order_line_id)->toBe($line->id)
+        ->and($fulfilled->fulfillments->sole()->lines->sole()->quantity)->toBe(2)
         ->and($paid->events()->where('event_type', 'staff_note')->count())->toBe(1);
     $draft = ($this->nativeOrder)(['order_status' => 'draft', 'payment_status' => 'pending', 'paid_at' => null]);
     expect($commerce->cancel($draft, $this->fixture->manager)->order_status)->toBe('cancelled')

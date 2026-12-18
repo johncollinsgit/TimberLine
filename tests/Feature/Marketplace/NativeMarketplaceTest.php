@@ -58,11 +58,14 @@ function nativeMarketFixture(): array
     return compact('tenant', 'store', 'account', 'identity', 'maker', 'listing', 'rate');
 }
 
-function nativeMarketFake(array $f, array &$refunds = [], string &$state = 'complete', int $lineTotal = 4815, ?array &$disputes = []): void
+function nativeMarketFake(array $f, array &$refunds = [], string &$state = 'complete', int $lineTotal = 4815, ?array &$disputes = [], ?Closure $transfers = null): void
 {
     $live = str_starts_with((string) config('services.stripe.secret'), 'sk_live_');
     $sessionId = $live ? 'cs_live_nativefixture' : 'cs_test_nativefixture';
-    Http::fake(function ($request) use ($f, &$refunds, &$state, $lineTotal, &$disputes, $live, $sessionId) {
+    Http::fake(function ($request) use ($f, &$refunds, &$state, $lineTotal, &$disputes, $live, $sessionId, $transfers) {
+        if ($transfers && ! $request->hasHeader('Stripe-Account')) {
+            return $transfers($request);
+        }
         expect($request->header('Stripe-Account'))->toBe(['acct_marketsfixture']);
         if ($request->method() === 'POST' && str_ends_with($request->url(), '/v1/customers')) {
             return Http::response(['id' => 'cus_pickupfixture']);
@@ -552,6 +555,8 @@ function nativeWalletFake(?array &$provider = null, bool $unknownSubmit = false)
         expect(parse_url($r->url(), PHP_URL_HOST))->toBe('markets-wallet.myshopify.com');
         if (str_contains($r['query'], 'MarketplaceWalletSession')) {
             expect($r->header('X-Shopify-Storefront-Access-Token'))->toBe(['wallet_storefront_fixture']);
+            expect($r['variables'])->toBe(['source' => $checkout->uuid])
+                ->and($r['query'])->toContain('shopPayPaymentRequestSessionCreate(sourceIdentifier: $source)')->not->toContain('paymentRequest');
 
             return Http::response(['data' => ['shopPayPaymentRequestSessionCreate' => ['shopPayPaymentRequestSession' => ['token' => 'wallet_session_fixture', 'sourceIdentifier' => $checkout->uuid, 'checkoutUrl' => 'https://shop.app/checkout/12345/walletfixture'], 'userErrors' => []]]]);
         }
@@ -579,7 +584,9 @@ test('Shop Pay is merchant gated uses server priced tax quotes and protects the 
     $checkout = nativeWalletBegin($this, $f);
     $endpoint = 'https://marketsandmakers.test/checkout/'.$checkout->uuid.'/shop-pay';
     $this->get($endpoint)->assertOk()->assertSee('Shop Pay')->assertDontSee('wallet_admin_fixture')->assertDontSee('wallet_storefront_fixture');
-    $this->postJson($endpoint, ['event' => 'session'])->assertOk();
+    $session = $this->postJson($endpoint, ['event' => 'session'])->assertOk()->assertJsonPath('sourceIdentifier', $checkout->uuid);
+    $this->postJson($endpoint, ['event' => 'session'])->assertOk()->assertExactJson($session->json());
+    Http::assertSentCount(1);
     $this->postJson($endpoint, ['event' => 'quote', 'contact' => nativeWalletContact(), 'total' => '0.01'])->assertOk()->assertJsonPath('payment_request.total.amount', '54.57');
     $hash = $checkout->fresh()->provider_cart['quote']['hash'];
     $this->postJson($endpoint, ['event' => 'submit', 'payment_method_token' => 'one_use_method_fixture', 'quote_hash' => str_repeat('x', 64), 'request_uuid' => (string) Str::uuid()])->assertConflict();
@@ -1639,4 +1646,110 @@ test('a crashed checkout releases only provably unsent reservations once and lea
     expect(Checkout::where('status', 'cancelled')->count())->toBe(2)->and($checkout->fresh()->failure_code)->toBe('stripe_session_review')
         ->and(StockReservation::whereNotNull('released_at')->count())->toBe(2)->and(InventoryLevel::sum('quantity'))->toBe(4);
     Http::assertNothingSent();
+});
+
+test('reviewed Connect payments protect the source, maker, amount and single transfer after a lost response', function (string $scenario) {
+    $f = nativeMarketFixture();
+    $dest = 'acct_makerfixture';
+    config(['services.stripe.secret' => 'sk_live_native_fixture', 'marketplace.stripe_live_verified' => true,
+        'commercial.billing_readiness.tenant_payments.connect_webhooks_verified' => true, 'tenant_payments.stripe_direct_webhooks_verified' => true,
+        'marketplace.supplier_transfers' => ['enabled' => true, 'secret' => 'rk_live_merchantfixture', 'accounts' => [$f['maker']->id => $dest]]]);
+    $settings = app(MarketplaceAccess::class)->settings();
+    $settings->update(['readiness' => [...$settings->readiness, 'stripe_test_store_id' => $f['store']->id, 'stripe_test_account_id' => $f['account']->provider_account_id]]);
+    $sent = 0;
+    $transfer = null;
+    $stripe = function ($request) use ($scenario, $dest, $f, &$sent, &$transfer) {
+        expect($request->header('Authorization'))->toBe(['Bearer rk_live_merchantfixture']);
+        $path = parse_url($request->url(), PHP_URL_PATH);
+        if ($path === '/v1/account') {
+            return Http::response(['id' => $scenario === 'wrong merchant' ? 'acct_wrong' : 'acct_marketsfixture', 'country' => 'US']);
+        }
+        if ($path === '/v1/accounts/'.$dest) {
+            return Http::response(['id' => $dest, 'country' => 'US', 'capabilities' => ['transfers' => 'active'], 'payouts_enabled' => true,
+                'metadata' => ['marketplace_maker_id' => $scenario === 'wrong maker' ? '0' : (string) $f['maker']->id]]);
+        }
+        expect($path)->toBe('/v1/transfers');
+        if ($request->method() === 'GET') {
+            expect($request['transfer_group'])->toBe($transfer['transfer_group']);
+
+            return Http::response(['data' => [$transfer], 'has_more' => false]);
+        }
+        expect($request->header('Idempotency-Key'))->not->toBeEmpty()
+            ->and((int) $request['amount'])->toBe(4925)->and($request['destination'])->toBe($dest);
+        $sent++;
+        $transfer = ['id' => 'tr_example', 'destination' => $dest, 'amount' => 4925, 'currency' => 'usd', 'livemode' => true,
+            'reversed' => false, 'amount_reversed' => 0, 'transfer_group' => $request['transfer_group']];
+
+        return $scenario === 'lost response' ? Http::response([], 503) : Http::response($transfer);
+    };
+    nativeMarketFake($f, transfers: $stripe);
+    $order = app(MarketplaceNativeCheckout::class)->reconcile(nativeMarketBegin($this, $f));
+    $order->lines()->update(['fulfilled_at' => now()]);
+    $orders = app(\App\Services\Marketplace\MarketplaceOrders::class);
+    $orders->releaseEarnings($order->fresh());
+    $statement = $orders->statement($f['maker']->id, 1);
+    $orders->approveStatement($statement, 1);
+    $service = app(\App\Services\Marketplace\MarketplaceSupplierTransfers::class);
+    $send = fn () => $service->send($statement->fresh(), 1, 4925, $dest);
+    $error = \Symfony\Component\HttpKernel\Exception\HttpException::class;
+    expect(fn () => $service->send($statement->fresh(), 1, 4926, $dest))->toThrow($error);
+    if ($scenario === 'confirmed') {
+        expect(fn () => $service->send($statement->fresh(), 1, 4925, $dest, true))->toThrow($error)
+            ->and($sent)->toBe(0);
+    }
+    if ($scenario !== 'confirmed') {
+        expect($send)->toThrow($error)->and($statement->fresh()->status)->toBe('approved');
+        if ($scenario !== 'lost response') {
+            expect($sent)->toBe(0)->and($service::attempt($statement))->toBeNull();
+
+            return;
+        }
+        expect(fn () => $orders->recordPayment($statement, 1, 'MANUAL', 4925))->toThrow($error);
+    }
+    $service->send($statement->fresh(), 1, 4925, $dest, $scenario === 'lost response');
+    expect($statement->fresh()->status)->toBe('paid')->and($statement->fresh()->bank_reference)->toBe('tr_example')
+        ->and($send)->toThrow($error)->and($sent)->toBe(1);
+})->with(['confirmed', 'lost response', 'wrong merchant', 'wrong maker']);
+
+test('pickup by confirmed name requires current grant, ready status and an owner attestation, with no name in the audit', function (): void {
+    $state = [];
+    [$f, $order, $line, $record, $location, $buyer] = nativeEventPickup($this, $state);
+    // The sandbox provider produces a test order. Use its isolated paid data as a buyer-visible fixture.
+    $order->update(['test_mode' => false]);
+    $shop = $f['maker']->id;
+    $host = 'https://marketsandmakers.test';
+    $handoff = $host.'/maker/'.$shop.'/orders/'.$line->id;
+    $thread = $host.'/account/orders/'.$order->id.'/shops/'.$shop.'/contact?inline=1';
+    $buyerPage = $host.'/account/orders';
+    $asBuyer = fn () => $this->withSession(['marketplace_identity' => $buyer->id]);
+    $asMaker = fn () => $this->withSession(['marketplace_identity' => $f['identity']->id]);
+    $consent = fn (array $more = []) => $asBuyer()->post($thread, $more + ['action' => 'contact', 'request_id' => (string) Str::uuid(),
+        'permission' => '1', 'name' => 'Ana Smith']);
+    $collect = fn (array $more = []) => $asMaker()->post($handoff, $more + ['uuid' => (string) Str::uuid(), 'action' => 'collected',
+        'collector_name' => '  ANA   Smith  ', 'pickup_method' => 'name', 'name_confirmed' => '1']);
+    $consent()->assertOk()->assertSee('Code required');
+    $collect()->assertUnprocessable();
+    $asMaker()->post($handoff, ['uuid' => (string) Str::uuid(), 'action' => 'ready'])->assertRedirect();
+    $collect()->assertUnprocessable();
+    $code = app(\App\Services\Marketplace\MarketplaceFulfillment::class)->pickupCode($line);
+    $asBuyer()->get($buyerPage)->assertOk()->assertSee('Show pickup code')->assertDontSee($code);
+    $consent(['authorize_name' => '1'])->assertOk()->assertSee('Name or code');
+    $asMaker()->get($host.'/maker/'.$shop.'?tab=pickups')->assertOk()->assertSee('Use confirmed name instead')->assertDontSee($code);
+    $collect(['collector_name' => 'Ana'])->assertUnprocessable();
+    $collect(['pickup_code' => 'INVALID'])->assertUnprocessable();
+    $asMaker()->post($handoff, ['uuid' => (string) Str::uuid(), 'action' => 'collected', 'collector_name' => 'Ana Smith',
+        'pickup_method' => 'name'])->assertUnprocessable();
+    $asBuyer()->post($thread, ['action' => 'remove', 'request_id' => (string) Str::uuid()])->assertOk();
+    $collect()->assertUnprocessable();
+    expect($line->fresh()->fulfillment_status)->toBe('ready');
+    $consent(['authorize_name' => '1'])->assertOk();
+    $collect()->assertRedirect();
+    $collect()->assertRedirect();
+    expect($record->fresh()->status)->toBe('collected')
+        ->and($record->fresh()->private_details['method'])->toBe('name')
+        ->and($record->fresh()->collected_by)->toBe($f['identity']->id);
+    $audit = \App\Models\Marketplace\Audit::where('action', 'pickup.name_verified')->sole();
+    expect($audit->identity_id)->toBe($f['identity']->id)
+        ->and($audit->getRawOriginal('details'))->not->toContain('Smith')->not->toContain($code);
+    $asBuyer()->get($buyerPage)->assertDontSee('Show pickup code');
 });

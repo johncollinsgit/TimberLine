@@ -44,11 +44,7 @@
     $places = $roster->filter(fn ($r) => filled($r['booth']))->map(fn ($r) => \Illuminate\Support\Arr::only($r, ['name','booth','confirmed','arrived']));
 @endphp
 <div class="page-shell event-desk">
-    <nav class="desk-tabs" aria-label="Manage this date">
-        <a href="{{ route('marketplace.public.organizer.dashboard', ['date' => $market->id, 'when' => $market->ends_at->isPast() ? 'past' : null]) }}">Market dashboard</a>
-        <a href="{{ route('marketplace.public.organizer.vendors', $market->id) }}">Vendor desk</a>
-        <a href="#check-in">Check-in</a>
-    </nav>
+    @include('marketplace.partials.organizer-tools', ['deskPage'=>'map'])
     <div class="desk-line"><h1>Booth map</h1><span class="badge">{{ $mapCount }} open</span></div>
     <p><strong>{{ $market->name }}</strong> · {{ $market->dateLabel() }}</p>
     <noscript>Enable JavaScript to edit the map. You can still assign booths and record attendance below.</noscript>

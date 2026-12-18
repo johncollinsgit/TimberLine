@@ -104,6 +104,7 @@ $name = match (true) {
     (bool) preg_match('~^/maker/\d+$~', $path) => isset($_GET['page']) && in_array($_GET['page'], ['1', '2'], true) ? 'maker-orders-page-'.$_GET['page'] : 'maker',
     (bool) preg_match('~^/marketplace/operations/makers/\d+$~', $path) => 'operator-maker',
     $path === '/qa/shopper' => 'shopper',
+    $path === '/qa/market-design' => 'market-design',
     $path === '/qa/maker-invite' => 'maker-invite',
     default => null,
 };

@@ -4,6 +4,7 @@ namespace App\Services\ManagedWebsite;
 
 use App\Mail\WebsiteOrderUpdateMail;
 use App\Models\WebsiteOrderNotification;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Mail;
 
 /** Explicit native transactional transport; never resolves marketing or Shopify accounts. */
@@ -11,11 +12,14 @@ class WebsiteOrderNotificationTransport
 {
     public function prepare(WebsiteOrderNotification $notification): WebsiteOrderUpdateMail
     {
-        $snapshot = $notification->snapshot;
+        $snapshot = Arr::except($notification->snapshot, ['sendgrid_attempt', 'sendgrid_evidence', 'sendgrid_reviewed_retry']);
         $messageId = 'website-order-'.$notification->id.'.'.$notification->transition_key.'@'.substr(strrchr($snapshot['from_address'], '@'), 1);
-        $mail = new WebsiteOrderUpdateMail($snapshot, $messageId);
-        $preview = clone $mail;
-        $preview->render(); // Hydration mutates Mailable callbacks; do not render the send instance twice.
+        $mail = new WebsiteOrderUpdateMail($snapshot, $messageId, app(WebsiteOrderDeliveryEvidence::class)->argument($notification));
+        // Mailable::render previews HTML only. Detect either local view failure before the send boundary.
+        $content = $mail->content();
+        foreach ([$content->view, $content->text] as $view) {
+            view($view, ['update' => $snapshot])->render();
+        }
         Mail::mailer($snapshot['mailer']);
 
         return $mail;

@@ -42,7 +42,7 @@ class EditorialShopCatalog
 
         return $products->filter(function (array $item) use ($makerSlugs, $stores): bool {
             $slug = $item['maker_slug'];
-            if (! isset($stores[$slug]) || ! in_array($slug, $makerSlugs, true)) {
+            if (($item['retired'] ?? false) || ! isset($stores[$slug]) || ! in_array($slug, $makerSlugs, true)) {
                 return false;
             }
             foreach (['product_url', 'source_url', 'photo_url'] as $key) {

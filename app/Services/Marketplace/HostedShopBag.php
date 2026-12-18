@@ -50,12 +50,14 @@ class HostedShopBag
             $rows = ChannelVariant::publiclyVisible()->with('maker')->whereIntegerInRaw('id', array_keys($group['items']))->get()->keyBy('id');
             $group['lines'] = [];
             $group['ready'] = true;
+            $group['shop_pay'] = ! $group['opened'];
             $group['subtotal'] = 0;
             $prices = [];
             foreach ($group['items'] as $id => $quantity) {
                 $row = $rows->get($id);
                 $available = $row && $this->groupKey($row) === $key && app(StoreOrderChannels::class)->ready($row);
                 $group['ready'] = $group['ready'] && $available;
+                $group['shop_pay'] = $group['shop_pay'] && $available && MarketplaceHostedShopify::offersShopPay($row);
                 $prices[$id] = $row?->snapshot['price_cents'] ?? null;
                 $group['lines'][] = ['id' => $id, 'title' => $row?->title ?? 'Unavailable item', 'option' => $row?->snapshot['option'] ?? null,
                     'quantity' => $quantity, 'unit_cents' => $prices[$id], 'available' => $available];
@@ -71,13 +73,13 @@ class HostedShopBag
         return $groups;
     }
 
-    public function checkout(Request $request, string $group, string $key): Checkout
+    public function checkout(Request $request, string $group, string $key, bool $shopPay = false): Checkout
     {
         $groups = $this->groups($request);
         $batch = $groups[$group] ?? null;
         abort_unless($batch && hash_equals($batch['key'], $key), 409, 'Your bag changed. Review the current items and try again.');
 
-        return app(MarketplaceHostedShopify::class)->checkoutItems($request, $batch['items'], $key, $group);
+        return app(MarketplaceHostedShopify::class)->checkoutItems($request, $batch['items'], $key, $group, $shopPay);
     }
 
     public function moveToReceipts(Request $request, string $group, string $key): void

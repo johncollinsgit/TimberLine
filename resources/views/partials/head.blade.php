@@ -58,6 +58,8 @@
 
 @vite(['resources/css/app.css', 'resources/js/app.js'])
 
+<link rel="stylesheet" href="{{ asset('css/everbranch-store.css') }}?v=store-menu-8">
+
 @fluxAppearance
 <script>
     // Flux also reapplies the appearance on device changes and Livewire navigation.

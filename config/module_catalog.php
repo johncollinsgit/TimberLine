@@ -1,8 +1,23 @@
 <?php
 
 $catalog = [
+    // The changeover is evaluated by StorePricing at request time. Keep the
+    // original Store version below for accepted purchases and earlier trials.
+    'store_regular_pricing' => ['version' => 'store-39-v1', 'monthly_cents' => 3900],
     // Prospective public offer only. Existing plans and signed terms remain intact.
     'offers' => [
+        // Store and legacy Standard share the trial clock, never their checkout prices.
+        'store' => [
+            'key' => 'store',
+            'version' => 'store-24-v1',
+            'name' => 'Everbranch Store',
+            'currency' => 'USD',
+            'monthly_cents' => 2400,
+            'setup_cents' => 0,
+            'interval' => 'month',
+            'usage_fees_note' => 'Payment processing and optional services are separate.',
+            'included_module_keys' => ['managed_website', 'customers', 'rewards', 'wishlist', 'reviews', 'messaging'],
+        ],
         'standard' => [
             'trial' => [
                 'days' => 14, 'card_required' => false, 'public_access' => false,
@@ -1291,7 +1306,7 @@ $catalog = [
         ],
         'diagnostics_advanced' => [
             'display_name' => 'Advanced Diagnostics',
-            'description' => 'Advanced diagnostics, exports, and troubleshooting.',
+            'description' => 'Find failed emails and download a support report.',
             'status' => 'beta',
             'market_state' => 'SAFE_TO_MARKET',
             'channels' => ['both'],
@@ -1304,20 +1319,20 @@ $catalog = [
             'visibility' => ['public_site' => true, 'app_store' => true, 'mobile_store' => true],
             'cta_routing' => 'upgrade_plan',
             'buyer_setup' => [
-                'outcome' => 'Give operators deeper troubleshooting and export tools when something needs investigation.',
+                'outcome' => 'See what failed and export a report without customer addresses.',
                 'best_for' => 'Teams that need clearer answers around data quality, sync health, or support questions.',
                 'what_you_need' => [
                     'A workspace owner who can review diagnostics.',
                     'A clear question or issue you want to investigate first.',
                 ],
-                'next_step' => 'Use diagnostics when the team needs proof, exports, or a clear support handoff.',
+                'next_step' => 'Choose a date range and a delivery status.',
                 'setup_steps' => [
-                    'Confirm who is allowed to review diagnostic data.',
-                    'Open the first report or export needed for the issue.',
-                    'Document the result before making operational changes.',
+                    'Choose a date range.',
+                    'Check the suggested next step.',
+                    'Download the filtered CSV if you need help.',
                 ],
                 'primary_action' => 'Review diagnostics',
-                'help_text' => 'This module is for support clarity and operational confidence, not daily customer work.',
+                'help_text' => 'Include the delivery date and status when requesting help.',
             ],
             'capabilities' => ['diagnostics.advanced'],
         ],
@@ -1661,7 +1676,7 @@ $catalog = [
         ],
         'managed_website' => [
             'display_name' => 'Everbranch Managed Website',
-            'description' => 'Launch a clear, quote-first business website with safe publishing history and a tenant-owned leads inbox.',
+            'description' => 'Build your storefront or service website and manage customer inquiries.',
             'status' => 'beta',
             'market_state' => 'SAFE_TO_MARKET',
             'channels' => ['both'],
@@ -1674,20 +1689,20 @@ $catalog = [
             'billing_mode' => 'add_on',
             'visibility' => ['public_site' => true, 'app_store' => true, 'mobile_store' => false],
             'cta_routing' => 'add_module',
-            'short_description' => 'A managed, quote-first website for services, clear customer requests, and safe publishing.',
-            'long_description' => 'Create a service website with a customer-friendly quote form, tenant-owned leads inbox, preview, publish, and rollback controls. Checkout, domains, booking, and deposits are enabled only in later releases when their separate safeguards are ready.',
+            'short_description' => 'Show your products or services and answer customer questions.',
+            'long_description' => 'Preview your website, publish changes and restore earlier versions. Choose a product catalog or a quote form to suit your business.',
             'category' => 'customer_operations',
             'setup_effort' => 'assisted',
             'required_integrations' => [],
             'mobile_relevance' => 'not_mobile_specific',
             'buyer_setup' => [
-                'outcome' => 'Give customers a polished online home where they can understand your services, request a quote, and call your business.',
-                'best_for' => 'Service businesses that want a professional website before taking payments online.',
-                'what_you_need' => ['A workspace owner or manager who can approve business details and page copy.', 'Your customer-facing contact details, service area, and first quote-only services.'],
-                'next_step' => 'Request Website Branch for review, then complete the short setup, preview mobile, and publish the approved draft.',
-                'setup_steps' => ['Confirm your business details, service area, and customer goal.', 'Choose the starting design and add quote-only services.', 'Review your Everbranch address and mobile preview.', 'An owner or admin publishes the approved draft.'],
-                'primary_action' => 'Request Website Branch',
-                'help_text' => 'The $99/month + $499 setup pilot is reviewed before access is enabled. Pages remain private drafts until publish; no payment, custom-domain, Shopify, or existing customer system is changed.',
+                'outcome' => 'Help customers browse products or request a quote.',
+                'best_for' => 'Shops, makers and service businesses.',
+                'what_you_need' => ['Business name and contact details.', 'A product or service to feature.'],
+                'next_step' => 'Choose a design, add your products or services and preview your site.',
+                'setup_steps' => ['Choose a design.', 'Add a product or service.', 'Preview on mobile before publishing.'],
+                'primary_action' => 'Set up website',
+                'help_text' => 'Drafts stay private until you publish. Taking orders requires separate payment and delivery setup.',
             ],
             'capabilities' => ['managed_website.editor'],
             'readiness_gates' => ['database_schema', 'editor_rollout', 'publishing_gate', 'public_render_gate', 'rollback_drill'],
@@ -1933,7 +1948,7 @@ $catalog = [
         ],
         'additional_channels' => [
             'display_name' => 'Additional Channels',
-            'description' => 'Expand beyond the base included store or channel allowance.',
+            'description' => 'Manage another Shopify connection after approval.',
             'status' => 'beta',
             'market_state' => 'SAFE_TO_MARKET',
             'channels' => ['both'],
@@ -1946,20 +1961,20 @@ $catalog = [
             'visibility' => ['public_site' => true, 'app_store' => true, 'mobile_store' => true],
             'cta_routing' => 'add_module',
             'buyer_setup' => [
-                'outcome' => 'Add another store, sales channel, or operating channel without forking the workspace.',
-                'best_for' => 'Businesses expanding beyond the first connected storefront or operating channel.',
+                'outcome' => 'Connect a second Shopify store and check each connection separately.',
+                'best_for' => 'Teams that manage multiple Shopify stores.',
                 'what_you_need' => [
-                    'The channel you want to add and who owns it.',
-                    'A decision on whether data should be synced, imported, or managed manually first.',
+                    'An approved store allowance.',
+                    'Admin access to the Shopify store.',
                 ],
-                'next_step' => 'Confirm the channel and owner, then decide whether setup starts with sync or manual intake.',
+                'next_step' => 'Request access or open Manage Shopify stores.',
                 'setup_steps' => [
-                    'Identify the new channel and access owner.',
-                    'Confirm what customer or order data should be shared.',
-                    'Start with the safest import or sync path for that channel.',
+                    'Enter the Shopify store domain.',
+                    'Approve the connection in Shopify.',
+                    'Test the connection before using it in a workflow.',
                 ],
-                'primary_action' => 'Add channel',
-                'help_text' => 'Additional channels should expand the same workspace instead of creating a separate operating island.',
+                'primary_action' => 'Request review',
+                'help_text' => 'Disconnecting a store pauses its workflows.',
             ],
             'capabilities' => ['channels.additional'],
         ],
@@ -2242,6 +2257,8 @@ $catalog = [
             'display_name' => 'Additional Channels',
             'label' => 'Additional Stores/Channels',
             'purchase_key' => 'addon.additional_channels',
+            // Keep paid activation by review until provider callback and disconnect acceptance.
+            'purchase_enabled' => false,
             'pricing' => ['currency' => 'USD', 'recurring_price_cents' => 5900, 'setup_price_cents' => 0],
             'stripe' => ['product_lookup_key' => 'addon_additional_channels', 'recurring_price_lookup_key' => 'addon_additional_channels_monthly'],
             'modules' => ['additional_channels'],

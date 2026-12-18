@@ -1,7 +1,9 @@
-@extends('marketplace.management-layout', ['consoleRole'=>'maker', 'consoleContext'=>$maker->name, 'consoleBase'=>'/maker/'.$maker->id])
+@extends('marketplace.management-layout', ['consoleRole'=>'maker', 'consoleContext'=>$maker->name, 'consoleTab'=>'orders', 'consoleBase'=>'/maker/'.$maker->id])
 @section('title', 'Shopify sales and commissions')
 @section('content')
-<main class="page-shell"><h1>Shopify sales and commissions</h1>
+<div class="page-shell">
+    <a class="text-link" href="{{ route('marketplace.public.maker.dashboard',['id'=>$maker->id,'tab'=>'orders']) }}">All marketplace orders</a>
+    <h1>Shopify sales and commissions</h1>
     <p>Your Shopify store collected these payments. Markets &amp; Makers records the fees agreed at checkout.</p>
     @forelse($receipts as $entry)
         <article class="panel"><h2>{{ $entry->result['number'] }}</h2>
@@ -12,5 +14,5 @@
         </article>
     @empty<p>Confirmed channel orders appear here after payment.</p>@endforelse
     {{ $receipts->links('marketplace.partials.pagination') }}
-</main>
+</div>
 @endsection

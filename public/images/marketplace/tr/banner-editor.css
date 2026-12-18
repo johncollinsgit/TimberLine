@@ -1,0 +1,22 @@
+#design .banner-editor [hidden]{display:none!important}
+.banner-editor .be-work{min-width:0;padding:7px 0 4px}
+.banner-editor .be-strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-bottom:12px}
+.banner-editor .be-strip:empty{display:none}
+.banner-editor .be-strip button{display:block;position:relative;background:#eef4ea;border-radius:10px;padding:2px;border:2px solid transparent;min-width:0;aspect-ratio:1;overflow:hidden;width:100%}
+.banner-editor .be-strip button[aria-pressed=true]{border-color:#14392e}
+.banner-editor .be-strip button img{object-fit:cover;width:100%;height:100%;border-radius:6px;display:block}
+.banner-editor .be-strip button::after{content:attr(data-number);position:absolute;bottom:3px;left:3px;border-radius:5px;background:#113327dc;color:#fff;padding:1px 5px;font-size:12px;font-weight:600}
+.banner-editor .be-preview{display:block;object-fit:cover;width:100%;aspect-ratio:2.65;border-radius:12px;background:#edf3e9}
+.banner-editor .be-position,.banner-editor .be-actions,.banner-editor .be-controls{display:flex;align-items:center;gap:8px}
+.banner-editor .be-position{min-height:44px;color:#405744;font-size:14px}
+.banner-editor .be-position input{accent-color:#15422f;flex:1;min-width:0;cursor:pointer;min-height:40px}
+.banner-editor .be-caption{display:grid;gap:5px;font-size:14px;font-weight:600}
+.banner-editor .be-caption input{box-sizing:border-box;width:100%;min-width:0;padding:10px;border-radius:9px;border:1px solid #bdcdbe;font:400 16px/1.3 DM,sans-serif;background:white;color:#15372b}
+.banner-editor .be-actions button,.banner-editor [data-revert]{font:600 14px/1.2 DM,sans-serif;text-decoration:underline;text-underline-offset:3px;padding:0 5px;color:#224932}
+.banner-editor .be-actions button:disabled{opacity:.55;cursor:default;text-decoration:none}
+.banner-editor .be-actions button[data-remove-photo]{color:#8c3727;margin-left:auto}
+.banner-editor .be-controls{justify-content:space-between;flex-wrap:wrap}
+.banner-editor .upload{gap:7px;padding-inline:12px}
+.banner-editor .upload:focus-within,.banner-editor button:focus-visible{outline:3px solid #468260;outline-offset:3px}
+#design .banner-editor [data-banner-status][data-error]{color:#913b28}
+@media(max-width:390px){.banner-editor .upload{font-size:14px;padding-inline:9px}.banner-editor .be-controls,.banner-editor .be-actions{gap:4px}}

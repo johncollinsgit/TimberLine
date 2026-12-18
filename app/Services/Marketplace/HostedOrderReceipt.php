@@ -11,6 +11,8 @@ use Ramsey\Uuid\Uuid;
 
 class HostedOrderReceipt
 {
+    public const ORIGIN = 'query HostedOrderOrigin($id:ID!) { shop { myshopifyDomain } order(id:$id) { id app { id } } }';
+
     public const ORDER = 'query HostedOrder($id:ID!) { shop { myshopifyDomain } order(id:$id) { id name updatedAt app { id } test taxesIncluded cancelledAt displayFinancialStatus displayFulfillmentStatus customAttributes { key value } subtotalPriceSet { shopMoney { amount currencyCode } } currentSubtotalPriceSet { shopMoney { amount currencyCode } } totalPriceSet { shopMoney { amount currencyCode } } totalRefundedSet { shopMoney { amount currencyCode } } lineItems(first:41) { nodes { quantity currentQuantity variant { id } } pageInfo { hasNextPage } } } }';
 
     public function reconcile(string $domain, string $gid): void
@@ -26,12 +28,13 @@ class HostedOrderReceipt
             return;
         }
         $attributes = collect($order['customAttributes'] ?? [])->pluck('value', 'key');
-        $bound = Checkout::where('provider', MarketplaceHostedShopify::PROVIDER)->where('group_key', 'shop:'.$settings['maker_id'])->where('provider_order_gid', $gid)->first();
+        $references = ChannelPrivacy::orderReferences($gid);
+        $bound = Checkout::where('provider', MarketplaceHostedShopify::PROVIDER)->where('group_key', 'shop:'.$settings['maker_id'])->whereIn('provider_order_gid', $references)->first();
         $uuid = $bound?->uuid ?? $attributes['markets_makers_checkout'] ?? null;
         if (! is_string($uuid) || ! Str::isUuid($uuid)) {
             return;
         }
-        DB::transaction(function () use ($domain, $gid, $order, $attributes, $settings, $uuid): void {
+        DB::transaction(function () use ($domain, $gid, $order, $attributes, $settings, $uuid, $references): void {
             $checkout = Checkout::where('provider', MarketplaceHostedShopify::PROVIDER)->where('uuid', $uuid)->lockForUpdate()->first();
             if (! $checkout) {
                 return;
@@ -39,8 +42,8 @@ class HostedOrderReceipt
             $snap = $checkout->snapshot;
             abort_unless($snap['domain'] === $domain && (int) $snap['maker_id'] === (int) $settings['maker_id']
                 && $snap['app_id'] === $settings['app_id'] && $snap['mode'] === $settings['mode']
-                && ($checkout->provider_order_gid === $gid || hash_equals($snap['nonce'], $attributes['markets_makers_reference'] ?? '')) && $order['test'] === ($snap['mode'] === 'test')
-                && (! $checkout->provider_order_gid || $checkout->provider_order_gid === $gid), 409, 'Channel order reference needs review.');
+                && (in_array($checkout->provider_order_gid, $references, true) || hash_equals($snap['nonce'], $attributes['markets_makers_reference'] ?? '')) && $order['test'] === ($snap['mode'] === 'test')
+                && (! $checkout->provider_order_gid || in_array($checkout->provider_order_gid, $references, true)), 409, 'Channel order reference needs review.');
             $payment = $order['displayFinancialStatus'];
             if (! in_array($payment, ['PAID', 'REFUNDED', 'PARTIALLY_REFUNDED'], true)) {
                 return;
@@ -98,7 +101,7 @@ class HostedOrderReceipt
                 Operation::whereKey($bill->id)->where('status', '!=', 'review')->update(['status' => 'pending']);
             }
             $checkout->update(['status' => $payment === 'REFUNDED' ? 'refunded' : ($payment === 'PARTIALLY_REFUNDED' ? 'partially_refunded' : 'paid'),
-                'provider_order_gid' => $gid, 'paid_at' => $checkout->paid_at ?? now(), 'provider_cart' => [...($checkout->provider_cart ?? []), 'receipt' => $result]]);
+                'provider_order_gid' => $references[0], 'paid_at' => $checkout->paid_at ?? now(), 'provider_cart' => ['order_gid' => $gid, 'receipt' => $result]]);
         });
     }
 }

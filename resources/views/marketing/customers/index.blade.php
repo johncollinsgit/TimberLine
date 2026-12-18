@@ -4,6 +4,7 @@
         && (string) $presentationTenant->slug !== (string) config('tenancy.auth.flagship_tenant_slug');
     $tenantId = request()?->attributes->get('current_tenant_id');
     $resolvedTenantId = is_numeric($tenantId) ? (int) $tenantId : null;
+    $outreach = app(\App\Services\Marketing\StoreMarketingAccess::class)->permissions($resolvedTenantId);
     $trial = $presentationTenant ? app(\App\Services\Onboarding\SelfServiceTrialService::class)->status($presentationTenant) : [];
     $privateTrial = $presentationTenant && app(\App\Services\Onboarding\SelfServiceTrialService::class)->unpaidTrialForTenant($presentationTenant);
     $canEditPrivate = ! $privateTrial || (bool) ($trial['can_edit_private'] ?? false);
@@ -53,7 +54,7 @@
                 id="marketing-customers-grid"
                 data-endpoint="{{ data_get($customerGrid, 'endpoint') }}"
                 data-add-customer-url="{{ $canEditPrivate ? route('marketing.customers.create') : '' }}"
-                data-message-customer-url="{{ ! $privateTrial && auth()->user()?->canAccessMarketing() ? route('marketing.messages.send') : '' }}"
+                data-message-customer-url="{{ ! $privateTrial && $outreach['sms'] && auth()->user()?->canAccessMarketing() ? route('marketing.messages.send') : '' }}"
                 data-bulk-action-url="{{ $privateTrial ? '' : data_get($customerGrid, 'bulk_action_url') }}"
                 data-operational-directory="{{ data_get($customerGrid, 'operational_directory') ? 'true' : 'false' }}"
                 data-initial-filters='@json(data_get($customerGrid, "filters", []))'

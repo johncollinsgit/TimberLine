@@ -2,6 +2,7 @@
 
 namespace App\Services\Navigation;
 
+use App\Http\Controllers\Onboarding\OpenWorkspaceController;
 use App\Http\Middleware\EnforceSelfServiceTrial;
 use App\Models\MappingException;
 use App\Models\ShopifyImportRun;
@@ -10,6 +11,11 @@ use App\Models\TenantSite;
 use App\Models\User;
 use App\Services\FieldService\FieldServiceAccessService;
 use App\Services\FieldService\FieldWorkspaceActions;
+use App\Services\ManagedWebsite\ConnectedWebsiteService;
+use App\Services\ManagedWebsite\ManagedWebsiteDomainService;
+use App\Services\ManagedWebsite\ManagedWebsiteSelfServicePolicy;
+use App\Services\ManagedWebsite\StoreReadiness;
+use App\Services\Onboarding\FirstLoginWorkspaceProvisioner;
 use App\Services\Onboarding\SelfServiceTrialService;
 use App\Services\Tenancy\AuthenticatedTenantContextResolver;
 use App\Services\Tenancy\TenantBrandProfileService;
@@ -60,7 +66,18 @@ class UnifiedAppNavigationService
         }
 
         if (! $isLandlordShell) {
+            // Memberships are account navigation. A trial can still leave its own workspace.
+            if (! $isOperator && $tenant && $user) {
+                $shell['member_workspaces'] = collect($shell['console_switches'] ?? [])
+                    ->filter(fn ($entry) => isset($entry['open_workspace']))->values()->all();
+                $shell['can_add_store'] = FirstLoginWorkspaceProvisioner::canAddStore($user);
+            }
             $shell = $this->trialNavigation($shell, $tenant, $request);
+            if ($tenant && $user) {
+                $menu = app(BranchMenuPreferences::class);
+                $shell['branch_destinations'] = $menu->destinations($shell['items']);
+                $shell['items'] = $menu->visible($shell['items'], $user, $tenant);
+            }
         }
 
         if ($isOperator) {
@@ -216,10 +233,13 @@ class UnifiedAppNavigationService
         } elseif ($tenantId !== null && $isAdmin && Route::has('mail.setup')) {
             $branchChildren[] = ['key' => 'branch-mail-setup', 'icon' => 'envelope', 'href' => route('mail.setup'), 'label' => 'Set up Mail', 'current' => request()->routeIs('mail.setup*')];
         }
+        $nativeStore = $tenant && app(StoreReadiness::class)->isStore($tenant);
         $websiteCommerceRoute = request()->routeIs(
             'managed-website.products.*',
             'managed-website.collections.*',
             'managed-website.customers.*',
+            'managed-website.inbox.*',
+            'managed-website.store-reviews.*',
             'managed-website.orders.*',
             'managed-website.commerce.*',
             'managed-website.shipments.*'
@@ -232,10 +252,16 @@ class UnifiedAppNavigationService
                 'label' => 'Website',
                 'current' => request()->routeIs('managed-website.*') && ! $websiteCommerceRoute,
             ];
-            if (Route::has('managed-website.products.index') && TenantSite::query()->forTenant($tenant)->exists()) {
+            if (Route::has('managed-website.products.index') && ($site = TenantSite::query()->forTenant($tenant)->first(['id', 'tenant_id', 'settings']))) {
+                $storeTools = $nativeStore && ! app(ConnectedWebsiteService::class)->connected($site)
+                    ? $this->nativeStoreTools($request, $tenant, $user, $moduleStates) : [];
                 foreach (['products' => ['Products', 'shopping-bag'], 'collections' => ['Collections', 'squares-2x2'], 'customers' => ['Customers', 'users'], 'orders' => ['Orders', 'clipboard-document-list']] as $entity => [$label, $icon]) {
-                    $branchChildren[] = ['key' => 'branch-website-'.$entity, 'icon' => $icon, 'href' => route('managed-website.'.$entity.'.index', ['tenant' => $tenant->id]), 'label' => $label, 'current' => request()->routeIs('managed-website.'.$entity.'.*')];
+                    $active = $request->routeIs('managed-website.'.$entity.'.*') && ! ($entity === 'products' && ($storeTools['wishlist']['current'] ?? false));
+                    $storeCustomers = $nativeStore && $entity === 'customers' && $customersEnabled;
+                    $branchChildren[] = ['key' => $storeCustomers ? 'branch-store-customers' : 'branch-website-'.$entity, 'icon' => $icon,
+                        'href' => route('managed-website.'.$entity.'.index', ['tenant' => $storeCustomers ? $tenant->slug : $tenant->id]), 'label' => $label, 'current' => $active];
                 }
+                $branchChildren = array_merge($branchChildren, array_values($storeTools));
             }
         }
 
@@ -244,6 +270,10 @@ class UnifiedAppNavigationService
                 || $this->moduleStateRelevant($moduleStates['birthdays'] ?? null);
 
             $marketingChildren = $this->marketingNavigationChildren($tenantId !== null, $birthdaysRelevant, $tenantId !== null && Route::has('customer-loop.index'));
+            if ($nativeStore) {
+                // Store uses the website inbox, native review moderation and product saves.
+                $marketingChildren = array_values(array_filter($marketingChildren, fn ($item) => ! in_array($item['key'], ['messages', 'reviews', 'wishlist'], true)));
+            }
             if ($tenantId && app(\App\Services\Marketing\Desk\MarketingDeskAccess::class)->available($tenantId)) {
                 array_unshift($marketingChildren, ['key' => 'marketing-desk', 'icon' => 'sparkles', 'label' => 'Marketing desk', 'href' => route('marketing.desk.index'), 'current' => request()->routeIs('marketing.desk.*')]);
             }
@@ -753,7 +783,7 @@ class UnifiedAppNavigationService
 
     protected function tenantConsoleSwitches(User $user, ?Tenant $currentTenant, bool $isOperator): array
     {
-        $memberships = $user->tenants();
+        $memberships = $user->tenants()->wherePivot('membership_active', true);
         $groups = [];
         if ($isOperator) {
             $preferences = app(WorkspaceSwitcherPreferences::class);
@@ -766,7 +796,9 @@ class UnifiedAppNavigationService
             if ($groups === []) {
                 return [];
             }
-            $memberships->wherePivot('membership_active', true)->whereIntegerInRaw('tenants.id', array_keys($groups));
+            $memberships->whereIntegerInRaw('tenants.id', array_keys($groups));
+        } else {
+            $memberships->with('managedSite.domains:id,tenant_site_id,hostname,status,is_primary');
         }
 
         $tenants = $memberships
@@ -778,10 +810,19 @@ class UnifiedAppNavigationService
             $groups = array_intersect_key($groups, $tenants->all());
             $groups = array_slice($groups, 0, 5, true);
         } else {
-            $groups = array_fill_keys($tenants->modelKeys(), 'Switch Console');
+            $recent = app(WorkspaceSwitcherPreferences::class)->recentIds($user);
+            $groups = array_fill_keys(array_intersect($recent, $tenants->modelKeys()), 'Recent')
+                + array_fill_keys($tenants->modelKeys(), 'Switch Console');
         }
 
         $consoleUrl = app(WorkspaceConsoleUrl::class);
+        $section = request()->routeIs('managed-website.*') ? 'website' : null;
+        foreach (OpenWorkspaceController::SECTIONS as $key) {
+            if (request()->routeIs("managed-website.{$key}.*")) {
+                $section = $key;
+                break;
+            }
+        }
         $switches = [];
         foreach ($groups as $id => $group) {
             $tenant = $tenants->get($id);
@@ -795,6 +836,13 @@ class UnifiedAppNavigationService
                 'help' => $isOperator && $this->canUseAccountHelp($tenant, $user)
                     ? route('account-help.index', ['tenant' => $tenant->id], absolute: false) : null,
                 'href' => $consoleUrl->forTenant($tenant),
+                ...($isOperator ? [] : [
+                    'open_workspace' => $consoleUrl->open($tenant, $section),
+                    'address' => $tenant->managedSite
+                        ? parse_url(app(ManagedWebsiteDomainService::class)->publicUrl($tenant->managedSite), PHP_URL_HOST)
+                        : $this->tenantHostBuilder->hostForSlug($tenant->slug),
+                    'published' => $tenant->managedSite?->status === 'published' && $tenant->managedSite->public_enabled,
+                ]),
                 'active' => $currentTenant && (int) $currentTenant->id === (int) $tenant->id,
             ];
         }
@@ -1307,6 +1355,34 @@ class UnifiedAppNavigationService
         }
 
         return ! in_array((string) ($state['reason'] ?? ''), ['channel_not_supported', 'module_unavailable'], true);
+    }
+
+    private function nativeStoreTools(Request $request, Tenant $tenant, User $user, array $states): array
+    {
+        if (! app(ManagedWebsiteSelfServicePolicy::class)->eligible($tenant)) {
+            return [];
+        }
+
+        $tools = [];
+        $context = ['tenant' => $tenant->slug];
+        if ($this->moduleStateEnabled($states['messaging'] ?? null) && Route::has('managed-website.inbox.index')) {
+            $tools['messages'] = ['key' => 'messages', 'icon' => 'inbox', 'label' => 'Inbox',
+                'href' => route('managed-website.inbox.index', $context), 'current' => $request->routeIs('managed-website.inbox.*')];
+        }
+        if ($this->moduleStateEnabled($states['wishlist'] ?? null) && config('managed_website.editor_enabled')
+            && ($this->moduleAccessResolver->capability($tenant->id, 'wishlist.manage')['has_access'] ?? false)) {
+            $tools['wishlist'] = ['key' => 'wishlist', 'icon' => 'heart', 'label' => 'Wishlist',
+                'href' => route('managed-website.products.index', $context + ['sort' => 'saved']),
+                'current' => $request->routeIs('managed-website.products.index') && $request->query('sort') === 'saved'];
+        }
+        if ($this->moduleStateEnabled($states['reviews'] ?? null) && Route::has('managed-website.store-reviews.index')
+            && config('managed_website.editor_enabled') && Schema::hasTable('website_product_reviews')
+            && $user->hasVerifiedEmail() && $user->tenants()->whereKey($tenant->id)->wherePivot('role', 'owner')->wherePivot('membership_active', true)->exists()) {
+            $tools['reviews'] = ['key' => 'reviews', 'icon' => 'star', 'label' => 'Reviews',
+                'href' => route('managed-website.store-reviews.index', $context), 'current' => $request->routeIs('managed-website.store-reviews.*')];
+        }
+
+        return $tools;
     }
 
     protected function moduleStateEnabled(mixed $state): bool

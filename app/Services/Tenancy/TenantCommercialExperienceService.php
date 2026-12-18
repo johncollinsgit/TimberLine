@@ -15,6 +15,7 @@ use App\Services\Billing\TenantBillingNextStepResolver;
 use App\Services\Marketing\Email\TenantEmailSettingsService;
 use App\Services\Marketing\TwilioSenderConfigService;
 use App\Services\Onboarding\OnboardingJourneyTelemetryService;
+use App\Support\PublicPricing;
 use App\Support\Tenancy\TenantModuleUi;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
@@ -62,7 +63,7 @@ class TenantCommercialExperienceService
     {
         $promo = $this->publicPromoConfig();
         $planCards = $this->planCards(
-            cardsConfig: (array) config('product_surfaces.public_plans.cards', []),
+            cardsConfig: PublicPricing::plans()['cards'],
             preferredOrder: $this->normalizeKeys((array) ($promo['plan_order'] ?? [])),
             activePlanKey: null
         );
@@ -111,7 +112,7 @@ class TenantCommercialExperienceService
      */
     public function publicPlansPayload(): array
     {
-        $content = (array) config('product_surfaces.public_plans', []);
+        $content = PublicPricing::plans();
         $planCards = $this->planCards(
             cardsConfig: (array) ($content['cards'] ?? []),
             preferredOrder: $this->normalizeKeys((array) ($content['plan_order'] ?? [])),
@@ -1229,6 +1230,7 @@ class TenantCommercialExperienceService
                 'label' => (string) ($cardContent['name'] ?? $planDefinition['label'] ?? Str::title(str_replace('_', ' ', $planKey))),
                 'price_display' => (string) ($cardContent['price_display'] ?? 'Custom pricing'),
                 'summary' => (string) ($cardContent['summary'] ?? ''),
+                'support' => (string) ($cardContent['support'] ?? ''),
                 'highlights' => array_values(array_map('strval', (array) ($cardContent['highlights'] ?? []))),
                 'track' => (string) ($planDefinition['track'] ?? 'shopify'),
                 'modules' => $moduleLabels,

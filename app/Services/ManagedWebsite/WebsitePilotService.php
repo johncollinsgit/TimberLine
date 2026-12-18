@@ -32,6 +32,9 @@ class WebsitePilotService
         $modes = app(ManagedWebsiteSelfServicePolicy::class)->registered($tenant)
             ? app(WebsiteStarterCatalog::class)->modes($tenant)
             : ['business_mode' => 'trades', 'offering_mode' => 'services', 'visitor_actions' => ['request_quote', 'call_business']];
+        if (app(WebsiteRetailPublicationPilot::class)->allows($tenant, $site)) {
+            $modes = ['business_mode' => 'retail', 'offering_mode' => 'products', 'visitor_actions' => ['contact_business']];
+        }
         $setup->fill([
             'tenant_site_id' => $site->id,
             ...$modes,
@@ -71,7 +74,8 @@ class WebsitePilotService
     /** @return array<int,array{key:string,label:string,complete:bool}> */
     public function checklist(?TenantSite $site, ?TenantSiteSetup $setup): array
     {
-        if ($site && app(ManagedWebsiteSelfServicePolicy::class)->eligible($site->tenant)) {
+        if ($site && (app(ManagedWebsiteSelfServicePolicy::class)->eligible($site->tenant)
+            || app(WebsiteRetailPublicationPilot::class)->allows($site->tenant, $site))) {
             $home = $site->pages()->where('slug', '/')->with('draftVersion')->first();
             $contact = data_get($site->fresh()->draftSiteVersion?->settings, 'business_contact');
             $name = is_array($contact) ? ($contact['name'] ?? '') : $setup?->contact_name;
@@ -115,12 +119,8 @@ class WebsitePilotService
 
     public function readyToPublish(?TenantSite $site, ?TenantSiteSetup $setup): bool
     {
-        if ($site && app(ManagedWebsiteSelfServicePolicy::class)->eligible($site->tenant)) {
-            return collect($this->checklist($site, $setup))->where('key', '!=', 'publish')->every(fn (array $item): bool => $item['complete']);
-        }
-
         return collect($this->checklist($site, $setup))
-            ->whereIn('key', ['details', 'design', 'services', 'quote', 'mobile', 'address'])
+            ->where('key', '!=', 'publish')
             ->every(fn (array $item): bool => $item['complete']);
     }
 

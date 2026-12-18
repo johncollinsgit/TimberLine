@@ -4,7 +4,7 @@
 if (getenv('APP_ENV') !== 'testing' || getenv('DB_CONNECTION') !== 'sqlite' || getenv('DB_DATABASE') !== ':memory:') {
     throw new RuntimeException('Disposable browser rendering only.');
 }
-if ($argc !== 4 || ! preg_match('~^http://127\.0\.0\.1:[1-9][0-9]{3,4}$~D', $argv[1]) || ! in_array($argv[2], ['native', 'sawyer', 'gated', 'preview', 'shop-preview', 'layout-starter', 'layout-native', 'layout-serif', 'layout-sawyer'], true) || ! ctype_digit($argv[3]) || (int) $argv[3] < 1 || (int) $argv[3] > 100) {
+if ($argc !== 4 || ! preg_match('~^http://127\.0\.0\.1:[1-9][0-9]{3,4}$~D', $argv[1]) || ! in_array($argv[2], ['domains', 'native', 'sawyer', 'gated', 'preview', 'shop-preview', 'layout-starter', 'layout-native', 'layout-serif', 'layout-sawyer', 'cart-native', 'cart-sawyer'], true) || ! ctype_digit($argv[3]) || (int) $argv[3] < 1 || (int) $argv[3] > 100) {
     throw new RuntimeException('Fixed fictional browser input required.');
 }
 require dirname(__DIR__, 3).'/vendor/autoload.php';
@@ -20,6 +20,40 @@ Illuminate\Support\Facades\Http::preventStrayRequests();
 config()->set('managed_website.commerce_enabled', false);
 Illuminate\Support\Facades\URL::forceRootUrl($argv[1]);
 Illuminate\Support\Facades\URL::forceScheme('http');
+if ($argv[2] === 'domains') {
+    $tenant = (new App\Models\Tenant)->forceFill(['id' => 70, 'slug' => 'dahlia-gallery', 'name' => 'Dahlia Gallery']);
+    $site = (new App\Models\TenantSite)->forceFill(['id' => 5, 'tenant_id' => 70, 'status' => 'published', 'public_enabled' => true]);
+    $domain = (new App\Models\TenantSiteDomain)->forceFill(['id' => 10, 'tenant_site_id' => 5, 'tenant_id' => 70, 'hostname' => 'www.dahlia-gallery.example', 'status' => 'active', 'is_primary' => true]);
+    $site->setRelation('domains', collect([$domain]));
+    echo '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>*,*::before,*::after{box-sizing:border-box}svg{width:24px;height:24px}';
+    echo file_get_contents(resource_path('css/forestry-ui.css'));
+    echo '</style></head><body><a href="#website-domains">Domains</a>';
+    echo view('managed-website.domain-guide', compact('tenant', 'site') + [
+        'siteDomains' => collect([$domain]), 'platformUrl' => 'https://dahlia-gallery.theeverbranch.com',
+        'domainsEnabled' => true, 'canEditAddress' => true, 'publishedHomeAvailable' => true,
+        'moveTargets' => collect([6 => 'Elm Pottery · elm-pottery.theeverbranch.com']),
+        'domainMoves' => collect(), 'errors' => new Illuminate\Support\ViewErrorBag,
+    ])->render();
+    echo '</body></html>';
+    exit;
+}
+if (str_starts_with($argv[2], 'cart-')) {
+    $theme = $argv[2] === 'cart-sawyer' ? 'sawyer-naturals' : 'starter-apparel';
+    $settings = ['theme_key' => $theme, 'theme_name' => 'Wild Laurel Goods'];
+    $tenant = new App\Models\Tenant(['id' => 1, 'slug' => 'laurel', 'name' => 'Wild Laurel Goods']);
+    $tenant->setRelation('brandProfile', null);
+    $site = new App\Models\TenantSite(['id' => 1, 'tenant_id' => 1, 'settings' => $settings]);
+    $site->setRelation('tenant', $tenant);
+    $site->setRelation('publishedSiteVersion', new App\Models\TenantSiteVersion(['settings' => $settings]));
+    $variant = new App\Models\WebsiteProductVariant(['id' => 2, 'title' => 'Fern', 'price_cents' => 2400]);
+    $variant->setRelation('product', new App\Models\WebsiteProduct(['id' => 20, 'title' => 'Maple mug', 'handle' => 'maple-mug', 'media' => []]));
+    $cart = (object) ['items' => collect([(object) ['id' => 42, 'quantity' => 2, 'variant' => $variant]])];
+    echo view('managed-website.cart', compact('site', 'cart', 'tenant') + [
+        'storefront' => ['can_cart' => true, 'can_account' => true], 'errors' => new Illuminate\Support\ViewErrorBag,
+        'shippingEnabled' => true, 'checkoutReady' => true, 'fulfillmentMethods' => ['pickup', 'ship', 'local_delivery'],
+    ])->render();
+    exit;
+}
 if (str_starts_with($argv[2], 'layout-')) {
     $settings = ['theme_key' => match ($argv[2]) {
         'layout-starter' => 'starter-apparel', 'layout-sawyer' => 'sawyer-naturals', default => 'hvac-service'
@@ -42,7 +76,11 @@ if ($argv[2] === 'shop-preview') {
     $site = new App\Models\TenantSite(['id' => 1, 'tenant_id' => 1, 'settings' => $storeSettings]);
     $site->setRelation('tenant', $tenant);
     $product = new App\Models\WebsiteProduct(['id' => 20, 'tenant_id' => 1, 'tenant_site_id' => 1, 'title' => 'Fictional linen shirt', 'handle' => 'fictional-linen-shirt', 'description' => 'Fictional product for a private browser fixture.', 'status' => 'draft', 'product_type' => 'physical', 'track_inventory' => true, 'media' => ['/fixture-product.png']]);
-    $product->setRelation('variants', collect([new App\Models\WebsiteProductVariant(['id' => 2, 'tenant_id' => 1, 'website_product_id' => 20, 'price_cents' => 3950, 'is_available' => true, 'inventory_quantity' => 2])]));
+    // Mirror WebsiteStorePreviewController's withActiveHolds projection. The cheaper option has no free stock.
+    $product->setRelation('variants', collect([
+        new App\Models\WebsiteProductVariant(['id' => 1, 'tenant_id' => 1, 'website_product_id' => 20, 'price_cents' => 100, 'is_available' => true, 'inventory_quantity' => 1, 'held_quantity' => 1]),
+        new App\Models\WebsiteProductVariant(['id' => 2, 'tenant_id' => 1, 'website_product_id' => 20, 'price_cents' => 3950, 'is_available' => true, 'inventory_quantity' => 3, 'held_quantity' => 1]),
+    ]));
     $products = new Illuminate\Pagination\LengthAwarePaginator([$product], 1, 24);
     $collections = collect([new App\Models\WebsiteCollection(['id' => 3, 'title' => 'Fictional linen', 'handle' => 'linen'])]);
     $shopUrl = $argv[1].'/website/preview/shop?tenant=fictional-retail';

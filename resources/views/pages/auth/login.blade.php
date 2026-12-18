@@ -103,6 +103,9 @@
             <div class="space-x-1 text-sm text-center text-[var(--fb-muted)]">
                 <span>{{ __('Need an account?') }}</span>
                 <flux:link :href="route('register')" wire:navigate>{{ __('Request access') }}</flux:link>
+                @if(config('self_service.registration_enabled') && empty($hostTenantSlug) && !data_get($authTenantContext ?? [], 'tenant.slug') && !($isLandlordMode ?? false))
+                    <a class="fb-btn fb-btn-secondary mt-3 min-h-12 w-full" href="{{ route('platform.start', ['intent'=>'store']) }}">Start an online store</a>
+                @endif
             </div>
         @endif
     </div>

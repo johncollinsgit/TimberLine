@@ -66,14 +66,18 @@ it('searches across public shelves and keeps a shopper on the matched product wh
     $this->get($this->base.'/?find=cup')->assertSee('No matches')->assertDontSee('Clay cup');
 });
 
-it('shows reviewed products in homepage order and preserves the exact saved referral on search', function () {
+it('rotates reviewed products on the homepage and preserves the exact saved referral on search', function () {
     $item = config('marketplace_editorial_shop.products.0');
     $this->maker->update(['slug' => $item['maker_slug']]);
     if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
         $this->withVite();
     }
-    $home = $this->get($this->base)->assertOk()->assertSeeInOrder(['Holiday Tree Candle', 'White Christmas', 'Room Spray'])
+    $home = $this->withSession(['marketplace_home_turn' => 9])->get($this->base)->assertOk()->assertSee('Christmas Garland')->assertDontSee('Gingersnap')
+        ->assertDontSeeText('Holiday Tree Candle')->assertDontSeeText('White Christmas')
         ->assertSee('Sign in to save '.$item['title'])->assertDontSee($item['product_url']);
+    expect($home->viewData('products'))->toHaveCount(1);
+    $this->get($this->base)->assertOk()->assertSee('Gingersnap')->assertDontSee('Christmas Garland');
+    $this->get($this->base.'/?find=Example%20Clay')->assertOk()->assertSeeInOrder(['Christmas Garland', 'Gingersnap', 'Room Spray']);
     if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
         File::ensureDirectoryExists(storage_path('framework/testing/marketplace-console'));
         File::put(storage_path('framework/testing/marketplace-console/home-catalog.html'), $home->getContent());
@@ -154,4 +158,111 @@ it('renders the six customer and business journeys for the browser without sendi
         }
     }
     Http::assertNothingSent();
+});
+
+it('rotates one featured maker across the row, remembers saves, and ranks followed makers first', function () {
+    $featured = config('marketplace_editorial_shop.featured_maker');
+    $forest = Maker::create(['slug' => $featured, 'name' => 'Modern Forestry', 'city' => 'Easley', 'story' => 'Candles', 'status' => 'approved']);
+    $newListing = function (Maker $maker, string $slug) {
+        return Listing::create(['maker_id' => $maker->id, 'slug' => $slug, 'title' => 'Local '.$slug, 'category' => 'Ceramics',
+            'description' => 'Clay', 'images' => ['/images/marketplace/studio.jpg'], 'price_cents' => 1800, 'stock_quantity' => 2,
+            'shipping' => true, 'status' => 'approved', 'revision' => 1]);
+    };
+    $newListing($forest, 'featured-native');
+    $newListing($this->maker, 'shopper-favorite');
+    foreach (range(1, 4) as $number) {
+        $another = Maker::create(['slug' => 'shop-'.$number, 'name' => 'Maker '.$number, 'city' => 'Easley', 'story' => 'Local', 'status' => 'approved']);
+        $newListing($another, 'item-'.$number);
+    }
+    foreach (range(1, 14) as $number) {
+        $newListing($another, 'bulk-'.$number);
+    }
+    $positions = [];
+    foreach (range(0, 5) as $turn) {
+        $home = $this->withSession(['marketplace_home_turn' => $turn])->get($this->base)->assertOk();
+        $makers = $home->viewData('products')->pluck('maker');
+        expect($makers->filter(fn ($slug) => $slug === $featured))->toHaveCount(1)
+            ->and($makers->take(6)->unique())->toHaveCount(6);
+        $positions[] = $makers->search($featured);
+    }
+    expect(array_unique($positions))->toHaveCount(6);
+    app(\App\Services\Marketplace\MakerFollows::class)->follow($this->customer, $this->maker);
+    $home = $this->withSession(['marketplace_identity' => $this->customer->id, 'marketplace_home_turn' => 1])
+        ->get($this->base)->assertOk();
+    $home->assertSee('name="home_turn" value="2"', false);
+    $cards = $home->viewData('products');
+    expect($cards->first()['maker'])->toBe($this->maker->slug);
+    $item = $cards->firstWhere('maker', $featured)['item'];
+    $this->get($this->base)->assertOk()->assertDontSee('id="shop-good-'.$item['preference_id'].'"', false);
+    $this->post($this->base.'/shop/goods/'.$featured.'/'.$item['slug'].'/save', ['from' => 'home', 'selected' => 1, 'home_turn' => '2'])
+        ->assertRedirect(route('marketplace.public.home').'#shop-good-'.$item['preference_id']);
+    $after = $this->get($this->base)->assertOk()->assertSee('Saved · Remove');
+    expect($after->viewData('products')->pluck('maker')->all())->toBe($cards->pluck('maker')->all())
+        ->and($after->viewData('products')->firstWhere('maker', $featured)['item']['slug'])->toBe($item['slug']);
+    $this->post($this->base.'/products/shopper-favorite/preferences/saved', ['from' => 'home', 'selected' => 1])->assertRedirect();
+    expect($this->get($this->base)->assertOk()->viewData('products')->pluck('maker')->all())->toBe($cards->pluck('maker')->all());
+    $forest->update(['status' => 'pending']);
+    $this->get($this->base)->assertOk()->assertDontSee('featured-native')->assertDontSee('Christmas Garland');
+});
+
+it('keeps the featured maker moving when it is the sole follow or the first six spots have other follows', function () {
+    $featured = config('marketplace_editorial_shop.featured_maker');
+    $this->maker->update(['slug' => $featured]);
+    $follows = app(\App\Services\Marketplace\MakerFollows::class);
+    $follows->follow($this->customer, $this->maker);
+    foreach (range(1, 7) as $n) {
+        $maker = Maker::create(['slug' => 'local-'.$n, 'name' => 'Local '.$n, 'city' => 'Greenville', 'story' => 'Local', 'status' => 'approved']);
+        $follows->follow($this->owner, $maker);
+        Listing::create(['maker_id' => $maker->id, 'slug' => 'clay-'.$n, 'title' => 'Cup '.$n, 'category' => 'Ceramics',
+            'description' => 'Clay', 'images' => [], 'price_cents' => 1800, 'stock_quantity' => 2, 'shipping' => true, 'status' => 'approved', 'revision' => 1]);
+    }
+    foreach ([[$this->customer, [1, 0]], [$this->owner, [5, 4]]] as [$identity, $expected]) {
+        $this->withSession(['marketplace_identity' => $identity->id, 'marketplace_home_turn' => 0]);
+        foreach ($expected as $position) {
+            $makers = $this->get($this->base)->assertOk()->viewData('products')->pluck('maker');
+            expect($makers->search($featured))->toBe($position)
+                ->and($makers->unique())->toHaveCount(8);
+        }
+    }
+});
+
+it('restores the listing from the original tab when saving a rotating product', function () {
+    foreach (range(1, 3) as $n) {
+        Listing::create(['maker_id' => $this->maker->id, 'slug' => 'clay-'.$n, 'title' => 'Cup '.$n, 'category' => 'Ceramics',
+            'description' => 'Clay', 'images' => [], 'price_cents' => 1800, 'stock_quantity' => 2, 'shipping' => true, 'status' => 'approved', 'revision' => 1]);
+    }
+    $this->maker->update(['slug' => config('marketplace_editorial_shop.featured_maker')]);
+    $page = $this->withSession(['marketplace_identity' => $this->customer->id, 'marketplace_home_turn' => 0])
+        ->get($this->base)->assertOk()->assertSee('name="home_turn" value="1"', false);
+    $listing = $page->viewData('products')->first()['item'];
+    $this->get($this->base)->assertOk()->assertDontSee('id="home-listing-'.$listing->id.'"', false);
+    $this->post($this->base.'/products/'.$listing->slug.'/preferences/saved', ['selected' => 1, 'from' => 'home', 'home_turn' => '1'])
+        ->assertRedirect(route('marketplace.public.home').'#home-listing-'.$listing->id);
+    $this->get($this->base)->assertOk()->assertSee('id="home-listing-'.$listing->id.'"', false)
+        ->assertSee('aria-pressed="true" aria-label="Save '.$listing->title.'"', false);
+    $this->post($this->base.'/products/'.$listing->slug.'/preferences/saved', ['selected' => 0, 'from' => 'home', 'home_turn' => '-1'])
+        ->assertSessionHasErrors('home_turn');
+});
+
+it('gives an approved home ad the first slot before follows without repeating its maker', function () {
+    $featured = Maker::create(['slug' => config('marketplace_editorial_shop.featured_maker'), 'name' => 'Modern Forestry', 'city' => 'Easley', 'story' => 'Candles', 'status' => 'approved']);
+    $seller = Identity::create(['email' => 'sponsor@example.test', 'active' => true]);
+    $featured->memberships()->create(['identity_id' => $seller->id, 'role' => 'owner', 'active' => true]);
+    $product = Listing::create(['maker_id' => $featured->id, 'slug' => 'candle', 'title' => 'Hearth candle', 'category' => 'Candles',
+        'description' => 'Warm', 'images' => ['/images/marketplace/studio.jpg'], 'price_cents' => 2000, 'stock_quantity' => 3, 'shipping' => true, 'status' => 'approved', 'revision' => 1]);
+    foreach ([$this->maker, Maker::create(['name' => 'Other', 'slug' => 'other', 'city' => 'Easley', 'story' => 'Local', 'status' => 'approved'])] as $maker) {
+        $product->replicate()->fill(['slug' => 'candle-'.$maker->id, 'maker_id' => $maker->id])->save();
+    }
+    app(\App\Services\Marketplace\MakerFollows::class)->follow($this->customer, $this->maker);
+    $id = DB::table('marketplace_ad_requests')->insertGetId(['maker_id' => $featured->id, 'placement' => 'home', 'title' => 'Sample', 'brief' => 'Sample',
+        'budget_cents' => 0, 'desired_start' => today(), 'status' => 'reviewing', 'created_at' => now(), 'updated_at' => now()]);
+    $ad = \App\Models\Marketplace\LocalAd::create(['request_id' => $id, 'maker_id' => $featured->id, 'listing_id' => $product->id, 'photo_url' => $product->images[0],
+        'headline' => 'Winter candle feature', 'copy' => 'At the market.', 'reviewer_id' => $this->market->created_by, 'approved_by' => $seller->id, 'approved_at' => now(), 'revision' => Str::uuid(),
+        'status' => 'approved', 'starts_on' => today()->subDay()->toDateString(), 'ends_on' => today()->addDay()->toDateString()]);
+    $home = $this->withHeader('User-Agent', 'Mozilla/5.0 LocalTest')->withSession(['marketplace_identity' => $this->customer->id])
+        ->get($this->base)->assertOk()->assertSeeText('Local Ad')->assertSeeText('Winter candle feature');
+    expect($home->viewData('products')->pluck('maker')->all())->toBe([$featured->slug, $this->maker->slug, 'other']);
+    $this->get($this->base.'/?find=candle')->assertOk()->assertDontSee('data-local-ad-link')->assertSeeText('Hearth candle');
+    $ad->update(['status' => 'withdrawn']);
+    $this->get($this->base)->assertOk()->assertDontSeeText('Winter candle feature');
 });

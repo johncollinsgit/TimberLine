@@ -24,11 +24,14 @@ class PublicDiscovery
 
     public function markets(string $term, int $page = 1, int $limit = 36): Paginator
     {
+        $venues = MarketVenueSearch::matchingSlugs($term);
         $rows = Market::whereNull('superseded_by_market_id')->where('status', 'published')->where('ends_at', '>=', now())
-            ->when($term !== '', fn ($q) => $q->where(fn ($q) => $q->whereLike('name', "%$term%")->orWhereLike('address', "%$term%")))
+            ->when($term !== '', fn ($q) => $q->where(fn ($q) => $q->whereLike('name', "%$term%")->orWhereLike('address', "%$term%")
+                ->when($venues, fn ($q) => $q->orWhereHas('source', fn ($source) => $source->whereIn('venue_slug', $venues)))))
             ->with('source')->orderBy('starts_at')->orderBy('id')->simplePaginate($limit, page: $page);
         $covers = app(MarketCovers::class);
         $covers->attach($rows->getCollection());
+        app(MarketNotices::class)->attach($rows->getCollection());
 
         return $rows;
     }
