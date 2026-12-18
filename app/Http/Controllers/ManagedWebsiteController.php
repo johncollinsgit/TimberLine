@@ -18,6 +18,7 @@ use App\Services\ManagedWebsite\ManagedWebsiteService;
 use App\Services\ManagedWebsite\WebsiteCommerceService;
 use App\Services\ManagedWebsite\WebsitePageAddresses;
 use App\Services\ManagedWebsite\WebsitePilotService;
+use App\Services\ManagedWebsite\WebsiteRetailPublicationPilot;
 use App\Services\ManagedWebsite\WebsiteStarterCatalog;
 use App\Services\ManagedWebsite\WebsiteThemeLibrary;
 use App\Services\Mobile\TenantMobileSupportService;
@@ -28,6 +29,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ManagedWebsiteController extends Controller
@@ -47,6 +49,7 @@ class ManagedWebsiteController extends Controller
             && ! app(\App\Services\ManagedWebsite\ConnectedWebsiteService::class)->connected($site);
         $customDomains = $site?->domains->whereIn('status', ['active', 'pending', 'verified', 'disabled']) ?? collect();
         $destinations = $canEditAddress && $customDomains->isNotEmpty() ? $moves->destinations($request->user(), $site) : collect();
+        $retailPublicationPilot = app(WebsiteRetailPublicationPilot::class)->allows($tenant, $site);
 
         return view('managed-website.index', [
             'tenant' => $tenant,
@@ -67,8 +70,9 @@ class ManagedWebsiteController extends Controller
                 && $websites->publicPage($tenant, '') !== null,
             'shippingRollout' => $site && app(\App\Services\ManagedWebsite\WebsiteCommerceShippingService::class)->rolloutEnabledFor($tenant),
             'isSelfServiceWebsite' => app(\App\Services\ManagedWebsite\ManagedWebsiteSelfServicePolicy::class)->eligible($tenant),
+            'retailPublicationPilot' => $retailPublicationPilot,
             'themes' => $websites->themes($tenant),
-            'recommendedThemeKey' => app(WebsiteStarterCatalog::class)->recommendedKey($tenant),
+            'recommendedThemeKey' => $retailPublicationPilot ? WebsiteRetailPublicationPilot::THEME : app(WebsiteStarterCatalog::class)->recommendedKey($tenant),
             'domainsEnabled' => $domains->enabledFor($tenant),
             'canEditAddress' => $canEditAddress,
             'moveTargets' => $destinations,
@@ -114,6 +118,9 @@ class ManagedWebsiteController extends Controller
         DB::transaction(function () use ($tenant, $request, $data, $websites, $pilot, $commerce): void {
             Tenant::query()->whereKey($tenant->id)->lockForUpdate()->firstOrFail();
             $existing = TenantSite::query()->forTenant($tenant)->lockForUpdate()->first();
+            if (filled($data['service_title'] ?? null) && app(WebsiteRetailPublicationPilot::class)->allows($tenant, $existing)) {
+                throw ValidationException::withMessages(['service_title' => 'Add products from your catalog.']);
+            }
             abort_if(($existing && (! isset($data['site_version']) || isset($data['new_site']))) || (! $existing && isset($data['site_version'])),
                 409, 'This website changed in another tab. Reopen it before saving.');
             $allowed = collect($websites->themes($tenant))->pluck('key')->all();

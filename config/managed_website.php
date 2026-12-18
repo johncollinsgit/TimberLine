@@ -30,6 +30,8 @@ return [
     // their own gate and allowlist. Enabling the Website editor or a legacy
     // Shopify connection can never implicitly enable one of these lanes.
     'commerce_operations_enabled' => $bool('MANAGED_WEBSITE_COMMERCE_OPERATIONS_ENABLED'),
+    // One explicitly approved comped native retail website. Does not open checkout.
+    'retail_publication_pilot_tenant_id' => trim((string) env('MANAGED_WEBSITE_RETAIL_PUBLICATION_PILOT_TENANT_ID', '')),
     'store_sales_enabled' => $bool('EVERBRANCH_STORE_SALES_ENABLED'),
     'store_rewards_enabled' => $bool('EVERBRANCH_STORE_REWARDS_ENABLED'),
     'commerce_operations_tenant_ids' => $tenantIds('MANAGED_WEBSITE_COMMERCE_OPERATIONS_TENANT_IDS'),
