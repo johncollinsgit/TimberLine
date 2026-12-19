@@ -276,6 +276,37 @@ it('prevents label purchases for held or changed orders', function () {
     expect($buy)->toThrow(ValidationException::class)->and($f->provider->bought)->toBe([]);
 });
 
+it('replaces a failed purchase only after provider absence is confirmed and the maker accepts the new price', function () {
+    $f = mmFedExOrder();
+    $this->withSession(['marketplace_identity' => $f->owner->id]);
+    $f->provider->fail = true;
+    expect(fn () => $this->labels->buy($f->order, $f->maker->id, 0, 625, $f->owner->id))->toThrow(ValidationException::class);
+    $op = Operation::where('kind', 'fedex_label')->sole();
+    $this->post($f->url, ['action' => 'replace', 'index' => 0])->assertSessionHasErrors('shipping');
+    expect($f->provider->bought)->toBe(['0']);
+
+    $this->travel(16)->minutes();
+    $f->provider->bought = [];
+    $this->labels->resolve($op, 1, 'Carrier support confirmed the purchase never completed');
+    $f->provider->fail = false;
+    $receipt = $f->checkout->snapshot;
+    $this->get($f->url)->assertOk()->assertSee('Get replacement price');
+    $this->post($f->url, ['action' => 'replace', 'index' => 0])->assertRedirect()->assertSessionHasNoErrors();
+    $quote = Operation::where('kind', 'fedex_requote')->sole();
+    expect($op->fresh()->status)->toBe('unused')
+        ->and($f->provider->bought)->toBe([])
+        ->and(LedgerEntry::where('kind', 'postage')->count())->toBe(0);
+    $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 625])->assertStatus(409);
+    $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 710, 'quote' => $quote->uuid])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 710, 'quote' => $quote->uuid])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    expect($f->provider->bought)->toBe(['3'])
+        ->and($f->checkout->fresh()->snapshot)->toBe($receipt)
+        ->and($this->labels->boxes($f->order, $f->other->id)->first()['shipment_id'])->toBe('shp_box1')
+        ->and(LedgerEntry::where('kind', 'postage')->sum('amount_cents'))->toBe(-710);
+});
+
 it('holds mismatched postage evidence without debiting a guessed cost and reconciles once', function () {
     $f = mmFedExOrder();
     $f->provider->fee = '6.26000';
