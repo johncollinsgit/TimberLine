@@ -61,6 +61,11 @@ beforeEach(function () {
             EvergroveChannelInstallation::IDENTITY => ['shop' => ['id' => 'gid://shopify/Shop/1111', 'myshopifyDomain' => $this->shop, 'plan' => ['partnerDevelopment' => true]],
                 'currentAppInstallation' => ['app' => ['apiKey' => config('evergrove_channel.client_id'), 'id' => 'gid://shopify/App/'.config('evergrove_channel.app_id')],
                     'accessScopes' => array_map(fn ($s) => ['handle' => $s], $this->state->scopes)]],
+            \App\Services\Marketplace\MarketplaceHostedShopify::WALLET => [
+                'shop' => ['id' => $this->state->walletShop ?? 'gid://shopify/Shop/1111', 'myshopifyDomain' => $this->shop,
+                    'paymentSettings' => ['supportedDigitalWallets' => $this->state->wallets ?? ['SHOPIFY_PAY']]],
+                'currentAppInstallation' => ['app' => ['id' => $this->state->walletApp ?? 'gid://shopify/App/'.config('evergrove_channel.app_id')]],
+            ],
             \App\Services\Marketplace\MarketplaceHostedShopify::GRANT => [
                 'shop' => ['id' => $this->state->grantShop ?? 'gid://shopify/Shop/1111', 'myshopifyDomain' => $this->shop, 'currencyCode' => 'USD',
                     'primaryDomain' => ['host' => $this->shop], 'plan' => ['partnerDevelopment' => $this->state->grantDevelopment ?? true]],
@@ -279,6 +284,97 @@ test('only an owner of the maker can launch Shopify setup through the public mar
     expect(Operation::where('kind', 'mm_data_agreement')->count())->toBe(0);
     $this->post($url, ['connect' => 1] + $this->consent)->assertRedirect('https://admin.shopify.com/store/channel-fixture/oauth/install?client_id='.config('evergrove_channel.client_id'));
     expect(Operation::where('kind', 'mm_hosted_store_install')->sole()->payload['owner_id'])->toBe($member->id);
+});
+
+test('a connected owner can choose Shop Pay without releasing marketplace or Shopify orders', function (bool $direct) {
+    config(['marketplace.host' => 'maker-channel.test', 'marketplace.enabled' => true, 'marketplace.checkout_provider' => 'shopify',
+        'marketplace.shop_pay_enabled' => false, 'evergrove_channel.paid_enabled' => false]);
+    \Illuminate\Support\Facades\Route::middleware('web')->group(base_path('routes/marketplace.php'));
+    $routes = new \Illuminate\Routing\RouteCollection;
+    foreach (collect(\Illuminate\Support\Facades\Route::getRoutes()->getRoutes())->sortBy(fn ($r) => str_starts_with((string) $r->getName(), 'marketplace.public.') ? 0 : 1) as $r) {
+        $routes->add($r);
+    }
+    \Illuminate\Support\Facades\Route::setRoutes($routes);
+    $this->withoutVite();
+    $token = mmHostedSession($this->shop);
+    $this->state->published = [];
+    if ($direct) {
+        $this->maker->update(['tenant_id' => null]);
+        $this->install->prepareDirect($this->install->startFromShopify($token), $this->maker, $this->signer->id, $this->consent);
+    } else {
+        $this->install->prepare($this->maker, $this->signer->id, $this->consent);
+    }
+    $this->install->connect($token);
+    $preferences = app(\App\Services\Marketplace\HostedShopPay::class);
+    $option = fn () => $preferences->options($this->maker, $this->signer->id)[0];
+    $catalog = 'https://maker-channel.test/maker/'.$this->maker->id.'/store-catalog';
+    $url = $catalog.'/shop-pay/'.$option()['id'];
+    $data = ['enabled' => '1', 'revision' => $option()['revision']];
+    expect($option()['enabled'])->toBeFalse();
+    $other = \App\Models\Marketplace\Identity::create(['email' => 'other-maker@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $other->id])->post($url, $data)->assertForbidden();
+    $this->maker->memberships()->create(['identity_id' => $other->id, 'active' => true, 'role' => 'owner']);
+    $this->post($url, $data)->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->signer->id]);
+    if ($direct) {
+        $this->get($catalog)->assertOk()->assertSee('Check and show Shop Pay')->assertDontSee('fixture-admin-');
+        if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+            $this->withVite();
+            $directory = storage_path('framework/testing/marketplace-console');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+            file_put_contents($directory.'/shop-pay.html', $this->get($catalog)->assertOk()->getContent());
+        }
+    }
+    $this->state->wallets = ['APPLE_PAY'];
+    $this->post($url, $data)->assertSessionHasErrors('shop_pay');
+    $this->state->wallets = ['SHOPIFY_PAY'];
+    $this->state->walletShop = 'gid://shopify/Shop/123';
+    $this->post($url, $data)->assertSessionHasErrors('shop_pay');
+    unset($this->state->walletShop);
+    $this->state->walletApp = 'gid://shopify/App/999';
+    $this->post($url, $data)->assertSessionHasErrors('shop_pay');
+    unset($this->state->walletApp);
+    expect($option()['enabled'])->toBeFalse();
+    $this->post($url, $data)->assertRedirect()->assertSessionHasNoErrors();
+    expect($option()['enabled'])->toBeTrue()
+        ->and($this->install->settings($this->shop)['hosted_shop_pay'])->toBeTrue()
+        ->and(config('marketplace.shop_pay_enabled'))->toBeFalse()
+        ->and(Operation::where('kind', 'hosted_store_terms')->count())->toBe(0)
+        ->and(\App\Models\Marketplace\Checkout::count())->toBe(0);
+    $row = new \App\Models\Marketplace\ChannelVariant([
+        'maker_id' => $this->maker->id, 'shop_domain' => $this->shop,
+        'channel_installation_id' => $direct ? $option()['id'] : null, 'shopify_store_id' => $direct ? null : $this->store->id,
+    ]);
+    expect(\App\Services\Marketplace\MarketplaceHostedShopify::offersShopPay($row))->toBeTrue();
+    $row->maker_id = $this->maker->id + 1;
+    expect(\App\Services\Marketplace\MarketplaceHostedShopify::offersShopPay($row))->toBeFalse();
+    $row->maker_id = $this->maker->id;
+    if ($direct) {
+        $response = $this->get($catalog)->assertOk()->assertSee('Hide Shop Pay');
+        if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+            file_put_contents($directory.'/shop-pay-selected.html', $response->getContent());
+        }
+    }
+    $this->post($url, $data)->assertSessionHasErrors('shop_pay');
+    $this->state->uninstalled = true;
+    $this->post($url, ['enabled' => 0, 'revision' => $option()['revision']])->assertRedirect()->assertSessionHasNoErrors();
+    expect($option()['enabled'])->toBeFalse()->and(\App\Services\Marketplace\MarketplaceHostedShopify::offersShopPay($row))->toBeFalse();
+})->with([true, false]);
+
+test('the Shop Pay choice expires when its installation changes', function () {
+    $this->install->prepare($this->maker, $this->signer->id, $this->consent);
+    $this->install->connect(mmHostedSession($this->shop));
+    $preferences = app(\App\Services\Marketplace\HostedShopPay::class);
+    $option = $preferences->options($this->maker, $this->signer->id)[0];
+    $preferences->save($this->maker, $this->signer->id, $option['id'], $option['revision'], true);
+    $install = Operation::findOrFail($option['id']);
+    $data = $install->payload;
+    foreach (['installed_at' => $data['installed_at'] + 1, 'channel_gid' => 'changed', 'publication_gid' => 'changed', 'mode' => 'live'] as $field => $value) {
+        $install->update(['payload' => [...$data, $field => $value]]);
+        expect($this->install->settings($this->shop)['hosted_shop_pay'])->toBeFalse();
+    }
+    $install->update(['status' => 'revoked']);
+    expect($preferences->options($this->maker, $this->signer->id))->toBe([]);
 });
 
 test('an abandoned setup expires without reserving the shop for the wrong maker', function () {

@@ -11,6 +11,7 @@ use App\Models\Marketplace\PaymentEvent;
 use App\Models\Marketplace\Store;
 use App\Models\ShopifyStore;
 use App\Models\Tenant;
+use App\Services\Marketplace\HostedCheckoutResume;
 use App\Services\Marketplace\HostedOrderReceipt;
 use App\Services\Marketplace\MarketplaceHostedShopify;
 use App\Services\Marketplace\ShopifyChannelCommission;
@@ -43,7 +44,7 @@ beforeEach(function () {
     $shop = ShopifyStore::create(['tenant_id' => $tenant->id, 'shop_domain' => $domain, 'store_key' => 'retail', 'store_role' => 'retail', 'access_token' => 'retail-fixture', 'installed_at' => now()]);
     $this->row = ChannelVariant::create(['maker_id' => $this->maker->id, 'shopify_store_id' => $shop->id, 'shop_domain' => $domain, 'product_id' => '90',
         'inventory_item_id' => '115', 'variant_id' => '88', 'title' => 'Blue cup', 'checked_at' => now(), 'visible' => true, 'snapshot' => ['price_cents' => 2000, 'available' => true]]);
-    config(['marketplace.order_channels' => [$domain => ['maker_id' => $this->maker->id, 'app_id' => '12345', 'webhook_secret' => 'test-hook',
+    config(['marketplace.order_channels' => [$domain => ['maker_id' => $this->maker->id, 'app_id' => '12345', 'shop_gid' => 'gid://shopify/Shop/112', 'webhook_secret' => 'test-hook',
         'storefront_token' => 'storefront-fixture', 'admin_token' => 'admin-fixture', 'mode' => 'test', 'enabled' => true]]]);
     $this->key = (string) Str::uuid();
     $this->state = (object) ['test' => true, 'payment' => 'PAID', 'subtotal' => '40.00', 'refunded' => '0.00', 'units' => 2, 'app' => 'gid://shopify/App/12345', 'unavailable' => false, 'carts' => 0];
@@ -73,19 +74,42 @@ beforeEach(function () {
             expect($request->header('X-Shopify-Storefront-Access-Token'))->toBe(['storefront-fixture']);
             $input = $request['variables']['input'];
             $state->cartInput = $input;
-            expect($input['sourceName'])->toBe('markets-and-makers')->and($input['lines'])->toBe([['quantity' => 2, 'merchandiseId' => 'gid://shopify/ProductVariant/88']]);
+            $expected = $state->expectedLines ?? [['quantity' => 2, 'merchandiseId' => 'gid://shopify/ProductVariant/88']];
+            expect($input['sourceName'])->toBe('markets-and-makers')->and($input['lines'])->toBe($expected);
+            $state->cartLines = array_map(fn ($line) => ['quantity' => $line['quantity'], 'merchandise' => [
+                'id' => $line['merchandiseId'], 'availableForSale' => true, 'price' => ['amount' => '20.00', 'currencyCode' => 'USD'],
+            ]], $expected);
             $state->attributes = $input['attributes'];
             $state->carts++;
 
             return Http::response(['data' => ['cartCreate' => ['userErrors' => [], 'cart' => ['id' => 'gid://shopify/Cart/fixture?key=fixture',
-                'checkoutUrl' => 'https://'.$domain.'/checkout/fixture', 'lines' => ['nodes' => [['quantity' => 2, 'merchandise' => ['id' => 'gid://shopify/ProductVariant/88',
-                    'price' => ['amount' => '20.00', 'currencyCode' => 'USD']]]]]]]]]);
+                'checkoutUrl' => 'https://'.$domain.'/checkout/fixture', 'lines' => ['nodes' => $state->cartLines]]]]]);
+        }
+        if ($query === HostedCheckoutResume::CART) {
+            expect($request->url())->toBe('https://'.$domain.'/api/2026-10/graphql.json')
+                ->and($request->header('X-Shopify-Storefront-Access-Token'))->toBe(['storefront-fixture'])
+                ->and($request['variables'])->toBe(['id' => 'gid://shopify/Cart/fixture?key=fixture', 'channelId' => null]);
+            $cart = ['id' => $request['variables']['id'], 'checkoutUrl' => 'https://'.$domain.'/checkout/resumed', 'attributes' => $state->attributes,
+                'lines' => ['nodes' => array_reverse($state->cartLines)]];
+            foreach ($state->changedCart ?? [] as $field => $value) {
+                data_set($cart, $field, $value);
+            }
+            if ($state->paymentDuringRead ?? false) {
+                Checkout::sole()->update(['paid_at' => now(), 'status' => 'paid']);
+            }
+
+            return Http::response(['data' => ['cart' => ($state->missingCart ?? false) ? null : $cart]]);
         }
         expect($request->url())->toBe('https://'.$domain.'/admin/api/2026-10/graphql.json')->and($request->header('X-Shopify-Access-Token'))->toBe(['admin-fixture']);
+        if ($query === MarketplaceHostedShopify::WALLET) {
+            return Http::response(['data' => ['shop' => ['id' => 'gid://shopify/Shop/112', 'myshopifyDomain' => $domain,
+                'paymentSettings' => ['supportedDigitalWallets' => $state->wallets ?? ['SHOPIFY_PAY']]],
+                'currentAppInstallation' => ['app' => ['id' => $state->app]]]]);
+        }
         if ($query === MarketplaceHostedShopify::GRANT) {
-            return Http::response(['data' => ['shop' => ['myshopifyDomain' => $domain, 'currencyCode' => 'USD', 'primaryDomain' => ['host' => $domain]],
+            return Http::response(['data' => ['shop' => ['id' => 'gid://shopify/Shop/112', 'myshopifyDomain' => $domain, 'currencyCode' => 'USD', 'primaryDomain' => ['host' => $domain]],
                 'currentAppInstallation' => ['app' => ['id' => 'gid://shopify/App/12345'], 'accessScopes' => array_map(fn ($x) => ['handle' => $x],
-                    ['read_orders', 'read_products', 'unauthenticated_read_product_listings', 'unauthenticated_write_checkouts'])]]]);
+                    ($state->revoked ?? false) ? ['read_orders'] : ['read_orders', 'read_products', 'unauthenticated_read_product_listings', 'unauthenticated_write_checkouts'])]]]);
         }
         if ($query === HostedOrderReceipt::ORIGIN) {
             return Http::response(['data' => ['shop' => ['myshopifyDomain' => $domain],
@@ -146,12 +170,22 @@ it('requests Shop Pay on the attributed cart and applies the verified retail fee
     $this->withSession(['marketplace_identity' => $this->buyer->id])->get($url)->assertOk()->assertSee('name="wallet" value="shop_pay"', false)
         ->assertSee('Add to bag')->assertSee('Other payment methods')->assertSee('Buy with Shop Pay');
     $this->post($url.'/checkout', $data)->assertStatus(303)->assertRedirect('https://connected-channel.myshopify.com/checkout/fixture');
-    $this->post($url.'/checkout', $data)->assertRedirect();
+    $this->post($url.'/checkout', $data)->assertRedirect('https://connected-channel.myshopify.com/checkout/resumed');
+    $this->state->missingCart = true;
+    $this->post($url.'/checkout', $data)->assertConflict();
+    $this->state->missingCart = false;
     $this->post($url.'/checkout', ['quantity' => 2, 'key' => $this->key])->assertConflict();
     $snapshot = Checkout::sole()->snapshot;
     expect($this->state->carts)->toBe(1)->and($this->state->cartInput['buyerIdentity'])->toBe(['preferences' => ['wallet' => ['shop_pay']]])
         ->and(array_column($this->state->attributes, 'value', 'key'))->toBe(['markets_makers_checkout' => $this->key, 'markets_makers_reference' => $snapshot['nonce']])
         ->and($snapshot['commission_bps'])->toBe(750)->and(Checkout::sole()->paid_at)->toBeNull();
+    $receipt = $this->base.'/account/shop-orders/'.$this->key;
+    $this->post($receipt.'/resume')->assertRedirect('https://connected-channel.myshopify.com/checkout/resumed');
+    $this->state->wallets = [];
+    $this->get($receipt)->assertOk()->assertDontSee('Return to Shopify checkout');
+    $this->post($receipt.'/resume')->assertRedirect($receipt)->assertSessionHasErrors('checkout');
+    $this->post($url.'/checkout', $data)->assertUnprocessable();
+    expect($this->state->carts)->toBe(1);
     $event = (string) Str::uuid();
     ($this->send)($event)->assertNoContent();
     ($this->send)($event)->assertNoContent();
@@ -178,6 +212,95 @@ it('keeps the wallet tied to both maker and shop and leaves ordinary checkout un
     expect($this->state->cartInput)->not->toHaveKey('buyerIdentity');
 });
 
+it('resumes only the original buyer’s cart and leaves legacy receipts readable', function () {
+    ($this->buy)()->assertRedirect();
+    $receipt = $this->base.'/account/shop-orders/'.$this->key;
+    $checkout = Checkout::sole();
+    $snapshot = $checkout->snapshot;
+    unset($snapshot['channel_binding'], $snapshot['lines'], $snapshot['shop_pay_requested']);
+    $checkout->update(['snapshot' => $snapshot]);
+    $this->get($receipt)->assertOk()->assertSee($receipt.'/resume')->assertDontSee($checkout->provider_cart['url']);
+    $this->withSession(['marketplace_identity' => $this->owner->id])->post($receipt.'/resume')->assertNotFound();
+    $this->withSession(['marketplace_identity' => $this->buyer->id])->post($receipt.'/resume')
+        ->assertStatus(303)->assertRedirect('https://connected-channel.myshopify.com/checkout/resumed')->assertHeader('Referrer-Policy', 'no-referrer');
+    Http::assertNotSent(fn (Request $request) => $request['query'] === MarketplaceHostedShopify::WALLET);
+    $this->state->revoked = true;
+    $this->post($receipt.'/resume')->assertRedirect($receipt)->assertSessionHasErrors('checkout');
+    config(['marketplace.order_channels' => []]);
+    $this->get($receipt)->assertOk()->assertSee('Blue cup')->assertDontSee('Return to Shopify checkout');
+    $this->post($receipt.'/resume')->assertRedirect($receipt)->assertSessionHasErrors('checkout');
+    expect($this->state->carts)->toBe(1)->and($checkout->fresh()->snapshot)->toBe($snapshot);
+});
+
+it('resumes a guest bag only in its own session with every original variant still available', function () {
+    $second = $this->row->replicate();
+    $second->fill(['variant_id' => '89', 'inventory_item_id' => '116', 'title' => 'Green cup'])->save();
+    $this->state->expectedLines = [['quantity' => 2, 'merchandiseId' => 'gid://shopify/ProductVariant/88'],
+        ['quantity' => 1, 'merchandiseId' => 'gid://shopify/ProductVariant/89']];
+    foreach ([$this->row, $second] as $row) {
+        $this->withSession(['marketplace_identity' => $this->owner->id])->post($this->base.'/maker/'.$this->maker->id.'/selected-catalog/'.$row->id.'/fulfillment',
+            ['accept' => 1, 'terms' => \App\Services\Marketplace\StoreOrderChannels::terms()])->assertRedirect()->assertSessionHasNoErrors();
+    }
+    $this->withSession(['marketplace_identity' => null]);
+    $this->post($this->base.'/shop/store/'.$this->row->id.'/bag', ['quantity' => 2])->assertRedirect('/cart');
+    $this->post($this->base.'/shop/store/'.$second->id.'/bag', ['quantity' => 1])->assertRedirect('/cart');
+    $groups = $this->get($this->base.'/cart')->assertOk()->viewData('shopGroups');
+    $key = reset($groups)['key'];
+    $this->post($this->base.'/cart/store/checkout', ['group' => array_key_first($groups), 'key' => $key])->assertRedirect('https://connected-channel.myshopify.com/checkout/fixture');
+    $receipt = $this->base.'/account/shop-orders/'.$key;
+    $this->post($receipt.'/resume')->assertRedirect('https://connected-channel.myshopify.com/checkout/resumed');
+    $second->update(['visible' => false]);
+    $this->post($receipt.'/resume')->assertRedirect($receipt)->assertSessionHasErrors('checkout');
+    $this->withSession(['marketplace_cart_owner' => Str::random(64)])->post($receipt.'/resume')->assertNotFound();
+    expect(Checkout::sole()->identity_id)->toBeNull()->and($this->state->carts)->toBe(1);
+});
+
+it('blocks stale checkout settings, terms and catalog selections before sending the cart ID', function () {
+    $settings = config('marketplace.order_channels');
+    $domain = $this->row->shop_domain;
+    $settings[$domain]['channel_binding'] = 'original';
+    config(['marketplace.order_channels' => $settings]);
+    ($this->buy)()->assertRedirect();
+    $receipt = $this->base.'/account/shop-orders/'.$this->key;
+    $checkout = Checkout::sole();
+    foreach (['channel_binding' => 'replacement', 'shop_gid' => 'gid://shopify/Shop/113', 'mode' => 'live', 'enabled' => false] as $field => $value) {
+        config(['marketplace.order_channels' => [$domain => [...$settings[$domain], $field => $value]]]);
+        $this->post($receipt.'/resume')->assertRedirect($receipt)->assertSessionHasErrors('checkout');
+    }
+    config(['marketplace.order_channels' => $settings]);
+    $this->row->update(['variant_id' => '91']);
+    $this->post($receipt.'/resume')->assertRedirect($receipt)->assertSessionHasErrors('checkout');
+    $this->row->update(['variant_id' => '88', 'snapshot' => ['price_cents' => 2100, 'available' => true]]);
+    $this->post($receipt.'/resume')->assertRedirect($receipt)->assertSessionHasErrors('checkout');
+    $this->row->update(['snapshot' => ['price_cents' => 2000, 'available' => true]]);
+    $this->get($receipt)->assertOk()->assertSee('Return to Shopify checkout');
+    $checkout->update(['expires_at' => now()->subMinute()]);
+    $this->post($receipt.'/resume')->assertRedirect($receipt)->assertSessionHasErrors('checkout');
+    $checkout->update(['expires_at' => now()->addDay()]);
+    Operation::where('kind', 'hosted_store_terms')->update(['status' => 'revoked']);
+    $this->post($receipt.'/resume')->assertRedirect($receipt)->assertSessionHasErrors('checkout');
+    Http::assertNotSent(fn (Request $request) => $request['query'] === HostedCheckoutResume::CART);
+});
+
+it('refuses a changed or missing Shopify cart and rechecks payment after the read', function () {
+    ($this->buy)()->assertRedirect();
+    $receipt = $this->base.'/account/shop-orders/'.$this->key;
+    foreach (['id' => 'gid://shopify/Cart/other', 'checkoutUrl' => 'https://other.myshopify.com/checkout',
+        'attributes.0.value' => (string) Str::uuid(), 'attributes.1.value' => 'wrong', 'lines.nodes.0.quantity' => 3,
+        'lines.nodes.0.merchandise.id' => 'gid://shopify/ProductVariant/89', 'lines.nodes.0.merchandise.availableForSale' => false,
+        'lines.nodes.0.merchandise.price.currencyCode' => 'CAD', 'lines.nodes.0.merchandise.price.amount' => '22.00'] as $field => $value) {
+        $this->state->changedCart = [$field => $value];
+        $this->post($receipt.'/resume')->assertRedirect($receipt)->assertSessionHasErrors('checkout');
+    }
+    $this->state->changedCart = [];
+    $this->state->missingCart = true;
+    $this->post($receipt.'/resume')->assertRedirect($receipt)->assertSessionHasErrors('checkout');
+    $this->state->missingCart = false;
+    $this->state->paymentDuringRead = true;
+    $this->post($receipt.'/resume')->assertRedirect($receipt)->assertSessionHasErrors('checkout');
+    expect($this->state->carts)->toBe(1)->and(Checkout::sole()->paid_at)->not->toBeNull();
+});
+
 it('takes an attributed Shopify checkout only with maker terms and recognizes one verified sale, refunds and merchant commission', function () {
     $url = $this->base.'/shop/store/'.$this->row->id.'/checkout';
     $input = ['quantity' => 2, 'key' => $this->key];
@@ -194,6 +317,7 @@ it('takes an attributed Shopify checkout only with maker terms and recognizes on
     $commission = Operation::where('kind', MarketplaceHostedShopify::FEE)->sole();
     expect($commission->result['fee_cents'])->toBe(400)->and($commission->status)->toBe('test')->and(Order::count())->toBe(0);
     $this->get($receipt)->assertOk()->assertSee('#100')->assertSee('$44.50');
+    $this->post($receipt.'/resume')->assertRedirect($receipt)->assertSessionHasErrors('checkout');
     $this->state->payment = 'PARTIALLY_REFUNDED';
     $this->state->units = 1;
     $this->state->refunded = '20.00';
