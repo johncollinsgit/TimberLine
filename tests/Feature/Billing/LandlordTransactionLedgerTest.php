@@ -29,6 +29,7 @@ test('landlord can review itemized workspace payment activity from the transacti
         'tenant_id' => $tenant->id,
         'provider' => 'stripe',
         'provider_receipt_id' => 'in_nate_paid',
+        'provider_subscription_id' => 'sub_monthly',
         'invoice_number' => 'EB-NATE-001',
         'status' => 'paid',
         'currency' => 'USD',
@@ -46,6 +47,7 @@ test('landlord can review itemized workspace payment activity from the transacti
         ->assertSeeText('Transaction ledger')
         ->assertSeeText('Collins Electric')
         ->assertSeeText('EB-NATE-001')
+        ->assertViewHas('transactions', fn ($rows) => $rows->sole()['income_source'] === 'Everbranch')
         ->assertSeeText('$125.00')
         ->assertSeeText('Transactions');
 });
@@ -94,6 +96,7 @@ test('incoming activity excludes receipts without signed Stripe paid evidence', 
 
     $response->assertViewHas('summary', fn (array $summary): bool => $summary['incoming_cents'] === 12500
         && $summary['stripe_activity_count'] === 3);
+    $response->assertViewHas('transactions', fn ($rows) => $rows->pluck('income_source')->filter()->isEmpty());
 });
 
 test('Stripe account activity is the primary ledger source and matches an incomplete provider payment', function (): void {
@@ -107,7 +110,7 @@ test('Stripe account activity is the primary ledger source and matches an incomp
         'customer_phone' => '+18645550199',
         'billing_address' => [],
         'authorization_reference' => 'FYF-105',
-        'line_items' => [['description' => 'Payment for Invoice', 'amount_cents' => 10500]],
+        'line_items' => [['category' => 'evergrove_milestone', 'description' => 'Payment for Invoice', 'amount_cents' => 10500]],
         'authorized_subtotal_cents' => 10500,
         'provider_amount_due_cents' => 10500,
         'provider_invoice_id' => 'in_front_yard_open',
@@ -157,6 +160,7 @@ test('Stripe account activity is the primary ledger source and matches an incomp
         ->assertOk();
     $response
         ->assertSeeText('in_front_yard_open')
+        ->assertViewHas('transactions', fn ($rows) => $rows->sole()['income_source'] === 'Evergrove')
         ->assertSeeText('Payment for Invoice')
         ->assertSeeText('laura@frontyardfoods.com')
         ->assertSeeText('Incomplete')
@@ -188,8 +192,8 @@ test('paid direct invoice itemization uses the stored extended amounts exactly o
         'billing_address' => [],
         'authorization_reference' => 'ACME-001',
         'line_items' => [
-            ['description' => 'Hours of work', 'quantity' => 3, 'unit_amount_cents' => 5000, 'amount_cents' => 15000],
-            ['description' => 'Courtesy rate discount', 'quantity' => 1, 'unit_amount_cents' => -4500, 'amount_cents' => -4500],
+            ['category' => 'evergrove_supplemental_work', 'description' => 'Hours of work', 'quantity' => 3, 'unit_amount_cents' => 5000, 'amount_cents' => 15000],
+            ['category' => 'discount', 'description' => 'Courtesy rate discount', 'quantity' => 1, 'unit_amount_cents' => -4500, 'amount_cents' => -4500],
         ],
         'authorized_subtotal_cents' => 10500,
         'provider_total_cents' => 10500,
@@ -215,25 +219,37 @@ test('paid direct invoice itemization uses the stored extended amounts exactly o
         ->get('http://app.theeverbranch.com/landlord/transactions')
         ->assertOk()
         ->assertSeeText('Hours of work')
+        ->assertViewHas('transactions', fn ($rows) => $rows->sole()['income_source'] === 'Evergrove')
         ->assertSeeText('$150.00')
         ->assertSeeText('$-45.00')
         ->assertSeeText('$105.00')
         ->assertDontSeeText('$450.00');
+
+    $invoice->update(['line_items' => [
+        ['category' => 'everbranch_service', 'amount_cents' => 5000],
+        ['category' => 'evergrove_implementation', 'amount_cents' => 5500],
+    ]]);
+    $this->get('http://app.theeverbranch.com/landlord/transactions?q=everbranch')
+        ->assertOk()->assertViewHas('transactions', fn ($rows) => $rows->sole()['income_source'] === 'Evergrove + Everbranch')
+        ->assertViewHas('summary', fn ($summary) => $summary['incoming_cents'] === 10500);
 });
 
 test('a Stripe payment refund is idempotent and appears as an outgoing ledger record', function (): void {
     config()->set('services.stripe.secret', 'sk_test_transactions');
     config()->set('services.stripe.api_base', 'https://stripe.test');
-    Http::fake(['https://stripe.test/v1/refunds' => Http::response([
-        'id' => 're_nate_refund', 'status' => 'succeeded', 'charge' => 'ch_nate_paid',
-    ])]);
+    Http::fake([
+        'https://stripe.test/v1/payment_intents*' => Http::response([], 503),
+        'https://stripe.test/v1/refunds' => Http::response([
+            'id' => 're_nate_refund', 'status' => 'succeeded', 'charge' => 'ch_nate_paid',
+        ]),
+    ]);
 
     $tenant = Tenant::query()->create(['name' => 'Collins Electric', 'slug' => 'collins-electric']);
     $operator = User::factory()->create(['role' => 'admin', 'is_active' => true, 'email_verified_at' => now()]);
     $invoice = TenantDirectInvoice::query()->create([
         'tenant_id' => $tenant->id, 'created_by' => $operator->id, 'status' => 'paid', 'currency' => 'USD',
         'customer_name' => 'Nate', 'customer_email' => 'nate@example.com', 'billing_address' => [], 'authorization_reference' => 'EB-NATE',
-        'line_items' => [['label' => 'Everbranch launch', 'amount_cents' => 12500]], 'authorized_subtotal_cents' => 12500,
+        'line_items' => [['category' => 'everbranch_service', 'label' => 'Everbranch launch', 'amount_cents' => 12500]], 'authorized_subtotal_cents' => 12500,
         'provider_total_cents' => 12500, 'provider_payment_intent_id' => 'pi_nate_paid', 'paid_at' => now(),
     ]);
     $receipt = TenantBillingReceipt::query()->create([
@@ -253,6 +269,8 @@ test('a Stripe payment refund is idempotent and appears as an outgoing ledger re
     $same = app(LandlordTransactionRefundService::class)->refund($receipt, 2500, 'requested_by_customer', 'Nate requested a partial refund.', '3bb456cb-09cc-44ce-a1b9-5b407e594f4d', $operator);
     expect($same->id)->toBe($refund->id);
     Http::assertSentCount(1);
+    $this->actingAs($operator)->get('http://app.theeverbranch.com/landlord/transactions?direction=outgoing')
+        ->assertOk()->assertViewHas('transactions', fn ($rows) => $rows->sole()['income_source'] === 'Everbranch');
 });
 
 test('refund schema migrations tolerate a pre-existing refunds table and retain idempotency indexes', function (): void {

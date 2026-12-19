@@ -85,6 +85,7 @@
             <a href="?tab=customers">Customers</a>
             @if($approved && $canPlanMarkets)<a href="?tab=booth-fees">Maker desk</a>@endif
             <a href="{{ route('marketplace.public.maker.setup', $maker->id) }}">Shop setup</a>
+            @if($approved)<a href="?tab=earnings">Finances</a>@endif
         </div>
     @endif
     @if($approved)

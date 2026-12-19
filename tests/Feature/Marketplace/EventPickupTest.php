@@ -352,6 +352,29 @@ test('event and maker opt in separately, stock gates payment, and approvals belo
     Http::assertNothingSent();
 });
 
+test('native quantity changes preserve the buyer’s original event agreement and never exceed a maker approval', function () {
+    $tenant = \App\Models\Tenant::create(['name' => 'Pickup test', 'slug' => 'pickup-test']);
+    \App\Models\Marketplace\Store::create(['tenant_id' => $tenant->id, 'name' => 'Pickup test', 'host' => 'pickup.test', 'verified_at' => now()]);
+    config(['marketplace.checkout_provider' => 'everbranch']);
+    $offer = enrolledPickup($this, 'personalized');
+    $group = 'pickup:'.$this->location->id;
+    InventoryLevel::create(['listing_id' => $this->listing->id, 'shopify_location_gid' => 'eb:'.$group, 'quantity' => 4]);
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->post($this->base.'/event-pickup/'.$offer->id.'/ask',
+        ['quantity' => 2, 'request_key' => (string) Str::uuid()])->assertRedirect();
+    $ask = PickupAsk::sole();
+    $this->withSession(['marketplace_identity' => $this->seller->id])->post($this->sellerPage.'/requests/'.$ask->id, ['decision' => 'approved'])->assertRedirect();
+    $cart = ['listing_id' => $this->listing->id, 'quantity' => 1, 'group' => $group, 'agreement' => app(EventPickupOffers::class)->agreement($offer), 'ask_id' => $ask->id];
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->post($this->base.'/cart/add', $cart)->assertRedirect('/cart');
+    $key = $this->listing->id.':'.$group;
+    $path = $this->base.'/cart/quantity';
+    $this->post($path, ['key' => $key, 'previous' => 1, 'quantity' => 2, 'ask_id' => 999])->assertRedirect('/cart')->assertSessionHasNoErrors();
+    $this->post($path, ['key' => $key, 'previous' => 2, 'quantity' => 3])->assertSessionHasErrors('quantity');
+    $offer->update(['terms' => 'New pickup instructions.']);
+    $this->post($path, ['key' => $key, 'previous' => 2, 'quantity' => 1])->assertSessionHasErrors('quantity');
+    expect(session('marketplace_cart')[$key])->toMatchArray([...$cart, 'quantity' => 2]);
+    Http::assertNothingSent();
+});
+
 test('the pickup reminder is private and an uncollected resellable item receives one original-provider refund after 48 hours', function () {
     $record = paidPickup($this, enrolledPickup($this));
     expect($record->resolve_at->format('Y-m-d H:i'))->toBe('2026-12-14 21:00');

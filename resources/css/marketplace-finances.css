@@ -1,0 +1,142 @@
+/* The payout destination belongs to the signed-in shop owner. */
+.mh-main .mf-finances {
+    max-width: 840px;
+    margin: 0 auto;
+    font-variant-numeric: tabular-nums;
+    color: var(--mh-green);
+}
+.mf-finances .mf-row, .mf-setup, .mf-payout summary, .mf-payout dl div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+}
+.mh-main .mf-finances :is(h1, h2) {
+    margin: 0;
+    color: inherit;
+    font: bold clamp(22px, 2.4vw, 27px)/1.15 Georgia, serif;
+    letter-spacing: -.035em;
+}
+.mh-main .mf-finances h1 { font-size: clamp(34px, 4vw, 48px); }
+.mh-main .mf-finances :is(p, dl, dd, form, details) { margin: 0; }
+.mh-main .mf-finances p { font-size: 15px; line-height: 1.45; color: #455d4e; }
+.mh-main .mf-finances a { text-underline-offset: 4px; text-decoration: underline; font-weight: 600; }
+.mh-main .mf-finances .mf-row a {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    font-size: 15px;
+}
+.mh-main .mf-finances .mf-sandbox {
+    margin-top: 12px;
+    padding: 8px 12px;
+    background: #fff1c9;
+    color: #684018;
+    border-radius: 8px;
+    font-weight: 600;
+}
+.mf-card {
+    margin-top: 14px;
+    border-radius: 18px;
+    overflow: hidden;
+    border: 1px solid var(--mh-border);
+    background: white;
+}
+.mf-balances {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px clamp(28px, 6vw, 65px);
+    padding: 36px 28px;
+    background: linear-gradient(90deg, #fffdf6 2%, #fffdf6eb 31%, transparent 77%),
+        url('/images/marketplace/welcome/blue-ridge.webp') 70% 54% / cover;
+}
+.mf-balances dt { font-size: 15px; font-weight: 600; }
+.mf-balances dd { font-size: clamp(28px, 3vw, 40px); font-weight: 700; letter-spacing: -.035em; line-height: 1.2; }
+.mf-next {
+    display: flex;
+    justify-content: space-between;
+    gap: 3px 12px;
+    flex-wrap: wrap;
+    padding: 12px 28px;
+    background: #f1f6ef;
+    font-size: 16px;
+}
+.mf-next span { display: inline-flex; align-items: center; gap: 8px; }
+.mh-main .mf-finances .mf-note { padding: 0 28px 12px; background: #f1f6ef; }
+.mf-setup { padding: 22px 28px; gap: 16px 30px; }
+.mf-setup > div { flex: 1 1 300px; }
+.mh-main .mf-finances .mf-setup p { margin-top: 6px; }
+.mh-main .mf-finances .button {
+    font-size: 16px;
+    font-weight: 650;
+    min-height: 48px;
+    width: auto;
+    margin: 0;
+    color: white;
+    background: var(--mh-green);
+    padding: 10px 22px;
+    border-radius: 10px;
+}
+.mh-main .mf-finances .button:hover { background: #215741; }
+.mh-main .mf-finances details { padding: 0; border: 0; background: transparent; }
+.mh-main .mf-finances details summary {
+    cursor: pointer;
+    font-size: 16px;
+    font-weight: 600;
+    list-style: none;
+    display: flex;
+    min-height: 46px;
+    align-items: center;
+    gap: 14px;
+    color: inherit;
+}
+.mf-finances summary::-webkit-details-marker { display: none; }
+.mh-main .mf-finances summary::after {
+    content: '+';
+    color: inherit;
+    font: 600 24px/1 var(--sans);
+    border: 0;
+}
+.mh-main .mf-finances details[open] summary::after { content: '−'; }
+.mh-main .mf-finances .mf-explainer { margin: 3px 0 14px; }
+.mh-main .mf-explainer summary { justify-content: flex-start; }
+.mh-main .mf-finances details p { padding-bottom: 9px; }
+.mh-main .mf-finances .mf-payout, .mh-main .mf-finances .mf-empty { border-top: 1px solid var(--mh-border); padding: 12px 0; }
+.mf-entry {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    border-top: 1px solid var(--mh-border);
+    padding: 12px 30px 12px 0;
+    font-size: 16px;
+    font-weight: 600;
+}
+.mh-main .mf-finances :is(.mf-payout summary, .mf-entry) { flex-wrap: nowrap; }
+.mf-finances :is(.mf-payout, .mf-entry) span { min-width: 0; overflow-wrap: anywhere; }
+.mf-finances :is(.mf-payout, .mf-entry) small { display: block; font-size: 14px; color: #455d4e; font-weight: 500; }
+.mf-finances :is(.mf-payout, .mf-entry) strong { margin-left: auto; font-size: 19px; white-space: nowrap; }
+.mf-payout dl div { padding: 5px 0; font-size: 15px; }
+.mf-payout dl div:first-child { margin-top: 8px; }
+.mf-payout dd { overflow-wrap: anywhere; text-align: right; }
+#finance-activity, #payout-history { scroll-margin-top: 110px; }
+.mf-finances :is(.mf-payout, .mf-entry, nav) + #payout-history { margin-top: 16px; }
+@media (max-width: 660px) {
+    .mf-balances {
+        background: linear-gradient(180deg, #fffcf3 0%, #fffcf3d9 40%, transparent 87%),
+            url('/images/marketplace/welcome/blue-ridge.webp') 61% 55% / cover;
+        justify-content: space-between;
+        padding: 16px 18px 55px;
+        gap: 12px;
+    }
+    .mf-balances dt { font-size: 14px; }
+    .mf-next { padding: 10px 18px; font-size: 15px; }
+    .mh-main .mf-finances .mf-note { padding: 0 18px 10px; }
+    .mh-main .mf-finances :is(.mf-payout summary, .mf-entry) { gap: 9px; }
+    .mf-entry { padding-right: 23px; }
+    .mf-finances :is(.mf-payout, .mf-entry) strong { font-size: 17px; }
+    .mf-setup { padding: 18px; gap: 14px; }
+    .mh-main .mf-finances .mf-setup :is(form, .button) { width: 100%; }
+    .mf-card { margin-top: 8px; }
+    .mh-main .mf-finances .mf-explainer { margin-bottom: 5px; }
+}

@@ -70,7 +70,7 @@ class MarketplaceRates
             self::percentage($gross, $policy['processing_bps']), $policy['processing_cents']);
     }
 
-    private static function percentage(int $cents, int $basisPoints): int
+    public static function percentage(int $cents, int $basisPoints): int
     {
         return intdiv($cents * $basisPoints + 5000, 10000);
     }
@@ -131,7 +131,14 @@ class MarketplaceRates
             return $this->amounts($listing->price_cents, $rate);
         }
 
-        return ['price_cents' => $listing->price_cents, 'rate_id' => $rate->id, 'retail_benefit' => $listing->maker->hasRetailFeeBenefit()];
+        $amounts = ['price_cents' => $listing->price_cents, 'rate_id' => $rate->id, 'retail_benefit' => $listing->maker->hasRetailFeeBenefit()];
+        $terms = app(MarketplaceCancellationTerms::class);
+        if (config('marketplace.stripe_platform.enabled')
+            && ($receipt = $terms->receipt($listing->maker_id)) && $terms->available()) {
+            $amounts['recovery_receipt'] = $receipt->uuid;
+        }
+
+        return $amounts;
     }
 
     public function allocateOrderFees(array $lines): array

@@ -18,6 +18,14 @@ class MarketplaceStripeSandbox
     public function configured(?Store $store): bool
     {
         $secret = (string) config('marketplace.stripe_sandbox.webhook_secret');
+        if (config('marketplace.stripe_sandbox.own_account') && (
+            $secret === config('marketplace.stripe_platform.webhook_secret') || $secret === config('services.stripe.webhook_secret')
+            || config('marketplace.stripe_sandbox.key') === config('services.stripe.secret')
+            || config('marketplace.stripe_sandbox.account_id') === config('services.stripe.account_id')
+            || $store?->tenant?->slug !== 'markets-and-makers'
+        )) {
+            return false;
+        }
 
         return $store && config('marketplace.checkout_provider') === 'everbranch'
             && (int) config('marketplace.stripe_sandbox.store_id') === (int) $store->id
@@ -29,9 +37,12 @@ class MarketplaceStripeSandbox
     private function binding(Store $store): array
     {
         $account = $store->tenant->paymentAccount()->first();
-        $platform = (string) config('services.stripe.account_id');
+        $own = config('marketplace.stripe_sandbox.own_account');
+        $platform = (string) config($own ? 'marketplace.stripe_platform.account_id' : 'services.stripe.account_id');
         $mapped = (string) config('marketplace.stripe_sandbox.live_account_id');
         $hasLiveBinding = app(WebsiteStripeService::class)->live() && preg_match('/^acct_[A-Za-z0-9]+$/D', $platform)
+            && (! $own || ($platform === $mapped && $platform !== config('services.stripe.account_id')
+                && $platform !== config('marketplace.stripe_sandbox.account_id')))
             && $mapped !== '' && $account?->provider === 'stripe_connect' && $account->routingMode() === 'direct'
             && $account->provider_account_id === $mapped;
 
@@ -41,6 +52,7 @@ class MarketplaceStripeSandbox
             'test_account_id' => (string) config('marketplace.stripe_sandbox.account_id'),
             'live_account_id' => $hasLiveBinding ? $mapped : null,
             'live_platform_id' => $hasLiveBinding ? $platform : null,
+            ...($own ? ['own_account' => true] : []),
         ];
     }
 
@@ -66,9 +78,16 @@ class MarketplaceStripeSandbox
 
     private function client(string $account): PendingRequest
     {
-        return Http::asForm()->acceptJson()->withoutRedirecting()->timeout(15)
+        $client = Http::asForm()->acceptJson()->withoutRedirecting()->timeout(15)
             ->withBasicAuth(config('marketplace.stripe_sandbox.key'), '')
-            ->withHeaders(['Stripe-Account' => $account, 'Stripe-Version' => WebsiteStripeService::API_VERSION]);
+            ->withHeaders(['Stripe-Version' => WebsiteStripeService::API_VERSION]);
+        if (! config('marketplace.stripe_sandbox.own_account')) {
+            return $client->withHeaders(['Stripe-Account' => $account]);
+        }
+        $source = $client->get('https://api.stripe.com/v1/account');
+        abort_unless($source->successful() && $source->json('id') === $account && $source->json('country') === 'US', 423);
+
+        return $client;
     }
 
     private function metadata(Operation $op): array
@@ -124,6 +143,7 @@ class MarketplaceStripeSandbox
         }
         abort_unless(is_string($uuid) && Str::isUuid($uuid), 422);
         $op = Operation::where('kind', self::KIND)->where('subject_id', $store->id)->where('uuid', $uuid)->firstOrFail();
+        abort_unless(($op->payload['binding']['own_account'] ?? false) === (bool) config('marketplace.stripe_sandbox.own_account'), 422);
         $meta = $this->metadata($op);
         $id = $object['id'] ?? '';
         abort_unless($op->payload['binding']['test_account_id'] === $event['account'] && $op->payload['binding']['tenant_id'] === (int) $store->tenant_id

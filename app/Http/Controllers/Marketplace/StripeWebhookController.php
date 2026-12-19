@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\PaymentEvent;
 use App\Services\Marketplace\MarketplaceNativeCheckout;
+use App\Services\Marketplace\MarketplaceStripePlatform;
 use App\Services\Marketplace\MarketplaceStripeSandbox;
 use Illuminate\Http\Request;
 
@@ -34,18 +35,50 @@ class StripeWebhookController extends Controller
         };
         $sandboxSecret = (string) config('marketplace.stripe_sandbox.webhook_secret');
         $isSandbox = str_starts_with($sandboxSecret, 'whsec_') && $sandboxSecret !== $secret && $signed($sandboxSecret);
-        abort_unless($isSandbox || $signed($secret), 401);
+        $platform = app(MarketplaceStripePlatform::class);
+        $isPlatform = $signed((string) $platform->webhookSecret());
+        abort_unless($isSandbox || $isPlatform || $signed($secret), 401);
         $payload = json_decode($raw, true, 128);
-        abort_unless(is_array($payload) && preg_match('/^evt_[A-Za-z0-9]+$/D', $payload['id'] ?? '') && preg_match('/^acct_[A-Za-z0-9]+$/D', $payload['account'] ?? ''), 400);
+        abort_unless(is_array($payload) && preg_match('/^evt_[A-Za-z0-9]+$/D', $payload['id'] ?? ''), 400);
+        // Events on the merchant's own account omit "account". Only its dedicated
+        // signed endpoint may supply that identity, never a browser or connected event.
+        if ($isPlatform) {
+            abort_if(array_key_exists('account', $payload) || ($payload['livemode'] ?? null) !== $platform->live(), 400);
+            $payload['account'] = $platform->accountId();
+        }
+        if ($isSandbox && config('marketplace.stripe_sandbox.own_account')) {
+            abort_if(array_key_exists('account', $payload) || ($payload['livemode'] ?? null) !== false, 400);
+            $payload['account'] = config('marketplace.stripe_sandbox.account_id');
+        }
+        abort_unless(preg_match('/^acct_[A-Za-z0-9]+$/D', $payload['account'] ?? ''), 400);
         if ($isSandbox) {
             abort_unless(strtolower($request->getHost()) === strtolower((string) parse_url(config('app.url'), PHP_URL_HOST)), 404);
             app(MarketplaceStripeSandbox::class)->receive($payload);
 
             return response()->json(['received' => true]);
         }
-        abort_if(isset($payload['data']['object']['metadata']['marketplace_sandbox_check']), 422);
+        $metadata = $payload['data']['object']['metadata'] ?? [];
+        if (isset($metadata['marketplace_sandbox_check'])) {
+            // A sandbox can deliver the operator's check to both signed destinations.
+            // Only the operator endpoint above may verify it or change readiness.
+            abort_unless($isPlatform && ! $platform->live()
+                && ($payload['data']['object']['livemode'] ?? null) === false
+                && is_string($metadata['marketplace_sandbox_check'])
+                && \Illuminate\Support\Str::isUuid($metadata['marketplace_sandbox_check'])
+                && ! isset($metadata['marketplace_checkout'])
+                && in_array($payload['type'] ?? null, ['checkout.session.completed', 'checkout.session.expired',
+                    'payment_intent.succeeded', 'payment_intent.canceled'], true), 422);
+
+            return response()->json(['received' => true]);
+        }
+        if ($isPlatform && ($payload['type'] ?? '') === 'transfer.reversed') {
+            app(\App\Services\Marketplace\MarketplaceRefundRecovery::class)->syncTransfer($payload['data']['object']['id'] ?? '');
+
+            return response()->json(['received' => true]);
+        }
         $checkout = $this->checkoutFor($payload);
-        if (! $checkout || ! is_bool($payload['livemode'] ?? null) || $payload['account'] !== ($checkout->snapshot['merchant']['account_id'] ?? null)
+        if (! $checkout || $isPlatform !== ($checkout->snapshot['merchant']['stripe_platform'] ?? false)
+            || ! is_bool($payload['livemode'] ?? null) || $payload['account'] !== ($checkout->snapshot['merchant']['account_id'] ?? null)
             || ($payload['livemode'] ?? null) !== ($checkout->snapshot['merchant']['livemode'] ?? null)) {
             // A Connect destination receives events from the entire platform.
             return response()->json(['received' => true]);
@@ -81,6 +114,13 @@ class StripeWebhookController extends Controller
             $checkout ??= $this->checkoutFor($payload);
             if ($checkout) {
                 abort_unless($payload['account'] === $checkout->snapshot['merchant']['account_id'] && (bool) $payload['livemode'] === (bool) $checkout->snapshot['merchant']['livemode'], 422);
+                if ($checkout->snapshot['manual_card'] ?? false) {
+                    abort_if(str_starts_with($payload['type'], 'checkout.session.'), 422);
+                    if (str_starts_with($payload['type'], 'payment_intent.')) {
+                        abort_unless(($object['metadata']['marketplace_nonce'] ?? '') === $checkout->snapshot['nonce']
+                            && $object['id'] === $checkout->provider_payment_ref, 422);
+                    }
+                }
                 if (str_starts_with($payload['type'], 'checkout.session.')) {
                     abort_unless(($object['metadata']['marketplace_nonce'] ?? '') === $checkout->snapshot['nonce'], 422);
                     if (! $checkout->provider_session_ref) {
@@ -89,8 +129,11 @@ class StripeWebhookController extends Controller
                     abort_unless($checkout->provider_session_ref === $object['id'], 422);
                 }
                 $disputeId = str_starts_with($payload['type'], 'charge.dispute.') ? $object['id'] : null;
-                $order = app(MarketplaceNativeCheckout::class)->reconcile($checkout->fresh(), $disputeId);
-                if ($order && $order->test_mode && ! $order->review_required && $payload['type'] === 'checkout.session.completed' && $payload['livemode'] === false) {
+                $authorizedAt = $payload['type'] === 'payment_intent.amount_capturable_updated'
+                    && ($object['status'] ?? '') === 'requires_capture' && is_int($payload['created'] ?? null) ? $payload['created'] : null;
+                $order = app(MarketplaceNativeCheckout::class)->reconcile($checkout->fresh(), $disputeId, $authorizedAt);
+                if ($order && $order->test_mode && ! ($checkout->snapshot['merchant']['stripe_platform'] ?? false)
+                    && ! $order->review_required && $payload['type'] === 'checkout.session.completed' && $payload['livemode'] === false) {
                     $settings = app(\App\Services\Marketplace\MarketplaceAccess::class)->settings();
                     $settings->forceFill(['readiness' => [...($settings->readiness ?? []), 'stripe_test_account_id' => $checkout->snapshot['merchant']['account_id'], 'stripe_test_store_id' => $checkout->snapshot['merchant']['store_id'], 'stripe_test_order_id' => $order->id]])->save();
                 }

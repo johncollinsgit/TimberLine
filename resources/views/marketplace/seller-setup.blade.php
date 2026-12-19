@@ -101,7 +101,10 @@
                         @endif
                     @endif
                     @if($native)
-                        <p>Markets &amp; Makers deducts commission and {{ $fees['processing'] }} processing per paid order before payout. Bank transfers require private verification. <a href="/maker/{{ $maker->id }}?tab=agreements">Review your rates</a></p>
+                        <p>We deduct commission and {{ $fees['processing'] }} processing per paid order. <a href="/maker/{{ $maker->id }}?tab=agreements">Review your rates</a></p>
+                        @if($maker->status === 'approved')
+                            <a class="button secondary" href="/maker/{{ $maker->id }}?tab=earnings">Finances &amp; payouts</a>
+                        @endif
                         @if(isset($methods['shipping']))<p>Shipping credits offset postage and adjustments. A negative balance pauses new labels until repaid.</p>@endif
                     @endif
                 </details>

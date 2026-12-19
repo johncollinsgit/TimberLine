@@ -20,6 +20,7 @@
         @include('marketplace.partials.maker-more')
     @elseif($tab === 'agreements')
         <a class="text-link" href="{{ route('marketplace.public.fees') }}">Selling fees</a>
+        @include('marketplace.partials.cancellation-terms')
 <section data-mm-pane id="agreements" class="panel"><h2>Your rate agreements</h2><p>Review and accept the terms that apply to your products. Marketplace-funded discounts preserve your agreed earnings. Your ordinary marketplace rate is {{ \App\Services\Marketplace\MarketplaceRates::labels()[$maker->hasRetailFeeBenefit() ? 'retail' : 'standard'] }}.</p>@foreach($agreements as $agreement)@php($accepted=\App\Models\Marketplace\RateAcceptance::where('maker_id',$maker->id)->where('rate_id',$agreement->id)->exists())<details @if(!$accepted) open @endif><summary>{{ $agreement->scope_key }} · {{ $agreement->label() }} · Version {{ $agreement->version }} {{ $accepted ? '· Accepted' : '· Acceptance needed' }}</summary><p class="preserve-lines">{{ $agreement->terms }}</p>@if(!$accepted)<form method="post" action="/maker/{{ $maker->id }}/rates" class="stack">@csrf<input type="hidden" name="rate_id" value="{{ $agreement->id }}"><label class="check"><input type="checkbox" name="accepted" value="1" required>I accept these supplier payment and marketplace fee terms.</label><button class="button compact">Accept agreement</button></form>@endif</details>@endforeach</section>
     @elseif($tab === 'connection')
 <section data-mm-pane id="connection" class="panel">
@@ -39,8 +40,7 @@
             @include('marketplace.partials.sales-customers')
         @endif
     @elseif($tab === 'earnings')
-        <a class="text-link" href="?tab=agreements">Review selling terms</a>
-<section data-mm-pane id="earnings" class="subsection"><h2>Your earnings</h2><div class="panel"><p>Eligible entries awaiting statement review <strong>${{ number_format($balance['eligible'] / 100, 2) }}</strong></p><p>Awaiting fulfillment or financial review <strong>${{ number_format($balance['pending'] / 100, 2) }}</strong></p><p class="help">These balances include live merchandise, shipping credits and refund adjustments. An operator approves the statement, pays through the bank and records the transfer reference below.</p></div><div class="data-table"><table><thead><tr><th>Statement</th><th>Amount</th><th>Status</th><th>Payment reference</th></tr></thead><tbody>@forelse($statements as $statement)<tr><td>{{ $statement->created_at->format('M j, Y') }}</td><td>${{ number_format($statement->amount_cents/100,2) }}</td><td>{{ ucfirst($statement->status) }}</td><td>{{ $statement->bank_reference ?: 'Not paid' }}</td></tr>@empty<tr><td colspan="4">Reviewed supplier statements appear here.</td></tr>@endforelse</tbody></table></div></section>
+        @include('marketplace.partials.maker-finances')
     @else
         @include('marketplace.partials.maker-business')
     @endif

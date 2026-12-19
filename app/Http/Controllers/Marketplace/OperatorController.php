@@ -341,13 +341,13 @@ class OperatorController extends Controller
     public function statement(Request $request, MarketplaceOrders $orders)
     {
         $data = $request->validate([
-            'action' => 'required|in:create,approve,paid,transfer,lookup',
+            'action' => 'required|in:create,approve,paid,transfer,lookup,release',
             'destination' => 'required_if:action,transfer,lookup|string',
             'confirm_transfer' => 'required_if:action,transfer|accepted_if:action,transfer',
             'maker_id' => 'nullable|integer',
-            'statement_id' => 'required_if:action,approve,paid,transfer,lookup|integer',
+            'statement_id' => 'required_if:action,approve,paid,transfer,lookup,release|integer',
             'bank_reference' => 'required_if:action,paid|string|max:160',
-            'expected_cents' => 'required_if:action,approve,paid,transfer,lookup|integer|min:1',
+            'expected_cents' => 'required_if:action,approve,paid,transfer,lookup,release|integer|min:1',
         ]);
         if ($data['action'] === 'create') {
             $orders->statement(Maker::query()->findOrFail($data['maker_id'] ?? 0)->id, $request->user()->id);
@@ -355,6 +355,10 @@ class OperatorController extends Controller
             $statement = Statement::query()->findOrFail($data['statement_id'] ?? 0);
             if ($data['action'] === 'approve') {
                 $orders->approveStatement($statement, $request->user()->id, $data['expected_cents']);
+            } elseif ($data['action'] === 'release') {
+                app(\App\Services\Marketplace\MarketplaceSupplierTransfers::class)->releaseRejected($statement, $request->user(), $data['expected_cents']);
+
+                return back()->with('status', 'Returned to unpaid earnings. No transfer was sent.');
             } elseif (in_array($data['action'], ['transfer', 'lookup'], true)) {
                 abort_unless(app(\App\Services\Marketplace\MarketplaceAccess::class)->canConfirmOrganizer($request->user()), 403);
                 app(\App\Services\Marketplace\MarketplaceSupplierTransfers::class)->send($statement, $request->user()->id, $data['expected_cents'], $data['destination'], $data['action'] === 'lookup');

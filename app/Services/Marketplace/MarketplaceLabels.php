@@ -40,7 +40,7 @@ class MarketplaceLabels
     {
         return LedgerEntry::query()->whereNotNull('eligible_at')
             ->whereIn('order_line_id', OrderLine::select('id')->whereHas('order', fn ($q) => $q->where('test_mode', false)))
-            ->where(fn ($q) => $q->whereNull('statement_id')->orWhereIn('statement_id', Statement::select('id')->where('status', '!=', 'paid')))
+            ->where(fn ($q) => $q->whereNull('statement_id')->orWhereIn('statement_id', Statement::select('id')->whereIn('status', ['review', 'approved'])))
             ->selectRaw('maker_id, SUM(amount_cents) AS balance')->groupBy('maker_id')->havingRaw('SUM(amount_cents) < 0');
     }
 

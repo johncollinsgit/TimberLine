@@ -6,6 +6,7 @@ import './marketplace-collections.js';
 import '../css/marketplace-management.css';
 import '../css/marketplace-maker-home.css';
 import '../css/marketplace-store.css';
+import '../css/marketplace-finances.css';
 import './marketplace-market-plan.js';
 import '../css/marketplace-sales.css';
 import '../css/marketplace-order-dialog.css';

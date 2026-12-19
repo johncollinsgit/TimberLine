@@ -13,7 +13,12 @@ class LedgerEntry extends Model
 
     public function scopeLiveForMaker(Builder $query, int $makerId): Builder
     {
-        $lines = OrderLine::where('maker_id', $makerId)->whereHas('order', fn ($order) => $order->where('test_mode', false))->select('id');
+        return $this->scopeForMaker($query, $makerId, false);
+    }
+
+    public function scopeForMaker(Builder $query, int $makerId, bool $test): Builder
+    {
+        $lines = OrderLine::where('maker_id', $makerId)->whereHas('order', fn ($order) => $order->where('test_mode', $test))->select('id');
 
         return $query->where('maker_id', $makerId)->whereIn('order_line_id', $lines);
     }

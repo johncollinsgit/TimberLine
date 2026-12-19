@@ -1,6 +1,9 @@
 @if(config('marketplace.checkout_provider') === 'everbranch')
 <section class="panel">
     <h2>Stripe sandbox callback</h2>
+    @if(\App\Models\Marketplace\Checkout::where('provider', 'stripe')->latest('id')->value('failure_code') === 'stripe_tax_setup')
+        <p role="alert">Stripe blocked the last checkout. Check the head office address and default product tax code in Stripe Tax.</p>
+    @endif
     @if($stripeSandbox->configured($merchantStore))
         @php($verifiedSandbox = $stripeSandbox->verified($merchantStore))
         @if($verifiedSandbox)
@@ -16,7 +19,7 @@
             <button class="button" type="submit">Open $1.00 Stripe sandbox Checkout</button>
         </form>
     @else
-        <p>Configure this store’s sandbox connected account, test API key and sandbox webhook signing secret to run a test payment.</p>
+        <p>Configure this store’s Stripe sandbox account, test API key and sandbox webhook signing secret to run a test payment.</p>
     @endif
 </section>
 @endif

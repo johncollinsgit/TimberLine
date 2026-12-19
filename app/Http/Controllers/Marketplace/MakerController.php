@@ -8,8 +8,8 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\RateAgreement;
-use App\Models\Marketplace\Statement;
 use App\Models\Marketplace\WorkspaceLink;
+use App\Services\Marketplace\MakerFinances;
 use App\Services\Marketplace\MakerHome;
 use App\Services\Marketplace\MakerPlusDashboard;
 use App\Services\Marketplace\MakerPromise;
@@ -17,7 +17,6 @@ use App\Services\Marketplace\MakerSalesDirectory;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceFulfillment;
-use App\Services\Marketplace\MarketplaceOrders;
 use App\Services\Marketplace\MarketplaceRates;
 use App\Services\Marketplace\MarketplaceShopify;
 use App\Services\Marketplace\ShopImportFile;
@@ -122,7 +121,7 @@ class MakerController extends Controller
         return redirect()->route('marketplace.public.maker.setup', $maker->id)->with('status', 'Application received. Choose how you want to participate.');
     }
 
-    public function dashboard(Request $request, int $id, MarketplaceAccess $access, MarketplaceRates $rates, MarketplaceOrders $orders, MakerPlusDashboard $plus, MakerHome $daily)
+    public function dashboard(Request $request, int $id, MarketplaceAccess $access, MarketplaceRates $rates, MakerPlusDashboard $plus, MakerHome $daily)
     {
         $maker = $access->maker($request, $id);
         $sections = array_merge(...array_values(\App\Services\Marketplace\MarketplaceManagementPresentation::groups('maker')));
@@ -136,6 +135,8 @@ class MakerController extends Controller
         if (! is_string($tab) || ! in_array($tab, ['home', 'more', ...array_keys($sections)], true)) {
             $tab = 'home';
         }
+
+        abort_if($tab === 'earnings' && $request->attributes->has('studio_maker'), 403);
 
         // The daily view never loads listing forms, rate schedules or order history.
         $data = match ($tab) {
@@ -158,10 +159,7 @@ class MakerController extends Controller
             'markets' => ['markets' => \App\Models\Marketplace\Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>=', now())
                 ->with(['pickupLocation', 'makers' => fn ($q) => $q->where('marketplace_makers.id', $maker->id)])->orderBy('starts_at')->get()],
             'storefronts' => ['storeLinks' => \App\Models\Marketplace\StoreLink::where('maker_id', $maker->id)->where('status', 'shared')->get()],
-            'earnings' => [
-                'statements' => Statement::query()->where('maker_id', $maker->id)->latest('id')->limit(30)->get(),
-                'balance' => $orders->unassignedEarnings($maker->id),
-            ],
+            'earnings' => app(MakerFinances::class)->summary($maker, $access->identity($request)),
             'more' => ['plusFeature' => $plus->maker($access->identity($request), $maker)],
             default => [],
         };

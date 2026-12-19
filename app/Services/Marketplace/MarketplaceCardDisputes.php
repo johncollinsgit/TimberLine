@@ -20,7 +20,22 @@ class MarketplaceCardDisputes
         $lineIds = $statement->entries()->select('order_line_id');
         Order::where('provider', 'stripe')->where('test_mode', false)
             ->whereHas('lines', fn ($lines) => $lines->whereIn('id', $lineIds))
-            ->with('checkout')->eachById(fn (Order $order) => $this->refresh($order));
+            ->with('checkout')->eachById(fn (Order $order) => $this->beforeTransfer($order, $statement->maker_id));
+    }
+
+    /** Manual and scheduled payments share the original charge's dispute and refund checks. */
+    public function beforeTransfer(Order $order, ?int $makerId = null): void
+    {
+        $this->refresh($order);
+        $checkout = $order->checkout;
+        if (($checkout->snapshot['merchant']['stripe_platform'] ?? false) === true) {
+            abort_unless($checkout->provider === 'stripe' && $checkout->status === 'paid'
+                && filled($checkout->provider_payment_ref)
+                && $checkout->provider_payment_ref === ($checkout->provider_cart['payment_intent_id'] ?? null)
+                && ($checkout->snapshot['merchant']['livemode'] ?? null) === ! $order->test_mode, 409);
+            app(MarketplaceNativeCheckout::class)->reconcileRefunds($order, true);
+            app(MarketplaceRefundRecovery::class)->verifyBeforeTransfer($order, $makerId);
+        }
     }
 
     public function refresh(Order $order, ?string $expectedId = null, bool $reported = false): void
@@ -34,7 +49,8 @@ class MarketplaceCardDisputes
         $verified = $response?->successful() && $response->json('has_more') === false && is_array($response->json('data'));
         foreach ($verified ? $response->json('data') : [] as $row) {
             if (($row['payment_intent'] ?? null) !== $intent || ($row['livemode'] ?? null) !== $merchant['livemode']
-                || ! is_string($row['status'] ?? null) || ! preg_match('/^dp_[A-Za-z0-9]+$/D', $row['id'] ?? '')) {
+                || ! is_string($row['status'] ?? null) || ! is_string($row['id'] ?? null)
+                || ! preg_match('/^(?:du|dp)_[A-Za-z0-9]+$/D', $row['id'])) {
                 $verified = false;
                 break;
             }

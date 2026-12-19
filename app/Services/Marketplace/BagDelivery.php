@@ -32,9 +32,13 @@ final class BagDelivery
             $listing = $line['listing'];
             $from = $cart[$key]['group'];
             $options = [];
+            $maximum = null;
             if ($listing->status === 'approved' && $listing->maker->status === 'approved' && ! in_array($from, $held, true)) {
                 $native = config('marketplace.checkout_provider') === 'everbranch';
                 $stock = $native ? $listing->levels->pluck('quantity', 'shopify_location_gid') : null;
+                if ($native) {
+                    $maximum = min(99, (int) $stock->get(app(MarketplaceStock::class)->location($listing, $from), 0));
+                }
                 if ($listing->shipping && $this->launch->allowed($listing, 'shipping') && (! $native || $stock->get('eb:shipping:'.$listing->maker_id, 0) >= $line['quantity'])) {
                     $options['shipping'] = ['title' => 'Ship to me'];
                 }
@@ -51,6 +55,9 @@ final class BagDelivery
                         foreach ($this->offers->productChoices($listing, $viewer) as $choice) {
                             $market = $choice['offer']->market;
                             $id = $market->pickup_location_id;
+                            if ($native && $from === 'pickup:'.$id) {
+                                $maximum = min($maximum, $choice['max']);
+                            }
                             if (! $choice['ready'] || $choice['max'] < $line['quantity'] || ! $locations->has($id)
                                 || $markets->get($id)?->id !== $market->id) {
                                 continue;
@@ -72,7 +79,7 @@ final class BagDelivery
             if (! $heldHere && (! $current || $changed)) {
                 $blocked[$from] = true;
             }
-            $items[$key] = ['current' => $current, 'held' => $heldHere, 'review' => ! $heldHere && (! $current || $changed),
+            $items[$key] = ['current' => $current, 'held' => $heldHere, 'maximum' => $maximum, 'review' => ! $heldHere && (! $current || $changed),
                 'days' => MakerShippingSetup::prepDays($listing), 'options' => []];
             foreach ($options as $target => $option) {
                 if (in_array($target, $held, true)) {
@@ -101,6 +108,31 @@ final class BagDelivery
         }
 
         return compact('items', 'together', 'blocked', 'viewer');
+    }
+
+    public function quantity(Request $request, MarketplaceCheckout $checkout, string $key, int $previous, int $quantity): void
+    {
+        abort_unless(config('marketplace.checkout_provider') === 'everbranch', 404);
+        $groups = $checkout->groups($request);
+        $cart = $request->session()->get('marketplace_cart', []);
+        $entry = $cart[$key] ?? null;
+        $group = $entry['group'] ?? '';
+        $line = collect($groups[$group]['lines'] ?? [])->firstWhere('key', $key);
+        if (! $line || ! in_array($line['quantity'], [$previous, $quantity], true)) {
+            throw ValidationException::withMessages(['quantity' => 'Your bag changed. Review the current quantity.'])->redirectTo('/cart');
+        }
+        $checkout->requireEditable($request, $group);
+        // Recheck the requested count against the original location, terms and approved pickup quantity.
+        $line['quantity'] = $quantity;
+        $plan = $this->choices($request, [$group => ['lines' => [$line]]]);
+        $row = $plan['items'][$key];
+        if ($row['held'] || $row['review'] || $quantity > $row['maximum'] || ! app(ExternalOrderStores::class)->available($line['listing'], $quantity)) {
+            throw ValidationException::withMessages(['quantity' => 'That quantity isn’t available for this delivery. Review your bag.'])->redirectTo('/cart');
+        }
+        $this->offers->termsFor($line['listing'], $group, $quantity, $plan['viewer'], $entry);
+        // Absolute quantities make double clicks idempotent. Keep the original attribution and approvals.
+        $cart[$key]['quantity'] = $quantity;
+        $request->session()->put('marketplace_cart', $cart);
     }
 
     private function bundle(array $options): array
