@@ -71,6 +71,7 @@ return [
         'manual_cards' => (bool) env('MARKETPLACE_MANUAL_CARDS', false),
         'publishable_key' => env('MARKETPLACE_STRIPE_PUBLISHABLE_KEY'),
         'automatic_payouts' => (bool) env('MARKETPLACE_AUTOMATIC_PAYOUTS', false),
+        'pilot_payout_maker_ids' => env('MARKETPLACE_PILOT_PAYOUT_MAKER_IDS'),
         'initial_hold_days' => (int) env('MARKETPLACE_INITIAL_HOLD_DAYS', 14),
     ],
     // The dedicated merchant must itself be a Connect platform. Never draw on Everbranch's balance.

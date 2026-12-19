@@ -118,6 +118,11 @@ it('estimates the next Monday transfer using each held sale and no bank arrival 
         ->assertViewHas('balance', fn ($balance) => $balance['pending'] === 4325 && $balance['eligible'] === 4325);
     $this->travel(1)->minute();
     $this->get($this->screen)->assertSeeText('Est. Mon, Dec 28');
+    config(['marketplace.stripe_platform.pilot_payout_maker_ids' => (string) ($makerId + 1)]);
+    $this->get($this->screen)->assertDontSeeText('Est. Mon')->assertSeeText('Payments still require review')
+        ->assertViewHas('balance', fn ($balance) => $balance['eligible'] === 4325);
+    config(['marketplace.stripe_platform.pilot_payout_maker_ids' => (string) $makerId]);
+    $this->get($this->screen)->assertSeeText('Est. Mon, Dec 28');
     $statement = Statement::create(['uuid' => (string) Str::uuid(), 'status' => 'transferred', 'maker_id' => $makerId, 'amount_cents' => 4325]);
     LedgerEntry::oldest('id')->first()->update(['statement_id' => $statement->id]);
     $this->get($this->screen)->assertSeeText('once your bank confirms this deposit')->assertDontSeeText('Est. Mon');

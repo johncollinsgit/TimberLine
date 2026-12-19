@@ -19,6 +19,7 @@ use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCardDisputes;
 use App\Services\Marketplace\MarketplaceMakerSettlements;
 use App\Services\Marketplace\MarketplaceOrders;
+use App\Services\Marketplace\MarketplacePilotParticipants;
 use App\Services\Marketplace\MarketplaceStripePlatform;
 use App\Services\Marketplace\MarketplaceSupplierTransfers;
 use App\Services\Marketplace\MarketplaceTransferFunds;
@@ -134,6 +135,49 @@ beforeEach(function () {
                 'currency' => 'usd', 'source' => $provider->payoutSource]]],
         });
     });
+});
+
+it('keeps live automatic transfers closed without an exact approved maker list', function () {
+    $key = 'marketplace.stripe_platform.pilot_payout_maker_ids';
+    foreach ([null, '', true, 1, '1,*', '1,', '1,08', '1:2', '1,-2', '1,0', '1,1.5', '1,9999999999999999999999999'] as $value) {
+        config([$key => $value]);
+        expect(MarketplacePilotParticipants::permitsPayout(null, true))->toBeFalse()
+            ->and(MarketplacePilotParticipants::permitsPayout(1, true))->toBeFalse();
+    }
+    config([$key => '11, 21']);
+    expect(MarketplacePilotParticipants::permitsPayout(1, true))->toBeFalse()
+        ->and(MarketplacePilotParticipants::permitsPayout(11, true))->toBeTrue()
+        ->and(MarketplacePilotParticipants::permitsPayout(21, true))->toBeTrue();
+});
+
+it('scopes new weekly transfers independently from buyer access and already sent deposits', function () {
+    $maker = $this->maker->id;
+    $key = 'marketplace.stripe_platform.pilot_payout_maker_ids';
+    config([$key => (string) ($maker + 1), 'marketplace.stripe_platform.pilot_maker_listings' => $maker.':2']);
+    $this->artisan('marketplace:settle-makers')->assertSuccessful();
+    expect(app(MarketplaceMakerSettlements::class)->settle($maker))->toBeNull()
+        ->and(Statement::count())->toBe(0)->and($this->provider->sent)->toBe(0);
+    Http::assertNothingSent();
+
+    config([$key => (string) $maker, 'marketplace.stripe_platform.pilot_maker_listings' => '']);
+    $this->artisan('marketplace:settle-makers')->assertSuccessful();
+    $statement = Statement::sole();
+    expect($this->provider->sent)->toBe(1)->and($statement->status)->toBe('transferred');
+    config([$key => '']);
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
+    expect($statement->fresh()->status)->toBe('paid')->and($this->provider->sent)->toBe(1);
+});
+
+it('rechecks maker approval inside the settlement lock before claiming any balance', function () {
+    $key = 'marketplace.stripe_platform.pilot_payout_maker_ids';
+    config([$key => (string) $this->maker->id]);
+    $this->provider->afterPreflight = fn () => config([$key => '']);
+    $this->artisan('marketplace:settle-makers')->assertFailed();
+    expect(Statement::count())->toBe(0)
+        ->and(Operation::where('kind', MarketplaceMakerSettlements::KIND)->count())->toBe(0)
+        ->and(LedgerEntry::whereNotNull('statement_id')->count())->toBe(0)
+        ->and($this->provider->sent)->toBe(0);
 });
 
 it('transfers once after fulfillment and verifies the actual bank batch before showing a deposit', function () {
