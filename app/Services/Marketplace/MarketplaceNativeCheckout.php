@@ -52,7 +52,7 @@ class MarketplaceNativeCheckout
         $platform = app(MarketplaceStripePlatform::class);
         $pilot = app(MarketplacePilotAccess::class);
         if ($pilot->active() && ! $pilot->configured()) {
-            $reasons[] = 'Set the pilot buyer IDs and maker/listing pairs and enable dedicated manual card checkout.';
+            $reasons[] = 'Approve pilot buyers, listings and payout recipients, then enable manual card checkout.';
         }
         if ($pilot->active() && ! MarketplaceCardWindow::hasPublishableKey($platform->live())) {
             $reasons[] = 'Set the marketplace publishable key for the selected Stripe mode.';

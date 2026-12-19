@@ -49,21 +49,22 @@ Turning off cancellation-term approval stops new checkouts from attaching receip
 
 #### Private card pilot
 
-The live native marketplace platform requires two explicit lists in addition to the gross cap. Record the approvals before opening checkout. Use IDs from the same environment as the checkout.
+The live native marketplace platform requires three explicit lists in addition to the gross cap. Record the approvals before opening checkout. Use IDs from the same environment as the checkout.
 
 | Setting | Required value |
 | --- | --- |
 | `MARKETPLACE_PILOT_BUYER_IDS` | Active marketplace identity IDs, comma separated. For example, `41,52`. |
-| `MARKETPLACE_PILOT_MAKER_LISTINGS` | Exact approved maker and listing ID pairs. For example, `7:93,8:94`. |
+| `MARKETPLACE_PILOT_MAKER_LISTINGS` | Exact approved maker and listing ID pairs, such as `7:93,8:94`. |
+| `MARKETPLACE_PILOT_PAYOUT_MAKER_IDS` | Makers approved for settlement, such as `7,8`. A pilot sale needs the maker on this list even while weekly transfers are off. |
 
 These examples are fictional. Check each listing's current maker and approved status. Each participating maker needs an approved delivery setup and a distinct, ready Stripe recipient tied to an active owner. Confirm the publishable key belongs to the selected Stripe account and mode. The app rechecks saved recipient readiness and delivery eligibility on checkout. Transfer processing separately verifies each recipient at Stripe.
 
 Anyone on the buyer list can buy any allowed pair. A missing, empty or malformed list closes admissions. The buyer must sign in to the invited marketplace account. An email entered at checkout grants no access. Every item in the submitted delivery group must qualify. Only manual cards can start a native pilot checkout. Independently hosted stores retain their own checkout policies.
 
 1. Keep checkout disabled while applying the lists to web and worker processes. Refresh cached configuration and restart workers through the deployment process. Resolve any outstanding hosted payment links and earlier unconfirmed test checkouts before enabling the pilot. Retain the original account configuration for reconciliation.
-2. Rehearse in a separate test database with dedicated sandbox credentials. Setting either list enables the same restrictions there. Leave both unset only for unrestricted sandbox checks, including guests. Verify rejection of a signed-out buyer, a different account, a wrong maker pair and a mixed bag. Verify one authorized low-value order, the 30-minute cancellation window, final shipping and tax, capture, receipt and maker balances.
+2. Rehearse in a separate test database with dedicated sandbox credentials. Setting either buyer IDs or maker/listing pairs enables restricted sandbox checkout. Supply the payout list separately to test settlement restrictions. Leave all three unset for unrestricted sandbox checks, including guests. Verify rejection of a signed-out buyer, a different account, a wrong maker pair and a mixed bag. Verify one authorized low-value order, the 30-minute cancellation window, final shipping and tax, capture, receipt and maker balances.
 3. The browser requests a fresh server check immediately before Stripe confirmation. The server verifies that a new charge was initiated within two minutes of that check and rechecks eligibility when admitting the hold. A stale Stripe form can still result in a temporary bank hold. The worker voids an ineligible hold through the original PaymentIntent's cancel endpoint and releases stock only after confirmation. A delayed webhook uses charge creation time. Keep card processing and signed callbacks running.
-4. To pause, disable marketplace checkout and refresh all processes. To narrow access, remove the corresponding IDs or pairs and refresh all processes. Existing admitted holds, adjustments, captures and refunds continue. Do not remove credentials or switch to a different merchant during a pause.
+4. To pause, disable marketplace checkout and refresh all processes. To narrow access, remove the corresponding IDs or pairs and refresh all processes. The payout list independently limits new weekly claims, including when sales are closed. Removing a maker prevents new pilot checkouts and new automatic claims for that maker. Resolve any unpaid earnings before removing a maker. Existing admitted holds, adjustments, captures, refunds and bank reconciliation continue. Do not remove credentials or switch to a different merchant during a pause.
 
 #### Activation
 

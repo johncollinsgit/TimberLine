@@ -21,44 +21,23 @@ final class MarketplacePilotAccess
                 || config('marketplace.stripe_platform.pilot_maker_listings') !== null);
     }
 
-    /** A malformed entry closes the entire list. Never coerce names, ranges, wildcards or partial IDs. */
-    private function entries(string $key, int $parts): array
-    {
-        $value = config('marketplace.stripe_platform.'.$key);
-        if (! is_string($value)) {
-            return [];
-        }
-        $entries = array_map('trim', explode(',', $value));
-        foreach ($entries as $entry) {
-            $ids = explode(':', $entry);
-            if (count($ids) !== $parts) {
-                return [];
-            }
-            foreach ($ids as $id) {
-                if ((int) $id < 1 || (string) (int) $id !== $id) {
-                    return [];
-                }
-            }
-        }
-
-        return $entries;
-    }
-
     public function configured(): bool
     {
         return config('marketplace.stripe_platform.enabled') && config('marketplace.stripe_platform.manual_cards')
-            && $this->entries('pilot_buyer_ids', 1) && $this->entries('pilot_maker_listings', 2);
+            && MarketplacePilotParticipants::entries('pilot_buyer_ids') && MarketplacePilotParticipants::entries('pilot_maker_listings', 2)
+            && MarketplacePilotParticipants::permitsPayout(null, (bool) config('marketplace.stripe_platform.live'));
     }
 
     private function allows(?Identity $buyer, array $listings): bool
     {
-        if (! $buyer || ! $listings || ! in_array((string) $buyer->id, $this->entries('pilot_buyer_ids', 1), true)) {
+        if (! $buyer || ! $listings || ! in_array((string) $buyer->id, MarketplacePilotParticipants::entries('pilot_buyer_ids', 1), true)) {
             return false;
         }
-        $approved = $this->entries('pilot_maker_listings', 2);
+        $approved = MarketplacePilotParticipants::entries('pilot_maker_listings', 2);
         $recipients = [];
         foreach ($listings as $listing) {
             if (! $listing || $listing->status !== 'approved' || $listing->maker?->status !== 'approved'
+                || ! MarketplacePilotParticipants::permitsPayout($listing->maker_id, (bool) config('marketplace.stripe_platform.live'))
                 || ! in_array($listing->maker_id.':'.$listing->id, $approved, true)) {
                 return false;
             }
