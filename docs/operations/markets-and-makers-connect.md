@@ -16,6 +16,14 @@ Keep standard native commission at 10% of merchandise plus 3% and 25¢ processin
 4. **Prove settlement.** Fulfill one maker first and leave the second pending. Verify ledger credits against accepted terms and fees, wait out the first-payment hold, then run settlement twice. Check the two transfer destinations and amounts against a single payment. Reconcile each destination payment to the actual automatic payout and test late failure. Confirm refund and dispute holds, unavailable balance, mismatched recipient and timeout recovery. Test the operator stop and recovery path.
 5. **Release separately.** Require the above evidence, a signed sandbox callback bound to the intended live merchant, live verification, adequate platform balance and a reviewed merchant pilot before opening general sales. No production access or payout authority follows from this document.
 
+## When Stripe pauses maker setup
+
+If Stripe returns `account_creation_losses_collector_unavailable`, the maker sees **Payout setup paused**. Check the platform account and mode in Stripe Connect → Platform profile. For this integration, buyers pay the marketplace, payouts can be split between sellers, and sellers use Express with Stripe-hosted onboarding. Confirm that the authorized business representative has approved the refund and chargeback responsibilities. Stripe's acknowledgment can apply to relevant live transactions even from a sandbox.
+
+After the platform resolves the block, the original signed-in owner can use **Retry setup** in Finances. The app reuses the reserved request, account binding and idempotency key. After 29 days, review the original operation against Stripe before starting another. Do not replace the owner, change liability settings on the request or create a second account to clear the warning.
+
+A manual test payout can exercise a bank connection. Only a paid, unreversed automatic bank payout with completed reconciliation and the matching destination payment and amount proves the first deposit.
+
 ## Configuration
 
 - Keep the marketplace's public, store and provider checkout controls independent. Use the native everbranch checkout provider. Configure MARKETPLACE_STRIPE_PLATFORM_ENABLED, MARKETPLACE_STRIPE_PLATFORM_ACCOUNT_ID, MARKETPLACE_STRIPE_PLATFORM_SECRET, MARKETPLACE_STRIPE_PLATFORM_LIVE and MARKETPLACE_STRIPE_PLATFORM_WEBHOOK_SECRET together. The platform secret must belong to the account collecting the payment. Keep it distinct from billing. A live key is accepted only in production. Test keys for this path are confined to local and testing environments.

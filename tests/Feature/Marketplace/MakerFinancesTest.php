@@ -342,6 +342,50 @@ it('requires verified transfers and automatic bank deposits before releasing the
     'rejected account' => [['configuration' => ['recipient' => ['capabilities' => ['stripe_balance' => ['payouts' => ['status' => 'rejected']]]]]], 'Setup needs review'],
 ]);
 
+it('explains a platform profile denial and lets only the original owner resume the frozen setup', function () {
+    Http::fake([
+        'https://api.stripe.com/v1/account' => Http::response($this->platform),
+        'https://api.stripe.com/v2/core/accounts' => Http::sequence()
+            ->push(['error' => ['code' => 'account_creation_losses_collector_unavailable', 'message' => 'Private Stripe diagnostic']], 400)
+            ->push($this->incomplete),
+        'https://api.stripe.com/v2/core/account_links' => Http::response($this->link),
+    ]);
+
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->screen)->assertSessionHasNoErrors();
+    $this->get($this->screen)->assertOk()->assertSeeText('Payout setup paused')
+        ->assertSeeText('Retry setup')->assertDontSeeText('Continue setup')->assertDontSee('Private Stripe diagnostic');
+    $this->get($this->screen)->assertSeeText('Payout setup paused');
+    $operation = Operation::where('kind', 'mm_maker_recipient')->sole();
+    expect($operation->status)->toBe('reserved')->and($operation->result)->toBe(['blocked' => 'platform_profile'])
+        ->and(app(MakerStripeOnboarding::class)->destination($this->maker->id))->toBeNull();
+    Http::assertNotSent(fn ($r) => $r->url() === 'https://api.stripe.com/v2/core/account_links');
+    $other = Identity::create(['email' => 'other@studio.example.test', 'active' => true]);
+    Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $other->id, 'role' => 'owner', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $other->id])->post($this->start, ['action' => 'start'])->assertForbidden();
+
+    $this->owner->update(['email' => 'updated@studio.example.test']);
+    $this->withSession(['marketplace_identity' => $this->owner->id])->post($this->start, ['action' => 'start'])->assertRedirect($this->url);
+    $requests = Http::recorded(fn ($r) => $r->url() === 'https://api.stripe.com/v2/core/accounts')->values();
+    expect($requests)->toHaveCount(2)
+        ->and($requests[0][0]->header('Idempotency-Key'))->toBe([$operation->uuid])
+        ->and($requests[1][0]->header('Idempotency-Key'))->toBe([$operation->uuid])
+        ->and($requests[1][0]->data())->toBe($requests[0][0]->data())
+        ->and($operation->fresh()->result)->toBe(['account' => 'acct_maker']);
+    $this->get($this->screen)->assertSeeText('Continue setup')->assertDontSeeText('Payout setup paused');
+});
+
+it('requires review when a platform profile denial outlives the original retry window', function () {
+    Http::fake([
+        'https://api.stripe.com/v1/account' => Http::response($this->platform),
+        'https://api.stripe.com/v2/core/accounts' => Http::response(['error' => ['code' => 'account_creation_losses_collector_unavailable']], 400),
+    ]);
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->screen);
+    $this->travel(29)->days();
+    $this->get($this->screen)->assertSeeText('Setup needs review')->assertDontSeeText('Retry setup');
+    $this->post($this->start, ['action' => 'start'])->assertForbidden();
+    expect(Http::recorded(fn ($r) => $r->url() === 'https://api.stripe.com/v2/core/accounts'))->toHaveCount(1);
+});
+
 it('replays one frozen account request after an ambiguous result and stops before idempotency expires', function () {
     Http::fake(['https://api.stripe.com/v1/account' => Http::response($this->platform),
         'https://api.stripe.com/v2/core/accounts' => Http::response([], 503)]);

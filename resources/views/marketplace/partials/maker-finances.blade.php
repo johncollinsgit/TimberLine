@@ -26,6 +26,7 @@
     [$heading, $copy, $action, $button] = match ($setup) {
         'new' => ['Get paid', 'Verify your identity and bank with Stripe to authorize automatic payouts.', 'start', 'Set up payouts'],
         'reserved', 'incomplete' => ['Finish payout setup', 'Pick up where you left off in Stripe.', 'start', 'Continue setup'],
+        'platform_blocked' => ['Payout setup paused', 'Markets & Makers needs to update its Stripe settings. Retry after support confirms the fix.', 'start', 'Retry setup'],
         'verifying' => ['Verification in progress', 'Stripe is reviewing your details.', 'check', 'Check status'],
         'ready' => ['Bank connected', $automatic ? 'Transfers run Mondays at 8 a.m. ET. Bank delivery follows.' : 'Your payout details are verified. Payments still require review.', 'manage', 'Manage in Stripe'],
         'expired' => ['Setup needs review', 'Contact us so we can check your payout account.', null, null],
@@ -82,6 +83,9 @@
             <div>
                 <h2>{{ $heading }}</h2>
                 <p>{{ $copy }}</p>
+                @if($setup === 'platform_blocked')
+                    <a href="{{ route('marketplace.public.help') }}">Contact support</a>
+                @endif
             </div>
             @if($action)
                 <form action="{{ route('marketplace.public.maker.payouts.open', $maker->id) }}" method="post">

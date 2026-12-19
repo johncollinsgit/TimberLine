@@ -150,8 +150,13 @@ class MakerStripeOnboarding
         if ($operation->payload['owner_id'] !== $owner->id) {
             return 'managed';
         }
-        if ($operation->status === 'reserved' && ! $this->canReplay($operation)) {
-            return 'expired';
+        if ($operation->status === 'reserved') {
+            if (! $this->canReplay($operation)) {
+                return 'expired';
+            }
+            if (($operation->result['blocked'] ?? null) === 'platform_profile') {
+                return 'platform_blocked';
+            }
         }
 
         return $operation->status;
@@ -189,6 +194,10 @@ class MakerStripeOnboarding
             abort_unless($setup && $operation->status === 'reserved' && $this->canReplay($operation), 409);
             $response = (clone $client)->withHeaders(['Idempotency-Key' => $operation->uuid])
                 ->post($endpoint, $operation->payload['request']);
+            if ($v2 && $response->clientError() && $response->json('error.code') === 'account_creation_losses_collector_unavailable') {
+                // Only the platform can resolve this. Keep the original request and expiry for a signed-in retry.
+                $operation->update(['result' => ['blocked' => 'platform_profile']]);
+            }
         } else {
             abort_unless($this->validRecipientId($id), 409);
             $response = $client->get($endpoint.'/'.$id, $v2 ? ['include' => MakerStripeRecipientV2::INCLUDE] : []);

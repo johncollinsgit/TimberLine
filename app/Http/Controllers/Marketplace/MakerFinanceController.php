@@ -53,6 +53,9 @@ class MakerFinanceController extends Controller
             if ($failure instanceof HttpExceptionInterface && $failure->getStatusCode() === 403) {
                 throw $failure;
             }
+            if ($action === 'start' && $this->onboarding->status($maker, $owner) === 'platform_blocked') {
+                return redirect($back, 303);
+            }
 
             return redirect($back, 303)->withErrors(['payouts' => 'We couldn’t confirm your payout setup. Please try again.']);
         }
