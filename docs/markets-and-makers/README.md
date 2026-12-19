@@ -136,6 +136,8 @@ The [native iPhone project](https://github.com/johncollinsgit/TimberLine/pull/82
 
 For shipping use a funded, approved FedEx account through the configured EasyPost integration. Set `MARKETPLACE_EASYPOST_KEY` and `MARKETPLACE_FEDEX_ACCOUNT` privately, with `MARKETPLACE_FEDEX_ENABLED` and `MARKETPLACE_FEDEX_LABELS` for controlled testing. Leave `MARKETPLACE_FEDEX_LIVE_VERIFIED` off until funding, permissions, label, tracking and void tests are complete. A blocked or unconfigured carrier must not silently fall back to an estimated price.
 
+For independent makers, the [USPS Wallet setup](../operations/markets-and-makers-shipping.md#usps-verification-on-december-18-2026) covers Ground Advantage, Priority Mail, label recovery and pending voids. Shopify-hosted orders stay in their original stores.
+
 - US shipping uses the confirmed delivery address and a maximum of 12 parcels per group. Stack compatible items conservatively by maker and box. Fragile or separate items get their own packages. Confirm physical fit and dimensions before inviting that seller.
 - The quote defaults to eligible ground service. Show a faster option when available. The 15-minute quote is bound to the cart and package configuration. Checkout has a separate payment window of up to 45 minutes. Do not infer failed payment from time alone.
 - Buy and reprint a private label, produce a packing slip, then confirm handoff. Check 4×6 and standard paper at actual size. Verify a void before replacement. An item refund needs its own postage decision. Do not rebuy after a timeout. Review the original request in `/marketplace/operations/labels`.

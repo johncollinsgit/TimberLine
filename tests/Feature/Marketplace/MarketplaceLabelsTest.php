@@ -55,7 +55,10 @@ function mmFedExOrder(bool $live = false): object
             'items' => [$supplier->id => 1], 'cents' => 625, 'parcel' => $parcel, 'origin' => $address, 'return' => $address];
     }
     $checkout = Checkout::create(['uuid' => (string) Str::uuid(), 'session_hash' => hash('sha256', 'fixture'), 'provider' => 'stripe', 'connection_id' => null, 'group_key' => 'shipping',
-        'status' => 'paid', 'expires_at' => now(), 'paid_at' => now(), 'snapshot' => ['carrier' => ['account' => app(MarketplaceFedEx::class)->account(), 'parcels' => $boxes, 'destination' => $address]]]);
+        'status' => 'paid', 'expires_at' => now(), 'paid_at' => now(), 'provider_payment_ref' => 'pi_fixture', 'snapshot' => [
+            'lines' => [['maker_id' => $maker->id, 'listing_id' => $maker->id, 'quantity' => 2],
+                ['maker_id' => $other->id, 'listing_id' => $other->id, 'quantity' => 1]],
+            'shipping_by_maker' => [$maker->id => 1250, $other->id => 625], 'shipping_cents' => 1875, 'carrier' => ['account' => app(MarketplaceFedEx::class)->account(), 'parcels' => $boxes, 'destination' => $address]]]);
     $order = Order::create(['provider' => 'stripe', 'checkout_id' => $checkout->id, 'connection_id' => null, 'provider_order_gid' => 'cs_fixture', 'number' => 'MM-TEST', 'identity_id' => $buyer->id,
         'email_hash' => hash('sha256', $buyer->email), 'customer' => ['email' => $buyer->email], 'group_key' => 'shipping', 'merchandise_cents' => 3000, 'shipping_cents' => 1875,
         'total_cents' => 4875, 'shipping_allocated_at' => now(), 'test_mode' => ! $live, 'status' => 'paid']);
@@ -133,9 +136,9 @@ it('lets only the maker buy and reprint their boxes and tracks each box after ha
     $this->get($f->url)->assertForbidden();
     $this->withSession(['marketplace_identity' => $f->owner->id])->get($f->url)->assertOk()->assertSee('Create test label')->assertDontSee('Soap');
     $this->post($f->url, ['action' => 'buy', 'index' => 1, 'accepted' => 625])->assertNotFound();
-    $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 1])->assertStatus(422);
-    $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 625])->assertRedirect()->assertSessionHasNoErrors();
-    $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 625])->assertRedirect()->assertSessionHasNoErrors();
+    $this->post($f->url, ['action' => 'buy', 'index' => 0, 'parcel' => $this->labels->boxes($f->order, $f->maker->id)[0]['uuid'], 'accepted' => 1])->assertStatus(422);
+    $this->post($f->url, ['action' => 'buy', 'index' => 0, 'parcel' => $this->labels->boxes($f->order, $f->maker->id)[0]['uuid'], 'accepted' => 625])->assertRedirect()->assertSessionHasNoErrors();
+    $this->post($f->url, ['action' => 'buy', 'index' => 0, 'parcel' => $this->labels->boxes($f->order, $f->maker->id)[0]['uuid'], 'accepted' => 625])->assertRedirect()->assertSessionHasNoErrors();
     if (isset($directory)) {
         file_put_contents($directory.'/maker-labels.html', $this->get($f->url)->assertOk()->getContent());
     }
@@ -144,7 +147,7 @@ it('lets only the maker buy and reprint their boxes and tracks each box after ha
     $this->get($f->url.'/1/print')->assertNotFound();
     $this->post($f->url, ['action' => 'ship', 'confirm' => '1'])->assertSessionHasErrors('shipping');
     expect($f->line->fresh()->fulfilled_at)->toBeNull();
-    $this->post($f->url, ['action' => 'buy', 'index' => 2, 'accepted' => 625])->assertRedirect()->assertSessionHasNoErrors();
+    $this->post($f->url, ['action' => 'buy', 'index' => 2, 'parcel' => $this->labels->boxes($f->order, $f->maker->id)[2]['uuid'], 'accepted' => 625])->assertRedirect()->assertSessionHasNoErrors();
     if (isset($directory)) {
         file_put_contents($directory.'/maker-handoff.html', $this->get($f->url)->assertOk()->getContent());
     }
@@ -238,8 +241,8 @@ it('quotes a replacement only after confirmed void and binds fresh consent to th
     $this->get($f->url)->assertOk()->assertSee('7.10')->assertSee('Replacement quote');
     $quote = Operation::where('kind', 'fedex_requote')->firstOrFail();
     expect($f->provider->bought)->toBe(['0']);
-    $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 625])->assertStatus(409);
-    $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 710, 'quote' => $quote->uuid])->assertRedirect()->assertSessionHasNoErrors();
+    $this->post($f->url, ['action' => 'buy', 'index' => 0, 'parcel' => $this->labels->boxes($f->order, $f->maker->id)[0]['uuid'], 'accepted' => 625])->assertStatus(409);
+    $this->post($f->url, ['action' => 'buy', 'index' => 0, 'parcel' => $this->labels->boxes($f->order, $f->maker->id)[0]['uuid'], 'accepted' => 710, 'quote' => $quote->uuid])->assertRedirect()->assertSessionHasNoErrors();
     $this->post($f->url, ['action' => 'void', 'index' => 0, 'confirm' => 1])->assertStatus(409);
     $this->post($f->url, ['action' => 'ship', 'confirm' => 1, 'handoff' => str_repeat('0', 64)])->assertSessionHasErrors('shipping');
     $this->get($f->url.'/0/print')->assertOk();
@@ -421,8 +424,8 @@ it('repackages only remaining paid units after a confirmed void and keeps every 
         ->and($f->checkout->fresh()->snapshot)->toBe($receipt)
         ->and($f->provider->bought)->toBe(['0']);
     $this->get($f->url.'/0/slip')->assertOk()->assertSee('Box 1 of 1')->assertSee('<td>1</td>', false)->assertDontSee('Soap');
-    $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 625])->assertStatus(409);
-    $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 710, 'quote' => $plan->uuid])->assertRedirect()->assertSessionHasNoErrors();
+    $this->post($f->url, ['action' => 'buy', 'index' => 0, 'parcel' => $this->labels->boxes($f->order, $f->maker->id)[0]['uuid'], 'accepted' => 625])->assertStatus(409);
+    $this->post($f->url, ['action' => 'buy', 'index' => 0, 'parcel' => $this->labels->boxes($f->order, $f->maker->id)[0]['uuid'], 'accepted' => 710, 'quote' => $plan->uuid])->assertRedirect()->assertSessionHasNoErrors();
     $boxes = $this->labels->boxes($f->order, $f->maker->id);
     $this->post($f->url, ['action' => 'ship', 'confirm' => '1', 'handoff' => MarketplaceLabels::handoff($boxes)])->assertSessionHasNoErrors();
     expect($f->provider->bought)->toBe(['0', '3'])

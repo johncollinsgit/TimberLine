@@ -23,6 +23,13 @@ return [
         'places' => (bool) env('MARKETPLACE_GOOGLE_MAPS_PLACES', false),
     ],
     'seller_checks' => (bool) env('MARKETPLACE_SELLER_CHECKS', false),
+    'usps' => [
+        'enabled' => (bool) env('MARKETPLACE_USPS_ENABLED', false),
+        'key' => env('MARKETPLACE_USPS_EASYPOST_KEY'),
+        'account' => env('MARKETPLACE_USPS_ACCOUNT'),
+        'labels' => (bool) env('MARKETPLACE_USPS_LABELS', false),
+        'live_verified' => (bool) env('MARKETPLACE_USPS_LIVE_VERIFIED', false),
+    ],
     'fedex' => [
         'enabled' => (bool) env('MARKETPLACE_FEDEX_ENABLED', false),
         'key' => env('MARKETPLACE_EASYPOST_KEY'),

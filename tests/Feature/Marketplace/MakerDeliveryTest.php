@@ -83,11 +83,14 @@ it('imports only selected Shopify CSV weights as suggestions, confirms delivery 
     $this->get($this->url)->assertOk();
     ($this->fixture)('origin', $this->get($this->url.'?step=origin')->assertOk()->assertSeeText('Ship from'));
     $origin = ['name' => 'Alex Maker', 'street1' => '100 Example St', 'city' => 'Easley', 'state' => 'sc', 'zip' => '29640', 'phone' => '+1 (864) 555-0198'];
+    ($this->saveDelivery)(['action' => 'origin', 'origin' => [...$origin, 'street1' => 'P.O. Box 15']])->assertSessionHasErrors('origin.street1');
+    ($this->saveDelivery)(['action' => 'origin', 'origin' => $origin, 'use_return' => 1, 'return' => [...$origin, 'street2' => 'Post Office Box 22']])->assertSessionHasErrors('return.street2');
     ($this->saveDelivery)(['action' => 'origin', 'origin' => $origin, 'use_return' => 1])->assertSessionHasErrors('return.name');
     ($this->saveDelivery)(['action' => 'origin', 'origin' => $origin, 'use_return' => 1, 'return' => [...$origin, 'city' => 'Travelers Rest', 'zip' => '29690']])->assertSessionHasNoErrors()->assertRedirect();
     expect(($this->setup)()['origin'])->toMatchArray(['country' => 'US', 'phone' => '8645550198', 'state' => 'SC'])
         ->and(($this->setup)()['return']['zip'])->toBe('29690');
     ($this->saveDelivery)([...$this->box, 'capacity' => 0])->assertSessionHasErrors('capacity');
+    ($this->saveDelivery)([...$this->box, 'length' => 108, 'width' => 18.1, 'height' => 10])->assertSessionHasErrors('length');
     ($this->saveDelivery)($this->box)->assertSessionHasNoErrors();
     ($this->fixture)('boxes', $this->get($this->url.'?step=boxes')->assertOk()->assertSeeText('Small mailer'));
     $boxId = array_key_first(($this->setup)()['packages']);

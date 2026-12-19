@@ -193,7 +193,7 @@ final class OrderUpdateTexts
 
                 return;
             }
-            $tracking = collect($order->fulfillment_details['fedex_tracking'][$line->id] ?? []);
+            $tracking = collect($order->parcelTracking($line->id));
             $delivered = $tracking->where('status', 'delivered')->pluck('number')->filter();
             if ($delivered->isNotEmpty()) {
                 $labels = Operation::where('kind', MarketplaceLabels::KIND)->where('subject_id', $line->id)
