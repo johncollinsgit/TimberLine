@@ -37,14 +37,14 @@ class WebsiteCommerceService
     public function enabledFor(Tenant $tenant): bool
     {
         return $this->websites->editorEnabledFor($tenant)
-            && ((bool) config('managed_website.commerce_enabled', false)
+            && (WebsiteCommerceRollout::storefront($tenant)
                 || in_array((int) $tenant->id, (array) config('managed_website.commerce_preview_tenant_ids', []), true));
     }
 
     /** @return array{ready:bool,blockers:array<int,string>} */
     public function checkoutReadiness(Tenant $tenant, ?WebsitePayment $attempt = null): array
     {
-        if (! (bool) config('managed_website.commerce_enabled', false)) {
+        if (! WebsiteCommerceRollout::storefront($tenant)) {
             return ['ready' => false, 'blockers' => ['Website checkout is not enabled.']];
         }
         if (! $this->enabledFor($tenant)) {
@@ -53,7 +53,7 @@ class WebsiteCommerceService
 
         $result = $this->paymentReadiness($tenant);
         $launch = app(StoreReadiness::class);
-        if ($result['ready'] && $launch->isStore($tenant) && ! $launch->forTenant($tenant, $attempt)['accepting']) {
+        if ($result['ready'] && ($launch->isStore($tenant) || WebsiteCommerceRollout::restricted()) && ! $launch->forTenant($tenant, $attempt)['accepting']) {
             return ['ready' => false, 'blockers' => ['This store is not accepting orders yet.']];
         }
 
@@ -64,7 +64,7 @@ class WebsiteCommerceService
     public function checkoutReadinessChecklist(Tenant $tenant): array
     {
         $result = $this->paymentReadiness($tenant);
-        if (! (bool) config('managed_website.commerce_enabled', false)) {
+        if (! WebsiteCommerceRollout::storefront($tenant)) {
             array_unshift($result['blockers'], 'Website checkout is not enabled.');
         }
         if (! $this->enabledFor($tenant)) {

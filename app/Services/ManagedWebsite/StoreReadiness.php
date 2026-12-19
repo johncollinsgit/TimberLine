@@ -6,6 +6,7 @@ use App\Models\Tenant;
 use App\Models\TenantAccessProfile;
 use App\Models\TenantCommercialOverride;
 use App\Models\TenantSite;
+use App\Models\User;
 use App\Models\WebsiteCart;
 use App\Models\WebsiteFulfillmentLocation;
 use App\Models\WebsiteInventoryReservation;
@@ -31,6 +32,27 @@ final class StoreReadiness
         $settings = (array) data_get($profile?->metadata, 'store_launch', []);
 
         return ($settings['site_id'] ?? null) === $site->id ? $settings : [];
+    }
+
+    private function operationsEnabled(Tenant $tenant): bool
+    {
+        return (bool) config('managed_website.commerce_operations_enabled')
+            && in_array((int) $tenant->id, (array) config('managed_website.commerce_operations_tenant_ids', []), true);
+    }
+
+    /** Carrier verification is independent of permission to accept a payment. */
+    public function canVerifyRates(TenantSite $site, User $actor): bool
+    {
+        $tenant = $site->tenant;
+        $policy = app(ManagedWebsiteSelfServicePolicy::class);
+
+        return $this->operationsEnabled($tenant)
+            && in_array('ship', $this->methods($site), true)
+            && (! $this->isStore($tenant) || blank($this->settings($site)['opened_at'] ?? null))
+            && app(WebsiteEasyPostService::class)->canConfigure($tenant, $actor)
+            && app(WebsiteShippingAccessService::class)->canManage($tenant, $actor)
+            && (! $policy->registered($tenant) || $policy->eligible($tenant))
+            && app(WebsiteCommerceShippingService::class)->enabledFor($tenant);
     }
 
     /** Do not change fulfillment methods for existing sites or connected stores. */
@@ -157,7 +179,7 @@ final class StoreReadiness
         $checklist = app(WebsiteCommerceService::class)->checkoutReadinessChecklist($tenant);
         $payments = $checklist['ready'] && (! $store || app(ManagedWebsiteSelfServicePolicy::class)->eligible($tenant));
         $notifications = app(WebsiteOrderNotificationService::class)->readiness($tenant)['ready'];
-        $inventory = $store && $attempt ? $this->canResume($site, $attempt) : $this->stockedVariants($site)->exists();
+        $inventory = ($store || WebsiteCommerceRollout::restricted()) && $attempt ? $this->canResume($site, $attempt) : $this->stockedVariants($site)->exists();
         $location = WebsiteFulfillmentLocation::query()->forTenant($tenant)->where('tenant_site_id', $site->id)
             ->where('active', true)->orderByDesc('is_default')->orderBy('id')->first();
         $address = [];
@@ -196,8 +218,7 @@ final class StoreReadiness
             $delivery = $origin && $weights && $packages && $services;
         }
         $pilot = (bool) config('managed_website.store_sales_enabled', false)
-            && (bool) config('managed_website.commerce_operations_enabled')
-            && in_array((int) $tenant->id, (array) config('managed_website.commerce_operations_tenant_ids', []), true)
+            && $this->operationsEnabled($tenant)
             && app(WebsiteStripeService::class)->live()
             && data_get(TenantCommercialOverride::query()->where('tenant_id', $tenant->id)->value('billing_mapping'),
                 'self_service_purchase.livemode') === true;

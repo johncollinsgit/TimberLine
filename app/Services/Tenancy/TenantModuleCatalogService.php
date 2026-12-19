@@ -467,7 +467,7 @@ class TenantModuleCatalogService
         if (\App\Support\Tenancy\CatalogPurchasePolicy::conflictsWithOffer($offer, $normalizedModuleKey, $this->modulePurchaseMetadata($normalizedModuleKey)['addon_key'] ?? '')) {
             return ['ok' => false, 'message' => 'Review this Branch in Your plan. Your workspace owner can confirm access there.'];
         }
-        if ($normalizedModuleKey === 'managed_website' && ! (bool) config('managed_website.commerce_enabled', false)) {
+        if ($normalizedModuleKey === 'managed_website' && ! \App\Services\ManagedWebsite\WebsiteCommerceRollout::generalRelease()) {
             return [
                 'ok' => false,
                 'message' => 'Managed Website purchase is temporarily paused while the rollout gate is closed.',

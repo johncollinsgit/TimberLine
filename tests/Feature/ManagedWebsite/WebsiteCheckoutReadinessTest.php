@@ -122,3 +122,72 @@ test('direct signing configuration never bypasses other checkout admission gates
     'payouts disabled' => ['payouts disabled', 'The tenant has not completed verified Stripe Connect onboarding and payouts.'],
     'platform key missing' => ['platform key missing', 'Stripe is not configured.'],
 ]);
+
+test('a scoped rollout keeps other previews private and cannot enable invoice or branch sales', function (): void {
+    $service = app(WebsiteCommerceService::class);
+    $pilot = Tenant::query()->create(['name' => 'Isolated pilot', 'slug' => 'isolated-pilot']);
+    config()->set([
+        'managed_website.commerce_pilot_tenant_id' => (string) $pilot->id,
+        'managed_website.commerce_operations_enabled' => true,
+        'managed_website.commerce_operations_tenant_ids' => [$pilot->id, $this->tenant->id],
+        'managed_website.commerce_preview_tenant_ids' => [$this->tenant->id],
+    ]);
+    expect(\App\Services\ManagedWebsite\WebsiteCommerceRollout::storefront($pilot))->toBeTrue()
+        ->and(\App\Services\ManagedWebsite\WebsiteCommerceRollout::generalRelease())->toBeFalse()
+        ->and($service->enabledFor($this->tenant))->toBeTrue()
+        ->and($service->checkoutReadiness($this->tenant)['ready'])->toBeFalse()
+        ->and($service->checkoutReadinessChecklist($this->tenant)['ready'])->toBeFalse()
+        ->and(app(\App\Services\Tenancy\TenantModuleCatalogService::class)->activateModuleForTenant($pilot->id, 'managed_website')['ok'])->toBeFalse();
+    config()->set('managed_website.commerce_preview_tenant_ids', []);
+    expect($service->enabledFor($this->tenant))->toBeFalse();
+    config()->set('managed_website.commerce_operations_tenant_ids', []);
+    expect(\App\Services\ManagedWebsite\WebsiteCommerceRollout::storefront($pilot))->toBeFalse();
+});
+
+test('pilot restriction rejects a malformed scope, disabled master switch or unprepared website', function (): void {
+    $service = app(WebsiteCommerceService::class);
+    config()->set([
+        'managed_website.commerce_operations_enabled' => true,
+        'managed_website.commerce_operations_tenant_ids' => [$this->tenant->id],
+    ]);
+    foreach ([null, false, true, '', '0', '*', '01', '1,2', $this->tenant->id.'x'] as $bad) {
+        config()->set('managed_website.commerce_pilot_tenant_id', $bad);
+        expect($service->enabledFor($this->tenant))->toBeFalse();
+    }
+    config()->set('managed_website.commerce_pilot_tenant_id', (string) $this->tenant->id);
+    expect($service->enabledFor($this->tenant))->toBeTrue()
+        ->and($service->checkoutReadinessChecklist($this->tenant)['ready'])->toBeTrue()
+        ->and($service->checkoutReadiness($this->tenant)['ready'])->toBeFalse();
+    config()->set('managed_website.commerce_enabled', false);
+    expect($service->enabledFor($this->tenant))->toBeFalse()
+        ->and($service->checkoutReadinessChecklist($this->tenant)['ready'])->toBeFalse();
+});
+
+test('a single approved legacy storefront needs a real site, stock, origin and receipt delivery', function (): void {
+    $actor = \App\Models\User::factory()->tenantAdmin()->create(['is_active' => true, 'email_verified_at' => now(), 'approved_at' => now()]);
+    $actor->tenants()->attach($this->tenant->id, ['role' => 'admin', 'membership_active' => true]);
+    config()->set([
+        'managed_website.commerce_pilot_tenant_id' => (string) $this->tenant->id,
+        'managed_website.commerce_operations_enabled' => true,
+        'managed_website.commerce_operations_tenant_ids' => [$this->tenant->id],
+        'managed_website.publishing_enabled' => true, 'managed_website.public_render_enabled' => true,
+        'managed_website.order_notifications_enabled' => true, 'managed_website.order_notifications_tenant_ids' => [$this->tenant->id],
+        'managed_website.order_notifications_sender_approved' => true, 'managed_website.order_notifications_mailer' => 'native_test',
+        'managed_website.order_notifications_from_address' => 'orders@everbranch.example',
+        'mail.mailers.native_test' => ['transport' => 'array'], 'tenancy.domains.canonical.base_domain' => 'theeverbranch.com',
+    ]);
+    $websites = app(\App\Services\ManagedWebsite\ManagedWebsiteService::class);
+    $site = $websites->createSite($this->tenant, $actor);
+    $websites->applyTheme($site, 'outdoor-elements', $actor);
+    $websites->publish($site->fresh(), $actor);
+    $service = app(WebsiteCommerceService::class);
+    $ready = fn () => $service->checkoutReadiness($this->tenant)['ready'];
+    expect($ready())->toBeFalse();
+    \Tests\Support\WebsiteStripeFixture::origin($site->refresh());
+    expect($ready())->toBeFalse();
+    $service->saveProduct($site, ['title' => 'Notebook', 'product_type' => 'physical', 'status' => 'active', 'price' => '20.00',
+        'track_inventory' => true, 'inventory_quantity' => 1, 'is_available' => true]);
+    expect($ready())->toBeTrue();
+    config()->set('managed_website.order_notifications_sender_approved', false);
+    expect($ready())->toBeFalse();
+});

@@ -77,7 +77,7 @@ class WebsiteInvoicePaymentService
         $ready = app(TenantPaymentsReadinessService::class)->readinessFor($tenant);
         $account = $ready['account'];
 
-        return $this->enabled($tenant) && config('managed_website.commerce_enabled') && $ready['ready']
+        return $this->enabled($tenant) && WebsiteCommerceRollout::generalRelease() && $ready['ready']
             && filled(config('managed_website.stripe_connect_webhook_secret'))
             && $account?->routingMode() === 'direct' && (int) $account->platform_fee_bps === 0;
     }
@@ -94,7 +94,7 @@ class WebsiteInvoicePaymentService
     {
         $order->assertNotPosSimulation();
         $tenant = Tenant::findOrFail($order->tenant_id);
-        abort_unless($this->enabled($tenant) && config('managed_website.commerce_enabled'), 423, 'Invoice checkout is not enabled.');
+        abort_unless($this->enabled($tenant) && WebsiteCommerceRollout::generalRelease(), 423, 'Invoice checkout is not enabled.');
         $ready = app(TenantPaymentsReadinessService::class)->readinessFor($tenant);
         abort_unless($ready['ready'] && filled(config('managed_website.stripe_connect_webhook_secret')), 423, 'This business is still completing payment setup.');
         $account = $ready['account'];

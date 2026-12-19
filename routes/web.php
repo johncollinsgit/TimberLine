@@ -1010,6 +1010,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('/commerce/freight', [\App\Http\Controllers\WebsiteFreightSetupController::class, 'show'])->name('commerce.freight');
             Route::post('/commerce/freight', [\App\Http\Controllers\WebsiteFreightSetupController::class, 'store'])->middleware('throttle:10,1')->name('commerce.freight.store');
             Route::post('/commerce/shipping/connection', [\App\Http\Controllers\WebsiteCarrierSetupController::class, 'store'])->name('commerce.shipping.connection.store');
+            Route::post('/commerce/shipping/verify-rates', [\App\Http\Controllers\WebsiteCarrierSetupController::class, 'verifyRates'])
+                ->middleware('throttle:10,1,store-shipping-quotes:')->name('commerce.shipping.verify-rates');
             Route::get('/commerce/printing', [\App\Http\Controllers\WebsiteLabelController::class, 'settings'])->name('printing.settings');
             Route::post('/commerce/printing/profiles', [\App\Http\Controllers\WebsiteLabelController::class, 'saveProfile'])->name('printing.profiles.save');
             Route::get('/commerce/printing/test.pdf', [\App\Http\Controllers\WebsiteLabelController::class, 'testDocument'])->name('printing.test');
