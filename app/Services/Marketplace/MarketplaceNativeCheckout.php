@@ -514,7 +514,8 @@ class MarketplaceNativeCheckout
         $payload = [
             'mode' => 'payment',
             'payment_method_types' => ['card'],
-            'automatic_tax' => ['enabled' => true],
+            // Stripe expects the literal form value "true". PHP encodes a boolean as "1".
+            'automatic_tax' => ['enabled' => 'true'],
             'billing_address_collection' => 'auto',
             'customer_creation' => 'always',
             'expires_at' => $checkout->expires_at->timestamp,

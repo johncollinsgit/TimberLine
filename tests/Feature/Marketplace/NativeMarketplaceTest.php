@@ -199,7 +199,10 @@ test('a guest sees discounts and can resume or close checkout without losing the
     $this->get($base.'/cart')->assertOk()->assertSeeInOrder(['$50.00', 'Market savings', '$5.00', 'Shipping', '$6.00', 'Before tax', '$51.00', 'Continue to secure checkout']);
     sellerPilotExport($this, 'buyer-bag', $base.'/cart');
     $this->post($base.'/checkout', ['group' => 'shipping', 'uuid' => (string) Str::uuid()])->assertRedirect('https://checkout.stripe.com/c/pay/cs_test_nativefixture');
-    Http::assertSent(fn ($r) => $r['billing_address_collection'] === 'auto' && $r['automatic_tax']['enabled'] && $r['shipping_address_collection']['allowed_countries'] === ['US']);
+    Http::assertSent(fn ($r) => $r['billing_address_collection'] === 'auto'
+        && $r['automatic_tax']['enabled'] === 'true'
+        && in_array('automatic_tax%5Benabled%5D=true', explode('&', $r->body()), true)
+        && $r['shipping_address_collection']['allowed_countries'] === ['US']);
     $checkout = Checkout::firstOrFail();
     $url = $base.'/checkout/'.$checkout->uuid;
     $this->getJson($url)->assertExactJson(['finished' => false]);
