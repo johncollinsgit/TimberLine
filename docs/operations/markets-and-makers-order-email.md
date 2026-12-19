@@ -45,4 +45,3 @@ Coverage includes mode and store isolation, pre-capture suppression, exact recip
 The captured email was rendered for all six event types at 320 and 390 pixels. All 12 layout checks passed with one visible primary action, no horizontal overflow, complete inline artwork and a minimum CTA height of 50 pixels.
 
 No real customer email, provider delivery, production configuration or activation was performed by this work.
-
