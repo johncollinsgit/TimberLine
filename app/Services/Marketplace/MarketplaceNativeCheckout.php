@@ -43,7 +43,7 @@ class MarketplaceNativeCheckout
         }
         foreach (['merchant_setup', 'shipping', 'tax', 'guest_checkout', 'policies'] as $key) {
             if (empty($settings->readiness[$key])) {
-                $reasons[] = 'Complete '.str_replace('_', ' ', $key).' setup.';
+                $reasons[] = $key === 'merchant_setup' ? 'Complete merchant setup.' : 'Complete '.str_replace('_', ' ', $key).' setup.';
             }
         }
         if (! $settings->shipping_policy || ! $settings->return_policy || ! $settings->privacy_policy || ! filter_var($settings->support_email, FILTER_VALIDATE_EMAIL)) {
@@ -63,7 +63,7 @@ class MarketplaceNativeCheckout
             $reasons[] = 'Configure signed Markets and Makers payment callbacks.';
         }
         if (app(WebsiteStripeService::class)->live() && ! config('marketplace.stripe_live_verified')) {
-            $reasons[] = 'Complete merchant test payments and verify live payment callbacks before launch.';
+            $reasons[] = 'Verify live Stripe payment callbacks before launch.';
         }
         if (config('marketplace.stripe_platform.enabled')) {
             if (! $platform->paymentVerified()) {
@@ -74,8 +74,13 @@ class MarketplaceNativeCheckout
             $legacyTest = $merchant && ($settings->readiness['stripe_test_store_id'] ?? null) === $store->id
                 && ($settings->readiness['stripe_test_account_id'] ?? '') === $merchant;
             $verification = app(MarketplaceStripeSandbox::class)->verified($store);
-            if (! $legacyTest && (! ($verification?->payload['binding']['live_account_id'] ?? null) || ($verification->payload['binding']['own_account'] ?? false))) {
-                $reasons[] = 'Reconcile a signed test payment for this dedicated merchant store first.';
+            $binding = $verification?->payload['binding'] ?? [];
+            $mapped = ! empty($binding['live_account_id']);
+            $marketplaceTest = $binding['own_account'] ?? false;
+            if (! $legacyTest && (! $mapped || $marketplaceTest)) {
+                $reasons[] = $mapped && $marketplaceTest
+                    ? 'Marketplace test passed. Direct checkout is selected and needs a separate test.'
+                    : 'Reconcile a signed test payment for this dedicated merchant store first.';
             }
         }
 

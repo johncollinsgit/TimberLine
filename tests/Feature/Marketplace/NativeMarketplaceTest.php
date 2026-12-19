@@ -1769,6 +1769,16 @@ test('only own-account sandbox proof can unlock the dedicated Stripe platform fo
     $send()->assertOk();
     $send()->assertOk();
     expect($platform->paymentVerified())->toBeTrue()->and(Order::count())->toBe(0);
+    $routeWarning = 'Marketplace test passed. Direct checkout is selected and needs a separate test.';
+    $blockers = fn () => app(MarketplaceNativeCheckout::class)->blockers();
+    expect($blockers())->not->toContain($routeWarning);
+    config(['marketplace.stripe_platform.enabled' => false, 'marketplace.stripe_live_verified' => false]);
+    app(MarketplaceAccess::class)->settings()->update(['readiness' => []]);
+    expect($blockers())->toContain($routeWarning, 'Complete merchant setup.', 'Verify live Stripe payment callbacks before launch.')
+        ->not->toContain('Complete merchant setup setup.', 'Reconcile a signed test payment for this dedicated merchant store first.');
+    $this->get('https://app.theeverbranch.test/marketplace/operations?tab=payments')->assertOk()
+        ->assertSeeText('Marketplace · Stripe sandbox')->assertSeeText('Repeat $1 sandbox test')->assertSeeText($routeWarning);
+    config(['marketplace.stripe_platform.enabled' => true]);
     config(['marketplace.stripe_sandbox.own_account' => false]);
     expect($platform->paymentVerified())->toBeFalse();
     config(['marketplace.stripe_sandbox.own_account' => true, 'marketplace.stripe_platform.account_id' => 'acct_another']);
