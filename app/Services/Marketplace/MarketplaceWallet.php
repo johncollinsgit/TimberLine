@@ -29,6 +29,9 @@ class MarketplaceWallet
 
     public function ready(): bool
     {
+        if (app(MarketplacePilotAccess::class)->active()) {
+            return false;
+        }
         $store = app(MarketplaceAccess::class)->store();
         $connection = $this->connection();
 
@@ -105,6 +108,7 @@ class MarketplaceWallet
 
     public function quote(Checkout $checkout, ?array $contact): array
     {
+        abort_unless($this->ready(), 423, 'Shop Pay is unavailable for this checkout.');
         abort_unless(in_array($checkout->status, ['wallet_ready', 'wallet_session'], true) && $checkout->expires_at->isFuture(), 409, 'This payment is already being processed or has expired.');
         $taxAddress = $checkout->group_key === 'shipping' ? array_filter(['line1' => $contact['address1'] ?? null, 'line2' => $contact['address2'] ?? null, 'city' => $contact['city'] ?? null, 'state' => $contact['provinceCode'] ?? null, 'postal_code' => $contact['postalCode'] ?? null, 'country' => $contact['countryCode'] ?? null]) : $checkout->snapshot['pickup']['tax_address'];
         abort_unless(($taxAddress['country'] ?? '') === 'US' && ! empty($taxAddress['postal_code']) && ! empty($taxAddress['line1']) && ! empty($taxAddress['city']), 422, 'Choose a complete US delivery address.');

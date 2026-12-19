@@ -86,6 +86,14 @@ Run `php artisan marketplace:check-sandbox <maker-id-1> <maker-id-2>` in an isol
 - Once authorized, the buyer can reduce quantities or remove items for 30 minutes. The original hold can remain visible until the bank releases it. On a partial change, check the same destination and service, carrier costs for affected makers, discounts, subsidies, revised seller shares and Stripe Tax. A change requires confirmation before the server deadline. If a valid request cannot be priced safely or raises the total, cancel the authorization and return the shopper to their bag. Release the entire reservation only after definitive evidence of cancellation. Never authorize a label or fulfillment before capture.
 - Keep `marketplace:process-cards` running every minute even if new sales are stopped. It handles abandoned attempts, stalled quotes, due captures and interrupted responses. The capture claim and cancellation claim are mutually exclusive. Match the original intent, mode, nonce, amount and charge before finalizing inventory. Record the final tax calculation exactly once. A refund needs its own item and shipping tax reversal before earnings can be released. Recover failed operations on the same account and original identifiers. Investigate `card_reconciliation_required` and unresolved setup older than 22 hours against Stripe. Never send a replacement payment or free uncertain stock.
 
+### Other payment windows during the pilot
+
+Only platform cards can start a native payment during the restricted pilot.
+Unsubmitted Shop Pay and PayPal windows can return to the bag and release
+their reservation. Keep original callbacks, receipt checks and refunds running
+for payments already sent. Shopify-hosted sales stay with each approved shop
+and have their own checkout, fees and refund process.
+
 ## Refund responsibility
 
 Stripe debits the platform for [refunds](https://docs.stripe.com/refunds) and [disputes](https://docs.stripe.com/connect/disputes). A maker transfer is independent of a shopper refund. Ordinary buyer cancellations leave the processor expense with Markets & Makers. Refunds reverse the original maker credit. Retain every existing agreement and order. Review the new optional cancellation addendum before enabling MARKETPLACE_REFUND_TERMS_APPROVED in production. Only new standard or Retail orders carrying the maker's accepted receipt can incur a reviewed cost for a maker-caused cancellation or incorrect item.

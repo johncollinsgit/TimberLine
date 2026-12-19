@@ -314,8 +314,8 @@ class StorefrontController extends Controller
             'freeShipping' => ! empty($settings['free_shipping_promotion']),
             'addressHint' => $rated && ! $quote && isset($prices['shipping']) ? $fedex->addressHint($request) : null,
             'shopGroups' => app(HostedShopBag::class)->groups($request),
-            'shopPayReady' => $native && ! $pilot->active() && app(\App\Services\Marketplace\MarketplaceWallet::class)->ready(),
-            'paypalReady' => $native && $checkoutReady && ! $pilot->active() && app(\App\Services\Marketplace\MarketplacePayPal::class)->ready(),
+            'shopPayReady' => $native && app(\App\Services\Marketplace\MarketplaceWallet::class)->ready(),
+            'paypalReady' => $native && $checkoutReady && app(\App\Services\Marketplace\MarketplacePayPal::class)->ready(),
         ])->header('Cache-Control', 'private, no-store');
     }
 

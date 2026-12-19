@@ -1048,7 +1048,7 @@ test('Shop Pay is merchant gated uses server priced tax quotes and protects the 
     nativeWalletFake();
     $checkout = nativeWalletBegin($this, $f);
     $endpoint = 'https://marketsandmakers.test/checkout/'.$checkout->uuid.'/shop-pay';
-    $this->get($endpoint)->assertOk()->assertSee('Shop Pay')->assertDontSee('wallet_admin_fixture')->assertDontSee('wallet_storefront_fixture');
+    $this->get($endpoint)->assertOk()->assertSee('Shop Pay')->assertSee('"testMode":true', false)->assertDontSee('wallet_admin_fixture')->assertDontSee('wallet_storefront_fixture');
     $session = $this->postJson($endpoint, ['event' => 'session'])->assertOk()->assertJsonPath('sourceIdentifier', $checkout->uuid);
     $this->postJson($endpoint, ['event' => 'session'])->assertOk()->assertExactJson($session->json());
     Http::assertSentCount(1);
@@ -1062,6 +1062,29 @@ test('Shop Pay is merchant gated uses server priced tax quotes and protects the 
     $this->get($endpoint)->assertNotFound();
     config(['marketplace.shop_pay_enabled' => false]);
     expect(app(\App\Services\Marketplace\MarketplaceWallet::class)->ready())->toBeFalse();
+});
+
+test('card pilot retires an open Shop Pay form without sending or trapping the reservation', function (): void {
+    $f = nativeWalletFixture();
+    nativeWalletFake();
+    $checkout = nativeWalletBegin($this, $f);
+    $url = 'https://marketsandmakers.test/checkout/'.$checkout->uuid.'/shop-pay';
+    $this->postJson($url, ['event' => 'session'])->assertOk();
+    $this->postJson($url, ['event' => 'quote', 'contact' => nativeWalletContact()])->assertOk();
+    $hash = $checkout->fresh()->provider_cart['quote']['hash'];
+    config(['marketplace.stripe_platform.pilot_buyer_ids' => '42']);
+    // A fully open card pilot must block this even when all other launch checks pass.
+    $this->partialMock(MarketplaceNativeCheckout::class, fn ($mock) => $mock->shouldReceive('blockers')->andReturn([]));
+
+    $this->get($url)->assertOk()->assertSee('Return to bag')->assertDontSee('marketplace-wallet-config')->assertDontSee('shop-pay-payment-request.js');
+    $this->postJson($url, ['event' => 'submit', 'payment_method_token' => 'one_use_method_fixture', 'quote_hash' => $hash, 'request_uuid' => (string) Str::uuid()])->assertStatus(423);
+    $this->postJson($url, ['event' => 'session'])->assertConflict();
+    $this->postJson($url, ['event' => 'quote', 'contact' => nativeWalletContact()])->assertStatus(423);
+    Http::assertSentCount(2);
+    expect($checkout->fresh()->status)->toBe('wallet_session')->and(Order::count())->toBe(0);
+    $this->post($url.'/cancel')->assertRedirect('/cart');
+    $this->post($url.'/cancel')->assertConflict();
+    expect((int) InventoryLevel::sum('quantity'))->toBe(5);
 });
 
 test('ambiguous Wallet submission remains durable and cannot charge or restore stock twice', function (): void {
@@ -1090,7 +1113,7 @@ test('canonical Wallet receipts settle native stock once and post tax before sup
     $checkout->refresh();
     $quote = $wallet->quote($checkout, nativeWalletContact());
     $wallet->submit($checkout->fresh(), 'one_use_method_fixture', $quote['quote_hash'], (string) Str::uuid());
-    config(['marketplace.checkout_enabled' => false, 'marketplace.shop_pay_enabled' => false]);
+    config(['marketplace.checkout_enabled' => false, 'marketplace.shop_pay_enabled' => false, 'marketplace.stripe_platform.live' => true]);
     $order = $wallet->reconcile($checkout->fresh());
     $wallet->reconcile($checkout->fresh());
     expect(Order::count())->toBe(1)->and($order->provider)->toBe('shop_pay')->and($order->review_required)->toBeFalse()->and($order->discount_cents)->toBe(500)->and($order->lines()->first()->maker_unit_cents)->toBe(4325)->and(StockReservation::first()->committed_at)->not->toBeNull()->and((string) InventoryLevel::sum('quantity'))->toBe('4')->and(\App\Models\Marketplace\Operation::where('kind', 'wallet_tax_sale')->count())->toBe(1);
@@ -1333,6 +1356,27 @@ test('native PayPal is unavailable without its independent merchant gates and bu
     $checkout->update(['session_hash' => hash('sha256', 'different browser')]);
     $this->get('https://marketsandmakers.test/checkout/'.$checkout->uuid.'/paypal')->assertNotFound();
 });
+test('card pilot retires an older PayPal approval before capture and allows cancellation', function (): void {
+    $f = nativePayPalFixture();
+    $state = [];
+    nativePayPalFake($state);
+    $checkout = nativePayPalBegin($this, $f);
+    nativePayPalCreate($this, $checkout);
+    $state['provider']['status'] = 'APPROVED';
+    $url = 'https://marketsandmakers.test/checkout/'.$checkout->uuid.'/paypal';
+    $requests = Http::recorded()->count();
+    config(['marketplace.stripe_platform.pilot_maker_listings' => '1:2']);
+    $this->partialMock(MarketplaceNativeCheckout::class, fn ($mock) => $mock->shouldReceive('blockers')->andReturn([]));
+
+    $this->get($url)->assertOk()->assertSee('Return to bag')->assertDontSee('value="capture"', false);
+    $this->post($url, ['action' => 'capture'])->assertStatus(423);
+    Http::assertSentCount($requests);
+    expect($checkout->fresh()->status)->toBe('paypal_approval')->and(Order::count())->toBe(0);
+    $this->post($url, ['action' => 'cancel'])->assertRedirect('/cart');
+    $this->post($url, ['action' => 'cancel'])->assertConflict();
+    expect((int) InventoryLevel::sum('quantity'))->toBe(5);
+});
+
 test('PayPal approval captures only server-priced merchant orders and preserves original supplier earnings', function (): void {
     $f = nativePayPalFixture();
     $state = [];
@@ -1379,7 +1423,7 @@ test('an uncertain PayPal capture cannot be replaced or cancelled and canonical 
     expect(fn () => $service->capture($checkout))->toThrow(\Illuminate\Http\Client\ConnectionException::class);
     expect($checkout->fresh()->status)->toBe('paypal_capture_unknown')->and(Order::count())->toBe(0);
     expect(fn () => $service->cancel($checkout->fresh()))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
-    config(['marketplace.paypal_enabled' => false, 'marketplace.checkout_enabled' => false]);
+    config(['marketplace.paypal_enabled' => false, 'marketplace.checkout_enabled' => false, 'marketplace.stripe_platform.live' => true]);
     $service->reconcile($checkout->fresh());
     $service->reconcile($checkout->fresh());
     expect($state['captures'])->toBe(1)->and(Order::count())->toBe(1)->and(StockReservation::first()->committed_at)->not->toBeNull();
