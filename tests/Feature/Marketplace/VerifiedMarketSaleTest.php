@@ -127,7 +127,7 @@ it('keeps one private Pay receipt bound to its sponsor reservation before and af
     request()->session()->put('marketplace_identity', $host->id);
     if ($redeemed) {
         expect($perks->redeem($host->id, $this->market->id, $claim->code))->toBeFalse()
-            ->and(DB::table('marketplace_perk_claims')->whereNotNull('redeemed_at')->sum('cost_cents'))->toBe(100);
+            ->and((string) DB::table('marketplace_perk_claims')->whereNotNull('redeemed_at')->sum('cost_cents'))->toBe('100');
     } else {
         expect(fn () => $perks->redeem($host->id, $this->market->id, $claim->code))->toThrow(ValidationException::class);
         expect(DB::table('marketplace_perk_claims')->find($claim->id)->redeemed_at)->toBeNull();

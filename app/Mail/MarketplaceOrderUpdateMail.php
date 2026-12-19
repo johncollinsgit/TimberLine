@@ -10,7 +10,7 @@ use Illuminate\Mail\Mailables\Headers;
 
 class MarketplaceOrderUpdateMail extends Mailable
 {
-    public function __construct(public readonly string $deliveryId, public readonly array $receipt) {}
+    public function __construct(public readonly string $deliveryId, public readonly array $receipt, public readonly ?string $providerReference = null) {}
 
     public function heading(): string
     {
@@ -49,7 +49,7 @@ class MarketplaceOrderUpdateMail extends Mailable
     {
         return new Headers(messageId: $this->deliveryId.'@'.$this->receipt['host'], text: [
             'X-SMTPAPI' => json_encode([
-                'unique_args' => ['marketplace_order_delivery' => $this->deliveryId],
+                'unique_args' => [\App\Services\Marketplace\MarketplaceOrderDeliveryEvidence::ARGUMENT => $this->providerReference ?? $this->deliveryId],
                 'filters' => ['clicktrack' => ['settings' => ['enable' => 0, 'enable_text' => false]],
                     'opentrack' => ['settings' => ['enable' => 0]]],
             ], JSON_THROW_ON_ERROR),

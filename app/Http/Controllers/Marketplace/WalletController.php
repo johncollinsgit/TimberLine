@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\Connection;
 use App\Services\Marketplace\MarketplaceCheckout;
+use App\Services\Marketplace\MarketplacePilotAccess;
 use App\Services\Marketplace\MarketplaceWallet;
 use Illuminate\Http\Request;
 
@@ -21,9 +22,21 @@ class WalletController extends Controller
         $checkout = $this->owned($request, $uuid);
         if ($checkout->status === 'paid') {
             return redirect('/checkout/'.$uuid);
-        }$connection = Connection::findOrFail($checkout->connection_id);
+        }
+        if (app(MarketplacePilotAccess::class)->active()
+            && in_array($checkout->status, ['wallet_ready', 'wallet_session'], true)
+            && empty($checkout->provider_cart['submission_started'])) {
+            return view('marketplace.payment-paused', compact('checkout'));
+        }
+        $connection = Connection::findOrFail($checkout->connection_id);
 
-        return view('marketplace.wallet', ['checkout' => $checkout, 'shopId' => (int) \Illuminate\Support\Str::afterLast($connection->shop_gid, '/'), 'clientId' => $connection->credentials['client_id'], 'initial' => $wallet->frontend($checkout, $wallet->initial($checkout))]);
+        return view('marketplace.wallet', [
+            'checkout' => $checkout,
+            'shopId' => (int) \Illuminate\Support\Str::afterLast($connection->shop_gid, '/'),
+            'clientId' => $connection->credentials['client_id'],
+            'testMode' => $connection->test_mode,
+            'initial' => $wallet->frontend($checkout, $wallet->initial($checkout)),
+        ]);
     }
 
     public function event(Request $request, string $uuid, MarketplaceWallet $wallet)

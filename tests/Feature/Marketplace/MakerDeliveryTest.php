@@ -141,8 +141,13 @@ it('does not route Shopify through native checkout and copies exactly one chosen
     $listing = Listing::sole();
     expect($this->maker->fresh()->private_details['import_references'][$listing->id])->toMatchArray(['product_id' => '10', 'variant_id' => '12', 'quantity' => 200])
         ->and($row->fresh()->toJson())->not->toContain('stock', 'seller_reference');
+    // JSON object key order is not retained by MySQL. Keep exact keys, values and types.
+    $publicSnapshot = ChannelVariant::publiclyVisible()->sole()->snapshot;
+    $sourceSnapshot = $row->snapshot;
+    ksort($publicSnapshot);
+    ksort($sourceSnapshot);
     expect($listing->status)->toBe('pending')->and($listing->stock_quantity)->toBe(0)->and($listing->shipping)->toBeFalse()
-        ->and($listing->variant_label)->toBe('Size S')->and(ChannelVariant::publiclyVisible()->sole()->snapshot)->toBe($row->snapshot);
+        ->and($listing->variant_label)->toBe('Size S')->and($publicSnapshot)->toBe($sourceSnapshot);
     $this->get($this->url.'?step=items&listing='.$listing->id)->assertOk()->assertSee('value="6.25"', false);
     $row->update(['visible' => false]);
     ($this->saveDelivery)([...$copy, 'independent' => 1])->assertNotFound();
@@ -211,7 +216,7 @@ it('applies a box atomically to measured variants preserving each weight, flags 
     foreach (array_keys($targets) as $id) {
         $before[$id]['package'] = $large;
     }
-    expect(($this->setup)()['items'])->toBe($before)->and(Listing::sum('stock_quantity'))->toBe(0);
+    expect(($this->setup)()['items'])->toBe($before)->and((string) Listing::sum('stock_quantity'))->toBe('0');
 });
 
 it('overrides prep per pickup-only variant, including same day and resetting to the shop default', function () {
@@ -253,7 +258,7 @@ it('plans shipping and pickup across checked drafts without publishing, promisin
     $this->get($this->url.'?step=items&listing='.$one->id)->assertOk()->assertSeeText('Private plan · Pickup')
         ->assertDontSee('name="ship" value="1" checked', false);
     expect(Listing::where('status', 'pending')->count())->toBe(3)->and($one->fresh()->shipping)->toBeTrue()
-        ->and((int) Listing::sum('stock_quantity'))->toBe(0)->and($one->fresh()->pickup_location_ids)->toBeNull();
+        ->and((string) Listing::sum('stock_quantity'))->toBe('0')->and($one->fresh()->pickup_location_ids)->toBeNull();
     ($this->saveDelivery)(['action' => 'variant', 'listing' => $one->id, 'listing_revision' => 1, 'pickup_ids' => [$this->location->id]])->assertSessionHasNoErrors();
     expect($one->fresh()->shipping)->toBeFalse()->and($one->fresh()->pickup_location_ids)->toBe([$this->location->id])
         ->and(($this->setup)()['plans'])->toHaveCount(2);

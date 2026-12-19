@@ -199,11 +199,12 @@ class OrderUpdateEmails
         if (! $this->enabled()) {
             return 0;
         }
+        $evidence = app(MarketplaceOrderDeliveryEvidence::class);
         $sent = 0;
         $ids = Operation::where('kind', self::KIND)->where('status', 'pending')->oldest('id')
             ->limit(max(1, min(100, $limit)))->pluck('id');
         foreach ($ids as $id) {
-            $claimed = DB::transaction(function () use ($id): ?Operation {
+            $claimed = DB::transaction(function () use ($id, $evidence): ?Operation {
                 $op = Operation::lockForUpdate()->findOrFail($id);
                 if ($op->kind !== self::KIND || $op->status !== 'pending') {
                     return null;
@@ -218,13 +219,15 @@ class OrderUpdateEmails
                     || ! filter_var($p['reply_to'], FILTER_VALIDATE_EMAIL) || $p['mailer'] !== config('mail.default')
                     || $p['transport'] !== config('mail.mailers.'.$p['mailer'].'.transport')
                     || ! $this->recipientCurrent($order, $p)
+                    || $evidence->suppressed($p)
                     || in_array($p['transport'], ['log', 'failover', 'roundrobin'], true)
                     || (! app()->environment('testing') && $p['transport'] === 'array')) {
                     $op->update(['status' => 'held', 'result' => ['reason' => 'delivery_configuration_or_scope_changed']]);
 
                     return null;
                 }
-                $op->update(['status' => 'sending', 'result' => ['claimed_at' => now()->toIso8601String(), 'mailer' => config('mail.default')]]);
+                $op->update(['status' => 'sending', 'result' => ['claimed_at' => now()->toIso8601String(),
+                    'mailer' => config('mail.default'), 'attempt' => $evidence->attempt($op)]]);
 
                 return $op;
             });
@@ -232,16 +235,34 @@ class OrderUpdateEmails
                 continue;
             }
             try {
-                $message = Mail::to($claimed->payload['to'])->send(new MarketplaceOrderUpdateMail($claimed->uuid, $claimed->payload));
-                $result = ['accepted_at' => now()->toIso8601String(), 'message_id' => $message?->getMessageId()];
-                $claimed->update(['status' => $message ? 'sent' : 'unknown', 'result' => [...$claimed->result, ...$result]]);
-                $sent += $message ? 1 : 0;
+                $message = Mail::to($claimed->payload['to'])->send(new MarketplaceOrderUpdateMail($claimed->uuid,
+                    $claimed->payload, $claimed->result['attempt']['reference']));
+                $sent += $this->transportResult($claimed, $message?->getMessageId(), $message !== null) ? 1 : 0;
             } catch (Throwable) {
-                $claimed->update(['status' => 'unknown', 'result' => [...$claimed->result, 'reason' => 'delivery_outcome_unknown']]);
+                $sent += $this->transportResult($claimed, null, false) ? 1 : 0;
             }
         }
 
         return $sent;
+    }
+
+    private function transportResult(Operation $claimed, ?string $messageId, bool $accepted): bool
+    {
+        return DB::transaction(function () use ($claimed, $messageId, $accepted): bool {
+            $current = Operation::lockForUpdate()->findOrFail($claimed->id);
+            $result = $current->result ?? [];
+            if (($result['attempt']['token'] ?? null) !== $claimed->result['attempt']['token']) {
+                return false;
+            }
+            // A signed callback can beat the SMTP acknowledgment or resolve a lost response.
+            $status = in_array($current->status, ['held', 'suppressed'], true) ? $current->status
+                : (($accepted || isset($result['delivery'])) ? 'sent' : 'unknown');
+            $update = $accepted ? ['accepted_at' => now()->toIso8601String(), 'message_id' => $messageId]
+                : ['transport_outcome' => 'unknown'];
+            $current->update(['status' => $status, 'result' => [...$result, ...$update]]);
+
+            return $status === 'sent';
+        });
     }
 
     private function recipientCurrent(Order $order, array $payload): bool

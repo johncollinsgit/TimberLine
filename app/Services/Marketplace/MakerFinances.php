@@ -54,7 +54,7 @@ class MakerFinances
         if ($setup === 'ready' && ! $this->onboarding->destination($maker->id)) {
             $setup = 'support';
         }
-        $automatic = $this->settlements->enabled();
+        $automatic = $this->settlements->enabled($maker->id);
 
         return [
             'history' => $history,
