@@ -1,3 +1,9 @@
+## Markets & Makers shipping controls · December 19, 2026
+
+Shipping setup fields, filters, expanders and navigation use at least 44px touch
+areas. The FedEx label page applies the same size to status refresh, void and
+packing links.
+
 ## Markets & Makers card cancellations · December 17, 2026
 
 The card pilot shows a 30-minute countdown for eligible orders. Buyers can
