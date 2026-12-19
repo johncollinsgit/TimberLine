@@ -31,7 +31,32 @@ A marketplace maker owner opens **Manage connected store products** to browse th
 
 Markets & Makers displays the selected source photo, variant, price and availability. Ordinary products open an internal preview and can be saved privately. A selected product can offer checkout after the maker installs the dedicated Markets & Makers channel, connects its publication and Storefront token, and accepts fee terms. The site checks the exact variant, quantity and price when creating a Shopify cart. The buyer continues to the makerâ€™s Shopify checkout, where the maker collects payment and handles fulfillment and returns. Signed provider events and a matching order reread establish the receipt and marketplace fee. A saved product or a visit earns no commission. The Modern Forestry live acceptance test remains parked.
 
-## Shop Pay for Modern Forestry
+## Shop Pay for a connected maker
+
+From **Getting paid**, choose **Set up Shop Pay**. The owner who linked the
+Shopify sales channel can choose **Check and show Shop Pay** for that store or
+**Hide Shop Pay** to remove its express button. This preference works for both
+direct and retail workspace installations. It does not turn on paid orders.
+The maker manages the underlying wallet in Shopify Payments. Shopify still
+determines whether each buyer can use Shop Pay.
+
+The control saves a choice on the current installation. A change in maker,
+store, channel, app, agreement or installation requires a fresh choice. The
+buyer page checks the exact shop, app and [supported digital wallets](https://shopify.dev/docs/api/admin-graphql/latest/objects/PaymentSettings)
+before offering the shortcut. Check again on a new request. When Shopify cannot
+confirm wallet support, keep ordinary eligible Shopify checkout available.
+On a retry or a return from a receipt, read the original Shopify cart, verify
+its attribution, items, prices, availability and checkout domain, and never
+create a replacement. The receipt remains accessible after disconnect.
+
+One Shopify checkout belongs to one shop. The marketplace's separate
+[Shop Pay Wallet](https://shopify.dev/docs/api/commerce-components/pay)
+requires its own authorized merchant and acceptance tests. Keep native wallet
+collection off during the Stripe card pilot. The 30-minute authorization,
+combined exposure limit, tax and maker settlement checks must be covered
+before any other payment method can join that flow.
+
+## Existing Modern Forestry pilot
 
 The hosted pilot pairs the approved maker slug with its permanent retail domain in `marketplace.hosted_shop_pay_shops`. An expired, never-connected workspace request for that pair can restart through Shopify. The owner must authorize the same store and maker, then confirm from the same Shopify staff account. Previously installed accounts stay on their existing connection. Choose products in the linked store catalog and review the commission terms. Retail and direct sales channels both require verified billing and launch approval. Sharing a product does not release checkout.
 

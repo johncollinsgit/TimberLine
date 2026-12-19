@@ -28,6 +28,7 @@ Route::post('/cart/store/move-to-receipts', [\App\Http\Controllers\Marketplace\C
 Route::post('/cart/store/checkout', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'checkoutBag'])->middleware('throttle:20,1')->name('channel.bag.checkout');
 Route::post('/shop/store/{selection}/checkout', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'checkout'])->whereNumber('selection')->middleware('throttle:20,1')->name('channel.checkout');
 Route::get('/account/shop-orders/{uuid}', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'receipt'])->whereUuid('uuid')->name('channel.receipt');
+Route::post('/account/shop-orders/{uuid}/resume', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'resume'])->whereUuid('uuid')->middleware('throttle:20,1')->name('channel.resume');
 
 Route::get('/account/shop-orders', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'receipts'])->name('channel.receipts');
 Route::get('/maker/{id}/channel-orders', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'maker'])->whereNumber('id')->name('channel.statement');

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\PaymentEvent;
+use App\Services\Marketplace\HostedCheckoutResume;
 use App\Services\Marketplace\HostedOrderReceipt;
 use App\Services\Marketplace\HostedShopBag;
 use App\Services\Marketplace\MarketplaceAccess;
@@ -62,14 +63,35 @@ class ChannelCheckoutController extends Controller
         return redirect('/cart')->with('status', 'The open checkout is in your store receipts.');
     }
 
-    public function receipt(Request $request, string $uuid, MarketplaceAccess $access)
+    private function ownedCheckout(Request $request, string $uuid, MarketplaceAccess $access): Checkout
     {
         $checkout = Checkout::where('provider', MarketplaceHostedShopify::PROVIDER)->where('uuid', $uuid)->firstOrFail();
         $identity = $access->identity($request);
         abort_unless(($checkout->identity_id && $identity?->id === (int) $checkout->identity_id)
             || (! $checkout->identity_id && hash_equals($checkout->session_hash, app(MarketplaceCheckout::class)->owner($request))), 404);
 
-        return response()->view('marketplace.channel-receipt', compact('checkout'))->header('Cache-Control', 'private, no-store');
+        return $checkout;
+    }
+
+    public function receipt(Request $request, string $uuid, MarketplaceAccess $access, HostedCheckoutResume $resume)
+    {
+        $checkout = $this->ownedCheckout($request, $uuid, $access);
+        $canResume = $resume->available($checkout);
+
+        return response()->view('marketplace.channel-receipt', compact('checkout', 'canResume'))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function resume(Request $request, string $uuid, MarketplaceAccess $access, HostedCheckoutResume $resume)
+    {
+        $checkout = $this->ownedCheckout($request, $uuid, $access);
+        $url = $resume->url($checkout, $request->ip());
+        if (! $url) {
+            return redirect()->route('marketplace.public.channel.receipt', $uuid, 303)
+                ->withErrors(['checkout' => 'We couldn’t reopen this checkout. Check your order confirmation before trying again.'])
+                ->header('Cache-Control', 'private, no-store');
+        }
+
+        return redirect()->away($url, 303)->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
     }
 
     public function receipts(Request $request, MarketplaceAccess $access)

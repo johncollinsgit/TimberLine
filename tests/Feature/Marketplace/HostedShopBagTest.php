@@ -30,15 +30,35 @@ it('keeps two connected shops independent through checkout, payment reconciliati
     $prices = ['11' => '20.00', '12' => '10.00', '13' => '30.00'];
     $submitted = $orders = $channels = $products = [];
     Http::preventStrayRequests();
-    Http::fake(function (Request $request) use (&$submitted, &$orders, &$prices) {
+    $wallet = (object) ['supported' => true, 'checks' => 0];
+    Http::fake(function (Request $request) use (&$submitted, &$orders, &$prices, $wallet) {
         $domain = parse_url($request->url(), PHP_URL_HOST);
         $shop = ['myshopifyDomain' => $domain, 'currencyCode' => 'USD', 'primaryDomain' => ['host' => $domain]];
+        if ($request['query'] === MarketplaceHostedShopify::WALLET) {
+            $wallet->checks++;
+            if (! $wallet->supported) {
+                return Http::response([], 503);
+            }
+
+            return Http::response(['data' => ['shop' => [...$shop, 'id' => 'gid://shopify/Shop/112', 'paymentSettings' => ['supportedDigitalWallets' => ['SHOPIFY_PAY']]],
+                'currentAppInstallation' => ['app' => ['id' => 'gid://shopify/App/12345']]]]);
+        }
         if ($request['query'] === MarketplaceHostedShopify::GRANT) {
             return Http::response(['data' => ['shop' => $shop, 'currentAppInstallation' => ['app' => ['id' => 'gid://shopify/App/12345'],
                 'accessScopes' => array_map(fn ($handle) => compact('handle'), ['read_orders', 'unauthenticated_read_product_listings', 'unauthenticated_write_checkouts'])]]]);
         }
         if ($request['query'] === HostedOrderReceipt::ORDER) {
             return Http::response(['data' => ['shop' => $shop, 'order' => $orders[$domain]]]);
+        }
+        if ($request['query'] === \App\Services\Marketplace\HostedCheckoutResume::CART) {
+            $original = $submitted[$domain][0];
+            $items = array_map(fn ($line) => ['quantity' => $line['quantity'], 'merchandise' => [
+                'id' => $line['merchandiseId'], 'availableForSale' => true,
+                'price' => ['currencyCode' => 'USD', 'amount' => $prices[basename($line['merchandiseId'])]],
+            ]], $original['lines']);
+
+            return Http::response(['data' => ['cart' => ['id' => 'gid://shopify/Cart/bag', 'checkoutUrl' => 'https://'.$domain.'/checkout/fixture',
+                'attributes' => $original['attributes'], 'lines' => ['nodes' => $items]]]]);
         }
         expect($request['query'])->toBe(MarketplaceHostedShopify::CART);
         $input = $request['variables']['input'];
@@ -58,7 +78,7 @@ it('keeps two connected shops independent through checkout, payment reconciliati
         Membership::create(['identity_id' => $owner->id, 'maker_id' => $maker->id, 'role' => 'owner', 'active' => true]);
         $domain = $name.'.myshopify.com';
         $shop = ShopifyStore::create(['tenant_id' => $tenant->id, 'shop_domain' => $domain, 'store_key' => $name, 'store_role' => 'retail', 'access_token' => 'fixture', 'installed_at' => now()]);
-        $channels[$domain] = ['maker_id' => $maker->id, 'app_id' => '12345', 'webhook_secret' => 'fixture', 'storefront_token' => 'fixture', 'admin_token' => 'fixture', 'mode' => 'test', 'enabled' => true];
+        $channels[$domain] = ['maker_id' => $maker->id, 'shop_gid' => 'gid://shopify/Shop/112', 'app_id' => '12345', 'webhook_secret' => 'fixture', 'storefront_token' => 'fixture', 'admin_token' => 'fixture', 'mode' => 'test', 'enabled' => true];
         config(['marketplace.order_channels' => $channels]);
         foreach ($items as $variant => $title) {
             $row = ChannelVariant::create(['maker_id' => $maker->id, 'shopify_store_id' => $shop->id, 'shop_domain' => $domain, 'product_id' => (string) $variant, 'inventory_item_id' => (string) $variant,
@@ -77,16 +97,24 @@ it('keeps two connected shops independent through checkout, payment reconciliati
     config(['marketplace.hosted_shop_pay_shops' => ['paper' => 'paper.myshopify.com']]);
     $page = $this->get($host.'/cart')->assertOk()->assertSee('Buy with Shop Pay')->assertSee('Other payment methods')->assertSee('Check out with Clay Studio');
     expect(substr_count($page->getContent(), 'name="wallet"'))->toBe(1);
+    expect($wallet->checks)->toBe(1);
     $groups = $page->viewData('shopGroups');
     expect($groups)->toHaveCount(2);
     [$paperGroup, $clayGroup] = array_keys($groups);
     $paperRequest = ['group' => $paperGroup, 'key' => $groups[$paperGroup]['key'], 'wallet' => 'shop_pay'];
     $clayRequest = ['group' => $clayGroup, 'key' => $groups[$clayGroup]['key']];
     $this->post($host.'/cart/store/checkout', $clayRequest + ['wallet' => 'shop_pay'])->assertUnprocessable();
+    $wallet->supported = false;
+    $this->get($host.'/cart')->assertOk()->assertDontSee('Buy with Shop Pay')->assertSee('Check out with Paper Studio');
+    $this->post($host.'/cart/store/checkout', $paperRequest)->assertUnprocessable();
+    $wallet->supported = true;
     expect(Checkout::count())->toBe(0);
     $this->post($host.'/cart/store/checkout', ['group' => $paperGroup, 'key' => $clayRequest['key']])->assertConflict();
     $this->post($host.'/cart/store/checkout', $paperRequest)->assertRedirect('https://paper.myshopify.com/checkout/fixture');
     $this->post($host.'/cart/store/checkout', $paperRequest)->assertRedirect();
+    $wallet->supported = false;
+    $this->post($host.'/cart/store/checkout', $paperRequest)->assertUnprocessable();
+    $wallet->supported = true;
     expect($submitted['paper.myshopify.com'])->toHaveCount(1)
         ->and($submitted['paper.myshopify.com'][0]['buyerIdentity']['preferences']['wallet'])->toBe(['shop_pay'])
         ->and(array_column($submitted['paper.myshopify.com'][0]['lines'], 'merchandiseId'))->toBe(['gid://shopify/ProductVariant/11', 'gid://shopify/ProductVariant/12']);

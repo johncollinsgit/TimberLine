@@ -15,6 +15,8 @@ class MarketplaceHostedShopify
 
     public const FEE = 'hosted_store_commission';
 
+    public const WALLET = 'query HostedWallet { shop { id myshopifyDomain paymentSettings { supportedDigitalWallets } } currentAppInstallation { app { id } } }';
+
     public const GRANT = 'query HostedGrant { shop { id myshopifyDomain currencyCode primaryDomain { host } plan { partnerDevelopment } } currentAppInstallation { app { id } accessScopes { handle } } }';
 
     public const CART = 'mutation HostedCart($input: CartInput!, $channelId: ID) @inContext(channelId: $channelId) { cartCreate(input: $input) { cart { id checkoutUrl lines(first:41) { nodes { quantity merchandise { ... on ProductVariant { id price { amount currencyCode } } } } } } userErrors { field message } } }';
@@ -24,9 +26,57 @@ class MarketplaceHostedShopify
         return config('marketplace.hosted_shop_pay_shops', [])[$makerSlug] ?? null;
     }
 
+    public static function channelBinding(array $settings): ?string
+    {
+        return $settings['channel_binding'] ?? null;
+    }
+
+    public function supportsShopPay(string $domain, array $settings): bool
+    {
+        if (empty($settings['enabled']) || empty($settings['shop_gid']) || empty($settings['app_id'])) {
+            return false;
+        }
+        $data = $this->graph($domain, $settings, self::WALLET);
+
+        return data_get($data, 'shop.myshopifyDomain') === $domain
+            && data_get($data, 'shop.id') === $settings['shop_gid']
+            && data_get($data, 'currentAppInstallation.app.id') === $settings['app_id']
+            && in_array('SHOPIFY_PAY', (array) data_get($data, 'shop.paymentSettings.supportedDigitalWallets', []), true);
+    }
+
     public static function offersShopPay(ChannelVariant $row): bool
     {
-        return filled($row->shop_domain) && self::shopPayDomain($row->maker->slug) === $row->shop_domain;
+        if (blank($row->shop_domain)) {
+            return false;
+        }
+        $api = app(self::class);
+        try {
+            $settings = $api->settings($row->shop_domain);
+            $selected = $settings['hosted_shop_pay'] ?? (self::shopPayDomain($row->maker->slug) === $row->shop_domain);
+            if (! $selected || (int) ($settings['maker_id'] ?? 0) !== (int) $row->maker_id) {
+                return false;
+            }
+            if (isset($settings['installation_id'])) {
+                $matches = ($settings['direct'] ?? false)
+                    ? ! $row->shopify_store_id && (int) $row->channel_installation_id === $settings['installation_id']
+                    : ! $row->channel_installation_id && (int) $row->shopify_store_id === (int) ($settings['store_id'] ?? 0);
+                if (! $matches) {
+                    return false;
+                }
+            }
+
+            // Share one wallet lookup across this shop's bag lines. Each new request checks again.
+            $key = implode(':', ['mm_wallet', $row->maker_id, $row->shop_domain, self::channelBinding($settings), $settings['shop_gid'] ?? '', $settings['app_id'] ?? '']);
+            $cache = request()->attributes;
+            if (! $cache->has($key)) {
+                $cache->set($key, false);
+                $cache->set($key, $api->supportsShopPay($row->shop_domain, $settings));
+            }
+
+            return $cache->get($key);
+        } catch (\Illuminate\Http\Client\ConnectionException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) {
+            return false;
+        }
     }
 
     public static function allowsReviewCheckout(array $settings): bool
@@ -132,13 +182,14 @@ class MarketplaceHostedShopify
             'snapshot' => [...$first, 'lines' => $lines, 'title' => count($lines) === 1 ? $first['title'] : $row->maker->name.' shop order',
                 'quantity' => array_sum($items), 'maker_id' => $row->maker_id, 'maker' => $row->maker->name, 'domain' => $row->shop_domain,
                 'app_id' => $settings['app_id'], 'mode' => $settings['mode'], 'nonce' => Str::random(40), 'commission_bps' => $policy[$row->maker->hasRetailFeeBenefit() ? 'retail_bps' : 'standard_bps'],
-                'shop_pay_requested' => $shopPay,
+                'shop_pay_requested' => $shopPay, 'channel_binding' => self::channelBinding($settings),
                 'unit_fee' => 0, 'policy_version' => $policy['version'], 'commission_shop_gid' => $settings['shop_gid'] ?? null, 'terms' => $terms, 'video_tag_id' => $videoTag]]);
         if ($checkout->wasRecentlyCreated && count($lines) === 1) {
             ShopifyVideoAttribution::forget($request, $row->id);
         }
 
-        return DB::transaction(function () use ($checkout, $request, $owner, $items, $settings, $row, $shopPay) {
+        $reopening = false;
+        $checkout = DB::transaction(function () use ($checkout, $request, $owner, $items, $settings, $row, $shopPay, &$reopening) {
             $checkout = Checkout::lockForUpdate()->findOrFail($checkout->id);
             $snap = $checkout->snapshot;
             abort_unless($checkout->provider === self::PROVIDER && $checkout->session_hash === $owner && $checkout->expires_at->isFuture(), 409);
@@ -147,10 +198,9 @@ class MarketplaceHostedShopify
             $lines = $snap['lines'] ?? [$snap];
             abort_unless(array_column($lines, 'quantity', 'selection_id') === $items, 409, 'Your checkout items have changed.');
             abort_unless(($snap['shop_pay_requested'] ?? false) === $shopPay, 409, 'This checkout is already open. Continue with the original payment choice.');
+            abort_if(isset($snap['channel_binding']) && $snap['channel_binding'] !== self::channelBinding($settings), 409, 'The maker’s store connection changed. Review your bag.');
             if ($checkout->status === 'ready') {
-                if (self::allowsReviewCheckout($settings)) {
-                    $this->verify($snap['domain'], $snap['maker_id']);
-                }
+                $reopening = true;
 
                 return $checkout;
             }
@@ -184,5 +234,13 @@ class MarketplaceHostedShopify
 
             return $checkout;
         });
+        if ($reopening) {
+            $url = app(HostedCheckoutResume::class)->url($checkout, $request->ip());
+            abort_unless($url, 409, 'This checkout has changed. Review your store receipt before trying again.');
+            // Never save the refreshed URL over an incoming receipt.
+            $checkout->provider_cart = [...$checkout->provider_cart, 'url' => $url];
+        }
+
+        return $checkout;
     }
 }

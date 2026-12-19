@@ -37,6 +37,7 @@ if (config('marketplace.host')) {
         Route::get('/shop/store/{selection}', [\App\Http\Controllers\Marketplace\SelectedCatalogController::class, 'visit'])->whereNumber('selection')->middleware('throttle:40,1')->name('selected-catalog.visit');
         Route::prefix('/maker/{id}/store-catalog')->whereNumber('id')->controller(\App\Http\Controllers\Marketplace\SelectedCatalogController::class)->group(function (): void {
             Route::get('/', 'show')->middleware('throttle:30,1,mm-catalog-browse')->name('selected-catalog');
+            Route::post('/shop-pay/{installation}', 'shopPay')->whereNumber('installation')->middleware('throttle:10,1')->name('selected-catalog.shop-pay');
             Route::post('/', 'select')->middleware('throttle:30,1,mm-catalog-select')->name('selected-catalog.select');
             Route::post('/updates', 'updates')->middleware('throttle:6,1,mm-catalog-updates')->name('selected-catalog.updates');
             Route::delete('/{selection}', 'remove')->whereNumber('selection')->name('selected-catalog.remove');

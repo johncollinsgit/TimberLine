@@ -483,6 +483,7 @@ class EvergroveChannelInstallation
 
             return ['enabled' => $bound, 'direct' => $row->kind === 'mm_direct_store_install', 'installation_id' => $row->id, 'store_id' => $row->kind === 'mm_hosted_store_install' ? $row->subject_id : null, 'maker_id' => $data['maker_id'], 'app_id' => config('evergrove_channel.app_id'), 'mode' => $data['mode'],
                 'admin_token' => $data['access_token'], 'storefront_token' => $data['storefront_token'], 'shop_gid' => $data['shop_gid'],
+                'channel_binding' => HostedShopPay::binding($row), 'hosted_shop_pay' => HostedShopPay::preference($row),
                 'publication_gid' => $data['publication_gid'], 'channel_gid' => $data['channel_gid'], 'webhook_secret' => config('evergrove_channel.client_secret')];
         });
     }
