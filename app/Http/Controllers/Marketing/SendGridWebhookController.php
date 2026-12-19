@@ -32,6 +32,12 @@ class SendGridWebhookController extends Controller
         ) : [];
 
         foreach ($events as $key => $event) {
+            if (is_array($event) && array_key_exists(\App\Services\Marketplace\MarketplaceOrderDeliveryEvidence::ARGUMENT, $event)) {
+                app(\App\Services\Marketplace\MarketplaceOrderDeliveryEvidence::class)->receive($event);
+                unset($events[$key]);
+
+                continue;
+            }
             if (is_array($event) && array_key_exists(WebsiteOrderDeliveryEvidence::ARGUMENT, $event)) {
                 // Native receipts never affect marketing consent or delivery history.
                 // Outside production the stock verifier can be disabled for marketing fixtures.

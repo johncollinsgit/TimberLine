@@ -266,3 +266,270 @@ test('mail contains both accessible formats and uses a single stable delivery re
     config(['marketplace-mail.order_updates_enabled' => false]);
     expect($this->emails->run())->toBe(0)->and(Operation::where('kind', OrderUpdateEmails::KIND)->where('status', 'pending')->count())->toBe(3);
 });
+
+function marketplaceSendgridMailFixture($test): void
+{
+    config(['mail.default' => 'sendgrid_fixture', 'mail.mailers.sendgrid_fixture' => [
+        'transport' => 'smtp', 'host' => 'smtp.sendgrid.net', 'port' => 587],
+        'marketing.messaging.responses.verify_sendgrid_event_signature' => true,
+        'marketing.messaging.responses.sendgrid_event_public_key' => 'fixture-public-key',
+        'app.url' => 'https://app.theeverbranch.test']);
+    Mail::extend('smtp', fn () => new \Illuminate\Mail\Transport\ArrayTransport);
+    $test->transport = Mail::mailer('sendgrid_fixture')->getSymfonyTransport();
+}
+
+function marketplaceMailEvent(Operation $row, string $kind = 'delivered', array $extra = []): array
+{
+    return $extra + ['provider' => 'sendgrid', 'event' => $kind, 'email' => $row->payload['to'],
+        'timestamp' => $row->result['attempt']['started_at'], 'sg_event_id' => $kind.'-'.$row->id,
+        'smtp-id' => '<'.$row->uuid.'@'.$row->payload['host'].'>',
+        \App\Services\Marketplace\MarketplaceOrderDeliveryEvidence::ARGUMENT => $row->result['attempt']['reference']];
+}
+
+test('signed provider evidence resolves acceptance once and never regresses on older or weaker events', function (): void {
+    marketplaceSendgridMailFixture($this);
+    $this->emails->paid($this->order);
+    expect($this->emails->run())->toBe(3);
+    $row = ($this->pending)()->first();
+    $events = app(\App\Services\Marketplace\MarketplaceOrderDeliveryEvidence::class);
+    foreach (['processed', 'deferred', 'delivered', 'delivered'] as $kind) {
+        $events->receive(marketplaceMailEvent($row->fresh(), $kind));
+    }
+    $events->receive(marketplaceMailEvent($row->fresh(), 'processed', ['sg_event_id' => 'late-processed', 'timestamp' => now()->addSecond()->timestamp]));
+    expect($row->fresh()->result['delivery']['kind'])->toBe('delivered')
+        ->and(Operation::where('kind', $events::EVENT)->count())->toBe(4)
+        ->and($row->fresh()->status)->toBe('sent')->and($this->emails->run())->toBe(0);
+    expect($row->result['attempt']['reference'])->not->toContain($row->uuid, $row->payload['to']);
+});
+
+test('transactional provider callbacks cannot change a mismatched receipt', function (string $case): void {
+    marketplaceSendgridMailFixture($this);
+    $this->emails->paid($this->order);
+    $this->emails->run();
+    $row = ($this->pending)()->first();
+    $event = marketplaceMailEvent($row);
+    match ($case) {
+        'recipient' => $event['email'] = 'different@example.test',
+        'reference' => $event['marketplace_order_delivery'] = 'untrusted',
+        'timestamp' => $event['timestamp'] = $row->result['attempt']['started_at'] - 1,
+        'future' => $event['timestamp'] = now()->addMinutes(6)->timestamp,
+        'provider' => $event['provider'] = 'other',
+        'message' => $event['smtp-id'] = '<different@example.test>',
+        'test_order' => $this->order->update(['test_mode' => true]),
+        'tenant' => $this->store->update(['tenant_id' => Tenant::create(['name' => 'Other', 'slug' => 'other'])->id]),
+    };
+    app(\App\Services\Marketplace\MarketplaceOrderDeliveryEvidence::class)->receive($event);
+    expect($row->fresh()->result)->not->toHaveKey('delivery')
+        ->and(Operation::where('kind', \App\Services\Marketplace\MarketplaceOrderDeliveryEvidence::EVENT)->count())->toBe(0);
+})->with(['recipient', 'reference', 'timestamp', 'future', 'provider', 'message', 'test_order', 'tenant']);
+
+test('hard failures suppress only this marketplace recipient and cannot be cleared by a later delivery replay', function (string $kind): void {
+    marketplaceSendgridMailFixture($this);
+    $this->emails->paid($this->order);
+    $this->emails->run();
+    $row = ($this->pending)()->first(fn ($op) => $op->payload['maker'] === null);
+    $events = app(\App\Services\Marketplace\MarketplaceOrderDeliveryEvidence::class);
+    $events->receive(marketplaceMailEvent($row, $kind));
+    $events->receive(marketplaceMailEvent($row->fresh(), $kind));
+    $events->receive(marketplaceMailEvent($row->fresh(), 'delivered', ['timestamp' => now()->addSecond()->timestamp]));
+    expect($row->fresh()->status)->toBe('suppressed')->and($row->fresh()->result['delivery']['kind'])->toBe($kind)
+        ->and(Operation::where('kind', $events::SUPPRESSION)->count())->toBe(1)
+        ->and($events->suppressed($row->payload))->toBeTrue()
+        ->and($events->suppressed([...$row->payload, 'tenant' => $this->tenant->id + 1]))->toBeFalse()
+        ->and($events->suppressed([...$row->payload, 'to' => 'other@example.test']))->toBeFalse();
+    $this->order->update(['group_key' => 'pickup:1']);
+    $this->line->update(['fulfillment_status' => 'ready']);
+    $this->emails->fulfillment($this->line, 'ready');
+    expect($this->emails->run())->toBe(0)->and($this->transport->messages())->toHaveCount(3)
+        ->and(Operation::where('kind', OrderUpdateEmails::KIND)->where('status', 'held')->count())->toBe(1);
+    $this->artisan('marketplace:order-emails')->assertExitCode(1);
+})->with(['bounce', 'dropped', 'spamreport']);
+
+test('provider proof is retained when it arrives before the SMTP acknowledgment or a lost response', function (bool $lost): void {
+    marketplaceSendgridMailFixture($this);
+    Event::listen(MessageSending::class, function ($event) use ($lost): void {
+        $row = Operation::where('kind', OrderUpdateEmails::KIND)->where('status', 'sending')->sole();
+        app(\App\Services\Marketplace\MarketplaceOrderDeliveryEvidence::class)->receive(marketplaceMailEvent($row));
+        if ($lost) {
+            throw new RuntimeException('Simulated lost acknowledgment after provider receipt');
+        }
+    });
+    $this->emails->paid($this->order);
+    expect($this->emails->run())->toBe(3)->and($this->emails->run())->toBe(0);
+    foreach (($this->pending)() as $row) {
+        expect($row->status)->toBe('sent')->and($row->result['delivery']['kind'])->toBe('delivered');
+    }
+})->with([false, true]);
+
+test('delivery evidence is still recorded while new order email is paused', function (): void {
+    marketplaceSendgridMailFixture($this);
+    $this->emails->paid($this->order);
+    $this->emails->run();
+    $row = ($this->pending)()->first();
+    config(['marketplace-mail.order_updates_enabled' => false]);
+    app(\App\Services\Marketplace\MarketplaceOrderDeliveryEvidence::class)->receive(marketplaceMailEvent($row));
+    expect($row->fresh()->result['delivery']['kind'])->toBe('delivered');
+});
+
+test('the shared webhook isolates authenticated transaction events from all marketing processing', function (): void {
+    marketplaceSendgridMailFixture($this);
+    $this->emails->paid($this->order);
+    $this->emails->run();
+    $row = ($this->pending)()->first();
+    $signature = Mockery::mock(\App\Services\Marketing\SendGridEventWebhookSignatureVerifier::class);
+    $signature->shouldReceive('verify')->once()->andReturn(true);
+    $this->app->instance($signature::class, $signature);
+    $this->app->instance(\App\Services\Marketing\SendGridEventWebhookSignatureVerifier::class, $signature);
+    $tracking = Mockery::mock(\App\Services\Marketing\MarketingEmailDeliveryTrackingService::class);
+    $tracking->shouldReceive('handleSendGridEvents')->once()->with([])->andReturn([
+        'processed' => 0, 'matched' => 0, 'updated' => 0, 'duplicates' => 0, 'unmatched' => 0]);
+    $this->app->instance(\App\Services\Marketing\MarketingEmailDeliveryTrackingService::class, $tracking);
+    $this->postJson('https://app.theeverbranch.test/webhooks/sendgrid/events', [marketplaceMailEvent($row, 'bounce')])
+        ->assertOk()->assertJsonPath('processed', 0);
+    expect($row->fresh()->status)->toBe('suppressed')
+        ->and(DB::table('marketing_profiles')->count())->toBe(0)
+        ->and(DB::table('marketplace_alert_subscriptions')->count())->toBe(0);
+});
+
+test('the shared webhook rejects unsigned order events before changing any notification evidence', function (): void {
+    marketplaceSendgridMailFixture($this);
+    $this->emails->paid($this->order);
+    $this->emails->run();
+    $row = ($this->pending)()->first();
+    $signature = Mockery::mock(\App\Services\Marketing\SendGridEventWebhookSignatureVerifier::class);
+    $signature->shouldReceive('verify')->once()->andReturn(false);
+    $this->app->instance(\App\Services\Marketing\SendGridEventWebhookSignatureVerifier::class, $signature);
+    $this->postJson('https://app.theeverbranch.test/webhooks/sendgrid/events', [marketplaceMailEvent($row)])->assertForbidden();
+    expect($row->fresh()->result)->not->toHaveKey('delivery');
+});
+
+function marketplaceLoopbackSmtp($test): array
+{
+    $capture = tempnam(sys_get_temp_dir(), 'mm-smtp-');
+    $process = new \Symfony\Component\Process\Process([PHP_BINARY, base_path('tests/Support/marketplace-smtp-receiver.php'), $capture]);
+    $process->setTimeout(20);
+    $process->start();
+    $port = null;
+    $ready = $process->waitUntil(function ($type, $buffer) use (&$port): bool {
+        $record = json_decode(trim($buffer), true);
+        if ($type === \Symfony\Component\Process\Process::OUT && ($record['host'] ?? null) === '127.0.0.1'
+            && ($record['port'] ?? 0) > 0 && $record['port'] < 65536) {
+            $port = $record['port'];
+
+            return true;
+        }
+
+        return false;
+    });
+    if (! $ready || ! $port) {
+        $process->stop();
+        throw new RuntimeException('Local SMTP receiver did not start');
+    }
+    config(['mail.default' => 'loopback_order_test', 'mail.mailers.loopback_order_test' => [
+        'transport' => 'smtp', 'host' => '127.0.0.1', 'port' => $port, 'username' => null, 'password' => null,
+        'scheme' => 'smtp', 'timeout' => 4, 'local_domain' => 'loopback.test']]);
+
+    return [$process, $capture, $port];
+}
+
+test('the real SMTP transport delivers a complete order receipt and a reply to the captured support address locally', function (): void {
+    [$receiver, $capture, $port] = marketplaceLoopbackSmtp($this);
+    try {
+        $this->emails->paid($this->order);
+        expect($this->emails->run())->toBe(3)->and($this->emails->run())->toBe(0);
+        $messages = json_decode(file_get_contents($capture), true)['messages'];
+        expect($messages)->toHaveCount(3);
+        $buyer = collect($messages)->first(fn ($m) => $m['to'] === [$this->buyer->email]);
+        expect($buyer['from'])->toBe('orders@marketsandmakers.test')
+            ->and($buyer['raw'])->toContain('Reply-To: Markets & Makers <help@marketsandmakers.test>', 'Content-Type: multipart/alternative', 'Everyday mug')
+            ->not->toContain('Private billing address');
+        preg_match('/^Message-ID:\s*<([^>]+)>/mi', $buyer['raw'], $id);
+        expect($id[1] ?? null)->not->toBeNull();
+        Mail::mailer('loopback_order_test')->getSymfonyTransport()->stop();
+        $reply = (new \Symfony\Component\Mime\Email)->from($this->buyer->email)->to('help@marketsandmakers.test')
+            ->subject('Re: Order confirmed')->text('Can I collect Friday?');
+        $reply->getHeaders()->addIdHeader('In-Reply-To', $id[1]);
+        $reply->getHeaders()->addIdHeader('References', $id[1]);
+        (new \Symfony\Component\Mailer\Mailer(new \Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport('127.0.0.1', $port, false)))->send($reply);
+        $received = json_decode(file_get_contents($capture), true)['messages'];
+        expect($received)->toHaveCount(4)->and($received[3]['to'])->toBe(['help@marketsandmakers.test'])
+            ->and($received[3]['raw'])->toContain('In-Reply-To: <'.$id[1].'>', 'Can I collect Friday?');
+    } finally {
+        Mail::mailer('loopback_order_test')->getSymfonyTransport()->stop();
+        $receiver->stop();
+        unlink($capture);
+    }
+});
+
+test('SMTP rejection and an accepted message with a lost acknowledgment never cause a blind resend', function (string $email): void {
+    [$receiver, $capture] = marketplaceLoopbackSmtp($this);
+    try {
+        $this->buyer->update(['email' => $email]);
+        $this->order->update(['customer' => ['email' => $email], 'email_hash' => hash('sha256', $email)]);
+        $this->emails->paid($this->order);
+        expect($this->emails->run())->toBe(2)->and($this->emails->run())->toBe(0);
+        $buyer = ($this->pending)()->first(fn ($op) => $op->payload['maker'] === null);
+        $result = json_decode(file_get_contents($capture), true);
+        expect($buyer->status)->toBe('unknown');
+        if ($email === 'suppressed@example.test') {
+            expect($result['messages'])->toHaveCount(2)->and($result['rejected'])->toBe([$email]);
+        } else {
+            expect($result['messages'])->toHaveCount(3)
+                ->and(collect($result['messages'])->filter(fn ($m) => $m['to'] === [$email]))->toHaveCount(1);
+        }
+    } finally {
+        Mail::mailer('loopback_order_test')->getSymfonyTransport()->stop();
+        $receiver->stop();
+        unlink($capture);
+    }
+})->with(['suppressed@example.test', 'lost-ack@example.test']);
+
+test('a mixed signed callback batch keeps normal marketing events and diverts all order markers', function (): void {
+    marketplaceSendgridMailFixture($this);
+    $this->emails->paid($this->order);
+    $this->emails->run();
+    $row = ($this->pending)()->first();
+    $signature = Mockery::mock(\App\Services\Marketing\SendGridEventWebhookSignatureVerifier::class);
+    $signature->shouldReceive('verify')->once()->andReturn(true);
+    $this->app->instance(\App\Services\Marketing\SendGridEventWebhookSignatureVerifier::class, $signature);
+    $tracking = Mockery::mock(\App\Services\Marketing\MarketingEmailDeliveryTrackingService::class);
+    $tracking->shouldReceive('handleSendGridEvents')->once()->with(Mockery::on(fn ($events) => count($events) === 1
+        && collect($events)->sole()['event'] === 'open' && collect($events)->sole()['provider'] === 'sendgrid'))->andReturn([
+            'processed' => 1, 'matched' => 0, 'updated' => 0, 'duplicates' => 0, 'unmatched' => 1]);
+    $this->app->instance(\App\Services\Marketing\MarketingEmailDeliveryTrackingService::class, $tracking);
+    $this->postJson('https://app.theeverbranch.test/webhooks/sendgrid/events', [
+        marketplaceMailEvent($row, 'delivered'),
+        ['event' => 'open', 'email' => 'marketing@example.test', 'timestamp' => now()->timestamp],
+        marketplaceMailEvent($row, 'unsubscribe', ['sg_event_id' => 'unsubscription-is-not-marketing']),
+    ])->assertOk()->assertJsonPath('processed', 1);
+    expect($row->fresh()->result['delivery']['kind'])->toBe('delivered')
+        ->and(Operation::where('kind', \App\Services\Marketplace\MarketplaceOrderDeliveryEvidence::EVENT)->count())->toBe(1);
+});
+
+test('a provider rejection that races the SMTP acknowledgment remains suppressed', function (): void {
+    marketplaceSendgridMailFixture($this);
+    Event::listen(MessageSending::class, function (): void {
+        $row = Operation::where('kind', OrderUpdateEmails::KIND)->where('status', 'sending')->sole();
+        app(\App\Services\Marketplace\MarketplaceOrderDeliveryEvidence::class)->receive(marketplaceMailEvent($row, 'bounce'));
+    });
+    $this->emails->paid($this->order);
+    expect($this->emails->run())->toBe(0)->and($this->emails->run())->toBe(0)
+        ->and(Operation::where('kind', OrderUpdateEmails::KIND)->where('status', 'suppressed')->count())->toBe(3);
+    foreach (($this->pending)() as $row) {
+        expect($row->result['delivery']['kind'])->toBe('bounce')->and($row->result)->toHaveKey('accepted_at');
+    }
+});
+
+test('conflicting reuse of a provider event identifier holds review without replacing the original evidence', function (): void {
+    marketplaceSendgridMailFixture($this);
+    $this->emails->paid($this->order);
+    $this->emails->run();
+    $row = ($this->pending)()->first();
+    $events = app(\App\Services\Marketplace\MarketplaceOrderDeliveryEvidence::class);
+    $events->receive(marketplaceMailEvent($row, 'delivered', ['sg_event_id' => 'one-provider-event']));
+    $events->receive(marketplaceMailEvent($row, 'bounce', ['sg_event_id' => 'one-provider-event']));
+    expect($row->fresh()->status)->toBe('held')->and($row->fresh()->result['delivery']['kind'])->toBe('delivered')
+        ->and($row->fresh()->result['reason'])->toBe('conflicting_delivery_event')
+        ->and(Operation::where('kind', $events::EVENT)->count())->toBe(1)
+        ->and(Operation::where('kind', $events::SUPPRESSION)->count())->toBe(0);
+});
