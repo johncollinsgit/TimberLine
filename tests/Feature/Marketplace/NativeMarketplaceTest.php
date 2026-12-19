@@ -145,6 +145,67 @@ test('the dedicated Everbranch merchant workspace owns management without granti
     $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/maker/'.$f['maker']->id)->assertOk()->assertSee('Your products');
 });
 
+test('native payment and refund reconciliation queue transactional mail once without sending from the webhook', function (): void {
+    $f = nativeMarketFixture();
+    config(['services.stripe.secret' => 'sk_live_native_fixture', 'marketplace.stripe_live_verified' => true,
+        'commercial.billing_readiness.tenant_payments.connect_webhooks_verified' => true, 'tenant_payments.stripe_direct_webhooks_verified' => true,
+        'marketplace-mail.order_updates_enabled' => true, 'marketplace-mail.order_from_address' => 'orders@marketsandmakers.test',
+        'marketplace-mail.order_reply_to' => 'help@marketsandmakers.test', 'mail.default' => 'array']);
+    $settings = app(MarketplaceAccess::class)->settings();
+    $settings->update(['readiness' => [...$settings->readiness, 'stripe_test_store_id' => $f['store']->id,
+        'stripe_test_account_id' => $f['account']->provider_account_id]]);
+    $transport = \Illuminate\Support\Facades\Mail::mailer('array')->getSymfonyTransport();
+    $refunds = [];
+    $state = 'complete';
+    nativeMarketFake($f, $refunds, $state);
+    $checkout = nativeMarketBegin($this, $f);
+    $emails = app(\App\Services\Marketplace\OrderUpdateEmails::class);
+    $native = app(MarketplaceNativeCheckout::class);
+    expect(\App\Models\Marketplace\Operation::where('kind', $emails::KIND)->count())->toBe(0);
+    $order = $native->reconcile($checkout);
+    $native->reconcile($checkout->fresh());
+    expect($order->test_mode)->toBeFalse()->and($transport->messages())->toHaveCount(0)
+        ->and(\App\Models\Marketplace\Operation::where('kind', $emails::KIND)->count())->toBe(2)
+        ->and($emails->run())->toBe(2);
+    $transport->flush();
+    $line = $order->lines()->first();
+    $uuid = (string) Str::uuid();
+    $native->refund($line, 1, 600, 5457, $uuid, null);
+    $native->refund($line, 1, 600, 5457, $uuid, null);
+    expect(count($refunds))->toBe(1)->and($transport->messages())->toHaveCount(0)
+        ->and(\App\Models\Marketplace\Operation::where('kind', $emails::KIND)->count())->toBe(4)
+        ->and($emails->run())->toBe(2)->and($emails->run())->toBe(0);
+    expect($transport->messages()->first()->getOriginalMessage()->getSubject())->toContain('Refund confirmed')
+        ->and($transport->messages()->first()->getOriginalMessage()->getTextBody())->toContain('$54.57 USD');
+});
+
+test('enabling order email after an original capture and refund never backfills on reconciliation', function (): void {
+    $f = nativeMarketFixture();
+    config(['services.stripe.secret' => 'sk_live_native_fixture', 'marketplace.stripe_live_verified' => true,
+        'commercial.billing_readiness.tenant_payments.connect_webhooks_verified' => true, 'tenant_payments.stripe_direct_webhooks_verified' => true,
+        'marketplace-mail.order_updates_enabled' => false, 'marketplace-mail.order_from_address' => 'orders@marketsandmakers.test',
+        'marketplace-mail.order_reply_to' => 'help@marketsandmakers.test', 'mail.default' => 'array']);
+    $settings = app(MarketplaceAccess::class)->settings();
+    $settings->update(['readiness' => [...$settings->readiness, 'stripe_test_store_id' => $f['store']->id,
+        'stripe_test_account_id' => $f['account']->provider_account_id]]);
+    $refunds = [];
+    $state = 'complete';
+    nativeMarketFake($f, $refunds, $state);
+    $checkout = nativeMarketBegin($this, $f);
+    $native = app(MarketplaceNativeCheckout::class);
+    $order = $native->reconcile($checkout);
+    $line = $order->lines()->first();
+    $uuid = (string) Str::uuid();
+    $native->refund($line, 1, 600, 5457, $uuid, null);
+    config(['marketplace-mail.order_updates_enabled' => true]);
+    $native->reconcile($checkout->fresh());
+    $native->refund($line, 1, 600, 5457, $uuid, null);
+    expect(\App\Models\Marketplace\Operation::where('kind', \App\Services\Marketplace\OrderUpdateEmails::KIND)->count())->toBe(0)
+        ->and(app(\App\Services\Marketplace\OrderUpdateEmails::class)->run())->toBe(0)
+        ->and(\Illuminate\Support\Facades\Mail::mailer('array')->getSymfonyTransport()->messages())->toHaveCount(0)
+        ->and(count($refunds))->toBe(1);
+});
+
 test('native checkout reserves only allocated stock and pays the dedicated merchant without Shopify catalog requests', function (): void {
     $f = nativeMarketFixture();
     $f['listing']->update(['lead_time' => 'Ready in five days']);

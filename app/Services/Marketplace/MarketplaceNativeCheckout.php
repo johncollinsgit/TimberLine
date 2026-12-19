@@ -668,7 +668,7 @@ class MarketplaceNativeCheckout
         $net = collect($checkout->snapshot['lines'])->sum(fn ($l) => $l['net_unit_cents'] * $l['quantity']);
         $shipping = $checkout->snapshot['shipping_cents'];
         abort_unless($pi['amount_received'] === $net + $shipping + $tax, 409);
-        $order = DB::transaction(function () use ($checkout, $reference, $shippingTax, $pi, $gross, $net, $tax, $shipping, $mapped, $email, $address, $merchant, $buyerName): Order {
+        $order = DB::transaction(function () use ($checkout, $reference, $shippingTax, $pi, $gross, $net, $tax, $shipping, $mapped, $email, $address, $merchant, $buyerName, $disputeId): Order {
             DB::table('marketplace_settings')->where('id', 1)->lockForUpdate()->first();
             $checkout = Checkout::query()->lockForUpdate()->findOrFail($checkout->id);
             abort_if(in_array($checkout->status, ['expired', 'cancelled'], true), 409, 'A late payment needs operator stock review.');
@@ -719,6 +719,9 @@ class MarketplaceNativeCheckout
             if (is_int($cost)) {
                 $order->forceFill(['processing_cost_cents' => $cost])->save();
             }
+            if ($order->wasRecentlyCreated && data_get($pi, 'latest_charge.disputed') !== true && $disputeId === null) {
+                app(OrderUpdateEmails::class)->paid($order);
+            }
 
             return $order;
         });
@@ -762,6 +765,7 @@ class MarketplaceNativeCheckout
                 app(MarketplaceNotifications::class)->pickupMilestone($line, $action);
             }
             app(MarketplaceOrders::class)->releaseEarnings($order);
+            app(OrderUpdateEmails::class)->fulfillment($line, $action);
         });
     }
 
@@ -901,6 +905,7 @@ class MarketplaceNativeCheckout
                 }
                 $statements = LedgerEntry::whereIn('order_line_id', $order->lines()->pluck('id'))->whereNotNull('statement_id')->pluck('statement_id');
                 Statement::whereIn('id', $statements)->where('status', 'approved')->update(['status' => 'review', 'approved_by' => null, 'approved_at' => null]);
+                app(OrderUpdateEmails::class)->refund($order, $operation);
             }
             app(MarketplaceOrders::class)->releaseEarnings($order->fresh());
         });

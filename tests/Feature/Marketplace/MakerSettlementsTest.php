@@ -128,7 +128,7 @@ beforeEach(function () {
             '/v1/refunds' => ['has_more' => false, 'data' => $provider->refunds],
             '/v1/balance' => ['livemode' => $provider->balanceLive ?? false, 'available' => [['amount' => $provider->available, 'currency' => 'usd']]],
             '/v1/transfers' => ['has_more' => false, 'data' => isset($provider->transfer) ? [$provider->transfer] : []],
-            '/v1/payouts' => ['has_more' => false, 'data' => $provider->payouts ?? [$provider->payout]],
+            '/v1/payouts' => isset($provider->payoutPage) ? ($provider->payoutPage)($request) : ['has_more' => false, 'data' => $provider->payouts ?? [$provider->payout]],
             '/v1/payouts/'.$provider->payout['id'] => $provider->payout,
             '/v1/balance_transactions' => ['has_more' => false, 'data' => [['amount' => $provider->payoutAmount ?? 4325,
                 'currency' => 'usd', 'source' => $provider->payoutSource]]],
@@ -244,6 +244,85 @@ it('recovers a lost transfer using only a lookup after automated sends are pause
     $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
     expect($statement->fresh()->status)->toBe('paid')->and($this->provider->sent)->toBe(1);
 });
+
+it('requires unique bank attribution across every provider page', function (bool $ambiguous) {
+    $service = app(MarketplaceMakerSettlements::class);
+    $statement = $service->settle($this->maker->id);
+    $payout = $this->provider->payout;
+    $pages = [];
+    $this->provider->payoutPage = function ($request) use ($ambiguous, $payout, &$pages) {
+        $cursor = $request['starting_after'] ?? null;
+        $pages[] = $cursor;
+        expect((int) $request['limit'])->toBe(100)->and($request['created']['gte'])->not->toBeNull();
+
+        return $cursor === null
+            ? ['has_more' => true, 'data' => [[...$payout, 'id' => 'po_first', 'automatic' => $ambiguous]]]
+            : ['has_more' => false, 'data' => [[...$payout, 'id' => 'po_second']]];
+    };
+    if ($ambiguous) {
+        $this->artisan('marketplace:reconcile-maker-payouts')->assertFailed();
+    } else {
+        $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
+    }
+    expect($pages)->toBe([null, 'po_first'])->and($this->provider->sent)->toBe(1);
+    expect($statement->refresh()->status)->toBe($ambiguous ? 'transferred' : 'paid');
+    $result = Operation::where('kind', MarketplaceMakerSettlements::KIND)->sole()->result;
+    $ambiguous ? expect($result)->not->toHaveKey('payout_id') : expect($result['payout_id'])->toBe('po_second');
+})->with([false, true]);
+
+it('keeps a transfer in review when a nonfinal bank page has no continuation cursor', function () {
+    $statement = app(MarketplaceMakerSettlements::class)->settle($this->maker->id);
+    $this->provider->payoutPage = fn () => ['has_more' => true, 'data' => []];
+
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertFailed();
+    expect($statement->refresh()->status)->toBe('transferred')->and($statement->paid_at)->toBeNull()
+        ->and(Operation::where('kind', MarketplaceMakerSettlements::KIND)->sole()->result)->not->toHaveKey('payout_id')
+        ->and($this->provider->sent)->toBe(1);
+});
+
+it('keeps the weekly claim in New York time across UTC midnight', function () {
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-20 23:45:00', 'UTC'));
+    $this->checkout->update(['paid_at' => now()->subDays(15)]);
+    $service = app(MarketplaceMakerSettlements::class);
+    $first = $service->settle($this->maker->id);
+    expect($first)->not->toBeNull();
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
+    expect($first->refresh()->status)->toBe('paid');
+    $recent = ($this->additionalSale)(0);
+    $this->travel(30)->minutes();
+
+    expect(now('UTC')->format('N'))->toBe('1')->and(now('America/New_York')->format('N'))->toBe('7')
+        ->and($service->settle($this->maker->id))->toBeNull()->and($recent->fresh()->statement_id)->toBeNull();
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-21 05:00:00', 'UTC'));
+    expect(now('America/New_York')->format('o-W'))->toBe('2026-52');
+    expect($service->balance($this->maker->id, true))->toMatchArray(['eligible' => 4325, 'initial_hold' => false, 'paused' => false]);
+    $second = $service->settle($this->maker->id);
+    expect($second->id)->not->toBe($first->id)->and($second->amount_cents)->toBe(4325)
+        ->and($recent->fresh()->statement_id)->toBe($second->id)->and($this->provider->sent)->toBe(2)
+        ->and(Operation::where('kind', MarketplaceMakerSettlements::KIND)->count())->toBe(2);
+});
+
+it('rechecks the maker owner and destination after the bank balance preflight', function (string $change) {
+    $recipient = Operation::where('kind', 'mm_maker_recipient')->sole();
+    $original = $recipient->result;
+    $this->provider->afterPreflight = function () use ($change, $recipient) {
+        match ($change) {
+            'maker' => $this->maker->update(['status' => 'suspended']),
+            'owner' => Membership::where('maker_id', $this->maker->id)->update(['active' => false]),
+            'destination' => $recipient->update(['result' => ['account' => 'acct_changed']]),
+        };
+    };
+    $this->artisan('marketplace:settle-makers')->assertFailed();
+    expect(Statement::count())->toBe(0)->and($this->entry->fresh()->statement_id)->toBeNull()
+        ->and(Operation::where('kind', MarketplaceMakerSettlements::KIND)->count())->toBe(0)
+        ->and($this->provider->sent)->toBe(0);
+    unset($this->provider->afterPreflight);
+    $this->maker->update(['status' => 'approved']);
+    Membership::where('maker_id', $this->maker->id)->update(['active' => true]);
+    $recipient->update(['result' => $original]);
+    $this->artisan('marketplace:settle-makers')->assertSuccessful();
+    expect(Statement::sole()->amount_cents)->toBe(4325)->and($this->provider->sent)->toBe(1);
+})->with(['maker', 'owner', 'destination']);
 
 it('holds each new sale and releases younger fulfilled sales only after the first confirmed deposit', function () {
     $this->freezeSecond();

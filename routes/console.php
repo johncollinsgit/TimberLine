@@ -371,6 +371,8 @@ Schedule::call(fn () => app(\App\Services\Marketplace\MarketRoleTexts::class)->r
     ->name('marketplace:market-texts')->everyFiveMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && config('marketplace_alerts.sms_enabled'));
 Schedule::call(fn () => app(\App\Services\Marketplace\OrderUpdateTexts::class)->run())
     ->name('marketplace:order-texts')->everyFiveMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && config('marketplace_alerts.sms_enabled'));
+Schedule::command('marketplace:order-emails')->everyMinute()->withoutOverlapping(5)->runInBackground()
+    ->when(fn () => config('marketplace.enabled') && config('marketplace-mail.order_updates_enabled'));
 
 Schedule::command('marketplace:market-mondays')->hourlyAt(5)->mondays()->between('08:00', '17:59')->timezone('America/New_York')->withoutOverlapping(60)->when(fn () => config('marketplace.enabled') && config('marketplace.monday_delivery'));
 Schedule::command('marketplace:booth-reconcile')->everyFiveMinutes()->withoutOverlapping(20)->when(fn () => config('marketplace.enabled') && config('marketplace.booth_invoices'));

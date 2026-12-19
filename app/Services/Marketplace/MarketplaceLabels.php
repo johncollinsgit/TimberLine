@@ -241,10 +241,10 @@ class MarketplaceLabels
         $expired = ! $prior && $box['quote']?->created_at->addMinutes(15)->isPast();
         $carrier = $order->checkout->snapshot['carrier'];
         $fedex = app(MarketplaceFedEx::class);
-        $this->check(($prior?->status === 'voided' || $expired) && $fedex->account() === $carrier['account']
+        $this->check((in_array($prior?->status, self::RETIRED, true) || $expired) && $fedex->account() === $carrier['account']
             && $fedex->configured() && $order->test_mode !== app(\App\Services\ManagedWebsite\WebsiteStripeService::class)->live()
             && config('marketplace.fedex.labels') && ($order->test_mode || (config('marketplace.fedex.live_verified') && ! $this->blocked($makerId))),
-            'Wait for FedEx to confirm the void before requesting a replacement.');
+            'Confirm the original label is void or was never purchased before requesting a replacement.');
         $original = \Illuminate\Support\Arr::only($box, ['maker_id', 'origin', 'return', 'items', 'parcel', 'service']);
         $choices = $fedex->rate([$original], $carrier['destination']);
         $choice = collect($choices)->pluck(0)->firstWhere('service', $original['service']);
@@ -360,6 +360,9 @@ class MarketplaceLabels
                 $evidence['status'] = $this->recordTracking($order, $lines, $current, $evidence['status']);
                 // Tracking is independent of provider billing, fulfillment and settlement.
                 $current->update(['result' => $evidence, 'status' => $evidence['status'] === 'delivered' ? 'delivered' : 'shipped']);
+                if ($current->status === 'delivered') {
+                    app(OrderUpdateEmails::class)->delivered($order->fresh('lines'), $current);
+                }
 
                 return $current;
             }
@@ -538,6 +541,7 @@ class MarketplaceLabels
                     'Order '.$order->number.' shipped with FedEx. Track your packages in Your orders.');
             }
             app(MarketplaceOrders::class)->releaseEarnings($order);
+            app(OrderUpdateEmails::class)->shipment($order->fresh(), $lines, $expected);
         });
     }
 

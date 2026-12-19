@@ -44,7 +44,7 @@
 @php
     $update = route('marketplace.public.maker.labels.update',[$maker->id,$order->id]);
     $destination = $order->checkout->snapshot['carrier']['destination'];
-    $next = $buy ? $boxes->filter(fn ($box) => ! $box['operation'] || $box['operation']->status === 'voided')->keys()->first() : null;
+    $next = $buy ? $boxes->filter(fn ($box) => ! $box['operation'] || in_array($box['operation']->status, ['voided', 'unused'], true))->keys()->first() : null;
     $ready = $matches && $boxes->every(fn ($box) => $box['operation']?->status === 'purchased');
     $count = $boxes->filter(fn ($box) => in_array($box['operation']?->status,['purchased','shipped','delivered'],true))->count();
 @endphp
@@ -110,8 +110,8 @@
             @endif
         </div>
         <ul>@foreach($box['items'] as $listing => $quantity)<li>{{ $quantity }} &times; {{ $lines->get($listing)?->title }}</li>@endforeach</ul>
-        @if($buy && ($op?->status === 'voided' || (! $op && $box['quote']?->created_at->addMinutes(15)->isPast())))
-            <p>{{ $op ? 'Discard the old label.' : 'The replacement quote expired.' }} Check today&rsquo;s rate for the same service and box. Your customer pays nothing extra.</p>
+        @if($buy && (in_array($op?->status, ['voided', 'unused'], true) || (! $op && $box['quote']?->created_at->addMinutes(15)->isPast())))
+            <p>{{ match($op?->status) { 'voided' => 'Discard the old label.', 'unused' => 'No postage was purchased.', default => 'The replacement quote expired.' } }} Check today&rsquo;s rate for the same service and box. Your customer pays nothing extra.</p>
             <form action="{{ $update }}" method="post">@csrf
                 <input type="hidden" name="index" value="{{ $index }}">
                 @if($box['quote'])<input type="hidden" name="quote" value="{{ $box['quote']->uuid }}">@endif

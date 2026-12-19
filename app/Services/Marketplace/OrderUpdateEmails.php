@@ -1,0 +1,266 @@
+<?php
+
+namespace App\Services\Marketplace;
+
+use App\Mail\MarketplaceOrderUpdateMail;
+use App\Models\Marketplace\Audit;
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Membership;
+use App\Models\Marketplace\Operation;
+use App\Models\Marketplace\Order;
+use App\Models\Marketplace\OrderLine;
+use App\Models\Marketplace\Store;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Ramsey\Uuid\Uuid;
+use Throwable;
+
+class OrderUpdateEmails
+{
+    public const KIND = 'mm_order_email';
+
+    public function enabled(): bool
+    {
+        return config('marketplace.enabled') && config('marketplace.checkout_provider') === 'everbranch'
+            && config('marketplace-mail.order_updates_enabled')
+            && filter_var(config('marketplace-mail.order_from_address'), FILTER_VALIDATE_EMAIL);
+    }
+
+    public function paid(Order $order): void
+    {
+        // Reconciliation and later enablement cannot backfill a historical receipt.
+        if (! $order->wasRecentlyCreated) {
+            return;
+        }
+        $this->enqueue($order, 'paid', 'paid', null, null, true);
+    }
+
+    /** The original provider refund and supplier debit must already be reconciled. */
+    public function refund(Order $order, Operation $refund): void
+    {
+        if (! $this->enabled()) {
+            return;
+        }
+        $data = $refund->payload;
+        $result = $refund->result;
+        if ($refund->kind !== 'native_refund' || $refund->status !== 'completed'
+            || ($result['status'] ?? null) !== 'succeeded' || ($result['currency'] ?? null) !== 'usd'
+            || ! is_string($result['id'] ?? null) || ! is_int($data['quantity'] ?? null) || $data['quantity'] < 0
+            || ! is_int($result['amount'] ?? null) || $result['amount'] < 1
+            || $result['amount'] !== ($data['expected_cents'] ?? null)
+            || ! $order->lines()->whereKey($refund->subject_id)->exists()) {
+            return;
+        }
+        if (($data['quantity'] ?? -1) > 0 && ! DB::table('marketplace_ledger_entries')
+            ->where('order_line_id', $refund->subject_id)->where('kind', 'refund')
+            ->where('source_key', 'native-refund:'.$result['id'].':'.$refund->subject_id)->exists()) {
+            return;
+        }
+        if (($data['quantity'] ?? -1) === 0
+            && ($order->fresh()->shipping_refunds[$result['id']]['operation_uuid'] ?? null) !== $refund->uuid) {
+            return;
+        }
+        $this->enqueue($order, 'refunded', 'refund:'.$refund->uuid, [$refund->subject_id], $result['amount'], true,
+            [$refund->subject_id => $data['quantity']]);
+    }
+
+    public function fulfillment(OrderLine $line, string $action): void
+    {
+        if (! $this->enabled()) {
+            return;
+        }
+        $line->refresh();
+        if (! in_array($action, ['ready', 'collected', 'shipped'], true)
+            || ($action === 'ready' ? $line->fulfillment_status !== 'ready'
+                : $line->fulfillment_status !== 'fulfilled' || ! $line->fulfilled_at)) {
+            return;
+        }
+        $this->enqueue($line->order, $action, $action.':'.$line->id, [$line->id]);
+    }
+
+    public function shipment(Order $order, Collection $lines, string $handoff): void
+    {
+        if (! $this->enabled()) {
+            return;
+        }
+        $eligible = $lines->filter(fn (OrderLine $line) => $line->order_id === $order->id
+            && $line->fulfillment_status === 'fulfilled' && $line->fulfilled_at && filled($line->tracking_number));
+        if ($eligible->isNotEmpty() && $eligible->count() === $lines->count()) {
+            $this->enqueue($order, 'shipped', 'handoff:'.$handoff, $eligible->pluck('id')->all());
+        }
+    }
+
+    public function delivered(Order $order, Operation $label): void
+    {
+        if (! $this->enabled()) {
+            return;
+        }
+        if ($label->kind !== MarketplaceLabels::KIND || $label->status !== 'delivered'
+            || ($label->result['status'] ?? null) !== 'delivered'
+            || ! Audit::where('action', MarketplaceLabels::DELIVERY_CONFIRMED)->where('subject_id', $label->id)->exists()) {
+            return;
+        }
+        $tracking = $label->result['tracking'] ?? null;
+        if (! is_string($tracking) || $tracking === '') {
+            return;
+        }
+        $lines = $order->lines->filter(fn (OrderLine $line) => $line->fulfilled_at
+            && collect($order->fulfillment_details['fedex_tracking'][$line->id] ?? [])
+                ->contains(fn ($package) => ($package['number'] ?? null) === $tracking && ($package['status'] ?? null) === 'delivered'));
+        if ($lines->isNotEmpty() && $lines->contains('id', $label->subject_id)) {
+            $this->enqueue($order, 'delivered', 'delivery:'.$label->uuid, $lines->pluck('id')->all());
+        }
+    }
+
+    /** Only durable application facts are snapshotted here. Provider traffic happens in run(). */
+    private function enqueue(Order $original, string $kind, string $event, ?array $lineIds = null, ?int $amount = null, bool $notifyMakers = false, array $quantities = []): void
+    {
+        if (! $this->enabled()) {
+            return;
+        }
+        DB::transaction(function () use ($original, $kind, $event, $lineIds, $amount, $notifyMakers, $quantities): void {
+            $order = Order::with('checkout', 'lines.maker')->lockForUpdate()->findOrFail($original->id);
+            $store = app(MarketplaceAccess::class)->store();
+            if (! $this->scoped($order, $store) || ($kind !== 'refunded' && $order->review_required)) {
+                return;
+            }
+            $lines = $order->lines->when($lineIds !== null, fn ($items) => $items->whereIn('id', $lineIds));
+            if ($lines->isEmpty() || ($lineIds !== null && $lines->count() !== count(array_unique($lineIds)))) {
+                return;
+            }
+            if ($kind === 'paid' && $lines->contains(fn (OrderLine $line) => $line->refunded_quantity > 0
+                || $line->fulfilled_at || $line->fulfillment_status !== 'unfulfilled')) {
+                return;
+            }
+            $email = strtolower(trim($order->customer['email'] ?? ''));
+            $member = $order->identity_id ? Identity::whereKey($order->identity_id)->where('active', true)->where('email', $email)->first() : null;
+            if (! filter_var($email, FILTER_VALIDATE_EMAIL) || ! hash_equals($order->email_hash ?? '', hash('sha256', $email))
+                || ($order->identity_id && ! $member)) {
+                return;
+            }
+            $marker = Operation::firstOrCreate(['uuid' => Uuid::uuid5(Uuid::NAMESPACE_URL,
+                'markets-and-makers:order-email-event:'.$store->id.':'.$order->id.':'.$event)->toString()],
+                ['kind' => 'mm_order_email_event', 'subject_id' => $order->id, 'status' => 'queued',
+                    'payload' => ['store' => (int) $store->id, 'tenant' => (int) $store->tenant_id, 'event' => $event]]);
+            if (! $marker->wasRecentlyCreated) {
+                return;
+            }
+            $this->record($order, $store, $lines, $kind, $event, $email, null, $member?->id, $amount, $quantities);
+            if ($notifyMakers) {
+                foreach ($lines->groupBy('maker_id') as $makerId => $items) {
+                    foreach (Membership::with('identity')->where('maker_id', $makerId)->where('role', 'owner')->where('active', true)->get() as $owner) {
+                        if ($owner->identity?->active && filter_var($owner->identity->email, FILTER_VALIDATE_EMAIL)) {
+                            $this->record($order, $store, $items, $kind, $event, $owner->identity->email, $makerId, $owner->identity_id, null, $quantities);
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    private function scoped(Order $order, ?Store $store): bool
+    {
+        $merchant = $order->checkout?->snapshot['merchant'] ?? [];
+
+        return $store && $store->verified_at && $store->tenant && $order->provider === 'stripe'
+            && $order->status === 'paid' && ! $order->test_mode && $order->currency === 'USD'
+            && $order->checkout?->provider === 'stripe' && $order->checkout->status === 'paid' && $order->checkout->paid_at
+            && (int) ($merchant['store_id'] ?? 0) === (int) $store->id
+            && (int) ($merchant['tenant_id'] ?? 0) === (int) $store->tenant_id && ($merchant['livemode'] ?? null) === true
+            && filter_var('https://'.$store->host, FILTER_VALIDATE_URL) && ! strpbrk($store->host, '/?#@');
+    }
+
+    private function record(Order $order, Store $store, Collection $lines, string $kind, string $event, string $email, ?int $maker, ?int $identity, ?int $amount, array $quantities): void
+    {
+        $role = $maker ? 'maker:'.$maker.':'.$identity : 'buyer';
+        $uuid = Uuid::uuid5(Uuid::NAMESPACE_URL, 'markets-and-makers:order-email:'.$store->id.':'.$order->id.':'.$event.':'.$role)->toString();
+        $payload = [
+            'store' => (int) $store->id, 'tenant' => (int) $store->tenant_id, 'host' => $store->host,
+            'order' => (int) $order->id, 'number' => $order->number, 'kind' => $kind, 'event' => $event,
+            'to' => strtolower(trim($email)), 'maker' => $maker, 'identity' => $identity,
+            'from' => config('marketplace-mail.order_from_address'),
+            'reply_to' => config('marketplace-mail.order_reply_to') ?: config('marketplace-mail.order_from_address'),
+            'mailer' => config('mail.default'), 'transport' => config('mail.mailers.'.config('mail.default').'.transport'),
+            'url' => 'https://'.$store->host.($maker ? '/maker/'.$maker.'?tab=orders' : '/account/orders/'.$order->id),
+            'items' => $lines->map(fn (OrderLine $line) => ['id' => (int) $line->id,
+                'title' => ($quantities[$line->id] ?? null) === 0 ? 'Shipping refund' : $line->title,
+                'maker' => $line->maker?->name, 'quantity' => $quantities[$line->id] ?? $line->quantity,
+                'refunded' => $line->refunded_quantity])->values()->all(),
+            'amount_cents' => $kind === 'paid' && ! $maker ? $order->total_cents : $amount,
+            'currency' => 'USD', 'occurred_at' => now()->toIso8601String(),
+        ];
+        Operation::firstOrCreate(['uuid' => $uuid], ['kind' => self::KIND, 'subject_id' => $order->id, 'status' => 'pending', 'payload' => $payload]);
+    }
+
+    /** A claimed or uncertain attempt is never automatically resent. */
+    public function run(int $limit = 50): int
+    {
+        if (! $this->enabled()) {
+            return 0;
+        }
+        $sent = 0;
+        $ids = Operation::where('kind', self::KIND)->where('status', 'pending')->oldest('id')
+            ->limit(max(1, min(100, $limit)))->pluck('id');
+        foreach ($ids as $id) {
+            $claimed = DB::transaction(function () use ($id): ?Operation {
+                $op = Operation::lockForUpdate()->findOrFail($id);
+                if ($op->kind !== self::KIND || $op->status !== 'pending') {
+                    return null;
+                }
+                $p = $op->payload;
+                $order = Order::with('checkout')->find($op->subject_id);
+                $store = app(MarketplaceAccess::class)->store();
+                if (! $order || ! $this->scoped($order, $store) || ($order->review_required && $p['kind'] !== 'refunded')
+                    || $p['store'] !== (int) $store->id || $p['tenant'] !== (int) $store->tenant_id || $p['host'] !== $store->host
+                    || $p['order'] !== (int) $order->id || $p['from'] !== config('marketplace-mail.order_from_address')
+                    || $p['reply_to'] !== (config('marketplace-mail.order_reply_to') ?: config('marketplace-mail.order_from_address'))
+                    || ! filter_var($p['reply_to'], FILTER_VALIDATE_EMAIL) || $p['mailer'] !== config('mail.default')
+                    || $p['transport'] !== config('mail.mailers.'.$p['mailer'].'.transport')
+                    || ! $this->recipientCurrent($order, $p)
+                    || in_array($p['transport'], ['log', 'failover', 'roundrobin'], true)
+                    || (! app()->environment('testing') && $p['transport'] === 'array')) {
+                    $op->update(['status' => 'held', 'result' => ['reason' => 'delivery_configuration_or_scope_changed']]);
+
+                    return null;
+                }
+                $op->update(['status' => 'sending', 'result' => ['claimed_at' => now()->toIso8601String(), 'mailer' => config('mail.default')]]);
+
+                return $op;
+            });
+            if (! $claimed) {
+                continue;
+            }
+            try {
+                $message = Mail::to($claimed->payload['to'])->send(new MarketplaceOrderUpdateMail($claimed->uuid, $claimed->payload));
+                $result = ['accepted_at' => now()->toIso8601String(), 'message_id' => $message?->getMessageId()];
+                $claimed->update(['status' => $message ? 'sent' : 'unknown', 'result' => [...$claimed->result, ...$result]]);
+                $sent += $message ? 1 : 0;
+            } catch (Throwable) {
+                $claimed->update(['status' => 'unknown', 'result' => [...$claimed->result, 'reason' => 'delivery_outcome_unknown']]);
+            }
+        }
+
+        return $sent;
+    }
+
+    private function recipientCurrent(Order $order, array $payload): bool
+    {
+        if ($payload['maker']) {
+            if ($payload['kind'] === 'paid' && $order->lines()->where('maker_id', $payload['maker'])
+                ->where(fn ($q) => $q->where('refunded_quantity', '>', 0)->orWhereNotNull('fulfilled_at')
+                    ->orWhere('fulfillment_status', '!=', 'unfulfilled'))->exists()) {
+                return false;
+            }
+
+            return Membership::where('maker_id', $payload['maker'])->where('identity_id', $payload['identity'])
+                ->where('active', true)->where('role', 'owner')->whereHas('identity', fn ($q) => $q->where('active', true)->where('email', $payload['to']))
+                ->exists();
+        }
+        $email = strtolower(trim($order->customer['email'] ?? ''));
+
+        return $payload['to'] === $email && hash_equals($order->email_hash ?? '', hash('sha256', $email))
+            && ($payload['identity'] === null ? $order->identity_id === null
+                : $payload['identity'] === (int) $order->identity_id && Identity::whereKey($payload['identity'])->where('active', true)->where('email', $email)->exists());
+    }
+}
