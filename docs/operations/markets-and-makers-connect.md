@@ -69,6 +69,16 @@ Pause new transfers with MARKETPLACE_AUTOMATIC_PAYOUTS=false. Leave the platform
 
 ## Rehearsal evidence
 
+### Dedicated US sandbox, December 18, 2026
+
+Signed Stripe CLI deliveries exercised the Laravel receiver against isolated SQLite. The operator's hosted $1 check verified once, rejected a modified body and created no shop order. In the card window, a decline retried against the same payment. Full cancellation restored both items with zero charged. The app advanced its test clock to the 30-minute deadline, captured $92 once for two makers and captured $56 after dropping the vase in a separate run. The app used two simulated $6 shipping quotes and Stripe returned zero tax. The two-maker credits were $49.35 and $32. The single-maker credit was $49.25. Refunds of $30 then $62 cleared the full order. Refunding $56 cleared the reduced order. Shipping credits remained blocked until operator allocation. Repeating allocation produced no second debit.
+
+Use [Stripe's dispute object](https://docs.stripe.com/api/disputes/object) in fixtures. The sandbox returned a `du_` identifier, which exposed an incorrect `dp_`-only check. Real test dispute creation, update, closure and duplicate deliveries held earnings during review and cleared the dispute hold only after the original merchant reported a win. A closed event alone cannot resolve a loss or a separate review.
+
+In a separate transfer rehearsal, two original sale transfers appeared in recipient balances. Both manual probes reached Stripe Test Bank. Running the reconciliation service twice on sandbox responses while the automatic payouts were outstanding left both first-deposit holds intact. Recheck the actual automatic payout records before acceptance. Local forwarding does not verify deployed credentials, production delivery, tax collection, actual carrier rates, real bank deposits or outgoing email.
+
+### Earlier provider and fixture checks
+
 On December 18, 2026, a temporary US Stripe sandbox using the marketplace's pinned 2025-06-30.basil API rejected both full and reduced captures with `final_capture=true` on ordinary single-capture cards. Omit the multicapture option. With the corrected request, separate $98.44 authorizations produced one $98.44 capture and one $59.92 capture. Stripe retained the original authorized amount on the reduced PaymentIntent, and reported $59.92 received and zero still capturable. Replaying each capture with its original key returned the same charge. A $38.52 partial refund and $59.92 remainder refunded the full charge. A $59.92 refund cleared the reduced charge. Refund retries returned the same IDs. A separate authorization canceled with zero received and a declined test card returned `card_declined`.
 
 These direct Stripe API tests used supplied totals. The temporary sandbox could create and expire an unpaid US shipping Checkout session with two items and $12 shipping, but lacked a Stripe Tax head office and Connect permissions. It cannot prove the marketplace's tax setup, signed callbacks, maker transfers or deposits. Local Chromium and WebKit tests at 320, 390 and 1280 pixels exercised item removal with simulated providers. Keep public payments and automatic transfers off pending the dedicated platform rehearsal.

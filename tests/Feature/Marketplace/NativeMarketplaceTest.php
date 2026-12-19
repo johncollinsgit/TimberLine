@@ -605,6 +605,13 @@ test('dispute webhooks require the original merchant payment and retain independ
     $disputes = [[...$case, 'payment_intent' => 'pi_unrelated']];
     $send()->assertStatus(202);
     expect($order->fresh()->fulfillment_details['stripe_disputes']['verified'])->toBeFalse();
+    foreach (['ch_unrelated', 'du_', ['du_malformed']] as $invalidId) {
+        $disputes = [[...$case, 'id' => $invalidId, 'status' => 'won']];
+        expect(fn () => app(\App\Services\Marketplace\MarketplaceCardDisputes::class)->refresh($order->fresh()))
+            ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        expect($order->fresh()->fulfillment_details['stripe_disputes']['verified'])->toBeFalse()
+            ->and($order->fresh()->review_required)->toBeTrue();
+    }
     $disputes = [];
     expect(fn () => app(\App\Services\Marketplace\MarketplaceCardDisputes::class)->refresh($order->fresh()))
         ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
@@ -685,6 +692,83 @@ test('a dedicated marketplace signs its own multi-party payment events and never
     expect(fn () => app(MarketplaceNativeCheckout::class)->reconcile($checkout->fresh()))
         ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
 });
+
+function sendNativePlatformEvent($test, array $event): \Illuminate\Testing\TestResponse
+{
+    $raw = json_encode($event, JSON_THROW_ON_ERROR);
+    $time = time();
+    $signature = 't='.$time.',v1='.hash_hmac('sha256', $time.'.'.$raw, 'whsec_marketfixture');
+
+    return $test->call('POST', 'https://app.theeverbranch.test/webhooks/marketplace/stripe', [], [], [],
+        ['CONTENT_TYPE' => 'application/json', 'HTTP_STRIPE_SIGNATURE' => $signature], $raw);
+}
+
+function replayNativePlatformEvent($test, string $type, array $object): void
+{
+    $id = 'evt_'.Str::random(24);
+    $event = ['id' => $id, 'type' => $type, 'livemode' => false, 'data' => ['object' => $object]];
+    foreach ([1, 2] as $attempt) {
+        sendNativePlatformEvent($test, $event)->assertOk();
+    }
+    $event = \App\Models\Marketplace\PaymentEvent::where('event_id', $id)->sole();
+    expect($event->status)->toBe('processed')->and($event->merchant_key)->toBe('acct_marketsfixture');
+}
+
+test('signed platform expiry releases the original stock reservation exactly once', function () {
+    $f = nativeMarketFixture();
+    config(['marketplace.stripe_platform' => [
+        'enabled' => true, 'account_id' => 'acct_marketsfixture', 'secret' => 'sk_test_marketfixture',
+        'webhook_secret' => 'whsec_marketfixture', 'live' => false,
+    ]]);
+    $refunds = [];
+    $state = 'open';
+    nativeMarketFake($f, $refunds, $state);
+    $checkout = nativeMarketBegin($this, $f);
+    expect(InventoryLevel::sum('quantity'))->toBe(4);
+    $state = 'expired';
+    replayNativePlatformEvent($this, 'checkout.session.expired', [
+        'id' => $checkout->provider_session_ref, 'livemode' => false,
+        'metadata' => ['marketplace_checkout' => $checkout->uuid, 'marketplace_nonce' => $checkout->snapshot['nonce']],
+    ]);
+    expect($checkout->fresh()->status)->toBe('expired')->and(InventoryLevel::sum('quantity'))->toBe(5)
+        ->and(StockReservation::sole()->released_at)->not->toBeNull()
+        ->and(Order::count())->toBe(0)->and(LedgerEntry::count())->toBe(0);
+});
+
+test('signed platform disputes hold maker earnings through updates and only release verified wins', function (string $outcome) {
+    $f = nativeMarketFixture();
+    config(['marketplace.stripe_platform' => [
+        'enabled' => true, 'account_id' => 'acct_marketsfixture', 'secret' => 'sk_test_marketfixture',
+        'webhook_secret' => 'whsec_marketfixture', 'live' => false, 'automatic_payouts' => true,
+    ]]);
+    $refunds = $disputes = [];
+    $state = 'complete';
+    nativeMarketFake($f, $refunds, $state, disputes: $disputes);
+    $checkout = nativeMarketBegin($this, $f);
+    $order = app(MarketplaceNativeCheckout::class)->reconcile($checkout);
+    $orders = app(\App\Services\Marketplace\MarketplaceOrders::class);
+    $order->lines()->update(['fulfilled_at' => now()]);
+    $orders->releaseEarnings($order->fresh());
+    $maker = $f['maker']->id;
+    $balance = fn () => $orders->unassignedEarnings($maker, true);
+    $original = $balance();
+    expect($original['eligible'])->toBeGreaterThan(0);
+    $held = ['pending' => $original['eligible'], 'eligible' => 0];
+    $case = ['id' => 'du_native', 'payment_intent' => $checkout->fresh()->provider_payment_ref, 'livemode' => false];
+    foreach (['charge.dispute.created' => 'needs_response', 'charge.dispute.updated' => 'under_review'] as $type => $status) {
+        $disputes = [[...$case, 'status' => $status]];
+        replayNativePlatformEvent($this, $type, $disputes[0]);
+        expect($order->fresh()->review_required)->toBeTrue()->and($balance())->toBe($held)
+            ->and($order->fresh()->fulfillment_details['stripe_disputes']['cases'])->toBe(['du_native' => $status])
+            ->and(fn () => $orders->assertSupplierReady($maker, true))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    }
+    // Even a signed event can be stale. Re-read Stripe before releasing the hold.
+    $disputes = [[...$case, 'status' => $outcome]];
+    replayNativePlatformEvent($this, 'charge.dispute.closed', [...$case, 'status' => 'won']);
+    expect($order->fresh()->review_required)->toBe($outcome === 'lost')
+        ->and($balance())->toBe($outcome === 'won' ? $original : $held)
+        ->and(LedgerEntry::where('kind', 'refund')->count())->toBe(0);
+})->with(['won', 'lost']);
 
 test('platform rollout rejects a misbound account, another environment and reused callback secrets', function () {
     nativeMarketFixture();
@@ -2247,7 +2331,7 @@ function marketCardFixture($test, int $count = 1): array
         }
         if ($path === '/v1/refunds') {
             if ($request->method() === 'POST') {
-                $state->refunds[] = [...$request->data(), 'id' => 're_case', 'amount' => (int) $request['amount'], 'currency' => 'usd', 'status' => 'succeeded'];
+                $state->refunds[] = [...$request->data(), 'id' => 're_case', 'amount' => (int) $request['amount'], 'currency' => 'usd', 'status' => $state->refundStatus ?? 'succeeded'];
 
                 return Http::response($state->refunds[0]);
             }
@@ -2278,6 +2362,9 @@ function marketCardFixture($test, int $count = 1): array
                 $state->transfers[$destination] = $transfer;
 
                 return Http::response($transfer);
+            }
+            if ($path === '/v1/transfers/tr_mugs' && $request->method() === 'GET') {
+                return Http::response($state->transfers['acct_mugs']);
             }
             if (in_array($path, ['/v1/payouts', '/v1/balance_transactions'], true)) {
                 expect($request->method())->toBe('GET')
@@ -2415,6 +2502,46 @@ test('card window captures the original two credits once and records a partial r
         ->and($checkout->refresh()->provider_cart['tax_reversals'][$uuid])->toBe('tax_return');
 });
 
+test('signed platform cancellation restores stock for both makers without a capture', function () {
+    extract(marketCardFixture($this));
+    marketCardAuthorize($state);
+    $this->post($url.'/refresh')->assertRedirect();
+    expect($checkout->fresh()->status)->toBe('card_held');
+    $state->intent['status'] = 'canceled';
+    $state->intent['amount_capturable'] = 0;
+    replayNativePlatformEvent($this, 'payment_intent.canceled', $state->intent);
+    expect($checkout->fresh()->status)->toBe('cancelled')->and($state->captures)->toBe(0)
+        ->and(Order::count())->toBe(0)->and(LedgerEntry::count())->toBe(0)
+        ->and($f['listing']->fresh()->stock_quantity)->toBe(5)->and($other->fresh()->stock_quantity)->toBe(2);
+});
+
+test('signed platform success recovers a lost capture and refund updates debit only the affected maker once', function () {
+    $this->freezeSecond();
+    extract(marketCardFixture($this));
+    marketCardAuthorize($state);
+    $this->post($url.'/refresh')->assertRedirect();
+    $this->travel(30)->minutes();
+    $state->lost = true;
+    $this->artisan('marketplace:process-cards')->assertFailed();
+    expect(Order::count())->toBe(0);
+    replayNativePlatformEvent($this, 'payment_intent.succeeded', $state->intent);
+    $order = Order::sole();
+    expect($state->captures)->toBe(1)->and($order->total_cents)->toBe(9844);
+
+    $line = $order->lines()->where('listing_id', $other->id)->sole();
+    $state->refundStatus = 'pending';
+    app(MarketplaceNativeCheckout::class)->refund($line, 1, 0, 3210, (string) Str::uuid(), null);
+    expect($line->fresh()->refunded_quantity)->toBe(0)->and($state->reversals)->toBe(0);
+    $state->refunds[0]['status'] = 'succeeded';
+    replayNativePlatformEvent($this, 'refund.updated', $state->refunds[0]);
+    expect($line->fresh()->refunded_quantity)->toBe(1)->and($state->reversals)->toBe(1);
+    replayNativePlatformEvent($this, 'charge.refunded', $state->intent['latest_charge']);
+    expect($state->refunds)->toHaveCount(1)->and($state->reversals)->toBe(1)
+        ->and(LedgerEntry::where('kind', 'refund')->sole()->maker_id)->toBe($other->maker_id)
+        ->and(LedgerEntry::where('maker_id', $f['maker']->id)->sum('amount_cents'))->toBe(4935)
+        ->and($line->fresh()->refunded_quantity)->toBe(1);
+});
+
 test('card window reprices only the affected maker after a partial quantity change', function () {
     $this->freezeSecond();
     extract(marketCardFixture($this, 2));
@@ -2529,6 +2656,20 @@ test('card window settles two fulfilled makers independently and matches each si
                 'transfer_id' => 'tr_'.$maker, 'destination_payment' => 'py_'.$maker, 'payout_id' => 'po_'.$maker,
             ]);
     }
+
+    // A reversal with the wrong recipient must hold only the original maker, even after a deposit.
+    $event = ['id' => 'evt_reversed', 'type' => 'transfer.reversed', 'livemode' => false,
+        'data' => ['object' => ['id' => 'tr_mugs', 'amount_reversed' => 4935]]];
+    $state->transfers['acct_mugs']['destination'] = 'acct_vases';
+    $orders = app(\App\Services\Marketplace\MarketplaceOrders::class);
+    foreach ([1, 2] as $attempt) {
+        sendNativePlatformEvent($this, $event)->assertConflict();
+        expect(fn () => $orders->assertSupplierReady($f['maker']->id, true))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        $orders->assertSupplierReady($other->maker_id, true);
+    }
+    expect(\App\Models\Marketplace\Operation::where('kind', 'mm_reversal_check')->sole()->status)->toBe('review')
+        ->and(LedgerEntry::where('kind', 'transfer_reversal')->count())->toBe(0)
+        ->and($state->transfers)->toHaveCount(2);
 });
 
 test('card window sandbox checker refuses live accounts before making any requests', function () {

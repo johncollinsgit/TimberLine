@@ -49,7 +49,8 @@ class MarketplaceCardDisputes
         $verified = $response?->successful() && $response->json('has_more') === false && is_array($response->json('data'));
         foreach ($verified ? $response->json('data') : [] as $row) {
             if (($row['payment_intent'] ?? null) !== $intent || ($row['livemode'] ?? null) !== $merchant['livemode']
-                || ! is_string($row['status'] ?? null) || ! preg_match('/^dp_[A-Za-z0-9]+$/D', $row['id'] ?? '')) {
+                || ! is_string($row['status'] ?? null) || ! is_string($row['id'] ?? null)
+                || ! preg_match('/^(?:du|dp)_[A-Za-z0-9]+$/D', $row['id'])) {
                 $verified = false;
                 break;
             }
