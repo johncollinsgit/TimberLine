@@ -1,6 +1,6 @@
 @php
     $card = $attempt->provider_cart;
-    $pay = $attempt->status === 'card_ready' && $attempt->expires_at->isFuture();
+    $pay = !$paused && $attempt->status === 'card_ready' && $attempt->expires_at->isFuture();
     $editable = app(\App\Services\Marketplace\MarketplaceCardWindow::class)->canChange($attempt);
     $preview = $editable && !$errors->any() ? ($card['preview'] ?? null) : null;
     $snapshot = $preview['snapshot'] ?? $attempt->snapshot;
@@ -17,11 +17,14 @@
     .mm-receipt .card-time{color:#205943;font-weight:700;font-variant-numeric:tabular-nums}
     .mm-receipt .card-action{display:block;margin:6px auto 0;min-height:44px;background:none;border:0;color:inherit;text-decoration:underline;text-underline-offset:4px;font:inherit}
     .mm-receipt .card-email{display:block;width:100%;min-height:46px;font-size:16px;margin:6px 0 12px}
+    #mm-card [hidden]{display:none}
     #mm-stripe{min-height:60px}
 </style>
 @endpush
-<h1>{{ $pay ? 'Secure checkout' : ($editable ? ($preview ? 'Review changes' : 'Order placed') : 'Checking payment') }}</h1>
-@if($editable)
+<h1>{{ $paused ? 'Checkout paused' : ($pay ? 'Secure checkout' : ($editable ? ($preview ? 'Review changes' : 'Order placed') : 'Checking payment')) }}</h1>
+@if($paused)
+    <p role="status">This checkout is no longer available. Check payment status or close it to edit your bag.</p>
+@elseif($editable)
     <p class="card-time">Cancel items for <time id="card-countdown" data-left="{{ max(0,$card['cancel_until']-now()->timestamp) }}">{{ gmdate('i:s', max(0,$card['cancel_until']-now()->timestamp)) }}</time></p>
     @if($preview)
         <p class="fine-print">Confirm before time runs out or we’ll charge the current total of {{ $money($card['quote']['total']) }}.</p>
@@ -82,6 +85,7 @@
         <div id="mm-stripe"></div>
         <div role="alert" id="mm-card-error"></div>
         <button class="button" disabled>Place order · {{ $money($totals['total']) }}</button>
+        <a class="button" href="{{ route('marketplace.public.checkout.status', $attempt->uuid) }}" id="mm-card-retry" hidden>Reload card form</a>
     </form>
     @push('scripts')
     <script src="https://js.stripe.com/clover/stripe.js"></script>
@@ -91,6 +95,13 @@
         const form = document.getElementById('mm-card');
         const check = document.getElementById('mm-refresh');
         const button = form.querySelector('button');
+        const unavailable = () => {
+            error.textContent = 'Card form unavailable.';
+            button.disabled = true;
+            button.hidden = true;
+            document.getElementById('mm-stripe').hidden = true;
+            document.getElementById('mm-card-retry').hidden = false;
+        };
         if (new URLSearchParams(location.search).has('returned')) {
             history.replaceState({}, '', location.pathname);
             check.submit();
@@ -100,26 +111,42 @@
             try {
                 const response = await fetch(location.pathname,{headers:{Accept:'application/json'},cache:'no-store'});
                 const state = response.ok ? await response.json() : {};
-                if (state.card_state && state.card_state !== 'card_ready') {
+                if (response.status === 404 || (state.card_state && state.card_state !== 'card_ready')) {
                     clearInterval(poll);
-                    location.replace(location.pathname);
+                    location.replace(response.status === 404 ? '/cart' : location.pathname);
                 }
             } catch {}
         }, 10000);
         if (!window.Stripe) {
-            error.textContent = 'Card form unavailable. Reload to try again.';
+            unavailable();
             return;
         }
         const stripe = Stripe(@js(config('marketplace.stripe_platform.publishable_key')));
         const elements = stripe.elements({ clientSecret: @js($card['client_secret']), appearance: { variables: {colorPrimary:'#24533e',borderRadius:'10px'} } });
         const payment = elements.create('payment', {fields:{billingDetails:{email:'never'}}});
-        payment.on('ready', () => { button.disabled = false; });
-        payment.on('loaderror', () => { error.textContent = 'Unable to load card details. Please reload.'; });
+        payment.on('ready', () => { if (!button.hidden) button.disabled = false; });
+        payment.on('loaderror', unavailable);
         payment.mount('#mm-stripe');
         form.addEventListener('submit', async event => {
             event.preventDefault();
             button.disabled = true;
             error.textContent = '';
+            @if(isset($attempt->snapshot['pilot_factor_version']))
+            try {
+                const response = await fetch(@js(route('marketplace.public.checkout.check-access', $attempt->uuid)), {
+                    method:'POST', headers:{Accept:'application/json','X-CSRF-TOKEN':form.elements._token.value}, cache:'no-store'
+                });
+                if ([403,404,409,419].includes(response.status)) {
+                    location.replace(response.status === 409 ? location.pathname : '/cart');
+                    return;
+                }
+                if (!response.ok || (await response.json()).approved !== true) throw new Error();
+            } catch {
+                error.textContent = 'We couldn’t check your bag. Please try again.';
+                button.disabled = false;
+                return;
+            }
+            @endif
             try {
                 const result = await stripe.confirmPayment({elements, redirect:'if_required', confirmParams:{
                     return_url:location.origin + location.pathname,
@@ -137,11 +164,11 @@
     </script>
     @endpush
 @endif
-@if($pay || $editable)
+@if($pay || $editable || $paused)
     <form action="{{ $action }}" method="post" onsubmit="return confirm('Cancel this entire checkout? Your items will stay in your bag.')">
         @csrf
         <input type="hidden" name="revision" value="{{ $card['revision'] }}">
-        <button class="card-action" name="action" value="all">{{ $pay ? 'Close checkout and edit bag' : 'Cancel entire order' }}</button>
+        <button class="card-action" name="action" value="all">{{ $editable ? 'Cancel entire order' : 'Close checkout and edit bag' }}</button>
     </form>
 @endif
 @unless($pay)
@@ -167,7 +194,7 @@
                 try {
                     const response = await fetch(location.pathname,{headers:{Accept:'application/json'},cache:'no-store'});
                     const state = response.ok ? await response.json() : {};
-                    if (state.finished || (state.card_state && state.card_state !== @js($attempt->status))) location.replace(location.pathname);
+                    if (state.finished || (state.card_state && state.card_state !== @js($paused ? 'paused' : $attempt->status))) location.replace(location.pathname);
                 } catch {}
             }, 4000);
         }

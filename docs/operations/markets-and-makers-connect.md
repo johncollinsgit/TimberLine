@@ -47,6 +47,24 @@ Use manual capture for the pilot. Only options with a fixed gross quote before a
 
 Turning off cancellation-term approval stops new checkouts from attaching receipts. Keep accepted receipts and apply the original terms to earlier orders.
 
+#### Private card pilot
+
+The live native marketplace platform requires two explicit lists in addition to the gross cap. Record the approvals before opening checkout. Use IDs from the same environment as the checkout.
+
+| Setting | Required value |
+| --- | --- |
+| `MARKETPLACE_PILOT_BUYER_IDS` | Active marketplace identity IDs, comma separated. For example, `41,52`. |
+| `MARKETPLACE_PILOT_MAKER_LISTINGS` | Exact approved maker and listing ID pairs. For example, `7:93,8:94`. |
+
+These examples are fictional. Check each listing's current maker and approved status. Each participating maker needs an approved delivery setup and a distinct, ready Stripe recipient tied to an active owner. Confirm the publishable key belongs to the selected Stripe account and mode. The app rechecks saved recipient readiness and delivery eligibility on checkout. Transfer processing separately verifies each recipient at Stripe.
+
+Anyone on the buyer list can buy any allowed pair. A missing, empty or malformed list closes admissions. The buyer must sign in to the invited marketplace account. An email entered at checkout grants no access. Every item in the submitted delivery group must qualify. Only manual cards can start a native pilot checkout. Independently hosted stores retain their own checkout policies.
+
+1. Keep checkout disabled while applying the lists to web and worker processes. Refresh cached configuration and restart workers through the deployment process. Resolve any outstanding hosted payment links and earlier unconfirmed test checkouts before enabling the pilot. Retain the original account configuration for reconciliation.
+2. Rehearse in a separate test database with dedicated sandbox credentials. Setting either list enables the same restrictions there. Leave both unset only for unrestricted sandbox checks, including guests. Verify rejection of a signed-out buyer, a different account, a wrong maker pair and a mixed bag. Verify one authorized low-value order, the 30-minute cancellation window, final shipping and tax, capture, receipt and maker balances.
+3. The browser requests a fresh server check immediately before Stripe confirmation. The server verifies that a new charge was initiated within two minutes of that check and rechecks eligibility when admitting the hold. A stale Stripe form can still result in a temporary bank hold. The worker voids an ineligible hold through the original PaymentIntent's cancel endpoint and releases stock only after confirmation. A delayed webhook uses charge creation time. Keep card processing and signed callbacks running.
+4. To pause, disable marketplace checkout and refresh all processes. To narrow access, remove the corresponding IDs or pairs and refresh all processes. Existing admitted holds, adjustments, captures and refunds continue. Do not remove credentials or switch to a different merchant during a pause.
+
 #### Activation
 
 - Keep the marketplace's public, store and provider checkout controls independent. Use the native everbranch checkout provider. Configure MARKETPLACE_STRIPE_PLATFORM_ENABLED, MARKETPLACE_STRIPE_PLATFORM_ACCOUNT_ID, MARKETPLACE_STRIPE_PLATFORM_SECRET, MARKETPLACE_STRIPE_PLATFORM_LIVE and MARKETPLACE_STRIPE_PLATFORM_WEBHOOK_SECRET together. The platform secret must belong to the account collecting the payment. Keep it distinct from billing. A live key is accepted only in production. Test keys for this path are confined to local and testing environments.

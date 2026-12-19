@@ -2318,7 +2318,7 @@ test('pickup by confirmed name requires current grant, ready status and an owner
 });
 
 /** End-to-end app exercise, with explicit provider doubles for the two external APIs. */
-function marketCardFixture($test, int $count = 1): array
+function marketCardSetup(): array
 {
     $f = nativeMarketFixture();
     config(['marketplace.stripe_platform' => [
@@ -2478,6 +2478,16 @@ function marketCardFixture($test, int $count = 1): array
         }
         throw new RuntimeException('Unexpected API '.$path);
     });
+
+    return compact('f', 'address', 'other', 'state');
+}
+
+function marketCardFixture($test, int $count = 1, bool $pilot = false): array
+{
+    extract(marketCardSetup());
+    if ($pilot) {
+        marketPilotBuyer($test, $f, $other);
+    }
     $base = 'https://marketsandmakers.test';
     foreach ([[$f['listing'], $count], [$other, 1]] as [$listing,$quantity]) {
         $test->post($base.'/cart/add', ['listing_id' => $listing->id, 'quantity' => $quantity, 'group' => 'shipping'])->assertRedirect('/cart');
@@ -2497,6 +2507,234 @@ function marketCardAuthorize(object $state): void
         'latest_charge' => ['id' => 'ch_order', 'currency' => 'usd', 'payment_intent' => 'pi_order', 'amount' => $state->intent['amount'], 'created' => now()->timestamp, 'payment_method_details' => ['card' => ['capture_before' => now()->addDays(5)->timestamp]],
             'billing_details' => ['email' => 'buyer@example.test', 'name' => 'Example Buyer']]];
 }
+
+function marketCardRecipients(array $f, Listing $other): array
+{
+    $recipients = [];
+    $second = Identity::create(['email' => 'juniper@example.test', 'active' => true]);
+    Membership::create(['maker_id' => $other->maker_id, 'identity_id' => $second->id, 'role' => 'owner', 'active' => true]);
+    foreach ([[$f['maker']->id, $f['identity']->id, 'acct_mugs'], [$other->maker_id, $second->id, 'acct_vases']] as [$maker, $owner, $account]) {
+        $recipients[$account] = ['marketplace_maker_id' => (string) $maker, 'marketplace_platform_id' => 'acct_marketsfixture', 'marketplace_mode' => 'test'];
+        \App\Models\Marketplace\Operation::create(['kind' => 'mm_maker_recipient', 'subject_id' => $maker, 'status' => 'ready',
+            'uuid' => \Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL, "mm:recipient:test:acct_marketsfixture:{$maker}")->toString(),
+            'payload' => ['owner_id' => $owner, 'api_family' => 'accounts_v2', 'api_version' => \App\Services\Billing\TenantStripeConnectionService::ACCOUNTS_V2_VERSION,
+                'request' => ['metadata' => $recipients[$account]]], 'result' => ['account' => $account]]);
+    }
+
+    return $recipients;
+}
+
+function marketPilotBuyer($test, array $f, Listing $other): Identity
+{
+    marketCardRecipients($f, $other);
+    $buyer = Identity::create(['email' => 'invited@example.test', 'active' => true]);
+    config([
+        'marketplace.stripe_platform.pilot_buyer_ids' => (string) $buyer->id,
+        'marketplace.stripe_platform.pilot_maker_listings' => $f['maker']->id.':'.$f['listing']->id.','.$other->maker_id.':'.$other->id,
+        'marketplace.stripe_platform.pilot_gross_cap_cents' => 40000,
+    ]);
+    $test->withSession(['marketplace_identity' => $buyer->id]);
+
+    return $buyer;
+}
+
+test('dedicated live checkout always requires both pilot lists independently of its gross cap', function () {
+    $pilot = app(\App\Services\Marketplace\MarketplacePilotAccess::class);
+    config(['marketplace.stripe_platform' => ['enabled' => true, 'live' => true, 'manual_cards' => true]]);
+    expect($pilot->active())->toBeTrue()->and($pilot->configured())->toBeFalse();
+    config(['marketplace.stripe_platform.pilot_gross_cap_cents' => 40000]);
+    expect($pilot->active())->toBeTrue()->and($pilot->configured())->toBeFalse();
+    config(['marketplace.stripe_platform.pilot_buyer_ids' => '15,16', 'marketplace.stripe_platform.pilot_maker_listings' => '3:12,4:45']);
+    expect($pilot->configured())->toBeTrue();
+    config(['marketplace.checkout_provider' => 'shopify']);
+    expect($pilot->active())->toBeFalse();
+    Http::assertNothingSent();
+});
+
+test('native card pilot rejects uninvited and stale bags before quoting, creating an intent or reserving stock', function (string $case) {
+    extract(marketCardSetup());
+    $base = 'https://marketsandmakers.test';
+    foreach ([$f['listing'], $other] as $listing) {
+        $this->post($base.'/cart/add', ['listing_id' => $listing->id, 'quantity' => 1, 'group' => 'shipping'])->assertRedirect('/cart');
+    }
+    $buyer = marketPilotBuyer($this, $f, $other);
+    $items = config('marketplace.stripe_platform.pilot_maker_listings');
+    $first = $f['maker']->id.':'.$f['listing']->id;
+    match ($case) {
+        'guest' => $this->withSession(['marketplace_identity' => null]),
+        'wrong buyer' => $this->withSession(['marketplace_identity' => $f['identity']->id]),
+        'deactivated' => $buyer->update(['active' => false]),
+        'wrong maker' => config(['marketplace.stripe_platform.pilot_maker_listings' => $first.','.$f['maker']->id.':'.$other->id]),
+        'mixed' => config(['marketplace.stripe_platform.pilot_maker_listings' => $first]),
+        'missing buyer list' => config(['marketplace.stripe_platform.pilot_buyer_ids' => null]),
+        'malformed' => config(['marketplace.stripe_platform.pilot_maker_listings' => $items.',1:*']),
+        'malformed buyer' => config(['marketplace.stripe_platform.pilot_buyer_ids' => $buyer->id.',02']),
+        'disabled platform' => config(['marketplace.stripe_platform.enabled' => false]),
+        'manual cards off' => config(['marketplace.stripe_platform.manual_cards' => false]),
+        'wrong key mode' => config(['marketplace.stripe_platform.publishable_key' => 'pk_live_fixture']),
+        'missing key' => config(['marketplace.stripe_platform.publishable_key' => '']),
+        'owner inactive' => Membership::where('maker_id', $other->maker_id)->update(['active' => false]),
+        'missing recipient' => \App\Models\Marketplace\Operation::where('kind', 'mm_maker_recipient')->where('subject_id', $other->maker_id)->delete(),
+        'shared recipient' => \App\Models\Marketplace\Operation::where('kind', 'mm_maker_recipient')->where('subject_id', $other->maker_id)->sole()->update(['result' => ['account' => 'acct_mugs']]),
+        'missing listing' => $this->withSession(['marketplace_cart' => [...session('marketplace_cart'), 'gone' => ['listing_id' => 99999, 'quantity' => 1, 'group' => 'shipping']]]),
+    };
+    $this->get($base.'/cart')->assertOk()->assertDontSee('action="/cart/shipping"', false);
+    $this->postJson($base.'/cart/shipping', $address)->assertUnprocessable();
+    $this->postJson($base.'/checkout', ['uuid' => (string) Str::uuid(), 'speed' => 'ground', 'group' => 'shipping',
+        'email' => $buyer->email, 'identity_id' => $buyer->id])->assertUnprocessable();
+    expect(StockReservation::count())->toBe(0)->and(Checkout::count())->toBe(0);
+    Http::assertNothingSent();
+})->with(['guest', 'wrong buyer', 'deactivated', 'wrong maker', 'mixed', 'missing buyer list', 'malformed', 'malformed buyer', 'disabled platform', 'manual cards off', 'wrong key mode', 'missing key', 'owner inactive', 'missing recipient', 'shared recipient', 'missing listing']);
+
+test('native card pilot stops stale form, direct-link and retry after eligibility changes', function (string $case) {
+    extract(marketCardFixture($this, pilot: true));
+    $this->get($url)->assertOk()->assertSee('Secure checkout')->assertSee('invited@example.test');
+    $recheck = $url.'/check-access';
+    match ($case) {
+        'disabled' => config(['marketplace.checkout_enabled' => false]),
+        'removed' => config(['marketplace.stripe_platform.pilot_buyer_ids' => '']),
+        'reset' => config(['marketplace.stripe_platform.pilot_buyer_ids' => null, 'marketplace.stripe_platform.pilot_maker_listings' => null]),
+        'revised' => $other->increment('revision'),
+        'seller suspended' => $f['maker']->update(['status' => 'pending']),
+        'shipping revoked' => config(['marketplace.seller_checks' => true]),
+        'terms revoked' => RateAcceptance::where('maker_id', $other->maker_id)->delete(),
+        'recipient paused' => \App\Models\Marketplace\Operation::where('kind', 'mm_maker_recipient')->where('subject_id', $other->maker_id)->update(['status' => 'pending']),
+        'owner revoked' => Membership::where('maker_id', $other->maker_id)->update(['active' => false]),
+        'item removed' => config(['marketplace.stripe_platform.pilot_maker_listings' => $other->maker_id.':'.$other->id]),
+        'signed out' => $this->withSession(['marketplace_identity' => null]),
+        'different buyer' => $this->withSession(['marketplace_identity' => $f['identity']->id]),
+    };
+    if (in_array($case, ['signed out', 'different buyer'], true)) {
+        $this->get($url)->assertNotFound();
+        $this->postJson($recheck)->assertNotFound();
+    } else {
+        $this->get($url)->assertOk()->assertSee('Checkout paused')->assertDontSee('pi_order_secret_test');
+        $this->getJson($url)->assertJsonPath('card_state', 'paused');
+        $this->postJson($recheck)->assertConflict();
+    }
+    $this->postJson('https://marketsandmakers.test/checkout', ['uuid' => $checkout->uuid, 'speed' => 'ground', 'group' => 'shipping'])->assertClientError();
+    expect(Checkout::count())->toBe(1)->and($checkout->fresh()->provider_cart)->not->toHaveKey('pilot_approvals');
+    marketCardAuthorize($state);
+    app(MarketplaceNativeCheckout::class)->reconcile($checkout);
+    expect($checkout->refresh()->status)->toBe('cancelled')->and($state->voids)->toBe(1)
+        ->and($state->captures)->toBe(0)->and(Order::count())->toBe(0);
+})->with(['disabled', 'removed', 'reset', 'revised', 'seller suspended', 'shipping revoked', 'terms revoked', 'recipient paused', 'owner revoked', 'item removed', 'signed out', 'different buyer']);
+
+test('the last reserved pickup unit stays locked in its group and a disabled location stops payment', function () {
+    extract(marketCardSetup());
+    $base = 'https://marketsandmakers.test';
+    marketPilotBuyer($this, $f, $other);
+    $pickup = \App\Models\Marketplace\PickupLocation::create([
+        'name' => 'Market tent', 'address' => '100 Example Market Street, Easley, SC', 'instructions' => 'Ask for your order.',
+        'tax_address' => ['line1' => '100 Example Market Street', 'city' => 'Easley', 'state' => 'SC', 'postal_code' => '29640', 'country' => 'US'],
+        'shopify_location_gid' => 'eb:pickup:fixture', 'active' => true,
+    ]);
+    $group = 'pickup:'.$pickup->id;
+    foreach ([$f['listing'], $other] as $item) {
+        $item->update(['pickup_location_ids' => [$pickup->id]]);
+        app(MarketplaceCatalog::class)->allocate($item->fresh(), 1, 'eb:'.$group, (string) Str::uuid(), null, $f['identity']);
+        $this->post($base.'/cart/add', ['listing_id' => $item->id, 'quantity' => 1, 'group' => $item->is($other) ? 'shipping' : $group])->assertRedirect('/cart');
+    }
+    $cart = session('marketplace_cart');
+    $before = $this->get($base.'/cart')->viewData('delivery')['items'];
+    $uuid = (string) Str::uuid();
+    $url = $base.'/checkout/'.$uuid;
+    $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
+    $this->get($url)->assertOk()->assertSee('Secure checkout');
+    $this->postJson($url.'/check-access')->assertOk();
+    $after = $this->get($base.'/cart')->assertOk()->assertDontSee('selection changed or sold out')->viewData('delivery')['items'];
+    foreach (array_keys($cart) as $key) {
+        expect($after[$key]['options'])->toBe([])->and($after[$key]['review'])->toBeFalse();
+        $this->postJson($base.'/cart/delivery', ['choice' => $before[$key]['options'][0]['token']])->assertUnprocessable();
+    }
+    expect(session('marketplace_cart'))->toBe($cart);
+    $pickup->update(['active' => false]);
+    $this->postJson($url.'/check-access')->assertConflict();
+    marketCardAuthorize($state);
+    $this->post($url.'/refresh')->assertSessionHasNoErrors();
+    expect(Checkout::sole()->status)->toBe('cancelled')->and($state->voids)->toBe(1)
+        ->and($state->captures)->toBe(0)->and(Order::count())->toBe(0);
+});
+
+test('native card pilot voids stale or missing preflight holds before capture', function (string $case) {
+    $this->freezeSecond();
+    extract(marketCardFixture($this, pilot: true));
+    if ($case !== 'missing') {
+        $this->postJson($url.'/check-access')->assertOk()->assertJsonPath('approved', true);
+    }
+    if ($case === 'expired') {
+        $this->travel(121)->seconds();
+    }
+    if ($case === 'approval gap') {
+        $this->travel(121)->seconds();
+        marketCardAuthorize($state);
+        $this->travel(10)->seconds();
+        $this->postJson($url.'/check-access')->assertOk();
+    }
+    if ($case === 'revoked') {
+        config(['marketplace.stripe_platform.pilot_maker_listings' => '']);
+    }
+    if ($case === 'logged out') {
+        $this->post('https://marketsandmakers.test/account/logout')->assertRedirect('/');
+        $this->postJson($url.'/check-access')->assertNotFound();
+    }
+    if ($case !== 'approval gap') {
+        marketCardAuthorize($state);
+    }
+    app(MarketplaceNativeCheckout::class)->reconcile($checkout);
+    expect($checkout->refresh()->status)->toBe('cancelled')->and($state->voids)->toBe(1)
+        ->and($state->captures)->toBe(0)->and(Order::count())->toBe(0);
+})->with(['missing', 'expired', 'revoked', 'logged out', 'approval gap']);
+
+test('an old guest card form cannot enter the pilot after the buyer signs in', function () {
+    extract(marketCardFixture($this));
+    marketPilotBuyer($this, $f, $other);
+    $this->get($url)->assertOk()->assertSee('Checkout paused')->assertDontSee('pi_order_secret_test');
+    $this->postJson($url.'/check-access')->assertConflict();
+    marketCardAuthorize($state);
+    $this->post($url.'/refresh')->assertSessionHasNoErrors();
+    expect($checkout->refresh()->status)->toBe('cancelled')->and($state->voids)->toBe(1)
+        ->and($state->captures)->toBe(0)->and(Order::count())->toBe(0);
+});
+
+test('native card pilot honors admitted holds, item changes and capture after the pilot closes', function () {
+    $this->freezeSecond();
+    extract(marketCardFixture($this, pilot: true));
+    $this->postJson($url.'/check-access')->assertOk()->assertJsonPath('approved', true);
+    marketCardAuthorize($state);
+    $this->travel(10)->seconds();
+    $this->postJson($url.'/check-access')->assertOk();
+    $this->travel(180)->seconds();
+    $this->post($url.'/refresh')->assertSessionHasNoErrors();
+    expect($checkout->refresh()->status)->toBe('card_held')->and($checkout->provider_cart['email'])->toBe('invited@example.test');
+    config(['marketplace.stripe_platform.pilot_buyer_ids' => '', 'marketplace.checkout_enabled' => false]);
+    $this->postJson($url.'/check-access')->assertConflict();
+    $this->post($url.'/cancel', ['action' => 'preview', 'revision' => 0, 'remove' => [$other->id => 1]])->assertSessionHasNoErrors();
+    $this->post($url.'/cancel', ['action' => 'confirm', 'revision' => 0, 'change' => $checkout->refresh()->provider_cart['preview']['id']])->assertSessionHasNoErrors();
+    $this->travel(1801)->seconds();
+    $this->artisan('marketplace:process-cards')->assertSuccessful();
+    $this->get($url)->assertOk()->assertSee('Order confirmed')->assertSee('$59.92')->assertDontSee('Continue with 1 more checkout');
+    expect(session('marketplace_cart'))->toBe([]);
+    expect($state->captures)->toBe(1)->and(Order::sole()->total_cents)->toBe(5992);
+});
+
+test('card cancellation clears just the original checkout once and preserves newer bag additions', function () {
+    $this->freezeSecond();
+    extract(marketCardFixture($this, 2));
+    marketCardAuthorize($state);
+    $this->post($url.'/refresh')->assertSessionHasNoErrors();
+    foreach ([$f['listing']->id, $other->id] as $revision => $item) {
+        $this->post($url.'/cancel', ['action' => 'preview', 'revision' => $revision, 'remove' => [$item => 1]])->assertSessionHasNoErrors();
+        $this->post($url.'/cancel', ['action' => 'confirm', 'revision' => $revision, 'change' => $checkout->refresh()->provider_cart['preview']['id']])->assertSessionHasNoErrors();
+    }
+    $this->travel(1801)->seconds();
+    $this->artisan('marketplace:process-cards')->assertSuccessful();
+    $this->get($url)->assertOk()->assertSee('Order confirmed')->assertSee('$59.92');
+    expect(session('marketplace_cart'))->toBe([]);
+    $this->post('https://marketsandmakers.test/cart/add', ['listing_id' => $other->id, 'quantity' => 1, 'group' => 'shipping'])->assertRedirect('/cart');
+    $this->get($url)->assertOk();
+    expect(session('marketplace_cart'))->toHaveCount(1)->and(session('marketplace_cart')[$other->id.':shipping']['quantity'])->toBe(1);
+});
 
 test('card window reprices a two maker bag, locks competing checkouts and captures only retained items once', function () {
     $this->freezeSecond();
@@ -2690,15 +2928,7 @@ test('card window settles two fulfilled makers independently and matches each si
     config(['marketplace.stripe_platform.automatic_payouts' => true, 'marketplace.stripe_platform.refund_reserve_cents' => 5000]);
     $state->transfers = [];
     $state->batches = [];
-    $second = Identity::create(['email' => 'juniper@example.test', 'active' => true]);
-    Membership::create(['maker_id' => $other->maker_id, 'identity_id' => $second->id, 'role' => 'owner', 'active' => true]);
-    foreach ([[$f['maker']->id, $f['identity']->id, 'acct_mugs'], [$other->maker_id, $second->id, 'acct_vases']] as [$maker, $owner, $account]) {
-        $state->recipients[$account] = ['marketplace_maker_id' => (string) $maker, 'marketplace_platform_id' => 'acct_marketsfixture', 'marketplace_mode' => 'test'];
-        \App\Models\Marketplace\Operation::create(['kind' => 'mm_maker_recipient', 'subject_id' => $maker, 'status' => 'ready',
-            'uuid' => \Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL, "mm:recipient:test:acct_marketsfixture:{$maker}")->toString(),
-            'payload' => ['owner_id' => $owner, 'api_family' => 'accounts_v2', 'api_version' => \App\Services\Billing\TenantStripeConnectionService::ACCOUNTS_V2_VERSION,
-                'request' => ['metadata' => $state->recipients[$account]]], 'result' => ['account' => $account]]);
-    }
+    $state->recipients = marketCardRecipients($f, $other);
     marketCardAuthorize($state);
     $this->post($url.'/refresh')->assertRedirect();
     $this->travel(31)->minutes();

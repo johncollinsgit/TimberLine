@@ -67,6 +67,8 @@ return [
         'live' => $platformLive,
         'refund_reserve_cents' => env('MARKETPLACE_REFUND_RESERVE_CENTS', $platformLive ? 50000 : 0),
         'pilot_gross_cap_cents' => env('MARKETPLACE_PILOT_GROSS_CAP_CENTS', $platformLive ? 40000 : null),
+        'pilot_buyer_ids' => env('MARKETPLACE_PILOT_BUYER_IDS'),
+        'pilot_maker_listings' => env('MARKETPLACE_PILOT_MAKER_LISTINGS'),
         'refund_terms_approved' => (bool) env('MARKETPLACE_REFUND_TERMS_APPROVED', false),
         'manual_cards' => (bool) env('MARKETPLACE_MANUAL_CARDS', false),
         'publishable_key' => env('MARKETPLACE_STRIPE_PUBLISHABLE_KEY'),

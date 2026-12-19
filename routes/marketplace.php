@@ -197,6 +197,7 @@ if (config('marketplace.host')) {
         Route::post('/checkout/{uuid}/close', [StorefrontController::class, 'closeCheckout'])->whereUuid('uuid')->middleware('throttle:10,1')->name('checkout.close');
         Route::post('/checkout/{uuid}/cancel', [\App\Http\Controllers\Marketplace\CardWindowController::class, 'cancel'])->whereUuid('uuid')->middleware('throttle:20,1')->name('checkout.cancel');
         Route::post('/checkout/{uuid}/refresh', [\App\Http\Controllers\Marketplace\CardWindowController::class, 'refresh'])->whereUuid('uuid')->middleware('throttle:30,1')->name('checkout.refresh');
+        Route::post('/checkout/{uuid}/check-access', [\App\Http\Controllers\Marketplace\CardWindowController::class, 'checkAccess'])->whereUuid('uuid')->middleware('throttle:20,1')->name('checkout.check-access');
         Route::get('/checkout/{uuid}/paypal', [\App\Http\Controllers\Marketplace\PayPalController::class, 'show'])->name('paypal');
         Route::post('/checkout/{uuid}/paypal', [\App\Http\Controllers\Marketplace\PayPalController::class, 'act'])->middleware('throttle:15,1')->name('paypal.act');
         Route::get('/checkout/{uuid}/shop-pay', [\App\Http\Controllers\Marketplace\WalletController::class, 'show'])->name('wallet');

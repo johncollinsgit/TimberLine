@@ -50,6 +50,13 @@ class MarketplaceNativeCheckout
             $reasons[] = 'Publish shipping, returns, privacy, and support information.';
         }
         $platform = app(MarketplaceStripePlatform::class);
+        $pilot = app(MarketplacePilotAccess::class);
+        if ($pilot->active() && ! $pilot->configured()) {
+            $reasons[] = 'Set the pilot buyer IDs and maker/listing pairs and enable dedicated manual card checkout.';
+        }
+        if ($pilot->active() && ! MarketplaceCardWindow::hasPublishableKey($platform->live())) {
+            $reasons[] = 'Set the marketplace publishable key for the selected Stripe mode.';
+        }
         if (config('marketplace.stripe_platform.enabled')) {
             if (! $platform->enabled() || ! $platform->webhookSecret()) {
                 $reasons[] = 'Verify the dedicated marketplace account and payment callbacks.';
@@ -150,13 +157,17 @@ class MarketplaceNativeCheckout
         $cart = app(MarketplaceCheckout::class);
         $groups = $cart->groups($request);
         abort_unless(isset($groups[$group]) && count($groups[$group]['lines']) <= 90, 422, 'This checkout group is empty or too large.');
+        $pilot = app(MarketplacePilotAccess::class);
+        abort_if($pilot->active() && $provider !== 'stripe', 423);
+        $pilot->guardBag($request, $group, array_column($groups[$group]['lines'], 'listing'));
         $owner = $cart->owner($request);
         $merchant = $this->merchant($provider);
-        $reserve = function () use ($request, $groups, $group, $uuid, $owner, $merchant, $provider): Checkout {
+        $reserve = function () use ($request, $groups, $group, $uuid, $owner, $merchant, $provider, $pilot): Checkout {
             app(MarketplaceAccess::class)->settings();
             DB::table('marketplace_settings')->where('id', 1)->lockForUpdate()->first();
             $rates = app(MarketplaceRates::class);
             $lines = [];
+            $lockedListings = [];
             $shippingByMaker = [];
             $carrier = null;
             $shippingEntries = [];
@@ -168,6 +179,7 @@ class MarketplaceNativeCheckout
             abort_unless($promotion >= 0 && $promotion <= 10000, 422);
             foreach ($groups[$group]['lines'] as $entry) {
                 $listing = Listing::query()->with('maker')->lockForUpdate()->findOrFail($entry['listing']->id);
+                $lockedListings[] = $listing;
                 $rate = $rates->resolve($listing);
                 abort_unless($listing->status === 'approved' && $listing->maker->status === 'approved' && $rates->accepted($listing, $rate), 422, 'An item is awaiting approval or the maker’s current rate agreement.');
                 abort_unless($group === 'shipping' ? $listing->shipping : in_array((int) substr($group, 7), array_map('intval', $listing->pickup_location_ids ?? []), true), 422, 'This delivery option is no longer available.');
@@ -189,6 +201,7 @@ class MarketplaceNativeCheckout
                     $shippingByMaker[$listing->maker_id] = max($shippingByMaker[$listing->maker_id] ?? 0, $this->flatShipping($listing, $settings->readiness));
                 }
             }
+            $pilot->guardBag($request, $group, $lockedListings);
             if ($rated) {
                 $carrier = $fedex->selected($request, $shippingEntries, $uuid);
                 foreach ($carrier['parcels'] as $parcel) {
@@ -218,6 +231,7 @@ class MarketplaceNativeCheckout
             $fingerprint = hash('sha256', json_encode([$lines, $shippingByMaker, $shippingCollected, $shippingActor, $merchant, $provider, ...($carrier ? [$carrier] : [])]));
             if ($existing = Checkout::where('uuid', $uuid)->first()) {
                 abort_if($existing->identity_id && $existing->identity_id !== app(MarketplaceAccess::class)->identity($request)?->id, 404);
+                $pilot->guardRetry($existing);
                 abort_unless($existing->session_hash === $owner && ($existing->snapshot['fingerprint'] ?? '') === $fingerprint, 409, 'This request has different checkout terms.');
 
                 if (in_array($existing->status, ['expired', 'cancelled'], true)) {
@@ -230,6 +244,7 @@ class MarketplaceNativeCheckout
             $pending = Checkout::where('session_hash', $owner)->where('group_key', $group)->whereIn('provider', ['stripe', 'shop_pay', 'paypal'])->whereIn('status', ['creating', 'sending', 'ready', 'unknown', ...MarketplaceCardWindow::OPEN, 'wallet_ready', 'wallet_session', 'wallet_submitting', 'wallet_submitted', 'wallet_unknown', 'paypal_ready', 'paypal_creating', 'paypal_approval', 'paypal_capture_sending', 'paypal_capture_unknown'])->latest('id')->first();
             if ($pending) {
                 abort_if($pending->identity_id && $pending->identity_id !== app(MarketplaceAccess::class)->identity($request)?->id, 404);
+                $pilot->guardRetry($pending);
                 if (in_array($pending->status, ['sending', 'unknown'], true) && ($pending->snapshot['fingerprint'] ?? '') !== $fingerprint) {
                     throw ValidationException::withMessages(['checkout' => 'We are checking your previous payment link. Return to your bag shortly. Contact support if it stays on hold.']);
                 }
@@ -252,8 +267,9 @@ class MarketplaceNativeCheckout
             if (($merchant['stripe_platform'] ?? false) && config('marketplace.stripe_platform.manual_cards')
                 && ($rated || $group !== 'shipping') && ! collect($lines)->contains(fn ($line) => isset($line['pickup_terms']))) {
                 $checkout->update(['status' => 'card_setup', 'snapshot' => [...$checkout->snapshot, 'manual_card' => true,
+                    ...($pilot->active() ? ['pilot_factor_version' => (int) $request->session()->get('marketplace_factor_version', 0)] : []),
                     'card_speed' => $request->input('speed'), 'shipping_allowance' => $freeShipping ? $credit : 0]]);
-            } elseif (app(MarketplacePilotCap::class)->applies($merchant)) {
+            } elseif ($pilot->active() || app(MarketplacePilotCap::class)->applies($merchant)) {
                 // Hosted Checkout calculates tax after redirect. There is no fixed gross amount to reserve.
                 throw ValidationException::withMessages(['checkout' => 'This delivery or pickup option isn’t available for card checkout yet.'])->redirectTo('/cart');
             }
@@ -497,7 +513,7 @@ class MarketplaceNativeCheckout
 
     public function canResume(Checkout $checkout): bool
     {
-        if ($checkout->status !== 'ready' || ! $checkout->expires_at?->isFuture()) {
+        if ($checkout->status !== 'ready' || ! $checkout->expires_at?->isFuture() || app(MarketplacePilotAccess::class)->active()) {
             return false;
         }
         $url = $checkout->provider_cart['url'] ?? null;
