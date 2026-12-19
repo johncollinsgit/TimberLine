@@ -41,7 +41,16 @@ Verify each destination in its own account and mode. A duplicate copy of a sandb
 
 #### First live pilot
 
-Keep public sales and weekly transfers closed through deployment. The approved live settings are `MARKETPLACE_REFUND_RESERVE_CENTS=50000` and `MARKETPLACE_PILOT_GROSS_CAP_CENTS=40000`. The settings default to those values for the live platform. Fund $500 of available USD separately on the dedicated marketplace account and prevent its bank sweep from removing the reserve. Editing configuration moves no money. The app checks available funds after outstanding transfer claims before new card starts and transfers. A $49.35 transfer already in flight plus a new $32 transfer requires at least $581.35 available.
+Keep public sales and weekly transfers closed through deployment. The approved live settings are `MARKETPLACE_REFUND_RESERVE_CENTS=50000` and `MARKETPLACE_PILOT_GROSS_CAP_CENTS=40000`. The settings default to those values for the live platform. Editing configuration moves no money.
+
+#### Funding and verifying the $500 reserve
+
+1. Confirm the live marketplace platform and the business bank. In Stripe, open **Balances → Add funds → Refunds and disputes balance → USD**. Follow the [bank transfer instructions](https://docs.stripe.com/get-started/account/add-funds) for that balance. Check for existing incoming transfers before sending money. Linking a payout bank alone does not fund the reserve.
+2. Verify that the funds have settled on the same live platform. For dedicated refund funding, count only USD in `refund_and_dispute_prefunding.available`. Stripe excludes this balance from automatic bank payouts. Never count pending amounts, other currencies or `connect_reserved`. A fully funded refund balance requires no second $500 hold in Payments.
+3. Before new live card starts and maker transfers, the app retains any shortfall in available USD Payments funds. Protect that shortfall from bank sweeps if using Payments to cover the reserve. The Payments balance must also cover every unresolved outgoing claim and the proposed transfer. Excess refund funding cannot pay makers.
+4. Reconcile the transfer audit's `balance_check` against the [Stripe balance](https://docs.stripe.com/api/balance/balance_object). It records the target, refund prefunding, remaining Payments hold, available Payments funds and in-flight claims in cents. For a $49.35 transfer in progress plus a new $32 transfer, Payments needs $81.35 with $500 prefunded, $101.35 with $480 prefunded, or $581.35 without prefunding.
+
+#### Pilot capture and limits
 
 Use manual capture for the pilot. Only options with a fixed gross quote before authorization can start. The pilot counts authorized amounts including tax and shipping, then counts captured gross once. Unknown responses retain capacity. Confirmed cancellation or expiry releases it. A partial refund, fulfillment, payout or elapsed time alone does not release captured gross. A full refund needs matched provider records and applicable tax reversals. Review the cap before expanding the pilot. Keep the original account and credentials available to reconcile existing attempts and refunds when admissions pause.
 
