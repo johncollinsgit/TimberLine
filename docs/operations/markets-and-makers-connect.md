@@ -26,6 +26,19 @@ A manual test payout can exercise a bank connection. Only a paid, unreversed aut
 
 ## Configuration
 
+### Delivery checks
+
+Register separate Stripe **own-account** snapshot destinations for the operator test and the marketplace platform. Use the Everbranch application host at `https://app.theeverbranch.com/webhooks/marketplace/stripe`. The public shopping host serves buyer routes only. Pin the snapshot API version to `2025-06-30.basil` to match the payment client.
+
+| Destination | Events | Signing secret |
+| --- | --- | --- |
+| Operator sandbox | `checkout.session.completed` | `MARKETPLACE_STRIPE_TEST_WEBHOOK_SECRET` |
+| Marketplace platform | `checkout.session.completed`, `checkout.session.expired`, `payment_intent.amount_capturable_updated`, `payment_intent.succeeded`, `payment_intent.canceled`, `charge.refunded`, `refund.updated`, `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed`, `transfer.reversed` | `MARKETPLACE_STRIPE_PLATFORM_WEBHOOK_SECRET` |
+
+Verify each destination in its own account and mode. A duplicate copy of a sandbox operator checkout or payment event can reach a test platform destination. Its acknowledgment never counts as the operator check. A payment containing both order and operator markers is invalid. Keep legacy connected-account signing material separate. Local forwarding proves the receiver works in isolation. Complete the deployed operator check again after binding the intended merchant and verify delivery at the registered endpoint.
+
+### Platform and settlement settings
+
 - Keep the marketplace's public, store and provider checkout controls independent. Use the native everbranch checkout provider. Configure MARKETPLACE_STRIPE_PLATFORM_ENABLED, MARKETPLACE_STRIPE_PLATFORM_ACCOUNT_ID, MARKETPLACE_STRIPE_PLATFORM_SECRET, MARKETPLACE_STRIPE_PLATFORM_LIVE and MARKETPLACE_STRIPE_PLATFORM_WEBHOOK_SECRET together. The platform secret must belong to the account collecting the payment. Keep it distinct from billing. A live key is accepted only in production. Test keys for this path are confined to local and testing environments.
 - Use the platform's **own account** endpoint at /webhooks/marketplace/stripe for Checkout completion and expiration, refunds and disputes. Keep a separate signing secret for legacy connected-account callbacks. Event signatures, account scope and mode must match. API versions are pinned independently for payments and Accounts v2. Verify the credential can read its own account and balance, create and read Checkout, list line items, handle refunds and disputes, manage recipients and hosted account links, inspect connected balance settings, create and list transfers, and read connected payouts and balance transactions.
 - For the operator's $1 test under **Operations → Payments**, set MARKETPLACE_STRIPE_TEST_OWN_ACCOUNT=true, MARKETPLACE_STRIPE_TEST_STORE_ID to the verified store, MARKETPLACE_STRIPE_TEST_CONNECTED_ACCOUNT_ID to the sandbox platform, and MARKETPLACE_STRIPE_TEST_BOUND_LIVE_ACCOUNT_ID to the intended live merchant. Use MARKETPLACE_STRIPE_TEST_SECRET_KEY and MARKETPLACE_STRIPE_TEST_WEBHOOK_SECRET from the sandbox, with a distinct own-account Checkout completion endpoint on the app host. This separate signed verification creates no supplier earnings. A legacy connected-account test cannot satisfy the new gate. A new binding requires fresh proof. Keep MARKETPLACE_STRIPE_LIVE_VERIFIED off until verified independently.

@@ -1611,6 +1611,34 @@ test('only an independently signed captured sandbox checkout verifies the curren
     expect($blockers())->toContain($reason);
 });
 
+test('a platform test delivery of an operator check is ignored without verifying the store', function (string $type) {
+    nativeMarketFixture();
+    config(['marketplace.stripe_platform.account_id' => 'acct_testplatform',
+        'marketplace.stripe_platform.live' => false, 'marketplace.stripe_platform.webhook_secret' => 'whsec_testplatform']);
+    Http::fake();
+    $send = function (array $metadata, bool $live = false) use ($type) {
+        $body = json_encode(['id' => 'evt_operatorcopy', 'type' => $type, 'livemode' => $live,
+            'data' => ['object' => ['livemode' => $live, 'metadata' => $metadata]]]);
+        $time = time();
+        $signature = 't='.$time.',v1='.hash_hmac('sha256', $time.'.'.$body, 'whsec_testplatform');
+
+        return $this->call('POST', 'https://app.theeverbranch.test/webhooks/marketplace/stripe', [], [], [],
+            ['CONTENT_TYPE' => 'application/json', 'HTTP_STRIPE_SIGNATURE' => $signature], $body);
+    };
+    $metadata = ['marketplace_sandbox_check' => (string) Str::uuid()];
+    $send($metadata)->assertOk();
+    $send($metadata)->assertOk();
+    $send([...$metadata, 'marketplace_checkout' => (string) Str::uuid()])->assertUnprocessable();
+    $send(['marketplace_sandbox_check' => 'invalid'])->assertUnprocessable();
+    $send($metadata, true)->assertStatus(400);
+    config(['marketplace.stripe_platform.live' => true]);
+    $send($metadata, true)->assertUnprocessable();
+    expect(\App\Models\Marketplace\PaymentEvent::count())->toBe(0)
+        ->and(\App\Models\Marketplace\Operation::where('kind', 'stripe_sandbox_checkout')->count())->toBe(0)
+        ->and(Order::count())->toBe(0);
+    Http::assertNothingSent();
+})->with(['checkout.session.completed', 'checkout.session.expired', 'payment_intent.succeeded', 'payment_intent.canceled']);
+
 test('only own-account sandbox proof can unlock the dedicated Stripe platform for this store', function (): void {
     $f = nativeMarketFixture();
     config(['marketplace.checkout_enabled' => false, 'services.stripe.secret' => 'sk_live_fixture',

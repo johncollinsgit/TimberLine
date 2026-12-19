@@ -57,7 +57,20 @@ class StripeWebhookController extends Controller
 
             return response()->json(['received' => true]);
         }
-        abort_if(isset($payload['data']['object']['metadata']['marketplace_sandbox_check']), 422);
+        $metadata = $payload['data']['object']['metadata'] ?? [];
+        if (isset($metadata['marketplace_sandbox_check'])) {
+            // A sandbox can deliver the operator's check to both signed destinations.
+            // Only the operator endpoint above may verify it or change readiness.
+            abort_unless($isPlatform && ! $platform->live()
+                && ($payload['data']['object']['livemode'] ?? null) === false
+                && is_string($metadata['marketplace_sandbox_check'])
+                && \Illuminate\Support\Str::isUuid($metadata['marketplace_sandbox_check'])
+                && ! isset($metadata['marketplace_checkout'])
+                && in_array($payload['type'] ?? null, ['checkout.session.completed', 'checkout.session.expired',
+                    'payment_intent.succeeded', 'payment_intent.canceled'], true), 422);
+
+            return response()->json(['received' => true]);
+        }
         if ($isPlatform && ($payload['type'] ?? '') === 'transfer.reversed') {
             app(\App\Services\Marketplace\MarketplaceRefundRecovery::class)->syncTransfer($payload['data']['object']['id'] ?? '');
 
