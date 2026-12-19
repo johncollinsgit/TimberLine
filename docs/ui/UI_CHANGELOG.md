@@ -5,6 +5,11 @@ review revised shipping, tax and totals before removing items, or cancel the
 whole payment. The bag links back to the active checkout. Operators can
 review maker-caused costs and completed transfer reversals on Orders.
 
+## Markets & Makers transfer estimates · December 19, 2026
+
+Shops on the business-day schedule see the next estimated transfer in Eastern time.
+The earnings panel separates the initial hold and bank delivery from that estimate.
+
 ## Markets & Makers finances · December 17, 2026
 
 Shop owners see eligible and pending earnings, bank setup and an estimated

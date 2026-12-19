@@ -102,6 +102,25 @@ function financeSale(Maker $maker, string $title, CarbonInterface $paidAt, bool 
     return $line;
 }
 
+it('shows the business-day estimate and separates it from bank delivery', function () {
+    $this->travelTo(Carbon::parse('2026-12-22 15:30 UTC'));
+    config(['marketplace.stripe_platform.business_day_payouts' => true, 'marketplace.stripe_platform.initial_hold_days' => 0]);
+    $makerId = $this->maker->id;
+    Operation::create(['kind' => 'mm_maker_recipient', 'subject_id' => $makerId, 'status' => 'ready',
+        'uuid' => Uuid::uuid5(Uuid::NAMESPACE_URL, "mm:recipient:test:acct_markets:{$makerId}")->toString(),
+        'payload' => ['owner_id' => $this->owner->id, 'request' => ['metadata' => $this->recipient['metadata']]],
+        'result' => ['account' => 'acct_maker']]);
+    financeSale($this->maker, 'Glazed pitcher', now());
+    $this->get($this->screen)->assertOk()->assertSeeText('Next transfer')->assertSeeText('Est. Mon, Dec 28')
+        ->assertSeeText('third US banking day')->assertSeeText('Bank delivery can take longer')
+        ->assertDontSeeText('Mondays')->assertDontSeeText('14 days')
+        ->assertViewHas('balance', fn ($balance) => $balance['pending'] === 4325 && $balance['eligible'] === 0);
+    $this->travelTo(Carbon::parse('2026-12-28 13:01 UTC'));
+    $this->get($this->screen)->assertSeeText('Est. Tue, Dec 29')
+        ->assertViewHas('balance', fn ($balance) => $balance['pending'] === 0 && $balance['eligible'] === 4325);
+    Http::assertNothingSent();
+});
+
 it('estimates the next Monday transfer using each held sale and no bank arrival promise', function () {
     $this->travelTo(Carbon::parse('2026-12-21 12:59:00 UTC')); // Monday, 7:59 a.m. Eastern
     $makerId = $this->maker->id;

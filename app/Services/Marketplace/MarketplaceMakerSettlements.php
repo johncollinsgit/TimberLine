@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
 use Ramsey\Uuid\Uuid;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
-/** One immutable transfer claim per enrolled maker and US marketplace week. */
+/** One immutable claim per maker and release period. Preserve the historical operation kind for reconciliation. */
 class MarketplaceMakerSettlements
 {
     public const KIND = 'mm_weekly_transfer';
@@ -39,9 +39,9 @@ class MarketplaceMakerSettlements
     private function claimKey(int $makerId): string
     {
         $mode = $this->platform->live() ? 'live' : 'test';
-        $week = now('America/New_York')->format('o-W');
+        $period = now(MarketplacePayoutCalendar::ZONE)->format(MarketplacePayoutCalendar::businessDays() ? 'Y-m-d' : 'o-W');
 
-        return Uuid::uuid5(Uuid::NAMESPACE_URL, "mm:settlement:{$mode}:{$this->platform->accountId()}:{$makerId}:{$week}")->toString();
+        return Uuid::uuid5(Uuid::NAMESPACE_URL, "mm:settlement:{$mode}:{$this->platform->accountId()}:{$makerId}:{$period}")->toString();
     }
 
     private function openStatement(int $makerId): bool
@@ -136,11 +136,16 @@ class MarketplaceMakerSettlements
                 ->with(['order:id,checkout_id,provider', 'order.checkout:id,paid_at'])->get(['id', 'order_id']);
             $held = [];
             foreach ($lines as $line) {
-                $date = $line->order?->checkout?->paid_at?->copy()->addDays($this->initialHoldDays());
-                if (! $date && $line->order?->provider === 'stripe') {
+                $paid = $line->order?->checkout?->paid_at;
+                if (! $paid && $line->order?->provider === 'stripe') {
                     $held[$line->id] = true;
                     $unresolved = true;
-                } elseif (! $deposit && $date?->gt($now) && $groups[$line->id]->sum('amount_cents') > 0) {
+                }
+                if (! $paid || $groups[$line->id]->sum('amount_cents') <= 0) {
+                    continue;
+                }
+                $date = MarketplacePayoutCalendar::eligibleAt($paid, $deposit ? 0 : $this->initialHoldDays());
+                if ($date->gt($now)) {
                     $held[$line->id] = true;
                     $until = $until === null || $date->lt($until) ? $date : $until;
                 }
@@ -162,7 +167,7 @@ class MarketplaceMakerSettlements
         abort_if($returns->contains(fn ($return) => ! $return->refundConfirmed()), 409, 'Resolve pending returns before payout.');
     }
 
-    /** The maker dashboard uses the same payment dates as the weekly scheduler. No Stripe requests. */
+    /** The maker dashboard uses the same payment dates as the scheduler. No Stripe requests. */
     public function balance(int $makerId, bool $test = false): array
     {
         if (! $this->platform->enabled() || $test === $this->platform->live()) {
@@ -201,8 +206,8 @@ class MarketplaceMakerSettlements
         $deposit = $this->confirmedDeposit($makerId, $this->onboarding->destination($makerId));
         foreach ($platformOrders as $order) {
             $this->verifySource($order);
-            abort_if(! $deposit && $order->checkout->paid_at->gt(now()->subDays($this->initialHoldDays())),
-                409, 'Wait until each sale completes its first payout hold.');
+            $release = MarketplacePayoutCalendar::eligibleAt($order->checkout->paid_at, $deposit ? 0 : $this->initialHoldDays());
+            abort_if($release->gt(now()), 409, 'Wait until each sale completes its payout hold.');
         }
     }
 
@@ -211,6 +216,10 @@ class MarketplaceMakerSettlements
         if (! $this->enabled() || $this->openStatement($makerId) || Operation::where('uuid', $this->claimKey($makerId))->exists()) {
             return null;
         }
+        if (MarketplacePayoutCalendar::businessDays() && ! MarketplacePayoutCalendar::runsOn(now())) {
+            return null;
+        }
+        $claimKey = $this->claimKey($makerId);
         $destination = $this->onboarding->destination($makerId);
         if (! $destination || ! Maker::whereKey($makerId)->where('status', 'approved')->exists()) {
             return null;
@@ -239,8 +248,9 @@ class MarketplaceMakerSettlements
 
         // The claim must outlive a crash, timeout or concurrent scheduler run.
         abort_if(DB::transactionLevel() && ! app()->runningUnitTests(), 409);
-        $attempt = DB::transaction(function () use ($makerId, $destination, $entries, $amount, $check) {
+        $attempt = DB::transaction(function () use ($makerId, $destination, $entries, $amount, $check, $claimKey) {
             Setting::whereKey(1)->lockForUpdate()->firstOrFail();
+            abort_unless($claimKey === $this->claimKey($makerId) && ! Operation::where('uuid', $claimKey)->exists(), 409);
             $this->funds->assertCurrent($check);
             Maker::whereKey($makerId)->where('status', 'approved')->lockForUpdate()->firstOrFail();
             abort_unless($this->enabled() && $this->onboarding->destination($makerId) === $destination
@@ -255,7 +265,7 @@ class MarketplaceMakerSettlements
                 'amount_cents' => $amount, 'status' => 'sending', 'approved_at' => now()]);
             LedgerEntry::whereKey($current->modelKeys())->update(['statement_id' => $statement->id]);
             $attempt = Operation::create([
-                'kind' => self::KIND, 'uuid' => $this->claimKey($makerId), 'subject_id' => $statement->id, 'status' => 'sending',
+                'kind' => self::KIND, 'uuid' => $claimKey, 'subject_id' => $statement->id, 'status' => 'sending',
                 'payload' => ['maker_id' => $makerId, 'source' => $this->platform->accountId(), 'live' => $this->platform->live(),
                     'request' => ['amount' => $amount, 'currency' => 'usd', 'destination' => $destination,
                         'transfer_group' => 'mm_statement_'.$statement->uuid]],
