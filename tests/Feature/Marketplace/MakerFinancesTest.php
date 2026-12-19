@@ -116,12 +116,13 @@ it('shows the business-day estimate and separates it from bank delivery', functi
         ->assertDontSeeText('Mondays')->assertDontSeeText('14 days')
         ->assertViewHas('balance', fn ($balance) => $balance['pending'] === 4325 && $balance['eligible'] === 0);
     $this->travelTo(Carbon::parse('2026-12-28 13:01 UTC'));
-    $this->get($this->screen)->assertSeeText('Est. Tue, Dec 29')
+    $this->get($this->screen)->assertSeeText('Est. Mon, Dec 28')
         ->assertViewHas('balance', fn ($balance) => $balance['pending'] === 0 && $balance['eligible'] === 4325);
     Http::assertNothingSent();
 });
 
 it('estimates the next Monday transfer using each held sale and no bank arrival promise', function () {
+    config(['marketplace.stripe_platform.business_day_payouts' => false]);
     $this->travelTo(Carbon::parse('2026-12-21 12:59:00 UTC')); // Monday, 7:59 a.m. Eastern
     $makerId = $this->maker->id;
     Operation::create(['kind' => 'mm_maker_recipient', 'subject_id' => $makerId, 'status' => 'ready',
@@ -244,7 +245,7 @@ it('resumes an expired Stripe link with the original recipient and verifies its 
     $this->get($links[0]['return_url'])->assertRedirect($this->screen);
     expect($operation->fresh()->status)->toBe('incomplete');
     $this->get($links[1]['return_url'])->assertRedirect($this->screen);
-    $this->get($this->screen)->assertSeeText('Bank connected')->assertSeeText('Mondays')->assertDontSee('acct_maker');
+    $this->get($this->screen)->assertSeeText('Bank connected')->assertSeeText('US banking days')->assertDontSee('acct_maker');
     $this->post($this->start, ['action' => 'manage'])->assertRedirect('https://accounts.stripe.com/r/acct_maker#alu_test_dashboard');
     $this->get($links[2]['refresh_url'])->assertRedirect('https://accounts.stripe.com/r/acct_maker#alu_test_dashboard');
     expect(app(MakerStripeOnboarding::class)->destination($this->maker->id))->toBe('acct_maker')

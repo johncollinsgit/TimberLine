@@ -188,6 +188,8 @@ class MarketplaceMakerSettlements
         }
 
         return ['pending' => $earnings['pending'], 'eligible' => $earnings['eligible'], 'paused' => $paused,
+            'claimed_today' => MarketplacePayoutCalendar::businessDays() && $earnings['eligible'] > 0
+                && Operation::where('uuid', $this->claimKey($makerId))->exists(),
             'initial_hold' => ! $earnings['deposit'], 'hold_until' => $earnings['hold_until']];
     }
 

@@ -81,7 +81,7 @@ class MakerFinances
         if (! $after || ($balance['eligible'] === 0 && $balance['pending'] <= 0)) {
             return null;
         }
-        $run = MarketplacePayoutCalendar::nextRun($after, $now);
+        $run = MarketplacePayoutCalendar::nextRun($after, $now, $balance['claimed_today'] ?? false);
 
         return $run->format($run->year === $now->year ? 'D, M j' : 'D, M j, Y');
     }

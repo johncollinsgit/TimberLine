@@ -418,8 +418,8 @@ Schedule::call(function (): void {
 Schedule::command('marketplace:reconcile --limit=25')->everyFiveMinutes()->withoutOverlapping(10)->runInBackground();
 Schedule::command('marketplace:process-cards')->everyMinute()->withoutOverlapping(5)->runInBackground();
 
-Schedule::command('marketplace:settle-makers')->dailyAt(MarketplacePayoutCalendar::RUN_AT)->timezone(MarketplacePayoutCalendar::ZONE)
-    ->when(fn () => config('marketplace.stripe_platform.automatic_payouts') && MarketplacePayoutCalendar::runsOn(now()))
+Schedule::command('marketplace:settle-makers')->everyFifteenMinutes()->timezone(MarketplacePayoutCalendar::ZONE)
+    ->when(fn () => config('marketplace.stripe_platform.automatic_payouts') && MarketplacePayoutCalendar::scheduled(now()))
     ->withoutOverlapping()->runInBackground();
 Schedule::command('marketplace:reconcile-maker-payouts')->everyThirtyMinutes()
     ->when(fn () => config('marketplace.stripe_platform.enabled'))->withoutOverlapping()->runInBackground();

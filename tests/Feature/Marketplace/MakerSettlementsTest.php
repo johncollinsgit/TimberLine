@@ -319,6 +319,7 @@ it('pays on consecutive business days without repeating a maker claim on the sam
     $next = ($this->additionalSale)(7);
     $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-22 02:00 UTC'));
     expect($first->refresh()->status)->toBe('paid')->and($service->settle($maker))->toBeNull()
+        ->and($service->balance($maker, true)['claimed_today'])->toBeTrue()
         ->and($next->fresh()->statement_id)->toBeNull();
     $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-22 13:00 UTC'));
     expect($service->settle($maker)->amount_cents)->toBe(4325)->and($this->provider->sent)->toBe(2);

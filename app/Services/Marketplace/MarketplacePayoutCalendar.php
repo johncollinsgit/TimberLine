@@ -10,7 +10,7 @@ final class MarketplacePayoutCalendar
 {
     public const ZONE = 'America/New_York';
 
-    public const RUN_AT = '08:00';
+    private const OPEN = '08:00';
 
     public static function businessDays(): bool
     {
@@ -43,12 +43,32 @@ final class MarketplacePayoutCalendar
         return self::businessDays() ? self::bankDay($day) : $day->isMonday();
     }
 
-    public static function nextRun(CarbonInterface $after, CarbonInterface $now): CarbonImmutable
+    public static function scheduled(CarbonInterface $when): bool
     {
-        $run = $after->greaterThan($now) ? $after : $now;
-        $run = $run->toImmutable()->timezone(self::ZONE)->setTimeFromTimeString(self::RUN_AT);
-        while ($run->lt($after) || $run->lte($now) || ! self::runsOn($run)) {
-            $run = $run->addDay();
+        $local = $when->toImmutable()->timezone(self::ZONE);
+        $time = $local->format('H:i');
+
+        return self::runsOn($local) && (self::businessDays()
+            ? $time >= self::OPEN && $local->minute % 15 === 0
+            : $time === self::OPEN);
+    }
+
+    public static function nextRun(CarbonInterface $after, CarbonInterface $now, bool $claimedToday = false): CarbonImmutable
+    {
+        $today = $now->toImmutable()->timezone(self::ZONE);
+        $earliest = $after->gt($now) ? $after->toImmutable()->timezone(self::ZONE) : $today;
+        $run = $earliest->startOfDay()->setTimeFromTimeString(self::OPEN);
+        if (self::businessDays() && $earliest->gte($run)) {
+            $run = $earliest->startOfHour()->addMinutes(intdiv($earliest->minute, 15) * 15);
+            if ($run->lt($after) || $run->lte($now)) {
+                $run = $run->addMinutes(15);
+            }
+            if ($run->format('H:i') < self::OPEN) {
+                $run = $run->setTimeFromTimeString(self::OPEN);
+            }
+        }
+        while ($run->lt($after) || $run->lte($now) || ($claimedToday && $run->isSameDay($today)) || ! self::scheduled($run)) {
+            $run = $run->addDay()->setTimeFromTimeString(self::OPEN);
         }
 
         return $run;

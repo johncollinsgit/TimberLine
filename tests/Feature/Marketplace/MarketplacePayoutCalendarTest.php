@@ -31,14 +31,27 @@ it('counts three US banking days from the Eastern capture date', function (strin
     'Thanksgiving' => ['2026-11-23 13:00', '2026-11-27'],
 ]);
 
-it('rolls the transfer estimate forward after the cutoff, a weekend or a later hold', function () {
+it('rolls the estimate to the next processing window, excluding holds and already claimed days', function () {
     config(['marketplace.stripe_platform.business_day_payouts' => true]);
     $now = CarbonImmutable::parse('2026-12-24 08:00', 'America/New_York');
     $available = $now->subDay();
     $late = MarketplacePayoutCalendar::eligibleAt($now->subDays(10)->addMinute(), 14);
     expect(MarketplacePayoutCalendar::nextRun($available, $now->subSecond())->equalTo($now))->toBeTrue()
-        ->and(MarketplacePayoutCalendar::nextRun($available, $now)->format('Y-m-d H:i'))->toBe('2026-12-28 08:00')
-        ->and(MarketplacePayoutCalendar::nextRun($late, $now)->format('Y-m-d H:i'))->toBe('2026-12-29 08:00');
+        ->and(MarketplacePayoutCalendar::nextRun($available, $now)->format('Y-m-d H:i'))->toBe('2026-12-24 08:15')
+        ->and(MarketplacePayoutCalendar::nextRun($available, $now, true)->format('Y-m-d H:i'))->toBe('2026-12-28 08:00')
+        ->and(MarketplacePayoutCalendar::nextRun($available, $now->setTime(23, 50))->format('Y-m-d H:i'))->toBe('2026-12-28 08:00')
+        ->and(MarketplacePayoutCalendar::nextRun($late, $now)->format('Y-m-d H:i'))->toBe('2026-12-28 08:15')
+        ->and(MarketplacePayoutCalendar::nextRun($now->setTime(17, 30), $now)->format('H:i'))->toBe('17:30');
+});
+
+it('defaults to the next banking-day run for a late fulfillment and skips closed dates', function () {
+    $fulfilled = CarbonImmutable::parse('2026-12-24 15:32:14', 'America/New_York');
+    expect(MarketplacePayoutCalendar::businessDays())->toBeTrue()
+        ->and(MarketplacePayoutCalendar::scheduled($fulfilled))->toBeFalse()
+        ->and(MarketplacePayoutCalendar::scheduled($fulfilled->setTime(7, 45)))->toBeFalse()
+        ->and(MarketplacePayoutCalendar::scheduled($fulfilled->setTime(15, 45)->utc()))->toBeTrue()
+        ->and(MarketplacePayoutCalendar::scheduled($fulfilled->addDay()->setTime(15, 45)))->toBeFalse()
+        ->and(MarketplacePayoutCalendar::nextRun($fulfilled, $fulfilled)->format('Y-m-d H:i'))->toBe('2026-12-24 15:45');
 });
 
 it('keeps the legacy schedule when the rollout is off', function () {
@@ -46,5 +59,7 @@ it('keeps the legacy schedule when the rollout is off', function () {
     $now = CarbonImmutable::parse('2026-12-22 07:50', 'America/New_York');
     expect(MarketplacePayoutCalendar::eligibleAt($now, 0)->equalTo($now))->toBeTrue()
         ->and(MarketplacePayoutCalendar::runsOn($now))->toBeFalse()
+        ->and(MarketplacePayoutCalendar::scheduled($now->subDay()->setTime(8, 0)))->toBeTrue()
+        ->and(MarketplacePayoutCalendar::scheduled($now->subDay()->setTime(8, 15)))->toBeFalse()
         ->and(MarketplacePayoutCalendar::nextRun($now, $now)->format('Y-m-d H:i'))->toBe('2026-12-28 08:00');
 });
