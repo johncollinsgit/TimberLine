@@ -355,6 +355,7 @@ class MarketplaceOrders
         $order->update(['shipping_refunds' => [...($order->shipping_refunds ?? []), $id => $receipt]]);
         $statements = LedgerEntry::whereIn('order_line_id', $order->lines()->select('id'))->whereNotNull('statement_id')->pluck('statement_id');
         Statement::whereIn('id', $statements)->where('status', 'approved')->update(['status' => 'review', 'approved_by' => null, 'approved_at' => null]);
+        app(OrderUpdateEmails::class)->refund($order, $operation);
 
         return true;
     }

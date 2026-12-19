@@ -1,0 +1,268 @@
+<?php
+
+use App\Mail\MarketplaceOrderUpdateMail;
+use App\Models\Marketplace\Audit;
+use App\Models\Marketplace\Checkout;
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\LedgerEntry;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Membership;
+use App\Models\Marketplace\Operation;
+use App\Models\Marketplace\Order;
+use App\Models\Marketplace\Store;
+use App\Models\Tenant;
+use App\Services\Marketplace\MarketplaceLabels;
+use App\Services\Marketplace\MarketplaceOrders;
+use App\Services\Marketplace\OrderUpdateEmails;
+use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
+
+beforeEach(function (): void {
+    config(['marketplace.enabled' => true, 'marketplace.checkout_provider' => 'everbranch',
+        'marketplace.host' => 'marketsandmakers.test', 'mail.default' => 'array',
+        'marketplace-mail.order_updates_enabled' => true, 'marketplace-mail.order_from_address' => 'orders@marketsandmakers.test',
+        'marketplace-mail.order_reply_to' => 'help@marketsandmakers.test']);
+    Http::preventStrayRequests();
+    $this->transport = Mail::mailer('array')->getSymfonyTransport();
+    $this->emails = app(OrderUpdateEmails::class);
+    $this->tenant = Tenant::create(['name' => 'Markets and Makers', 'slug' => 'markets-and-makers']);
+    $this->store = Store::create(['tenant_id' => $this->tenant->id, 'name' => 'Markets and Makers',
+        'host' => 'marketsandmakers.test', 'verified_at' => now()]);
+    $this->buyer = Identity::create(['email' => 'buyer@example.test', 'active' => true]);
+    $this->owner = Identity::create(['email' => 'mugmaker@example.test', 'active' => true]);
+    $this->otherOwner = Identity::create(['email' => 'vasemaker@example.test', 'active' => true]);
+    $this->maker = Maker::create(['slug' => 'mug-studio', 'name' => 'Mug Studio', 'city' => 'Easley', 'story' => 'Ceramics', 'status' => 'approved']);
+    $this->otherMaker = Maker::create(['slug' => 'vase-studio', 'name' => 'Vase Studio', 'city' => 'Easley', 'story' => 'Vases', 'status' => 'approved']);
+    Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->owner->id, 'active' => true, 'role' => 'owner']);
+    Membership::create(['maker_id' => $this->otherMaker->id, 'identity_id' => $this->otherOwner->id, 'active' => true, 'role' => 'owner']);
+    $this->checkout = Checkout::create(['uuid' => Str::uuid(), 'provider' => 'stripe', 'session_hash' => hash('sha256', 'fixture'), 'expires_at' => now()->addHour(), 'group_key' => 'shipping',
+        'status' => 'paid', 'paid_at' => now(), 'snapshot' => ['merchant' => ['store_id' => $this->store->id, 'tenant_id' => $this->tenant->id,
+            'account_id' => 'acct_fixture', 'livemode' => true]], 'provider_cart' => ['payment_intent_id' => 'pi_fixture', 'shipping_tax_cents' => 0]]);
+    $this->order = Order::create(['checkout_id' => $this->checkout->id, 'provider' => 'stripe', 'provider_order_gid' => 'pi_fixture',
+        'number' => 'MM-EMAIL', 'identity_id' => $this->buyer->id, 'customer' => ['email' => $this->buyer->email,
+            'shipping_address' => ['address1' => 'Private billing address']], 'email_hash' => hash('sha256', $this->buyer->email),
+        'group_key' => 'shipping', 'status' => 'paid', 'test_mode' => false, 'merchandise_cents' => 8000,
+        'shipping_cents' => 1200, 'tax_cents' => 644, 'total_cents' => 9844]);
+    $this->line = $this->order->lines()->create(['maker_id' => $this->maker->id, 'listing_id' => 1, 'rate_id' => 1, 'provider_line_gid' => 'li_mug',
+        'title' => 'Everyday mug', 'quantity' => 2, 'unit_price_cents' => 2500, 'maker_unit_cents' => 2000]);
+    $this->otherLine = $this->order->lines()->create(['maker_id' => $this->otherMaker->id, 'listing_id' => 2, 'rate_id' => 1, 'provider_line_gid' => 'li_vase',
+        'title' => 'Tall vase', 'quantity' => 1, 'unit_price_cents' => 3000, 'maker_unit_cents' => 2400]);
+    $this->pending = fn () => Operation::where('kind', OrderUpdateEmails::KIND)->get();
+});
+
+test('confirmed order receipts snapshot the buyer and each maker once and never create marketing consent', function (): void {
+    $this->emails->paid($this->order);
+    $this->emails->paid($this->order);
+    expect(($this->pending)())->toHaveCount(3)->and($this->transport->messages())->toHaveCount(0);
+    $buyer = ($this->pending)()->first(fn ($op) => $op->payload['maker'] === null);
+    expect($buyer->payload['items'])->toHaveCount(2)->and($buyer->payload['amount_cents'])->toBe(9844)
+        ->and(DB::table('marketplace_operations')->find($buyer->id)->payload)->not->toContain('buyer@example.test');
+    $original = $buyer->payload;
+    $this->line->update(['title' => 'A later catalog name']);
+    $this->emails->paid($this->order);
+    expect($buyer->fresh()->payload)->toBe($original);
+    expect($this->emails->run())->toBe(3)->and($this->emails->run())->toBe(0);
+    $messages = $this->transport->messages()->map(fn ($sent) => $sent->getOriginalMessage())->keyBy(fn ($mail) => $mail->getTo()[0]->getAddress());
+    expect($messages)->toHaveCount(3);
+    expect($messages[$this->buyer->email]->getTextBody())->toContain('Everyday mug', 'Tall vase', '$98.44 USD', '/account/orders/'.$this->order->id)
+        ->not->toContain('Private billing address');
+    expect($messages[$this->owner->email]->getTextBody())->toContain('Everyday mug', '/maker/'.$this->maker->id.'?tab=orders')
+        ->not->toContain('Tall vase', '$98.44', $this->buyer->email);
+    expect($messages[$this->otherOwner->email]->getTextBody())->toContain('Tall vase')->not->toContain('Everyday mug');
+    expect(Operation::where('kind', OrderUpdateEmails::KIND)->where('status', 'sent')->count())->toBe(3)
+        ->and(DB::table('marketplace_alert_subscriptions')->count())->toBe(0)
+        ->and(DB::table('marketplace_alert_phones')->count())->toBe(0)
+        ->and(DB::table('marketing_profiles')->count())->toBe(0);
+    Http::assertNothingSent();
+});
+
+test('transactional mail remains off without its dedicated enablement and sender', function (): void {
+    config(['marketplace-mail.order_updates_enabled' => false]);
+    $this->emails->paid($this->order);
+    config(['marketplace-mail.order_updates_enabled' => true, 'marketplace-mail.order_from_address' => null]);
+    $this->emails->paid($this->order);
+    expect(($this->pending)())->toHaveCount(0)->and($this->emails->run())->toBe(0);
+});
+
+test('uncaptured, test, held, other-store and mismatched buyer records cannot queue a receipt', function (string $case): void {
+    match ($case) {
+        'authorization' => $this->checkout->update(['status' => 'authorized', 'paid_at' => null]),
+        'test' => $this->order->update(['test_mode' => true]),
+        'review' => $this->order->update(['review_required' => true]),
+        'other-store' => $this->checkout->update(['snapshot' => ['merchant' => ['store_id' => $this->store->id + 1, 'tenant_id' => $this->tenant->id, 'livemode' => true]]]),
+        'email' => $this->order->update(['email_hash' => hash('sha256', 'another@example.test')]),
+        'identity' => $this->order->update(['identity_id' => $this->owner->id]),
+    };
+    $this->emails->paid($this->order);
+    expect(($this->pending)())->toHaveCount(0)->and($this->emails->run())->toBe(0);
+})->with(['authorization', 'test', 'review', 'other-store', 'email', 'identity']);
+
+test('a refund email requires the successful original refund and reconciled line debit', function (): void {
+    $op = Operation::create(['uuid' => (string) Str::uuid(), 'kind' => 'native_refund', 'subject_id' => $this->line->id,
+        'status' => 'completed', 'payload' => ['quantity' => 1, 'expected_cents' => 2675],
+        'result' => ['id' => 're_fixture', 'status' => 'pending', 'currency' => 'usd', 'amount' => 2675]]);
+    $this->emails->refund($this->order, $op);
+    $op->update(['result' => [...$op->result, 'status' => 'succeeded']]);
+    $this->emails->refund($this->order, $op);
+    expect(($this->pending)())->toHaveCount(0);
+    $this->line->update(['refunded_quantity' => 1]);
+    LedgerEntry::create(['maker_id' => $this->maker->id, 'order_line_id' => $this->line->id, 'source_key' => 'native-refund:re_fixture:'.$this->line->id,
+        'kind' => 'refund', 'amount_cents' => -2000]);
+    $this->emails->refund($this->order->fresh(), $op);
+    $this->emails->refund($this->order->fresh(), $op);
+    expect(($this->pending)())->toHaveCount(2)->and($this->emails->run())->toBe(2);
+    $messages = $this->transport->messages()->map(fn ($sent) => $sent->getOriginalMessage());
+    expect($messages->first()->getSubject())->toContain('Refund confirmed')
+        ->and($messages->first()->getTextBody())->toContain('1 × Everyday mug', '$26.75 USD')->not->toContain('Tall vase');
+    $laterOwner = Identity::create(['email' => 'later-refund-owner@example.test', 'active' => true]);
+    Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $laterOwner->id, 'active' => true, 'role' => 'owner']);
+    $this->emails->refund($this->order->fresh(), $op);
+    expect(($this->pending)())->toHaveCount(2)->and($this->emails->run())->toBe(0);
+});
+
+test('a shipping-only refund queues one buyer and affected maker update with its real amount', function (): void {
+    $op = Operation::create(['uuid' => (string) Str::uuid(), 'kind' => 'native_refund', 'subject_id' => $this->line->id,
+        'status' => 'completed', 'payload' => ['quantity' => 0, 'shipping_cents' => 600, 'expected_cents' => 600],
+        'result' => ['id' => 're_shipping', 'status' => 'succeeded', 'currency' => 'usd', 'amount' => 600]]);
+    expect(app(MarketplaceOrders::class)->recordShippingOnlyRefund($this->order, $op))->toBeTrue();
+    expect(app(MarketplaceOrders::class)->recordShippingOnlyRefund($this->order->fresh(), $op))->toBeFalse();
+    expect(($this->pending)())->toHaveCount(2)->and($this->emails->run())->toBe(2);
+    expect($this->transport->messages()->first()->getOriginalMessage()->getTextBody())->toContain('Shipping refund', '$6.00 USD');
+});
+
+test('pickup and shipment updates use actual fulfillment and keep pickup codes private', function (): void {
+    $this->order->update(['group_key' => 'pickup:1']);
+    $this->emails->fulfillment($this->line, 'ready');
+    expect(($this->pending)())->toHaveCount(0);
+    $this->line->update(['fulfillment_status' => 'ready']);
+    $this->emails->fulfillment($this->line, 'ready');
+    $this->emails->fulfillment($this->line, 'ready');
+    $this->line->update(['fulfillment_status' => 'fulfilled', 'fulfilled_at' => now()]);
+    $this->emails->fulfillment($this->line, 'collected');
+    expect(($this->pending)())->toHaveCount(2)->and($this->emails->run())->toBe(2);
+    $messages = $this->transport->messages()->map(fn ($sent) => $sent->getOriginalMessage());
+    $code = app(\App\Services\Marketplace\MarketplaceFulfillment::class)->pickupCode($this->line);
+    expect($messages->first()->getSubject())->toContain('Ready for pickup')
+        ->and($messages->last()->getSubject())->toContain('Pickup collected');
+    foreach ($messages as $message) {
+        expect($message->getTextBody())->not->toContain($code, 'Private billing address');
+    }
+});
+
+test('carrier delivery needs the matching handoff and confirmed carrier evidence', function (): void {
+    $this->line->update(['fulfillment_status' => 'fulfilled', 'fulfilled_at' => now(), 'tracking_number' => 'TEST-PARCEL']);
+    $this->emails->shipment($this->order->fresh(), $this->order->lines()->whereKey($this->line->id)->get(), 'same-handoff');
+    $this->emails->shipment($this->order->fresh(), $this->order->lines()->whereKey($this->line->id)->get(), 'same-handoff');
+    $label = Operation::create(['uuid' => Str::uuid(), 'kind' => MarketplaceLabels::KIND, 'subject_id' => $this->line->id,
+        'status' => 'delivered', 'payload' => [], 'result' => ['tracking' => 'TEST-PARCEL', 'status' => 'delivered']]);
+    $this->order->update(['fulfillment_details' => ['fedex_tracking' => [$this->line->id => [['number' => 'TEST-PARCEL', 'status' => 'delivered']]]]]);
+    $this->emails->delivered($this->order->fresh(), $label);
+    expect(($this->pending)())->toHaveCount(1);
+    Audit::create(['action' => MarketplaceLabels::DELIVERY_CONFIRMED, 'subject_id' => $label->id]);
+    $this->emails->delivered($this->order->fresh(), $label);
+    $this->emails->delivered($this->order->fresh(), $label);
+    expect(($this->pending)())->toHaveCount(2)->and($this->emails->run())->toBe(2);
+    $messages = $this->transport->messages()->map(fn ($sent) => $sent->getOriginalMessage());
+    expect($messages->first()->getSubject())->toContain('on its way')->and($messages->last()->getSubject())->toContain('Package delivered');
+});
+
+test('removed owners and changed buyer addresses are held before transport without replacing recipients', function (): void {
+    $this->emails->paid($this->order);
+    Membership::where('maker_id', $this->maker->id)->update(['active' => false]);
+    $this->order->update(['customer' => ['email' => 'new@example.test'], 'email_hash' => hash('sha256', 'new@example.test')]);
+    expect($this->emails->run())->toBe(1)
+        ->and(Operation::where('kind', OrderUpdateEmails::KIND)->where('status', 'held')->count())->toBe(2);
+    expect($this->transport->messages()->sole()->getOriginalMessage()->getTo()[0]->getAddress())->toBe($this->otherOwner->email);
+});
+
+test('rollback removes unsent snapshots and never causes synchronous mail traffic', function (): void {
+    DB::beginTransaction();
+    $this->emails->paid($this->order);
+    expect(($this->pending)())->toHaveCount(3)->and($this->transport->messages())->toHaveCount(0);
+    DB::rollBack();
+    expect(($this->pending)())->toHaveCount(0)->and($this->emails->run())->toBe(0);
+});
+
+test('uncertain transport outcomes retain one claim and cannot be blindly resent', function (): void {
+    $this->emails->paid($this->order);
+    $calls = 0;
+    Event::listen(MessageSending::class, function () use (&$calls): void {
+        $calls++;
+        throw new RuntimeException('Simulated ambiguous transport result');
+    });
+    expect($this->emails->run())->toBe(0)->and($this->emails->run())->toBe(0)
+        ->and($calls)->toBe(3)->and($this->transport->messages())->toHaveCount(0)
+        ->and(Operation::where('kind', OrderUpdateEmails::KIND)->where('status', 'unknown')->count())->toBe(3);
+    $this->artisan('marketplace:order-emails')->assertExitCode(1);
+});
+
+test('the original recipient set cannot expand when later reconciliation sees a new maker owner', function (): void {
+    $this->emails->paid($this->order);
+    $newOwner = Identity::create(['email' => 'later-owner@example.test', 'active' => true]);
+    Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $newOwner->id, 'active' => true, 'role' => 'owner']);
+    Membership::where('maker_id', $this->maker->id)->where('identity_id', $this->owner->id)->update(['active' => false]);
+    $this->emails->paid($this->order);
+    $this->emails->paid($this->order->fresh());
+    expect(($this->pending)())->toHaveCount(3)
+        ->and(($this->pending)()->contains(fn ($row) => $row->payload['to'] === $newOwner->email))->toBeFalse()
+        ->and($this->emails->run())->toBe(2);
+    expect($this->transport->messages()->contains(fn ($sent) => $sent->getOriginalMessage()->getTo()[0]->getAddress() === $newOwner->email))->toBeFalse();
+});
+
+test('later enablement and refunded records cannot generate a historical prepare-order message', function (): void {
+    config(['marketplace-mail.order_updates_enabled' => false]);
+    $this->emails->paid($this->order);
+    config(['marketplace-mail.order_updates_enabled' => true]);
+    $this->emails->paid($this->order->fresh());
+    $this->line->update(['refunded_quantity' => 1]);
+    $this->emails->paid($this->order);
+    expect(($this->pending)())->toHaveCount(0)->and($this->emails->run())->toBe(0);
+});
+
+test('a pending prepare message is held after its maker item is refunded or fulfilled', function (string $change): void {
+    $this->emails->paid($this->order);
+    $this->line->update($change === 'refund' ? ['refunded_quantity' => 1] : ['fulfillment_status' => 'fulfilled', 'fulfilled_at' => now()]);
+    expect($this->emails->run())->toBe(2)
+        ->and(Operation::where('kind', OrderUpdateEmails::KIND)->where('status', 'held')->count())->toBe(1);
+    expect($this->transport->messages()->contains(fn ($sent) => $sent->getOriginalMessage()->getTo()[0]->getAddress() === $this->owner->email))->toBeFalse();
+})->with(['refund', 'fulfilled']);
+
+test('sender, reply address, transport and store changes hold a frozen unsent message', function (string $change): void {
+    $this->emails->paid($this->order);
+    match ($change) {
+        'from' => config(['marketplace-mail.order_from_address' => 'changed@marketsandmakers.test']),
+        'reply' => config(['marketplace-mail.order_reply_to' => 'changed@marketsandmakers.test']),
+        'mailer' => config(['mail.default' => 'smtp']),
+        'transport' => config(['mail.mailers.array.transport' => 'failover']),
+        'tenant' => $this->store->update(['tenant_id' => Tenant::create(['name' => 'Other', 'slug' => 'other'])->id]),
+    };
+    expect($this->emails->run())->toBe(0)->and($this->transport->messages())->toHaveCount(0)
+        ->and(Operation::where('kind', OrderUpdateEmails::KIND)->where('status', 'held')->count())->toBe(3);
+    $this->artisan('marketplace:order-emails')->assertExitCode(1);
+})->with(['from', 'reply', 'mailer', 'transport', 'tenant']);
+
+test('captured mail uses only the reviewed marketplace sender and reply address', function (): void {
+    $this->emails->paid($this->order);
+    expect($this->emails->run())->toBe(3);
+    foreach ($this->transport->messages() as $sent) {
+        $mail = $sent->getOriginalMessage();
+        expect($mail->getFrom()[0]->getAddress())->toBe('orders@marketsandmakers.test')
+            ->and($mail->getReplyTo()[0]->getAddress())->toBe('help@marketsandmakers.test');
+    }
+});
+
+test('mail contains both accessible formats and uses a single stable delivery reference with tracking disabled', function (): void {
+    $this->emails->paid($this->order);
+    $op = ($this->pending)()->first();
+    $mail = new MarketplaceOrderUpdateMail($op->uuid, $op->payload);
+    expect($mail->headers()->messageId)->toBe($op->uuid.'@marketsandmakers.test')
+        ->and($mail->headers()->text['X-SMTPAPI'])->toContain('"enable":0')
+        ->and($mail->content()->view)->toBe('emails.marketplace-order-update')
+        ->and($mail->content()->text)->toBe('emails.marketplace-order-update-text');
+    config(['marketplace-mail.order_updates_enabled' => false]);
+    expect($this->emails->run())->toBe(0)->and(Operation::where('kind', OrderUpdateEmails::KIND)->where('status', 'pending')->count())->toBe(3);
+});

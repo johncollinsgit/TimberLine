@@ -360,6 +360,9 @@ class MarketplaceLabels
                 $evidence['status'] = $this->recordTracking($order, $lines, $current, $evidence['status']);
                 // Tracking is independent of provider billing, fulfillment and settlement.
                 $current->update(['result' => $evidence, 'status' => $evidence['status'] === 'delivered' ? 'delivered' : 'shipped']);
+                if ($current->status === 'delivered') {
+                    app(OrderUpdateEmails::class)->delivered($order->fresh('lines'), $current);
+                }
 
                 return $current;
             }
@@ -538,6 +541,7 @@ class MarketplaceLabels
                     'Order '.$order->number.' shipped with FedEx. Track your packages in Your orders.');
             }
             app(MarketplaceOrders::class)->releaseEarnings($order);
+            app(OrderUpdateEmails::class)->shipment($order->fresh(), $lines, $expected);
         });
     }
 
