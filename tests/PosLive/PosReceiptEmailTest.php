@@ -25,7 +25,12 @@ beforeEach(function (): void {
     // Outbox suppression is global to a recipient; avoid collisions with other tests' addresses.
     $this->receiptEmail = 'pos-receipt-'.$this->tenant->id.'@example.invalid';
     config(['ses_migration.platform_recipients' => [$this->receiptEmail]]);
-    $this->actor = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    // The disposable MySQL suite retains users across cases, so scope this address to the fixture tenant.
+    $this->actor = User::factory()->create([
+        'email' => 'pos-receipt-actor-'.$this->tenant->id.'@example.invalid',
+        'is_active' => true,
+        'email_verified_at' => now(),
+    ]);
     $this->actor->tenants()->attach($this->tenant, ['role' => 'admin', 'membership_active' => true]);
     TenantModuleEntitlement::create(['tenant_id' => $this->tenant->id, 'module_key' => 'pos',
         'availability_status' => 'available', 'enabled_status' => 'enabled', 'billing_status' => 'add_on_comped',

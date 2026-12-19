@@ -18,7 +18,8 @@ test('booking page leads with the business outcome and offers both intake forms'
     $this->get('http://evergrovesoftware.com/book')->assertOk()
         ->assertSee('<title>Book a Consultation | Evergrove Software</title>', false)
         ->assertSeeText('I help business owners run their business better.')
-        ->assertSeeText('Book your 1-hour video consultation')
+        ->assertSeeText('Book your 30-minute video consultation')
+        ->assertDontSee('1-hour')
         ->assertSeeText('What type of business do you run?')
         ->assertSeeText('What’s the biggest thing making your business harder to run?')
         ->assertSee('action="http://evergrovesoftware.com/book/brief"', false)
@@ -61,7 +62,7 @@ test('brief validates business context and rejects untrusted submissions', funct
 test('missing or unsafe schedules preserve useful inquiry forms and honest appointment status', function (mixed $url): void {
     config()->set('services.google_booking.url', $url);
     $this->get('http://evergrovesoftware.com/book')->assertOk()
-        ->assertSeeText('Request my 1-hour video consultation')->assertSeeText('Online scheduling is being finalized.')
+        ->assertSeeText('Request my 30-minute video consultation')->assertSeeText('Online scheduling is being finalized.')
         ->assertDontSee('<iframe', false);
     $this->withSession(['consultation_saved' => true])->get('http://evergrovesoftware.com/book')->assertOk()
         ->assertSeeText('An appointment has not been reserved yet.')->assertDontSee('<iframe', false);

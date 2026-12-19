@@ -72,6 +72,18 @@ Organizers can preview a market name, logo, color and welcome message alongside 
 
 Each collection starts collapsed with a cover photo. Open one for a two-column product grid, check a product for all variants or use the variant popup to choose individual sizes. Review the exact options before sharing. The delivery page groups private drafts by fulfillment method. The Travelers Rest photo banner has a pause control, with separate buttons to follow the market and attend a date. Inbox and New message are available to shoppers and shop owners. Replies appear newest first. The bell shows unread counts and links to a message filter. The account page groups settings, profile changes, saved markets and sign-in recovery.
 
+## Evergrove Software public site · December 16, 2026
+
+The watercolor homepage leads with website management and offers six paths.
+The portfolio separates live sites and demos, with two columns on phones.
+Media includes two concept shorts and a lazy-loaded barrel viewer with a
+still-photo fallback. Service pricing and project estimates use the same
+catalog. All three planning tools can attach estimates to a reviewed inquiry.
+
+## Evergrove service estimates and booking · December 16, 2026
+
+The estimator offers all eight service groups and keeps the chosen inputs when visitors return. Booking copy matches the 30-minute calendar. Evergrove support and policy pages share the site navigation, without changing Everbranch policy navigation.
+
 ## Travelers Rest Farmers Market · December 16, 2026
 
 The TR venue and event pages link to /Tr. The guide uses the market logo,
