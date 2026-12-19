@@ -138,6 +138,35 @@ it('accepts a separate agreement only for an active owner with the current versi
     Http::assertNothingSent();
 });
 
+it('pauses cancellation terms for new checkouts without changing accepted receipts or earlier orders', function () {
+    // Exercise the live approval switch without loading credentials or contacting Stripe.
+    config(['marketplace.stripe_platform.live' => true, 'marketplace.stripe_platform.refund_terms_approved' => true]);
+    $this->partialMock(MarketplaceStripePlatform::class, fn ($mock) => $mock->shouldReceive('enabled')->andReturn(true));
+    $terms = app(MarketplaceCancellationTerms::class);
+    $receipt = $terms->accept($this->maker, $this->owner, $terms->digest());
+    $listing = new Listing(['id' => 41, 'maker_id' => $this->maker->id, 'price_cents' => 2500]);
+    $rates = app(MarketplaceRates::class);
+    $rate = $rates->global();
+    $item = $rates->checkoutAmounts($listing, $rate);
+    expect($item['recovery_receipt'])->toBe($receipt->uuid);
+    $keys = ['maker_id' => $this->maker->id, 'listing_id' => $listing->id, 'rate_id' => $rate->id];
+    $checkout = new Checkout(['created_at' => now(), 'snapshot' => [
+        'lines' => $rates->allocateOrderFees([['quantity' => 1] + $keys + $item]),
+        'merchant' => ['platform_fingerprint' => app(MarketplaceStripePlatform::class)->fingerprint()],
+    ]]);
+    $line = (new OrderLine($keys))->setRelation('order', (new Order)->setRelation('checkout', $checkout));
+
+    config(['marketplace.stripe_platform.refund_terms_approved' => false]);
+    expect($rates->checkoutAmounts($listing, $rate))->not->toHaveKey('recovery_receipt')
+        ->and($terms->agreedAtCheckout($line))->toBe($receipt->uuid)
+        ->and($terms->receipt($this->maker->id)->payload)->toBe($receipt->payload);
+
+    config(['marketplace.stripe_platform.refund_terms_approved' => true]);
+    expect($rates->checkoutAmounts($listing, $rate))->toBe($item)
+        ->and(Operation::where('kind', MarketplaceCancellationTerms::KIND)->count())->toBe(1);
+    Http::assertNothingSent();
+});
+
 it('holds only the affected maker until the operator checks fees and reconciles the reversed transfer once', function () {
     $case = ($this->sell)();
     $this->provider->reversals = [['id' => 'trr_pear', 'transfer' => 'tr_pear', 'currency' => 'usd', 'amount' => 1000,

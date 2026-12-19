@@ -126,7 +126,7 @@ beforeEach(function () {
                 'details_submitted' => true, 'payouts_enabled' => true, 'metadata' => $provider->recipient],
             '/v1/disputes' => ['has_more' => false, 'data' => $provider->disputes],
             '/v1/refunds' => ['has_more' => false, 'data' => $provider->refunds],
-            '/v1/balance' => ['livemode' => false, 'available' => [['amount' => $provider->available, 'currency' => 'usd']]],
+            '/v1/balance' => ['livemode' => $provider->balanceLive ?? false, 'available' => [['amount' => $provider->available, 'currency' => 'usd']]],
             '/v1/transfers' => ['has_more' => false, 'data' => isset($provider->transfer) ? [$provider->transfer] : []],
             '/v1/payouts' => ['has_more' => false, 'data' => $provider->payouts ?? [$provider->payout]],
             '/v1/payouts/'.$provider->payout['id'] => $provider->payout,
@@ -339,17 +339,42 @@ it('withholds a payout estimate on an unresolved sale or missing payment date', 
     Http::assertNothingSent();
 });
 
-it('requires an explicit positive integer reserve for live settlements', function () {
+it('requires at least the approved $500 reserve for live settlements', function () {
     $funds = app(MarketplaceTransferFunds::class);
     expect($funds->reserveCents())->toBe(0);
     config(['marketplace.stripe_platform.live' => true]);
-    foreach ([null, 0, -1, '0', true, '15.0', '10.25', 'invalid'] as $value) {
+    foreach ([null, 0, -1, '0', true, '15.0', '10.25', 'invalid', 49999, '49999', 50000.0] as $value) {
         config(['marketplace.stripe_platform.refund_reserve_cents' => $value]);
         expect($funds->reserveCents())->toBeNull();
     }
-    config(['marketplace.stripe_platform.refund_reserve_cents' => '5000']);
-    expect($funds->reserveCents())->toBe(5000);
+    config(['marketplace.stripe_platform.refund_reserve_cents' => '50000']);
+    expect($funds->reserveCents())->toBe(50000);
     Http::assertNothingSent();
+});
+
+it('checks the live pilot balance before accepting a new card and preserves in-flight maker transfers', function () {
+    config(['marketplace.stripe_platform.live' => true, 'marketplace.stripe_platform.refund_reserve_cents' => 50000]);
+    $merchant = ['stripe_platform' => true, 'livemode' => true];
+    $platform = Mockery::mock(MarketplaceStripePlatform::class)->makePartial();
+    $client = Http::asForm()->withToken(config('marketplace.stripe_platform.secret'));
+    $platform->shouldReceive('forOrder')->with($merchant)->andReturn($client);
+    $funds = new MarketplaceTransferFunds($platform);
+    $this->provider->available = 50000;
+    expect(fn () => $funds->assertPilotFunded($merchant))->toThrow(HttpException::class);
+    $this->provider->balanceLive = true;
+    $this->provider->available = 49999;
+    expect(fn () => $funds->assertPilotFunded($merchant))->toThrow(HttpException::class);
+    $this->provider->available = 50000;
+    $funds->assertPilotFunded($merchant);
+    Operation::create(['kind' => MarketplaceMakerSettlements::KIND, 'uuid' => (string) Str::uuid(), 'subject_id' => 123,
+        'status' => 'sending', 'payload' => ['source' => 'acct_market', 'live' => true,
+            'request' => ['amount' => 4935, 'currency' => 'usd']]]);
+    expect(fn () => $funds->assertPilotFunded($merchant))->toThrow(HttpException::class);
+    $this->provider->available = 58134;
+    expect(fn () => $funds->check($client, 3200))->toThrow(HttpException::class);
+    $this->provider->available = 58135;
+    expect($funds->check($client, 3200))->toMatchArray(['reserve_cents' => 50000, 'sending_cents' => 4935]);
+    expect($this->provider->sent)->toBe(0);
 });
 
 it('preserves the reserve and outstanding platform claims in the balance check', function () {

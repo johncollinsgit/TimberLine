@@ -12,6 +12,8 @@ foreach ([
     ];
 }
 
+$platformLive = (bool) env('MARKETPLACE_STRIPE_PLATFORM_LIVE', false);
+
 return [
     // Public standalone posts start with approved businesses. Replies and circles remain available.
     'customer_posts' => (bool) env('MARKETPLACE_CUSTOMER_POSTS', false),
@@ -62,8 +64,9 @@ return [
         'account_id' => env('MARKETPLACE_STRIPE_PLATFORM_ACCOUNT_ID'),
         'secret' => env('MARKETPLACE_STRIPE_PLATFORM_SECRET'),
         'webhook_secret' => env('MARKETPLACE_STRIPE_PLATFORM_WEBHOOK_SECRET'),
-        'live' => (bool) env('MARKETPLACE_STRIPE_PLATFORM_LIVE', false),
-        'refund_reserve_cents' => env('MARKETPLACE_REFUND_RESERVE_CENTS', 0),
+        'live' => $platformLive,
+        'refund_reserve_cents' => env('MARKETPLACE_REFUND_RESERVE_CENTS', $platformLive ? 50000 : 0),
+        'pilot_gross_cap_cents' => env('MARKETPLACE_PILOT_GROSS_CAP_CENTS', $platformLive ? 40000 : null),
         'refund_terms_approved' => (bool) env('MARKETPLACE_REFUND_TERMS_APPROVED', false),
         'manual_cards' => (bool) env('MARKETPLACE_MANUAL_CARDS', false),
         'publishable_key' => env('MARKETPLACE_STRIPE_PUBLISHABLE_KEY'),

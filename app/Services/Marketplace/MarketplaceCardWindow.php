@@ -4,6 +4,7 @@ namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Setting;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -36,6 +37,9 @@ class MarketplaceCardWindow
         try {
             abort_unless(str_starts_with($key, $merchant['livemode'] ? 'pk_live_' : 'pk_test_'), 423);
             $quote = $checkout->provider_cart['quote'] ?? $this->prices->quote($snapshot, $checkout->uuid);
+            if (($merchant['stripe_platform'] ?? false) && $merchant['livemode'] && ! isset($checkout->provider_cart['quote'])) {
+                app(MarketplaceTransferFunds::class)->assertPilotFunded($merchant);
+            }
         } catch (Throwable) {
             DB::transaction(function () use ($checkout) {
                 $locked = $this->locked($checkout);
@@ -46,15 +50,31 @@ class MarketplaceCardWindow
             throw ValidationException::withMessages(['checkout' => 'We couldn’t verify the total. Your card hasn’t been charged. Review your bag and try again.'])->redirectTo('/cart');
         }
         $checkout = DB::transaction(function () use ($checkout, $quote) {
+            $cap = app(MarketplacePilotCap::class);
+            $limited = $cap->applies($checkout->snapshot['merchant']);
+            if ($limited) {
+                // Match order recording's lock order. Never hold this lock across provider calls.
+                Setting::whereKey(1)->lockForUpdate()->firstOrFail();
+            }
             $locked = $this->locked($checkout);
             abort_unless($locked->status === 'card_setup' && $locked->expires_at->isFuture(), 409);
             if (! isset($locked->provider_cart['quote'])) {
+                if ($limited && ! $cap->admits($locked, $quote['total'])) {
+                    // Commit the stock release before returning the buyer to the bag.
+                    $this->release($locked);
+
+                    return null;
+                }
                 $locked->update(['provider_cart' => ['quote' => $quote, 'authorized_cents' => $quote['total'],
                     'revision' => 0, 'url' => '/checkout/'.$locked->uuid]]);
             }
 
             return $locked;
         });
+
+        if (! $checkout) {
+            throw ValidationException::withMessages(['checkout' => 'We can’t take this order right now. Your card hasn’t been charged. Please try again later.'])->redirectTo('/cart');
+        }
 
         return $this->create($checkout);
     }

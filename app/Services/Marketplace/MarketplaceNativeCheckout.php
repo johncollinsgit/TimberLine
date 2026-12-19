@@ -54,6 +54,11 @@ class MarketplaceNativeCheckout
             if (! $platform->enabled() || ! $platform->webhookSecret()) {
                 $reasons[] = 'Verify the dedicated marketplace account and payment callbacks.';
             }
+            $cap = app(MarketplacePilotCap::class);
+            if ($cap->applies(['stripe_platform' => true, 'livemode' => $platform->live()])
+                && (! $cap->limit() || ! config('marketplace.stripe_platform.manual_cards'))) {
+                $reasons[] = 'Set a valid marketplace pilot limit and enable manual card checkout.';
+            }
         } elseif (! config('marketplace.stripe_webhook_secret')) {
             $reasons[] = 'Configure signed Markets and Makers payment callbacks.';
         }
@@ -243,6 +248,9 @@ class MarketplaceNativeCheckout
                 && ($rated || $group !== 'shipping') && ! collect($lines)->contains(fn ($line) => isset($line['pickup_terms']))) {
                 $checkout->update(['status' => 'card_setup', 'snapshot' => [...$checkout->snapshot, 'manual_card' => true,
                     'card_speed' => $request->input('speed'), 'shipping_allowance' => $freeShipping ? $credit : 0]]);
+            } elseif (app(MarketplacePilotCap::class)->applies($merchant)) {
+                // Hosted Checkout calculates tax after redirect. There is no fixed gross amount to reserve.
+                throw ValidationException::withMessages(['checkout' => 'This delivery or pickup option isn’t available for card checkout yet.'])->redirectTo('/cart');
             }
             foreach ($lines as $line) {
                 app(MarketplaceStock::class)->reserve($checkout, Listing::findOrFail($line['listing_id']), $line['quantity'], $group);
@@ -300,6 +308,11 @@ class MarketplaceNativeCheckout
         $checkout = DB::transaction(function () use ($checkout, $request): Checkout {
             $locked = Checkout::query()->lockForUpdate()->findOrFail($checkout->id);
             abort_unless(in_array($locked->status, ['creating', 'unknown'], true) && ! $locked->provider_session_ref && $locked->expires_at->isFuture(), 409, 'Checkout is already being prepared.');
+            if ($locked->status === 'creating' && app(MarketplacePilotCap::class)->applies($locked->snapshot['merchant'])) {
+                $this->cancelUnsent($locked);
+
+                return null;
+            }
             if (! $locked->provider_cart) {
                 $locked->provider_cart = ['request' => $this->payload($locked, $request)];
             }
@@ -314,6 +327,9 @@ class MarketplaceNativeCheckout
 
             return $locked;
         });
+        if (! $checkout) {
+            throw ValidationException::withMessages(['checkout' => 'Review your bag and start a new card payment.'])->redirectTo('/cart');
+        }
         $firstSend = ! empty($checkout->provider_cart['before_session']);
         $requestStarted = false;
         $validationRejected = false;

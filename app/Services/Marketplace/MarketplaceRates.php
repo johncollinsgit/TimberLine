@@ -132,8 +132,9 @@ class MarketplaceRates
         }
 
         $amounts = ['price_cents' => $listing->price_cents, 'rate_id' => $rate->id, 'retail_benefit' => $listing->maker->hasRetailFeeBenefit()];
+        $terms = app(MarketplaceCancellationTerms::class);
         if (config('marketplace.stripe_platform.enabled')
-            && ($receipt = app(MarketplaceCancellationTerms::class)->receipt($listing->maker_id))) {
+            && ($receipt = $terms->receipt($listing->maker_id)) && $terms->available()) {
             $amounts['recovery_receipt'] = $receipt->uuid;
         }
 
