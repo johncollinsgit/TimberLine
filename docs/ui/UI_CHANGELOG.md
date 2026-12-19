@@ -12,6 +12,14 @@ Monday transfer date. Expand a sale for its original fee breakdown. Refunds
 and adjustments appear separately from bank deposits. A payment under review
 or a failed deposit replaces the estimate with its current status.
 
+## Markets & Makers operator payments · December 19, 2026
+
+Payments separates maker earnings, sales tax and marketplace share. Operators
+can track holds through bank deposits, check reserve coverage and export
+orders in USD. Unresolved orders pause totals and export. Chromium and WebKit
+checks at seven widths from 320 to 1440px found no horizontal overflow in the
+summary or review state. Both actions had 44px touch targets.
+
 ## Multiple stores and addresses · December 17, 2026
 
 Select the business name to switch stores or add an independent US Store.

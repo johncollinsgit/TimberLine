@@ -19,7 +19,10 @@ use App\Models\Marketplace\Statement;
 use App\Models\Marketplace\WebhookEvent;
 use App\Services\Marketplace\MakerPlus;
 use App\Services\Marketplace\MakerPlusOrganizerInvites;
+use App\Services\Marketplace\MarketCloseout;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceAccounting;
+use App\Services\Marketplace\MarketplaceCashControl;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceCheckout;
 use App\Services\Marketplace\MarketplaceFulfillment;
@@ -29,6 +32,7 @@ use App\Services\Marketplace\MarketplaceShopify;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OperatorController extends Controller
 {
@@ -48,6 +52,14 @@ class OperatorController extends Controller
         $report = app(\App\Services\Marketplace\MarketplaceReporting::class)->overview($request);
         $merchantStore = $access->store();
         $merchantTenant = $merchantStore?->tenant;
+        $accounting = $tab === 'payments' && $this->accountingEnabled($merchantTenant?->slug)
+            ? app(MarketplaceAccounting::class)->report() : null;
+        $reviewOrders = $accounting && ! $accounting['ok']
+            ? collect($accounting['rows'])->where('review', true) : collect();
+        $reviewDay = $reviewOrders->isNotEmpty()
+            ? Order::find($reviewOrders->first()['order_id'], ['created_at'])?->created_at
+                ?->timezone(config('marketplace.timezone', 'America/New_York'))->toDateString()
+            : null;
         $context = $merchantTenant ? app(\App\Services\Tenancy\TenantBlueprintProfileService::class)->companyContext($merchantTenant) : [];
         // Read existing branding only. presentationFor() may initialize a profile;
         // opening this console must not initialize or change business branding.
@@ -63,7 +75,7 @@ class OperatorController extends Controller
         $needsDates = $requests?->getCollection()->contains(fn ($claim) => $claim->status === 'requested' && ! $claim->market_id)
             && $access->canConfirmOrganizer($request->user());
 
-        return view('marketplace.operator', [
+        return response()->view('marketplace.operator', [
             ...$report,
             'plusRequests' => $tab === 'makers' ? app(MakerPlus::class)->invitations()
                 ->orderBy('requested_at')->orderBy('shop.id')->paginate(15, ['*'], 'plus_requests')
@@ -78,6 +90,10 @@ class OperatorController extends Controller
             'markets' => \App\Models\Marketplace\Market::with('makers', 'pickupLocation')->latest('starts_at')->limit(100)->get(),
             'tab' => $tab, 'settings' => $settings, 'connection' => Connection::query()->find($settings->connection_id), 'blockers' => $checkout->blockers(),
             'merchantStore' => $merchantStore, 'consoleBusinessName' => $brandName,
+            'accounting' => $accounting,
+            'reviewOrders' => $reviewOrders,
+            'reviewDay' => $reviewDay,
+            'cashControl' => $accounting ? app(MarketplaceCashControl::class)->status($accounting) : null,
             'stripeSandbox' => $tab === 'payments' ? app(\App\Services\Marketplace\MarketplaceStripeSandbox::class) : null,
             'consoleBusinessHint' => filled($context['confirmed_at'] ?? null) ? ($context['specialty'] ?? null) : null,
             'walletConnection' => app(\App\Services\Marketplace\MarketplaceWallet::class)->connection(),
@@ -89,7 +105,42 @@ class OperatorController extends Controller
             'nativeEvents' => \App\Models\Marketplace\PaymentEvent::select('id', 'provider', 'status', 'failure_code', 'created_at')->latest('id')->limit(30)->get(),
             'attempts' => \App\Models\Marketplace\Checkout::select('id', 'uuid', 'provider', 'status', 'failure_code', 'created_at')->latest('id')->limit(50)->get(),
             'audits' => Audit::query()->latest('id')->limit(30)->get(),
+        ], 200, ['Cache-Control' => 'private, no-store']);
+    }
+
+    private function accountingEnabled(?string $slug): bool
+    {
+        return $slug === 'markets-and-makers' && config('marketplace.checkout_provider') === 'everbranch';
+    }
+
+    public function accountingCsv(MarketplaceAccess $access): StreamedResponse
+    {
+        abort_unless($this->accountingEnabled($access->store()?->tenant?->slug), 404);
+        $report = app(MarketplaceAccounting::class)->report();
+        abort_unless($report['ok'], 409, 'Resolve order discrepancies before exporting.');
+        $mode = $report['live'] ? 'live' : 'sandbox';
+
+        return response()->streamDownload(function () use ($report, $mode): void {
+            // Allowlist only financial fields. Shipping is informational and can be part of maker earnings.
+            $columns = ['captured', 'refunded', 'net', 'maker', 'pending', 'eligible', 'transferred',
+                'deposited', 'reversed', 'tax', 'shipping', 'postage', 'organizer', 'platform', 'protected', 'receivable', 'processing_cost'];
+            $file = fopen('php://output', 'w');
+            fputcsv($file, ['mode', 'order_id', 'order_number', 'paid_at', ...array_map(fn ($key) => $key.'_usd', $columns)], ',', '"', '');
+            foreach ($report['rows'] as $row) {
+                $amounts = array_map(fn ($key) => $row[$key.'_cents'] === null ? '' : MarketCloseout::decimal($row[$key.'_cents']), $columns);
+                fputcsv($file, [$mode, (int) $row['order_id'], $this->csvText($row['number']), $this->csvText($row['paid_at']), ...$amounts], ',', '"', '');
+            }
+            fclose($file);
+        }, 'markets-and-makers-'.$mode.'-orders-'.now()->format('Y-m-d').'.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store',
         ]);
+    }
+
+    private function csvText(?string $text): string
+    {
+        $value = trim((string) preg_replace('/[\x00-\x1f\x7f]/', ' ', (string) $text));
+
+        return $value === '' || preg_match('/^[A-Za-z0-9#]/', $value) ? $value : "'".$value;
     }
 
     public function makerDetail(Request $request, int $id)
