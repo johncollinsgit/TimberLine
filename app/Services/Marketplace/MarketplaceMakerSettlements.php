@@ -108,15 +108,15 @@ class MarketplaceMakerSettlements
             ->first(function (Operation $operation) use ($makerId, $destination, $paid) {
                 $payload = $operation->payload;
                 $result = $operation->result;
+                $statement = (clone $paid)->find($operation->subject_id);
 
-                return ($payload['source'] ?? null) === $this->platform->accountId()
+                return $statement && MarketplacePayoutReconciliation::matchesStatement($operation, $statement)
+                    && ($payload['source'] ?? null) === $this->platform->accountId()
                     && ($payload['live'] ?? null) === $this->platform->live()
                     && ($payload['maker_id'] ?? null) === $makerId
                     && ($payload['request']['destination'] ?? null) === $destination
                     && preg_match('/^po_[a-zA-Z0-9]+$/D', $result['payout_id'] ?? '')
-                    && preg_match('/^tr_[a-zA-Z0-9]+$/D', $result['transfer_id'] ?? '')
-                    && (clone $paid)->whereKey($operation->subject_id)->where('bank_reference', $result['transfer_id'])
-                        ->where('amount_cents', $payload['request']['amount'])->exists();
+                    && ! in_array($result['payout_id'], $result['failed_payout_ids'] ?? [], true);
             });
     }
 
@@ -195,6 +195,8 @@ class MarketplaceMakerSettlements
         if ($platformOrders->isEmpty()) {
             return;
         }
+        // The caller rolls back the manual claim and entry assignments together.
+        abort_if(app(MarketplaceCashControl::class)->required(), 409, 'Use scheduled maker payouts for marketplace card orders.');
         $makerId = $statement->maker_id;
         abort_if(Statement::where('maker_id', $makerId)->whereIn('status', ['sending', 'transferred', 'stopped', 'payout_failed'])
             ->exists(), 409, 'Resolve the original maker transfer first.');
@@ -223,8 +225,15 @@ class MarketplaceMakerSettlements
             return null;
         }
         $orders = $this->verifyFulfillment($makerId, $entries);
-        $deposit = $earnings['deposit'];
-        if ($deposit && $deposit->updated_at->gte(now()->subDays(14))) {
+        // With daily releases, a newer success can mask a late return on an older deposit.
+        $recent = Operation::where('kind', self::KIND)->where('status', 'deposited')
+            ->where('updated_at', '>=', now()->subDays(14))
+            ->whereIn('subject_id', Statement::where('maker_id', $makerId)->where('status', 'paid')->select('id'));
+        foreach ($recent->lazyById() as $deposit) {
+            if ($deposit->payload['source'] !== $this->platform->accountId() || $deposit->payload['live'] !== $this->platform->live()) {
+                continue;
+            }
+            abort_unless($deposit->payload['maker_id'] === $makerId, 409);
             app(MarketplacePayoutReconciliation::class)->reconcile($deposit);
             abort_unless($deposit->fresh()->status === 'deposited', 409, 'Resolve the prior bank payout first.');
         }
@@ -236,6 +245,7 @@ class MarketplaceMakerSettlements
         $client = $this->platform->client();
         $this->onboarding->verifyDestination($client, $makerId, $destination);
         $check = $this->funds->check($client, $amount);
+        $check['ledger_digest'] = app(MarketplaceCashControl::class)->beforeTransfer($destination, $amount, $check, $orders->pluck('id')->all());
 
         // The claim must outlive a crash, timeout or concurrent scheduler run.
         abort_if(DB::transactionLevel() && ! app()->runningUnitTests(), 409);
@@ -246,6 +256,7 @@ class MarketplaceMakerSettlements
             abort_unless($this->enabled() && $this->onboarding->destination($makerId) === $destination
                 && ! $this->openStatement($makerId), 409);
             $this->assertReady($makerId, true);
+            app(MarketplaceCashControl::class)->assertUnchanged($check['ledger_digest']);
             $fresh = $this->earnings($makerId, $destination, true);
             $current = $fresh['entries'];
             abort_unless(! $fresh['unresolved'] && $entries->toArray() === $current->toArray(), 409, 'Review updated earnings before payout.');

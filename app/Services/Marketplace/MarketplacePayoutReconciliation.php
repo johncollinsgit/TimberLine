@@ -22,9 +22,19 @@ class MarketplacePayoutReconciliation
         return DB::transaction(function () use ($attempt, $transfer, $payment) {
             Setting::whereKey(1)->lockForUpdate()->firstOrFail();
             $locked = Operation::where('kind', MarketplaceMakerSettlements::KIND)->lockForUpdate()->findOrFail($attempt->id);
+            // Bind the provider response to the same reservation even if the row changed in flight.
+            $payload = $locked->payload;
+            abort_unless($locked->subject_id === $attempt->subject_id && $payload === $attempt->payload
+                && $payload['source'] === $this->platform->accountId() && $payload['live'] === $this->platform->live()
+                && $payload['request']['destination'] === $transfer['destination']
+                && $payload['request']['amount'] === $transfer['amount']
+                && $payload['request']['transfer_group'] === $transfer['transfer_group']
+                && $payload['request']['currency'] === 'usd' && $transfer['currency'] === 'usd'
+                && $transfer['livemode'] === $payload['live'] && $transfer['reversed'] === false && $transfer['amount_reversed'] === 0, 409);
             $statement = Statement::where('maker_id', $locked->payload['maker_id'])->lockForUpdate()->findOrFail($locked->subject_id);
             if ($locked->status !== 'sending') {
-                abort_unless(($locked->result['transfer_id'] ?? null) === $transfer['id'], 409);
+                abort_unless(($locked->result['transfer_id'] ?? null) === $transfer['id']
+                    && ($locked->result['destination_payment'] ?? null) === $payment, 409);
 
                 return $statement;
             }
@@ -40,6 +50,22 @@ class MarketplacePayoutReconciliation
 
             return $statement;
         });
+    }
+
+    /** The scheduler and bank reconciliation must recognize exactly the same maker credit. */
+    public static function matchesStatement(Operation $attempt, Statement $statement): bool
+    {
+        $payload = $attempt->payload;
+        $result = $attempt->result;
+
+        return $statement->id === $attempt->subject_id && $statement->maker_id === ($payload['maker_id'] ?? null)
+            && ($payload['request']['currency'] ?? null) === 'usd' && $statement->amount_cents > 0
+            && $statement->amount_cents === ($payload['request']['amount'] ?? null)
+            && ($payload['request']['transfer_group'] ?? null) === 'mm_statement_'.$statement->uuid
+            && preg_match('/^tr_[a-zA-Z0-9]+$/D', $result['transfer_id'] ?? '')
+            && $statement->bank_reference === $result['transfer_id']
+            && preg_match('/^py_[a-zA-Z0-9]+$/D', $result['destination_payment'] ?? '')
+            && is_int($result['created'] ?? null) && $result['created'] > 0;
     }
 
     public function reconcile(Operation $attempt): void
@@ -58,16 +84,20 @@ class MarketplacePayoutReconciliation
         if (! in_array($attempt->status, ['transferred', 'deposited', 'failed'], true)) {
             return;
         }
-        $destination = $payload['request']['destination'];
+        $destination = $payload['request']['destination'] ?? null;
         $result = $attempt->result;
+        // A missing Stripe-Account would query the platform's own bank payouts.
+        abort_unless($destination && self::matchesStatement($attempt, Statement::findOrFail($attempt->subject_id)), 409);
+        abort_if($attempt->status === 'deposited' && ! isset($result['payout_id']), 409);
+        if (isset($result['payout_id'])) {
+            abort_unless(preg_match('/^po_[a-zA-Z0-9]+$/D', $result['payout_id'])
+                && ! in_array($result['payout_id'], $result['failed_payout_ids'] ?? [], true), 409);
+        }
         $failedPayouts = [];
         if ($attempt->status === 'failed') {
             // The transfer succeeded. Only a new deposit of its exact destination payment can clear the hold.
-            abort_unless(preg_match('/^po_[a-zA-Z0-9]+$/D', $result['payout_id'] ?? '')
-                && preg_match('/^tr_[a-zA-Z0-9]+$/D', $result['transfer_id'] ?? '')
-                && preg_match('/^py_[a-zA-Z0-9]+$/D', $result['destination_payment'] ?? '')
-                && is_int($result['created'] ?? null) && $payload['request']['currency'] === 'usd'
-                && $destination && $destination === app(MakerStripeOnboarding::class)->destination($payload['maker_id']), 409);
+            abort_unless(isset($result['payout_id'])
+                && $destination === app(MakerStripeOnboarding::class)->destination($payload['maker_id']), 409);
             $failedPayouts = [...($result['failed_payout_ids'] ?? []), $result['payout_id']];
         }
         $client = $this->platform->client($destination);
@@ -90,6 +120,16 @@ class MarketplacePayoutReconciliation
             'pending', 'in_transit' => 'transferred',
             default => abort(409),
         };
+        if ($status === 'deposited') {
+            abort_unless(($payout['reconciliation_status'] ?? null) === 'completed', 409);
+            // A pending batch is only a hint. Prove the exact payment still occurs once
+            // across the final batches before shortening the maker's first-sale hold.
+            if ($attempt->status === 'transferred' && isset($result['payout_id'])) {
+                $final = $this->findPayout($client, $result, $payload['request']['amount'], []);
+                abort_unless(($final['id'] ?? null) === $payout['id'] && $final['status'] === 'paid'
+                    && empty($final['reversed_by']), 409);
+            }
+        }
         $this->recordPayout($attempt, $payout['id'], $status);
     }
 
@@ -97,6 +137,7 @@ class MarketplacePayoutReconciliation
     {
         return ($payout['object'] ?? null) === 'payout' && preg_match('/^po_[a-zA-Z0-9]+$/D', $payout['id'] ?? '')
             && ($payout['currency'] ?? null) === 'usd' && ($payout['type'] ?? null) === 'bank_account'
+            && empty($payout['original_payout'])
             && ($payout['livemode'] ?? null) === $this->platform->live() && ($payout['automatic'] ?? false) === true;
     }
 
@@ -131,6 +172,7 @@ class MarketplacePayoutReconciliation
     private function rows(PendingRequest $client, string $endpoint, array $filters): \Generator
     {
         $filters['limit'] = 100;
+        $seen = [];
         do {
             $response = $client->get(MarketplaceSupplierTransfers::API.$endpoint, $filters);
             $rows = $response->json('data');
@@ -140,7 +182,8 @@ class MarketplacePayoutReconciliation
                 return;
             }
             $cursor = end($rows)['id'] ?? '';
-            abort_unless($cursor && $cursor !== ($filters['starting_after'] ?? null), 503);
+            abort_unless(is_string($cursor) && $cursor !== '' && ! isset($seen[$cursor]), 503);
+            $seen[$cursor] = true;
             $filters['starting_after'] = $cursor;
         } while (true);
     }
@@ -153,14 +196,13 @@ class MarketplacePayoutReconciliation
             if ($locked->status !== $attempt->status || $locked->result !== $attempt->result || $locked->payload !== $attempt->payload) {
                 return;
             }
+            abort_unless($locked->kind === $attempt->kind && $locked->subject_id === $attempt->subject_id, 409);
             if ($locked->status === $status && isset($locked->result['payout_id'])) {
                 return;
             }
             abort_if($locked->status === 'deposited' && $status === 'transferred', 409);
             $statement = Statement::lockForUpdate()->findOrFail($locked->subject_id);
-            abort_unless($statement->maker_id === $locked->payload['maker_id']
-                && $statement->amount_cents === $locked->payload['request']['amount']
-                && $statement->bank_reference === $locked->result['transfer_id']
+            abort_unless(self::matchesStatement($locked, $statement)
                 && $statement->status === match ($locked->status) {
                     'deposited' => 'paid',
                     'failed' => 'payout_failed',
