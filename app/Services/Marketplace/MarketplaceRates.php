@@ -190,7 +190,7 @@ class MarketplaceRates
 
     public function accepted(Listing $listing, ?RateAgreement $rate = null): bool
     {
-        return RateAcceptance::query()->where('maker_id', $listing->maker_id)->where('rate_id', ($rate ?? $this->resolve($listing))->id)->exists();
+        return MakerAgreement::accepted($listing->maker_id, ($rate ?? $this->resolve($listing))->id);
     }
 
     public function preview(Listing $listing): ?array

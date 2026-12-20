@@ -19,11 +19,14 @@ Retail benefit where eligible, or the applicable negotiated override. Only an
 active owner of an approved shop can accept. Saving a path or setting up a bank
 account never signs a contract.
 
-The existing rate acceptance still controls listing eligibility. Each new
-acceptance and its `maker.agreement_accepted` audit record commit together.
-The record identifies the maker, signing identity, acceptance, version, text
-and digest. Replays do not add a second signature. Existing acceptances keep
-their original terms without assigning them the new agreement. Review prior
+The rate acceptance and its `maker.agreement_accepted` audit record commit together.
+The record identifies the maker, signing identity, acceptance, checkout
+provider, version, text and digest. Setup and checkout require a matching
+signature for versioned offers. A legacy Shopify cart signature cannot
+authorize a native order. Increment `MakerAgreement::VERSION` when publishing
+revised terms requiring new consent. Each signature is retained, even if its
+rate ID stays the same. Replays do not add a second signature. Agreements
+predating versioned receipts retain their original eligibility. Review prior
 signed copies in **Maker agreement**. Cancellation cost recovery requires
 its own approved optional addendum and the original checkout receipt.
 

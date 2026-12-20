@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Marketplace\Audit;
+use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
@@ -9,14 +10,22 @@ use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\RateAcceptance;
 use App\Models\Marketplace\Store;
 use App\Models\Tenant;
+use App\Models\TenantPaymentAccount;
 use App\Models\User;
 use App\Services\Marketplace\MakerAgreement;
+use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCancellationTerms;
+use App\Services\Marketplace\MarketplaceCatalog;
+use App\Services\Marketplace\MarketplaceCheckout;
+use App\Services\Marketplace\MarketplaceNativeCheckout;
 use App\Services\Marketplace\MarketplaceRates;
 use App\Services\Marketplace\PilotPolicy;
 use App\Services\Marketplace\SellerLaunch;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 beforeEach(function () {
     config(['marketplace.enabled' => true, 'marketplace.host' => 'marketsandmakers.test',
@@ -157,4 +166,83 @@ it('keeps the signed copy but updates the displayed rate when Retail eligibility
     $this->get($this->screen)->assertOk()->assertSeeTextInOrder(['10% commission', 'View accepted terms', '7.5% commission'])
         ->assertDontSeeText('Accept agreement');
     expect(RateAcceptance::count())->toBe(1);
+});
+
+it('requires a separate native signature before checkout on a previously signed Shopify rate', function () {
+    config(['marketplace.checkout_provider' => 'shopify']);
+    $shopify = ($this->review)();
+    $this->post($this->base.'/rates', $shopify)->assertRedirect($this->screen);
+    $previous = Audit::where('action', MakerAgreement::ACTION)->sole();
+    $agreements = app(MakerAgreement::class);
+    expect($previous->details['agreement']['provider'])->toBe('shopify')
+        ->and($agreements->pending($this->maker))->toBe(0);
+
+    config(['marketplace.checkout_provider' => 'everbranch', 'marketplace.checkout_enabled' => true,
+        'marketplace.stripe_webhook_secret' => 'whsec_fixture', 'services.stripe.secret' => 'sk_test_fixture',
+        'services.stripe.account_id' => 'acct_fixture', 'commercial.billing_readiness.tenant_payments' => [
+            'enabled' => true, 'tenant_slugs' => ['markets-and-makers'],
+        ]]);
+    TenantPaymentAccount::create(['tenant_id' => Tenant::sole()->id, 'provider' => 'stripe_connect', 'provider_account_id' => 'acct_shopfixture',
+        'status' => 'ready', 'charges_enabled' => true, 'payouts_enabled' => true, 'details_submitted' => true, 'metadata' => ['routing_mode' => 'direct']]);
+    app(MarketplaceAccess::class)->settings()->update(['checkout_enabled' => true, 'support_email' => 'help@fixture.test',
+        'shipping_policy' => 'Domestic', 'return_policy' => 'Contact support', 'privacy_policy' => 'Private orders',
+        'readiness' => ['merchant_setup' => true, 'shipping' => true, 'tax' => true, 'guest_checkout' => true, 'policies' => true, 'shipping_per_maker_cents' => 600]]);
+    $listing = Listing::create(['maker_id' => $this->maker->id, 'title' => 'Lake mug', 'slug' => 'lake-mug', 'category' => 'Pottery',
+        'description' => 'Test', 'price_cents' => 2200, 'images' => [], 'shipping' => true, 'status' => 'approved', 'revision' => 1, 'published_revision' => 1]);
+    app(MarketplaceCatalog::class)->allocate($listing, 1, 'eb:shipping:'.$this->maker->id, (string) Str::uuid(), null, $this->owner);
+    $request = Request::create('/checkout', 'POST');
+    $request->setLaravelSession(app('session.store'));
+    app(MarketplaceCheckout::class)->add($request, $listing, 1, 'shipping');
+    $prepare = fn () => app(MarketplaceNativeCheckout::class)->prepare($request, 'shipping', (string) Str::uuid());
+
+    $this->get($this->screen)->assertSeeText('Accept agreement')->assertSeeText('third US banking day');
+    expect($agreements->pending($this->maker))->toBe(1)
+        ->and($this->rates->accepted($listing))->toBeFalse()
+        ->and($prepare)->toThrow(HttpException::class, 'An item is awaiting approval or the maker’s current rate agreement.')
+        ->and(Checkout::count())->toBe(0);
+    $native = ($this->review)();
+    expect($native['rate_id'])->toBe($shopify['rate_id']);
+    $this->post($this->base.'/rates', $shopify)->assertSessionHasErrors('rate');
+    foreach ([1, 2] as $_) {
+        $this->post($this->base.'/rates', $native)->assertRedirect($this->screen);
+    }
+    expect(RateAcceptance::count())->toBe(1)->and(Audit::where('action', MakerAgreement::ACTION)->count())->toBe(2)
+        ->and($previous->fresh()->details)->toBe($previous->details)
+        ->and($agreements->pending($this->maker))->toBe(0)->and($this->rates->accepted($listing))->toBeTrue()
+        ->and($prepare()->snapshot['lines'][0]['rate_id'])->toBe($native['rate_id']);
+    config(['marketplace.checkout_provider' => 'shopify']);
+    expect($agreements->pending($this->maker))->toBe(0)->and($this->rates->accepted($listing))->toBeTrue()
+        ->and($agreements->review($this->maker, $this->owner)['agreements']->first()['terms']['clauses'])->toBe([]);
+    Http::assertNothingSent();
+});
+
+it('requires a fresh signature after publication of a new agreement version on an unchanged rate', function () {
+    $data = ($this->review)();
+    $row = RateAcceptance::create(['maker_id' => $this->maker->id, 'identity_id' => $this->owner->id, 'rate_id' => $data['rate_id']]);
+    $prior = Audit::create(['action' => MakerAgreement::ACTION, 'subject_id' => $this->maker->id, 'identity_id' => $this->owner->id,
+        'details' => ['acceptance_id' => $row->id, 'agreement' => [
+            'maker_id' => $this->maker->id, 'rate_id' => $data['rate_id'], 'rate_version' => 1, 'scope' => 'Shop rate',
+            'version' => MakerAgreement::VERSION - 1, 'provider' => 'everbranch', 'operator' => 'Original operator', 'fee' => '10%',
+            'processing' => null, 'terms' => 'Prior terms', 'consent' => 'Original consent', 'clauses' => ['Payouts' => 'Prior schedule'],
+        ]]]);
+    expect(MakerAgreement::accepted($this->maker->id, $row->rate_id))->toBeFalse()
+        ->and(app(MakerAgreement::class)->pending($this->maker))->toBe(1);
+    $this->get($this->screen)->assertSeeText('Accept agreement')->assertSeeText('Prior terms');
+    $this->post($this->base.'/rates', ($this->review)())->assertRedirect($this->screen);
+    $this->get($this->screen)->assertSeeText('View accepted terms')->assertSeeText('Prior terms')->assertDontSeeText('Accept agreement');
+    expect(MakerAgreement::accepted($this->maker->id, $row->rate_id))->toBeTrue()
+        ->and($prior->fresh()->details)->toBe($prior->details)->and(Audit::where('action', MakerAgreement::ACTION)->count())->toBe(2);
+});
+
+it('distinguishes a pre-tag Shopify receipt from a grandfathered acceptance with no receipt', function () {
+    $rate = $this->rates->global();
+    $row = RateAcceptance::create(['maker_id' => $this->maker->id, 'identity_id' => $this->owner->id, 'rate_id' => $rate->id]);
+    expect(MakerAgreement::accepted($this->maker->id, $rate->id))->toBeTrue();
+    Audit::create(['action' => MakerAgreement::ACTION, 'subject_id' => $this->maker->id, 'identity_id' => $this->owner->id,
+        'details' => ['acceptance_id' => $row->id, 'agreement' => [
+            'maker_id' => $this->maker->id, 'rate_id' => $rate->id, 'version' => MakerAgreement::VERSION, 'clauses' => [],
+        ]]]);
+    expect(MakerAgreement::accepted($this->maker->id, $rate->id))->toBeFalse();
+    config(['marketplace.checkout_provider' => 'shopify']);
+    expect(MakerAgreement::accepted($this->maker->id, $rate->id))->toBeTrue();
 });

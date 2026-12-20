@@ -16,6 +16,7 @@ use Illuminate\Validation\ValidationException;
 /** A receipt records exactly what an owner saw. Checkout still uses the original rate ID. */
 final class MakerAgreement
 {
+    /** Bump when publishing a new agreement that requires fresh owner consent. */
     public const VERSION = 1;
 
     public const ACTION = 'maker.agreement_accepted';
@@ -41,8 +42,53 @@ final class MakerAgreement
     public function pending(Maker $maker): int
     {
         $ids = $this->current($maker)->keys();
+        [$signed] = self::signatures($maker->id);
 
-        return $ids->count() - RateAcceptance::where('maker_id', $maker->id)->whereIn('rate_id', $ids)->count();
+        return $ids->diff($signed->keys())->count();
+    }
+
+    public static function accepted(int $makerId, int $rateId): bool
+    {
+        [$signed] = self::signatures($makerId, $rateId);
+
+        return $signed->has($rateId);
+    }
+
+    /** Rate rows are unique per shop and price schedule. Multiple immutable signatures may share one row. */
+    private static function signatures(int $makerId, ?int $rateId = null): array
+    {
+        $rows = RateAcceptance::where('maker_id', $makerId)->when($rateId !== null, fn ($query) => $query->where('rate_id', $rateId))
+            ->get()->toBase()->keyBy('rate_id');
+        if ($rows->isEmpty()) {
+            return [collect(), collect()];
+        }
+        $receipts = Audit::where('action', self::ACTION)->where('subject_id', $makerId)
+            ->when($rateId !== null, fn ($query) => $query->where('details->acceptance_id', $rows->first()->id))
+            ->latest('id')->get()->toBase();
+        $byAcceptance = $receipts->groupBy(fn ($row) => $row->details['acceptance_id']);
+        $signed = $rows->map(function ($row) use ($byAcceptance) {
+            // Pre-versioned agreements have no audit receipt. Never backfill or reinterpret their signatures.
+            if (! $byAcceptance->has($row->id)) {
+                return $row;
+            }
+
+            return $byAcceptance[$row->id]->first(function ($receipt) use ($row) {
+                $terms = $receipt->details['agreement'] ?? [];
+                $provider = config('marketplace.checkout_provider');
+                // Earlier v1 copies predate the provider field. Only native agreements included payout clauses.
+                $scope = $terms['provider'] ?? (($terms['clauses'] ?? null) === [] ? 'shopify' : 'everbranch');
+
+                return $scope === $provider && ($terms['version'] ?? null) === self::VERSION
+                    && ($terms['maker_id'] ?? null) === $row->maker_id && ($terms['rate_id'] ?? null) === $row->rate_id
+                    && match ($provider) {
+                        'everbranch' => filled($terms['clauses']['Payouts'] ?? null),
+                        'shopify' => ($terms['clauses'] ?? null) === [],
+                        default => false,
+                    };
+            });
+        })->filter();
+
+        return [$signed, $receipts];
     }
 
     private function pricing(Maker $maker, RateAgreement $rate): array
@@ -61,7 +107,7 @@ final class MakerAgreement
     private function terms(Maker $maker, RateAgreement $rate, string $scope): array
     {
         $base = $this->pricing($maker, $rate) + [
-            'version' => self::VERSION, 'maker_id' => $maker->id, 'shop' => $maker->name,
+            'version' => self::VERSION, 'provider' => config('marketplace.checkout_provider'), 'maker_id' => $maker->id, 'shop' => $maker->name,
             'rate_id' => $rate->id, 'rate_version' => $rate->version, 'scope' => $scope, 'scope_key' => $rate->scope_key,
             'operator' => 'Markets & Makers is operated by Evergrove Software LLC.',
             'terms' => $rate->terms, 'consent' => 'I am authorized to accept this agreement for '.$maker->name.'.',
@@ -105,14 +151,12 @@ final class MakerAgreement
     {
         $path = $this->launch->plan($maker)['path'] ?? null;
         $marketplace = $this->marketplace($path);
-        $accepted = RateAcceptance::where('maker_id', $maker->id)->get()->toBase()->keyBy('rate_id');
+        [$accepted, $receipts] = self::signatures($maker->id);
         $offers = $marketplace ? $this->current($maker) : collect();
-        $receipts = Audit::where('action', self::ACTION)->where('subject_id', $maker->id)
-            ->get()->keyBy(fn ($row) => $row->details['acceptance_id']);
-        $agreements = $offers->map(function ($offer, $id) use ($maker, $owner, $accepted, $receipts) {
+        $agreements = $offers->map(function ($offer, $id) use ($maker, $owner, $accepted) {
             $acceptance = $accepted->get($id);
             $terms = $acceptance
-                ? $receipts->get($acceptance->id)?->details['agreement'] ?? null
+                ? $acceptance->details['agreement'] ?? null
                 : $this->terms($maker, $offer['rate'], $offer['scope']);
 
             $pricing = $acceptance ? $this->pricing($maker, $offer['rate']) : $terms;
@@ -121,9 +165,10 @@ final class MakerAgreement
                 'digest' => $acceptance ? null : $this->digest($terms, $owner)];
         })->sortBy(fn ($offer) => $offer['acceptance'] !== null);
 
-        $history = $accepted->except($offers->keys()->all())->map(fn ($record) => [
-            'accepted' => $record, 'terms' => $receipts->get($record->id)?->details['agreement'] ?? null,
-        ])->filter(fn ($row) => $row['terms'] !== null);
+        $visible = $accepted->only($offers->keys()->all())->whereInstanceOf(Audit::class)->pluck('id');
+        $history = $receipts->whereNotIn('id', $visible)->map(fn ($record) => [
+            'accepted' => $record, 'terms' => $record->details['agreement'],
+        ]);
 
         return compact('agreements', 'path', 'marketplace', 'history');
     }
@@ -154,7 +199,7 @@ final class MakerAgreement
             }
 
             $acceptance = $this->rates->accept($maker, $owner, $offer['rate']);
-            if ($acceptance->wasRecentlyCreated) {
+            if ($acceptance->wasRecentlyCreated || ! self::accepted($maker->id, $rateId)) {
                 Audit::create(['identity_id' => $owner->id, 'action' => self::ACTION, 'subject_id' => $maker->id,
                     'details' => ['acceptance_id' => $acceptance->id, 'digest' => $digest, 'agreement' => $agreement]]);
             }
