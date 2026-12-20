@@ -3,36 +3,55 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>{{ $heading }}</title>
-    <style>@media(max-width:480px){.receipt-inset{padding:20px!important}.receipt-button{display:block!important;text-align:center!important}}</style>
+    <title>{{ $heading }} · {{ $receipt['number'] }}</title>
+    <style>
+        @media (max-width: 480px) {
+            .receipt-page { padding: 8px 5px !important; }
+            .receipt-inset { padding: 18px 16px !important; }
+            .receipt-title { font-size: 28px !important; }
+            .receipt-footer { padding: 12px 16px !important; }
+        }
+    </style>
 </head>
-<body style="margin:0;background:#f5f5ee;color:#203e30;font:16px/1.5 Arial,Helvetica,sans-serif">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:16px 8px">
-<table role="presentation" width="574" cellspacing="0" cellpadding="0" style="width:100%;max-width:574px;background:#fffcf4;border:1px solid #d8dfd3;border-radius:8px;overflow:hidden">
-    <tr><td style="background:#19382b">
-        <img src="{{ $message->embed(public_path('images/marketplace/welcome/wordmark-email.png')) }}" alt="Markets &amp; Makers" width="572" style="display:block;width:100%;height:auto;border:0">
-    </td></tr>
-    <tr><td style="font-size:0"><img src="{{ $message->embed(public_path('images/marketplace/welcome/blue-ridge-email.jpg')) }}" alt="" width="572" style="display:block;width:100%;height:auto;border:0"></td></tr>
-    <tr><td class="receipt-inset" style="padding:24px">
-        <p style="margin:0 0 6px;color:#52634f;font-size:14px">{{ $receipt['number'] }}</p>
-        <h1 style="margin:0 0 10px;font:normal 30px/1.15 Georgia,serif">{{ $heading }}</h1>
-        <p style="margin:0 0 18px">{{ $summary }}</p>
-        <table width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border-collapse:collapse">
-            @foreach($receipt['items'] as $item)
-                <tr><td style="padding:9px 0;border-bottom:1px solid #dde4d7;overflow-wrap:anywhere;word-break:break-word">
-                    @if($item['quantity'] > 0){{ $item['quantity'] }} × @endif{{ $item['title'] }}
-                    @if($item['maker'])<br><span style="font-size:14px;color:#52634f">{{ $item['maker'] }}</span>@endif
+<body style="margin:0;padding:0;background:#f2f2e9;color:#19382b;font:16px/1.45 Arial,Helvetica,sans-serif">
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all">{{ $receipt['number'] }} · {{ $summary }}</div>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#f2f2e9">
+        <tr><td class="receipt-page" align="center" style="padding:20px 10px">
+            <!--[if mso]><table role="presentation" width="574" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#fffcf4" style="width:100%;max-width:574px;table-layout:fixed;background:#fffcf4;border:1px solid #d7dece;border-radius:12px;overflow:hidden">
+                @include('emails.partials.marketplace-masthead')
+                <tr><td class="receipt-inset" style="padding:22px 28px;overflow-wrap:anywhere;word-break:break-word">
+                    <p style="margin:0 0 5px;color:#596948;font:bold 13px/1.35 Arial,Helvetica,sans-serif;letter-spacing:.6px">{{ $receipt['number'] }}</p>
+                    <h1 class="receipt-title" style="margin:0 0 6px;color:#19382b;font:normal 32px/1.15 Georgia,'Times New Roman',serif">{{ $heading }}</h1>
+                    <p style="margin:0 0 16px;color:#384f40;font:16px/1.4 Arial,Helvetica,sans-serif">{{ $summary }}</p>
+                    @include('emails.partials.marketplace-order-items', ['items' => $receipt['items']])
+                    @if($amount !== null)
+                        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-top:1px solid #c7d1bf">
+                            @foreach($charges as $label => $value)
+                                <tr>
+                                    <td style="padding-top:8px;color:#435b4b;font:14px/1.25 Arial,Helvetica,sans-serif">{{ $label }}</td>
+                                    <td align="right" style="padding-top:8px;color:#435b4b;font:14px/1.25 Arial,Helvetica,sans-serif">{{ $value }}</td>
+                                </tr>
+                            @endforeach
+                            <tr>
+                                <td style="padding:13px 0 16px;color:#19382b;font:bold 16px/1.35 Arial,Helvetica,sans-serif">{{ $amountLabel }}</td>
+                                <td align="right" style="padding:13px 0 16px;color:#19382b;font:bold 17px/1.35 Arial,Helvetica,sans-serif">{{ $amount }}</td>
+                            </tr>
+                        </table>
+                    @endif
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                        <tr><td align="center" bgcolor="#234332" style="border-radius:8px;mso-padding-alt:15px 12px">
+                            <a class="receipt-button" clicktracking="off" href="{{ $receipt['url'] }}" style="display:block;padding:15px 12px;background:#234332;color:#fff;border-radius:8px;text-align:center;font:bold 16px/20px Arial,Helvetica,sans-serif;text-decoration:none">{{ $action }}</a>
+                        </td></tr>
+                    </table>
                 </td></tr>
-            @endforeach
-        </table>
-        @if($receipt['amount_cents'] !== null)
-            <p style="margin:0 0 18px;font-weight:bold">{{ $receipt['kind'] === 'refunded' ? 'Refund' : 'Total paid' }} &#36;{{ number_format($receipt['amount_cents'] / 100, 2) }} {{ $receipt['currency'] }}</p>
-        @endif
-        <a class="receipt-button" clicktracking="off" href="{{ $receipt['url'] }}" style="display:inline-block;box-sizing:border-box;padding:13px 20px;min-height:46px;border-radius:5px;background:#234332;color:#fff;font-weight:bold;text-decoration:none">{{ $receipt['maker'] ? 'Open Maker orders' : 'View your order' }}</a>
-        <p style="margin:16px 0 0;color:#52634f;font-size:13px">{{ $receipt['maker'] ? 'Sign in with your maker account.' : 'Sign in with the email used for this order.' }}</p>
-    </td></tr>
-    <tr><td class="receipt-inset" style="padding:12px 24px;background:#eaf0e4;color:#52634f;font-size:13px">Markets &amp; Makers · {{ $receipt['host'] }}</td></tr>
-</table>
-</td></tr></table>
+                <tr><td class="receipt-footer" align="center" bgcolor="#eaf0e4" style="padding:14px 22px;color:#415542;font:14px/1.5 Arial,Helvetica,sans-serif;overflow-wrap:anywhere;word-break:break-word">
+                    Questions? Reply to this email or contact
+                    <a clicktracking="off" href="mailto:{{ $receipt['reply_to'] }}" style="color:#234332;font-weight:bold;text-decoration:underline">{{ $receipt['reply_to'] }}</a>
+                </td></tr>
+            </table>
+            <!--[if mso]></td></tr></table><![endif]-->
+        </td></tr>
+    </table>
 </body>
 </html>

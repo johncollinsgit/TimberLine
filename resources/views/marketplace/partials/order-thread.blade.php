@@ -1,4 +1,5 @@
 <section data-order-thread aria-label="Order messages">
+    @include('marketplace.partials.conversation-items', ['cards'=>$orderItems])
     @php
         $chatViews = ['message'=>$shop ? 'Customer' : 'Messages'];
         if($shop) {

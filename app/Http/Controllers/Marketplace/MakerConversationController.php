@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerMessage;
+use App\Services\Marketplace\ConversationProducts;
 use App\Services\Marketplace\MakerCommunity;
 use App\Services\Marketplace\MakerConversations;
 use App\Services\Marketplace\MakerFollows;
@@ -128,7 +129,15 @@ class MakerConversationController extends Controller
             $marketRequest = app(MarketDayRequests::class)->preview($shopper, $id, $key, $request->integer('bring_market')) ?? [];
         }
 
-        return $this->thread($this->shopper($request), $maker, $shopper->id, $thread, false, $follow, $marketRequest);
+        $question = null;
+        if ($request->has('product')) {
+            $key = $request->query('product');
+            abort_unless($follow && ! $thread?->stopped_at && $marketRequest === null && is_string($key) && mb_strlen($key) <= 200
+                && $this->conversations->contactable($maker, $shopper), 404);
+            $question = app(ConversationProducts::class)->preview($shopper, $maker, $key) ?? abort(404);
+        }
+
+        return $this->thread($shopper, $maker, $shopper->id, $thread, false, $follow, $marketRequest, $question);
     }
 
     public function shopperAction(Request $request, int $id)
@@ -137,7 +146,31 @@ class MakerConversationController extends Controller
         if ($request->input('action') === 'follow_to_chat') {
             $maker = Maker::findOrFail($id);
             abort_unless($this->conversations->contactable($maker, $shopper), 404);
+            $params = ['id' => $id];
+            if ($request->has('product')) {
+                $key = $request->validate(['product' => 'required|string|max:200'])['product'];
+                abort_if($this->conversations->pair($shopper->id, $id)->whereNotNull('stopped_at')->exists(), 404);
+                abort_unless(app(ConversationProducts::class)->preview($shopper, $maker, $key), 404);
+                $params['product'] = $key;
+            }
             app(MakerFollows::class)->follow($shopper, $maker);
+
+            return redirect()->route('marketplace.public.account.maker-messages', $params);
+        }
+        if ($request->input('action') === 'product_send') {
+            $data = $request->validate([
+                'product' => 'required|string|max:200', 'stamp' => 'required|string|size:64', 'request_id' => 'required|uuid',
+                'quantity' => 'nullable|integer|between:1,999', 'body' => 'required|string|max:2000',
+            ]);
+            DB::transaction(function () use ($shopper, $id, $data) {
+                $this->conversations->lockShopper($shopper->id);
+                $maker = $this->conversations->recipients($shopper)->lockForUpdate()->findOrFail($id);
+                $item = app(ConversationProducts::class)->preview($shopper, $maker, $data['product'], true);
+                if (! $item || ! hash_equals($item['stamp'], $data['stamp'])) {
+                    throw ValidationException::withMessages(['product' => 'The item changed. Review it before sending your question.']);
+                }
+                $this->conversations->send($shopper->id, $id, false, $data, $item);
+            }, 3);
 
             return redirect()->route('marketplace.public.account.maker-messages', $id);
         }
@@ -211,7 +244,7 @@ class MakerConversationController extends Controller
         $this->conversations->send($shopper, $maker, $fromMaker, $data);
     }
 
-    private function thread(Identity $reader, Maker $maker, int $shopper, ?object $thread, bool $fromMaker, ?object $follow, ?array $marketRequest = null)
+    private function thread(Identity $reader, Maker $maker, int $shopper, ?object $thread, bool $fromMaker, ?object $follow, ?array $marketRequest = null, ?array $question = null)
     {
         $messages = $thread ? MakerMessage::where('conversation_id', $thread->id)->orderByDesc('id')->simplePaginate(30) : null;
         if ($thread && ! request()->isMethod('HEAD') && ! request()->prefetch()) {
@@ -223,7 +256,9 @@ class MakerConversationController extends Controller
         $canSend = ! $thread?->stopped_at && $maker->status === 'approved' && $follow
             && Identity::whereKey($shopper)->where('active', true)->exists();
 
-        return $this->page('maker-conversation', compact('maker', 'thread', 'fromMaker', 'follow', 'messages', 'name', 'displayName', 'canSend', 'marketRequest'));
+        $products = $thread ? app(ConversationProducts::class)->forMessages($maker, $thread->id, $messages->pluck('id')) : [];
+
+        return $this->page('maker-conversation', compact('maker', 'thread', 'fromMaker', 'follow', 'messages', 'name', 'displayName', 'canSend', 'marketRequest', 'question', 'products'));
     }
 
     private function ownedThread(int $id, int $threadId): object

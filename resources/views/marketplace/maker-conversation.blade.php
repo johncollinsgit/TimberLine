@@ -66,7 +66,22 @@
     @if($canSend && $marketRequest !== null)
         @include('marketplace.partials.market-request-review')
     @endif
-    @if($canSend && $marketRequest === null)
+    @if($canSend && $question)
+        <form method="post" action="{{ $endpoint }}" class="stack mm-ask-item">
+            @csrf
+            @include('marketplace.partials.conversation-items', ['cards'=>[$question]])
+            <input type="hidden" name="action" value="product_send">
+            <input type="hidden" name="product" value="{{ $question['key'] }}">
+            <input type="hidden" name="stamp" value="{{ $question['stamp'] }}">
+            <input type="hidden" name="request_id" value="{{ (string) Str::uuid() }}">
+            <label>Your question<textarea name="body" rows="2" required maxlength="2000" placeholder="What would you like to know?">{{ old('stamp') === $question['stamp'] && is_string(old('body')) ? old('body') : '' }}</textarea></label>
+            <label class="mm-ask-quantity">Quantity (optional) <input name="quantity" type="number" min="1" max="999" inputmode="numeric" value="{{ old('stamp') === $question['stamp'] && is_numeric(old('quantity')) ? old('quantity') : '' }}"></label>
+            <div class="mm-ask-actions">
+                <a class="text-link" href="{{ $question['url'] }}">Cancel</a>
+                <button class="button" type="submit">Send question</button>
+            </div>
+        </form>
+    @elseif($canSend && $marketRequest === null)
         @unless($thread)<p class="chat-intro">Send a private message to let this shop reply.</p>@endunless
         @if($thread && $messages->isEmpty() && $messages->currentPage() === 1)
             <p class="chat-intro">{{ $fromMaker ? 'This follower invited you to send the first message.' : 'You invited this maker to message you here.' }}</p>
@@ -106,8 +121,11 @@
                             <li class="chat-day">{{ $date->isToday() ? 'Today' : $date->format('M j, Y') }}</li>
                             @php($previousDay = $day)
                         @endif
-                        <li class="{{ $sent ? 'chat-sent' : 'chat-received' }}">
+                        <li id="message-{{ $message->id }}" class="{{ $sent ? 'chat-sent' : 'chat-received' }}">
                             <span class="chat-author">{{ $sent ? 'You' : ($fromMaker ? $displayName : $maker->name) }}</span>
+                            @isset($products[$message->id])
+                                @include('marketplace.partials.conversation-items', ['cards'=>[$products[$message->id]]])
+                            @endisset
                             <span class="chat-body">{{ $message->body }}</span>
                             <time datetime="{{ $date->toIso8601String() }}" title="{{ $date->format('M j, Y g:i A T') }}">{{ $date->format('g:i A') }}</time>
                         </li>

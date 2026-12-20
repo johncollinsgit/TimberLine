@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Order;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
+use App\Services\Marketplace\OrderEmailItem;
 use Illuminate\Http\Request;
 
 class NotificationController extends Controller
@@ -30,7 +32,7 @@ class NotificationController extends Controller
 
         $messages = $request->boolean('messages');
         $items = $notifications->inbox($identity)
-            ->when($messages, fn ($q) => $q->whereIn('kind', ['maker_chat', 'shopper_chat', 'market_question', 'market_answer']))
+            ->when($messages, fn ($q) => $q->whereIn('kind', MarketplaceNotifications::MESSAGES))
             ->orderByDesc('created_at')->orderByDesc('event_key')->paginate(20)->withQueryString();
 
         $chatShops = $items->getCollection()->map(fn ($item) => match ($item->kind) {
@@ -42,7 +44,34 @@ class NotificationController extends Controller
         $shops = Maker::where('status', 'approved')->whereIn('id', $chatShops)
             ->get(['id', 'name', 'slug', 'image_url'])->keyBy('id');
 
-        return response()->view('marketplace.notifications', compact('items', 'messages', 'shops'))->header('Cache-Control', 'private, no-store');
+        // Only use notices already scoped by inbox() to this buyer or current shop owner.
+        // Never select a product by guessing from the text of a private message.
+        $orderNotices = $items->getCollection()->whereIn('kind', ['buyer_order_message', 'maker_order_message']);
+        $products = [];
+        if ($orderNotices->isNotEmpty()) {
+            $store = $access->store();
+            $orders = Order::whereKey($orderNotices->pluck('subject_id'))->where('status', 'paid')
+                ->where('review_required', false)->where('test_mode', false)->where('currency', 'USD')
+                ->with(['lines.maker', 'checkout'])->get()->keyBy('id');
+            foreach ($orderNotices as $notice) {
+                $order = $orders->get($notice->subject_id);
+                if (! $order) {
+                    continue;
+                }
+                $lines = $notice->kind === 'maker_order_message'
+                    ? $order->lines->whereStrict('maker_id', $notice->maker_id)
+                    : $order->lines;
+                if ($lines->count() !== 1 || $lines->first()->maker?->status !== 'approved') {
+                    continue;
+                }
+                $product = OrderEmailItem::snapshot($order, $store, $lines->first());
+                if (($product['quantity'] ?? 0) > 0) {
+                    $products[$notice->event_key] = $product;
+                }
+            }
+        }
+
+        return response()->view('marketplace.notifications', compact('items', 'messages', 'shops', 'products'))->header('Cache-Control', 'private, no-store');
     }
 
     public function read(Request $request, MarketplaceAccess $access, MarketplaceNotifications $notifications, ?string $key = null)
@@ -51,7 +80,7 @@ class NotificationController extends Controller
         abort_unless($identity, 403);
         $query = $notifications->inbox($identity);
         if ($request->boolean('messages')) {
-            $query->whereIn('kind', ['maker_chat', 'shopper_chat', 'market_question', 'market_answer']);
+            $query->whereIn('kind', MarketplaceNotifications::MESSAGES);
         }
         if ($key !== null) {
             $query->where('event_key', $key)->firstOrFail();
