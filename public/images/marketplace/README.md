@@ -5,12 +5,20 @@ markets-makers-wordmark.png and the lettering from between-saturdays.svg.
 
 `welcome/blue-ridge-email.jpg` is a panoramic JPEG crop of the existing `welcome/blue-ridge.webp` landscape for email clients.
 
-The category directory uses licensed photographs as editorial illustrations. Published product cards use their maker's actual listing photos. The four category photographs are cropped for small screens under the [Pexels License](https://www.pexels.com/license/).
+The category directory uses licensed photographs as editorial illustrations. Published product cards use their maker's actual listing photos. Category photographs are cropped for small screens under the [Pexels License](https://www.pexels.com/license/).
 
 - Art & Prints — [Linocut printmaking by sury Onaly](https://www.pexels.com/photo/hands-creating-vibrant-linocut-art-prints-outdoors-31092838/).
 - Jewelry — [Close-up of a necklace by Samantha Garrote](https://www.pexels.com/photo/close-up-of-necklace-7695709/).
 - Ceramics — [Artisanal ceramic mugs by Mathias Reding](https://www.pexels.com/photo/artisanal-ceramic-mugs-on-wooden-table-in-amsterdam-31452624/).
 - Candles — [Candle making by Yan Krukau](https://www.pexels.com/photo/person-making-candle-in-glass-cup-7234429/).
+
+Find an event uses the following 840 × 464 category photographs when an organizer, event or verified venue image is unavailable. These are illustrations. They do not identify a participant or venue.
+
+- [Paper-wrapped flower bouquets in buckets by Carolin Wenske](https://www.pexels.com/photo/bouquets-of-flowers-in-buckets-20079575/)
+- [Handwoven baskets on a market table by Mukhtar Shuaib Mukhtar](https://www.pexels.com/photo/colorful-handwoven-baskets-display-on-market-stall-29681893/)
+- [A holiday stall trimmed with ornaments and warm lights by Molnár Tamás Photography™](https://www.pexels.com/photo/festive-christmas-market-stall-in-budapest-35369486/)
+- [Painted ceramic houses at a craft stall by Natalia Sevruk](https://www.pexels.com/photo/colorful-ceramic-houses-at-outdoor-market-stall-41685632/)
+- [Market baskets filled with summer squash and peppers by Natalia S](https://www.pexels.com/photo/vibrant-farmers-market-with-fresh-vegetables-28991059/)
 
 The first-visit welcome dialog uses the original Markets & Makers watercolor of white market tents, kept in `welcome/market.webp`.
 

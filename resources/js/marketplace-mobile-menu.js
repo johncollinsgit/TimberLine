@@ -1,6 +1,8 @@
 import './marketplace-notice-counts.js';
+import './marketplace-store-variants.js';
 import './marketplace-event-crops.js';
 import './marketplace-story-actions.js';
+import './marketplace-pickup-clock.js';
 
 // Failed storefront photos can fail before this module or after lazy loading.
 for (const photo of document.querySelectorAll('.shop-maker-photo > img:not(.shop-card-mark)')) {

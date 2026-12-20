@@ -3,6 +3,7 @@
 use App\Jobs\ReleaseDueAutomationWorkflowRunItemsJob;
 use App\Models\TenantWholesaleSetting;
 use App\Services\FieldService\WorkspaceAssetService;
+use App\Services\Marketplace\MarketplacePayoutCalendar;
 use App\Services\Wholesale\WholesaleSuggestionGenerator;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -420,8 +421,9 @@ Schedule::command('marketplace:check-funds')->everyFifteenMinutes()->withoutOver
     ->when(fn () => config('marketplace.enabled') && config('marketplace.stripe_platform.enabled')
         && (config('marketplace.stripe_platform.live') || filled(config('marketplace.treasury.account_id'))));
 
-Schedule::command('marketplace:settle-makers')->weeklyOn(1, '08:00')->timezone('America/New_York')
-    ->when(fn () => config('marketplace.stripe_platform.automatic_payouts'))->withoutOverlapping()->runInBackground();
+Schedule::command('marketplace:settle-makers')->everyFifteenMinutes()->timezone(MarketplacePayoutCalendar::ZONE)
+    ->when(fn () => config('marketplace.stripe_platform.automatic_payouts') && MarketplacePayoutCalendar::scheduled(now()))
+    ->withoutOverlapping()->runInBackground();
 Schedule::command('marketplace:reconcile-maker-payouts')->everyThirtyMinutes()
     ->when(fn () => config('marketplace.stripe_platform.enabled'))->withoutOverlapping()->runInBackground();
 

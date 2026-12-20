@@ -48,7 +48,8 @@ class EventPickupController extends Controller
         $maker = $this->access->maker($request, $makerId);
         $markets = Market::where('status', 'published')->where('ends_at', '>', now())->whereNotNull('pickup_location_id')
             ->whereIn('id', PickupProgram::select('market_id')->where('active', true))
-            ->whereHas('makers', fn ($q) => $q->where('marketplace_makers.id', $maker->id)->where('marketplace_market_makers.status', 'approved'))->orderBy('starts_at')->get();
+            ->whereHas('makers', fn ($q) => $q->where('marketplace_makers.id', $maker->id)->where('marketplace_market_makers.status', 'approved'))->orderBy('starts_at')->get()
+            ->filter(fn (Market $market) => $this->offers->makerCutoff($market, $maker)->isFuture());
         $listings = $maker->listings()->where('status', 'approved')->orderBy('title')->get();
         $activeOffers = PickupOffer::with('market', 'listing')->where('maker_id', $makerId)->where('active', true)->get();
         $asks = PickupAsk::with('offer.market', 'offer.listing')->whereIn('offer_id', PickupOffer::select('id')->where('maker_id', $makerId))
@@ -82,7 +83,7 @@ class EventPickupController extends Controller
         abort_unless($identity, 403);
         $data = $request->validate(['version' => 'required|integer|min:1', 'hours' => ['required', 'integer', \Illuminate\Validation\Rule::in(EventPickupPolicy::HOURS)],
             'alternative' => 'boolean', 'shipping' => 'boolean']);
-        $policy->update($maker, $identity, $data);
+        $policy->update($maker, $identity, [...$data, ...$request->only(EventPickupPolicy::CUTOFF_FIELDS)]);
 
         return back()->with('status', 'Saved for new reservations. Paid pickups keep the terms the buyer accepted.');
     }
@@ -117,8 +118,10 @@ class EventPickupController extends Controller
             $program = PickupProgram::where('active', true)->whereHas('organizer', fn ($q) => $q->where('status', 'approved'))->findOrFail($event->id);
             abort_unless($program && $listing->status === 'approved' && $event->pickup_location_id
                 && $event->makers()->where('marketplace_makers.id', $maker->id)->wherePivot('status', 'approved')->exists()
-                && in_array($event->pickup_location_id, array_map('intval', $listing->pickup_location_ids ?? []), true)
-                && $this->offers->cutoff($event)->isFuture(), 422, 'Select an approved product with this event enabled as a pickup location.');
+                && in_array($event->pickup_location_id, array_map('intval', $listing->pickup_location_ids ?? []), true),
+                422, 'Select an approved product with this event enabled as a pickup location.');
+            $offer = (new PickupOffer)->setRelation('market', $event)->setRelation('listing', $listing)->setRelation('maker', $maker);
+            abort_unless($this->offers->offerCutoff($offer)->isFuture(), 422, 'The event pickup deadline for this product has passed.');
             PickupOffer::updateOrCreate($key, ['maker_id' => $maker->id, 'kind' => $data['kind'], 'terms' => $data['terms'] ?? null, 'active' => true, 'accepted_by' => $viewer->id]);
         });
 

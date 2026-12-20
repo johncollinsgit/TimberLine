@@ -389,8 +389,8 @@ test('old signed supplier terms cannot authorize a new rate and old paid snapsho
     $orders->sync($f['connection'], $provider);
     $orders->sync($f['connection'], marketsRefund($provider));
     expect(OrderLine::firstOrFail()->maker_total_cents)->toBeNull()
-        ->and(LedgerEntry::where('kind', 'merchandise')->sum('amount_cents'))->toBe(8500)
-        ->and(LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe(-4250);
+        ->and((string) LedgerEntry::where('kind', 'merchandise')->sum('amount_cents'))->toBe('8500')
+        ->and((string) LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe('-4250');
 });
 
 test('mixed agreements share order processing only across ordinary lines and freeze verified Retail at checkout', function (): void {
@@ -692,7 +692,7 @@ test('paid order reconciliation is idempotent preserves maker earnings through p
     $orders = app(MarketplaceOrders::class);
     $order = $orders->sync($f['connection'], $provider);
     $orders->sync($f['connection'], $provider);
-    expect(Order::count())->toBe(1)->and(OrderLine::count())->toBe(1)->and(LedgerEntry::where('kind', 'merchandise')->sum('amount_cents'))->toBe(4325)->and($order->review_required)->toBeFalse()->and($checkout->fresh()->status)->toBe('paid')->and(LegacyOrder::count())->toBe($before);
+    expect(Order::count())->toBe(1)->and(OrderLine::count())->toBe(1)->and((string) LedgerEntry::where('kind', 'merchandise')->sum('amount_cents'))->toBe('4325')->and($order->review_required)->toBeFalse()->and($checkout->fresh()->status)->toBe('paid')->and(LegacyOrder::count())->toBe($before);
     expect(DB::table('marketplace_orders')->first()->customer)->not->toContain('buyer@example.test');
 });
 
@@ -777,7 +777,7 @@ test('partial refunds reverse the original supplier agreement once and block an 
     $refund = marketsRefund($provider);
     $service->sync($f['connection'], $refund);
     $service->sync($f['connection'], $refund);
-    expect(OrderLine::first()->refunded_quantity)->toBe(1)->and(LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe(-4337)->and($statement->fresh()->status)->toBe('review');
+    expect(OrderLine::first()->refunded_quantity)->toBe(1)->and((string) LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe('-4337')->and($statement->fresh()->status)->toBe('review');
     expect(fn () => $service->recordPayment($statement, 1, 'BANK', $statement->amount_cents))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
     $refund['refunds'][] = [...$refund['refunds'][0], 'id' => 'gid://shopify/Refund/1101'];
     $service->sync($f['connection'], $refund);
@@ -838,7 +838,7 @@ test('partial cancellation before shipping cannot debit earnings that were never
     expect(LedgerEntry::whereNotNull('eligible_at')->count())->toBe(0);
     $provider = marketsRefund(marketsFulfilled($provider));
     $service->sync($f['connection'], $provider);
-    expect(LedgerEntry::whereNotNull('eligible_at')->sum('amount_cents'))->toBe(4938);
+    expect((string) LedgerEntry::whereNotNull('eligible_at')->sum('amount_cents'))->toBe('4938');
 });
 
 test('full cancellation before fulfillment nets out the original supplier obligation', function (): void {
@@ -846,9 +846,9 @@ test('full cancellation before fulfillment nets out the original supplier obliga
     $service = app(MarketplaceOrders::class);
     $provider = marketsRefund(marketsProvider(marketsCheckout($f)));
     $service->sync($f['connection'], $provider);
-    expect(LedgerEntry::where('kind', 'merchandise')->sum('amount_cents'))->toBe(4325)
-        ->and(LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe(-4325)
-        ->and(LedgerEntry::whereNotNull('eligible_at')->sum('amount_cents'))->toBe(0)
+    expect((string) LedgerEntry::where('kind', 'merchandise')->sum('amount_cents'))->toBe('4325')
+        ->and((string) LedgerEntry::where('kind', 'refund')->sum('amount_cents'))->toBe('-4325')
+        ->and((string) LedgerEntry::whereNotNull('eligible_at')->sum('amount_cents'))->toBe('0')
         ->and(LedgerEntry::where('kind', 'shipping')->whereNotNull('eligible_at')->count())->toBe(0);
 });
 
@@ -867,8 +867,8 @@ test('multiple makers share a shipping order but shipping credits require an exp
     $lines = $order->lines()->get();
     expect(fn () => $service->allocateShipping($order, [$lines[0]->id => 600, $lines[1]->id => 600], 0, 1))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
     $service->allocateShipping($order, [$lines[0]->id => 200, $lines[1]->id => 400], 0, 1);
-    expect(LedgerEntry::where('maker_id', $a['maker']->id)->whereNotNull('eligible_at')->sum('amount_cents'))->toBe(4538)
-        ->and(LedgerEntry::where('maker_id', $b['maker']->id)->whereNotNull('eligible_at')->sum('amount_cents'))->toBe(4737);
+    expect((string) LedgerEntry::where('maker_id', $a['maker']->id)->whereNotNull('eligible_at')->sum('amount_cents'))->toBe('4538')
+        ->and((string) LedgerEntry::where('maker_id', $b['maker']->id)->whereNotNull('eligible_at')->sum('amount_cents'))->toBe('4737');
 });
 
 test('shipping refunds reopen bank review and cannot reverse maker credits twice', function (): void {
@@ -887,7 +887,7 @@ test('shipping refunds reopen bank review and cannot reverse maker credits twice
     expect(fn () => $service->approveStatement($statement, 1))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
     $line = $order->lines()->first();
     $service->allocateShippingRefund($order, 'gid://shopify/Refund/1100', [$line->id => 600], 0, 1);
-    expect(LedgerEntry::where('kind', 'shipping_refund')->sum('amount_cents'))->toBe(-600);
+    expect((string) LedgerEntry::where('kind', 'shipping_refund')->sum('amount_cents'))->toBe('-600');
     expect(fn () => $service->allocateShippingRefund($order, 'gid://shopify/Refund/1100', [$line->id => 600], 0, 1))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
 });
 
@@ -901,7 +901,7 @@ test('refunds after bank payment carry forward without rewriting the historical 
     $service->recordPayment($statement, 1, 'HISTORICAL-BANK', 4925);
     $service->sync($f['connection'], marketsRefund($provider));
     expect($statement->fresh()->status)->toBe('paid')->and($statement->fresh()->amount_cents)->toBe(4925)
-        ->and(LedgerEntry::whereNull('statement_id')->whereNotNull('eligible_at')->sum('amount_cents'))->toBe(-4325);
+        ->and((string) LedgerEntry::whereNull('statement_id')->whereNotNull('eligible_at')->sum('amount_cents'))->toBe('-4325');
     $adjustment = $service->statement($f['maker']->id, 1);
     expect($adjustment->amount_cents)->toBe(-4325)->and($adjustment->status)->toBe('review');
 });

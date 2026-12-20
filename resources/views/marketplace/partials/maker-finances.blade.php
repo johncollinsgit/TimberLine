@@ -24,23 +24,25 @@
         default => 'Under review',
     };
     [$heading, $copy, $action, $button] = match ($setup) {
-        'new' => ['Get paid', 'Verify your identity and bank with Stripe to authorize automatic payouts.', 'start', 'Set up payouts'],
-        'reserved', 'incomplete' => ['Finish payout setup', 'Pick up where you left off in Stripe.', 'start', 'Continue setup'],
+        'new' => ['Get paid', 'Enter your identity and bank details only in Stripe. You’ll return here to check your status.', 'start', 'Set up payouts'],
+        'reserved', 'incomplete' => ['Finish payout setup', 'Continue in Stripe, then return here to check your status.', 'start', 'Continue setup'],
         'platform_blocked' => ['Payout setup paused', 'Markets & Makers needs to update its Stripe settings. Retry after support confirms the fix.', 'start', 'Retry setup'],
         'verifying' => ['Verification in progress', 'Stripe is reviewing your details.', 'check', 'Check status'],
-        'ready' => ['Bank connected', $automatic ? 'Transfers run Mondays at 8 a.m. ET. Bank delivery follows.' : 'Your payout details are verified. Payments still require review.', 'manage', 'Manage in Stripe'],
+        'ready' => ['Bank connected', $automatic
+            ? ($businessDays ? 'Transfers start at 8 a.m. ET on US banking days.' : 'Transfers run Mondays at 8 a.m. ET. Bank delivery follows.')
+            : 'Your payout details are verified. Payments still require review.', 'manage', 'Manage in Stripe'],
         'expired' => ['Setup needs review', 'Contact us so we can check your payout account.', null, null],
         'support' => ['Setup needs review', 'Contact us for help, or check again if you’ve updated your details.', 'check', 'Check status'],
         'managed' => ['Payouts managed separately', 'Contact the account owner to update payout details.', null, null],
         'unapproved' => ['Payouts', 'You can set up payouts once your shop is approved.', null, null],
-        default => ['Payouts', 'Our team reviews your earnings before sending a bank payment.', null, null],
+        default => ['Payouts', 'Bank setup isn’t available for this shop yet.', null, null],
     };
 @endphp
 
 <section id="earnings" class="mf-finances" aria-labelledby="mf-title">
     <div class="mf-row">
         <h1 id="mf-title">Finances</h1>
-        <a href="?tab=agreements">Selling terms</a>
+        <a href="?tab=agreements">Maker agreement</a>
     </div>
     @if($sandbox)
         <p class="mf-sandbox" role="status">Sandbox · Use Stripe test details only.</p>
@@ -63,7 +65,7 @@
                         <rect x="3" y="5" width="18" height="16" rx="3"/>
                         <path d="M7 3v4m10-4v4M3 11h18M8 16h3"/>
                     </svg>
-                    Next payout
+                    {{ $businessDays ? 'Next transfer' : 'Next payout' }}
                 </span>
                 <strong>{{ $nextPayout ? 'Est. ' : '' }}{{ $nextLabel }}</strong>
             </div>
@@ -83,7 +85,7 @@
             <div>
                 <h2>{{ $heading }}</h2>
                 <p>{{ $copy }}</p>
-                @if($setup === 'platform_blocked')
+                @if(in_array($setup, ['platform_blocked', 'expired', 'support', 'offline'], true))
                     <a href="{{ route('marketplace.public.help') }}">Contact support</a>
                 @endif
             </div>
@@ -95,17 +97,26 @@
             @endif
         </div>
     </section>
-    <details class="mf-explainer">
+    <div class="mf-row">
+        @if($canPlanMarkets)
+            <a href="{{ route('marketplace.public.maker.setup', $maker->id) }}">Shop setup</a>
+        @endif
+        <details class="mf-explainer">
         <summary>How payouts work</summary>
         <p>Pending earnings need fulfillment, review or time to clear. Payout history shows transfers already in progress.</p>
         @if($automatic)
             @if($holdDays > 0 && $balance['initial_hold'])
                 <p>Until your first confirmed bank deposit, we hold each sale for {{ $holdDays }} days from payment.</p>
             @endif
-            <p>We send eligible earnings to Stripe on Mondays. Your bank may take a few days to post the deposit.</p>
+            @if($businessDays)
+                <p>Sales qualify on the third US banking day after payment or when fulfilled, whichever comes later. Holds still apply. Bank delivery can take longer.</p>
+            @else
+                <p>We send eligible earnings to Stripe on Mondays. Your bank may take a few days to post the deposit.</p>
+            @endif
         @endif
         <p>Refunds, postage and agreed fees can reduce your balance.</p>
-    </details>
+        </details>
+    </div>
 
     @if($activity->isNotEmpty() || !$activity->onFirstPage())
         <div class="mf-row" id="finance-activity">

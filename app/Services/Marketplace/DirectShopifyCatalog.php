@@ -23,7 +23,7 @@ class DirectShopifyCatalog
 
     public const OPTIONS = 'query DirectChannelOptions($pub:ID!,$id:ID!,$after:String!) { product(id:$id) { '.self::PRODUCT.' variants(first:100,after:$after) { nodes { '.self::VARIANT.' } pageInfo { hasNextPage endCursor } } } }';
 
-    public const ONE = 'query DirectChannelVariant($pub:ID!,$id:ID!) { shop { myshopifyDomain currencyCode } productVariant(id:$id) { '.self::VARIANT.' product { '.self::PRODUCT.' } } }';
+    public const ONE = 'query DirectChannelVariant($pub:ID!,$id:ID!) { shop { myshopifyDomain currencyCode } productVariant(id:$id) { '.self::VARIANT.StorePhotos::DETAIL.' product { '.self::PRODUCT.' } } }';
 
     public function __construct(private MarketplaceHostedShopify $api) {}
 
@@ -161,11 +161,7 @@ class DirectShopifyCatalog
 
     private function save(Operation $install, string $domain, array $product, array $variant, array $memberships): void
     {
-        $image = data_get($variant, 'media.nodes.0.image.url') ?? data_get($product, 'featuredMedia.image.url');
-        if (parse_url((string) $image, PHP_URL_SCHEME) !== 'https' || ! in_array(parse_url((string) $image, PHP_URL_HOST), ['cdn.shopify.com', $domain], true)) {
-            $image = null;
-        }
-        DB::transaction(function () use ($install, $domain, $variant, $product, $image, $memberships) {
+        DB::transaction(function () use ($install, $domain, $variant, $product, $memberships) {
             // Re-read consent after the provider request. Late responses must respect withdrawal and new exclusions.
             $current = Operation::where('kind', 'mm_direct_store_install')->where('subject_id', $install->subject_id)
                 ->where('status', 'connected')->lockForUpdate()->find($install->id);
@@ -186,7 +182,8 @@ class DirectShopifyCatalog
                     'description' => $product['description'] ?? null, 'category' => $product['productType'] ?? null,
                     'price_cents' => MarketplaceShopify::cents($variant['price']),
                     'weight_oz' => MakerShippingSetup::shopifyWeight($variant), 'physical' => $variant['inventoryItem']['requiresShipping'] ?? null,
-                    'available' => (bool) $variant['availableForSale'], 'photo' => $image, 'url' => null,
+                    'available' => (bool) $variant['availableForSale'], 'url' => null,
+                    ...StorePhotos::snapshot($variant, $product, [$domain]),
                     'seller_reference' => ChannelVariant::sealedReference($variant, $memberships['groups'], $memberships['covers']),
                 ],
             ])->save();
@@ -211,11 +208,15 @@ class DirectShopifyCatalog
         if ($rows->count() > ShopImportFile::LIMIT) {
             app(ShopImportFile::class)->tooMany();
         }
+        $maker = $rows->first()?->maker;
+        $counts = $maker && MarketplaceHostedShopify::shopPayDomain($maker->slug) === $install->payload['domain']
+            ? app(ShopifyLocationStock::class)->quantities($maker, $rows->pluck('variant_id')) : [];
         $items = $rows->map(fn ($row) => [
             'key' => (string) $row->variant_id, 'product' => (string) $row->product_id, 'title' => $row->title,
             'option' => $row->snapshot['option'], 'price' => $row->snapshot['price_cents'],
             'photo' => $row->snapshot['photo'] ?? null, 'category' => ($row->snapshot['category'] ?? null) ?: 'Shopify',
-            'options' => $row->snapshot['options'] ?? [], 'available' => $row->snapshot['available'] ?? false,
+            'options' => $row->snapshot['options'] ?? [], 'available' => ($row->snapshot['available'] ?? false)
+                && (! array_key_exists($row->variant_id, $counts) || $counts[$row->variant_id] > 0),
             'weight_oz' => $row->snapshot['weight_oz'] ?? null,
             ...$row->privateCollectionData(),
         ])->all();

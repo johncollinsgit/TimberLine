@@ -63,7 +63,7 @@ class HostedCheckoutResume
                 || $row->shopify_store_id !== $first->shopify_store_id || $row->channel_installation_id !== $first->channel_installation_id
                 || $line['variant'] !== 'gid://shopify/ProductVariant/'.$row->variant_id || $line['quantity'] < 1 || $line['quantity'] > 99
                 || ($row->snapshot['price_cents'] ?? null) !== $line['unit_cents']
-                || ! $this->channels->ready($row, $terms, editorial: true)) {
+                || ! $this->channels->ready($row, $terms, editorial: true, quantity: $line['quantity'])) {
                 return false;
             }
         }

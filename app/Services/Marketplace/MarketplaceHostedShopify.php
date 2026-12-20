@@ -19,7 +19,7 @@ class MarketplaceHostedShopify
 
     public const GRANT = 'query HostedGrant { shop { id myshopifyDomain currencyCode primaryDomain { host } plan { partnerDevelopment } } currentAppInstallation { app { id } accessScopes { handle } } }';
 
-    public const CART = 'mutation HostedCart($input: CartInput!, $channelId: ID) @inContext(channelId: $channelId) { cartCreate(input: $input) { cart { id checkoutUrl lines(first:41) { nodes { quantity merchandise { ... on ProductVariant { id price { amount currencyCode } } } } } } userErrors { field message } } }';
+    public const CART = 'mutation HostedCart($input: CartInput!, $channelId: ID) @inContext(channelId: $channelId) { cartCreate(input: $input) { cart { id checkoutUrl lines(first:41) { nodes { quantity merchandise { ... on ProductVariant { id availableForSale price { amount currencyCode } } } } } } warnings { code } userErrors { field message } } }';
 
     public static function shopPayDomain(string $makerSlug): ?string
     {
@@ -168,7 +168,7 @@ class MarketplaceHostedShopify
             abort_unless($quantity >= 1 && $quantity <= 99 && $item->maker_id === $row->maker_id
                 && $item->shopify_store_id === $row->shopify_store_id && $item->channel_installation_id === $row->channel_installation_id
                 && $item->shop_domain === $row->shop_domain, 422);
-            abort_unless(app(StoreOrderChannels::class)->ready($item, $terms), 423, 'This product is available to preview and save.');
+            abort_unless(app(StoreOrderChannels::class)->ready($item, $terms, quantity: $quantity), 423, 'This product is available to preview and save.');
             $lines[] = ['selection_id' => $item->id, 'title' => $item->title, 'option' => $item->snapshot['option'] ?? null, 'variant' => 'gid://shopify/ProductVariant/'.$item->variant_id,
                 'unit_cents' => (int) $item->snapshot['price_cents'], 'quantity' => $quantity];
         }
@@ -189,14 +189,18 @@ class MarketplaceHostedShopify
         }
 
         $reopening = false;
-        $checkout = DB::transaction(function () use ($checkout, $request, $owner, $items, $settings, $row, $shopPay, &$reopening) {
+        $checkout = DB::transaction(function () use ($checkout, $request, $owner, $items, $settings, $row, $shopPay, $lines, &$reopening) {
             $checkout = Checkout::lockForUpdate()->findOrFail($checkout->id);
             $snap = $checkout->snapshot;
             abort_unless($checkout->provider === self::PROVIDER && $checkout->session_hash === $owner && $checkout->expires_at->isFuture(), 409);
             abort_unless($snap['domain'] === $row->shop_domain && (int) $snap['maker_id'] === (int) $row->maker_id
                 && ($snap['commission_shop_gid'] ?? null) === ($settings['shop_gid'] ?? null) && $snap['app_id'] === $settings['app_id'] && $snap['mode'] === $settings['mode'], 409);
+            $current = $lines;
             $lines = $snap['lines'] ?? [$snap];
             abort_unless(array_column($lines, 'quantity', 'selection_id') === $items, 409, 'Your checkout items have changed.');
+            abort_unless(count($lines) === count($items) && count(array_unique(array_column($lines, 'variant'))) === count($lines)
+                && array_column($lines, 'variant') === array_column($current, 'variant')
+                && array_column($lines, 'unit_cents') === array_column($current, 'unit_cents'), 409, 'Review your store options and prices.');
             abort_unless(($snap['shop_pay_requested'] ?? false) === $shopPay, 409, 'This checkout is already open. Continue with the original payment choice.');
             abort_if(isset($snap['channel_binding']) && $snap['channel_binding'] !== self::channelBinding($settings), 409, 'The maker’s store connection changed. Review your bag.');
             if ($checkout->status === 'ready') {
@@ -220,6 +224,9 @@ class MarketplaceHostedShopify
             $result = $this->graph($domain, $settings, self::CART, ['channelId' => $settings['channel_gid'] ?? null, 'input' => $input], true, $request->ip());
             $cart = data_get($result, 'cartCreate.cart');
             $returned = data_get($cart, 'lines.nodes', []);
+            $warnings = collect(data_get($result, 'cartCreate.warnings', []))->pluck('code');
+            abort_if($warnings->intersect(['MERCHANDISE_NOT_ENOUGH_STOCK', 'MERCHANDISE_OUT_OF_STOCK', 'PRODUCT_UNAVAILABLE_IN_BUYER_LOCATION'])->isNotEmpty(),
+                409, 'The maker’s availability changed. Review your bag.');
             $byVariant = collect($returned)->keyBy('merchandise.id');
             $url = parse_url((string) ($cart['checkoutUrl'] ?? ''));
             abort_unless(empty(data_get($result, 'cartCreate.userErrors')) && count($returned) === count($lines)
@@ -227,7 +234,8 @@ class MarketplaceHostedShopify
                 && in_array($url['host'] ?? '', [$domain, $verified['primary_host']], true) && filled($cart['id'] ?? null), 409, 'Review the items and try again.');
             foreach ($lines as $expected) {
                 $actual = $byVariant->get($expected['variant']);
-                abort_unless(data_get($actual, 'quantity') === $expected['quantity'] && data_get($actual, 'merchandise.price.currencyCode') === 'USD'
+                abort_unless(data_get($actual, 'quantity') === $expected['quantity'] && data_get($actual, 'merchandise.availableForSale') === true
+                    && data_get($actual, 'merchandise.price.currencyCode') === 'USD'
                     && MarketplaceShopify::cents(data_get($actual, 'merchandise.price.amount')) === $expected['unit_cents'], 409, 'The maker’s price or availability changed. Review your bag.');
             }
             $checkout->update(['status' => 'ready', 'provider_cart' => ['id' => $cart['id'], 'url' => $cart['checkoutUrl']]]);

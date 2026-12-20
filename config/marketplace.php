@@ -71,11 +71,15 @@ return [
         'live' => $platformLive,
         'refund_reserve_cents' => env('MARKETPLACE_REFUND_RESERVE_CENTS', $platformLive ? 50000 : 0),
         'pilot_gross_cap_cents' => env('MARKETPLACE_PILOT_GROSS_CAP_CENTS', $platformLive ? 40000 : null),
+        'pilot_buyer_ids' => env('MARKETPLACE_PILOT_BUYER_IDS'),
+        'pilot_maker_listings' => env('MARKETPLACE_PILOT_MAKER_LISTINGS'),
         'refund_terms_approved' => (bool) env('MARKETPLACE_REFUND_TERMS_APPROVED', false),
         'manual_cards' => (bool) env('MARKETPLACE_MANUAL_CARDS', false),
         'publishable_key' => env('MARKETPLACE_STRIPE_PUBLISHABLE_KEY'),
         'automatic_payouts' => (bool) env('MARKETPLACE_AUTOMATIC_PAYOUTS', false),
+        'pilot_payout_maker_ids' => env('MARKETPLACE_PILOT_PAYOUT_MAKER_IDS'),
         'initial_hold_days' => (int) env('MARKETPLACE_INITIAL_HOLD_DAYS', 14),
+        'business_day_payouts' => (bool) env('MARKETPLACE_MAKER_BUSINESS_DAY_PAYOUTS', true),
     ],
     // The dedicated merchant must itself be a Connect platform. Never draw on Everbranch's balance.
     'supplier_transfers' => [

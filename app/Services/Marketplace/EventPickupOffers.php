@@ -6,6 +6,7 @@ use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\InventoryLevel;
 use App\Models\Marketplace\Listing;
+use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\PickupAsk;
 use App\Models\Marketplace\PickupOffer;
@@ -23,10 +24,33 @@ class EventPickupOffers
         return $market->pickup_cutoff_at?->lt($default) ? $market->pickup_cutoff_at : $default;
     }
 
+    public function makerCutoff(Market $market, Maker $maker): CarbonInterface
+    {
+        $limit = $this->cutoff($market);
+        $policy = EventPickupPolicy::forMaker($maker);
+        if (! isset($policy['order_days_before'], $policy['order_time'])) {
+            return $limit;
+        }
+
+        // Count local dates, not 24-hour intervals. Use the first occurrence of a repeated
+        // hour, and the first valid minute after a spring-forward gap in US zones.
+        $local = $market->starts_at->copy()->timezone($market->timezone)
+            ->subDays($policy['order_days_before'])->setTimeFromTimeString($policy['order_time'].':00');
+        if ($local->format('H:i') !== $policy['order_time']) {
+            $local = $local->startOfHour();
+        }
+        $earlier = $local->copy()->utc()->subHour()->timezone($market->timezone);
+        if ($earlier->format('Y-m-d H:i') === $local->format('Y-m-d H:i')) {
+            $local = $earlier;
+        }
+
+        return $local->lt($limit) ? $local->utc() : $limit;
+    }
+
     public function offerCutoff(PickupOffer $offer): CarbonInterface
     {
         $market = $offer->market;
-        $cutoff = $this->cutoff($market);
+        $cutoff = $this->makerCutoff($market, $offer->maker);
         $days = MakerShippingSetup::prepDays($offer->listing, $offer->maker);
         if (! $days) {
             return $cutoff;
@@ -145,10 +169,12 @@ class EventPickupOffers
     public function bindApprovals(Checkout $checkout): void
     {
         $cutoff = collect($checkout->snapshot['lines'])->pluck('pickup_terms.cutoff_at')->filter()->map(fn ($value) => Carbon::parse($value))->min();
-        if ($cutoff && $cutoff->lt($checkout->expires_at)) {
+        if ($cutoff) {
             abort_unless($cutoff->isFuture(), 422, 'Event pickup reservations have closed.');
             abort_if($checkout->provider === 'stripe' && now()->addMinutes(31)->gt($cutoff), 422, 'Card checkout needs at least 31 minutes before the event cutoff. Choose another available payment method.');
-            $checkout->update(['expires_at' => $cutoff]);
+            if ($cutoff->lt($checkout->expires_at)) {
+                $checkout->update(['expires_at' => $cutoff]);
+            }
         }
         foreach ($checkout->snapshot['lines'] as $line) {
             if ($id = $line['pickup_terms']['ask_id'] ?? null) {

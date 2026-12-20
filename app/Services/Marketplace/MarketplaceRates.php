@@ -190,7 +190,7 @@ class MarketplaceRates
 
     public function accepted(Listing $listing, ?RateAgreement $rate = null): bool
     {
-        return RateAcceptance::query()->where('maker_id', $listing->maker_id)->where('rate_id', ($rate ?? $this->resolve($listing))->id)->exists();
+        return MakerAgreement::accepted($listing->maker_id, ($rate ?? $this->resolve($listing))->id);
     }
 
     public function preview(Listing $listing): ?array
@@ -202,7 +202,7 @@ class MarketplaceRates
         }
     }
 
-    public function accept(Maker $maker, Identity $identity, RateAgreement $rate): void
+    public function accept(Maker $maker, Identity $identity, RateAgreement $rate): RateAcceptance
     {
         abort_unless(Membership::query()->where('maker_id', $maker->id)->where('identity_id', $identity->id)->where('role', 'owner')->where('active', true)->exists(), 403);
         $listingOwned = str_starts_with($rate->scope_key, 'listing:') && $maker->listings()->whereKey((int) substr($rate->scope_key, 8))->exists();
@@ -211,7 +211,8 @@ class MarketplaceRates
         if (! $rate->is($latest)) {
             throw ValidationException::withMessages(['rate' => 'The seller terms changed. Review the current agreement.']);
         }
-        RateAcceptance::query()->firstOrCreate(['maker_id' => $maker->id, 'rate_id' => $rate->id], ['identity_id' => $identity->id]);
+
+        return RateAcceptance::query()->firstOrCreate(['maker_id' => $maker->id, 'rate_id' => $rate->id], ['identity_id' => $identity->id]);
     }
 
     public function revise(string $scope, string $kind, int $value, string $terms, int $actor): RateAgreement

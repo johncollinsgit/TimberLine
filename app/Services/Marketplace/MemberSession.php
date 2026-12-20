@@ -48,6 +48,7 @@ class MemberSession
 
     public function clear(Request $request): void
     {
+        app(MarketplacePilotAccess::class)->endSession($request);
         $request->session()->forget(['marketplace_identity', 'marketplace_factor_version', 'marketplace_authenticated_at',
             'marketplace_challenge', 'marketplace_enrollment', 'marketplace_password_setup', 'marketplace_oauth', 'marketplace_facebook_email', 'marketplace_link_provider']);
         $request->session()->regenerate(true);

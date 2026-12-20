@@ -14,7 +14,7 @@ class MarketplaceMarkets
     public function pickupAvailable(Maker $maker, int $id): bool
     {
         $pickup = PickupLocation::whereKey($id)->where('active', true)->first();
-        if (! $pickup) {
+        if (! $pickup || ! app(StudioPickup::class)->permits($maker, $id)) {
             return false;
         }
         $market = Market::where('pickup_location_id', $id)->first();
@@ -22,7 +22,11 @@ class MarketplaceMarkets
             return true;
         }
 
-        return $market->status === 'published' && $market->ends_at->isFuture() && (! $market->pickup_cutoff_at || $market->pickup_cutoff_at->isFuture()) && DB::table('marketplace_market_makers')->where('market_id', $market->id)->where('maker_id', $maker->id)->where('status', 'approved')->exists();
+        app(MarketNotices::class)->attach($market->newCollection([$market]));
+
+        return ! $market->hasCancellationNotice && ! $market->superseded_by_market_id && $market->status === 'published'
+            && $market->ends_at->isFuture() && (! $market->pickup_cutoff_at || $market->pickup_cutoff_at->isFuture())
+            && DB::table('marketplace_market_makers')->where('market_id', $market->id)->where('maker_id', $maker->id)->where('status', 'approved')->exists();
     }
 
     public function reviewPaidPickup(\App\Models\Marketplace\Order $order): void

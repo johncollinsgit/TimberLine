@@ -7,8 +7,8 @@ use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\PickupLocation;
-use App\Models\Marketplace\RateAgreement;
 use App\Models\Marketplace\WorkspaceLink;
+use App\Services\Marketplace\MakerAgreement;
 use App\Services\Marketplace\MakerFinances;
 use App\Services\Marketplace\MakerHome;
 use App\Services\Marketplace\MakerPlusDashboard;
@@ -17,7 +17,6 @@ use App\Services\Marketplace\MakerSalesDirectory;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceFulfillment;
-use App\Services\Marketplace\MarketplaceRates;
 use App\Services\Marketplace\MarketplaceShopify;
 use App\Services\Marketplace\ShopImportFile;
 use App\Services\Marketplace\ShopImportWebsite;
@@ -121,7 +120,7 @@ class MakerController extends Controller
         return redirect()->route('marketplace.public.maker.setup', $maker->id)->with('status', 'Application received. Choose how you want to participate.');
     }
 
-    public function dashboard(Request $request, int $id, MarketplaceAccess $access, MarketplaceRates $rates, MakerPlusDashboard $plus, MakerHome $daily)
+    public function dashboard(Request $request, int $id, MarketplaceAccess $access, MakerAgreement $agreement, MakerPlusDashboard $plus, MakerHome $daily)
     {
         $maker = $access->maker($request, $id);
         $sections = array_merge(...array_values(\App\Services\Marketplace\MarketplaceManagementPresentation::groups('maker')));
@@ -136,7 +135,7 @@ class MakerController extends Controller
             $tab = 'home';
         }
 
-        abort_if($tab === 'earnings' && $request->attributes->has('studio_maker'), 403);
+        abort_if(in_array($tab, ['earnings', 'agreements'], true) && $request->attributes->has('studio_maker'), 403);
 
         // A saved email link must still find the selected line after newer orders arrive.
         $orderPage = null;
@@ -167,21 +166,13 @@ class MakerController extends Controller
             })->when($tab === 'pickups', fn ($query) => $query->whereHas('order', fn ($order) => $order->where('group_key', 'like', 'pickup:%')))
                 ->with(['order.checkout', 'eventPickup.market'])->latest('id')->paginate($pageSize, page: $orderPage)
                 ->appends(array_filter(['tab' => $tab, 'pack' => $request->integer('pack'), 'open' => $request->boolean('open')]))],
-            'markets' => ['markets' => \App\Models\Marketplace\Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>=', now())
-                ->with(['pickupLocation', 'makers' => fn ($q) => $q->where('marketplace_makers.id', $maker->id)])->orderBy('starts_at')->get()],
+            'markets' => app(\App\Services\Marketplace\MakerEventFinder::class)->upcoming($maker),
             'storefronts' => ['storeLinks' => \App\Models\Marketplace\StoreLink::where('maker_id', $maker->id)->where('status', 'shared')->get()],
             'earnings' => app(MakerFinances::class)->summary($maker, $access->identity($request)),
+            'agreements' => $agreement->review($maker, $access->identity($request)),
             'more' => ['plusFeature' => $plus->maker($access->identity($request), $maker)],
             default => [],
         };
-        if ($tab === 'agreements') {
-            $agreements = $maker->listings()->latest('id')->get()->map(fn ($listing) => $rates->resolve($listing));
-            $agreements->prepend($rates->global());
-            if ($override = RateAgreement::query()->where('scope_key', 'maker:'.$maker->id)->latest('version')->first()) {
-                $agreements->push($override);
-            }
-            $data['agreements'] = $agreements->unique('id');
-        }
 
         return response()->view('marketplace.maker-dashboard', compact('maker', 'tab') + $data)
             ->header('Cache-Control', 'private, no-store');
@@ -243,13 +234,15 @@ class MakerController extends Controller
         return back()->with('status', 'Listing paused.');
     }
 
-    public function accept(Request $request, int $id, MarketplaceAccess $access, MarketplaceRates $rates)
+    public function accept(Request $request, int $id, MarketplaceAccess $access, MakerAgreement $agreement)
     {
+        abort_if($request->attributes->has('studio_maker'), 403);
         $maker = $access->maker($request, $id);
-        $data = $request->validate(['rate_id' => 'required|integer', 'accepted' => 'required|accepted']);
-        $rates->accept($maker, $access->identity($request), RateAgreement::query()->findOrFail($data['rate_id']));
+        $data = $request->validate(['rate_id' => 'required|integer|min:1', 'accepted' => 'required|accepted', 'digest' => 'required|string|size:64']);
+        $agreement->accept($maker, $access->identity($request), $data['rate_id'], $data['digest']);
 
-        return back()->with('status', 'Rate agreement accepted.');
+        return redirect()->route('marketplace.public.maker.dashboard', ['id' => $id, 'tab' => 'agreements'])
+            ->with('status', 'Agreement accepted. Your copy is saved here.');
     }
 
     public function inventory(Request $request, int $id, MarketplaceAccess $access, MarketplaceCatalog $catalog, MarketplaceShopify $shopify)

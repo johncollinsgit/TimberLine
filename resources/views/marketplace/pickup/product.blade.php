@@ -20,7 +20,7 @@
             'key' => 'event-pickup-'.$offer->id, 'group' => 'pickup:'.$event->pickup_location_id,
             'label' => 'Pickup at '.$event->name, 'choice' => $choice,
             'detail' => $start->format('D, M j · g:i a').' – '.$end->format($start->isSameDay($end) ? 'g:i a T' : 'D, M j · g:i a T'),
-            'cutoff' => $choice['cutoff']->copy()->timezone($event->timezone)->format('M j, g:i a T'),
+            'cutoff' => $choice['cutoff']->copy()->timezone($event->timezone),
         ];
     }
 @endphp
@@ -45,6 +45,11 @@
             .product-delivery .delivery-action label { margin:0; gap:4px; }
             .product-delivery .check { display:flex; flex-direction:row; align-items:center; gap:10px; min-height:44px; font-size:1rem; }
             .product-delivery .delivery-note { font-size:.88rem; color:var(--muted); }
+            .product-delivery details.pickup-rules { margin:0; padding:0; }
+            .product-delivery .pickup-rules summary { display:flex; align-items:center; justify-content:space-between; min-height:44px; cursor:pointer; list-style:none; font-size:15px; padding:0; margin:0; font-weight:600; color:var(--leaf); }
+            .product-delivery .pickup-rules summary::after { content:'+'; font-size:22px; }
+            .product-delivery .pickup-rules[open] summary::after { content:'−'; }
+            .product-delivery .pickup-rules p { margin:0 0 8px; line-height:1.4; }
             .product-delivery .text-link { color:var(--leaf); font-weight:600; text-decoration:underline; text-underline-offset:3px; }
             .product-delivery .delivery-policies { display:flex; align-items:center; gap:16px; font-size:.9rem; flex-wrap:wrap; }
             .product-delivery .delivery-policies a { display:inline-flex; align-items:center; min-height:44px; }
@@ -69,18 +74,22 @@
                         <span>
                             <strong>{{ $option['label'] }}</strong>
                             @if(filled($option['detail']))<small>{{ $option['detail'] }}</small>@endif
-                            @if($choice)<small>Reserve by {{ $option['cutoff'] }}</small>@endif
+                            @if($choice)
+                                @include('marketplace.pickup.deadline', ['until' => $option['cutoff']])
+                            @endif
                         </span>
                     </label>
                     <div class="delivery-body">
                         @if($choice)
                             <p>{{ $choice['offer']->market->address }}</p>
-                            <a class="text-link" href="{{ route('marketplace.public.markets.shop',$choice['offer']->market->slug) }}">Shop more makers at this market</a>
-                            <p class="preserve-lines">{{ $choice['terms'] }}</p>
-                            @if($choice['offer']->kind !== 'resellable')
-                                <p>{{ \App\Services\Marketplace\EventPickupPolicy::options($choice['policy']) }} The maker reviews missed pickups under the item terms above.</p>
-                            @endif
-                            <p class="delivery-note">Collect during the event and bring your order code. Event changes and maker cancellations are reviewed separately.</p>
+                            <details class="pickup-rules" @if($choice['offer']->kind !== 'resellable') open @endif>
+                                <summary>Pickup terms</summary>
+                                <p class="preserve-lines">{{ $choice['terms'] }}</p>
+                                @if($choice['offer']->kind !== 'resellable')
+                                    <p>{{ \App\Services\Marketplace\EventPickupPolicy::options($choice['policy']) }} The maker reviews missed pickups under the item terms above.</p>
+                                @endif
+                                <p class="delivery-note">Bring your order code. Event changes and maker cancellations are reviewed separately.</p>
+                            </details>
                         @elseif(filled($option['instructions'] ?? null))
                             <p class="preserve-lines">{{ $option['instructions'] }}</p>
                         @endif
@@ -91,7 +100,7 @@
                                 @csrf
                                 @if($askFirst)
                                     <input type="hidden" name="request_key" value="{{ (string) Str::uuid() }}">
-                                    <p class="delivery-note">The maker confirms availability. This request expires at the cutoff and carries no charge.</p>
+                                    <p class="delivery-note">Free request. Maker approval needed before the cutoff.</p>
                                 @else
                                     <input type="hidden" name="listing_id" value="{{ $listing->id }}">
                                     <input type="hidden" name="group" value="{{ $option['group'] }}">
@@ -106,11 +115,14 @@
                                 </div>
                             </form>
                         @endif
+                        @if($choice)
+                            <a class="text-link" href="{{ route('marketplace.public.markets.shop',$choice['offer']->market->slug) }}">More from this market</a>
+                        @endif
                     </div>
                 </div>
             @endforeach
         </div>
-        <p class="delivery-note">Review or change delivery in <a class="text-link" href="{{ route('marketplace.public.cart') }}">your bag</a>. Your checkout shows any shipping and tax.</p>
+        @if($canPurchase)<p class="delivery-note">Your checkout shows applicable shipping and tax.</p>@endif
         @if(count($delivery) > 1)
             <p class="delivery-note">Pay separately for shipping and each pickup location.</p>
         @endif

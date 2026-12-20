@@ -79,6 +79,11 @@ class MarketApplications
             $pair = ['market_id' => $marketId, 'maker_id' => $makerId];
             $roster = DB::table('marketplace_market_makers')->where($pair)->lockForUpdate()->first();
             abort_if($market->starts_at->isPast(), 409, 'This market has already started.');
+            if ($action !== 'withdraw') {
+                // A cancellation notice leaves the listing published and the form revision intact.
+                app(MarketNotices::class)->attach($market->newCollection([$market]));
+                abort_if($market->hasCancellationNotice, 409, 'The organizer cancelled this date.');
+            }
             app(VendorRoster::class)->applicationChange($market, $entry, $action);
             if ($action === 'withdraw') {
                 abort_unless($entry->exists && in_array($entry->status, ['draft', 'submitted', 'revision', 'waitlisted', 'offered'], true), 409);

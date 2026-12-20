@@ -7,7 +7,9 @@ use App\Models\Marketplace\ChannelVariant;
 use App\Services\Marketplace\HostedShopPay;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceHostedShopify;
+use App\Services\Marketplace\ShopifyLocationStock;
 use App\Services\Marketplace\ShopifySelectedCatalog;
+use App\Services\Marketplace\StorePhotos;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -26,7 +28,13 @@ class SelectedCatalogController extends Controller
         $viewer = app(MarketplaceAccess::class)->identity($request);
         $saved = $viewer && app(\App\Services\Marketplace\CustomerFavorites::class)->savedSelections($viewer)->whereKey($row->id)->exists();
 
-        return response()->view('marketplace.store-preview', compact('row', 'viewer', 'saved', 'canBuy', 'canShopPay'))->header('Cache-Control', 'private, no-store');
+        $options = ChannelVariant::publiclyVisible()->where($row->only([
+            'maker_id', 'shop_domain', 'product_id', 'shopify_store_id', 'channel_installation_id',
+        ]))->orderBy('id')->get();
+
+        $gallery = StorePhotos::gallery($row, $options);
+
+        return response()->view('marketplace.store-preview', compact('row', 'viewer', 'saved', 'canBuy', 'canShopPay', 'options', 'gallery'))->header('Cache-Control', 'private, no-store');
     }
 
     public function save(Request $request, int $selection, MarketplaceAccess $access)
@@ -86,6 +94,11 @@ class SelectedCatalogController extends Controller
                 $domain = $store->shop_domain;
                 $channel = app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->makerStatus($maker, $store);
                 $page = $catalog->browse($store, $browse['after'] ?? null, $group, ! $request->expectsJson());
+                $counts = app(ShopifyLocationStock::class)->quantities($maker, $page['variants']->keys());
+                foreach ($counts as $id => $count) {
+                    $option = $page['variants']->get($id);
+                    $page['variants']->put($id, [...$option, 'availableForSale' => $option['availableForSale'] && $count > 0]);
+                }
                 $page['review'] = $catalog->reviewToken($maker, $store, $group ?? 'catalog', $page['variants']->keys()->all());
                 $shared = ChannelVariant::where('maker_id', $maker->id)->where('shopify_store_id', $store->id)
                     ->where('shop_domain', $domain)->whereIn('variant_id', $page['variants']->pluck('legacyResourceId'))

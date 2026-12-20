@@ -102,7 +102,27 @@ function financeSale(Maker $maker, string $title, CarbonInterface $paidAt, bool 
     return $line;
 }
 
+it('shows the business-day estimate and separates it from bank delivery', function () {
+    $this->travelTo(Carbon::parse('2026-12-22 15:30 UTC'));
+    config(['marketplace.stripe_platform.business_day_payouts' => true, 'marketplace.stripe_platform.initial_hold_days' => 0]);
+    $makerId = $this->maker->id;
+    Operation::create(['kind' => 'mm_maker_recipient', 'subject_id' => $makerId, 'status' => 'ready',
+        'uuid' => Uuid::uuid5(Uuid::NAMESPACE_URL, "mm:recipient:test:acct_markets:{$makerId}")->toString(),
+        'payload' => ['owner_id' => $this->owner->id, 'request' => ['metadata' => $this->recipient['metadata']]],
+        'result' => ['account' => 'acct_maker']]);
+    financeSale($this->maker, 'Glazed pitcher', now());
+    $this->get($this->screen)->assertOk()->assertSeeText('Next transfer')->assertSeeText('Est. Mon, Dec 28')
+        ->assertSeeText('third US banking day')->assertSeeText('Bank delivery can take longer')
+        ->assertDontSeeText('Mondays')->assertDontSeeText('14 days')
+        ->assertViewHas('balance', fn ($balance) => $balance['pending'] === 4325 && $balance['eligible'] === 0);
+    $this->travelTo(Carbon::parse('2026-12-28 13:01 UTC'));
+    $this->get($this->screen)->assertSeeText('Est. Mon, Dec 28')
+        ->assertViewHas('balance', fn ($balance) => $balance['pending'] === 0 && $balance['eligible'] === 4325);
+    Http::assertNothingSent();
+});
+
 it('estimates the next Monday transfer using each held sale and no bank arrival promise', function () {
+    config(['marketplace.stripe_platform.business_day_payouts' => false]);
     $this->travelTo(Carbon::parse('2026-12-21 12:59:00 UTC')); // Monday, 7:59 a.m. Eastern
     $makerId = $this->maker->id;
     Operation::create(['kind' => 'mm_maker_recipient', 'subject_id' => $makerId, 'status' => 'ready',
@@ -117,6 +137,11 @@ it('estimates the next Monday transfer using each held sale and no bank arrival 
     $this->get($this->screen)->assertOk()->assertSeeText('Est. Mon, Dec 21')
         ->assertViewHas('balance', fn ($balance) => $balance['pending'] === 4325 && $balance['eligible'] === 4325);
     $this->travel(1)->minute();
+    $this->get($this->screen)->assertSeeText('Est. Mon, Dec 28');
+    config(['marketplace.stripe_platform.pilot_payout_maker_ids' => (string) ($makerId + 1)]);
+    $this->get($this->screen)->assertDontSeeText('Est. Mon')->assertSeeText('Payments still require review')
+        ->assertViewHas('balance', fn ($balance) => $balance['eligible'] === 4325);
+    config(['marketplace.stripe_platform.pilot_payout_maker_ids' => (string) $makerId]);
     $this->get($this->screen)->assertSeeText('Est. Mon, Dec 28');
     $statement = Statement::create(['uuid' => (string) Str::uuid(), 'status' => 'transferred', 'maker_id' => $makerId, 'amount_cents' => 4325]);
     LedgerEntry::oldest('id')->first()->update(['statement_id' => $statement->id]);
@@ -169,6 +194,74 @@ it('shows an offline finance summary and blocks unapproved shops, revoked owners
     $this->get($this->screen)->assertDontSeeText('Set up payouts')->assertDontSeeText('Sandbox');
     $this->post($this->start, ['action' => 'start'])->assertForbidden();
     Http::assertNothingSent();
+});
+
+it('blocks uninvited live payout setup before creating a reservation or calling Stripe', function () {
+    config(['marketplace.stripe_platform.live' => true]);
+    $this->partialMock(MarketplaceStripePlatform::class)->shouldReceive('enabled')->andReturnTrue();
+    $id = $this->maker->id;
+    foreach ([null, '', '*', (string) ($id + 1), $id.',*', '0'.$id, $id.':1'] as $list) {
+        config(['marketplace.stripe_platform.pilot_payout_maker_ids' => $list]);
+        $this->get($this->screen)->assertOk()->assertDontSeeText('Set up payouts');
+        $this->post($this->start, ['action' => 'start'])->assertForbidden();
+    }
+    expect(Operation::where('kind', 'mm_maker_recipient')->exists())->toBeFalse();
+    Http::assertNothingSent();
+});
+
+it('checks the live invite again before retrying an unconfirmed recipient', function () {
+    $key = 'marketplace.stripe_platform.pilot_payout_maker_ids';
+    config(['marketplace.stripe_platform.live' => true, $key => (string) $this->maker->id,
+        'marketplace.stripe_platform.automatic_payouts' => false]);
+    $this->partialMock(MarketplaceStripePlatform::class)->shouldReceive('enabled')->andReturnTrue();
+    Http::fake(['https://api.stripe.com/v1/account' => Http::response($this->platform),
+        'https://api.stripe.com/v2/core/accounts' => Http::response([], 503)]);
+    $this->post($this->start, ['action' => 'start'])->assertSessionHasErrors('payouts');
+    $original = Operation::where('kind', 'mm_maker_recipient')->sole();
+    config([$key => null]);
+    $this->get($this->screen)->assertOk()->assertDontSeeText('Continue setup');
+    $this->post($this->start, ['action' => 'start'])->assertForbidden();
+    expect($original->fresh()->status)->toBe('reserved');
+    Http::assertSentCount(2);
+});
+
+it('keeps an existing owner’s return and account management open after their live invitation ends', function () {
+    $id = $this->maker->id;
+    $key = 'marketplace.stripe_platform.pilot_payout_maker_ids';
+    config(['marketplace.stripe_platform.live' => true, $key => '999, '.$id,
+        'marketplace.stripe_platform.automatic_payouts' => false]);
+    $this->partialMock(MarketplaceStripePlatform::class)->shouldReceive('enabled')->andReturnTrue();
+    $metadata = [...$this->recipient['metadata'], 'marketplace_mode' => 'live'];
+    $link = [...$this->link, 'livemode' => true];
+    $dashboard = 'https://accounts.stripe.com/r/acct_maker#test';
+    Http::fake([
+        'https://api.stripe.com/v1/account' => Http::response($this->platform),
+        'https://api.stripe.com/v1/balance_settings' => Http::response($this->daily),
+        'https://api.stripe.com/v2/core/accounts' => Http::response([...$this->incomplete, 'livemode' => true, 'metadata' => $metadata]),
+        'https://api.stripe.com/v2/core/accounts/acct_maker*' => Http::response([...$this->recipient, 'livemode' => true, 'metadata' => $metadata]),
+        'https://api.stripe.com/v2/core/account_links' => Http::sequence()->push($link)
+            ->push([...$link, 'use_case' => ['type' => 'account_dashboard'], 'url' => $dashboard]),
+    ]);
+    $this->get($this->screen)->assertOk()->assertSeeText('Set up payouts');
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->url);
+    $callback = Http::recorded(fn ($r) => $r->url() === 'https://api.stripe.com/v2/core/account_links')
+        ->sole()[0]['use_case']['account_onboarding']['return_url'];
+    config([$key => '']);
+    $this->get($this->screen)->assertOk()->assertSeeText('Continue setup');
+    $this->get($callback)->assertRedirect($this->screen);
+    $this->get($this->screen)->assertOk()->assertSeeText('Manage in Stripe');
+    $this->post($this->start, ['action' => 'manage'])->assertRedirect($dashboard);
+    expect(Http::recorded(fn ($r) => $r->url() === 'https://api.stripe.com/v2/core/accounts'))->toHaveCount(1);
+});
+
+it('keeps sandbox setup available when the live invitation list is empty', function () {
+    config(['marketplace.stripe_platform.pilot_payout_maker_ids' => '']);
+    Http::fake([
+        'https://api.stripe.com/v1/account' => Http::response($this->platform),
+        'https://api.stripe.com/v2/core/accounts' => Http::response($this->incomplete),
+        'https://api.stripe.com/v2/core/account_links' => Http::response($this->link),
+    ]);
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->url);
 });
 
 it('resumes an expired Stripe link with the original recipient and verifies its status on return', function () {
@@ -225,7 +318,7 @@ it('resumes an expired Stripe link with the original recipient and verifies its 
     $this->get($links[0]['return_url'])->assertRedirect($this->screen);
     expect($operation->fresh()->status)->toBe('incomplete');
     $this->get($links[1]['return_url'])->assertRedirect($this->screen);
-    $this->get($this->screen)->assertSeeText('Bank connected')->assertSeeText('Mondays')->assertDontSee('acct_maker');
+    $this->get($this->screen)->assertSeeText('Bank connected')->assertSeeText('US banking days')->assertDontSee('acct_maker');
     $this->post($this->start, ['action' => 'manage'])->assertRedirect('https://accounts.stripe.com/r/acct_maker#alu_test_dashboard');
     $this->get($links[2]['refresh_url'])->assertRedirect('https://accounts.stripe.com/r/acct_maker#alu_test_dashboard');
     expect(app(MakerStripeOnboarding::class)->destination($this->maker->id))->toBe('acct_maker')

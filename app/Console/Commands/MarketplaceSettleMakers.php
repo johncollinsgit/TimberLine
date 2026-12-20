@@ -11,7 +11,7 @@ class MarketplaceSettleMakers extends Command
 {
     protected $signature = 'marketplace:settle-makers';
 
-    protected $description = 'Transfer eligible weekly earnings to enrolled Markets & Makers sellers';
+    protected $description = 'Transfer eligible earnings to enrolled Markets & Makers sellers';
 
     public function handle(MarketplaceMakerSettlements $settlements): int
     {

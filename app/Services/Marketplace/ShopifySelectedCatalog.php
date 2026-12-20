@@ -43,6 +43,29 @@ class ShopifySelectedCatalog
         return $data;
     }
 
+    /** Use the tenant's existing read grant. This is independent of the checkout channel. */
+    public function locationStock(ShopifyStore $store, string $variant, string $location): array
+    {
+        $query = <<<'GRAPHQL'
+query MarketplaceLocationStock($variant: ID!, $location: ID!) {
+  shop { id myshopifyDomain currencyCode }
+  productVariant(id: $variant) {
+    id price availableForSale inventoryPolicy sellableOnlineQuantity
+    product { id status onlineStoreUrl }
+    inventoryItem {
+      id tracked requiresShipping
+      inventoryLevel(locationId: $location) {
+        location { id isActive fulfillsOnlineOrders }
+        quantities(names: ["available"]) { name quantity }
+      }
+    }
+  }
+}
+GRAPHQL;
+
+        return $this->request($store, $query, compact('variant', 'location'));
+    }
+
     private const BROWSE = <<<'GRAPHQL'
 query SelectedCatalogBrowse($after: String, $groupsAfter: String, $groups: Boolean!, $id: ID!, $group: Boolean!) {
   shop { myshopifyDomain currencyCode }
@@ -257,7 +280,7 @@ GRAPHQL;
     private function variant(ShopifyStore $store, string $id): ?array
     {
         abort_unless(preg_match('/^[1-9][0-9]{0,19}$/D', $id), 422);
-        $query = 'query SelectedCatalogVariant($id: ID!) { shop { myshopifyDomain currencyCode primaryDomain { host } } productVariant(id: $id) { '.self::FIELDS.' } }';
+        $query = 'query SelectedCatalogVariant($id: ID!) { shop { myshopifyDomain currencyCode primaryDomain { host } } productVariant(id: $id) { '.self::FIELDS.StorePhotos::DETAIL.' } }';
         $data = $this->request($store, $query, ['id' => 'gid://shopify/ProductVariant/'.$id]);
         abort_unless(array_key_exists('productVariant', $data), 503);
 
@@ -279,18 +302,14 @@ GRAPHQL;
             || ! preg_match('~^/(?:[a-zA-Z-]{2,10}/)?products/[a-zA-Z0-9%_-]+$~D', $url['path'] ?? '')) {
             return null;
         }
-        $photo = data_get($node, 'media.nodes.0.image.url') ?? data_get($product, 'featuredMedia.image.url');
-        $photoUrl = parse_url((string) $photo);
-        if (($photoUrl['scheme'] ?? '') !== 'https' || ! in_array($photoUrl['host'] ?? '', [...$hosts, 'cdn.shopify.com'], true) || isset($photoUrl['user']) || isset($photoUrl['port'])) {
-            $photo = null;
-        }
         $quantity = $item['tracked'] && is_int($node['sellableOnlineQuantity']) ? max(0, $node['sellableOnlineQuantity']) : null;
         $available = $node['availableForSale'] && (! $item['tracked'] || $node['inventoryPolicy'] === 'CONTINUE' || ($quantity ?? 0) > 0);
 
         return ['product_id' => (string) $product['legacyResourceId'], 'inventory_item_id' => (string) $item['legacyResourceId'],
             'title' => $product['title'], 'visible' => true, 'snapshot' => ['weight_oz' => MakerShippingSetup::shopifyWeight($node), 'physical' => $item['requiresShipping'] ?? null,
                 'option' => $node['title'], 'options' => $node['selectedOptions'] ?? [],
-                'category' => $product['productType'] ?? null, 'description' => $product['description'] ?? null, 'photo' => $photo,
+                'category' => $product['productType'] ?? null, 'description' => $product['description'] ?? null,
+                ...StorePhotos::snapshot($node, $product, $hosts),
                 'price_cents' => MarketplaceShopify::cents($node['price']), 'available' => (bool) $available,
                 'seller_reference' => ChannelVariant::sealedReference($node),
                 'url' => 'https://'.$url['host'].$url['path'].'?variant='.$id]];

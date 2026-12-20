@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Marketplace;
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
-use App\Services\Marketplace\MarketApplications;
+use App\Services\Marketplace\MakerPlanStamps;
 use App\Services\Marketplace\MarketCovers;
 use App\Services\Marketplace\MarketplaceAccess;
 use Illuminate\Http\Request;
@@ -14,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 
 class MakerMarketPlanController extends Controller
 {
-    public function __construct(private MarketplaceAccess $access, private MarketApplications $applications) {}
+    public function __construct(private MarketplaceAccess $access, private MakerPlanStamps $stamps) {}
 
     public function show(Request $request, int $id)
     {
@@ -51,7 +51,7 @@ class MakerMarketPlanController extends Controller
         $save = $action === 'save';
         $plan = $maker->private_details['market_plan'] ?? [];
         $version = $plan['version'] ?? 0;
-        $revision = $this->stamp('plan', [$maker->id, $request->session()->get('marketplace_identity'), $version]);
+        $revision = $this->stamps->stamp('plan', [$maker->id, $request->session()->get('marketplace_identity'), $version]);
         if ($data && ! hash_equals($revision, $data['revision'])) {
             throw ValidationException::withMessages(['revision' => 'Your market plan changed. Review the saved dates and try again.']);
         }
@@ -72,8 +72,8 @@ class MakerMarketPlanController extends Controller
         $choices = $dates = $selected = $changed = [];
         foreach ($markets as $market) {
             $id = $market->id;
-            $dates[$id] = $this->stamp('date', [$id, $market->name, $this->applications->eventVersion($market)]);
-            $choices[$id] = $id.':'.$this->stamp('choice', [$revision, $dates[$id], $participation->get($id)]);
+            $dates[$id] = $this->stamps->date($market);
+            $choices[$id] = $id.':'.$this->stamps->stamp('choice', [$revision, $dates[$id], $participation->get($id)]);
             if ($confirmed->has($id)) {
                 continue;
             }
@@ -90,7 +90,7 @@ class MakerMarketPlanController extends Controller
         }
 
         // Bind the review to this owner, shop and exact set of dated choices.
-        $receipt = $this->stamp('review', [$revision, array_intersect_key($choices, array_flip($selected))]);
+        $receipt = $this->stamps->stamp('review', [$revision, array_intersect_key($choices, array_flip($selected))]);
         if (isset($data['receipt']) && ! hash_equals($receipt, $data['receipt'])) {
             throw ValidationException::withMessages(['receipt' => 'Review your chosen dates again before saving.']);
         }
@@ -114,10 +114,5 @@ class MakerMarketPlanController extends Controller
         return response()->view('marketplace.maker-market-plan', compact(
             'maker', 'markets', 'participation', 'confirmed', 'selected', 'choices', 'changed', 'revision', 'review', 'receipt'
         ))->header('Cache-Control', 'private, no-store');
-    }
-
-    private function stamp(string $purpose, array $data): string
-    {
-        return hash_hmac('sha256', 'maker-plan:'.$purpose.':'.json_encode($data, JSON_THROW_ON_ERROR), config('app.key'));
     }
 }

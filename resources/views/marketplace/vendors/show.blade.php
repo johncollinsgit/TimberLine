@@ -7,6 +7,9 @@
     <p>Private booth details · {{ $vendor->name }}</p>
     <h1>{{ $market->name }}</h1>
     <p>{{ $market->dateLabel() }}<br>{{ $market->address }}</p>
+    @if($market->hasCancellationNotice)
+        <p class="call-note">The organizer cancelled this date.</p>
+    @endif
     @if($vendor->maker_id && $vendor->status === 'confirmed' && $market->status === 'published' && $vendor->maker?->status === 'approved')
         <a class="text-link" href="{{ route('marketplace.public.organizer.messages', ['marketId' => $market->id, 'channel' => 'vendors']) }}">Vendor messages</a>
     @endif
@@ -52,10 +55,10 @@
             <p>Arrange payment directly with the organizer if you don’t have an invoice.</p>
         @endif
         @if($vendor->status === 'invited' && $market->starts_at->isFuture())
-            @unless($vendor->accepted_at)
-                @if($application?->status === 'offered' && filled($application->submission['terms'] ?? null))
-                    <p class="call-note">{{ $application->submission['terms'] }}</p>
-                @endif
+            @if(! $vendor->accepted_at && $application?->status === 'offered' && filled($application->submission['terms'] ?? null))
+                <p class="call-note">{{ $application->submission['terms'] }}</p>
+            @endif
+            @unless($vendor->accepted_at || $market->hasCancellationNotice)
                 @if($vendor->balanceCents() && $vendor->details['confirmation'] === 'payment')
                     <p>Accept to hold this space for up to {{ $vendor->details['hold_hours'] }} hours or until market start. If unpaid, the organizer will {{ ['manual'=>'review the hold','release'=>'release the space','waitlist'=>'move you to the waitlist'][$vendor->details['overdue']] }}.</p>
                 @else
