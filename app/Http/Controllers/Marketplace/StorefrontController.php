@@ -194,10 +194,15 @@ class StorefrontController extends Controller
         $goods = $catalog->items()->where('maker_slug', $makerSlug);
         $item = $goods->firstWhere('slug', $productSlug);
         abort_unless($item, 404);
+        $item['stock_status'] = app(\App\Services\Marketplace\ShopifyLocationStock::class)->editorialStatus($maker, $item);
+        if (in_array($item['stock_status'], ['unknown', 'sold_out'], true)) {
+            $item['checkout_url'] = null;
+        }
 
         $identity = $access->identity($request);
 
         return view('marketplace.editorial-product', [
+            'studio' => app(\App\Services\Marketplace\StudioPickup::class)->forProduct($maker, $item),
             'shopIdentity' => $identity, 'savedReferralIds' => $favorites->savedReferralIds($identity), 'referralSource' => 'product',
             'item' => $item, 'maker' => $maker, 'markets' => $profile->markets($maker),
             'people' => $profile->linkedProfiles($maker), 'related' => $goods->where('slug', '!=', $productSlug)->take(4),

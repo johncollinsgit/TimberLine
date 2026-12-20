@@ -10,6 +10,68 @@ Markets & Makers uses its dedicated US merchant account as the Stripe Connect pl
 
 Keep standard native commission at 10% of merchandise plus 3% and 25¢ processing per paid order. The fixed amount is shared across the order by merchandise value. Retain the verified Retail benefit, negotiated agreements and organizer terms. No buyer surcharge. For $50 and $30 of merchandise at the standard rate, plus $6 shipping per maker, seller credits are $49.35 and $32.00. A simulated $6.44 tax brings the buyer total to $98.44. Sales tax, postage obligations, maker earnings and organizer amounts are separate from platform earnings. Stripe charges, Connect costs, disputes, refunds and shipping adjustments still need reconciliation against provider statements.
 
+## Maker agreement and setup
+
+Choose **Markets & Makers** or **Both checkouts** in Shop setup. The owner can
+review the effective shop rate and any product-specific rates before picking a
+delivery method. Each offer uses the published fee schedule, the shop's verified
+Retail benefit where eligible, or the applicable negotiated override. Only an
+active owner of an approved shop can accept. Saving a path or setting up a bank
+account never signs a contract.
+
+The rate acceptance and its `maker.agreement_accepted` audit record commit together.
+The record identifies the maker, signing identity, acceptance, checkout
+provider, version, text and digest. Setup and checkout require a matching
+signature for versioned offers. A legacy Shopify cart signature cannot
+authorize a native order. Increment `MakerAgreement::VERSION` when publishing
+revised terms requiring new consent. Each signature is retained, even if its
+rate ID stays the same. Replays do not add a second signature. Agreements
+predating versioned receipts retain their original eligibility. Review prior
+signed copies in **Maker agreement**. Cancellation cost recovery requires
+its own approved optional addendum and the original checkout receipt.
+
+**Finances** resumes [Stripe-hosted onboarding](https://docs.stripe.com/connect/hosted-onboarding).
+Stripe collects identity and bank information. After the redirect, check the
+provider status before treating a bank as connected. A completed setup does
+not authorize checkout, fulfillment, transfers or live sales. Transfer timing
+uses the configured schedule and bank arrival remains separate. An absent
+calendar blocks new live native signatures. Verify the third-banking-day
+schedule and per-sale first deposit hold before inviting pilot makers.
+
+For Shopify-hosted sales, review the separate Shopify agreement and billing in
+the connected catalog. The legacy central Shopify cart retains its published
+rate agreement without native Stripe payout clauses.
+
+## Studio pickup and Shopify stock
+
+Check an approved maker's pending, unallocated Everbranch listing against
+its retail store before showing availability. Use the verified workspace
+manager's user ID. The location is the numeric Shopify location ID.
+
+```sh
+php artisan marketplace:shopify-stock MAKER_SLUG LISTING_SLUG LOCATION_ID --owner=MANAGER_ID
+```
+
+1. Check the source product, option, inventory item, USD price, store and
+   location. Confirm the studio's address and Google Maps listing. Record
+   the review date, local time zone, regular hours and special closures
+   under the maker's reviewed studio pickup settings. The display hides
+   regular hours after 30 days. Review again after holiday changes.
+2. Repeat with `--bind` to save the source and audit record. The command
+   leaves the listing pending and moves no inventory. Availability uses the
+   lower of the live location count and the online quantity. A failed read
+   suspends purchasing. Confirm the public item, the private count and the
+   absence of a second native allocation. No buyer, seller or billing consent
+   is implied. Shopify checkout still requires separate channel approval.
+3. Show pickup hours only for confirmed pickups. Wait for a ready notice
+   before inviting the shopper to visit. Verify carrier quotes separately.
+   Never activate pickup across a whole store to display a studio address.
+4. For a future handoff, stop sharing the Shopify option, reconcile open
+   orders and carts, archive the Shopify product and reconcile the old
+   mirror to zero. Run the command with `--release` only after confirming
+   the archived source. A retired source stays closed. Verify a new physical
+   count and allocate it to the original draft before native approval.
+
 ## Rollout plan
 
 1. **Isolate the platform.** Use the verified Markets & Makers store and a dedicated US Stripe account. For local tests use only a disposable database, test merchant binding and sandbox credentials. Keep public checkout and live payments off. Never put provider credentials in fixtures, receipts, logs or Git.

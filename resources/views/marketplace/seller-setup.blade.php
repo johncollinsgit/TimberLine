@@ -42,9 +42,8 @@
 @section('content')
 <div class="page-shell setup-guide">
     <div class="shop-title">
-        @if($maker->avatarUrl())<img src="{{ $maker->avatarUrl() }}" alt="">@endif
-        <h1>{{ $maker->name }}</h1>
-        <a href="{{ route('marketplace.public.demo.soap') }}">Soap shop demo</a>
+        <h1>Shop setup</h1>
+        @if(empty($plan['path']))<a href="{{ route('marketplace.public.demo.soap') }}">Soap shop demo</a>@endif
     </div>
     @if($maker->status==='pending')<p>Profile in review</p>@endif
     <section class="panel">
@@ -60,8 +59,8 @@
                 <div class="path-note" aria-live="polite">
                     <span id="how-community">Share your work now. Sell later.</span>
                     <span id="how-shopify">Customers check out in your Shopify store.</span>
-                    <span id="how-marketplace">Set aside stock for sales here.</span>
-                    <span id="how-both">Set aside separate stock for each checkout.</span>
+                    <span id="how-marketplace">Take payment here. Set up your bank securely in Stripe.</span>
+                    <span id="how-both">Use both checkouts. Confirm stock and terms for each.</span>
                 </div>
                 @if(isset($plan['submitted']))<p>Changing checkout paths pauses selling until the new setup is reviewed.</p>@endif
                 <button class="button" name="action" value="path">Continue</button>
@@ -71,6 +70,22 @@
         @if($studio)<a class="step" href="/maker/{{ $maker->id }}/studio"><b>Studio</b><span>Videos</span></a>@endif
         @if(isset($plan['path']))
             @if($native)
+                <a class="step" href="/maker/{{ $maker->id }}?tab=agreements">
+                    <b>Maker agreement</b>
+                    <span>{{ $pendingAgreements ? 'Review'.($pendingAgreements > 1 ? ' ('.$pendingAgreements.')' : '') : 'Accepted' }}</span>
+                </a>
+                <a class="step" href="/maker/{{ $maker->id }}?tab=earnings">
+                    <b>Finances &amp; payouts</b>
+                    <span>{{ match ($payoutStatus) {
+                        'ready' => 'Bank connected',
+                        'new' => 'Set up payouts',
+                        'reserved', 'incomplete' => 'Continue setup',
+                        'verifying' => 'Check status',
+                        'unapproved' => 'After approval',
+                        'platform_blocked', 'support', 'expired' => 'Get help',
+                        default => 'View finances',
+                    } }}</span>
+                </a>
                 <a class="step" href="/maker/{{ $maker->id }}/bring"><b>Bring your products</b><span>{{ $listings->count() }} approved</span></a>
                 <a class="step" href="/maker/{{ $maker->id }}?tab=products"><b>Products & stock</b><span>Manage</span></a>
             @endif
@@ -86,11 +101,8 @@
             @if(isset($methods['pickup']) && $maker->status==='approved')
                 <a class="step" href="{{ route('marketplace.public.pickup.maker',$maker->id) }}"><b>Pickup locations</b><span>Set offers</span></a>
             @endif
-            @if($methods)
-                <details><summary><b>Getting paid</b><span>Review</span></summary>
-                    @php($fees = \App\Services\Marketplace\MarketplaceRates::labels())
-                    <p>Marketplace commission is <strong>{{ $fees[$maker->hasRetailFeeBenefit() ? 'retail' : 'standard'] }}</strong> on merchandise under standard terms. Card fees are separate. <a href="{{ route('marketplace.public.fees') }}">See examples</a></p>
-                    @if(isset($methods['shopify']))
+            @if(isset($methods['shopify']))
+                <details><summary><b>Shopify payments</b><span>Review</span></summary>
                         <p>Customers pay your Shopify store. You pay your processor. Review commissions in <a href="/maker/{{ $maker->id }}/store-catalog">your catalog</a>.</p>
                         <a class="text-link" href="/maker/{{ $maker->id }}/store-catalog?payments=1#shop-pay">Set up Shop Pay</a>
                         @if(config('evergrove_channel.paid_enabled'))
@@ -100,14 +112,6 @@
                         @elseif($connected)
                             <p>Paid checkout opens after marketplace billing is verified.</p>
                         @endif
-                    @endif
-                    @if($native)
-                        <p>We deduct commission and {{ $fees['processing'] }} processing per paid order. <a href="/maker/{{ $maker->id }}?tab=agreements">Review your rates</a></p>
-                        @if($maker->status === 'approved')
-                            <a class="button secondary" href="/maker/{{ $maker->id }}?tab=earnings">Finances &amp; payouts</a>
-                        @endif
-                        @if(isset($methods['shipping']))<p>Shipping credits offset postage and adjustments. A negative balance pauses new labels until repaid.</p>@endif
-                    @endif
                 </details>
             @endif
             <details><summary><b>Preview your page</b><span>View</span></summary>
