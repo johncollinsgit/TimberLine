@@ -8,8 +8,11 @@ use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCardWindow;
 use App\Services\Marketplace\MarketplaceCheckout;
 use App\Services\Marketplace\MarketplaceNativeCheckout;
+use App\Services\Marketplace\MarketplacePilotAccess;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -23,6 +26,22 @@ class CardWindowController extends Controller
             && (! $row->identity_id || $row->identity_id === app(MarketplaceAccess::class)->identity($request)?->id), 404);
 
         return $row;
+    }
+
+    public function checkAccess(Request $request, string $uuid, MarketplacePilotAccess $pilot): JsonResponse
+    {
+        DB::transaction(function () use ($request, $uuid, $pilot) {
+            $row = $this->owned($request, $uuid);
+            $locked = Checkout::lockForUpdate()->findOrFail($row->id);
+            abort_unless($locked->status === 'card_ready' && $locked->expires_at->isFuture()
+                && isset($locked->snapshot['pilot_factor_version']) && $pilot->canOffer($locked), 409);
+            $cart = $locked->provider_cart;
+            $timestamp = now()->timestamp;
+            $cart['pilot_approvals'][$timestamp] = $timestamp;
+            $locked->update(['provider_cart' => $cart]);
+        });
+
+        return response()->json(['approved' => true])->header('Cache-Control', 'private, no-store');
     }
 
     public function refresh(Request $request, string $uuid, MarketplaceNativeCheckout $payments): RedirectResponse

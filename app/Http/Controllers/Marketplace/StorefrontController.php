@@ -22,6 +22,7 @@ use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCheckout;
 use App\Services\Marketplace\MarketplaceFeed;
 use App\Services\Marketplace\MarketplaceNativeCheckout;
+use App\Services\Marketplace\MarketplacePilotAccess;
 use App\Services\Marketplace\MarketplaceShopCategories;
 use App\Services\Marketplace\PublicDiscovery;
 use App\Services\Marketplace\ShopifyVideoAttribution;
@@ -299,9 +300,15 @@ class StorefrontController extends Controller
         $native = config('marketplace.checkout_provider') === 'everbranch';
         $holds = $checkout->cardHolds($request)->orderBy('id')->get()->keyBy('group_key');
         $prices = [];
+        $pilot = app(MarketplacePilotAccess::class);
         if ($native && $checkoutReady) {
             foreach ($groups as $key => $group) {
                 if (! isset($holds[$key]) && ! isset($delivery['blocked'][$key])) {
+                    if ($issue = $pilot->bagIssue($request, $key, array_column($group['lines'], 'listing'))) {
+                        $delivery['pilot_issue'][$key] = $issue;
+
+                        continue;
+                    }
                     $prices[$key] = app(MarketplaceNativeCheckout::class)->bagPrices($group, $settings, $rated);
                 }
             }
@@ -322,6 +329,7 @@ class StorefrontController extends Controller
         $checkout->requireEditable($request, 'shipping');
         $entries = $checkout->groups($request)['shipping']['lines'] ?? [];
         abort_unless($entries && count($entries) <= 90 && $fedex->required() && ! $checkout->blockers(), 422);
+        app(MarketplacePilotAccess::class)->guardBag($request, 'shipping', array_column($entries, 'listing'));
         foreach ($entries as $entry) {
             $listing = $entry['listing'];
             abort_unless($listing->status === 'approved' && $listing->maker->status === 'approved'
@@ -415,13 +423,14 @@ class StorefrontController extends Controller
                     ->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
             }
         }
+        $paused = $attempt->status === 'card_ready' && ! app(MarketplacePilotAccess::class)->canOffer($attempt);
         if ($request->wantsJson()) {
             $finished = in_array($attempt->status, ['expired', 'cancelled'], true)
                 || ($attempt->status === 'paid' && $attempt->order()->exists());
 
             $status = compact('finished');
             if ($attempt->snapshot['manual_card'] ?? false) {
-                $status['card_state'] = $attempt->status;
+                $status['card_state'] = $paused ? 'paused' : $attempt->status;
             }
 
             return response()->json($status)
@@ -441,7 +450,7 @@ class StorefrontController extends Controller
             }
         }
 
-        return response()->view('marketplace.checkout-status', compact('attempt', 'choices', 'remaining', 'canViewOrder'))
+        return response()->view('marketplace.checkout-status', compact('attempt', 'choices', 'remaining', 'canViewOrder', 'paused'))
             ->header('Cache-Control', 'private, no-store');
     }
 

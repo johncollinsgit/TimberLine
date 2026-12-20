@@ -18,7 +18,7 @@ final class BagDelivery
         $viewer = $this->access->identity($request);
         $cart = $request->session()->get('marketplace_cart', []);
         $held = Checkout::where('session_hash', app(MarketplaceCheckout::class)->owner($request))
-            ->whereIn('status', ['creating', 'sending', 'unknown', 'ready', 'wallet_ready', 'wallet_session', 'wallet_submitting', 'wallet_submitted', 'wallet_unknown', 'paypal_ready', 'paypal_creating', 'paypal_approval', 'paypal_capture_sending', 'paypal_capture_unknown'])
+            ->whereIn('status', ['creating', 'sending', 'unknown', 'ready', ...MarketplaceCardWindow::OPEN, 'wallet_ready', 'wallet_session', 'wallet_submitting', 'wallet_submitted', 'wallet_unknown', 'paypal_ready', 'paypal_creating', 'paypal_approval', 'paypal_capture_sending', 'paypal_capture_unknown'])
             ->pluck('group_key')->all();
         $all = $items = $blocked = [];
         $lines = collect($groups)->pluck('lines')->collapse();
@@ -155,6 +155,8 @@ final class BagDelivery
         $cart = $request->session()->get('marketplace_cart');
         foreach ($choice['lines'] as $option) {
             $entry = $cart[$option['key']];
+            $checkout->requireEditable($request, $entry['group']);
+            $checkout->requireEditable($request, $option['target']);
             $listing = \App\Models\Marketplace\Listing::findOrFail($entry['listing_id']);
             $selection = array_filter(array_intersect_key($option, ['agreement' => true, 'ask_id' => true]));
             $this->launch->guard($listing, $option['target']);

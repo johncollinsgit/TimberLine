@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Checkout;
 use App\Services\Marketplace\MarketplaceCheckout;
 use App\Services\Marketplace\MarketplacePayPal;
+use App\Services\Marketplace\MarketplacePilotAccess;
 use Illuminate\Http\Request;
 
 class PayPalController extends Controller
@@ -20,6 +21,11 @@ class PayPalController extends Controller
         $checkout = $this->owned($request, $uuid);
         if ($checkout->status === 'paid') {
             return redirect('/checkout/'.$uuid);
+        }
+
+        if (app(MarketplacePilotAccess::class)->active()
+            && in_array($checkout->status, ['paypal_ready', 'paypal_creating', 'paypal_approval'], true)) {
+            return view('marketplace.payment-paused', compact('checkout'));
         }
 
         return view('marketplace.paypal', ['checkout' => $checkout]);

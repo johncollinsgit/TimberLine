@@ -184,8 +184,13 @@ async function check(engine, browser, width) {
     screen = 'entry';
     cardUnavailable = true;
     await page.goto(checkout);
-    assert(await pay.isDisabled());
+    assert(await pay.isHidden());
     assert.match(await page.locator('#mm-card-error').innerText(), /Card form unavailable/);
+    cardUnavailable = false;
+    await page.getByRole('link', { name: 'Reload card form' }).click();
+    await page.waitForFunction(() => typeof window.showTestCard === 'function');
+    await page.evaluate(() => window.showTestCard());
+    assert(await pay.isEnabled());
     await nextPost(null, () => page.goto(checkout + '?returned=1', { waitUntil: 'commit' }));
     assert.equal(page.url(), checkout);
     assert.deepEqual(errors, []);

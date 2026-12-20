@@ -27,10 +27,10 @@
 .fedex-desk summary {list-style:none;text-decoration:underline;text-underline-offset:3px}
 .fedex-desk summary::-webkit-details-marker {display:none}
 .fedex-desk .button.secondary {background:white;border:1px solid #c5d4c8;color:#1b412f}
-.fedex-desk summary,.fedex-desk .refresh {cursor:pointer;font-size:13px;min-height:42px;line-height:42px}
+.fedex-desk summary,.fedex-desk .refresh {cursor:pointer;font-size:13px;min-height:44px;line-height:44px}
 .fedex-desk .refresh {border:0;padding:0;background:none;color:#1a523a;font-weight:600}
-.fedex-desk .text-link {font-size:13px}
-.fedex-desk .check {display:flex;align-items:center;gap:8px;margin:8px 0}
+.fedex-desk .text-link {display:inline-flex;align-items:center;font-size:13px;min-height:44px}
+.fedex-desk .check {display:flex;align-items:center;gap:8px;margin:8px 0;min-height:44px}
 @media(max-width:650px){
     .mm-main:has(.fedex-desk) {padding:10px 12px 28px}
     .fedex-desk {gap:10px}
