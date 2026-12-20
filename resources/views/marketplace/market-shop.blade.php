@@ -12,7 +12,7 @@
 .market-shopping .msc-card img {width:100%;aspect-ratio:5/4;object-fit:cover;border-radius:12px;background:#f1eee5}
 .market-shopping .msc-card small {color:#496556;font-weight:600}
 .market-shopping .msc-card strong {font-size:18px}
-.market-shopping .msc-card:hover strong {text-decoration:underline}
+.market-shopping a.msc-card:hover strong {text-decoration:underline}
 .market-shopping .msc-group {margin:24px 0;border-top:1px solid #dedfd7;padding-top:18px}
 @media(max-width:580px){
     .market-shopping .msc-cards {grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}
@@ -71,13 +71,23 @@
             <p>Browse and save these finds. A shop listing does not reserve it for this market.</p>
             <div class="msc-cards">
                 @foreach($store as $card)
-                    @php($row = $card['selected'])
-                    <a class="msc-card" href="{{ route('marketplace.public.selected-catalog.visit',$row->id) }}">
-                        @if($photo = $row->snapshot['photo'] ?? null)<img src="{{ $photo }}" alt="" loading="lazy">@endif
-                        <small>{{ $row->maker->name }} · {{ \App\Services\Marketplace\EventBooths::label($market->makers->find($row->maker_id)->pivot->booth) }}</small>
-                        <strong>{{ $row->title }}</strong>
-                        <span>From ${{ number_format($card['variants']->min('snapshot.price_cents')/100,2) }}</span>
-                    </a>
+                    @continue(! $card['selected'])
+                    @php($tile = \App\Services\Marketplace\StoreProductCards::tile($card))
+                    @if($tile['url'])
+                        <a class="msc-card" href="{{ $tile['url'] }}">
+                    @else
+                        <div class="msc-card">
+                    @endif
+                        @if($tile['photo'])<img src="{{ $tile['photo'] }}" alt="" loading="lazy">@endif
+                        <small>{{ $tile['maker']->name }} · {{ \App\Services\Marketplace\EventBooths::label($market->makers->find($tile['maker']->id)->pivot->booth) }}</small>
+                        <strong>{{ $tile['title'] }}</strong>
+                        <span>{{ $tile['from'] ? 'From ' : '' }}${{ number_format($tile['price']/100,2) }}</span>
+                        @unless($tile['url'])<small>Sold out at the maker’s store</small>@endunless
+                    @if($tile['url'])
+                        </a>
+                    @else
+                        </div>
+                    @endif
                 @endforeach
             </div>
             {{ $store->links('marketplace.partials.pagination') }}
