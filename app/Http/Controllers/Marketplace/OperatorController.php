@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Audit;
+use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\Connection;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
@@ -22,6 +23,7 @@ use App\Services\Marketplace\MakerPlusOrganizerInvites;
 use App\Services\Marketplace\MarketCloseout;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceAccounting;
+use App\Services\Marketplace\MarketplaceCardWindow;
 use App\Services\Marketplace\MarketplaceCashControl;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceCheckout;
@@ -30,6 +32,8 @@ use App\Services\Marketplace\MarketplaceOrders;
 use App\Services\Marketplace\MarketplaceRates;
 use App\Services\Marketplace\MarketplaceShopify;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -77,6 +81,7 @@ class OperatorController extends Controller
 
         return response()->view('marketplace.operator', [
             ...$report,
+            'unresolved' => $tab === 'orders' ? $this->unresolvedCards($request) : null,
             'plusRequests' => $tab === 'makers' ? app(MakerPlus::class)->invitations()
                 ->orderBy('requested_at')->orderBy('shop.id')->paginate(15, ['*'], 'plus_requests')
                 ->withQueryString()->fragment('plus-requests') : null,
@@ -106,6 +111,43 @@ class OperatorController extends Controller
             'attempts' => \App\Models\Marketplace\Checkout::select('id', 'uuid', 'provider', 'status', 'failure_code', 'created_at')->latest('id')->limit(50)->get(),
             'audits' => Audit::query()->latest('id')->limit(30)->get(),
         ], 200, ['Cache-Control' => 'private, no-store']);
+    }
+
+    /** Only operators see these references. An elapsed deadline cannot establish payment or release stock. */
+    private function unresolvedCards(Request $request): LengthAwarePaginator
+    {
+        $page = LengthAwarePaginator::resolveCurrentPage('review_page');
+        $size = 25;
+        $rows = [];
+        $count = 0;
+        $now = now();
+        $open = Checkout::where('provider', 'stripe')->whereNull('paid_at')->doesntHave('order')
+            ->where(fn ($q) => $q->where(fn ($missing) => $missing->whereNull('provider_session_ref')
+                ->where('failure_code', 'stripe_session_review')->where('status', 'unknown'))
+                ->orWhere(fn ($event) => $event->where('group_key', 'like', 'pickup:%')->where('expires_at', '<=', $now)
+                    ->whereIn('status', ['creating', 'sending', 'ready', 'unknown', ...MarketplaceCardWindow::OPEN])))
+            ->oldest('created_at')->oldest('id')
+            ->select(['uuid', 'created_at', 'snapshot', 'status', 'failure_code', 'provider_session_ref', 'group_key', 'expires_at']);
+        // Snapshot terms are encrypted. Filter before paging so an unrelated pickup can't hide a later expired attempt.
+        foreach ($open->cursor() as $attempt) {
+            $snapshot = $attempt->snapshot;
+            $deadline = collect($snapshot['lines'] ?? [])->pluck('pickup_terms.cutoff_at')->filter()
+                ->map(fn ($at) => Carbon::parse($at))->min();
+            $overdue = $deadline && $deadline->lte($now) && $attempt->expires_at->lte($now)
+                && str_starts_with($attempt->group_key, 'pickup:');
+            if (! $overdue && ! ($attempt->status === 'unknown' && $attempt->failure_code === 'stripe_session_review'
+                && ! $attempt->provider_session_ref)) {
+                continue;
+            }
+            if (intdiv($count++, $size) === $page - 1) {
+                $rows[] = ['uuid' => $attempt->uuid, 'live' => $snapshot['merchant']['livemode'] ?? false,
+                    'time' => ($overdue ? $deadline : $attempt->created_at)->timezone(config('marketplace.timezone', 'America/New_York')),
+                    'overdue' => $overdue];
+            }
+        }
+
+        return (new LengthAwarePaginator($rows, $count, $size, $page, ['path' => $request->url(), 'pageName' => 'review_page']))
+            ->withQueryString()->fragment('payment-review');
     }
 
     private function accountingEnabled(?string $slug): bool

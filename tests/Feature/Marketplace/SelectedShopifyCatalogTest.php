@@ -5,6 +5,7 @@ use App\Models\Marketplace\ChannelVariant;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Store;
@@ -138,16 +139,50 @@ beforeEach(function (): void {
 
         return Http::response(['data' => ['shop' => $shop, 'productVariant' => $source->removed ? null : $node]]);
     });
-});
 
-test('shop and maker cards group source products with options available only on the product page', function (): void {
-    $add = function (string $product, int $id, string $label, int $price, bool $available = true, string $title = 'Summer shirt') {
+    $this->addCard = function (string $product, int $id, string $label, int $price, bool $available = true, string $title = 'Summer shirt') {
         return ChannelVariant::create(['maker_id' => $this->maker->id, 'shopify_store_id' => $this->shop->id,
             'shop_domain' => $this->shop->shop_domain, 'product_id' => $product, 'variant_id' => (string) $id,
             'inventory_item_id' => (string) ($id + 1000), 'visible' => true, 'checked_at' => now(), 'title' => $title,
             'snapshot' => ['option' => $label, 'photo' => 'https://cdn.shopify.com/'.$id.'.jpg',
                 'price_cents' => $price, 'available' => $available, 'stock' => $available ? 3 : 0]]);
     };
+});
+
+test('market shop cards link and photograph the lowest available price without offering event pickup', function () {
+    $market = Market::create(['name' => 'Winter market', 'slug' => 'winter', 'status' => 'published', 'kind' => 'market',
+        'address' => 'Market Street', 'timezone' => 'America/New_York', 'starts_at' => now()->addDay(), 'ends_at' => now()->addDays(2), 'created_by' => 1]);
+    $market->makers()->attach($this->maker, ['status' => 'approved', 'booth' => 'A8']);
+    $add = $this->addCard;
+    $sold = $add('210', 11, 'Sold option', 300, false);
+    $higher = $add('210', 12, 'Higher option', 2600);
+    $cheapest = $add('210', 13, 'Cheapest option', 2000);
+    $add('210', 14, 'Hidden option', 100)->update(['visible' => false]);
+    $add('210', 15, 'Stale option', 200)->update(['checked_at' => now()->subHours(2)]);
+    $url = $this->host.'/markets/winter/shop';
+    $page = $this->get($url)->assertOk()->assertSee('Booth A8')->assertSee('From $20.00')
+        ->assertSee('/shop/store/'.$cheapest->id.'"', false)->assertSee($cheapest->snapshot['photo'])
+        ->assertDontSee('/shop/store/'.$higher->id.'"', false)->assertDontSee($higher->snapshot['photo'])
+        ->assertDontSee($sold->snapshot['photo'])->assertDontSee('$3.00')->assertDontSee('Cheapest option')
+        ->assertDontSee('data-store-options')->assertDontSee('Pick up at this market')->assertDontSee('/checkout');
+    expect(substr_count($page->getContent(), '<strong>Summer shirt</strong>'))->toBe(1);
+
+    $higher->update(['snapshot' => [...$higher->snapshot, 'price_cents' => 2000]]);
+    $this->get($url.'?maker='.$this->maker->id)->assertOk()->assertSee('$20.00')->assertDontSee('From $')
+        ->assertSee('/shop/store/'.$higher->id.'"', false);
+    $higher->update(['snapshot' => [...$higher->snapshot, 'available' => false]]);
+    $this->get($url)->assertOk()->assertSee('$20.00')->assertDontSee('From $')->assertSee('/shop/store/'.$cheapest->id.'"', false);
+
+    $cheapest->update(['snapshot' => [...$cheapest->snapshot, 'available' => false]]);
+    foreach ([$url, $this->host.'/shop', $this->host.'/makers/selected-goods?section=products'] as $path) {
+        $this->get($path)->assertOk()->assertSee('Sold out at the maker’s store')->assertDontSee('/shop/store/')
+            ->assertDontSee('From $')->assertDontSee('data-store-options');
+    }
+    Http::assertNothingSent();
+});
+
+test('shop and maker cards group source products with options available only on the product page', function (): void {
+    $add = $this->addCard;
     $sold = $add('210', 11, 'Small', 1800, false);
     $medium = $add('210', 12, 'Medium', 2000);
     $large = $add('210', 13, 'Large', 2600);

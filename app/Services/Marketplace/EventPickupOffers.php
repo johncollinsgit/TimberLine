@@ -17,7 +17,15 @@ class EventPickupOffers
 {
     public const STANDARD_TERMS = 'After the event, we hold resellable items for 48 hours. You can confirm a new pickup or request paid shipping. Uncollected resellable goods are refunded to the original payment method.';
 
+    // Compare final quantities in UTC first. Subtract the two shopping windows exactly once.
+    public const LEAD_MINUTES = MarketplaceCardWindow::PAY_MINUTES + MarketplaceCardWindow::CANCEL_MINUTES;
+
     public function cutoff(Market $market): CarbonInterface
+    {
+        return $this->marketDeadline($market)->copy()->subMinutes(self::LEAD_MINUTES);
+    }
+
+    private function marketDeadline(Market $market): CarbonInterface
     {
         $default = $market->starts_at->copy()->timezone($market->timezone)->subDay()->setTime(17, 0)->utc();
 
@@ -26,7 +34,12 @@ class EventPickupOffers
 
     public function makerCutoff(Market $market, Maker $maker): CarbonInterface
     {
-        $limit = $this->cutoff($market);
+        return $this->makerDeadline($market, $maker)->copy()->subMinutes(self::LEAD_MINUTES);
+    }
+
+    private function makerDeadline(Market $market, Maker $maker): CarbonInterface
+    {
+        $limit = $this->marketDeadline($market);
         $policy = EventPickupPolicy::forMaker($maker);
         if (! isset($policy['order_days_before'], $policy['order_time'])) {
             return $limit;
@@ -49,8 +62,13 @@ class EventPickupOffers
 
     public function offerCutoff(PickupOffer $offer): CarbonInterface
     {
+        return $this->finalCutoff($offer)->copy()->subMinutes(self::LEAD_MINUTES);
+    }
+
+    public function finalCutoff(PickupOffer $offer): CarbonInterface
+    {
         $market = $offer->market;
-        $cutoff = $this->makerCutoff($market, $offer->maker);
+        $cutoff = $this->makerDeadline($market, $offer->maker);
         $days = MakerShippingSetup::prepDays($offer->listing, $offer->maker);
         if (! $days) {
             return $cutoff;
@@ -69,6 +87,7 @@ class EventPickupOffers
 
         return $offer->active && $offer->listing?->status === 'approved' && $offer->maker?->status === 'approved'
             && $offer->listing->maker_id === $offer->maker_id && $program?->active && $organizer?->status === 'approved'
+            && $market?->starts_at && $market->ends_at?->gt($market->starts_at)
             && $organizer->market_id === $market->id && $organizer->identity?->active && $market->pickup_location_id
             && in_array($market->pickup_location_id, array_map('intval', $offer->listing->pickup_location_ids ?? []), true)
             && $this->offerCutoff($offer)->isFuture() && app(MarketplaceMarkets::class)->pickupAvailable($offer->maker, $market->pickup_location_id);
@@ -82,7 +101,7 @@ class EventPickupOffers
 
         return ['version' => 1, 'offer_id' => $offer->id, 'market_id' => $market->id, 'market' => $market->name,
             'address' => $market->address, 'timezone' => $market->timezone, 'starts_at' => $market->starts_at->toIso8601String(),
-            'ends_at' => $market->ends_at->toIso8601String(), 'cutoff_at' => $this->offerCutoff($offer)->toIso8601String(),
+            'ends_at' => $market->ends_at->toIso8601String(), 'cutoff_at' => $this->finalCutoff($offer)->toIso8601String(),
             ...($days !== null ? ['processing_days' => $days] : []),
             'kind' => $offer->kind, 'terms' => $offer->kind === 'resellable' ? EventPickupPolicy::standardTerms($policy) : $offer->terms,
             // Keep version-one signatures valid for pending requests until the maker changes the policy.
@@ -170,9 +189,15 @@ class EventPickupOffers
     {
         $cutoff = collect($checkout->snapshot['lines'])->pluck('pickup_terms.cutoff_at')->filter()->map(fn ($value) => Carbon::parse($value))->min();
         if ($cutoff) {
-            abort_unless($cutoff->isFuture(), 422, 'Event pickup reservations have closed.');
-            abort_if($checkout->provider === 'stripe' && now()->addMinutes(31)->gt($cutoff), 422, 'Card checkout needs at least 31 minutes before the event cutoff. Choose another available payment method.');
-            if ($cutoff->lt($checkout->expires_at)) {
+            // cutoff_at stays the agreed final deadline for old orders and hosted payment reconciliation.
+            // A valid attempt keeps its remaining time to pay after new admissions close.
+            abort_unless($cutoff->copy()->subMinutes(self::LEAD_MINUTES)->isFuture(), 422, 'Event pickup reservations have closed.');
+            if ($checkout->provider !== 'stripe' || ($checkout->snapshot['manual_card'] ?? false)) {
+                $expires = $checkout->created_at->copy()->addMinutes(MarketplaceCardWindow::PAY_MINUTES);
+                if ($expires->lt($checkout->expires_at)) {
+                    $checkout->update(['expires_at' => $expires]);
+                }
+            } elseif ($cutoff->lt($checkout->expires_at)) {
                 $checkout->update(['expires_at' => $cutoff]);
             }
         }

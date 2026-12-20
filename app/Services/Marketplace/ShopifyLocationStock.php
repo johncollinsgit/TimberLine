@@ -8,6 +8,7 @@ use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\InventoryAllocation;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\StockReservation;
 use App\Models\TenantSite;
@@ -33,13 +34,107 @@ final class ShopifyLocationStock
         return Uuid::uuid5(Uuid::NAMESPACE_URL, 'marketsandmakers/location-stock/'.$domain.'/'.$variant)->toString();
     }
 
-    public static function guardNative(Listing $listing): void
+    public static function binding(Listing $listing): ?Operation
     {
-        if ($listing->source_variant_id) {
-            abort_if(Operation::where('kind', self::KIND)->where('status', 'bound')
-                ->whereIn('subject_id', Listing::select('id')->where('source_variant_id', $listing->source_variant_id))->exists(),
+        return Operation::where('kind', self::KIND)->where('status', 'bound')
+            ->where(function ($query) use ($listing) {
+                $query->where('subject_id', $listing->id);
+                if ($listing->source_variant_id) {
+                    $query->orWhereIn('subject_id', Listing::select('id')->where('source_variant_id', $listing->source_variant_id));
+                }
+            })->first();
+    }
+
+    public static function guardNative(Listing $listing, bool $studio = false): void
+    {
+        if ($operation = self::binding($listing)) {
+            abort_unless($studio && app(self::class)->studioGroup($listing, $operation),
                 422, 'This option uses Shopify stock. Complete the inventory handoff before selling it here.');
         }
+    }
+
+    /** A stock binding by itself never authorizes sales or a second checkout channel. */
+    public function studioGroup(Listing $listing, Operation $operation): ?string
+    {
+        $binding = $operation->payload;
+        $maker = $listing->maker;
+        if (! $maker || $operation->kind !== self::KIND || $operation->status !== 'bound' || (int) $operation->subject_id !== $listing->id
+            || $binding['maker'] !== $maker->id || $binding['tenant'] !== (int) $maker->tenant_id
+            || $binding['source'] !== (int) $listing->source_variant_id || $listing->shipping || $listing->stock_quantity
+            || $listing->shopify_variant_gid || $listing->connection_id || config('marketplace.checkout_provider') !== 'everbranch'
+            || $operation->uuid !== $this->key($binding['domain'], $binding['variant'])) {
+            return null;
+        }
+        $pickup = app(StudioPickup::class)->stockPickup($maker, $listing->id, $binding);
+        $pair = $maker->id.':'.$listing->id;
+        if (! $pickup || config('marketplace.shopify_stock_pilot') !== $pair.':'.$pickup
+            || ! in_array($pair, MarketplacePilotParticipants::entries('pilot_maker_listings', 2), true)
+            || array_map('intval', $listing->pickup_location_ids ?? []) !== [$pickup]
+            || ! app(MarketplaceMarkets::class)->pickupAvailable($maker, $pickup)
+            || Market::where('pickup_location_id', $pickup)->exists()
+            || $listing->levels()->where('quantity', '!=', 0)->exists()
+            || InventoryAllocation::where('listing_id', $listing->id)->exists()
+            || Listing::where('source_variant_id', $listing->source_variant_id)->whereKeyNot($listing->id)->exists()) {
+            return null;
+        }
+
+        return 'pickup:'.$pickup;
+    }
+
+    /** Read the bound location again before each write. Returns must use the original installation. */
+    public function adjustmentSource(Listing $listing, array $binding, bool $live, bool $restoring = false): array
+    {
+        abort_unless(config('marketplace.api_version') === '2026-10' && ($live ? app()->isProduction() : app()->environment('local', 'testing'))
+            && self::binding($listing)?->payload === $binding && (int) $listing->source_variant_id === $binding['source'], 409);
+        $data = $this->read($listing->maker, $listing, $binding['location'], adjustment: true, original: $restoring ? $binding : null);
+        abort_unless($data['binding'] === $binding && $data['development'] === ! $live
+            && $data['granted'] && preg_match('~^gid://shopify/AppInstallation/[1-9][0-9]*$~D', (string) $data['installation']),
+            409, 'Check the approved Shopify location and inventory permissions.');
+
+        return $data;
+    }
+
+    /** Null is ordinary native inventory. An unavailable bound option has no purchasable units. */
+    public function studioLevels(Listing $listing): ?array
+    {
+        $operation = self::binding($listing);
+        if (! $operation) {
+            return null;
+        }
+        $group = $this->studioGroup($listing, $operation);
+        if (! $group) {
+            return [];
+        }
+        try {
+            $data = $this->adjustmentSource($listing, $operation->payload, (bool) config('marketplace.stripe_platform.live'));
+
+            return ['eb:'.$group => $listing->price_cents === $data['price'] ? $data['quantity'] : 0];
+        } catch (ConnectionException|HttpExceptionInterface|ValidationException) {
+            return [];
+        }
+    }
+
+    public static function pilotListingId(Maker $maker): ?int
+    {
+        $key = config('marketplace.shopify_stock_pilot');
+        if (! is_string($key) || ! preg_match('/^([1-9][0-9]*):([1-9][0-9]*):[1-9][0-9]*$/D', $key, $parts)
+            || $parts[1] !== (string) $maker->id) {
+            return null;
+        }
+
+        return (int) $parts[2];
+    }
+
+    /** Never send a pilot item to the maker's hosted payment page, even if the native route is closed. */
+    public function studioListing(Maker $maker, array $item): ?Listing
+    {
+        $listing = self::pilotListingId($maker);
+        if (! $listing || ($item['maker_slug'] ?? null) !== $maker->slug || $item['purchase_mode'] !== 'checkout') {
+            return null;
+        }
+        $operation = Operation::where('kind', self::KIND)->where('status', 'bound')->where('subject_id', $listing)->first();
+
+        return $operation && $operation->payload['url'] === $item['product_url'] ? $maker->listings()->find($listing) : null;
     }
 
     /** Operator preview is read-only. Binding never publishes an item or accepts seller terms. */
@@ -93,11 +188,11 @@ final class ShopifyLocationStock
         });
     }
 
-    private function read(Maker $maker, Listing $listing, string $location, bool $release = false): array
+    private function read(Maker $maker, Listing $listing, string $location, bool $release = false, bool $adjustment = false, ?array $original = null): array
     {
         $store = $this->catalog->store($maker);
         $domain = $store->shop_domain;
-        abort_unless($domain === MarketplaceHostedShopify::shopPayDomain($maker->slug)
+        abort_unless($domain === ($original['domain'] ?? MarketplaceHostedShopify::shopPayDomain($maker->slug))
             && (int) $listing->maker_id === $maker->id, 409, 'Check the reviewed retail store and maker.');
         $source = WebsiteProductVariant::forTenantId($maker->tenant_id)->with('product')->find($listing->source_variant_id);
         $product = $source?->product;
@@ -111,11 +206,13 @@ final class ShopifyLocationStock
             && preg_match('~^gid://shopify/ProductVariant/([1-9][0-9]{0,19})$~D', $variants->first(), $match)
             && preg_match('~^gid://shopify/Product/([1-9][0-9]{0,19})$~D', $products->first(), $parent), 409, 'Check both catalog source mappings.');
         $variant = $match[1];
-        abort_unless($release || app(StudioPickup::class)->matchesStock($maker, $listing->id, $location, $variants->first()),
-            409, 'Verify the Shopify option and location for this studio.');
-        $item = app(EditorialShopCatalog::class)->reviewedFor($maker)->first(fn ($item) => $item['purchase_mode'] === 'checkout'
-            && $item['product_url'] === $item['source_url'].'?variant='.$variant);
-        abort_unless($item, 409, 'The reviewed shop option is missing.');
+        if (! $original) {
+            abort_unless($release || app(StudioPickup::class)->matchesStock($maker, $listing->id, $location, $variants->first()),
+                409, 'Verify the Shopify option and location for this studio.');
+            $item = app(EditorialShopCatalog::class)->reviewedFor($maker)->first(fn ($item) => $item['purchase_mode'] === 'checkout'
+                && $item['product_url'] === $item['source_url'].'?variant='.$variant);
+            abort_unless($item, 409, 'The reviewed shop option is missing.');
+        }
         $data = $this->catalog->locationStock($store, $variants->first(), $location);
         $node = $data['productVariant'] ?? [];
         $inventory = $node['inventoryItem'] ?? [];
@@ -125,7 +222,7 @@ final class ShopifyLocationStock
             && preg_match('~^gid://shopify/InventoryItem/([1-9][0-9]*)$~D', $inventory['id'] ?? '', $inventoryId), 409, 'Shopify returned a different option.');
         $binding = ['maker' => $maker->id, 'tenant' => $store->tenant_id, 'store' => $store->id, 'site' => $product->tenant_site_id,
             'source' => $source->id, 'domain' => $domain, 'shop' => $shop, 'variant' => $variant, 'product' => $parent[1],
-            'inventory' => $inventoryId[1], 'location' => $location, 'url' => $item['product_url']];
+            'inventory' => $inventoryId[1], 'location' => $location, 'url' => $original['url'] ?? $item['product_url']];
         if ($release) {
             abort_unless(data_get($node, 'product.status') === 'ARCHIVED', 409, 'Archive this product in Shopify before a handoff.');
 
@@ -134,16 +231,32 @@ final class ShopifyLocationStock
 
         $level = $inventory['inventoryLevel'] ?? [];
         $counts = $level['quantities'] ?? [];
-        $online = $node['sellableOnlineQuantity'] ?? null;
-        $price = MarketplaceShopify::cents($node['price'] ?? null);
-        abort_unless(data_get($node, 'product.status') === 'ACTIVE' && data_get($node, 'product.onlineStoreUrl') === $item['source_url']
-            && $price === $item['price_cents'] && ($inventory['tracked'] ?? null) === true && ($inventory['requiresShipping'] ?? null) === true
-            && ($node['inventoryPolicy'] ?? null) === 'DENY' && is_bool($node['availableForSale'] ?? null)
+        abort_unless(($inventory['tracked'] ?? null) === true
             && data_get($level, 'location.id') === $location && data_get($level, 'location.isActive') === true
-            && data_get($level, 'location.fulfillsOnlineOrders') === true && is_int($online) && is_array($counts) && count($counts) === 1
+            && is_array($counts) && count($counts) === 1
             && data_get($counts, '0.name') === 'available' && is_int(data_get($counts, '0.quantity')),
-            409, 'Verify the published option, price, tracking, oversell policy and online stock location.');
-        $quantity = $node['availableForSale'] ? max(0, min($online, $counts[0]['quantity'])) : 0;
+            409, 'Verify inventory tracking and the original stock location.');
+        // A changed price or removal from sale cannot prevent a return to the same tracked item.
+        $price = null;
+        $quantity = 0;
+        if (! $original) {
+            $online = $node['sellableOnlineQuantity'] ?? null;
+            $price = MarketplaceShopify::cents($node['price'] ?? null);
+            abort_unless(data_get($node, 'product.status') === 'ACTIVE' && data_get($node, 'product.onlineStoreUrl') === $item['source_url']
+                && $price === $item['price_cents'] && ($inventory['requiresShipping'] ?? null) === true
+                && ($node['inventoryPolicy'] ?? null) === 'DENY' && is_bool($node['availableForSale'] ?? null)
+                && data_get($level, 'location.fulfillsOnlineOrders') === true && is_int($online),
+                409, 'Verify the published option, price, tracking, oversell policy and online stock location.');
+            $quantity = $node['availableForSale'] ? max(0, min($online, $counts[0]['quantity'])) : 0;
+        }
+        if ($adjustment) {
+            return compact('binding', 'quantity', 'price', 'store') + [
+                'expected' => $counts[0]['quantity'],
+                'installation' => data_get($data, 'currentAppInstallation.id'),
+                'development' => data_get($data, 'shop.plan.partnerDevelopment'),
+                'granted' => in_array('write_inventory', array_column(data_get($data, 'currentAppInstallation.accessScopes') ?? [], 'handle'), true),
+            ];
+        }
 
         return compact('binding', 'quantity', 'price');
     }
@@ -248,6 +361,11 @@ final class ShopifyLocationStock
 
     public function allows(ChannelVariant $row, int $quantity): bool
     {
+        $operation = Operation::where('uuid', $this->key($row->shop_domain, (string) $row->variant_id))->where('kind', self::KIND)->first();
+        if ($operation && (self::pilotListingId($row->maker) === (int) $operation->subject_id
+            || Listing::whereKey($operation->subject_id)->where('status', 'approved')->exists())) {
+            return false;
+        }
         $source = $this->current($row->maker, $row->shop_domain, (string) $row->variant_id, $row);
 
         return $source === null || ($source['quantity'] ?? 0) >= $quantity;

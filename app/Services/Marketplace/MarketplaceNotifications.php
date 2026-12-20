@@ -31,6 +31,8 @@ class MarketplaceNotifications
                 Order::forBuyer($identity)->where('status', 'paid')->where('review_required', false)->where('test_mode', false)->select('id')))
             ->where(fn ($q) => $q->whereNotIn('kind', ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option', 'return_update'])->orWhereIn('subject_id',
                 Order::select('id')->where('email_hash', hash('sha256', $identity->email))))
+            ->where(fn ($q) => $q->where('kind', '!=', 'pickup_booth')->orWhereIn('subject_id',
+                OrderLine::select('id')->whereIn('order_id', Order::forBuyer($identity)->where('test_mode', false)->select('id'))))
             ->where(fn ($q) => $q->whereNotIn('kind', ['community_like', 'community_reply', 'social_recommendation'])
                 ->orWhereIn('subject_id', CommunityEntry::visible()->select('id')));
     }
@@ -159,7 +161,11 @@ class MarketplaceNotifications
             return;
         }
         $description = $action === 'ready' ? ' is ready for pickup.' : ' was collected.';
-        $this->pickupOrderNotice($line, 'pickup_'.$action, (string) $line->id, $line->title.$description);
+        if ($action === 'ready' && $line->eventPickup && EventBooths::collectingAtEvent($order, $line, $line->eventPickup)
+            && ($booth = app(EventBooths::class)->current($line->eventPickup->market_id, $line->maker_id))) {
+            $description = ' is ready for pickup · '.$booth;
+        }
+        $this->pickupOrderNotice($line, 'pickup_'.$action, (string) $line->id, \Illuminate\Support\Str::limit($line->title, 120).$description);
     }
 
     public function pickupOrderNotice(OrderLine $line, string $kind, string $event, string $message): bool
@@ -169,9 +175,14 @@ class MarketplaceNotifications
         if ($email === '' || ! hash_equals((string) $order->email_hash, hash('sha256', $email))) {
             return false;
         }
-        $recipient = Identity::where('active', true)->where('email', $email)->value('id');
+        $recipient = Identity::where('active', true)->where('email', $email)
+            ->when($order->identity_id, fn ($q) => $q->whereKey($order->identity_id))->value('id');
         if (! $recipient) {
             return false;
+        }
+        if ($kind === 'pickup_booth') {
+            // One event key per move and buyer, even across separate orders or several items at one booth.
+            return $this->record($recipient, $kind, $event, $line->id, null, $message);
         }
         $this->record($recipient, $kind, $event, $order->id, null, $message);
 
@@ -303,9 +314,9 @@ class MarketplaceNotifications
         return hash('sha256', $kind.':'.$event);
     }
 
-    private function record(int $recipient, string $kind, string $event, int $subject, ?int $makerId, string $message): void
+    private function record(int $recipient, string $kind, string $event, int $subject, ?int $makerId, string $message): bool
     {
-        DB::table('marketplace_customer_notifications')->insertOrIgnore([
+        return (bool) DB::table('marketplace_customer_notifications')->insertOrIgnore([
             'identity_id' => $recipient,
             'event_key' => $this->deliveryKey($kind, $event),
             'kind' => $kind, 'subject_id' => $subject, 'maker_id' => $makerId,

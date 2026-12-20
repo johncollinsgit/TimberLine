@@ -71,7 +71,7 @@ class MarketplaceCatalog
 
     public function approve(Listing $listing, User $actor): void
     {
-        ShopifyLocationStock::guardNative($listing);
+        ShopifyLocationStock::guardNative($listing, studio: true);
         abort_unless($listing->maker->status === 'approved', 422, 'Approve the maker first.');
         abort_unless($listing->images && $listing->title && $listing->description && ($listing->shipping || $listing->pickup_location_ids), 422, 'Complete product photos, details, and delivery options first.');
         $rates = app(MarketplaceRates::class);

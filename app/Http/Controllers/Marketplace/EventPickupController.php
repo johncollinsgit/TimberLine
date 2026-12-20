@@ -11,9 +11,11 @@ use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\PickupAsk;
 use App\Models\Marketplace\PickupOffer;
 use App\Models\Marketplace\PickupProgram;
+use App\Services\Marketplace\EventPacking;
 use App\Services\Marketplace\EventPickupOffers;
 use App\Services\Marketplace\EventPickupPolicy;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\OrderCorrespondence;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -51,7 +53,7 @@ class EventPickupController extends Controller
             ->whereHas('makers', fn ($q) => $q->where('marketplace_makers.id', $maker->id)->where('marketplace_market_makers.status', 'approved'))->orderBy('starts_at')->get()
             ->filter(fn (Market $market) => $this->offers->makerCutoff($market, $maker)->isFuture());
         $listings = $maker->listings()->where('status', 'approved')->orderBy('title')->get();
-        $activeOffers = PickupOffer::with('market', 'listing')->where('maker_id', $makerId)->where('active', true)->get();
+        $activeOffers = PickupOffer::with('market', 'listing', 'maker')->where('maker_id', $makerId)->where('active', true)->get();
         $asks = PickupAsk::with('offer.market', 'offer.listing')->whereIn('offer_id', PickupOffer::select('id')->where('maker_id', $makerId))
             ->where('status', 'pending')->where('expires_at', '>', now())->orderBy('expires_at')->paginate(20);
 
@@ -66,14 +68,20 @@ class EventPickupController extends Controller
             ->where('status', 'refunded')->whereNotNull('refund_key')->whereNotIn('order_line_id', Audit::select('subject_id')->where('action', 'pickup.stock_reviewed'))
             ->orderBy('resolve_at')->paginate(10, ['*'], 'returns');
 
-        $handoffs = EventPickupLine::with('line.order')->whereIn('status', EventPickupLine::HANDOFF_STATUSES)
+        $handoffs = EventPickupLine::with('line.order')->whereIn('status', EventPickupLine::HANDOFF_STATUSES)->whereNull('collected_at')
             ->where('resolve_at', '>', now())->whereHas('line', fn ($q) => $q->where('maker_id', $makerId)
-            ->whereNull('fulfilled_at')->whereColumn('refunded_quantity', '<', 'quantity')
-            ->whereHas('order', fn ($order) => $order->where('review_required', false)))
+            ->whereNull('fulfilled_at')->where('fulfillment_status', '!=', 'fulfilled')->whereColumn('refunded_quantity', '<', 'quantity')
+            ->whereHas('order', fn ($order) => $order->where('status', 'paid')->where('group_key', 'like', 'pickup:%')
+                ->where('review_required', false)->where('test_mode', false)))
             ->orderBy('reminder_at')->orderBy('order_line_id')->paginate(25, ['*'], 'pack')->fragment('packing');
+        $packingTotals = $handoffs->onFirstPage() ? app(EventPacking::class)->totals($maker) : collect();
+        $namePickups = $request->attributes->has('studio_maker') ? [] : app(OrderCorrespondence::class)->namePickupLines(
+            $handoffs->getCollection()->map(fn ($pickup) => (clone $pickup->line)->setRelation('eventPickup', $pickup))
+        );
         $policy = EventPickupPolicy::forMaker($maker);
 
-        return view('marketplace.pickup.maker', compact('maker', 'markets', 'listings', 'activeOffers', 'asks', 'resolutions', 'returns', 'handoffs', 'policy'));
+        return response()->view('marketplace.pickup.maker', compact('maker', 'markets', 'listings', 'activeOffers', 'asks', 'resolutions', 'returns', 'handoffs', 'packingTotals', 'namePickups', 'policy'))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function policy(Request $request, int $makerId, EventPickupPolicy $policy)

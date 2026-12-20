@@ -549,6 +549,12 @@ The owner can enable review submissions or trusted direct publication when issui
 The app and long-running worker must share persistent private `storage/app/marketplace-video` storage. The maker editor uploads videos over 1 MiB in sequential 1 MiB parts over HTTPS. Current uploaders send each part as a raw binary request with its SHA-256 header so a 1 MiB part fits a 1 MiB request limit. The server also accepts older multipart clients when the request limit includes room for the form wrapper. The application enforces `MARKETPLACE_VIDEO_UPLOAD_MB` on the completed video (512 MiB by default). Private staging supports same-session retries, verifies each part and the final source, and expires after 24 hours. Run the application's scheduler to prune expired staging. Install FFmpeg with H.264/AAC and FFprobe on the worker; `MARKETPLACE_VIDEO_FFMPEG` and `MARKETPLACE_VIDEO_FFPROBE` accept executable paths. Run `php artisan queue:work maker_video --queue=maker-video --timeout=7200 --tries=2` with a supervisor stop grace period longer than the job. This dedicated database queue uses a 7500-second retry interval. Worker, codec and upload limits must be exercised with a real pilot upload before launch.
 
 The review queue summarizes the preceding 60 days of first submissions and attributed paid orders. The team can enter production minutes and costs on each video. Processing costs include only recorded fees on orders whose merchandise was entirely video-attributed. The summary marks missing or shared fees and unrecorded production spend so the operator can reconcile the result.
+
+Check the worker’s FFmpeg build with `ffmpeg -hide_banner -h filter=scale`.
+It must support `force_divisible_by`. Verify the configured FFprobe executable
+and run the rendering cases in `tests/Feature/Marketplace/MakerVideoTest.php`
+with both worker binaries available. Skipped codec tests do not verify uploads.
+
 ### Maker Studio uploads
 
 An invited, approved maker owner can choose Upload video or Create Short from the shop’s Studio. Save draft keeps a private edit. Editing an existing release withdraws it until the replacement clears processing and any required review. A YouTube entry needs an attached file before conversion. A previously published provider link stays unchanged if the owner tries to save it without a file.

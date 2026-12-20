@@ -8,11 +8,14 @@
 @if($shippingOnly->isNotEmpty())
     <p>Shipping refunded <strong>${{ number_format(($shippingOnly->sum('amount_cents') + $shippingOnly->sum('tax_cents')) / 100, 2) }}</strong> including ${{ number_format($shippingOnly->sum('tax_cents') / 100, 2) }} tax</p>
 @endif
+@php($booths = app(\App\Services\Marketplace\EventBooths::class)->forOrders(collect([$order])))
 @foreach($order->lines as $line)<section class="panel"><div class="ms-item">
 @include('marketplace.partials.sales-image',['photo'=>$order->itemPhoto($line) ?: $line->maker?->avatarUrl()])
 <h2>{{ $line->title }}</h2></div><p>Made by @include('marketplace.partials.order-maker', ['maker' => $line->maker]) · Quantity {{ $line->quantity }} {{ $line->refunded_quantity ? '· '.$line->refunded_quantity.' refunded' : '' }}</p>@php($leadTime = $checkoutLines->get($line->listing_id)['lead_time'] ?? null)
 @if($line->eventPickup)
-    <p>Market pickup · @include('marketplace.partials.order-market', ['market' => $line->eventPickup->market, 'name' => $line->eventPickup->terms['market'] ?? null])</p>
+    <p id="market-pickup-{{ $line->id }}" style="scroll-margin-top:7rem">Market pickup · @include('marketplace.partials.order-market', ['market' => $line->eventPickup->market, 'name' => $line->eventPickup->terms['market'] ?? null])
+        @if(isset($booths[$line->id])) · <strong>{{ $booths[$line->id] }}</strong>@endif
+    </p>
 @endif
 @include('marketplace.partials.order-estimate', ['leadTime' => $leadTime])
 @if(empty($order->fulfillment_details['fedex_tracking'][$line->id]))

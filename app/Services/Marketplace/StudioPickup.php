@@ -40,6 +40,18 @@ final class StudioPickup
             && ($profile['variant_gid'] ?? null) === $variant;
     }
 
+    public function stockPickup(Maker $maker, int $listingId, array $binding): ?int
+    {
+        $profile = $this->profiles()[$maker->id] ?? [];
+        if (! $this->matches($maker, $profile) || ($profile['listing_id'] ?? null) !== $listingId
+            || ($profile['location_gid'] ?? null) !== $binding['location']
+            || ($profile['variant_gid'] ?? null) !== 'gid://shopify/ProductVariant/'.$binding['variant']) {
+            return null;
+        }
+
+        return $profile['pickup_id'] ?? null;
+    }
+
     private function matches(Maker $maker, array $profile): bool
     {
         return $maker->status === 'approved' && $maker->tenant_id

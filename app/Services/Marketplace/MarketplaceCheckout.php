@@ -135,6 +135,8 @@ class MarketplaceCheckout
         $key = $listing->id.':'.$group;
         $total = (int) ($cart[$key]['quantity'] ?? 0) + $quantity;
         abort_unless($quantity > 0 && $total <= 99 && count($cart) < 100, 422);
+        $studio = app(ShopifyLocationStock::class)->studioLevels($listing);
+        abort_if($studio !== null && ($studio['eb:'.$group] ?? 0) < $total, 422, 'This quantity isn’t available for pickup.');
         abort_unless(app(ExternalOrderStores::class)->available($listing, $total), 423, 'This product is currently available to preview and save.');
         $selection = $request->validate(['agreement' => 'nullable|string|size:64', 'ask_id' => 'nullable|integer|min:1']);
         $policy = app(EventPickupOffers::class)->termsFor($listing, $group, $total, $this->access->identity($request), $selection);
@@ -241,7 +243,7 @@ class MarketplaceCheckout
 
     private function assertAvailable(Listing $listing, string $group): void
     {
-        ShopifyLocationStock::guardNative($listing);
+        ShopifyLocationStock::guardNative($listing, studio: true);
         abort_unless($listing->status === 'approved' && $listing->maker->status === 'approved', 422, 'This item is not available.');
         if ($group === 'shipping') {
             abort_unless($listing->shipping, 422, 'This item is available for pickup only.');

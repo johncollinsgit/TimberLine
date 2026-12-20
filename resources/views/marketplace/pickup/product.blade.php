@@ -75,6 +75,7 @@
                             <strong>{{ $option['label'] }}</strong>
                             @if(filled($option['detail']))<small>{{ $option['detail'] }}</small>@endif
                             @if($choice)
+                                @if($booth = app(\App\Services\Marketplace\EventBooths::class)->current($choice['offer']->market_id, $listing->maker_id))<small>{{ $booth }}</small>@endif
                                 @include('marketplace.pickup.deadline', ['until' => $option['cutoff']])
                             @endif
                         </span>

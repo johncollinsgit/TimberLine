@@ -65,7 +65,7 @@
                         </div>
                     @endif
                 </form>
-                @if($contactable && !$delivery && app(\App\Services\Marketplace\OrderCorrespondence::class)->offersNamePickup($line))
+                @if($contactable && !$delivery && isset($namePickups[$line->id]))
                     @include('marketplace.partials.confirmed-pickup', ['item'=>$line])
                 @endif
             @endif

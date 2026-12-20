@@ -9,9 +9,34 @@ use App\Models\Marketplace\StockReservation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
-/** Native inventory owns allocated units; payment processors never own catalog stock. */
+/** Each reservation belongs to one stock source throughout checkout, including recovery. */
 class MarketplaceStock
 {
+    /** The Shopify pilot permits only this single listing at its reviewed studio. */
+    public function sharedCheckout(array $lines, string $group, string $provider, array $merchant): bool
+    {
+        foreach (Listing::whereKey(array_column($lines, 'listing_id'))->get() as $listing) {
+            if (! ($operation = ShopifyLocationStock::binding($listing))) {
+                continue;
+            }
+            abort_unless(count($lines) === 1 && $listing->status === 'approved' && $provider === 'stripe'
+                && ($merchant['stripe_platform'] ?? false) && ($merchant['livemode'] ?? null) === config('marketplace.stripe_platform.live')
+                && config('marketplace.stripe_platform.manual_cards') && ! isset($lines[0]['external_store']) && ! isset($lines[0]['pickup_terms'])
+                && app(ShopifyLocationStock::class)->studioGroup($listing, $operation) === $group, 422, 'Check out this pickup separately.');
+
+            return true;
+        }
+
+        return false;
+    }
+
+    public function confirmReservations(Checkout $checkout): void
+    {
+        if ($checkout->snapshot['shopify_stock'] ?? false) {
+            app(ShopifyStudioReservations::class)->confirm($checkout);
+        }
+    }
+
     public function location(Listing $listing, string $group): string
     {
         return $group === 'shipping' ? 'eb:shipping:'.$listing->maker_id : 'eb:'.$group;
@@ -32,6 +57,11 @@ class MarketplaceStock
 
     public function reserve(Checkout $checkout, Listing $listing, int $quantity, string $group): void
     {
+        if ($checkout->snapshot['shopify_stock'] ?? false) {
+            app(ShopifyStudioReservations::class)->stage($checkout, $listing, $quantity, $group);
+
+            return;
+        }
         $location = $this->location($listing, $group);
         $this->adjust($listing, $location, -$quantity, reserving: true);
         StockReservation::create(['checkout_id' => $checkout->id, 'listing_id' => $listing->id, 'location_key' => $location, 'quantity' => $quantity]);
@@ -50,12 +80,21 @@ class MarketplaceStock
             $keep = $quantities[$id] ?? 0;
             abort_unless(! $row->committed_at && ($previous[$id] ?? 0) === $row->quantity && $keep <= $row->quantity, 409);
             if ($keep < $row->quantity) {
-                $this->adjust(Listing::lockForUpdate()->findOrFail($id), $row->location_key, $row->quantity - $keep);
+                $this->restore($row, $keep);
                 $row->forceFill($keep ? ['quantity' => $keep] : ['released_at' => now()])->save();
             }
             unset($previous[$id], $quantities[$id]);
         }
         abort_if($previous || $quantities, 409);
+    }
+
+    private function restore(StockReservation $row, int $keep): void
+    {
+        if (str_starts_with($row->location_key, 'shopify:')) {
+            app(ShopifyStudioReservations::class)->restore($row, $keep);
+        } else {
+            $this->adjust(Listing::lockForUpdate()->findOrFail($row->listing_id), $row->location_key, $row->quantity - $keep);
+        }
     }
 
     public function settle(Checkout $checkout, bool $paid): void
@@ -68,9 +107,10 @@ class MarketplaceStock
                 if ($reservation->committed_at || $reservation->released_at) {
                     continue;
                 }
-                $listing = Listing::query()->lockForUpdate()->findOrFail($reservation->listing_id);
                 if (! $paid) {
-                    $this->adjust($listing, $reservation->location_key, $reservation->quantity);
+                    $this->restore($reservation, 0);
+                } elseif (str_starts_with($reservation->location_key, 'shopify:')) {
+                    app(ShopifyStudioReservations::class)->assertHeld($reservation);
                 }
                 $reservation->forceFill([$paid ? 'committed_at' : 'released_at' => now()])->save();
             }

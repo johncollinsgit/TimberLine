@@ -52,6 +52,21 @@ class StoreProductCards
         });
     }
 
+    /** Keep the photo, displayed price and destination on the same visible variant. */
+    public static function tile(array $product, int $requestedId = 0): array
+    {
+        $available = $product['variants']->filter(fn ($option) => $option->snapshot['available'] ?? false);
+        $requested = $product['selected']->id === $requestedId;
+        $item = $requested ? $product['selected'] : ($available->sortBy('snapshot.price_cents')->first() ?? $product['selected']);
+        $variant = $item->snapshot;
+
+        return [
+            'url' => ($variant['available'] ?? false) ? route('marketplace.public.selected-catalog.visit', $item->id) : null,
+            'maker' => $item->maker, 'title' => $item->title, 'photo' => $variant['photo'] ?? null,
+            'price' => $variant['price_cents'], 'from' => ! $requested && $available->pluck('snapshot.price_cents')->unique()->count() > 1,
+        ];
+    }
+
     private function productKey(ChannelVariant $row): string
     {
         return $row->maker_id.'|'.$row->shop_domain.'|'.$row->product_id;

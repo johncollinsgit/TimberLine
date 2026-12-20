@@ -19,7 +19,9 @@
     <h2>Offered items</h2>
     @forelse($activeOffers as $offer)
         <article class="panel"><strong>{{ $offer->listing->title }}</strong> · {{ $offer->market->name }}
-            @include('marketplace.pickup.deadline', ['until' => app(\App\Services\Marketplace\EventPickupOffers::class)->offerCutoff($offer)->copy()->timezone($offer->market->timezone)])
+            @php($deadlines = app(\App\Services\Marketplace\EventPickupOffers::class))
+            <p>Final quantities by {{ $deadlines->finalCutoff($offer)->copy()->timezone($offer->market->timezone)->format('D, M j, g:i a T') }}</p>
+            @include('marketplace.pickup.deadline', ['until' => $deadlines->offerCutoff($offer)->timezone($offer->market->timezone)])
             <form method="post" action="{{ route('marketplace.public.pickup.offer', $maker->id) }}">@csrf
                 <input type="hidden" name="enabled" value="0"><input type="hidden" name="market_id" value="{{ $offer->market_id }}"><input type="hidden" name="listing_id" value="{{ $offer->listing_id }}"><input type="hidden" name="kind" value="resellable">
                 <button class="text-button">Stop new reservations</button>

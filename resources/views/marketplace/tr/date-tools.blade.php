@@ -25,7 +25,8 @@
     <details class="pickup-info"><summary>Reserve for event pickup</summary>
         @include('marketplace.partials.event-pickup-details')
         @forelse($pickupOffers as $offer)
-            <p><a href="{{ route('marketplace.public.product', $offer->listing->slug) }}#event-pickup-{{ $offer->id }}">{{ $offer->listing->title }}</a></p>
+            <p><a href="{{ route('marketplace.public.product', $offer->listing->slug) }}#event-pickup-{{ $offer->id }}">{{ $offer->listing->title }}</a><br>
+                <small>{{ $offer->maker->name }} · {{ \App\Services\Marketplace\EventBooths::label($offer->maker->pivot->booth) }}</small></p>
             @include('marketplace.pickup.deadline', ['until' => app(\App\Services\Marketplace\EventPickupOffers::class)->offerCutoff($offer)->copy()->timezone($market->timezone)])
         @empty
             <p>No maker items are accepting reservations for this date.</p>

@@ -59,6 +59,8 @@ return [
     ))),
     'checkout_enabled' => (bool) env('MARKETPLACE_CHECKOUT_ENABLED', false),
     'checkout_provider' => env('MARKETPLACE_CHECKOUT_PROVIDER', 'everbranch'),
+    // Exactly one reviewed maker:listing:studio. Blank permits reads only.
+    'shopify_stock_pilot' => env('MARKETPLACE_SHOPIFY_STOCK_PILOT'),
     'treasury' => [
         'account_id' => env('MARKETPLACE_TREASURY_ACCOUNT_ID'),
         'operating_account_id' => env('EVERGROVE_OPERATING_STRIPE_ACCOUNT_ID'),
@@ -75,6 +77,7 @@ return [
         'pilot_maker_listings' => env('MARKETPLACE_PILOT_MAKER_LISTINGS'),
         'refund_terms_approved' => (bool) env('MARKETPLACE_REFUND_TERMS_APPROVED', false),
         'manual_cards' => (bool) env('MARKETPLACE_MANUAL_CARDS', false),
+        'event_cards' => (bool) env('MARKETPLACE_EVENT_CARDS', false),
         'publishable_key' => env('MARKETPLACE_STRIPE_PUBLISHABLE_KEY'),
         'automatic_payouts' => (bool) env('MARKETPLACE_AUTOMATIC_PAYOUTS', false),
         'pilot_payout_maker_ids' => env('MARKETPLACE_PILOT_PAYOUT_MAKER_IDS'),

@@ -1,3 +1,11 @@
+## Markets & Makers pickup and checkout · December 20, 2026
+
+Makers see both their final quantity deadline and the earlier time shoppers
+must start checkout. The event page, market shop, product and bag share the
+same countdown. Current booth directions follow the order and pickup
+reminder, including “Booth pending” before assignment. The card form shows
+time left to pay, then a separate countdown for cancellations.
+
 ## Markets & Makers shipping controls · December 19, 2026
 
 Shipping setup fields, filters, expanders and navigation use at least 44px touch

@@ -118,7 +118,7 @@
                         @if($item->images)<img src="{{ $item->images[0] }}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">@endif
                         <div>
                             <a href="/products/{{ $item->slug }}"><strong>{{ $item->title }}{{ $item->variant_label ? ' · '.$item->variant_label : '' }}</strong></a>
-                            <p>{{ $item->maker->name }} @unless($adjustable) · Qty {{ $quantity }} @endunless</p>
+                            <p>{{ $item->maker->name }}@if($row['current']['booth'] ?? null) · {{ $row['current']['booth'] }}@endif @unless($adjustable) · Qty {{ $quantity }} @endunless</p>
                             @if($estimate=\App\Services\Marketplace\MakerShippingSetup::prepEstimate($item))<p>Prep · {{ $estimate }}</p>@endif
                             @if(!$hold && isset($row['current']['cutoff_at']))
                                 @include('marketplace.pickup.deadline', ['until' => \Illuminate\Support\Carbon::parse($row['current']['cutoff_at']), 'formatted' => $row['current']['cutoff']])

@@ -126,6 +126,11 @@ async function check(engine, browser, width) {
     assert(await pay.isDisabled());
     await page.evaluate(() => window.showTestCard());
     assert(await pay.isEnabled());
+    const payClock = page.locator('#mm-pay-clock');
+    const limit = await payClock.innerText();
+    assert.match(limit, /^(15:00|14:59)$/);
+    await page.clock.fastForward(2000);
+    assert.notEqual(await payClock.innerText(), limit);
     await capture('entry');
     await page.getByLabel('Receipt email').fill('buyer@example.test');
     await pay.click();
@@ -182,6 +187,14 @@ async function check(engine, browser, width) {
     await nextPost(null, () => page.clock.fastForward(1801_000));
 
     screen = 'entry';
+    await page.goto(checkout);
+    await page.evaluate(() => window.showTestCard());
+    await nextPost(null, () => page.clock.fastForward(901_000));
+    assert(await pay.isDisabled());
+    assert.equal(await payClock.innerText(), '0:00');
+    await page.evaluate(() => window.showTestCard());
+    assert(await pay.isDisabled());
+
     cardUnavailable = true;
     await page.goto(checkout);
     assert(await pay.isHidden());

@@ -11,7 +11,7 @@
         @php($byPolicy=collect($choice['lines'])->groupBy(fn ($line)=>hash('sha256',json_encode([$line['cutoff_at'],$line['terms']]))))
         @foreach($byPolicy as $policy)
             @foreach($policy as $selection)
-            <p><strong>{{ $selection['maker'] }}</strong> · {{ $selection['title_item'] }} × {{ $selection['quantity'] }}</p>
+            <p><strong>{{ $selection['maker'] }}</strong>@if($selection['booth'] ?? null) · {{ $selection['booth'] }}@endif · {{ $selection['title_item'] }} × {{ $selection['quantity'] }}</p>
             @endforeach
             @include('marketplace.pickup.deadline', ['until' => \Illuminate\Support\Carbon::parse($policy->first()['cutoff_at']), 'formatted' => $policy->first()['cutoff']])
             <p>{{ $policy->first()['terms'] }}</p>

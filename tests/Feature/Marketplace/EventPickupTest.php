@@ -310,7 +310,7 @@ test('a personalized estimate needs a current quantity and event commitment and 
 test('the organizer sees one reservation action and its cutoff while paid pickups retain their terms', function () {
     $dashboard = $this->base.'/organizer';
     $this->withSession(['marketplace_identity' => $this->host->id])->get($dashboard)
-        ->assertOk()->assertSeeText('New reservations closed')->assertSeeText('Dec 11, 2026 · 5:00 pm EST')
+        ->assertOk()->assertSeeText('New reservations closed')->assertSeeText('Dec 11, 2026 · 4:15 pm EST')
         ->assertSeeText('Open event pickup reservations')->assertDontSeeText('Close new reservations');
     $pickup = paidPickup($this, enrolledPickup($this));
     $terms = $pickup->getRawOriginal();
@@ -329,9 +329,9 @@ test('event and maker opt in separately, stock gates payment, and approvals belo
     $this->withSession(['marketplace_identity' => $this->shopper->id])->post($this->enable, ['enabled' => 1])->assertForbidden();
     $offer = enrolledPickup($this, 'personalized');
     $offers = app(EventPickupOffers::class);
-    expect($offers->cutoff($this->market)->format('Y-m-d H:i'))->toBe('2026-12-11 22:00');
+    expect($offers->cutoff($this->market)->format('Y-m-d H:i'))->toBe('2026-12-11 21:15');
     $this->market->update(['pickup_cutoff_at' => '2026-12-11 19:30:00']);
-    expect($offers->cutoff($this->market)->format('Y-m-d H:i'))->toBe('2026-12-11 19:30');
+    expect($offers->cutoff($this->market)->format('Y-m-d H:i'))->toBe('2026-12-11 18:45');
     $this->withSession(['marketplace_identity' => $this->shopper->id])->get($this->base.'/products/print')->assertOk()->assertSee('Ask maker first');
     $cart = ['listing_id' => $this->listing->id, 'quantity' => 1, 'group' => 'pickup:'.$this->location->id, 'agreement' => $offers->agreement($offer)];
     $this->post($this->base.'/cart/add', $cart)->assertUnprocessable();
@@ -674,7 +674,7 @@ test('pickup reservation deadlines require a valid pair and older forms preserve
     Http::assertNothingSent();
 });
 
-test('a shared event respects each maker’s order deadline and expires checkout at the first cutoff', function () {
+test('each maker gets final counts on time and existing holds survive the first cutoff', function () {
     $offer = enrolledPickup($this);
     $offers = app(EventPickupOffers::class);
     $group = 'pickup:'.$this->location->id;
@@ -699,19 +699,20 @@ test('a shared event respects each maker’s order deadline and expires checkout
         ->assertRedirect()->assertSessionHasNoErrors();
     $first = $offers->productChoices($this->listing, $this->shopper)[0];
     $second = $offers->productChoices($other, $this->shopper)[0];
-    expect($first['cutoff']->toDateTimeString())->toBe('2026-12-10 14:15:00')
-        ->and($second['cutoff']->toDateTimeString())->toBe('2026-12-11 18:00:00')
+    expect($first['cutoff']->toDateTimeString())->toBe('2026-12-10 13:30:00')
+        ->and($second['cutoff']->toDateTimeString())->toBe('2026-12-11 17:15:00')
         ->and($paid->fresh()->terms['policy']['order_time'])->toBe('10:00');
     $lines = [$offers->termsFor($other, $group, 1, $this->shopper, $second), $offers->termsFor($this->listing, $group, 1, $this->shopper, $first)];
-    $this->travelTo(Carbon::parse('2026-12-10 13:40:00', 'UTC'));
+    $this->travelTo(Carbon::parse('2026-12-10 13:29:59', 'UTC'));
     $checkout = Checkout::create(['uuid' => (string) Str::uuid(), 'session_hash' => hash('sha256', Str::random()), 'provider' => 'stripe',
-        'group_key' => $group, 'status' => 'creating', 'snapshot' => ['lines' => $lines], 'expires_at' => now()->addMinutes(45)]);
+        'group_key' => $group, 'status' => 'creating', 'snapshot' => ['manual_card' => true, 'lines' => $lines], 'expires_at' => now()->addMinutes(45)]);
     $offers->bindApprovals($checkout);
-    expect($checkout->fresh()->expires_at->toDateTimeString())->toBe('2026-12-10 14:15:00');
-    $this->travelTo(Carbon::parse('2026-12-10 14:14:59', 'UTC'));
+    expect($checkout->fresh()->expires_at->toDateTimeString())->toBe('2026-12-10 13:44:59');
     expect($offers->productChoices($this->listing, $this->shopper))->toHaveCount(1);
-    $this->travelTo(Carbon::parse('2026-12-10 14:15:00', 'UTC'));
-    expect($offers->productChoices($this->listing, $this->shopper))->toBeEmpty()
+    $this->travelTo(Carbon::parse('2026-12-10 13:30:00', 'UTC'));
+    expect($checkout->fresh()->expires_at->isFuture())->toBeTrue()
+        ->and(fn () => $offers->bindApprovals($checkout))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class)
+        ->and($offers->productChoices($this->listing, $this->shopper))->toBeEmpty()
         ->and(fn () => $offers->termsFor($this->listing, $group, 1, $this->shopper, $first))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class)
         ->and($offers->productChoices($other, $this->shopper))->toHaveCount(1);
     Http::assertNothingSent();
@@ -722,7 +723,9 @@ test('a pickup countdown uses the first valid local minute at a daylight saving 
     $this->market->update(['starts_at' => $starts, 'ends_at' => Carbon::parse($starts)->addHours(4)]);
     $this->post($this->sellerPage.'/policy', ['version' => 1, 'hours' => 48, 'order_days_before' => 1, 'order_time' => $time])
         ->assertRedirect()->assertSessionHasNoErrors();
-    expect(app(EventPickupOffers::class)->offerCutoff($offer->fresh())->toDateTimeString())->toBe($expected);
+    $offers = app(EventPickupOffers::class);
+    expect($offers->finalCutoff($offer->fresh())->toDateTimeString())->toBe($expected)
+        ->and($offers->offerCutoff($offer->fresh())->toDateTimeString())->toBe(Carbon::parse($expected, 'UTC')->subMinutes(45)->toDateTimeString());
 })->with([
     ['2027-03-15 14:00:00', '02:30', '2027-03-14 07:00:00'],
     ['2027-11-08 15:00:00', '01:30', '2027-11-07 05:30:00'],
@@ -747,11 +750,11 @@ test('a maker deadline counts local calendar days across DST without extending p
     $this->post($this->sellerPage.'/policy', ['version' => 1, 'hours' => 48, 'order_days_before' => 2, 'order_time' => '10:00'])
         ->assertRedirect()->assertSessionHasNoErrors();
     // Monday opens in EDT. Two calendar days earlier is Saturday in EST, and one business day earlier is Friday.
-    expect($offers->offerCutoff($offer->fresh())->toDateTimeString())->toBe('2027-03-13 15:00:00');
+    expect($offers->finalCutoff($offer->fresh())->toDateTimeString())->toBe('2027-03-13 15:00:00');
     $this->maker->refresh()->update(['private_details' => [...$this->maker->private_details, 'delivery' => ['processing_days' => 1]]]);
-    expect($offers->offerCutoff($offer->fresh())->toDateTimeString())->toBe('2027-03-12 15:00:00');
+    expect($offers->finalCutoff($offer->fresh())->toDateTimeString())->toBe('2027-03-12 15:00:00');
     $this->market->update(['pickup_cutoff_at' => '2027-03-11 21:00:00']);
-    expect($offers->offerCutoff($offer->fresh())->toDateTimeString())->toBe('2027-03-11 21:00:00');
+    expect($offers->finalCutoff($offer->fresh())->toDateTimeString())->toBe('2027-03-11 21:00:00');
 });
 
 test('variant prep closes a market choice and its checkout without changing paid terms', function () {
@@ -761,16 +764,16 @@ test('variant prep closes a market choice and its checkout without changing paid
     $this->maker->update(['private_details' => ['delivery' => ['processing_days' => 1, 'processing_days_by_listing' => [$this->listing->id => 2]]]]);
     $offer = $offer->fresh();
     $choice = $offers->productChoices($this->listing, $this->shopper)[0];
-    expect($choice['cutoff']->toDateTimeString())->toBe('2026-12-10 15:00:00');
+    expect($choice['cutoff']->toDateTimeString())->toBe('2026-12-10 14:15:00');
     $group = 'pickup:'.$this->location->id;
     $line = $offers->termsFor($this->listing, $group, 1, $this->shopper, ['agreement' => $choice['agreement']]);
     expect($line['pickup_terms']['processing_days'])->toBe(2);
     $paid = paidPickup($this, $offer);
-    $this->travelTo(Carbon::parse('2026-12-10 14:25:00', 'UTC'));
+    $this->travelTo(Carbon::parse('2026-12-10 14:14:00', 'UTC'));
     $checkout = Checkout::create(['uuid' => (string) Str::uuid(), 'session_hash' => hash('sha256', Str::random()), 'provider' => 'stripe',
-        'group_key' => $group, 'status' => 'creating', 'snapshot' => ['lines' => [$line]], 'expires_at' => now()->addMinutes(45)]);
+        'group_key' => $group, 'status' => 'creating', 'snapshot' => ['manual_card' => true, 'lines' => [$line]], 'expires_at' => now()->addMinutes(45)]);
     $offers->bindApprovals($checkout);
-    expect($checkout->fresh()->expires_at->toDateTimeString())->toBe('2026-12-10 15:00:00');
+    expect($checkout->fresh()->expires_at->toDateTimeString())->toBe('2026-12-10 14:29:00');
     $this->travelTo(Carbon::parse('2026-12-10 15:00:00', 'UTC'));
     expect($offers->productChoices($this->listing, $this->shopper))->toBeEmpty()
         ->and(fn () => $offers->termsFor($this->listing, $group, 1, $this->shopper, $choice))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
@@ -785,12 +788,12 @@ test('shop prep skips weekends at the local event hour across DST and respects e
     $offers = app(EventPickupOffers::class);
     $this->maker->update(['private_details' => ['delivery' => ['processing_days' => 1]]]);
     $this->market->update(['starts_at' => '2027-03-15 14:00:00', 'ends_at' => '2027-03-15 20:00:00']);
-    expect($offers->offerCutoff($offer->fresh())->toDateTimeString())->toBe('2027-03-12 15:00:00');
+    expect($offers->finalCutoff($offer->fresh())->toDateTimeString())->toBe('2027-03-12 15:00:00');
     $this->withSession(['marketplace_identity' => $this->shopper->id])->post($this->base.'/event-pickup/'.$offer->id.'/ask',
         ['quantity' => 1, 'request_key' => (string) Str::uuid()])->assertRedirect();
-    expect(PickupAsk::sole()->expires_at->toDateTimeString())->toBe('2027-03-12 15:00:00');
+    expect(PickupAsk::sole()->expires_at->toDateTimeString())->toBe('2027-03-12 14:15:00');
     $this->market->update(['pickup_cutoff_at' => '2027-03-11 21:00:00']);
-    expect($offers->offerCutoff($offer->fresh())->toDateTimeString())->toBe('2027-03-11 21:00:00');
+    expect($offers->finalCutoff($offer->fresh())->toDateTimeString())->toBe('2027-03-11 21:00:00');
 });
 
 test('bag combines two makers at one event only after both qualify and accepts each policy together', function () {
@@ -830,7 +833,7 @@ test('bag combines two makers at one event only after both qualify and accepts e
     expect(array_keys($cart))->toBe(['shipping']);
     $second->update(['active' => true]);
     $this->post($url, $change)->assertRedirect('/cart');
-    $page = $this->get($this->base.'/cart')->assertOk()->assertSeeText('Pickup · Winter market')->assertSeeText('Reserve by')->assertSee($shop, false);
+    $page = $this->get($this->base.'/cart')->assertOk()->assertSeeText('Pickup · Winter market')->assertSeeText('Start checkout by')->assertSee($shop, false);
     $group = 'pickup:'.$this->location->id;
     $entries = $page->viewData('groups')[$group]['lines'];
     expect($entries)->toHaveCount(2)->and($entries[0]['agreement'])->not->toEqual($entries[1]['agreement']);

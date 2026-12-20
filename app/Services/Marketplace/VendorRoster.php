@@ -42,6 +42,7 @@ class VendorRoster
         $this->checkBooth($market, $vendor->maker_id, $booth, $vendor->id);
         $vendor->booth = $booth;
         if ($vendor->maker_id) {
+            app(EventBoothChanges::class)->changing($market, $vendor->maker_id, $booth);
             $this->pivot($vendor)->whereIn('status', ['approved', 'invited'])->update(['booth' => $booth, 'updated_at' => now()]);
         }
     }
@@ -51,6 +52,8 @@ class VendorRoster
     {
         if ($status !== 'approved') {
             app(MarketLayout::class)->clearArrival($market->id, 'm'.$maker->id);
+        } else {
+            app(EventBoothChanges::class)->changing($market, $maker->id, $booth);
         }
         $vendor = $this->account($market->id, $maker->id);
         if (! $vendor) {

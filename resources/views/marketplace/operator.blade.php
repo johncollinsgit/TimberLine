@@ -90,14 +90,14 @@
 <section class="panel">@include('marketplace.partials.maker-sales')</section><a class="button secondary" href="?tab=payments">Configure promotions and subsidy limits</a>
 @break
 @case('orders')
-@php($unresolved = \App\Models\Marketplace\Checkout::where('provider','stripe')->whereNull('provider_session_ref')->where('failure_code','stripe_session_review')->where('status','unknown')->oldest('created_at')->limit(25)->get())
-@if($unresolved->isNotEmpty())
-    <section class="panel">
+@if($unresolved->total())
+    <section class="panel" id="payment-review">
         <h2>Payment links needing review</h2>
         <p>Stock remains reserved. Match the checkout reference in the original Stripe account before releasing items or collecting another payment.</p>
         @foreach($unresolved as $attempt)
-            <p>{{ $attempt->created_at->format('M j, Y H:i') }} &middot; {{ ($attempt->snapshot['merchant']['livemode'] ?? false) ? 'Live' : 'Test' }} &middot; <code style="overflow-wrap:anywhere">{{ $attempt->uuid }}</code></p>
+            <p>@if($attempt['overdue'])<strong>Event pickup deadline passed</strong> · @endif{{ $attempt['time']->format('M j, Y g:i a T') }} · {{ $attempt['live'] ? 'Live' : 'Test' }} · <code style="overflow-wrap:anywhere">{{ $attempt['uuid'] }}</code></p>
         @endforeach
+        {{ $unresolved->links('marketplace.partials.pagination') }}
     </section>
 @endif
 @if($orders->count()===2000 && !$reportTruncated)<div class="notice">Latest 2,000 matching operational orders, including tests if selected. Narrow the report filters for a complete result.</div>@endif

@@ -217,7 +217,9 @@ class StorefrontController extends Controller
         $preferences = $identity ? $favorites->productPreferences($identity, $listing) : collect();
 
         $storeAvailable = app(\App\Services\Marketplace\ExternalOrderStores::class)->available($listing);
-        $canPurchase = $storeAvailable && $listing->stock_quantity > 0 && app(\App\Services\Marketplace\MarketplaceRates::class)->accepted($listing)
+        $studio = app(\App\Services\Marketplace\ShopifyLocationStock::class)->studioLevels($listing);
+        $stock = $studio === null ? $listing->stock_quantity : array_sum($studio);
+        $canPurchase = $storeAvailable && $stock > 0 && app(\App\Services\Marketplace\MarketplaceRates::class)->accepted($listing)
             && app(\App\Services\Marketplace\MarketplaceCheckout::class)->blockers() === [];
         $launch = app(\App\Services\Marketplace\SellerLaunch::class);
         $canShip = $listing->shipping && $launch->allowed($listing, 'shipping');

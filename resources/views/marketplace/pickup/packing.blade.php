@@ -5,6 +5,11 @@
 </nav>
 <section id="packing">
     <h2>Pack for pickup</h2>
+    @if($handoffs->onFirstPage())
+        @include('marketplace.pickup.totals')
+    @else
+        <a class="text-link" href="{{ $handoffs->url(1) }}">See event totals</a>
+    @endif
     @forelse($handoffs as $pickup)
         @php
             $item = $pickup->line;
@@ -52,12 +57,12 @@
                     <button class="button compact" name="action" value="ready">Mark ready for collection</button>
                 @endif
             </form>
-            @if($ready && !request()->attributes->has('studio_maker') && app(\App\Services\Marketplace\OrderCorrespondence::class)->offersNamePickup($item))
+            @if($ready && isset($namePickups[$item->id]))
                 @include('marketplace.partials.confirmed-pickup')
             @endif
         </article>
     @empty
-        <p>Your paid event pickups will appear here. We’ll add a packing reminder to your inbox the day before collection.</p>
+        <p>{{ $packingTotals->isEmpty() ? 'Your paid event pickups will appear here.' : 'No handoffs ready yet.' }}</p>
     @endforelse
     {{ $handoffs->links('marketplace.partials.pagination') }}
 </section>

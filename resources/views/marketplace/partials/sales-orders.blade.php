@@ -18,6 +18,13 @@
             @endif
         </div>
     </div>
+    @if(request()->integer('pack') > 0)
+        @if($lines->onFirstPage())
+            @include('marketplace.pickup.totals')
+        @else
+            <a class="ms-link" href="{{ $lines->url(1) }}">See event totals</a>
+        @endif
+    @endif
     <div class="ms-sheet">
         @include('marketplace.partials.sales-toolbar', [
             'label'=>$tab, 'views'=>['unfulfilled'=>'Unfulfilled', 'ready'=>'Ready', 'fulfilled'=>'Fulfilled', 'review'=>'On hold', 'refunded'=>'Refunded'],

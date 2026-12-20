@@ -48,7 +48,8 @@ class ShopifySelectedCatalog
     {
         $query = <<<'GRAPHQL'
 query MarketplaceLocationStock($variant: ID!, $location: ID!) {
-  shop { id myshopifyDomain currencyCode }
+  shop { id myshopifyDomain currencyCode plan { partnerDevelopment } }
+  currentAppInstallation { id accessScopes { handle } }
   productVariant(id: $variant) {
     id price availableForSale inventoryPolicy sellableOnlineQuantity
     product { id status onlineStoreUrl }
@@ -64,6 +65,25 @@ query MarketplaceLocationStock($variant: ID!, $location: ID!) {
 GRAPHQL;
 
         return $this->request($store, $query, compact('variant', 'location'));
+    }
+
+    /** Replay the exact persisted adjustment, including its original comparison and key. */
+    public function adjustLocation(ShopifyStore $store, array $variables): array
+    {
+        abort_if(DB::transactionLevel() > (app()->runningUnitTests() ? 1 : 0), 409);
+        $query = <<<'GRAPHQL'
+mutation MarketplaceStudioStock($input: InventoryAdjustQuantitiesInput!, $key: String!) {
+  inventoryAdjustQuantities(input: $input) @idempotent(key: $key) {
+    inventoryAdjustmentGroup {
+      referenceDocumentUri
+      changes { name delta quantityAfterChange item { id } location { id } }
+    }
+    userErrors { code }
+  }
+}
+GRAPHQL;
+
+        return $this->transport($store, $query, $variables)['inventoryAdjustQuantities'] ?? [];
     }
 
     private const BROWSE = <<<'GRAPHQL'

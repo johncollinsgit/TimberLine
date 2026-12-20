@@ -5,15 +5,14 @@ namespace App\Http\Controllers\Marketplace;
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\ChannelVariant;
 use App\Models\Marketplace\Market;
-use App\Models\Marketplace\PickupOffer;
-use App\Services\Marketplace\EventPickupOffers;
+use App\Services\Marketplace\EventPickupCatalog;
 use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\StoreProductCards;
 use Illuminate\Http\Request;
 
 class MarketShopController extends Controller
 {
-    public function __invoke(Request $request, string $slug, MarketNotices $notices, EventPickupOffers $pickup, StoreProductCards $cards)
+    public function __invoke(Request $request, string $slug, MarketNotices $notices, EventPickupCatalog $pickup, StoreProductCards $cards)
     {
         $market = Market::where('slug', $slug)->whereNull('superseded_by_market_id')->where('status', 'published')
             ->with(['pickupLocation', 'makers' => fn ($q) => $q->where('marketplace_makers.status', 'approved')
@@ -26,12 +25,7 @@ class MarketShopController extends Controller
         $maker = $request->filled('maker') ? $market->makers->firstWhere('id', $request->integer('maker')) : null;
         abort_if($request->filled('maker') && ! $maker, 404);
         $ids = $maker ? [$maker->id] : $market->makers->modelKeys();
-        $offers = collect();
-        if ($market->pickupLocation?->active && $pickup->cutoff($market)->isFuture()) {
-            $offers = PickupOffer::where('market_id', $market->id)->whereIn('maker_id', $ids)->where('active', true)
-                ->whereHas('listing', fn ($q) => $q->publiclyVisible())->with(['maker', 'listing', 'program.organizer.identity', 'market.pickupLocation'])
-                ->orderBy('maker_id')->get()->filter(fn ($offer) => $pickup->eligible($offer) && $pickup->availableUnits($offer) > 0);
-        }
+        $offers = $pickup->available($market, $maker?->id);
         // Only a real event pickup offer authorizes collection. A shared Shopify
         // preview is still browse-only unless the store's own gates allow sales.
         $store = $cards->paginate(ChannelVariant::publiclyVisible()->whereIn('maker_id', $ids), 0);
