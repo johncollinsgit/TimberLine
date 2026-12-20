@@ -127,18 +127,35 @@ class OrderCorrespondence
         }, 3);
     }
 
-    /** This hint never authorizes a collection. Recheck consent while holding the order and journal locks. */
-    public function offersNamePickup(OrderLine $line): bool
+    /**
+     * Fetch name pickup hints once per page without exposing contact details.
+     * Collection still requires rechecking consent under the order and journal locks.
+     */
+    public function namePickupLines(iterable $lines): array
     {
-        $order = $line->order;
-        if ($order->test_mode || ! $order->canShowPickupCode($line)) {
-            return false;
+        $ready = [];
+        foreach ($lines as $line) {
+            $order = $line->order;
+            if (! $order->test_mode && $order->canShowPickupCode($line)) {
+                $uuid = Uuid::uuid5(Uuid::NAMESPACE_URL, self::KIND.':'.$order->id.':'.$line->maker_id)->toString();
+                $ready[$uuid][] = $line;
+            }
         }
-        $uuid = Uuid::uuid5(Uuid::NAMESPACE_URL, self::KIND.':'.$order->id.':'.$line->maker_id)->toString();
-        $journal = Operation::where('uuid', $uuid)->where('kind', self::KIND)->where('subject_id', $order->id)->first()?->payload;
+        if (! $ready) {
+            return [];
+        }
+        $offers = [];
+        foreach (Operation::where('kind', self::KIND)->whereIn('uuid', array_keys($ready))->get(['uuid', 'subject_id', 'payload']) as $entry) {
+            $journal = $entry->payload;
+            foreach ($ready[$entry->uuid] as $line) {
+                if ((int) $entry->subject_id === $line->order_id && ! empty($journal['contact']['authorize_name'])
+                    && $journal['maker'] === $line->maker_id && hash_equals((string) $line->order->email_hash, $journal['hash'])) {
+                    $offers[$line->id] = true;
+                }
+            }
+        }
 
-        return ! empty($journal['contact']['authorize_name']) && $journal['maker'] === $line->maker_id
-            && hash_equals((string) $order->email_hash, $journal['hash']);
+        return $offers;
     }
 
     public function verifyNamePickup(OrderLine $line, array $data): void

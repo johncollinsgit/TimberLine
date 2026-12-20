@@ -8,6 +8,7 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketCall;
 use App\Models\Marketplace\MarketOrganizer;
+use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
@@ -20,6 +21,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Marketplace\EventBoothChanges;
 use App\Services\Marketplace\EventBooths;
+use App\Services\Marketplace\EventPacking;
 use App\Services\Marketplace\EventPickupOffers;
 use App\Services\Marketplace\EventPickupSettlement;
 use App\Services\Marketplace\MarketApplications;
@@ -208,6 +210,128 @@ test('an order finishing after a venue move never sends booth directions for the
     $line = boothPurchase($this, 'Booth pending');
     app(EventBoothChanges::class)->afterRegistration($line->id, $this->market->id, 'Booth pending');
     expect(($this->notices)()->count())->toBe(0);
+});
+
+test('packing totals span pages once per event and product, separating refunds, ready units and paid holds', function () {
+    Membership::create(['identity_id' => $this->host->id, 'maker_id' => $this->maker->id, 'role' => 'owner', 'active' => true]);
+    $path = $this->base.'/maker/'.$this->maker->id;
+    $packing = $path.'/event-pickup';
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->get($packing)->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->host->id]);
+    $first = boothPurchase($this);
+    $first->update(['quantity' => 4, 'refunded_quantity' => 1, 'title' => 'Previous print name']);
+    foreach (range(1, 25) as $n) {
+        boothPurchase($this, order: $first->order);
+    }
+    $ready = boothPurchase($this);
+    $ready->update(['fulfillment_status' => 'ready', 'quantity' => 2]);
+    $blocked = boothPurchase($this);
+    $blocked->order->update(['review_required' => true, 'review_reason' => 'Operator only']);
+    $blocked->update(['quantity' => 5, 'refunded_quantity' => 1]);
+    boothPurchase($this)->update(['listing_id' => 777, 'title' => 'Maple print', 'quantity' => 8]);
+    $next = $this->market->replicate();
+    $next->fill(['name' => 'Another winter market', 'slug' => 'next-winter', 'pickup_location_id' => null])->save();
+    boothPurchase($this)->eventPickup->update(['market_id' => $next->id]);
+    boothPurchase($this)->update(['fulfilled_at' => now()]);
+    boothPurchase($this)->update(['refunded_quantity' => 1]);
+    boothPurchase($this)->eventPickup->update(['status' => 'shipping_paid', 'private_details' => ['customer_request' => 'QA road']]);
+    boothPurchase($this)->eventPickup->update(['status' => 'alternative_confirmed', 'private_details' => ['alternative_at' => now()->toIso8601String(), 'alternative_terms' => 'Replacement']]);
+    $testOrder = boothPurchase($this)->order;
+    $testOrder->update(['test_mode' => true]);
+    $unpaid = boothPurchase($this)->order;
+    $unpaid->update(['status' => 'pending']);
+    $another = Maker::create(['name' => 'Another shop', 'slug' => 'other-shop', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Other prints']);
+    $foreign = boothPurchase($this, maker: $another);
+    $foreign->update(['title' => 'Private print', 'quantity' => 400]);
+
+    DB::enableQueryLog();
+    $counts = app(EventPacking::class)->totals($this->maker);
+    expect(DB::getQueryLog())->toHaveCount(1);
+    DB::disableQueryLog();
+    $event = $counts->get($this->market->id);
+    $print = $event['products']->firstWhere('listing_id', $this->listing->id);
+    expect($counts)->toHaveCount(2)->and($event['products'])->toHaveCount(2)
+        ->and($event['paid'])->toBe(42)->and($event['review'])->toBe(4)
+        ->and((int) $print->paid)->toBe(34)->and((int) $print->ready)->toBe(2)->and((int) $print->review)->toBe(4);
+    $this->get($packing)->assertOk()->assertSee('42 paid')->assertSee('36 to pack')->assertSee('34 paid')->assertSee('4 under review')
+        ->assertSee('28 to pack')->assertSee('2 ready')->assertSee('8 paid')->assertSee('Another winter market')
+        ->assertDontSee('Operator only')->assertDontSee('Private print')->assertDontSee($this->shopper->email)
+        ->assertDontSee($blocked->order->number)->assertDontSee($testOrder->number)->assertDontSee($unpaid->number)
+        ->assertDontSee(app(MarketplaceFulfillment::class)->pickupCode($ready));
+    $this->get($packing.'?pack=2')->assertOk()->assertSee('See event totals')->assertDontSee('42 paid')
+        ->assertDontSee($testOrder->number)->assertDontSee($unpaid->number);
+    foreach (['orders', 'pickups'] as $tab) {
+        $selection = $path.'?tab='.$tab.'&pack='.$this->market->id;
+        $this->get($selection)->assertOk()->assertSee('42 paid')->assertSee('28 to pack')
+            ->assertDontSee('Another winter market')->assertDontSee('Private print');
+        $this->get($selection.'&page=2')->assertOk()->assertDontSee('42 paid')->assertSee('See event totals');
+    }
+    Http::assertNothingSent();
+});
+
+test('ready handoffs fetch name permissions once per page and keep grants isolated to the right order', function () {
+    Membership::create(['identity_id' => $this->host->id, 'maker_id' => $this->maker->id, 'role' => 'owner', 'active' => true]);
+    $first = boothPurchase($this);
+    $sibling = boothPurchase($this, order: $first->order);
+    $other = boothPurchase($this);
+    foreach ([$first, $sibling, $other] as $line) {
+        $line->update(['fulfillment_status' => 'ready']);
+    }
+    $this->withSession(['marketplace_identity' => $this->shopper->id])
+        ->post($this->base.'/account/orders/'.$first->order_id.'/shops/'.$this->maker->id.'/contact?inline=1', [
+            'action' => 'contact', 'request_id' => (string) Str::uuid(), 'permission' => '1', 'authorize_name' => '1', 'name' => 'Private Collector',
+        ])->assertOk();
+    $this->withSession(['marketplace_identity' => $this->host->id]);
+    $path = $this->base.'/maker/'.$this->maker->id;
+    foreach ([$path.'/event-pickup', $path.'?tab=pickups'] as $screen) {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $page = $this->get($screen)->assertOk()->assertDontSee('Private Collector');
+        DB::disableQueryLog();
+        expect(collect(DB::getQueryLog())->filter(fn ($q) => str_contains($q['query'], 'marketplace_operations')
+            && str_contains($q['query'], 'uuid')))->toHaveCount(1);
+        expect($page->viewData('namePickups'))->toEqual([$first->id => true, $sibling->id => true])
+            ->and(substr_count($page->getContent(), 'Use confirmed name instead'))->toBe(2);
+    }
+});
+
+test('the protected operator queue shows only expired unresolved event card attempts past the earliest final deadline', function () {
+    $staff = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    config(['marketplace.operator_user_ids' => [$staff->id]]);
+    $url = 'https://app.market.test/marketplace/operations?tab=orders';
+    $attempt = function (array $data = [], bool $event = true) {
+        $lines = $event ? [['pickup_terms' => ['cutoff_at' => now()->addDay()->toIso8601String()]],
+            ['pickup_terms' => ['cutoff_at' => now()->addMinute()->toIso8601String()]]] : [];
+
+        return Checkout::create($data + ['uuid' => (string) Str::uuid(), 'session_hash' => hash('sha256', Str::random()),
+            'provider' => 'stripe', 'group_key' => 'pickup:'.$this->location->id, 'status' => 'card_capture',
+            'provider_session_ref' => 'pi_'.Str::random(), 'snapshot' => ['lines' => $lines, 'merchant' => ['livemode' => true],
+                'nonce' => 'private-payment-detail'], 'expires_at' => now()->subMinute()]);
+    };
+    $open = $attempt();
+    $legacy = $attempt(['status' => 'unknown', 'provider_session_ref' => null, 'failure_code' => 'stripe_session_review']);
+    $exclude = [$attempt(['status' => 'expired']), $attempt(['status' => 'paid']), $attempt(['status' => 'cancelled']),
+        $attempt(['provider' => 'paypal']), $attempt(['group_key' => 'shipping']), $attempt(['expires_at' => now()->addDay()]), $attempt([], false)];
+    $this->actingAs(User::factory()->create(['is_active' => true, 'email_verified_at' => now()]))->get($url)->assertForbidden();
+    $this->actingAs($staff)->get($url)->assertOk()->assertSee($legacy->uuid)
+        ->assertDontSee('Event pickup deadline passed')->assertDontSee($open->uuid);
+    $this->travel(1)->minute();
+    $page = $this->get($url)->assertOk()->assertSee('Event pickup deadline passed')->assertSee($open->uuid)
+        ->assertDontSee($open->provider_session_ref)->assertDontSee('private-payment-detail');
+    expect(substr_count($page->getContent(), $legacy->uuid))->toBe(1);
+    foreach ($exclude as $row) {
+        $page->assertDontSee($row->uuid);
+    }
+    expect($open->fresh()->status)->toBe('card_capture');
+    $open->update(['status' => 'cancelled']);
+    $this->get($url)->assertOk()->assertDontSee($open->uuid);
+    foreach (range(1, 25) as $index) {
+        $last = $attempt(['status' => 'ready']);
+    }
+    $this->travel(1)->minute();
+    $this->get($url)->assertOk()->assertSee('review_page=2')->assertDontSee($last->uuid);
+    $this->get($url.'&review_page=2')->assertOk()->assertSee($last->uuid)->assertDontSee($legacy->uuid);
+    Http::assertNothingSent();
 });
 
 test('an enabled buyer email links to current directions once and never contains a private code or stale booth', function () {

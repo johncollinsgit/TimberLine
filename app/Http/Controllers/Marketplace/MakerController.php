@@ -8,6 +8,7 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\WorkspaceLink;
+use App\Services\Marketplace\EventPacking;
 use App\Services\Marketplace\MakerAgreement;
 use App\Services\Marketplace\MakerFinances;
 use App\Services\Marketplace\MakerHome;
@@ -18,6 +19,7 @@ use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceFulfillment;
 use App\Services\Marketplace\MarketplaceShopify;
+use App\Services\Marketplace\OrderCorrespondence;
 use App\Services\Marketplace\ShopImportFile;
 use App\Services\Marketplace\ShopImportWebsite;
 use App\Services\Marketplace\ShopIntake;
@@ -173,6 +175,12 @@ class MakerController extends Controller
             'more' => ['plusFeature' => $plus->maker($access->identity($request), $maker)],
             default => [],
         };
+
+        if (isset($data['lines'])) {
+            $data['packingTotals'] = $request->integer('pack') > 0 && $data['lines']->onFirstPage()
+                ? app(EventPacking::class)->totals($maker, $request->integer('pack')) : collect();
+            $data['namePickups'] = $request->attributes->has('studio_maker') ? [] : app(OrderCorrespondence::class)->namePickupLines($data['lines']);
+        }
 
         return response()->view('marketplace.maker-dashboard', compact('maker', 'tab') + $data)
             ->header('Cache-Control', 'private, no-store');
