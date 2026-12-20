@@ -44,6 +44,13 @@
 .mm-chat :is(.chat-sent,.chat-received){width:fit-content;max-width:88%;padding:9px 13px;border-radius:17px 17px 17px 5px;background:#eef1e9;font-size:1rem;line-height:1.36;color:#193b2e}
 .mm-chat .chat-author{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
 .mm-chat .chat-body{white-space:pre-wrap}
+.mm-chat .mm-ask-item{gap:12px}
+.mm-chat .mm-ask-item .mm-thread-items{margin-bottom:0}
+.mm-chat .mm-ask-item textarea{min-height:86px;font-size:1rem}
+.mm-chat .mm-ask-quantity,.mm-chat .mm-ask-actions{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:12px}
+.mm-chat .mm-ask-quantity input{width:6rem;min-height:44px;padding:.55rem;font-size:1rem}
+.mm-chat .mm-ask-actions .button{flex:1;max-width:16rem;min-height:46px;padding:10px 14px;border-radius:12px;font-size:1rem}
+.mm-chat .mm-ask-actions a{display:grid;place-items:center;min-height:44px;padding:0 .5rem;text-decoration:underline}
 .mm-chat .chat-sent{justify-self:end;border-radius:17px 17px 5px;background:#1d503d;color:#fff}
 .mm-chat .mm-conversation-history time{display:inline-block;float:right;padding:5px 0 0 .6rem;font-size:.75rem;line-height:1.35;color:#516157}
 .mm-chat .chat-sent time{color:#d7e7dd}

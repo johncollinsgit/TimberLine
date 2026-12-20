@@ -161,7 +161,8 @@ class MarketplaceCardPricing
 
     public function reverse(Order $order, Operation $refund): void
     {
-        $checkout = $order->checkout;
+        // A retry can reuse an order loaded before its tax reversal was recorded.
+        $checkout = $order->checkout()->useWritePdo()->firstOrFail();
         $cart = $checkout->provider_cart;
         if (isset($cart['tax_reversals'][$refund->uuid])) {
             return;

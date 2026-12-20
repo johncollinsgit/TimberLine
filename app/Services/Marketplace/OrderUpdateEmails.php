@@ -133,6 +133,12 @@ class OrderUpdateEmails
                 || $line->fulfilled_at || $line->fulfillment_status !== 'unfulfilled')) {
                 return;
             }
+            $items = $lines->mapWithKeys(fn (OrderLine $line) => [
+                $line->id => OrderEmailItem::snapshot($order, $store, $line, $quantities[$line->id] ?? null),
+            ]);
+            if ($items->contains(fn (array $item) => ! $item || ($kind !== 'refunded' && ! $item['quantity']))) {
+                return;
+            }
             $email = strtolower(trim($order->customer['email'] ?? ''));
             $member = $order->identity_id ? Identity::whereKey($order->identity_id)->where('active', true)->where('email', $email)->first() : null;
             if (! filter_var($email, FILTER_VALIDATE_EMAIL) || ! hash_equals($order->email_hash ?? '', hash('sha256', $email))
@@ -146,12 +152,13 @@ class OrderUpdateEmails
             if (! $marker->wasRecentlyCreated) {
                 return;
             }
-            $this->record($order, $store, $lines, $kind, $event, $email, null, $member?->id, $amount, $quantities);
+            $this->record($order, $store, $items, $kind, $event, $email, null, $member?->id, $amount);
             if ($notifyMakers) {
-                foreach ($lines->groupBy('maker_id') as $makerId => $items) {
+                foreach ($lines->groupBy('maker_id') as $makerId => $makerLines) {
+                    $makerItems = $items->only($makerLines->pluck('id')->all());
                     foreach (Membership::with('identity')->where('maker_id', $makerId)->where('role', 'owner')->where('active', true)->get() as $owner) {
                         if ($owner->identity?->active && filter_var($owner->identity->email, FILTER_VALIDATE_EMAIL)) {
-                            $this->record($order, $store, $items, $kind, $event, $owner->identity->email, $makerId, $owner->identity_id, null, $quantities);
+                            $this->record($order, $store, $makerItems, $kind, $event, $owner->identity->email, $makerId, $owner->identity_id, null);
                         }
                     }
                 }
@@ -171,7 +178,7 @@ class OrderUpdateEmails
             && filter_var('https://'.$store->host, FILTER_VALIDATE_URL) && ! strpbrk($store->host, '/?#@');
     }
 
-    private function record(Order $order, Store $store, Collection $lines, string $kind, string $event, string $email, ?int $maker, ?int $identity, ?int $amount, array $quantities): void
+    private function record(Order $order, Store $store, Collection $items, string $kind, string $event, string $email, ?int $maker, ?int $identity, ?int $amount): void
     {
         $role = $maker ? 'maker:'.$maker.':'.$identity : 'buyer';
         $uuid = Uuid::uuid5(Uuid::NAMESPACE_URL, 'markets-and-makers:order-email:'.$store->id.':'.$order->id.':'.$event.':'.$role)->toString();
@@ -182,15 +189,36 @@ class OrderUpdateEmails
             'from' => config('marketplace-mail.order_from_address'),
             'reply_to' => config('marketplace-mail.order_reply_to') ?: config('marketplace-mail.order_from_address'),
             'mailer' => config('mail.default'), 'transport' => config('mail.mailers.'.config('mail.default').'.transport'),
-            'url' => 'https://'.$store->host.($maker ? '/maker/'.$maker.'?tab=orders' : '/account/orders/'.$order->id),
-            'items' => $lines->map(fn (OrderLine $line) => ['id' => (int) $line->id,
-                'title' => ($quantities[$line->id] ?? null) === 0 ? 'Shipping refund' : $line->title,
-                'maker' => $line->maker?->name, 'quantity' => $quantities[$line->id] ?? $line->quantity,
-                'refunded' => $line->refunded_quantity])->values()->all(),
+            'url' => 'https://'.$store->host.($maker
+                ? '/maker/'.$maker.'?tab=orders&detail=line-'.$items->first()['id']
+                : '/account/orders/'.$order->id),
+            'items' => $items->values()->all(),
             'amount_cents' => $kind === 'paid' && ! $maker ? $order->total_cents : $amount,
             'currency' => 'USD', 'occurred_at' => now()->toIso8601String(),
         ];
+        if ($kind === 'paid' && $maker === null && ($breakdown = $this->breakdown($order, $items))) {
+            $payload['breakdown'] = $breakdown;
+        }
         Operation::firstOrCreate(['uuid' => $uuid], ['kind' => self::KIND, 'subject_id' => $order->id, 'status' => 'pending', 'payload' => $payload]);
+    }
+
+    /** Never infer a tax or delivery charge from a difference in totals. */
+    private function breakdown(Order $order, Collection $items): ?array
+    {
+        $shipping = $order->shipping_cents;
+        $tax = $order->tax_cents;
+        if (! is_int($shipping) || ! is_int($tax) || $shipping < 0 || $tax < 0 || $shipping + $tax === 0
+            || $items->contains(fn (array $item) => ! is_int($item['line_total_cents']))) {
+            return null;
+        }
+        $subtotal = $items->sum('line_total_cents');
+        if ($order->lines->sum('discount_cents') !== $order->discount_cents
+            || $subtotal !== $order->merchandise_cents - $order->discount_cents
+            || $subtotal + $shipping + $tax !== $order->total_cents) {
+            return null;
+        }
+
+        return ['subtotal_cents' => $subtotal, 'shipping_cents' => $shipping, 'tax_cents' => $tax];
     }
 
     /** A claimed or uncertain attempt is never automatically resent. */
@@ -247,6 +275,10 @@ class OrderUpdateEmails
     private function recipientCurrent(Order $order, array $payload): bool
     {
         if ($payload['maker']) {
+            $lineIds = array_column($payload['items'], 'id');
+            if (! $lineIds || $order->lines()->where('maker_id', $payload['maker'])->whereKey($lineIds)->count() !== count($payload['items'])) {
+                return false;
+            }
             if ($payload['kind'] === 'paid' && $order->lines()->where('maker_id', $payload['maker'])
                 ->where(fn ($q) => $q->where('refunded_quantity', '>', 0)->orWhereNotNull('fulfilled_at')
                     ->orWhere('fulfillment_status', '!=', 'unfulfilled'))->exists()) {

@@ -51,9 +51,22 @@
 .mm-notifications .chat-notice a:hover strong{text-decoration:underline}
 .mm-notifications .chat-notice a strong,.mm-notifications .chat-notice a span span{display:block}
 .mm-notifications .chat-notice a strong{font-size:1.07rem}
+.mm-notifications .notice-product{display:flex;align-items:center;gap:12px;margin:4px 0;overflow-wrap:anywhere}
+.mm-notifications .notice-product img{width:64px;height:64px;border-radius:10px;object-fit:cover;flex:none}
+.mm-notifications .notice-product span{display:block;font-size:.93rem;color:var(--muted)}
+.mm-notifications .notice-action{display:inline-flex;align-items:center;justify-content:center;text-align:center;background:#1c4838;color:#fffefa;min-height:44px;padding:8px 15px;border-radius:9px;font-weight:650;text-decoration:none}
+.mm-notifications .notice-action:hover{background:#13382a}
+.mm-notifications .chat-notice a .notice-reply{color:#23563f;font-weight:650;font-size:.93rem}
+.mm-notifications .chat-notice a,.mm-notifications .chat-notice a>span{min-width:0;overflow-wrap:anywhere}
+@media(max-width:540px){
+    .mm-notifications .notice-tabs{display:grid;grid-template-columns:1fr 1fr;gap:2px 12px}
+    .mm-notifications .notice-tabs a:last-child{margin-left:0}
+    .mm-notifications .inline-actions:has(.notice-action){display:grid;gap:4px}
+    .mm-notifications .inline-actions:has(.notice-action) form{margin:0;text-align:center}
+}
 .mm-notifications .chat-notice:has(form) strong::after{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:#21704d;margin:0 0 1px 8px}
 .mm-notifications .chat-notice form{margin:0}
 .mm-notifications .chat-notice button{background:#e7f1e5;color:#194b37;display:grid;place-items:center;border:0;border-radius:50%;width:44px;height:44px;cursor:pointer}
 .mm-notifications .notice-read{margin:8px 0;text-align:right}
-.mm-notifications .notice-read button{min-height:44px;font-size:.95rem;color:#305b45}
+.mm-notifications .notice-read button,.mm-notifications .market-notices .inline-actions .text-button{min-height:44px;font-size:.95rem;color:#305b45}
 @media(max-width:365px){.mm-notifications .notice-tabs{gap:14px}.mm-notifications .notice-tabs a{font-size:.93rem}.mm-notifications .market-notices{padding:0 10px}}

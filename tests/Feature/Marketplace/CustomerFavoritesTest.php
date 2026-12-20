@@ -124,6 +124,34 @@ test('real follows, public top eight additions and invitations notify the curren
     $this->get($inbox)->assertDontSee('Summer street market')->assertDontSee('A customer followed');
 });
 
+test('order conversations show only the current recipient’s merchandise in message notifications', function () {
+    $maker = favoriteMaker(1);
+    $owner = Identity::create(['email' => 'owner@example.test', 'active' => true]);
+    $access = Membership::create(['maker_id' => $maker->id, 'identity_id' => $owner->id, 'role' => 'owner', 'active' => true]);
+    $order = Order::create(['checkout_id' => 1, 'connection_id' => 1, 'provider_order_gid' => 'fixture-item', 'number' => 'MM-9',
+        'customer' => ['email' => $this->shopper->email], 'email_hash' => hash('sha256', $this->shopper->email),
+        'identity_id' => $this->shopper->id, 'status' => 'paid', 'test_mode' => false, 'currency' => 'USD',
+        'group_key' => 'pickup:1', 'merchandise_cents' => 2200, 'total_cents' => 2200]);
+    $line = OrderLine::create(['order_id' => $order->id, 'maker_id' => $maker->id, 'listing_id' => 7, 'provider_line_gid' => 'line-a',
+        'title' => 'Juniper bowl', 'quantity' => 2, 'unit_price_cents' => 1200, 'discount_cents' => 200, 'maker_unit_cents' => 900, 'rate_id' => 1]);
+    $notices = app(MarketplaceNotifications::class);
+    $notices->orderMessage($this->shopper, $maker, $order->id, true, 'reply');
+    $notices->orderMessage($this->shopper, $maker, $order->id, false, 'question');
+    $url = $this->market.'/account/notifications?messages=1';
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->get($url)->assertOk()
+        ->assertSeeText('Juniper bowl')->assertSeeText('Qty 2')->assertSeeText('$22.00')->assertSee('#order-messages', false);
+    $this->getJson($this->market.'/account/notifications/counts')->assertJson(['chats' => 1]);
+    $second = $line->replicate();
+    $second->fill(['maker_id' => favoriteMaker(2)->id, 'title' => 'Separate studio print', 'provider_line_gid' => 'line-b'])->save();
+    $this->get($url)->assertOk()->assertDontSeeText('Juniper bowl')->assertDontSeeText('Separate studio print')->assertSeeText('Open order messages');
+    $this->post($this->market.'/account/notifications/read', ['messages' => 1])->assertRedirect();
+    $this->getJson($this->market.'/account/notifications/counts')->assertJson(['chats' => 0]);
+    $this->withSession(['marketplace_identity' => $owner->id])->get($url)->assertOk()->assertSeeText('Juniper bowl')
+        ->assertSeeText('$22.00')->assertDontSeeText('Separate studio print')->assertDontSeeText($this->shopper->email);
+    $access->update(['active' => false]);
+    $this->get($url)->assertDontSeeText('Juniper bowl')->assertDontSeeText('$22.00');
+});
+
 test('pickup updates notify only the order email owner after a confirmed item milestone', function (): void {
     $order = Order::create(['checkout_id' => 1, 'connection_id' => 1, 'provider_order_gid' => 'fixture-order', 'number' => 'MM-1',
         'customer' => ['email' => $this->shopper->email], 'email_hash' => hash('sha256', $this->shopper->email),
