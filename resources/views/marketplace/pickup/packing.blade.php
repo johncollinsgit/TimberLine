@@ -61,22 +61,22 @@
     @endforelse
     {{ $handoffs->links('marketplace.partials.pagination') }}
 </section>
-<details id="pickup-policy" class="panel">
-    <summary>Pickup policy for {{ $maker->name }} · version {{ $policy['version'] }}</summary>
-    <p>These settings apply only to new reservations for this business. If you change them, shoppers with open requests or bag items must review the new terms.</p>
+<details id="pickup-policy" class="panel" @if($errors->hasAny(\App\Services\Marketplace\EventPickupPolicy::CUTOFF_FIELDS)) open @endif>
+    <summary>Pickup settings · {{ $maker->name }}</summary>
     <form class="stack" method="post" action="{{ route('marketplace.public.pickup.policy', $maker->id) }}">
         @csrf
         <input type="hidden" name="version" value="{{ $policy['version'] }}">
-        <label>Time to resolve a missed collection
+        @include('marketplace.pickup.order-cutoff')
+        <label>Hold missed pickups for
             <select name="hours" required>
                 @foreach(\App\Services\Marketplace\EventPickupPolicy::HOURS as $hours)
                     <option value="{{ $hours }}" @selected($policy['hours'] === $hours)>{{ $hours }} hours{{ $hours === 48 ? ' · recommended' : '' }}</option>
                 @endforeach
             </select>
         </label>
-        <label class="check"><input type="checkbox" name="alternative" value="1" @checked($policy['alternative'])> Let buyers request a replacement pickup</label>
-        <label class="check"><input type="checkbox" name="shipping" value="1" @checked($policy['shipping'])> Let buyers request paid shipping with a separate approved quote</label>
-        <p>After the deadline, unresolved resellable items go to the original payment method for a refund. Perishable and personalized goods require separate terms and review. Event changes and maker withdrawals pause these rules.</p>
+        <label class="check"><input type="checkbox" name="alternative" value="1" @checked($policy['alternative'])> Allow another pickup</label>
+        <label class="check"><input type="checkbox" name="shipping" value="1" @checked($policy['shipping'])> Offer paid shipping by quote</label>
+        <small>New reservations only. Unclaimed resellable items are refunded after the hold.</small>
         <button class="button compact" type="submit">Save shop policy</button>
     </form>
 </details>

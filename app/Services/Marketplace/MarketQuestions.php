@@ -69,15 +69,18 @@ class MarketQuestions
         return $settings;
     }
 
-    /** Only answers that this signed-in owner shared for this shop can be reused. */
-    public static function previous(MarketCall $call, int $maker, int $identity): array
+    public static function reusable(): array
     {
-        $eligible = array_filter(array_intersect_key(self::fields(), $call->details['requirements'] ?? []),
-            fn ($field) => $field['reusable']);
-        if (! $eligible) {
-            return [];
-        }
-        $prior = MakerApplication::where('maker_id', $maker)->where('market_id', '!=', $call->market_id)
+        return array_filter(self::fields(), fn ($field) => $field['reusable']);
+    }
+
+    /** Only standard fields this owner has submitted for this shop can carry over. */
+    public static function previous(int $maker, int $identity, array $eligible, bool $needCategory): array
+    {
+        $eligible = array_intersect_key(self::reusable(), $eligible);
+        $answers = [];
+        $category = null;
+        $prior = MakerApplication::where('maker_id', $maker)
             ->whereNotNull('submitted_at')->where('status', '!=', 'withdrawn')->latest('submitted_at')
             ->orderByDesc('id')->select('submission')->lazy(15);
         foreach ($prior as $entry) {
@@ -85,19 +88,20 @@ class MarketQuestions
             if (($snapshot['identity_id'] ?? null) !== $identity) {
                 continue;
             }
-            $answers = [];
+            $category ??= $snapshot['category'] ?? null;
             foreach ($eligible as $code => $field) {
                 $previous = $snapshot['responses'][$code] ?? null;
                 if (($previous['label'] ?? null) === $field['label'] && filled($previous['value'] ?? null)) {
                     $answers[$code] = $previous['value'];
+                    unset($eligible[$code]);
                 }
             }
-            if ($answers) {
-                return $answers;
+            if (! $eligible && (! $needCategory || filled($category))) {
+                break;
             }
         }
 
-        return [];
+        return compact('category', 'answers');
     }
 
     /** Save a snapshot so editing a call never changes the meaning of a submitted answer. */

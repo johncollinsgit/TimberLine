@@ -4,6 +4,7 @@
 }
 .market-plan .plan-step { color: var(--accent); font-size: 13px; font-weight: 650; }
 .market-plan .plan-step span:last-child { flex-shrink: 0; }
+.market-plan .plan-step a { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; text-decoration: underline; text-underline-offset: 4px; }
 .mm-main .market-plan h1 { margin: 6px 0; font-size: clamp(25px, 5vw, 34px); line-height: 1.15; }
 .mm-main .market-plan header p { margin: 6px 0 16px; font-size: 15px; line-height: 1.4; }
 .market-plan .plan-filter label {
@@ -19,28 +20,33 @@
 .market-plan [data-plan-date] { margin-bottom: 9px; background: white; border: 1px solid var(--line); border-radius: 15px; }
 .market-plan [data-plan-date]:has(:checked:enabled) { background: #eff7eb; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .market-plan .plan-date {
-    display: grid; grid-template-columns: clamp(50px, 15vw, 72px) minmax(0,1fr) 24px; gap: clamp(9px, 2.4vw, 16px);
+    display: grid; grid-template-columns: clamp(74px, 23vw, 124px) minmax(0,1fr) 24px; gap: clamp(9px, 2.4vw, 16px);
     align-items: center; padding: 12px; margin: 0; font-size: 14px; line-height: 1.35; font-weight: 400;
 }
 .market-plan .plan-date:has(:enabled) { cursor: pointer; }
 .market-plan .plan-date input[type=checkbox] { width: 22px; height: 22px; min-height: 0; margin: 0; accent-color: var(--forest); cursor: inherit; }
 .market-plan .plan-picture {
-    position: relative; display: grid; place-items: center; isolation: isolate; width: 100%; aspect-ratio: 1;
+    position: relative; display: grid; place-items: end start; isolation: isolate; width: 100%; height: 94px;
     color: white; background: var(--forest); border-radius: 12px; overflow: hidden; font-weight: 600; text-align: center; line-height: 1.15;
 }
-.market-plan .plan-picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .45; z-index: -1; }
-.market-plan time { text-shadow: 0 1px 5px #000b; }
-.market-plan time b { display: block; font-size: 24px; }
+.market-plan .plan-picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; }
+.market-plan .plan-picture time { display: flex; align-items: baseline; gap: 4px; color: #13392c; background: #fffdf4; padding: 4px 7px; margin: 5px; border-radius: 7px; }
 .market-plan .plan-place { display: grid; gap: 3px; color: var(--muted); overflow-wrap: anywhere; }
 .market-plan .plan-place strong { color: var(--ink); font-size: 16px; line-height: 1.2; }
 .market-plan .plan-place b { color: var(--accent); font-size: 13px; }
-.market-plan .plan-credit { display: block; margin: 0 12px 6px; font-size: 11px; }
+.market-plan .plan-credit { margin: 0 12px; padding: 0 0 5px; border: none; font-size: 13px; }
+.market-plan .plan-credit summary { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; }
+.market-plan .plan-credit a { text-decoration: underline; }
 .market-plan .plan-links { padding: 0 12px; flex-wrap: wrap; border-top: 1px solid var(--line); }
 .market-plan .plan-links a, .market-plan > a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; color: var(--accent); }
 .market-plan .plan-actions { position: sticky; bottom: 0; padding: 12px 0 max(10px,env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--line); }
 .market-plan .plan-actions:empty { display: none; }
 .market-plan .plan-actions .button { min-height: 46px; border-radius: 12px; padding-inline: 16px; font-size: 15px; }
 .market-plan output { font-weight: 650; }
+@media (max-width: 800px) {
+    .market-plan .plan-actions { bottom: calc(68px + env(safe-area-inset-bottom)); padding: 9px 0; z-index: 2; }
+    .market-plan [data-plan-date] { scroll-margin-bottom: calc(140px + env(safe-area-inset-bottom)); }
+}
 @media (max-width: 360px) {
     .market-plan .plan-date { padding: 9px; }
     .market-plan .plan-filter label { padding: 0 6px; gap: 3px; }

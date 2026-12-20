@@ -8,12 +8,12 @@
         <p>{{ $destination['address'] }}</p>
     @endif
     @if(isset($destination['agreement']))
-        @php($byPolicy=collect($choice['lines'])->groupBy(fn ($line)=>hash('sha256',json_encode([$line['cutoff'],$line['terms']]))))
+        @php($byPolicy=collect($choice['lines'])->groupBy(fn ($line)=>hash('sha256',json_encode([$line['cutoff_at'],$line['terms']]))))
         @foreach($byPolicy as $policy)
             @foreach($policy as $selection)
             <p><strong>{{ $selection['maker'] }}</strong> · {{ $selection['title_item'] }} × {{ $selection['quantity'] }}</p>
             @endforeach
-            <p>Reserve by {{ $policy->first()['cutoff'] }}</p>
+            @include('marketplace.pickup.deadline', ['until' => \Illuminate\Support\Carbon::parse($policy->first()['cutoff_at']), 'formatted' => $policy->first()['cutoff']])
             <p>{{ $policy->first()['terms'] }}</p>
         @endforeach
         <label class="check"><input type="checkbox" name="accept" value="1" required> I agree to these pickup terms.</label>

@@ -462,7 +462,7 @@ test('an independent shop connects from Shopify and only its published variants 
     expect(\App\Models\Marketplace\ChannelVariant::publiclyVisible()->count())->toBe(0);
 });
 
-test('review checkout requires the designated development store and fresh Shopify confirmation', function () {
+test('isolated review checkout requires SQLite, the designated development store and fresh Shopify confirmation', function () {
     \Illuminate\Support\Facades\Queue::fake();
     config(['evergrove_channel.app_id' => '461063225345', 'evergrove_channel.paid_enabled' => false,
         'evergrove_channel.review_shop_gid' => 'gid://shopify/Shop/1111']);
@@ -482,19 +482,22 @@ test('review checkout requires the designated development store and fresh Shopif
     $this->mock(\App\Services\Marketplace\ShopifyChannelCommission::class)->shouldReceive('ready')->andReturn(false);
 
     $environment = app()->environment();
+    $reviewDatabase = config('database.default') === 'sqlite';
     try {
         app()->instance('env', 'review');
         expect($channels->ready($row))->toBeFalse();
         $channels->accept($row, $this->signer->id, $channels::terms());
-        expect($channels->ready($row))->toBeTrue()
-            ->and($this->install->panel($this->shop)['reviewCheckout'])->toBeTrue()
+        expect($channels->ready($row))->toBe($reviewDatabase)
+            ->and($this->install->panel($this->shop)['reviewCheckout'])->toBe($reviewDatabase)
             ->and($api->verify($this->shop, $this->maker->id)['mode'])->toBe('test');
 
-        $this->state->grantDevelopment = false;
-        expect(fn () => $api->verify($this->shop, $this->maker->id))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class, 'designated Shopify development store');
-        $this->state->grantDevelopment = true;
-        $this->state->grantShop = 'gid://shopify/Shop/9999';
-        expect(fn () => $api->verify($this->shop, $this->maker->id))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class, 'designated Shopify development store');
+        if ($reviewDatabase) {
+            $this->state->grantDevelopment = false;
+            expect(fn () => $api->verify($this->shop, $this->maker->id))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class, 'designated Shopify development store');
+            $this->state->grantDevelopment = true;
+            $this->state->grantShop = 'gid://shopify/Shop/9999';
+            expect(fn () => $api->verify($this->shop, $this->maker->id))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class, 'designated Shopify development store');
+        }
 
         config(['evergrove_channel.review_shop_gid' => 'gid://shopify/Shop/9999']);
         expect($channels->ready($row))->toBeFalse();
@@ -506,6 +509,23 @@ test('review checkout requires the designated development store and fresh Shopif
         app()->instance('env', $environment);
     }
 });
+
+test('review checkout preserves its isolated database boundary', function (string $database, bool $allowed) {
+    $environment = app()->environment();
+    $connection = config('database.default');
+    try {
+        app()->instance('env', 'review');
+        config(['database.default' => $database, 'evergrove_channel.app_id' => '461063225345',
+            'evergrove_channel.paid_enabled' => false, 'evergrove_channel.review_shop_gid' => 'gid://shopify/Shop/1111']);
+        expect(\App\Services\Marketplace\MarketplaceHostedShopify::allowsReviewCheckout([
+            'direct' => true, 'mode' => 'test', 'shop_gid' => 'gid://shopify/Shop/1111',
+        ]))->toBe($allowed);
+        Http::assertNothingSent();
+    } finally {
+        config(['database.default' => $connection]);
+        app()->instance('env', $environment);
+    }
+})->with(['isolated SQLite' => ['sqlite', true], 'MySQL' => ['mysql', false], 'PostgreSQL' => ['pgsql', false]]);
 
 test('a second page keeps exact variant choices, weights and availability even when SKUs repeat', function () {
     \Illuminate\Support\Facades\Queue::fake();

@@ -120,7 +120,9 @@
                             <a href="/products/{{ $item->slug }}"><strong>{{ $item->title }}{{ $item->variant_label ? ' · '.$item->variant_label : '' }}</strong></a>
                             <p>{{ $item->maker->name }} @unless($adjustable) · Qty {{ $quantity }} @endunless</p>
                             @if($estimate=\App\Services\Marketplace\MakerShippingSetup::prepEstimate($item))<p>Prep · {{ $estimate }}</p>@endif
-                            @if(isset($row['current']['cutoff']))<p>Reserve by {{ $row['current']['cutoff'] }}</p>@endif
+                            @if(!$hold && isset($row['current']['cutoff_at']))
+                                @include('marketplace.pickup.deadline', ['until' => \Illuminate\Support\Carbon::parse($row['current']['cutoff_at']), 'formatted' => $row['current']['cutoff']])
+                            @endif
                             @if($row['review'])
                                 <p role="alert">{{ $adjustable ? 'Only '.$row['maximum'].' available.' : 'Review delivery. This selection changed or sold out.' }}</p>
                             @endif
@@ -167,7 +169,12 @@
                     @if(!empty($price['discount']))
                         <div class="amount discount"><span>Market savings</span><span>−${{ number_format($price['discount'] / 100, 2) }}</span></div>
                     @endif
-                    @if($blocked)
+                    @if(isset($delivery['pilot_issue'][$key]))
+                        <p>{{ $delivery['pilot_issue'][$key] }}</p>
+                        @unless($delivery['viewer'])
+                            <a class="button wide" href="{{ route('marketplace.public.account') }}">Sign in</a>
+                        @endunless
+                    @elseif($blocked)
                         <p class="fine-print">Choose another delivery option or remove the unavailable item.</p>
                     @elseif($rated && $shipping && $checkoutReady)
                         @include('marketplace.partials.fedex-quote')

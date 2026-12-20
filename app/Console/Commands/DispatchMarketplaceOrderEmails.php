@@ -20,7 +20,7 @@ class DispatchMarketplaceOrderEmails extends Command
             return self::SUCCESS;
         }
         $count = $emails->run((int) $this->option('limit'));
-        $review = Operation::where('kind', OrderUpdateEmails::KIND)->whereIn('status', ['held', 'sending', 'unknown'])->count();
+        $review = Operation::where('kind', OrderUpdateEmails::KIND)->whereIn('status', ['held', 'sending', 'unknown', 'suppressed'])->count();
         $this->info($count.' emails accepted. '.$review.' attempts require delivery review.');
 
         return $review ? self::FAILURE : self::SUCCESS;

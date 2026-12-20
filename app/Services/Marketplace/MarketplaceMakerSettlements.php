@@ -29,9 +29,11 @@ class MarketplaceMakerSettlements
         private MarketplaceTransferFunds $funds,
     ) {}
 
-    public function enabled(): bool
+    public function enabled(?int $makerId = null): bool
     {
-        return config('marketplace.stripe_platform.automatic_payouts') && $this->platform->enabled()
+        return config('marketplace.stripe_platform.automatic_payouts')
+            && MarketplacePilotParticipants::permitsPayout($makerId, $this->platform->live())
+            && $this->platform->enabled()
             && $this->platform->webhookSecret() && $this->platform->paymentVerified() && $this->funds->reserveCents() !== null
             && ($this->platform->live() ? config('marketplace.stripe_live_verified') : app()->environment('local', 'testing'));
     }
@@ -217,7 +219,7 @@ class MarketplaceMakerSettlements
 
     public function settle(int $makerId): ?Statement
     {
-        if (! $this->enabled() || $this->openStatement($makerId) || Operation::where('uuid', $this->claimKey($makerId))->exists()) {
+        if (! $this->enabled($makerId) || $this->openStatement($makerId) || Operation::where('uuid', $this->claimKey($makerId))->exists()) {
             return null;
         }
         if (MarketplacePayoutCalendar::businessDays() && ! MarketplacePayoutCalendar::runsOn(now())) {
@@ -265,7 +267,7 @@ class MarketplaceMakerSettlements
             abort_unless($claimKey === $this->claimKey($makerId) && ! Operation::where('uuid', $claimKey)->exists(), 409);
             $this->funds->assertCurrent($check);
             Maker::whereKey($makerId)->where('status', 'approved')->lockForUpdate()->firstOrFail();
-            abort_unless($this->enabled() && $this->onboarding->destination($makerId) === $destination
+            abort_unless($this->enabled($makerId) && $this->onboarding->destination($makerId) === $destination
                 && ! $this->openStatement($makerId), 409);
             $this->assertReady($makerId, true);
             app(MarketplaceCashControl::class)->assertUnchanged($check['ledger_digest']);

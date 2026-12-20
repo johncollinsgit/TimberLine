@@ -111,6 +111,27 @@ Use manual capture for the pilot. Only options with a fixed gross quote before a
 
 Turning off cancellation-term approval stops new checkouts from attaching receipts. Keep accepted receipts and apply the original terms to earlier orders.
 
+#### Private card pilot
+
+The live native marketplace platform requires three explicit lists in addition to the gross cap. Record the approvals before opening checkout. Use IDs from the same environment as the checkout.
+
+| Setting | Required value |
+| --- | --- |
+| `MARKETPLACE_PILOT_BUYER_IDS` | Active marketplace identity IDs, comma separated. For example, `41,52`. |
+| `MARKETPLACE_PILOT_MAKER_LISTINGS` | Exact approved maker and listing ID pairs, such as `7:93,8:94`. |
+| `MARKETPLACE_PILOT_PAYOUT_MAKER_IDS` | Makers approved for settlement, such as `7,8`. A pilot sale needs the maker on this list even while weekly transfers are off. |
+
+Add each approved maker ID to the payout list before starting live Stripe enrollment. Checkout, listings and automatic transfers can stay off during setup. Removing a maker blocks new recipient creation and retries without a saved Stripe account. Existing Stripe recipients can still finish verification and manage their accounts. Sandbox enrollment remains independent of this list.
+
+These examples are fictional. Check each listing's current maker and approved status. Each participating maker needs an approved delivery setup and a distinct, ready Stripe recipient tied to an active owner. Confirm the publishable key belongs to the selected Stripe account and mode. The app rechecks saved recipient readiness and delivery eligibility on checkout. Transfer processing separately verifies each recipient at Stripe.
+
+Anyone on the buyer list can buy any allowed pair. A missing, empty or malformed list closes admissions. The buyer must sign in to the invited marketplace account. An email entered at checkout grants no access. Every item in the submitted delivery group must qualify. Only manual cards can start a native pilot checkout. Independently hosted stores retain their own checkout policies.
+
+1. Keep checkout disabled while applying the lists to web and worker processes. Refresh cached configuration and restart workers through the deployment process. Resolve any outstanding hosted payment links and earlier unconfirmed test checkouts before enabling the pilot. Retain the original account configuration for reconciliation.
+2. Rehearse in a separate test database with dedicated sandbox credentials. Setting either buyer IDs or maker/listing pairs enables restricted sandbox checkout. Supply the payout list separately to test settlement restrictions. Leave all three unset for unrestricted sandbox checks, including guests. Verify rejection of a signed-out buyer, a different account, a wrong maker pair and a mixed bag. Verify one authorized low-value order, the 30-minute cancellation window, final shipping and tax, capture, receipt and maker balances.
+3. The browser requests a fresh server check immediately before Stripe confirmation. The server verifies that a new charge was initiated within two minutes of that check and rechecks eligibility when admitting the hold. A stale Stripe form can still result in a temporary bank hold. The worker voids an ineligible hold through the original PaymentIntent's cancel endpoint and releases stock only after confirmation. A delayed webhook uses charge creation time. Keep card processing and signed callbacks running.
+4. To pause, disable marketplace checkout and refresh all processes. To narrow access, remove the corresponding IDs or pairs and refresh all processes. The payout list independently limits new weekly claims, including when sales are closed. Removing a maker prevents new pilot checkouts and new automatic claims for that maker. Resolve any unpaid earnings before removing a maker. Existing admitted holds, adjustments, captures, refunds and bank reconciliation continue. Do not remove credentials or switch to a different merchant during a pause.
+
 #### Activation
 
 - Keep the marketplace's public, store and provider checkout controls independent. Use the native everbranch checkout provider. Configure MARKETPLACE_STRIPE_PLATFORM_ENABLED, MARKETPLACE_STRIPE_PLATFORM_ACCOUNT_ID, MARKETPLACE_STRIPE_PLATFORM_SECRET, MARKETPLACE_STRIPE_PLATFORM_LIVE and MARKETPLACE_STRIPE_PLATFORM_WEBHOOK_SECRET together. The platform secret must belong to the account collecting the payment. Keep it distinct from billing. A live key is accepted only in production. Test keys for this path are confined to local and testing environments.
@@ -138,6 +159,14 @@ Run `php artisan marketplace:check-sandbox <maker-id-1> <maker-id-2>` in an isol
 - Applies to new dedicated platform cards with a selected EasyPost FedEx quote or ordinary pickup. Dated event reservations, legacy hosted sessions, flat-rate test shipping, Shopify, Shop Pay and PayPal retain their own flows. See the [shipping handoff](markets-and-makers-shipping-handoff.md).
 - Once authorized, the buyer can reduce quantities or remove items for 30 minutes. The original hold can remain visible until the bank releases it. On a partial change, check the same destination and service, carrier costs for affected makers, discounts, subsidies, revised seller shares and Stripe Tax. A change requires confirmation before the server deadline. If a valid request cannot be priced safely or raises the total, cancel the authorization and return the shopper to their bag. Release the entire reservation only after definitive evidence of cancellation. Never authorize a label or fulfillment before capture.
 - Keep `marketplace:process-cards` running every minute even if new sales are stopped. It handles abandoned attempts, stalled quotes, due captures and interrupted responses. The capture claim and cancellation claim are mutually exclusive. Match the original intent, mode, nonce, amount and charge before finalizing inventory. Record the final tax calculation exactly once. A refund needs its own item and shipping tax reversal before earnings can be released. Recover failed operations on the same account and original identifiers. Investigate `card_reconciliation_required` and unresolved setup older than 22 hours against Stripe. Never send a replacement payment or free uncertain stock.
+
+### Other payment windows during the pilot
+
+Only platform cards can start a native payment during the restricted pilot.
+Unsubmitted Shop Pay and PayPal windows can return to the bag and release
+their reservation. Keep original callbacks, receipt checks and refunds running
+for payments already sent. Shopify-hosted sales stay with each approved shop
+and have their own checkout, fees and refund process.
 
 ## Refund responsibility
 

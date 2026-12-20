@@ -10,6 +10,7 @@ use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\VendorAccount;
 use App\Models\User;
 use App\Services\Marketplace\MarketApplications;
+use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\VendorDesk;
 use App\Services\Marketplace\VendorNotices;
 use Illuminate\Routing\RouteCollection;
@@ -267,6 +268,26 @@ it('uses one hosted application space and checks the current agreement before co
     expect($entry->refresh()->status)->toBe('confirmed')->and($vendor->refresh()->status)->toBe('confirmed')
         ->and($vendor->balanceCents())->toBe(5000)->and($apps->reserved($id))->toBe(1)
         ->and($this->market->makers()->first()->pivot->booth)->toBe('A3');
+});
+
+it('blocks stale booth acceptance after a date cancellation and still lets the maker decline', function () {
+    $this->withSession($this->org)->post($this->participant, ['action' => 'invite', 'maker_id' => $this->shop->id, 'booth' => 'A1'])->assertRedirect();
+    $this->post($this->url, ['maker_id' => $this->shop->id, 'revision' => 0, 'fee' => '0'])->assertRedirect()->assertSessionHasNoErrors();
+    $vendor = VendorAccount::sole();
+    $offer = $vendor->privateUrl();
+    $this->withSession($this->owner)->get($offer)->assertOk()->assertSee('Accept booth offer');
+
+    DB::transaction(fn () => app(MarketNotices::class)->save('market:'.$this->market->id, $this->market->id,
+        ['notice_text' => 'Weather closure', 'notice_type' => 'cancelled'], false));
+    $this->get($offer)->assertOk()->assertSee('The organizer cancelled this date.')->assertSee('Decline and release')
+        ->assertDontSee('Accept booth offer')->assertDontSee('I accept this date')->assertDontSee('Your place confirms when you accept.');
+    $this->post($offer, $this->accept)->assertConflict();
+    expect($vendor->refresh()->status)->toBe('invited')->and($vendor->accepted_at)->toBeNull()
+        ->and($vendor->hold_until)->toBeNull()->and($vendor->revision)->toBe(1)
+        ->and($this->market->makers()->first()->pivot->status)->toBe('invited');
+
+    $this->post($offer, ['action' => 'decline', 'revision' => 1])->assertRedirect()->assertSessionHasNoErrors();
+    expect($vendor->refresh()->status)->toBe('declined')->and($this->market->makers()->first()->pivot->status)->toBe('declined');
 });
 
 it('rejects nonpublic form links, stale dates and unapproved organizers', function () {

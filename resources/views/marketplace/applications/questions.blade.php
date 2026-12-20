@@ -2,14 +2,6 @@
     $extraQuestions = $call->details['extra_questions'] ?? [];
     $requested = $requirements ? array_intersect_key(\App\Services\Marketplace\MarketQuestions::fields(), $requirements) : [];
     $groups = collect($requested)->groupBy('group', true);
-    $previous = [];
-    foreach ($requested as $code => $field) {
-        $last = $reuse[$code] ?? null;
-        if ($field['reusable'] && $field['type'] !== 'photos' && is_string($last) && filled($last)
-            && ($field['type'] !== 'select' || in_array($last, $field['options'], true))) {
-            $previous[$code] = $last;
-        }
-    }
 @endphp
 @if($requested || $extraQuestions)
     @push('head')
@@ -20,7 +12,6 @@
             #maker-application .application-group small{display:block;color:#4c604f;line-height:1.5;font-weight:400;font-size:.9rem}
             #maker-application .application-group :is(select,input,textarea){width:100%;font-size:1rem}
             #maker-application .application-group :is(select,input){min-height:44px}
-            #maker-application .reuse-answer{border:0;background:none;min-height:44px;padding:.35rem 0;color:#235438;font-weight:650;cursor:pointer;text-decoration:underline;text-underline-offset:.22em;text-align:left}
             #maker-application .jury-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,6.2rem),1fr));gap:.5rem;margin:.75rem 0}
             #maker-application .jury-grid button{padding:.2rem;background:#fffef9;border:2px solid #ded9c9;border-radius:.6rem;color:#243b2e;position:relative;cursor:pointer}
             #maker-application .jury-grid img{width:100%;display:block;aspect-ratio:1;object-fit:cover;border-radius:.34rem}
@@ -33,13 +24,6 @@
             #maker-application .field-error{font-size:.95rem;color:#92320f}
         </style>
     @endpush
-    @if($previous)
-        <div class="full" data-reuse-tools hidden>
-            <button class="button compact secondary" type="button" data-reuse-all>Reuse my last answers</button>
-            <p>Fill matching blank answers for {{ $maker->name }}. You can also copy one answer at a time. Review and edit before sending.</p>
-            <span role="status" data-reuse-status></span>
-        </div>
-    @endif
     @foreach($groups as $group => $fields)
         <fieldset class="full application-group">
             <legend>{{ $group }}</legend>
@@ -47,7 +31,7 @@
                 @php
                     $required = $requirements[$code] === 'required';
                     $saved = $draft['responses'][$code] ?? [];
-                    $answer = $answerFor('answers.'.$code, ($saved['label'] ?? null) === $field['label'] ? ($saved['value'] ?? '') : '');
+                    $answer = $answerFor('answers.'.$code, ($saved['label'] ?? null) === $field['label'] ? ($saved['value'] ?? '') : ($reuse[$code] ?? ''));
                     $invalid = $errors->has('answers.'.$code);
                 @endphp
                 @if($field['type'] === 'photos')
@@ -107,9 +91,6 @@
                             <input type="text" maxlength="1500" id="answer-{{ $code }}" name="answers[{{ $code }}]" value="{{ $answer }}" aria-describedby="hint-{{ $code }}" @required($required) @if($invalid) aria-invalid="true" @endif>
                         @endif
                         @error('answers.'.$code)<span class="field-error">{{ $message }}</span>@enderror
-                        @if(isset($previous[$code]))
-                            <button class="reuse-answer" type="button" data-reuse="{{ $previous[$code] }}" aria-controls="answer-{{ $code }}" hidden>Use my last answer</button>
-                        @endif
                     </div>
                 @endif
             @endforeach
@@ -131,35 +112,6 @@
         <script>
             (() => {
                 const form = document.getElementById('maker-application');
-                const tools = form.querySelector('[data-reuse-tools]');
-                if (tools) {
-                    const pairs = [...form.querySelectorAll('[data-reuse]')].map(button => ({
-                        button, field: document.getElementById(button.getAttribute('aria-controls'))
-                    }));
-                    const status = tools.querySelector('[data-reuse-status]');
-                    function refresh() {
-                        for (const {field,button} of pairs) button.hidden = field.value !== '';
-                        tools.querySelector('[data-reuse-all]').disabled = pairs.every(({button}) => button.hidden);
-                    }
-                    function fill(rows) {
-                        let count = 0;
-                        for (const {field,button} of rows) {
-                            if (field.value !== '') continue;
-                            field.value = button.dataset.reuse;
-                            if (field.value !== '') count++;
-                        }
-                        refresh();
-                        status.textContent = count === 1 ? 'One answer filled.' : count + ' answers filled.';
-                    }
-                    for (const pair of pairs) {
-                        pair.field.addEventListener('input', refresh);
-                        pair.button.addEventListener('click', () => { fill([pair]); pair.field.focus(); });
-                    }
-                    tools.querySelector('[data-reuse-all]').addEventListener('click', () => fill(pairs));
-                    tools.hidden = false;
-                    refresh();
-                }
-
                 const picker = form.querySelector('[data-jury-picker]');
                 if (!picker) return;
                 const slots = [...form.querySelectorAll('[data-purpose]')];

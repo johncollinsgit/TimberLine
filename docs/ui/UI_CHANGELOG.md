@@ -1,3 +1,17 @@
+## Markets & Makers shipping controls · December 19, 2026
+
+Shipping setup fields, filters, expanders and navigation use at least 44px touch
+areas. The FedEx label page applies the same size to status refresh, void and
+packing links.
+
+## Markets & Makers private checkout · December 19, 2026
+
+Invited shoppers sign in before requesting shipping rates. The bag flags
+ineligible selections. A paused checkout lets shoppers check payment
+status or close the checkout to edit their bag. A failed card form offers a
+reload action. After a partial cancellation, the receipt no longer prompts
+shoppers to buy the cancelled items again.
+
 ## Markets & Makers card cancellations · December 17, 2026
 
 The card pilot shows a 30-minute countdown for eligible orders. Buyers can
@@ -35,6 +49,18 @@ Shoppers can attach the selected item and an optional quantity when
 asking a maker a question. Order threads show the relevant shop’s items.
 The Messages filter includes order and pickup conversations. Private
 message text stays inside the conversation.
+
+## Markets & Makers event finder · December 19, 2026
+
+The maker Markets tab shows photos, dates, invitations and booth details.
+Search by city, market or month. My events includes privately saved dates.
+Repeat listings share a card while each application and offer stays visible.
+Apply opens the selected market’s form in place, with a full-page fallback.
+Cancelled dates retain application history and block new commitments.
+
+Makers can set an event pickup order deadline in market local time. Shoppers
+see the earliest applicable deadline and a countdown. The timer honors
+reduced motion. Existing paid reservations keep their original terms.
 
 ## Markets & Makers operator payments · December 19, 2026
 

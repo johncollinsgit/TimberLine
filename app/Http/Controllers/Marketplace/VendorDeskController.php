@@ -11,6 +11,7 @@ use App\Models\Marketplace\VendorAccount;
 use App\Services\Marketplace\BoothFeeSandbox;
 use App\Services\Marketplace\BoothInvoices;
 use App\Services\Marketplace\MarketApplications;
+use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\VendorDesk;
 use App\Services\Marketplace\VendorNotices;
@@ -148,6 +149,7 @@ class VendorDeskController extends Controller
         $key = is_string($request->query('key')) ? $request->query('key') : null;
         $this->desk->authorizeVendor($vendor, $identity, $key);
         $market = $vendor->market;
+        app(MarketNotices::class)->attach($market->newCollection([$market]));
         $links = $this->desk->settings($market->id)['links'];
         $paymentUrl = app(BoothInvoices::class)->paymentUrl($vendor);
         $booking = BoothFeeSandbox::enabled() ? app(BoothFeeSandbox::class)->offer($vendor, $identity, $key) : null;

@@ -6,7 +6,7 @@ if (root) {
   const run = async () => {
     if (!window.ShopPay?.PaymentRequest) throw new Error('Shop Pay could not load. Choose another payment method.');
     const api = window.ShopPay.PaymentRequest;
-    api.configure({ shopId: config.shopId, clientId: config.clientId, locale: 'en', debug: false, discountCodeField: false });
+    api.configure({ shopId: config.shopId, clientId: config.clientId, locale: 'en', debug: config.testMode === true, discountCodeField: false });
     // Decimal conversion is display only. The server calculates and signs all amounts.
     const displayMoney = (value) => {
       if (Array.isArray(value)) return value.map(displayMoney);

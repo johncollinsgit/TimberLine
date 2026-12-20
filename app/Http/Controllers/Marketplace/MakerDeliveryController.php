@@ -124,6 +124,7 @@ class MakerDeliveryController extends Controller
                         app(EventPickupPolicy::class)->update($maker, $owner, [
                             'hours' => $options['hours'], 'version' => $options['version'],
                             'alternative' => $request->boolean('alternative'), 'shipping' => $request->boolean('missed_shipping'),
+                            ...$request->only(EventPickupPolicy::CUTOFF_FIELDS),
                         ], true);
                         $maker->refresh();
                     }
