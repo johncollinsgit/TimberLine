@@ -20,17 +20,22 @@ class MakerSalesDirectory
         $products = $cards->grouped($visible)->orderBy('product_title')->orderBy('id')->limit(200)->get();
 
         // This is the private maker view only. Public product cards must never expose counts.
-        return $cards->cardsFor($visible, $products)->map(function (array $product) use ($maker) {
+        $shared = $cards->cardsFor($visible, $products);
+        $counts = app(ShopifyLocationStock::class)->quantities($maker, $shared->pluck('variants')->flatten(1)->pluck('variant_id'));
+
+        return $shared->map(function (array $product) use ($maker, $counts) {
             $variants = $product['variants'];
-            $quantities = $variants->mapWithKeys(function (ChannelVariant $variant) use ($maker) {
-                $quantity = $variant->sourceReference($maker)['quantity'] ?? null;
+            $quantities = $variants->mapWithKeys(function (ChannelVariant $variant) use ($maker, $counts) {
+                $quantity = array_key_exists($variant->variant_id, $counts) && $variant->shop_domain === MarketplaceHostedShopify::shopPayDomain($maker->slug)
+                    ? $counts[$variant->variant_id] : ($variant->sourceReference($maker)['quantity'] ?? null);
 
                 return [$variant->id => is_int($quantity) ? $quantity : null];
             });
 
             return $product + [
                 'quantities' => $quantities,
-                'total' => $quantities->containsStrict(null) ? null : $quantities->sum(),
+                // Direct and retail selections can both reference the same physical option.
+                'total' => $quantities->containsStrict(null) ? null : $quantities->only($variants->unique('variant_id')->pluck('id')->all())->sum(),
                 'checked' => $variants->min('checked_at'),
             ];
         });

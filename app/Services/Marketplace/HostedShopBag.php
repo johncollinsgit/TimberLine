@@ -15,7 +15,6 @@ class HostedShopBag
     public function add(Request $request, int $selection, int $quantity): void
     {
         $row = ChannelVariant::publiclyVisible()->findOrFail($selection);
-        abort_unless(app(StoreOrderChannels::class)->ready($row), 423, 'This item is currently available for browsing only.');
         $key = $this->groupKey($row);
         $cart = $this->contents($request);
         $this->assertEditable($cart[$key] ?? []);
@@ -23,6 +22,7 @@ class HostedShopBag
         abort_if(! isset($items[$selection]) && count($items) >= self::MAX_LINES, 422, 'This shop order has reached its item limit.');
         $units = ($items[$selection] ?? 0) + $quantity;
         abort_unless($quantity >= 1 && $units <= 99, 422, 'Choose up to 99 of one item.');
+        abort_unless(app(StoreOrderChannels::class)->ready($row, quantity: $units), 423, 'This quantity is unavailable. Review your bag.');
         $items[$selection] = $units;
         $cart[$key] = ['items' => $items, 'key' => (string) Str::uuid(), 'maker' => $row->maker->name];
         $request->session()->put('marketplace_shop_bag', $cart);
@@ -55,7 +55,7 @@ class HostedShopBag
             $prices = [];
             foreach ($group['items'] as $id => $quantity) {
                 $row = $rows->get($id);
-                $available = $row && $this->groupKey($row) === $key && app(StoreOrderChannels::class)->ready($row);
+                $available = $row && $this->groupKey($row) === $key && app(StoreOrderChannels::class)->ready($row, quantity: $quantity);
                 $group['ready'] = $group['ready'] && $available;
                 $group['shop_pay'] = $group['shop_pay'] && $available && MarketplaceHostedShopify::offersShopPay($row);
                 $prices[$id] = $row?->snapshot['price_cents'] ?? null;
