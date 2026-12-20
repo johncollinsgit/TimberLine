@@ -91,7 +91,8 @@
                     @php($fees = \App\Services\Marketplace\MarketplaceRates::labels())
                     <p>Marketplace commission is <strong>{{ $fees[$maker->hasRetailFeeBenefit() ? 'retail' : 'standard'] }}</strong> on merchandise under standard terms. Card fees are separate. <a href="{{ route('marketplace.public.fees') }}">See examples</a></p>
                     @if(isset($methods['shopify']))
-                        <p>Customers pay your Shopify store. You pay your own processor. Accept the commission on selected items in <a href="/maker/{{ $maker->id }}/store-catalog">your catalog</a>.</p>
+                        <p>Customers pay your Shopify store. You pay your processor. Review commissions in <a href="/maker/{{ $maker->id }}/store-catalog">your catalog</a>.</p>
+                        <a class="text-link" href="/maker/{{ $maker->id }}/store-catalog?payments=1#shop-pay">Set up Shop Pay</a>
                         @if(config('evergrove_channel.paid_enabled'))
                             @foreach($billingDomains as $domain)
                                 <a class="text-link" href="https://admin.shopify.com/store/{{ Str::before($domain, '.') }}/charges/markets-makers/pricing_plans">Review Shopify billing for {{ $domain }}</a>

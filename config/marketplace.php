@@ -59,6 +59,10 @@ return [
     ))),
     'checkout_enabled' => (bool) env('MARKETPLACE_CHECKOUT_ENABLED', false),
     'checkout_provider' => env('MARKETPLACE_CHECKOUT_PROVIDER', 'everbranch'),
+    'treasury' => [
+        'account_id' => env('MARKETPLACE_TREASURY_ACCOUNT_ID'),
+        'operating_account_id' => env('EVERGROVE_OPERATING_STRIPE_ACCOUNT_ID'),
+    ],
     'stripe_platform' => [
         'enabled' => (bool) env('MARKETPLACE_STRIPE_PLATFORM_ENABLED', false),
         'account_id' => env('MARKETPLACE_STRIPE_PLATFORM_ACCOUNT_ID'),

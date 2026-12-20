@@ -12,6 +12,10 @@
 .mh-main .ms-catalog .button:not(.secondary) { background:var(--mh-green); color:white; }
 .mh-main .ms-status,.ms-group { padding:clamp(16px,3vw,26px); background:#fff; border:1px solid var(--mh-border); border-radius:16px; margin:0 0 18px; }
 .mh-main .ms-status { background:#f4f7ef; border-color:#d4dece; }
+.mh-main .ms-wallet { scroll-margin-top:90px; }
+.mh-main .ms-wallet .ms-wallet-domain { overflow-wrap:anywhere; font-weight:600; margin:.4rem 0; }
+.mh-main .ms-wallet form :is(.button,.text-link) { display:inline-flex; align-items:center; justify-content:center; min-height:44px; }
+@media(max-width:540px){.mh-main .ms-wallet form.ms-line { display:grid; grid-template-columns:minmax(0,1fr); gap:4px; }}
 .ms-ok { display:inline-flex; align-items:center; gap:8px; font-size:14px; font-weight:650; color:#27563d; }
 .ms-ok::before { content:""; width:9px; height:9px; border-radius:50%; background:#3a8050; }
 .mh-main .ms-status .ms-channel { margin:15px 0 0; border-top:1px solid #cfdbce; padding:14px 0 0; }

@@ -5,13 +5,32 @@
 <div class="ms-catalog">
     @if($page)
         @include('marketplace.partials.catalog-collections')
-        <details class="ms-config" @if(request('selected') || $errors->any()) open @endif>
+        <details class="ms-config" @if(request('selected') || request('payments') || $errors->any()) open @endif>
             <summary>Shopify settings</summary>
     @endif
     <header class="ms-heading">
         <h1>Shopify</h1>
         <a class="text-link" href="{{ route('marketplace.public.maker', ['slug'=>$maker->slug, 'section'=>'products', 'visitor'=>1]) }}">View my shop</a>
     </header>
+    @if(request('payments') && ! $walletOptions)
+        <p class="ms-status" id="shop-pay">Shop Pay is optional. Connect your Shopify sales channel, then sign in as the owner who linked it to select Shop Pay.</p>
+    @endif
+    @foreach($walletOptions as $option)
+        <section class="ms-status ms-wallet" id="{{ $loop->first ? 'shop-pay' : 'shop-pay-'.$option['id'] }}">
+            <div class="ms-line">
+                <h2>Shop Pay</h2>
+                <span>{{ $option['enabled'] ? 'Selected' : 'Off' }}</span>
+            </div>
+            <p class="ms-wallet-domain">{{ $option['domain'] }}</p>
+            <p>Show an express button on eligible products. Customers pay in your Shopify checkout.</p>
+            <form class="ms-line" method="post" action="{{ route('marketplace.public.selected-catalog.shop-pay', [$maker->id, $option['id']]) }}">
+                @csrf
+                <input type="hidden" name="revision" value="{{ $option['revision'] }}">
+                <button class="button secondary" name="enabled" value="{{ $option['enabled'] ? 0 : 1 }}">{{ $option['enabled'] ? 'Hide Shop Pay' : 'Check and show Shop Pay' }}</button>
+                <a class="text-link" href="https://admin.shopify.com/store/{{ Str::before($option['domain'], '.') }}/settings/payments" target="_blank" rel="noopener noreferrer">Shopify Payments</a>
+            </form>
+        </section>
+    @endforeach
     @foreach(\App\Services\Marketplace\ChannelAgreement::receipts($maker->id)->get() as $receipt)
         <a class="text-link" href="{{ route('marketplace.public.channel.agreement-receipt', [$maker->id, $receipt->uuid]) }}">Download agreement receipt · {{ $receipt->payload['domain'] }} · {{ $receipt->created_at->format('M j, Y') }}</a>
     @endforeach

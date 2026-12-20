@@ -18,7 +18,12 @@
         @if($receipt['test'])<p>Development store test order</p>@endif
     @else
         <p>Awaiting payment confirmation from Shopify.</p>
-        @if($checkout->status === 'ready' && $checkout->expires_at->isFuture())<a class="button" href="{{ $checkout->provider_cart['url'] }}">Return to Shopify checkout</a>@endif
+        @if($canResume)
+            <form method="post" action="{{ route('marketplace.public.channel.resume', $checkout->uuid) }}">
+                @csrf
+                <button class="button" type="submit">Return to Shopify checkout</button>
+            </form>
+        @endif
     @endif
 </article>
 @endsection

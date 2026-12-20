@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\ChannelVariant;
+use App\Services\Marketplace\HostedShopPay;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceHostedShopify;
 use App\Services\Marketplace\ShopifySelectedCatalog;
@@ -47,6 +48,18 @@ class SelectedCatalogController extends Controller
         app(\App\Services\Marketplace\StoreOrderChannels::class)->accept($row, $access->identity($request)->id, $data['terms']);
 
         return redirect()->route('marketplace.public.selected-catalog', $maker->id)->with('status', 'Commission terms saved. Check seller setup for checkout availability.');
+    }
+
+    public function shopPay(Request $request, int $id, int $installation, MarketplaceAccess $access, HostedShopPay $wallet)
+    {
+        $maker = $access->maker($request, $id);
+        $owner = $access->identity($request);
+        abort_unless($owner && ! $request->attributes->has('studio_maker'), 403);
+        $data = $request->validate(['enabled' => 'required|boolean', 'revision' => 'required|string|size:64']);
+        $wallet->save($maker, $owner->id, $installation, $data['revision'], $request->boolean('enabled'));
+
+        return redirect()->route('marketplace.public.selected-catalog', ['id' => $id, 'payments' => 1])
+            ->with('status', $request->boolean('enabled') ? 'Shop Pay selected for eligible Shopify checkouts.' : 'Shop Pay shortcut hidden.');
     }
 
     public function show(Request $request, int $id, MarketplaceAccess $access, ShopifySelectedCatalog $catalog)
@@ -122,7 +135,10 @@ class SelectedCatalogController extends Controller
         $receipts = \App\Models\Marketplace\Operation::where('kind', 'hosted_store_terms')->where('subject_id', $maker->id)
             ->where('status', 'accepted')->whereIn('uuid', $selected->getCollection()->map(fn ($row) => $channels->receiptKey($row, $terms)))->pluck('uuid')->all();
 
-        return response()->view('marketplace.selected-catalog', compact('maker', 'page', 'state', 'selected', 'enabledShops', 'direct', 'channel', 'domain', 'shared', 'receipts', 'channels'))
+        $owner = $request->attributes->has('studio_maker') ? null : $access->identity($request);
+        $walletOptions = $owner ? app(HostedShopPay::class)->options($maker, $owner->id) : [];
+
+        return response()->view('marketplace.selected-catalog', compact('maker', 'page', 'state', 'selected', 'enabledShops', 'direct', 'channel', 'domain', 'shared', 'receipts', 'channels', 'walletOptions'))
             ->header('Cache-Control', 'private, no-store');
     }
 

@@ -37,6 +37,7 @@ if (config('marketplace.host')) {
         Route::get('/shop/store/{selection}', [\App\Http\Controllers\Marketplace\SelectedCatalogController::class, 'visit'])->whereNumber('selection')->middleware('throttle:40,1')->name('selected-catalog.visit');
         Route::prefix('/maker/{id}/store-catalog')->whereNumber('id')->controller(\App\Http\Controllers\Marketplace\SelectedCatalogController::class)->group(function (): void {
             Route::get('/', 'show')->middleware('throttle:30,1,mm-catalog-browse')->name('selected-catalog');
+            Route::post('/shop-pay/{installation}', 'shopPay')->whereNumber('installation')->middleware('throttle:10,1')->name('selected-catalog.shop-pay');
             Route::post('/', 'select')->middleware('throttle:30,1,mm-catalog-select')->name('selected-catalog.select');
             Route::post('/updates', 'updates')->middleware('throttle:6,1,mm-catalog-updates')->name('selected-catalog.updates');
             Route::delete('/{selection}', 'remove')->whereNumber('selection')->name('selected-catalog.remove');
@@ -318,6 +319,7 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     Route::post('/support/{messageId}/receipt', [\App\Http\Controllers\Marketplace\SupportInboxController::class, 'receipt'])->whereNumber('messageId')->middleware('throttle:10,1,mm-support-receipt')->name('support.receipt');
     Route::get('/support/{messageId}/media/{sid}', [\App\Http\Controllers\Marketplace\SupportMediaController::class, 'show'])->whereNumber('messageId')->where('sid', '(ME|RE)[a-fA-F0-9]{32}')->name('support.media');
     Route::get('/', [OperatorController::class, 'index'])->name('index');
+    Route::get('/accounting.csv', [OperatorController::class, 'accountingCsv'])->middleware('throttle:10,1,mm-accounting')->name('accounting.csv');
     require __DIR__.'/marketplace-campaigns.php';
     require __DIR__.'/marketplace-program-hq.php';
     Route::get('/hq', \App\Http\Controllers\Marketplace\HqController::class)->name('hq');
