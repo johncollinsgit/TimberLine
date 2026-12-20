@@ -166,8 +166,7 @@ class MakerController extends Controller
             })->when($tab === 'pickups', fn ($query) => $query->whereHas('order', fn ($order) => $order->where('group_key', 'like', 'pickup:%')))
                 ->with(['order.checkout', 'eventPickup.market'])->latest('id')->paginate($pageSize, page: $orderPage)
                 ->appends(array_filter(['tab' => $tab, 'pack' => $request->integer('pack'), 'open' => $request->boolean('open')]))],
-            'markets' => ['markets' => \App\Models\Marketplace\Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>=', now())
-                ->with(['pickupLocation', 'makers' => fn ($q) => $q->where('marketplace_makers.id', $maker->id)])->orderBy('starts_at')->get()],
+            'markets' => app(\App\Services\Marketplace\MakerEventFinder::class)->upcoming($maker),
             'storefronts' => ['storeLinks' => \App\Models\Marketplace\StoreLink::where('maker_id', $maker->id)->where('status', 'shared')->get()],
             'earnings' => app(MakerFinances::class)->summary($maker, $access->identity($request)),
             'agreements' => $agreement->review($maker, $access->identity($request)),

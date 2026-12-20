@@ -7,10 +7,13 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Membership;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
 class EventPickupPolicy
 {
     public const HOURS = [24, 48, 72, 96, 120, 144, 168];
+
+    public const CUTOFF_FIELDS = ['order_days_before', 'order_time'];
 
     public const DEFAULTS = ['version' => 1, 'hours' => 48, 'alternative' => true, 'shipping' => true];
 
@@ -29,6 +32,23 @@ class EventPickupPolicy
             abort_unless($current['version'] === (int) $data['version'], 409, 'Your pickup terms changed. Reload to review the new version.');
             $policy = ['version' => $current['version'], 'hours' => (int) $data['hours'],
                 'alternative' => (bool) ($data['alternative'] ?? false), 'shipping' => (bool) ($data['shipping'] ?? false)];
+            // Older forms omit both fields. An explicitly blank pair clears the shop cutoff.
+            $cutoff = $current;
+            if (array_key_exists('order_days_before', $data) || array_key_exists('order_time', $data)) {
+                $cutoff = Validator::make($data, [
+                    'order_days_before' => 'bail|required_with:order_time|present_with:order_time|nullable|integer|between:1,90',
+                    'order_time' => 'bail|required_with:order_days_before|present_with:order_days_before|nullable|date_format:H:i',
+                ], [
+                    'required_with' => 'Set both the days and time for event pickup, or clear both.',
+                    'present_with' => 'Set both the days and time for event pickup, or clear both.',
+                    'order_days_before.between' => 'Choose 1 to 90 calendar days before the event.',
+                    'order_time.date_format' => 'Enter a valid cutoff time in hours and minutes.',
+                ])->validate();
+            }
+            if (filled($cutoff['order_days_before'] ?? null)) {
+                $policy['order_days_before'] = (int) $cutoff['order_days_before'];
+                $policy['order_time'] = $cutoff['order_time'];
+            }
             if ($policy === $current) {
                 return;
             }

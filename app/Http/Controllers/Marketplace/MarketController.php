@@ -69,13 +69,17 @@ class MarketController extends Controller
             ->where('marketplace_makers.status', 'approved')->where('marketplace_market_makers.status', 'approved')->orderBy('name')])->firstOrFail();
         $venue = config('marketplace_venues')[$market->source?->venue_slug] ?? null;
 
-        $cutoff = app(\App\Services\Marketplace\EventPickupOffers::class)->cutoff($market);
+        $offers = app(\App\Services\Marketplace\EventPickupOffers::class);
+        $cutoff = $offers->cutoff($market);
+        app(\App\Services\Marketplace\MarketNotices::class)->attach($market->newCollection([$market]));
         $program = \App\Models\Marketplace\PickupProgram::where('active', true)->whereHas('organizer', fn ($q) => $q->where('status', 'approved')
             ->where('market_id', $market->id)->whereHas('identity', fn ($identity) => $identity->where('active', true)))->find($market->id);
-        $pickupOffers = ! $program || ! $market->pickupLocation?->active || $cutoff->isPast() ? collect()
+        $pickupOffers = ! $program || $market->hasCancellationNotice || ! $market->pickupLocation?->active || ! $cutoff->isFuture() ? collect()
             : \App\Models\Marketplace\PickupOffer::with('listing')->where('market_id', $market->id)->where('active', true)->whereIn('maker_id', $market->makers->pluck('id'))
                 ->whereHas('listing', fn ($q) => $q->publiclyVisible())->get()
-                ->filter(fn ($offer) => in_array($market->pickup_location_id, array_map('intval', $offer->listing->pickup_location_ids ?? []), true));
+                ->each(fn ($offer) => $offer->setRelation('market', $market)->setRelation('maker', $market->makers->find($offer->maker_id)))
+                ->filter(fn ($offer) => $offer->maker_id === $offer->listing->maker_id && $offers->offerCutoff($offer)->isFuture()
+                    && in_array($market->pickup_location_id, array_map('intval', $offer->listing->pickup_location_ids ?? []), true));
 
         app(MarketCovers::class)->attach($market->newCollection([$market]));
 
@@ -383,6 +387,10 @@ class MarketController extends Controller
             if (in_array($data['action'], ['accept', 'decline'], true)) {
                 abort_unless($old?->status === 'invited', 409, 'This shop has no open invitation for this date.');
                 abort_if($data['action'] === 'accept' && $maker->status !== 'approved', 409, 'Shop approval is required to accept this invitation.');
+                if ($data['action'] === 'accept') {
+                    app(MarketNotices::class)->attach($market->newCollection([$market]));
+                    abort_if($market->hasCancellationNotice, 409, 'The organizer cancelled this date.');
+                }
             } else {
                 abort_unless(in_array($old?->status, ['applied', 'approved'], true), 409, 'There is no participation to withdraw.');
             }

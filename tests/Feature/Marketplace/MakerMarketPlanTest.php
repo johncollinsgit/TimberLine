@@ -3,6 +3,8 @@
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
+use App\Models\Marketplace\MarketCall;
+use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Membership;
 use App\Models\User;
 use App\Services\Marketplace\MakerProfile;
@@ -86,6 +88,37 @@ it('reviews, edits and privately saves exact dates without joining a roster or s
     $this->assertDatabaseCount('marketplace_maker_applications', 0);
     Http::assertNothingSent();
 })->with(['approved', 'pending']);
+
+it('shows privately planned dates only for the selected shop and keeps application actions available', function () {
+    $other = Maker::create(['name' => 'River Press', 'slug' => 'river-press', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Prints']);
+    Membership::create(['identity_id' => $this->owner->id, 'maker_id' => $other->id, 'role' => 'owner', 'active' => true]);
+    $organizer = Identity::create(['email' => 'organizer@example.test', 'active' => true]);
+    MarketOrganizer::create(['market_id' => $this->later->id, 'identity_id' => $organizer->id,
+        'requested_name' => $this->later->name, 'status' => 'approved', 'reviewed_by' => $this->later->created_by]);
+    MarketCall::create(['market_id' => $this->later->id, 'owner_id' => $organizer->id,
+        'mode' => 'hosted', 'revision' => 1, 'details' => []]);
+    $save = ($this->review)([$this->first->id, $this->later->id]);
+    $this->post($this->path, $save)->assertRedirect($this->path);
+
+    $finder = fn (Maker $maker) => route('marketplace.public.maker.dashboard', ['id' => $maker->id, 'tab' => 'markets']);
+    $page = $this->get($finder($this->shop))->assertOk()->assertSeeText('Saved privately')->assertSee('data-mine', false)
+        ->assertSee('/markets/'.$this->later->id.'/apply?maker='.$this->shop->id);
+    $events = $page->viewData('events')->keyBy(fn ($event) => $event['market']->id);
+    foreach ([$this->first, $this->later] as $market) {
+        expect($events[$market->id]['planned'])->toBeTrue()->and($events[$market->id]['mine'])->toBeFalse()
+            ->and($events[$market->id]['series'])->toBeNull();
+    }
+    $this->get($finder($other))->assertOk()->assertDontSeeText('Saved privately')->assertDontSee('data-mine', false);
+    expect(app(MakerProfile::class)->markets($this->shop->fresh()))->toBeEmpty();
+    $this->assertDatabaseCount('marketplace_maker_applications', 0);
+    $this->assertDatabaseCount('marketplace_market_makers', 0);
+
+    $this->first->update(['address' => 'Another venue']);
+    $this->later->update(['starts_at' => $this->later->starts_at->copy()->addHour()]);
+    $this->get($finder($this->shop))->assertOk()->assertDontSeeText('Saved privately')->assertDontSee('data-mine', false);
+    expect(($this->start)()->viewData('changed'))->toBe([$this->first->id, $this->later->id]);
+    Http::assertNothingSent();
+});
 
 it('rejects a forged, incomplete or cross-shop review', function () {
     $first = ($this->review)([$this->first->id]);

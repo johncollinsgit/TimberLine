@@ -1,4 +1,4 @@
-@extends('marketplace.management-layout', ['consoleRole'=>'maker', 'consoleContext'=>$maker->name, 'consoleBase'=>'/maker/'.$maker->id, 'consoleTitle'=>'Market dates', 'consoleTab'=>'market-plan'])
+@extends('marketplace.management-layout', ['consoleRole'=>'maker', 'consoleContext'=>$maker->name, 'consoleBase'=>'/maker/'.$maker->id, 'consoleTitle'=>'Market dates', 'consoleTab'=>'markets'])
 @section('title', 'Market dates · '.$maker->name)
 @section('content')
 @php
@@ -6,7 +6,7 @@
     $picking = !$review && !$saved;
     $rows = $picking ? $markets : $markets->filter(fn ($m) => in_array($m->id, $selected, true) || $confirmed->has($m->id));
     $url = route('marketplace.public.maker.market-plan', $maker->id);
-    $covers = app(\App\Services\Marketplace\MarketCovers::class);
+    $finder = app(\App\Services\Marketplace\MakerEventFinder::class);
     if ($saved) {
         $calls = app(\App\Services\Marketplace\MarketApplications::class)->availableCalls(collect($selected));
         $applications = \App\Models\Marketplace\MakerApplication::where('maker_id', $maker->id)->whereIn('market_id', $selected)->pluck('status', 'market_id');
@@ -14,7 +14,7 @@
 @endphp
 <section class="market-plan" data-market-plan>
     <header>
-        <div class="plan-step"><span>{{ $maker->name }}</span>
+        <div class="plan-step"><a href="/maker/{{ $maker->id }}?tab=markets">Find an event</a>
             @unless($saved)<span>Step {{ $review ? '2' : '1' }} of 2</span>@endunless
         </div>
         <h1>{{ $picking ? 'Where will you be?' : ($saved ? 'Your market dates' : 'Review your dates') }}</h1>
@@ -54,15 +54,13 @@
                         $start = $market->starts_at->copy()->tz($market->timezone);
                         $end = $market->ends_at->copy()->tz($market->timezone);
                         $clock = fn ($time) => $time->format($time->minute ? 'g:i a' : 'g a');
-                        $cover = $covers->display($market, 'card');
+                        $cover = $finder->picture($market);
                         $status = $participation->get($market->id);
                     @endphp
                     <article data-plan-date>
                         <label class="plan-date">
                             <span class="plan-picture">
-                                @if($cover['scope'] !== 'artwork')
-                                    <img src="{{ $cover['src'] }}" alt="" loading="lazy" width="68" height="68">
-                                @endif
+                                <img src="{{ $cover['src'] }}" alt="" loading="lazy" referrerpolicy="no-referrer" width="100" height="86">
                                 <time datetime="{{ $start->toIso8601String() }}">{{ $start->format('D') }}<b>{{ $start->day }}</b></time>
                             </span>
                             <span class="plan-place">
@@ -82,14 +80,16 @@
                                 @include('marketplace.partials.icon', ['name'=>'check'])
                             @endif
                         </label>
-                        @isset($cover['credit'])<small class="plan-credit">@include('marketplace.partials.event-credit')</small>@endisset
+                        @if(isset($cover['credit']) && $cover['scope'] !== 'craft')
+                            <details class="plan-credit"><summary>Photo credit</summary>@include('marketplace.partials.event-credit')</details>
+                        @endif
                         @if($saved)
                             <div class="plan-links">
                                 <a href="{{ route('marketplace.public.markets.show', $market->slug) }}">Market details</a>
                                 @if($applications->has($market->id))
                                     <a href="{{ route('marketplace.public.applications.apply', ['marketId'=>$market->id, 'maker'=>$maker->id]) }}">Application · {{ \App\Models\Marketplace\MakerApplication::STATES[$applications->get($market->id)] }}</a>
                                 @elseif($status === 'invited')
-                                    <a href="/maker/{{ $maker->id }}?tab=markets">Review invitation</a>
+                                    <a href="/maker/{{ $maker->id }}?tab=markets#market-{{ $market->id }}">Review invitation</a>
                                 @elseif(!$status)
                                     @include('marketplace.applications.invitation', ['marketCall'=>$calls->get($market->id), 'applyingShop'=>$maker, 'callsLoaded'=>true])
                                 @endif

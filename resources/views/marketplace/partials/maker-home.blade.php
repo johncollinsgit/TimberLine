@@ -50,7 +50,7 @@
             @elseif($market)
                 <a href="{{ route('marketplace.public.markets.show', $market->slug) }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'markets']) Market details</a>
             @else
-                <a href="?tab=markets">@include('marketplace.partials.maker-glyph', ['glyph'=>'markets']) Find a market</a>
+                <a href="?tab=markets">@include('marketplace.partials.maker-glyph', ['glyph'=>'markets']) Find an event</a>
             @endif
             <a href="{{ route('marketplace.public.booth', $maker->id) }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'qr']) Booth QR</a>
         @elseif($draft)

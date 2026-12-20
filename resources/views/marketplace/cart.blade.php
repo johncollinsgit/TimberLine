@@ -120,7 +120,9 @@
                             <a href="/products/{{ $item->slug }}"><strong>{{ $item->title }}{{ $item->variant_label ? ' · '.$item->variant_label : '' }}</strong></a>
                             <p>{{ $item->maker->name }} @unless($adjustable) · Qty {{ $quantity }} @endunless</p>
                             @if($estimate=\App\Services\Marketplace\MakerShippingSetup::prepEstimate($item))<p>Prep · {{ $estimate }}</p>@endif
-                            @if(isset($row['current']['cutoff']))<p>Reserve by {{ $row['current']['cutoff'] }}</p>@endif
+                            @if(!$hold && isset($row['current']['cutoff_at']))
+                                @include('marketplace.pickup.deadline', ['until' => \Illuminate\Support\Carbon::parse($row['current']['cutoff_at']), 'formatted' => $row['current']['cutoff']])
+                            @endif
                             @if($row['review'])
                                 <p role="alert">{{ $adjustable ? 'Only '.$row['maximum'].' available.' : 'Review delivery. This selection changed or sold out.' }}</p>
                             @endif
