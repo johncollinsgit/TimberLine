@@ -15,6 +15,7 @@ use App\Models\Tenant;
 use App\Models\TenantPaymentAccount;
 use App\Models\User;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceCashControl;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceNativeCheckout;
 use App\Services\Marketplace\MarketplaceRates;
@@ -134,6 +135,29 @@ function nativeMarketBegin($test, array $f): Checkout
     return Checkout::first();
 }
 
+/** Recreate a direct merchant session opened before the dedicated platform was required. */
+function historicDirectMerchantCheckout($test, array $f): Checkout
+{
+    expect(config('services.stripe.secret'))->toBe('sk_live_native_fixture')
+        ->and(config('marketplace.stripe_platform.enabled'))->toBeFalsy();
+
+    // Only the old session creation predates treasury checks. Reconciliation, mail,
+    // refunds, disputes and supplier payments all run under the current controls.
+    $historical = Mockery::mock(MarketplaceCashControl::class)->makePartial();
+    $historical->shouldReceive('required')->andReturn(false);
+    app()->instance(MarketplaceCashControl::class, $historical);
+    try {
+        $checkout = nativeMarketBegin($test, $f);
+    } finally {
+        app()->forgetInstance(MarketplaceCashControl::class);
+    }
+    expect(app(MarketplaceCashControl::class)->required())->toBeTrue()
+        ->and($checkout->snapshot['merchant']['stripe_platform'] ?? false)->toBeFalse()
+        ->and($checkout->snapshot['merchant']['livemode'])->toBeTrue();
+
+    return $checkout;
+}
+
 test('the dedicated Everbranch merchant workspace owns management without granting maker workspace access', function (): void {
     $f = nativeMarketFixture();
     $owner = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
@@ -158,7 +182,7 @@ test('native payment and refund reconciliation queue transactional mail once wit
     $refunds = [];
     $state = 'complete';
     nativeMarketFake($f, $refunds, $state);
-    $checkout = nativeMarketBegin($this, $f);
+    $checkout = historicDirectMerchantCheckout($this, $f);
     $emails = app(\App\Services\Marketplace\OrderUpdateEmails::class);
     $native = app(MarketplaceNativeCheckout::class);
     expect(\App\Models\Marketplace\Operation::where('kind', $emails::KIND)->count())->toBe(0);
@@ -191,7 +215,7 @@ test('enabling order email after an original capture and refund never backfills 
     $refunds = [];
     $state = 'complete';
     nativeMarketFake($f, $refunds, $state);
-    $checkout = nativeMarketBegin($this, $f);
+    $checkout = historicDirectMerchantCheckout($this, $f);
     $native = app(MarketplaceNativeCheckout::class);
     $order = $native->reconcile($checkout);
     $line = $order->lines()->first();
@@ -609,7 +633,7 @@ test('an approved supplier statement checks the original Stripe dispute history 
     $refunds = $disputes = [];
     $state = 'complete';
     nativeMarketFake($f, $refunds, $state, disputes: $disputes);
-    $checkout = nativeMarketBegin($this, $f);
+    $checkout = historicDirectMerchantCheckout($this, $f);
     $native = app(MarketplaceNativeCheckout::class);
     $orders = app(\App\Services\Marketplace\MarketplaceOrders::class);
     $order = $native->reconcile($checkout);
@@ -2246,7 +2270,7 @@ test('reviewed Connect payments protect the source, maker, amount and single tra
         return $scenario === 'lost response' ? Http::response([], 503) : Http::response($transfer);
     };
     nativeMarketFake($f, transfers: $stripe);
-    $order = app(MarketplaceNativeCheckout::class)->reconcile(nativeMarketBegin($this, $f));
+    $order = app(MarketplaceNativeCheckout::class)->reconcile(historicDirectMerchantCheckout($this, $f));
     $order->lines()->update(['fulfilled_at' => now()]);
     $orders = app(\App\Services\Marketplace\MarketplaceOrders::class);
     $orders->releaseEarnings($order->fresh());

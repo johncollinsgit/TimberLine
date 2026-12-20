@@ -105,7 +105,7 @@ beforeEach(function () {
                 return Http::response(['error' => ['type' => 'invalid_request_error', 'code' => $provider->reject,
                     'message' => 'Untrusted response text']], $provider->errorStatus ?? 400);
             }
-            $provider->transfer = ['id' => 'tr_mugs'.$provider->sent, 'destination_payment' => 'py_mugs', 'created' => now()->timestamp,
+            $provider->transfer = ['id' => 'tr_mugs'.$provider->sent, 'destination_payment' => $provider->destinationPayment ?? 'py_mugs', 'created' => now()->timestamp,
                 'livemode' => false, 'amount' => (int) $request['amount'], 'destination' => $request['destination'],
                 'amount_reversed' => 0, 'reversed' => false, 'transfer_group' => $request['transfer_group'], 'currency' => 'usd'];
 
@@ -115,12 +115,19 @@ beforeEach(function () {
         if ($path === '/v1/balance' && isset($provider->afterPreflight)) {
             ($provider->afterPreflight)();
         }
+        if ($path === '/v1/balance' && isset($provider->platformSchedule)) {
+            return Http::response(['object' => 'balance', 'livemode' => false,
+                'available' => [['amount' => $provider->available, 'currency' => 'usd']]]);
+        }
         if (in_array($path, ['/v1/disputes', '/v1/refunds'], true)) {
             expect($request['payment_intent'])->toBeIn(['pi_mugs', 'pi_vase']);
         }
 
         return Http::response(match ($path) {
             '/v1/account' => ['id' => 'acct_market', 'country' => 'US'],
+            '/v1/balance_settings' => ['object' => 'balance_settings', 'payouts' => ['status' => 'enabled',
+                'schedule' => ['interval' => $provider->platformSchedule]]],
+            '/v1/payment_intents/pi_mugs' => $provider->verifiedPayment,
             '/v1/accounts/acct_mugs' => ['id' => 'acct_mugs', 'object' => 'account', 'country' => 'US', 'type' => 'express',
                 'settings' => ['payouts' => ['schedule' => ['interval' => 'daily']]], 'capabilities' => ['transfers' => 'active'],
                 'details_submitted' => true, 'payouts_enabled' => true, 'metadata' => $provider->recipient],
@@ -130,6 +137,7 @@ beforeEach(function () {
             '/v1/transfers' => ['has_more' => false, 'data' => isset($provider->transfer) ? [$provider->transfer] : []],
             '/v1/payouts' => isset($provider->payoutPage) ? ($provider->payoutPage)($request) : ['has_more' => false, 'data' => $provider->payouts ?? [$provider->payout]],
             '/v1/payouts/'.$provider->payout['id'] => $provider->payout,
+            '/v1/payouts/po_batch' => $provider->earlierBatch,
             '/v1/balance_transactions' => ['has_more' => false, 'data' => [['amount' => $provider->payoutAmount ?? 4325,
                 'currency' => 'usd', 'source' => $provider->payoutSource]]],
         });
@@ -158,6 +166,64 @@ it('transfers once after fulfillment and verifies the actual bank batch before s
     expect(MarketplaceSupplierTransfers::depositStatus($statement->fresh()))->toBe('failed')
         ->and($statement->fresh()->paid_at)->toBeNull()->and($this->provider->sent)->toBe(1);
 });
+
+it('blocks an automatic sweep, then releases one protected sale once and reconciles the maker deposit', function () {
+    config(['marketplace.treasury.account_id' => 'acct_market', 'marketplace.treasury.operating_account_id' => 'acct_operating']);
+    $this->checkout->update(['snapshot' => [...$this->checkout->snapshot, 'nonce' => 'sale']]);
+    $this->provider->platformSchedule = 'daily';
+    $this->provider->verifiedPayment = ['id' => 'pi_mugs', 'object' => 'payment_intent', 'livemode' => false, 'currency' => 'usd',
+        'amount_received' => 5000, 'status' => 'succeeded', 'metadata' => ['marketplace_checkout' => $this->checkout->uuid,
+            'marketplace_store' => (string) $this->checkout->snapshot['merchant']['store_id'], 'marketplace_nonce' => 'sale'],
+        'latest_charge' => ['id' => 'ch_mugs', 'object' => 'charge', 'payment_intent' => 'pi_mugs', 'currency' => 'usd',
+            'livemode' => false, 'amount_captured' => 5000, 'captured' => true, 'paid' => true, 'amount_refunded' => 0,
+            'disputed' => false, 'balance_transaction' => ['id' => 'txn_mugs', 'object' => 'balance_transaction', 'type' => 'charge',
+                'currency' => 'usd', 'source' => 'ch_mugs', 'amount' => 5000, 'fee' => 175, 'net' => 4825, 'status' => 'available']]];
+    $service = app(MarketplaceMakerSettlements::class);
+    $cash = app(\App\Services\Marketplace\MarketplaceCashControl::class);
+    expect(fn () => $service->settle($this->maker->id))->toThrow(HttpException::class)
+        ->and($this->provider->sent)->toBe(0)->and(Statement::count())->toBe(0)
+        ->and($cash->status()['state'])->toBe('review');
+    $this->provider->platformSchedule = 'manual';
+    $statement = $service->settle($this->maker->id);
+    expect($statement->status)->toBe('transferred')->and($statement->amount_cents)->toBe(4325)
+        ->and($service->settle($this->maker->id))->toBeNull()
+        ->and($cash->refresh()['state'])->toBe('protected');
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
+    expect($this->provider->sent)->toBe(1)->and($cash->refresh()['state'])->toBe('protected')
+        ->and(app(\App\Services\Marketplace\MarketplaceAccounting::class)->report()['totals'])
+        ->toMatchArray(['eligible_cents' => 0, 'deposited_cents' => 4325, 'protected_cents' => 0, 'platform_cents' => 675]);
+});
+
+it('requires fresh attribution when an in-transit payout becomes paid', function (string $change) {
+    $service = app(MarketplaceMakerSettlements::class);
+    $statement = $service->settle($this->maker->id);
+    $this->provider->payout['status'] = 'in_transit';
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
+    $claim = Operation::where('kind', MarketplaceMakerSettlements::KIND)->sole();
+    expect($claim->result['payout_id'])->toBe('po_batch')->and($statement->fresh()->paid_at)->toBeNull();
+
+    $paid = [...$this->provider->payout, 'status' => 'paid'];
+    $this->provider->payout = $paid;
+    match ($change) {
+        'other payment' => $this->provider->payoutSource = 'py_other',
+        'wrong amount' => $this->provider->payoutAmount = 4324,
+        'ambiguous' => $this->provider->payouts = [$paid, [...$paid, 'id' => 'po_second']],
+        'incomplete' => $this->provider->payout['reconciliation_status'] = 'in_progress',
+        'reversal' => $this->provider->payout['original_payout'] = 'po_previous',
+    };
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertFailed();
+    expect($statement->fresh()->status)->toBe('transferred')
+        ->and($service->balance($this->maker->id, true))->toMatchArray(['initial_hold' => true, 'paused' => true]);
+
+    unset($this->provider->payoutAmount, $this->provider->payouts);
+    $this->provider->payoutSource = 'py_mugs';
+    $this->provider->payout = $paid;
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
+    expect($statement->fresh()->status)->toBe('paid')->and($this->provider->sent)->toBe(1)
+        ->and(Audit::where('action', 'statement.payout_deposited')->count())->toBe(1);
+})->with(['other payment', 'wrong amount', 'ambiguous', 'incomplete', 'reversal']);
 
 it('leaves the first deposit unconfirmed when two automatic batches both claim the transfer', function () {
     $this->artisan('marketplace:settle-makers')->assertSuccessful();
@@ -243,6 +309,34 @@ it('recovers a lost transfer using only a lookup after automated sends are pause
     $this->provider->transfer['destination'] = 'acct_mugs';
     $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
     expect($statement->fresh()->status)->toBe('paid')->and($this->provider->sent)->toBe(1);
+});
+
+it('does not book a successful transfer against a changed reservation', function (string $change) {
+    $this->provider->lost = true;
+    $this->artisan('marketplace:settle-makers')->assertFailed();
+    $sent = Operation::where('kind', MarketplaceMakerSettlements::KIND)->sole();
+    $payload = $sent->payload;
+    match ($change) {
+        'recipient' => $payload['request']['destination'] = 'acct_other',
+        'source' => $payload['source'] = 'acct_other',
+        'mode' => $payload['live'] = true,
+    };
+    $sent->fresh()->update(['payload' => $payload]);
+    expect(fn () => app(\App\Services\Marketplace\MarketplacePayoutReconciliation::class)->recordTransfer($sent, $this->provider->transfer))
+        ->toThrow(HttpException::class)
+        ->and(Statement::sole()->status)->toBe('sending')->and($this->provider->sent)->toBe(1)
+        ->and(Audit::where('action', 'statement.automatic_transfer_confirmed')->count())->toBe(0);
+})->with(['recipient', 'source', 'mode']);
+
+it('never falls back to the platform bank payouts when a maker destination is missing', function () {
+    $statement = app(MarketplaceMakerSettlements::class)->settle($this->maker->id);
+    $claim = Operation::where('kind', MarketplaceMakerSettlements::KIND)->sole();
+    $payload = $claim->payload;
+    $payload['request']['destination'] = null;
+    $claim->update(['payload' => $payload]);
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertFailed();
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), '/v1/payouts'));
+    expect($statement->fresh()->status)->toBe('transferred')->and($statement->fresh()->paid_at)->toBeNull();
 });
 
 it('requires unique bank attribution across every provider page', function (bool $ambiguous) {
@@ -358,6 +452,11 @@ it('rejects unrelated or incomplete deposit evidence when evaluating new earning
         'recipient' => $payload['request']['destination'] = 'acct_other',
         'platform' => $payload['source'] = 'acct_other',
         'mode' => $payload['live'] = true,
+        'currency' => $payload['request']['currency'] = 'cad',
+        'group' => $payload['request']['transfer_group'] = 'mm_statement_other',
+        'missing credit' => $claim->result = [...$claim->result, 'destination_payment' => null],
+        'missing timestamp' => $claim->result = [...$claim->result, 'created' => null],
+        'returned' => $claim->result = [...$claim->result, 'failed_payout_ids' => ['po_batch']],
         'transfer' => $claim->result = [...$claim->result, 'transfer_id' => 'tr_other'],
         'bank' => $claim->result = [...$claim->result, 'payout_id' => null],
     };
@@ -366,7 +465,7 @@ it('rejects unrelated or incomplete deposit evidence when evaluating new earning
     ($this->additionalSale)();
     expect($service->balance($this->maker->id, true))->toMatchArray(['initial_hold' => true, 'eligible' => 0, 'pending' => 4325]);
     expect($service->settle($this->maker->id))->toBeNull()->and($this->provider->sent)->toBe(1);
-})->with(['recipient', 'platform', 'mode', 'transfer', 'bank']);
+})->with(['recipient', 'platform', 'mode', 'currency', 'group', 'missing credit', 'missing timestamp', 'returned', 'transfer', 'bank']);
 
 it('rechecks a recently confirmed deposit before advancing another transfer', function () {
     $service = app(MarketplaceMakerSettlements::class);
@@ -379,6 +478,35 @@ it('rechecks a recently confirmed deposit before advancing another transfer', fu
         ->and($first->fresh()->status)->toBe('payout_failed')
         ->and($service->balance($this->maker->id, true))->toMatchArray(['initial_hold' => true, 'paused' => true])
         ->and($this->provider->sent)->toBe(1);
+});
+
+it('blocks the next release when an older deposit returns after a newer one succeeds', function () {
+    config(['marketplace.stripe_platform.business_day_payouts' => true]);
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-18 13:00 UTC'));
+    $this->checkout->update(['paid_at' => now()->subDays(15)]);
+    $this->entry->update(['eligible_at' => now()]);
+    $maker = $this->maker->id;
+    $service = app(MarketplaceMakerSettlements::class);
+    $first = $service->settle($maker);
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
+
+    $this->travel(4)->days();
+    ($this->additionalSale)(7);
+    $this->provider->earlierBatch = $this->provider->payout;
+    $this->provider->payout['id'] = 'po_second';
+    $this->provider->destinationPayment = $this->provider->payoutSource = 'py_vase';
+    $second = $service->settle($maker);
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
+    expect($second->fresh()->status)->toBe('paid');
+
+    $this->travel(6)->days();
+    $this->provider->earlierBatch['status'] = 'failed';
+    $extra = LedgerEntry::create(['maker_id' => $maker, 'source_key' => 'shipping:'.$this->line->id, 'kind' => 'shipping',
+        'order_line_id' => $this->line->id, 'amount_cents' => 300, 'eligible_at' => now()]);
+    expect(fn () => $service->settle($maker))->toThrow(HttpException::class)
+        ->and($first->fresh()->status)->toBe('payout_failed')->and($second->fresh()->status)->toBe('paid')
+        ->and($extra->fresh()->statement_id)->toBeNull()->and($this->provider->sent)->toBe(2)
+        ->and($service->balance($maker, true)['paused'])->toBeTrue();
 });
 
 it('keeps recent net credits on hold and includes recent net debits before payout', function (int $deduction, int $payable, int $pending) {
@@ -481,15 +609,25 @@ it('discards stale funds if a concurrent transfer was claimed during the balance
         ->and(Statement::count())->toBe(0)->and($this->provider->sent)->toBe(0);
 });
 
-it('cannot bypass the first sale hold by preparing a manual statement', function () {
+it('keeps protected card earnings on the scheduled payout path even after the first sale hold', function () {
     config(['marketplace.stripe_platform.live' => true]);
     $this->order->update(['test_mode' => false]);
     $this->checkout->update(['paid_at' => now()->subDays(13), 'snapshot' => ['merchant' => [...$this->checkout->snapshot['merchant'],
         'livemode' => true, 'platform_fingerprint' => app(MarketplaceStripePlatform::class)->fingerprint()]]]);
     $orders = app(MarketplaceOrders::class);
-    expect(fn () => $orders->statement($this->maker->id, 1))->toThrow(HttpException::class)
+    expect(fn () => $orders->statement($this->maker->id, 1))->toThrow(HttpException::class, 'Use scheduled maker payouts for marketplace card orders.')
         ->and(Statement::count())->toBe(0)->and($this->entry->fresh()->statement_id)->toBeNull();
     $this->travel(2)->days();
+    expect(fn () => $orders->statement($this->maker->id, 1))->toThrow(HttpException::class, 'Use scheduled maker payouts for marketplace card orders.')
+        ->and(Statement::count())->toBe(0)->and($this->entry->fresh()->statement_id)->toBeNull();
+    Http::assertNothingSent();
+});
+
+it('leaves the legacy manual desk available for non-platform orders', function () {
+    config(['marketplace.stripe_platform.live' => true]);
+    $this->order->update(['test_mode' => false]);
+    $this->checkout->update(['snapshot' => ['merchant' => ['stripe_platform' => false, 'livemode' => true]]]);
+    $orders = app(MarketplaceOrders::class);
     expect($orders->statement($this->maker->id, 1)->amount_cents)->toBe(4325);
     Http::assertNothingSent();
 });
@@ -660,3 +798,15 @@ it('holds an unsafe batch before a transfer is reserved', function (string $scen
     expect(fn () => app(MarketplaceMakerSettlements::class)->settle($this->maker->id))->toThrow(HttpException::class);
     expect(Statement::count())->toBe(0)->and($this->provider->sent)->toBe(0);
 })->with(['recipient', 'balance', 'dispute', 'pending refund', 'unallocated refund', 'manual review', 'unfulfilled', 'other provider', 'different merchant']);
+
+it('stops a cycling pagination cursor without confirming a partial result', function () {
+    $statement = app(MarketplaceMakerSettlements::class)->settle($this->maker->id);
+    $reads = 0;
+    $this->provider->payoutPage = function () use (&$reads) {
+        $reads++;
+
+        return ['has_more' => $reads < 4, 'data' => [['id' => $reads % 2 ? 'po_first' : 'po_second']]];
+    };
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertFailed();
+    expect($reads)->toBe(3)->and($statement->fresh()->status)->toBe('transferred');
+});
