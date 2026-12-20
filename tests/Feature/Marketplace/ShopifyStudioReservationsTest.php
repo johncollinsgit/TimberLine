@@ -141,6 +141,44 @@ it('retains a lost hold response and uses the same request on recovery even afte
         ->and($this->shop->attempts[0])->toBe($this->shop->attempts[1]);
 });
 
+it('restores the original stock after an offer changes without letting the shopper buy on stale terms', function (bool $lost) {
+    $checkout = ($this->hold)();
+    $this->shop->loseResponse = $lost;
+    if ($lost) {
+        expect(fn () => $this->stock->confirmReservations($checkout))->toThrow(ValidationException::class);
+    } else {
+        $this->stock->confirmReservations($checkout);
+    }
+    $this->shop->override = ['price' => '13.00', 'product.status' => 'DRAFT', 'product.onlineStoreUrl' => null];
+    if ($lost) {
+        expect(fn () => $this->stock->confirmReservations($checkout))->toThrow(ValidationException::class);
+    }
+    expect($this->shop->attempts)->toHaveCount(1)->and(app(ShopifyLocationStock::class)->studioLevels($this->listing))->toBe([]);
+    $this->stock->settle($checkout, false);
+    $checkout->update(['status' => 'cancelled']);
+    config(['marketplace.shopify_stock_pilot' => null, 'marketplace_editorial_shop.products' => [], 'marketplace.hosted_shop_pay_shops' => []]);
+    ($this->recover)();
+    ($this->recover)();
+    expect($this->shop->deltas)->toBe([-1, 1])->and($this->shop->available)->toBe(1)
+        ->and(Operation::where('kind', ShopifyStudioReservations::RELEASE)->sole()->status)->toBe('applied');
+})->with(['confirmed hold' => false, 'lost hold response' => true]);
+
+it('never returns inventory to a replacement item, location or installation', function (string $scenario) {
+    $checkout = ($this->hold)();
+    $this->stock->confirmReservations($checkout);
+    $this->stock->settle($checkout, false);
+    match ($scenario) {
+        'item' => $this->shop->override = ['inventoryItem.id' => 'gid://shopify/InventoryItem/333'],
+        'location' => $this->shop->override = ['inventoryItem.inventoryLevel.location.id' => 'gid://shopify/Location/999'],
+        'installation' => $this->shop->installation = 'gid://shopify/AppInstallation/456',
+        'grant' => $this->shop->write = false,
+        'tracking' => $this->shop->override = ['inventoryItem.tracked' => false],
+    };
+    $this->artisan('marketplace:recover-shopify-stock')->assertFailed();
+    expect($this->shop->attempts)->toHaveCount(1)->and($this->shop->available)->toBe(0)
+        ->and(Operation::where('kind', ShopifyStudioReservations::RELEASE)->sole()->status)->toBe('prepared');
+})->with(['item', 'location', 'installation', 'grant', 'tracking']);
+
 it('avoids releasing stock on an unconfirmed return and replays the same key', function () {
     $checkout = ($this->hold)();
     $this->stock->confirmReservations($checkout);

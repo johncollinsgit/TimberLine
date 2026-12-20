@@ -141,7 +141,12 @@ final class ShopifyStudioReservations
                 abort_unless($original->status === 'applied' && $original->payload['binding'] === $payload['binding'], 409);
             }
             $listing = Listing::findOrFail($payload['listing']);
-            $data = $this->source->adjustmentSource($listing, $payload['binding'], $payload['live']);
+            // Replaying a lost hold after its cancellation can only settle the pending return.
+            // A still-open checkout must pass every current offer check.
+            $cancelledReplay = $operation->status === 'sending' && ! $returning
+                && StockReservation::where('checkout_id', $operation->subject_id)->where('location_key', 'shopify:'.$operation->uuid)
+                    ->whereNotNull('released_at')->exists();
+            $data = $this->source->adjustmentSource($listing, $payload['binding'], $payload['live'], restoring: $returning || $cancelledReplay);
             if ($returning) {
                 abort_unless($original->result['installation'] === $data['installation'], 409);
             }
