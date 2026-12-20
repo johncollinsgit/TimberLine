@@ -83,6 +83,10 @@ class SellerLaunch
                 $row->id, $row->payload['domain'] ?? null, $row->payload['installed_at'] ?? null, $row->payload['mode'] ?? null,
             ])->all(),
         };
+        if ($method === 'pickup' && ($studioId = ShopifyLocationStock::pilotListingId($maker))) {
+            $listing = $maker->listings()->find($studioId);
+            $data[] = [config('marketplace.shopify_stock_pilot'), $listing?->revision, $listing ? ShopifyLocationStock::binding($listing)?->payload : null];
+        }
 
         return hash('sha256', json_encode([$maker->id, $method, $data], JSON_THROW_ON_ERROR));
     }
@@ -96,6 +100,11 @@ class SellerLaunch
 
     public function allowed(Listing $listing, string $method, bool $checkStock = true): bool
     {
+        if ($binding = ShopifyLocationStock::binding($listing)) {
+            if ($method !== 'pickup' || ! app(ShopifyLocationStock::class)->studioGroup($listing, $binding)) {
+                return false;
+            }
+        }
         if (! $this->enforced() || config('marketplace.checkout_provider') !== 'everbranch') {
             return true;
         }
@@ -182,9 +191,16 @@ class SellerLaunch
             }
             throw ValidationException::withMessages(['shopify' => 'Connect your store, accept the fee and confirm the Shopify billing plan.']);
         }
+        $studioId = $method === 'pickup' ? ShopifyLocationStock::pilotListingId($maker) : null;
         foreach ($s['accepted'] as $item) {
+            if ($studioId && $item->id !== $studioId) {
+                continue;
+            }
             $item->setRelation('maker', $maker);
             $levels = $item->levels->where('quantity', '>', 0)->pluck('shopify_location_gid')->all();
+            if ($studioId) {
+                $levels = array_keys(array_filter(app(ShopifyLocationStock::class)->studioLevels($item) ?? []));
+            }
             if ($method === 'shipping' && $item->shipping && in_array('eb:shipping:'.$maker->id, $levels, true)
                 && isset(MakerShippingSetup::forMaker($maker)['items'][$item->id])) {
                 $service = app(MarketplaceFedEx::class);

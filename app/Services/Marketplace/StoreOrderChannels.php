@@ -54,6 +54,13 @@ class StoreOrderChannels
         if ($item['purchase_mode'] === 'quote') {
             return null;
         }
+        $stock = app(ShopifyLocationStock::class);
+        if ($studio = $stock->studioListing($maker, $item)) {
+            return $studio->status === 'approved' && $studio->price_cents === $item['price_cents']
+                && app(MarketplaceRates::class)->accepted($studio) && app(MarketplaceCheckout::class)->blockers() === []
+                && app(SellerLaunch::class)->allowed($studio, 'pickup') && array_sum($stock->studioLevels($studio) ?? []) > 0
+                    ? route('marketplace.public.product', $studio->slug) : null;
+        }
         if ($slug = $item['native_listing_slug'] ?? null) {
             $listing = $maker->listings()->publiclyVisible()->where('slug', $slug)->where('stock_quantity', '>', 0)->first();
             if ($listing && app(ShopifyLocationStock::class)->permitsNative($maker, $item, $listing)

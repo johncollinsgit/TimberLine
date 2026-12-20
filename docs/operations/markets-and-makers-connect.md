@@ -72,6 +72,39 @@ php artisan marketplace:shopify-stock MAKER_SLUG LISTING_SLUG LOCATION_ID --owne
    the archived source. A retired source stays closed. Verify a new physical
    count and allocate it to the original draft before native approval.
 
+### Inventory-only studio pilot
+
+Leave `MARKETPLACE_SHOPIFY_STOCK_PILOT` unset until rehearsing one reviewed
+studio listing. Set it to `MAKER_ID:LISTING_ID:PICKUP_ID` using local IDs.
+The separate invited buyer, maker/listing, payout, seller approval and manual
+card checks still apply. Repeat the pickup rehearsal after changing the
+binding or listing. Only that product can prove the studio rehearsal.
+
+- Use a Shopify partner development store for a local Stripe test run.
+  Verify the retail installation has product and location reads plus
+  `write_inventory`. Use Shopify Admin GraphQL 2026-10. A production sale
+  requires production mode and a non-development retail store.
+- Check the last unit with two competing buyers. One confirmed
+  [inventory adjustment](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/inventoryAdjustQuantities)
+  must reduce `available` at the bound location before Stripe opens a card.
+  Each change compares [the previous quantity](https://shopify.dev/docs/api/admin-graphql/2026-10/input-objects/InventoryChangeInput)
+  and uses a persisted idempotency key. Markets & Makers owns the order.
+  Verify capture leaves the deduction in place, creates zero Shopify orders
+  and leaves the Everbranch mirror untouched.
+- Exercise expiry, a partial cancellation and a full cancellation. Check
+  the recovery job returns only confirmed canceled units once, including
+  after clearing the pilot setting. Keep the original installation and
+  mapping available until all operations reconcile.
+
+`php artisan marketplace:recover-shopify-stock` runs every minute, including
+while sales are paused. It can write inventory for outstanding operations.
+A failed run requires checking the encrypted `shopify_studio_hold` and
+`shopify_studio_return` records against the original Shopify location and
+reference URI. Replays use the same request. Only a definitive stale
+comparison can trigger a fresh return request. Unresolved writes stop for
+review after one hour or three stale returns. Verify the original adjustment
+history before intervening. A stock count alone cannot prove a sale or return.
+
 ## Rollout plan
 
 1. **Isolate the platform.** Use the verified Markets & Makers store and a dedicated US Stripe account. For local tests use only a disposable database, test merchant binding and sandbox credentials. Keep public checkout and live payments off. Never put provider credentials in fixtures, receipts, logs or Git.
