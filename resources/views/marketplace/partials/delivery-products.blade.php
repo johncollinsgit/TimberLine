@@ -2,10 +2,20 @@
     <section class="sheet">
         <h2>Review delivery</h2>
         <div class="row line">
-            <span>{{ ['pickup'=>'Market pickup','shipping'=>'US shipping','both'=>'Pickup and US shipping'][$initial] }}<small>{{ $setup['processing_days'] }} business {{ Str::plural('day',$setup['processing_days']) }} to prepare</small></span>
+            <span>{{ ['pickup'=>$pickupLabel,'shipping'=>'US shipping','both'=>'Pickup and US shipping'][$initial] }}
+                <small>
+                    @if(!isset($setup['processing_days'])) Prep time not set
+                    @elseif($setup['processing_days'] === 0) Same day
+                    @else {{ $setup['processing_days'] }} business {{ Str::plural('day',$setup['processing_days']) }} to prepare
+                    @endif
+                </small>
+            </span>
             <a class="text-link" href="{{ $url }}">Change</a>
         </div>
-        @if($setup['pickup'])
+        @if($studio)
+            <p><strong>{{ $studio->name }}</strong><br>{{ $studio->instructions }}</p>
+        @endif
+        @if($setup['pickup'] && (!$studio || $listings->contains(fn($row)=>array_diff($row->pickup_location_ids ?? [],[$studio->id]))))
             <p>{{ \App\Services\Marketplace\EventPickupPolicy::options($policy) }}</p>
         @endif
         @if($setup['shipping'])
@@ -62,11 +72,11 @@
     @endif
     @php
         $plans = $listings->mapWithKeys(fn ($row) => [$row->id => \App\Services\Marketplace\MakerShippingSetup::plan($row, $setup)])->filter();
-        $canPlan = $step === 'items' && $native && $listings->contains(fn ($row) => \App\Services\Marketplace\MakerShippingSetup::plannable($row, $setup));
+        $canPlan = $step === 'items' && $native && $listings->contains(fn ($row) => !isset($shopifyBoundIds[$row->id]) && \App\Services\Marketplace\MakerShippingSetup::plannable($row, $setup));
         $labels = ['shipping' => 'Ship', 'pickup' => 'Pickup', 'both' => 'Ship and pickup'];
         $collections = collect($sourceGroups)->flatten()->filter()->unique()->sort();
     @endphp
-    @if($listings->isNotEmpty())
+    @if($listings->count() > 1)
         <div data-delivery-filter hidden>
             <div class="dl-pair">
                 @if($collections->isNotEmpty())
@@ -112,11 +122,11 @@
             $size = $setup['items'][$listing->id] ?? null;
             $label = $setup['shipping'] && $listing->shipping ? ($size ? $size['weight'].' oz · '.$setup['packages'][$size['package']]['name'] : 'Needs measurements') : '';
             if ($setup['pickup'] && $listing->pickup_location_ids) {
-                $label .= ($label ? ' · ' : '').'Pickup';
+                $label .= ($label ? ' · ' : '').($studio && in_array($studio->id,$listing->pickup_location_ids) ? 'Studio pickup' : 'Pickup');
             }
         @endphp
         <div class="dl-row line" data-delivery-row="{{ $plans->get($listing->id) }}" data-collections="{{ json_encode($sourceGroups[$listing->source_variant_id] ?? []) }}">
-            @if($canPlan && \App\Services\Marketplace\MakerShippingSetup::plannable($listing, $setup))
+            @if($canPlan && !isset($shopifyBoundIds[$listing->id]) && \App\Services\Marketplace\MakerShippingSetup::plannable($listing, $setup))
                 <label><input form="delivery-plan" type="checkbox" name="choices[{{ $listing->id }}]" value="{{ $listing->revision }}" aria-label="Choose {{ $listing->title }} {{ $listing->variant_label }}"></label>
             @endif
         <a class="product" href="{{ $url }}?step=items&amp;listing={{ $listing->id }}">
@@ -126,7 +136,7 @@
             <span><strong>{{ $listing->title }}</strong> {{ $listing->variant_label === 'Default Title' ? '' : $listing->variant_label }}
                 @if($plans->has($listing->id))<small class="dl-tag">Planned · {{ $labels[$plans[$listing->id]] }}</small>@endif
                 @unless($plans->has($listing->id))
-                    <small>{{ $label ?: 'Choose delivery' }} · {{ $listing->levels->sum('quantity') }} in stock · {{ ucfirst($listing->status) }}</small>
+                    <small>{{ $label ?: 'Choose delivery' }} · {{ isset($shopifyBoundIds[$listing->id]) ? 'Shopify stock' : $listing->levels->sum('quantity').' in stock' }} · {{ ucfirst($listing->status) }}</small>
                 @endunless
             </span>
         </a>

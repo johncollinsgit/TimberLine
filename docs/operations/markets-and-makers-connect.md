@@ -74,11 +74,38 @@ php artisan marketplace:shopify-stock MAKER_SLUG LISTING_SLUG LOCATION_ID --owne
 
 ### Inventory-only studio pilot
 
+To prepare a pickup-only draft, keep **both checkout switches off**.
+The actor must manage the maker’s workspace and be a verified marketplace
+operator. Use the existing inactive studio pickup ID from the reviewed
+profile. The pending listing must be in the maker/listing pilot allowlist
+and already bound to its retail source.
+
+```sh
+php artisan marketplace:stage-studio-pickup MAKER_SLUG LISTING_SLUG PICKUP_ID --owner=USER_ID
+```
+
+The preview reads Shopify stock. Check the displayed draft, revision and
+address, then repeat the same command with the printed `--apply=...` value.
+Changed reviews require a fresh preview. An identical replay is a no-op.
+This activates only the reviewed location for that listing and saves it
+as a pending pickup-only draft. It does not grant Shopify access, copy
+inventory, choose a preparation time, accept terms or open checkout.
+Keep the ready notice as the pickup instruction unless the maker supplies
+a specific preparation time.
+
 Leave `MARKETPLACE_SHOPIFY_STOCK_PILOT` unset until rehearsing one reviewed
 studio listing. Set it to `MAKER_ID:LISTING_ID:PICKUP_ID` using local IDs.
 The separate invited buyer, maker/listing, payout, seller approval and manual
 card checks still apply. Repeat the pickup rehearsal after changing the
 binding or listing. Only that product can prove the studio rehearsal.
+
+In Operations → Payments, verify invited sign-in and blocked guest checkout.
+Use **Studio pickup only** after checking the named item's location, hours,
+preparation time and handoff. If the studio is missing, check the approved
+listing, active location, stock binding and pilot lists before proceeding.
+Save both checks explicitly. Changes to invitations, eligible products,
+payout makers or pickup configuration require another review. General
+shipping and guest checkout each require separate approval outside the pilot.
 
 - The retail app declares [optional inventory access](https://shopify.dev/docs/apps/build/authentication-authorization/manage-access-scopes).
   A Forge deploy does not publish a Shopify app version or grant the permission.

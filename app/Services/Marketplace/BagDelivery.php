@@ -48,7 +48,7 @@ final class BagDelivery
                         if ($markets->has($id) || ! $locations->has($id) || ($native && $stock->get('eb:pickup:'.$id, 0) < $line['quantity'])) {
                             continue;
                         }
-                        if (app(MarketplaceMarkets::class)->pickupAvailable($listing->maker, (int) $id)) {
+                        if (app(MarketplaceMarkets::class)->pickupAvailable($listing->maker, (int) $id, $listing->id)) {
                             $options['pickup:'.$id] = ['title' => $locations[$id]->name, 'address' => $locations[$id]->address];
                         }
                     }

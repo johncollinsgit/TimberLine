@@ -30,7 +30,7 @@
     @include('marketplace.partials.delivery-reference',['reference'=>$maker->private_details['import_references'][$item->id] ?? []])
     <label class="inline">Prep (business days)
         <input name="processing_days" type="number" inputmode="numeric" min="0" max="90"
-            placeholder="Shop · {{ $setup['processing_days'] }}" value="{{ $field('processing_days',$setup['processing_days_by_listing'][$item->id] ?? '') }}">
+            placeholder="{{ isset($setup['processing_days']) ? 'Shop · '.$setup['processing_days'] : 'Optional' }}" value="{{ $field('processing_days',$setup['processing_days_by_listing'][$item->id] ?? '') }}">
     </label>
     @if($setup['shipping'])
         @if(!$setup['packages'])
@@ -64,8 +64,10 @@
     @if($setup['pickup'])
         <div class="rule compact-group" role="group" aria-label="Pickup locations">
             <div class="row">
-                <h3>Market pickup</h3>
-                <a class="text-link" href="{{ $base }}/markets/plan">Market dates</a>
+                <h3>{{ $studio && $locations->count() > 1 ? 'Pickup locations' : $pickupLabel }}</h3>
+                @unless($studio && $locations->count() === 1)
+                    <a class="text-link" href="{{ $base }}/markets/plan">Market dates</a>
+                @endunless
             </div>
             @forelse($locations as $place)
                 <label class="choice"><input type="checkbox" name="pickup_ids[]" value="{{ $place->id }}" @checked(in_array($place->id,$selected))>{{ $place->name }}</label>
@@ -79,7 +81,9 @@
         <button class="button">Save option</button>
     @endif
 </form>
-@if($item->source_variant_id)
+@if(isset($shopifyBoundIds[$item->id]))
+    <p>Manage stock in Shopify</p>
+@elseif($item->source_variant_id)
     <a class="text-link" href="{{ rtrim(config('app.url'),'/') }}/marketplace/workspaces/{{ $maker->id }}">Manage stock in Everbranch</a>
 @elseif($native && $stock)
     <details class="sheet" @if(old('action')==='stock' || !$item->stock_quantity) open @endif>

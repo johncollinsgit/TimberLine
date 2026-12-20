@@ -229,7 +229,7 @@ class StorefrontController extends Controller
 
         return view('marketplace.product', ['prepDays' => \App\Services\Marketplace\MakerShippingSetup::prepDays($listing), ...compact('listing', 'identity', 'preferences', 'eventChoices', 'people', 'canPurchase', 'canShip'),
             'markets' => app(\App\Services\Marketplace\MakerProfile::class)->markets($listing->maker),
-            'locations' => PickupLocation::query()->whereIn('id', $canPickup ? ($listing->pickup_location_ids ?? []) : [])->whereNotIn('id', \App\Models\Marketplace\Market::select('pickup_location_id')->whereNotNull('pickup_location_id'))->where('active', true)->get()->filter(fn ($location) => app(\App\Services\Marketplace\MarketplaceMarkets::class)->pickupAvailable($listing->maker, $location->id))]);
+            'locations' => PickupLocation::query()->whereIn('id', $canPickup ? ($listing->pickup_location_ids ?? []) : [])->whereNotIn('id', \App\Models\Marketplace\Market::select('pickup_location_id')->whereNotNull('pickup_location_id'))->where('active', true)->get()->filter(fn ($location) => app(\App\Services\Marketplace\MarketplaceMarkets::class)->pickupAvailable($listing->maker, $location->id, $listing->id))]);
     }
 
     public function maker(string $slug, Request $request, MarketplaceAccess $access, \App\Services\Marketplace\MakerProfile $profile)

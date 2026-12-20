@@ -219,6 +219,47 @@ it('applies a box atomically to measured variants preserving each weight, flags 
     expect(($this->setup)()['items'])->toBe($before)->and((string) Listing::sum('stock_quantity'))->toBe('0');
 });
 
+it('assigns pickup to a draft without setting preparation time for the shop', function () {
+    $this->maker->update(['status' => 'approved', 'private_details' => ['delivery' => ['pickup' => true]]]);
+    $listing = $this->maker->listings()->create(['title' => 'Wick trimmer', 'slug' => 'trimmer', 'category' => 'Tools',
+        'description' => 'Steel', 'price_cents' => 1200, 'images' => [], 'shipping' => false, 'status' => 'pending']);
+    $other = $this->maker->listings()->create(['title' => 'Snuffer', 'slug' => 'snuffer', 'category' => 'Tools',
+        'description' => 'Brass', 'price_cents' => 800, 'images' => [], 'shipping' => false, 'status' => 'approved',
+        'lead_time' => 'Prepared on Fridays']);
+    $option = ['action' => 'variant', 'listing' => $listing->id, 'pickup_ids' => [$this->location->id]];
+    ($this->saveDelivery)([...$option, 'listing_revision' => 1, 'processing_days' => ''])->assertSessionHasNoErrors()->assertRedirect();
+    $listing->refresh();
+    expect($listing->pickup_location_ids)->toBe([$this->location->id])->and($listing->status)->toBe('pending')
+        ->and($this->maker->fresh()->private_details['delivery'])->not->toHaveKey('processing_days')
+        ->and(MakerShippingSetup::prepDays($listing))->toBeNull()
+        ->and(MakerShippingSetup::prepEstimate($other->fresh()))->toBe('Prepared on Fridays');
+
+    $this->get($this->url.'?step=review')->assertOk()->assertSeeText('Prep time not set')->assertDontSeeText('2 business days');
+    $this->get($this->url.'?step=items&listing='.$listing->id)->assertOk()->assertDontSee('Shop · 2');
+    foreach ([['0', 0], ['5', 5], ['', null]] as [$input, $expected]) {
+        ($this->saveDelivery)([...$option, 'listing_revision' => $listing->revision, 'processing_days' => $input])->assertSessionHasNoErrors();
+        expect(MakerShippingSetup::prepDays($listing->fresh()))->toBe($expected)
+            ->and(MakerShippingSetup::prepDays($other->fresh()))->toBeNull();
+    }
+    $this->flushSession();
+    $product = 'https://marketsandmakers.test/products/'.$other->slug;
+    $this->get($product)->assertOk()->assertSeeText('Prepared on Fridays')->assertDontSeeText('2 business days');
+    $other->update(['lead_time' => null]);
+    $this->get($product)->assertOk()->assertDontSeeText('Maker’s estimate');
+});
+
+it('keeps box edits independent of the shop preparation setting', function (?int $days) {
+    $this->maker->update(['private_details' => ['delivery' => ['shipping' => true]]]);
+    if ($days !== null) {
+        ($this->saveDelivery)([...$this->methods, 'method' => 'shipping', 'processing_days' => $days])->assertSessionHasNoErrors();
+    }
+    ($this->saveDelivery)([...$this->box, 'processing_days' => 9])->assertSessionHasNoErrors();
+    $delivery = $this->maker->fresh()->private_details['delivery'];
+    expect($delivery['packages'])->toHaveCount(1)
+        ->and(array_key_exists('processing_days', $delivery))->toBe($days !== null)
+        ->and($delivery['processing_days'] ?? null)->toBe($days);
+})->with([null, 0, 2, 4]);
+
 it('overrides prep per pickup-only variant, including same day and resetting to the shop default', function () {
     $listing = $this->maker->listings()->create(['title' => 'Tee', 'variant_label' => 'M', 'slug' => 'tee-m', 'category' => 'Tee',
         'description' => 'Detail', 'price_cents' => 1200, 'images' => [], 'shipping' => false, 'pickup_location_ids' => [$this->location->id]]);

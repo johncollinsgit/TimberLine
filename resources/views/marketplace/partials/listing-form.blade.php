@@ -33,7 +33,10 @@
     <label>Preparation / lead time<input name="lead_time" value="{{ $value('lead_time', $editing?->lead_time) }}" maxlength="160" placeholder="Ships in 2–3 business days"></label>
     <div class="stack">
         <label class="check"><input type="checkbox" name="shipping" value="1" @checked($value('shipping', $editing?->shipping))> Offer US shipping</label>
-        @foreach($locations as $location)<label class="check"><input type="checkbox" name="pickup_location_ids[]" value="{{ $location->id }}" @checked(in_array($location->id, $selectedLocations))> Pickup at {{ $location->name }}</label>@endforeach
+        @foreach($locations as $location)
+            @continue(($studioPickup['pickup_id'] ?? null) === $location->id && ($studioPickup['listing_id'] ?? null) !== ($editing?->id ?? 0))
+            <label class="check"><input type="checkbox" name="pickup_location_ids[]" value="{{ $location->id }}" @checked(in_array($location->id, $selectedLocations))> Pickup at {{ $location->name }}</label>
+        @endforeach
     </div>
     <div class="full"><button class="button">{{ $editing ? 'Save changes for review' : 'Submit listing for review' }}</button><p class="fine-print">Photo, description, price, or delivery changes require a new review. Your existing paid orders keep their original terms.</p></div>
 </form>

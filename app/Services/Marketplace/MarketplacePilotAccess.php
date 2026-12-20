@@ -97,7 +97,8 @@ final class MarketplacePilotAccess
         if (! $this->active() || ! ($merchant['stripe_platform'] ?? false)
             || $merchant['platform_fingerprint'] !== app(MarketplaceStripePlatform::class)->fingerprint()
             || $merchant['store_id'] !== app(MarketplaceAccess::class)->store()?->id
-            || app(MarketplaceNativeCheckout::class)->blockers()) {
+            || ! is_string($snapshot['pilot_review_scope'] ?? null)
+            || app(MarketplaceNativeCheckout::class)->blockers(quotedPilotScope: $snapshot['pilot_review_scope'])) {
             return false;
         }
         $buyer = Identity::whereKey($row->identity_id)->where('active', true)->first();
@@ -119,7 +120,7 @@ final class MarketplacePilotAccess
             }
             if ($shipping ? ! $item->shipping : ($row->group_key !== 'pickup:'.$pickup
                 || ! in_array($pickup, array_map('intval', $item->pickup_location_ids ?? []), true)
-                || ! app(MarketplaceMarkets::class)->pickupAvailable($item->maker, $pickup))) {
+                || ! app(MarketplaceMarkets::class)->pickupAvailable($item->maker, $pickup, $item->id))) {
                 return false;
             }
         }

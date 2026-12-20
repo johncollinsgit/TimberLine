@@ -15,6 +15,8 @@ use App\Services\Marketplace\MakerShippingSetup;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceMarkets;
+use App\Services\Marketplace\ShopifyLocationStock;
+use App\Services\Marketplace\StudioPickup;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -43,7 +45,8 @@ class MakerDeliveryController extends Controller
     public function show(Request $request, int $id)
     {
         $maker = $this->owner($request, $id);
-        $setup = MakerShippingSetup::forMaker($maker);
+        $step = (string) $request->string('step', 'methods');
+        $setup = MakerShippingSetup::forMaker($maker, suggestPrepDays: false);
         $policy = EventPickupPolicy::forMaker($maker);
         $revision = MakerShippingSetup::revision($maker);
         $steps = ['methods' => 'Delivery'];
@@ -51,7 +54,6 @@ class MakerDeliveryController extends Controller
             $steps += ['origin' => 'Addresses', 'boxes' => 'Boxes'];
         }
         $steps += ['items' => 'Products', 'review' => 'Review'];
-        $step = (string) $request->string('step', 'methods');
         abort_unless(isset($steps[$step]), 404);
         $listings = $locations = $connected = collect();
         $item = null;
@@ -70,7 +72,7 @@ class MakerDeliveryController extends Controller
                 }
                 if ($setup['pickup']) {
                     $locations = PickupLocation::where('active', true)->get()->filter(
-                        fn ($place) => app(MarketplaceMarkets::class)->pickupAvailable($maker, $place->id)
+                        fn ($place) => app(MarketplaceMarkets::class)->pickupAvailable($maker, $place->id, $item->id)
                     );
                 }
             } elseif ($step === 'items' && config('marketplace.checkout_provider') === 'everbranch') {
@@ -79,8 +81,10 @@ class MakerDeliveryController extends Controller
         }
 
         $sourceGroups = $item ? [] : $this->sourceGroups($maker, $listings);
+        $shopifyBoundIds = ShopifyLocationStock::boundIds($item ? [$item] : $listings);
+        $studio = $setup['pickup'] ? app(StudioPickup::class)->deliveryLocation($maker, $item?->id) : null;
 
-        return response()->view('marketplace.maker-delivery', compact('sourceGroups', 'maker', 'setup', 'steps', 'step', 'revision', 'policy', 'item', 'listings', 'values', 'locations', 'connected'))
+        return response()->view('marketplace.maker-delivery', compact('sourceGroups', 'maker', 'setup', 'steps', 'step', 'revision', 'policy', 'item', 'listings', 'values', 'locations', 'connected', 'shopifyBoundIds', 'studio'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -101,7 +105,7 @@ class MakerDeliveryController extends Controller
             if (! hash_equals(MakerShippingSetup::revision($maker), $data['revision'])) {
                 throw ValidationException::withMessages(['revision' => 'Delivery settings changed. Refresh this page before saving.']);
             }
-            $setup = MakerShippingSetup::forMaker($maker);
+            $setup = MakerShippingSetup::forMaker($maker, suggestPrepDays: false);
             $next = ['step' => 'items'];
             $message = 'Delivery settings saved.';
             switch ($data['action']) {
@@ -199,7 +203,7 @@ class MakerDeliveryController extends Controller
                         if ($stock['location'] === 'eb:shipping:'.$maker->id) {
                             abort_unless($setup['shipping'] && isset($setup['items'][$item->id]), 422);
                         } else {
-                            abort_unless($setup['pickup'] && app(MarketplaceMarkets::class)->pickupAvailable($maker, (int) Str::after($stock['location'], 'eb:pickup:')), 422);
+                            abort_unless($setup['pickup'] && app(MarketplaceMarkets::class)->pickupAvailable($maker, (int) Str::after($stock['location'], 'eb:pickup:'), $item->id), 422);
                         }
                     }
                     try {
@@ -212,10 +216,6 @@ class MakerDeliveryController extends Controller
                     }
 
                     return redirect()->route('marketplace.public.maker.delivery', ['id' => $id, 'step' => 'items', 'listing' => $item->id])->with('status', 'Stock updated for this option.');
-            }
-            // Copying a channel draft can precede the first delivery setup.
-            if (! $setup['shipping'] && ! $setup['pickup'] && ! isset($maker->private_details['delivery']['processing_days'])) {
-                unset($setup['processing_days']);
             }
             $maker->update(['private_details' => [...($maker->private_details ?? []), 'delivery' => $setup]]);
             Audit::create(['identity_id' => $owner->id, 'subject_id' => $id, 'action' => 'maker.delivery_'.$data['action'],

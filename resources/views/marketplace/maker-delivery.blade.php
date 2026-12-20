@@ -98,6 +98,7 @@
     $initial = $setup['shipping'] ? ($setup['pickup'] ? 'both' : 'shipping') : ($setup['pickup'] ? 'pickup' : '');
     $field = static fn($key, $fallback = '') => is_scalar(old($key, $fallback)) ? old($key, $fallback) : '';
     $native = config('marketplace.checkout_provider') === 'everbranch';
+    $pickupLabel = $studio ? 'Studio pickup' : 'Market pickup';
 @endphp
 <div class="delivery">
     @if($step!=='review')
@@ -122,13 +123,19 @@
             @include('marketplace.partials.delivery-token',['action'=>'methods'])
             <fieldset class="methods">
                 <legend>How do you deliver?</legend>
-                @foreach(['pickup'=>'Market pickup', 'shipping'=>'US shipping', 'both'=>'Both'] as $key => $label)
+                @foreach(['pickup'=>$pickupLabel, 'shipping'=>'US shipping', 'both'=>'Both'] as $key => $label)
                     <label class="choice method"><input type="radio" name="method" value="{{ $key }}" required @checked(old('method',$initial)===$key)>{{ $label }}</label>
                 @endforeach
             </fieldset>
-            <label class="inline">Prep (business days)<input name="processing_days" type="number" inputmode="numeric" min="0" max="90" required value="{{ $field('processing_days',$setup['processing_days']) }}"></label>
+            <label class="inline">Prep (business days)<input name="processing_days" type="number" inputmode="numeric" min="0" max="90" required placeholder="Days" value="{{ $field('processing_days',$setup['processing_days'] ?? '') }}"></label>
             <input type="hidden" name="version" value="{{ $policy['version'] }}">
-            <div data-pickup class="rule compact-group" role="group" aria-label="Market pickup">
+            <div data-pickup class="rule compact-group" role="group" aria-label="{{ $pickupLabel }}">
+                @if($studio)
+                    <strong>{{ $studio->name }}</strong>
+                    <small>{{ $studio->instructions }}</small>
+                    <details @if($errors->hasAny(['hours','alternative','missed_shipping','order_days_before','order_time','version'])) open @endif>
+                        <summary>Market event settings</summary>
+                @endif
                 @include('marketplace.pickup.order-cutoff')
                 <h3 class="rule">Missed pickups</h3>
                 <label class="inline">Time after closing
@@ -141,6 +148,7 @@
                 <label class="choice"><input type="checkbox" name="alternative" value="1" @checked(old('action')==='methods' ? old('alternative') : $policy['alternative'])>Arrange another pickup</label>
                 <label class="choice"><input type="checkbox" name="missed_shipping" value="1" @checked(old('action')==='methods' ? old('missed_shipping') : $policy['shipping'])>Offer paid shipping</label>
                 <small>Unclaimed, resellable items are refunded to the original payment method.</small>
+                @if($studio)</details>@endif
             </div>
             <button class="button">Save and continue</button>
         </form>

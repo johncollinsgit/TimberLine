@@ -29,6 +29,7 @@ use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceCheckout;
 use App\Services\Marketplace\MarketplaceFulfillment;
 use App\Services\Marketplace\MarketplaceOrders;
+use App\Services\Marketplace\MarketplacePilotReview;
 use App\Services\Marketplace\MarketplaceRates;
 use App\Services\Marketplace\MarketplaceShopify;
 use Illuminate\Http\Request;
@@ -200,8 +201,8 @@ class OperatorController extends Controller
 
         return DB::transaction(function () use ($request, $data, $access) {
             $settings = Setting::lockForUpdate()->findOrFail($access->settings()->id);
-            $readiness = $settings->readiness ?? [];
-            foreach (['merchant_setup', 'shipping', 'tax', 'guest_checkout', 'policies'] as $key) {
+            $readiness = MarketplacePilotReview::save($request, $settings->readiness ?? []);
+            foreach (['merchant_setup', 'tax', 'policies'] as $key) {
                 $readiness[$key] = $request->boolean($key);
             }
             $readiness['promotion_subsidy_limit_cents'] = MarketplaceShopify::cents($data['promotion_subsidy_limit']);

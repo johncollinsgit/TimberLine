@@ -248,7 +248,7 @@ class MarketplaceCheckout
         if ($group === 'shipping') {
             abort_unless($listing->shipping, 422, 'This item is available for pickup only.');
         } else {
-            abort_unless(app(MarketplaceMarkets::class)->pickupAvailable($listing->maker, (int) substr($group, 7)), 422, 'This market pickup is no longer available.');
+            abort_unless(app(MarketplaceMarkets::class)->pickupAvailable($listing->maker, (int) substr($group, 7), $listing->id), 422, 'This market pickup is no longer available.');
             abort_unless(preg_match('/^pickup:[1-9][0-9]*$/', $group) && in_array((int) substr($group, 7), array_map('intval', $listing->pickup_location_ids ?? []), true) && PickupLocation::query()->whereKey((int) substr($group, 7))->where('active', true)->exists(), 422, 'Select an available pickup location.');
         }
     }

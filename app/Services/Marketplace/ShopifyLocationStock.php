@@ -45,6 +45,44 @@ final class ShopifyLocationStock
             })->first();
     }
 
+    /**
+     * @param  iterable<Listing>  $listings
+     * @return array<int, true> Requested listings only, including mirrors of a bound source option.
+     */
+    public static function boundIds(iterable $listings): array
+    {
+        $ids = $mirrors = [];
+        foreach ($listings as $listing) {
+            if (! $listing->id) {
+                continue;
+            }
+            $ids[(int) $listing->id] = true;
+            if ($listing->source_variant_id) {
+                $mirrors[$listing->source_variant_id][(int) $listing->id] = true;
+            }
+        }
+        if (! $ids) {
+            return [];
+        }
+
+        $matches = Operation::query()->leftJoin('marketplace_listings as stock_listing', 'stock_listing.id', '=', 'marketplace_operations.subject_id')
+            ->where('marketplace_operations.kind', self::KIND)->where('marketplace_operations.status', 'bound')
+            ->where(fn ($query) => $query->whereIntegerInRaw('subject_id', array_keys($ids))
+                ->orWhereIntegerInRaw('stock_listing.source_variant_id', array_keys($mirrors)))
+            ->toBase()->get(['subject_id', 'stock_listing.source_variant_id']);
+        $bound = [];
+        foreach ($matches as $match) {
+            if (isset($ids[$match->subject_id])) {
+                $bound[(int) $match->subject_id] = true;
+            }
+            if ($match->source_variant_id) {
+                $bound += $mirrors[$match->source_variant_id] ?? [];
+            }
+        }
+
+        return $bound;
+    }
+
     public static function guardNative(Listing $listing, bool $studio = false): void
     {
         if ($operation = self::binding($listing)) {
@@ -70,7 +108,7 @@ final class ShopifyLocationStock
         if (! $pickup || config('marketplace.shopify_stock_pilot') !== $pair.':'.$pickup
             || ! in_array($pair, MarketplacePilotParticipants::entries('pilot_maker_listings', 2), true)
             || array_map('intval', $listing->pickup_location_ids ?? []) !== [$pickup]
-            || ! app(MarketplaceMarkets::class)->pickupAvailable($maker, $pickup)
+            || ! app(MarketplaceMarkets::class)->pickupAvailable($maker, $pickup, $listing->id)
             || Market::where('pickup_location_id', $pickup)->exists()
             || $listing->levels()->where('quantity', '!=', 0)->exists()
             || InventoryAllocation::where('listing_id', $listing->id)->exists()

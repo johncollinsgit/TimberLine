@@ -23,7 +23,7 @@ use Throwable;
 /** Everbranch is the merchant platform and inventory/order source of truth. */
 class MarketplaceNativeCheckout
 {
-    public function blockers(bool $beforeLaunch = false): array
+    public function blockers(bool $beforeLaunch = false, ?string $quotedPilotScope = null): array
     {
         $settings = app(MarketplaceAccess::class)->settings();
         $store = app(MarketplaceAccess::class)->store();
@@ -45,10 +45,18 @@ class MarketplaceNativeCheckout
                 $reasons[] = 'Markets and Makers needs its own direct merchant payment account.';
             }
         }
-        foreach (['merchant_setup', 'shipping', 'tax', 'guest_checkout', 'policies'] as $key) {
+        $review = MarketplacePilotReview::current();
+        if ($quotedPilotScope !== null && $review?->scope !== $quotedPilotScope) {
+            $reasons[] = 'The pilot changed after this checkout was prepared.';
+        }
+        $checks = $review ? ['merchant_setup', 'tax', 'policies'] : ['merchant_setup', 'shipping', 'tax', 'guest_checkout', 'policies'];
+        foreach ($checks as $key) {
             if (empty($settings->readiness[$key])) {
                 $reasons[] = $key === 'merchant_setup' ? 'Complete merchant setup.' : 'Complete '.str_replace('_', ' ', $key).' setup.';
             }
+        }
+        if ($review) {
+            $reasons = [...$reasons, ...$review->blockers($settings->readiness ?? [])];
         }
         if (! $settings->shipping_policy || ! $settings->return_policy || ! $settings->privacy_policy || ! filter_var($settings->support_email, FILTER_VALIDATE_EMAIL)) {
             $reasons[] = 'Publish shipping, returns, privacy, and support information.';
@@ -184,6 +192,11 @@ class MarketplaceNativeCheckout
             $rated = $group === 'shipping' && $fedex->required();
             abort_if($rated && $provider !== 'stripe', 422, 'Choose card checkout for a FedEx shipment.');
             $settings = app(MarketplaceAccess::class)->settings();
+            // The delivery choice or operator review may have changed since the bag was rendered.
+            if ($review = MarketplacePilotReview::current()) {
+                abort_if($review->blockers($settings->readiness ?? []) || ($review->pickupGroup && $review->pickupGroup !== $group),
+                    422, 'Checkout access changed. Review your bag.');
+            }
             $promotion = (int) ($settings->readiness['promotion_bps'] ?? 0);
             abort_unless($promotion >= 0 && $promotion <= 10000, 422);
             $existing = Checkout::where('uuid', $uuid)->first();
@@ -202,7 +215,7 @@ class MarketplaceNativeCheckout
                 abort_unless($listing->status === 'approved' && $listing->maker->status === 'approved' && $rates->accepted($listing, $rate), 422, 'An item is awaiting approval or the maker’s current rate agreement.');
                 abort_unless($group === 'shipping' ? $listing->shipping : in_array((int) substr($group, 7), array_map('intval', $listing->pickup_location_ids ?? []), true), 422, 'This delivery option is no longer available.');
                 if ($group !== 'shipping') {
-                    abort_unless(app(MarketplaceMarkets::class)->pickupAvailable($listing->maker, (int) substr($group, 7)), 422, 'The maker is not available for this market pickup.');
+                    abort_unless(app(MarketplaceMarkets::class)->pickupAvailable($listing->maker, (int) substr($group, 7), $listing->id), 422, 'The maker is not available for this market pickup.');
                 }
                 // The existing reservation can contain the last unit on an idempotent retry.
                 // New attempts still reserve each unit under the listing lock below.
@@ -300,7 +313,8 @@ class MarketplaceNativeCheckout
             }
             if ($manual) {
                 $checkout->update(['status' => 'card_setup', 'snapshot' => [...$checkout->snapshot, 'manual_card' => true,
-                    ...($pilot->active() ? ['pilot_factor_version' => (int) $request->session()->get('marketplace_factor_version', 0)] : []),
+                    ...($review ? ['pilot_factor_version' => (int) $request->session()->get('marketplace_factor_version', 0),
+                        'pilot_review_scope' => $review->scope] : []),
                     'card_speed' => $request->input('speed'), 'shipping_allowance' => $freeShipping ? $credit : 0]]);
             } elseif ($pilot->active() || app(MarketplacePilotCap::class)->applies($merchant)) {
                 // Hosted Checkout calculates tax after redirect. There is no fixed gross amount to reserve.

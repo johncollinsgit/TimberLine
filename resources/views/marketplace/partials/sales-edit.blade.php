@@ -3,7 +3,7 @@
 <div class="heading-row">
 <h3>{{ $listing->title }} <span class="badge">{{ $listing->status }}</span></h3><strong>${{ number_format($listing->price_cents/100,2) }}</strong></div>
 @php($amounts=$rateService->preview($listing))@if($amounts)<p class="earnings">For a single-item order, you receive <strong>${{ number_format($amounts['maker_cents']/100,2) }}</strong> · Total seller fees ${{ number_format($amounts['fee_cents']/100,2) }} · Shipping is separate.</p>@else<p class="earnings">The current fee exceeds this product’s price. Update the price or ask Markets and Makers to revise the rate before this item can sell.</p>@endif
-<div class="inline-actions"><span class="fine-print">{{ $listing->stock_quantity }} units last confirmed · {{ $listing->published_revision ? 'Published' : 'Not published' }}</span>
+<div class="inline-actions"><span class="fine-print">@unless($shopifyStock){{ $listing->stock_quantity }} units last confirmed · @endunless{{ $listing->published_revision ? 'Published' : 'Not published' }}</span>
 <form action="/maker/{{ $maker->id }}/listings/{{ $listing->id }}/pause" method="post">
 @csrf
 <button class="text-button">Pause listing</button>
@@ -11,6 +11,9 @@
 <details id="edit-product-{{ $listing->id }}" @if($errors->listing->any() && $listing->id === (int) old('listing_id')) open @endif><summary>Edit product</summary>
 <div class="section-box">
 @include('marketplace.partials.listing-form',['editing'=>$listing])</div></details>
+@if($shopifyStock)
+<p>Manage stock in Shopify.@if($canPlanMarkets) <a class="text-link" href="{{ route('marketplace.public.maker.delivery', ['id'=>$maker->id,'step'=>'items','listing'=>$listing->id]) }}">Pickup &amp; shipping</a>@endif</p>
+@else
 <details open><summary>Manage allocated stock</summary>@if($listing->source_variant_id)
 <p>Stock for this product comes from Everbranch. <a class="text-link" href="{{ rtrim(config('app.url'),'/') }}/marketplace/workspaces/{{ $maker->id }}">Allocate native stock</a></p>
 @else
@@ -27,4 +30,5 @@
 <input type="number" name="quantity" required min="-100000" max="100000" placeholder="10 to add, -2 to withdraw"></label>
 <button class="button compact">Update stock</button>
 </form>@endif @endif</details>
+@endif
 </article></div>

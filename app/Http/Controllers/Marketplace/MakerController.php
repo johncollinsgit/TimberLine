@@ -7,6 +7,7 @@ use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\PickupLocation;
+use App\Models\Marketplace\Setting;
 use App\Models\Marketplace\WorkspaceLink;
 use App\Services\Marketplace\EventPacking;
 use App\Services\Marketplace\MakerAgreement;
@@ -20,6 +21,7 @@ use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceFulfillment;
 use App\Services\Marketplace\MarketplaceShopify;
 use App\Services\Marketplace\OrderCorrespondence;
+use App\Services\Marketplace\ShopifyLocationStock;
 use App\Services\Marketplace\ShopImportFile;
 use App\Services\Marketplace\ShopImportWebsite;
 use App\Services\Marketplace\ShopIntake;
@@ -158,6 +160,7 @@ class MakerController extends Controller
             'products' => [
                 'sharedProducts' => app(MakerSalesDirectory::class)->sharedProducts($maker, app(StoreProductCards::class)),
                 'listings' => $maker->listings()->with('levels')->latest('id')->get(),
+                'studioPickup' => Setting::find(1)?->readiness['studio_pickups'][$maker->id] ?? null,
                 'locations' => PickupLocation::query()->where('active', true)->get()
                     ->filter(fn ($location) => app(\App\Services\Marketplace\MarketplaceMarkets::class)->pickupAvailable($maker, $location->id)),
             ],
@@ -176,6 +179,9 @@ class MakerController extends Controller
             default => [],
         };
 
+        if (isset($data['listings'])) {
+            $data['shopifyBoundIds'] = ShopifyLocationStock::boundIds($data['listings']);
+        }
         if (isset($data['lines'])) {
             $data['packingTotals'] = $request->integer('pack') > 0 && $data['lines']->onFirstPage()
                 ? app(EventPacking::class)->totals($maker, $request->integer('pack')) : collect();

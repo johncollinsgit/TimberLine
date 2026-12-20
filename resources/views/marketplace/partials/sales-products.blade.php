@@ -61,13 +61,13 @@
                 </details>
             @endforeach
             @foreach($listings as $listing)
-                @include('marketplace.partials.sales-listing', ['operator'=>false])
+                @include('marketplace.partials.sales-listing', ['operator'=>false, 'shopifyStock'=>isset($shopifyBoundIds[$listing->id])])
             @endforeach
             @if($listings->isEmpty() && $sharedProducts->isEmpty())
                 <div class="ms-message"><strong>No products yet</strong><p>Add a listing or bring products from your shop.</p></div>
             @endif
         </div>
-        <footer><span data-mm-count role="status"></span>Manage local inventory here. Shopify controls stock for shared variants. Up to 200 shared products with updates in the last hour.</footer>
+        <footer><span data-mm-count role="status"></span>@if($sharedProducts->isNotEmpty())Up to 200 shared products updated in the last hour.@endif</footer>
     </div>
     <details id="new-product" class="panel" @if($errors->listing->any() && !old('listing_id')) open @endif>
         <summary>Add a product</summary>
