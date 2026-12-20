@@ -32,7 +32,9 @@
         <p class="fine-print">Your card has a temporary hold. We’ll collect the final total when the timer ends.</p>
     @endif
 @elseif($pay)
-    <p>Cancel items for 30 minutes after card approval. We’ll charge the final total after that.</p>
+    @php($secondsLeft = max(0, $attempt->expires_at->timestamp - now()->timestamp))
+    <p class="card-time">Time to pay <time id="mm-pay-clock" data-left="{{ $secondsLeft }}">{{ gmdate('i:s', $secondsLeft) }}</time></p>
+    <p class="fine-print">Cancel items for 30 minutes after card approval. We’ll charge the final total after that.</p>
 @else
     <p role="status">We’re confirming your payment status. Keep this page open or return from your bag.</p>
 @endif
@@ -95,6 +97,29 @@
         const form = document.getElementById('mm-card');
         const check = document.getElementById('mm-refresh');
         const button = form.querySelector('button');
+        const clock = document.getElementById('mm-pay-clock');
+        const started = Date.now();
+        const remaining = () => Number(clock.dataset.left)*1000 - Math.max(performance.now(), Date.now()-started);
+        let submitting = false;
+        const updateClock = () => {
+            const left = Math.max(0, Math.ceil(remaining()/1000));
+            clock.textContent = Math.floor(left/60) + ':' + String(left%60).padStart(2,'0');
+            if (left) return;
+            clearInterval(ticker);
+            button.disabled = true;
+            if (!submitting) {
+                submitting = true;
+                check.submit();
+            }
+        };
+        const ticker = setInterval(updateClock, 1000);
+        window.addEventListener('pageshow', updateClock);
+        document.addEventListener('visibilitychange', updateClock);
+        const retry = () => {
+            submitting = false;
+            if (remaining() <= 0) return updateClock();
+            if (!button.hidden) button.disabled = false;
+        };
         const unavailable = () => {
             error.textContent = 'Card form unavailable.';
             button.disabled = true;
@@ -124,11 +149,14 @@
         const stripe = Stripe(@js(config('marketplace.stripe_platform.publishable_key')));
         const elements = stripe.elements({ clientSecret: @js($card['client_secret']), appearance: { variables: {colorPrimary:'#24533e',borderRadius:'10px'} } });
         const payment = elements.create('payment', {fields:{billingDetails:{email:'never'}}});
-        payment.on('ready', () => { if (!button.hidden) button.disabled = false; });
+        payment.on('ready', () => { if (!submitting) retry(); });
         payment.on('loaderror', unavailable);
         payment.mount('#mm-stripe');
         form.addEventListener('submit', async event => {
             event.preventDefault();
+            if (submitting || button.disabled) return;
+            if (remaining() <= 0) return updateClock();
+            submitting = true;
             button.disabled = true;
             error.textContent = '';
             @if(isset($attempt->snapshot['pilot_factor_version']))
@@ -143,10 +171,11 @@
                 if (!response.ok || (await response.json()).approved !== true) throw new Error();
             } catch {
                 error.textContent = 'We couldn’t check your bag. Please try again.';
-                button.disabled = false;
+                retry();
                 return;
             }
             @endif
+            if (remaining() <= 0) return check.submit();
             try {
                 const result = await stripe.confirmPayment({elements, redirect:'if_required', confirmParams:{
                     return_url:location.origin + location.pathname,
@@ -154,7 +183,7 @@
                 }});
                 if (result.error && ['validation_error','card_error'].includes(result.error.type)) {
                     error.textContent = result.error.message;
-                    button.disabled = false;
+                    retry();
                     return;
                 }
             } catch {}

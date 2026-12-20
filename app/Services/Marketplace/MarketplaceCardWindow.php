@@ -12,6 +12,10 @@ use Throwable;
 
 class MarketplaceCardWindow
 {
+    public const PAY_MINUTES = 15;
+
+    public const CANCEL_MINUTES = 30;
+
     public const OPEN = ['card_setup', 'card_ready', 'card_held', 'card_pricing', 'card_cancel', 'card_capture'];
 
     private const INTENTS = 'https://api.stripe.com/v1/payment_intents';
@@ -39,6 +43,10 @@ class MarketplaceCardWindow
             return $checkout;
         }
         $snapshot = $checkout->snapshot;
+        if ($snapshot['shopify_stock'] ?? false) {
+            // External inventory must be confirmed outside the checkout transaction, before Stripe.
+            $this->stock->confirmReservations($checkout);
+        }
         $merchant = $snapshot['merchant'];
         try {
             abort_unless(self::hasPublishableKey($merchant['livemode']), 423);
@@ -254,7 +262,7 @@ class MarketplaceCardWindow
             if (! isset($row->provider_cart['quote'])) {
                 DB::transaction(function () use ($row) {
                     $locked = $this->locked($row);
-                    if ($locked->status === 'card_setup' && ! isset($locked->provider_cart['quote']) && $locked->expires_at->isPast()) {
+                    if ($locked->status === 'card_setup' && ! isset($locked->provider_cart['quote']) && ! $locked->expires_at->isFuture()) {
                         $this->release($locked);
                     }
                 });
@@ -308,7 +316,7 @@ class MarketplaceCardWindow
                     ? Identity::where('active', true)->whereKey($current->identity_id)->value('email')
                     : data_get($charge, 'billing_details.email');
                 $email = strtolower(trim((string) $email));
-                if (! is_int($before) || $before <= $authorized + 2100 || $authorized >= $current->expires_at->timestamp
+                if (! is_int($before) || $before <= $authorized + (self::CANCEL_MINUTES + 5) * 60 || $authorized >= $current->expires_at->timestamp
                     || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
                     $current->update(['status' => 'card_cancel']);
 
@@ -316,7 +324,7 @@ class MarketplaceCardWindow
                 }
                 $cart = $current->provider_cart;
                 unset($cart['client_secret'], $cart['pilot_approvals']);
-                $until = $authorized + 1800;
+                $until = $authorized + self::CANCEL_MINUTES * 60;
                 $current->update(['status' => 'card_held', 'expires_at' => now()->setTimestamp($until),
                     'provider_cart' => [...$cart, 'charge_id' => $charge['id'], 'email' => $email, 'authorized_at' => $authorized,
                         'cancel_until' => $until, 'capture_before' => $before]]);
@@ -329,7 +337,7 @@ class MarketplaceCardWindow
                 $current->update(['status' => $safe ? 'card_capture' : 'card_cancel', 'provider_cart' => $cart]);
             } elseif ($current->status === 'card_ready'
                 && in_array($intent['status'], ['requires_payment_method', 'requires_confirmation', 'requires_action'], true)
-                && ($current->expires_at->isPast() || ! app(MarketplacePilotAccess::class)->canOffer($current))) {
+                && (! $current->expires_at->isFuture() || ! app(MarketplacePilotAccess::class)->canOffer($current))) {
                 $current->update(['status' => 'card_cancel']);
             }
 

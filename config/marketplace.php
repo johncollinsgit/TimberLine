@@ -75,6 +75,7 @@ return [
         'pilot_maker_listings' => env('MARKETPLACE_PILOT_MAKER_LISTINGS'),
         'refund_terms_approved' => (bool) env('MARKETPLACE_REFUND_TERMS_APPROVED', false),
         'manual_cards' => (bool) env('MARKETPLACE_MANUAL_CARDS', false),
+        'event_cards' => (bool) env('MARKETPLACE_EVENT_CARDS', false),
         'publishable_key' => env('MARKETPLACE_STRIPE_PUBLISHABLE_KEY'),
         'automatic_payouts' => (bool) env('MARKETPLACE_AUTOMATIC_PAYOUTS', false),
         'pilot_payout_maker_ids' => env('MARKETPLACE_PILOT_PAYOUT_MAKER_IDS'),

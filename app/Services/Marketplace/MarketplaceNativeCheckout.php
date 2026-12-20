@@ -265,16 +265,25 @@ class MarketplaceNativeCheckout
             $margin = collect($lines)->sum(fn ($l) => MarketplaceRates::promotionMargin($l));
             $subsidy = (int) ($settings->readiness['promotion_subsidy_limit_cents'] ?? 0);
             abort_unless($discount + $shippingSubsidy <= $margin + $subsidy, 422, 'The promotion exceeds the operator’s approved marketplace subsidy.');
-            $checkout = Checkout::create(['uuid' => $uuid, 'session_hash' => $owner, 'identity_id' => app(MarketplaceAccess::class)->identity($request)?->id, 'provider' => $provider, 'connection_id' => null, 'group_key' => $group, 'status' => 'creating', 'expires_at' => now()->addMinutes(45), 'snapshot' => ['fingerprint' => $fingerprint, ...($carrier ? ['carrier' => $carrier] : []), 'merchant' => $merchant, 'lines' => $lines, 'shipping_by_maker' => $shippingByMaker, 'shipping_cents' => $shippingCollected, 'shipping_subsidy_cents' => $shippingSubsidy, 'shipping_subsidy_actor' => $shippingActor, 'subsidy_limit_cents' => $subsidy, 'nonce' => Str::random(40)]]);
+            $shared = app(MarketplaceStock::class)->sharedCheckout($lines, $group, $provider, $merchant);
+            $manual = ($merchant['stripe_platform'] ?? false) && config('marketplace.stripe_platform.manual_cards')
+                && ($rated || $group !== 'shipping');
+            abort_if($shared && ! $manual, 423);
+            // Booth directions can change without changing the buyer's agreement or retry fingerprint.
+            foreach ($lines as $index => $line) {
+                if (isset($line['pickup_terms'])) {
+                    abort_if($manual && $merchant['livemode'] && ! config('marketplace.stripe_platform.event_cards'), 423, 'Card checkout for this event is not open yet.');
+                    $lines[$index]['pickup_terms']['booth_at_selection'] = app(EventBooths::class)->current($line['pickup_terms']['market_id'], $line['maker_id']);
+                }
+            }
+            $checkout = Checkout::create(['uuid' => $uuid, 'session_hash' => $owner, 'identity_id' => app(MarketplaceAccess::class)->identity($request)?->id, 'provider' => $provider, 'connection_id' => null, 'group_key' => $group, 'status' => 'creating', 'expires_at' => now()->addMinutes($manual ? MarketplaceCardWindow::PAY_MINUTES : 45), 'snapshot' => ['fingerprint' => $fingerprint, ...($shared ? ['shopify_stock' => true] : []), ...($carrier ? ['carrier' => $carrier] : []), 'merchant' => $merchant, 'lines' => $lines, 'shipping_by_maker' => $shippingByMaker, 'shipping_cents' => $shippingCollected, 'shipping_subsidy_cents' => $shippingSubsidy, 'shipping_subsidy_actor' => $shippingActor, 'subsidy_limit_cents' => $subsidy, 'nonce' => Str::random(40)]]);
             if ($group !== 'shipping') {
                 $pickup = \App\Models\Marketplace\PickupLocation::findOrFail((int) substr($group, 7));
                 $taxAddress = $pickup->tax_address ?? [];
                 abort_unless(collect(['line1', 'city', 'state', 'postal_code', 'country'])->every(fn ($key) => ! empty($taxAddress[$key])) && $taxAddress['country'] === 'US', 422, 'This pickup location’s tax address needs to be completed.');
                 $checkout->forceFill(['snapshot' => [...$checkout->snapshot, 'pickup' => ['id' => $pickup->id, 'name' => $pickup->name, 'address' => $pickup->address, 'instructions' => $pickup->instructions, 'tax_address' => $taxAddress]]])->save();
             }
-            app(EventPickupOffers::class)->bindApprovals($checkout);
-            if (($merchant['stripe_platform'] ?? false) && config('marketplace.stripe_platform.manual_cards')
-                && ($rated || $group !== 'shipping') && ! collect($lines)->contains(fn ($line) => isset($line['pickup_terms']))) {
+            if ($manual) {
                 $checkout->update(['status' => 'card_setup', 'snapshot' => [...$checkout->snapshot, 'manual_card' => true,
                     ...($pilot->active() ? ['pilot_factor_version' => (int) $request->session()->get('marketplace_factor_version', 0)] : []),
                     'card_speed' => $request->input('speed'), 'shipping_allowance' => $freeShipping ? $credit : 0]]);
@@ -282,6 +291,7 @@ class MarketplaceNativeCheckout
                 // Hosted Checkout calculates tax after redirect. There is no fixed gross amount to reserve.
                 throw ValidationException::withMessages(['checkout' => 'This delivery or pickup option isn’t available for card checkout yet.'])->redirectTo('/cart');
             }
+            app(EventPickupOffers::class)->bindApprovals($checkout);
             foreach ($lines as $line) {
                 app(MarketplaceStock::class)->reserve($checkout, Listing::findOrFail($line['listing_id']), $line['quantity'], $group);
             }
