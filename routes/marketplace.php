@@ -318,6 +318,7 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     Route::post('/support/{messageId}/receipt', [\App\Http\Controllers\Marketplace\SupportInboxController::class, 'receipt'])->whereNumber('messageId')->middleware('throttle:10,1,mm-support-receipt')->name('support.receipt');
     Route::get('/support/{messageId}/media/{sid}', [\App\Http\Controllers\Marketplace\SupportMediaController::class, 'show'])->whereNumber('messageId')->where('sid', '(ME|RE)[a-fA-F0-9]{32}')->name('support.media');
     Route::get('/', [OperatorController::class, 'index'])->name('index');
+    Route::get('/accounting.csv', [OperatorController::class, 'accountingCsv'])->middleware('throttle:10,1,mm-accounting')->name('accounting.csv');
     require __DIR__.'/marketplace-campaigns.php';
     require __DIR__.'/marketplace-program-hq.php';
     Route::get('/hq', \App\Http\Controllers\Marketplace\HqController::class)->name('hq');

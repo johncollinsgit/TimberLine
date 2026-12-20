@@ -2,6 +2,8 @@
 
 ## Account and fee decisions
 
+Start with the [marketplace funds runbook](markets-and-makers-funds.md) before configuring any live account. Its dedicated account, bank schedule and settled refund balance checks apply in addition to the transfer checks below.
+
 Evergrove Software LLC owns the businesses. Evergrove project work and Everbranch subscriptions share one billing account. The landlord transaction ledger labels recognized invoice and agreement categories, including mixed work, without adding payments or granting refund authority from labels. Search for either brand. Unknown charges remain uncategorized.
 
 Markets & Makers uses its dedicated US merchant account as the Stripe Connect platform. One native bag group creates one [platform charge with separate transfers](https://docs.stripe.com/connect/separate-charges-and-transfers). Each seller fulfills its lines independently. Keep Shopify-hosted purchases, other pickup groups and other payment providers separate. Preserve the original account, API version, currency, mode, seller terms and checkout identifiers on every retry and refund. A previously connected merchant being able to receive funds does not establish its authority to pay other accounts.

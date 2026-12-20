@@ -34,6 +34,10 @@ class MarketplaceNativeCheckout
         if (! $store) {
             $reasons[] = 'Prepare the dedicated Markets and Makers merchant workspace in Everbranch.';
         }
+        $cash = app(MarketplaceCashControl::class);
+        if ($cash->required() && ! $cash->configured()) {
+            $reasons[] = 'Verify the dedicated marketplace funds account and card checkout.';
+        }
         if ($store) {
             $ready = app(TenantPaymentsReadinessService::class)->readinessFor($store->tenant);
             $reasons = [...$reasons, ...$ready['blockers']];
@@ -151,6 +155,11 @@ class MarketplaceNativeCheckout
         $groups = $cart->groups($request);
         abort_unless(isset($groups[$group]) && count($groups[$group]['lines']) <= 90, 422, 'This checkout group is empty or too large.');
         $owner = $cart->owner($request);
+        try {
+            app(MarketplaceCashControl::class)->assertSale($provider);
+        } catch (\Throwable) {
+            throw ValidationException::withMessages(['checkout' => 'Checkout is temporarily paused. Your bag is saved.']);
+        }
         $merchant = $this->merchant($provider);
         $reserve = function () use ($request, $groups, $group, $uuid, $owner, $merchant, $provider): Checkout {
             app(MarketplaceAccess::class)->settings();

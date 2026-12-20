@@ -21,7 +21,7 @@ class MarketplaceManagementPresentation
             'Workspace' => ['overview' => 'Overview', 'makers' => 'Makers', 'listings' => 'Products'],
             'Selling' => ['orders' => 'Sales & orders', 'customers' => 'Customers', 'discounts' => 'Discounts'],
             'Markets' => ['markets' => 'Markets & shows', 'pickups' => 'Pickups'],
-            'Finance' => ['rates' => 'Maker terms', 'statements' => 'Supplier statements', 'payments' => 'Payment setup'],
+            'Finance' => ['rates' => 'Maker terms', 'statements' => 'Supplier statements', 'payments' => 'Payments'],
             'Manage' => ['connections' => 'Connections', 'activity' => 'Activity'],
         ];
     }
