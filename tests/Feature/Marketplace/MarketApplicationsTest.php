@@ -240,9 +240,62 @@ test('a new date offers only reusable answers requested from the same shop and s
             'submitted_at' => $state === 'draft' ? null : now()->addMinute(), 'submission' => $snapshot])->save();
     }
     $this->get($target.$this->shop->id)->assertOk()->assertViewHas('reuse', ['biography' => 'Apprenticed in Easley'])
+        ->assertSee('>Apprenticed in Easley</textarea>', false)->assertSee('<option selected>Paper</option>', false)
+        ->assertDontSee('data-reuse-tools')->assertDontSee('Wood blocks')
         ->assertDontSee('Co-owner biography')->assertDontSee('Discarded biography')->assertDontSee('day-contact@example.test')
         ->assertDontSee('Collector prices')->assertDontSee('Market-specific demonstration');
     expect(MakerApplication::where('market_id', $second->id)->exists())->toBeFalse();
+});
+
+test('private shop settings fill each new show independently and never copy event answers or consent', function () {
+    $url = $this->host.'/maker/'.$this->shop->id.'/markets/application-details';
+    $this->shop->update(['private_details' => ['bring_category' => 'paper', 'phone' => 'private-phone', 'public_profile' => ['practice' => 'Fine books']]]);
+    $settings = [...$this->settings, 'requirements' => ['process' => 'required', 'power' => 'optional'], 'extra_questions' => ['Which booth?']];
+    $this->withSession($this->org)->post($this->manage.'/settings', $settings)->assertSessionHasNoErrors();
+    $this->get($url)->assertForbidden();
+    $this->post($url)->assertForbidden();
+    $page = $this->withSession($this->owner)->get($url)->assertOk()->assertSee('Fine books')->assertSee('value="paper"', false)
+        ->assertDontSee('private-phone')->assertDontSee('answers[power]');
+    expect($page->headers->get('Cache-Control'))->toContain('private', 'no-store');
+    $this->get($this->apply)->assertSee('<option selected>Paper</option>', false);
+    $input = ['revision' => $page->viewData('defaults')['revision'], 'portfolio' => 'https://portfolio.test/books',
+        'statement' => 'Hand stitched', 'category' => 'Fabric', 'answers' => ['process' => 'Linen & thread', 'price_range' => 'Private estimate']];
+    $this->post($url, [...$input, 'answers' => ['power' => '120V']])->assertSessionHasErrors('answers');
+    $this->post($url, [...$input, 'portfolio' => 'https://user@example.test/'])->assertSessionHasErrors('portfolio');
+    $this->post($url, $input)->assertRedirect($this->host.'/maker/'.$this->shop->id.'?tab=markets')->assertSessionHasNoErrors();
+    $this->post($url, $input)->assertSessionHasErrors('revision');
+    expect($this->shop->refresh()->getRawOriginal('private_details'))->not->toContain('Hand stitched')
+        ->and($this->shop->private_details['phone'])->toBe('private-phone')->and(MakerApplication::count())->toBe(0);
+    $popup = $this->apply.'?maker='.$this->shop->id.'&popup=1';
+    foreach ([$this->apply, $popup] as $path) {
+        $this->get($path)->assertOk()->assertSee('<option selected>Fabric</option>', false)->assertSee('>Hand stitched</textarea>', false)
+            ->assertSee('https://portfolio.test/books')->assertSee('>Linen &amp; thread</textarea>', false)
+            ->assertSee('name="agree" value="1" required>', false)->assertSee('name="answers[power]"', false)
+            ->assertSee('Which booth?')->assertDontSee('private-phone')->assertDontSee('Private estimate');
+    }
+    $this->post($this->submit.'?popup=1', [...$this->form, 'application_scope' => $this->market->id.'-'.$this->shop->id.'-1',
+        'agree' => 0, 'answers' => ['process' => ''], 'statement' => 'Only here'])->assertSessionHasErrors('agree');
+    $this->get($popup)->assertSee('Only here')->assertDontSee('Linen &amp; thread', false);
+    $this->post($this->submit, [...$this->form, 'action' => 'draft', 'statement' => '', 'answers' => ['process' => 'For one booth']])
+        ->assertSessionHasNoErrors();
+    $this->get($popup)->assertSee('For one booth')->assertDontSee('Hand stitched')->assertDontSee('Fine books')
+        ->assertDontSee('https://portfolio.test/books');
+    $this->get($url)->assertSee('Hand stitched')->assertDontSee('For one booth');
+    $other = Identity::create(['email' => 'other-owner@example.test', 'active' => true]);
+    Membership::create(['maker_id' => $this->shop->id, 'identity_id' => $other->id, 'role' => 'owner', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $other->id])->get($url)->assertOk()->assertDontSee('Hand stitched');
+    $this->post($url, $input)->assertSessionHasErrors('revision');
+    expect(MakerApplication::sole()->status)->toBe('draft');
+});
+
+test('incompatible show categories stay unselected and an owner can clear automatic suggestions', function () {
+    $this->shop->update(['private_details' => ['bring_category' => 'Prints']]);
+    $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->get($this->apply)->assertDontSee('<option selected', false);
+    $url = $this->host.'/maker/'.$this->shop->id.'/markets/application-details';
+    $revision = $this->get($url)->viewData('defaults')['revision'];
+    $this->post($url, ['revision' => $revision, 'category' => '', 'portfolio' => ''])->assertSessionHasNoErrors();
+    $this->get($this->apply)->assertDontSee('value="'.$this->host.'/makers/linwood"', false)->assertSee('Fibres');
 });
 
 test('a required five photo jury set accepts distinct current gallery slots from this shop only', function () {

@@ -8,14 +8,19 @@
                 Plan dates
             </a>
         @endif
-        @if($maker->status === 'approved')
+        @if($canPlanMarkets || $maker->status === 'approved')
             <details class="me-tools">
                 <summary aria-label="Market tools">@include('marketplace.partials.maker-glyph', ['glyph'=>'more'])</summary>
                 <nav aria-label="Market tools">
+                    @if($canPlanMarkets)
+                        <a href="{{ route('marketplace.public.applications.details', $maker->id) }}">Application details</a>
+                    @endif
+                    @if($maker->status === 'approved')
                     <a href="{{ route('marketplace.public.plus.workspace', $maker->id) }}">Upcoming markets</a>
                     <a href="?tab=booth-fees">Maker desk &amp; booth fees</a>
                     <a href="?tab=pickups">Pickups</a>
                     <a href="{{ route('marketplace.public.maker.closeout', $maker->id) }}">Cash box &amp; SNAP closeout</a>
+                    @endif
                 </nav>
             </details>
         @endif

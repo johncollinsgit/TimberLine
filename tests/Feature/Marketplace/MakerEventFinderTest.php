@@ -69,6 +69,7 @@ it('shows credited date and venue photos alongside the original event and privat
         ->assertSee('id="markets"', false)->assertSee('id="market-'.$event->id.'"', false)
         ->assertSee(route('marketplace.public.markets.show', $event->slug))
         ->assertSee(route('marketplace.public.maker.market-plan', $this->shop->id))
+        ->assertSee(route('marketplace.public.applications.details', $this->shop->id))
         ->assertSee(route('marketplace.public.event-cover', [$event->id, $version, 'card']))
         ->assertSeeText('Cedar photographer')->assertSee('https://studio.example.test/stalls')
         ->assertSee('/images/marketplace/events/fixture-square.jpg')->assertSeeText('Village archive')

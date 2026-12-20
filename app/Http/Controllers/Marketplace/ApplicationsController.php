@@ -4,16 +4,19 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerApplication;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketCall;
 use App\Models\Marketplace\VendorAccount;
+use App\Services\Marketplace\ApplicationDetails;
 use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketPlan;
 use App\Services\Marketplace\MarketQuestions;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -26,7 +29,40 @@ class ApplicationsController extends Controller
         return $this->access->identity($request) ?? abort(403);
     }
 
-    public function apply(Request $request, int $marketId)
+    public function details(Request $request, int $id, ApplicationDetails $details)
+    {
+        $maker = $this->access->maker($request, $id);
+        abort_unless($this->access->canPlanMarketDates($request, $maker), 403);
+        $defaults = $details->forShop($maker, $this->identity($request)->id);
+
+        return response()->view('marketplace.applications.details', compact('maker', 'defaults'))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function saveDetails(Request $request, int $id, ApplicationDetails $details)
+    {
+        $owner = $this->identity($request)->id;
+        abort_unless($this->access->canPlanMarketDates($request, $this->access->maker($request, $id)), 403);
+        $input = $request->validate([
+            'revision' => 'required|string|size:64',
+            'category' => 'nullable|string|max:120',
+            'statement' => 'nullable|string|max:2500',
+            'portfolio' => ['nullable', 'url:https', 'max:1000', $this->publicUrl(...)],
+            'answers' => 'nullable|array:'.implode(',', array_keys(MarketQuestions::reusable())),
+            'answers.*' => 'nullable|string|max:1500',
+        ]);
+        DB::transaction(function () use ($id, $owner, $details, $input) {
+            $maker = Maker::whereIn('status', ['pending', 'approved'])->lockForUpdate()->findOrFail($id);
+            abort_unless($maker->memberships()->where('identity_id', $owner)->where('role', 'owner')
+                ->where('active', true)->lockForUpdate()->first(), 403);
+            $details->save($maker, $owner, $input);
+        }, 3);
+
+        return redirect()->route('marketplace.public.maker.dashboard', ['id' => $id, 'tab' => 'markets'])
+            ->with('status', 'Details saved for new applications.');
+    }
+
+    public function apply(Request $request, int $marketId, ApplicationDetails $details)
     {
         $market = Market::where('status', 'published')->whereNull('superseded_by_market_id')->findOrFail($marketId);
         app(MarketNotices::class)->attach($market->newCollection([$market]));
@@ -44,10 +80,11 @@ class ApplicationsController extends Controller
         $editable = $call && $market->starts_at->isFuture() && ! in_array($participation?->status, ['invited', 'applied', 'approved'], true)
             && ($entry?->status === 'revision' || ($call->accepting($market) && in_array($entry?->status, [null, 'draft', 'withdrawn'], true)));
 
-        $reuse = $editable && $maker && $identity ? MarketQuestions::previous($call, $maker->id, $identity->id) : [];
+        $defaults = $editable && $maker && $identity && ! $entry ? $details->forShop($maker, $identity->id, $call) : [];
+        $reuse = $defaults['answers'] ?? [];
 
         $saved = $popup && $entry && $request->session()->get('application_saved') === [$identity->id, $entry->id, $entry->revision];
-        $response = response()->view('marketplace.applications.apply', compact('vendor', 'reuse', 'market', 'call', 'identity', 'shops', 'maker', 'entry', 'participation', 'editable', 'popup', 'saved'))
+        $response = response()->view('marketplace.applications.apply', compact('vendor', 'defaults', 'reuse', 'market', 'call', 'identity', 'shops', 'maker', 'entry', 'participation', 'editable', 'popup', 'saved'))
             ->header('Cache-Control', 'private, no-store');
 
         return $popup ? $response->withHeaders([

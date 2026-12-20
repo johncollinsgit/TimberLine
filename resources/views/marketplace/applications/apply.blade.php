@@ -113,18 +113,13 @@
     @endif
     @if($editable && $maker)
         @php
-            $draft = $entry?->submission ?? [];
+            $draft = $entry?->submission ?? $defaults;
             $profile = app(\App\Services\Marketplace\MakerProfile::class);
             $photos = $profile->photos($maker);
             $submitParams = [$market->id, $maker->id];
             if ($popup) {
                 $submitParams['popup'] = 1;
                 $bio = $profile->biography($maker);
-                $portfolio = route('marketplace.public.maker', $maker->slug);
-                if (! $entry) {
-                    $draft['statement'] = \Illuminate\Support\Str::limit(($bio['practice'] ?? null) ?: $maker->story, 2500, '');
-                    $draft['portfolio'] = $maker->status === 'approved' && str_starts_with($portfolio, 'https://') ? $portfolio : '';
-                }
             }
             $requirements = array_filter($call->details['requirements'] ?? [], fn ($mode) => in_array($mode, ['required', 'optional'], true));
             $applicationScope = $market->id.'-'.$maker->id.'-'.$call->revision;
@@ -133,7 +128,7 @@
                 $value = $retry ? old($field, $saved) : $saved;
                 return is_string($value) ? $value : '';
             };
-            $statement = $answerFor('statement', $draft['statement'] ?? \Illuminate\Support\Str::limit($maker->story, 2500, ''));
+            $statement = $answerFor('statement', $draft['statement'] ?? '');
         @endphp
         <section class="paper">
             @unless($popup)<h2>Apply with {{ $maker->name }}</h2>@endunless
@@ -155,7 +150,7 @@
                 </label>
                 @if($popup)
                     <details class="full shop-details" @if(blank($statement) || $errors->hasAny(['statement', 'portfolio', 'booth_needs', 'photos', 'photos.*'])) open @endif>
-                        <summary>Shop details <span>{{ $maker->name }}@if(filled($bio['location'] ?? null)) · {{ $bio['location'] }}@endif</span></summary>
+                        <summary>{{ $entry ? 'Shop details' : 'Review shop details' }} <span>{{ $maker->name }}@if(filled($bio['location'] ?? null)) · {{ $bio['location'] }}@endif</span></summary>
                 @endif
                 <label>Portfolio link (optional)<input type="url" name="portfolio" maxlength="1000" placeholder="https://" value="{{ $answerFor('portfolio', $draft['portfolio'] ?? '') }}"></label>
                 <label class="full">What do you make, and how?<textarea name="statement" rows="{{ $popup ? 3 : 5 }}" maxlength="2500" required>{{ $statement }}</textarea></label>

@@ -27,7 +27,7 @@
         #maker-application .application-group:has(>legend:first-child + :last-child){border:0;padding:0}
         #maker-application .application-group:has(>legend:first-child + :last-child) legend{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
         #maker-application .application-group legend{font-size:1.05rem}
-        #maker-application [data-answer-row]:not(:focus-within) small,#maker-application [data-reuse-tools] p{display:none}
+        #maker-application [data-answer-row]:not(:focus-within) small{display:none}
         #maker-application .shop-details{border-radius:.65rem;background:#edf1e9;padding:.2rem .7rem}
         #maker-application .shop-details summary{list-style:none;display:flex;align-items:center;gap:8px;font-size:.95rem;line-height:1.4;min-height:44px;padding:0}
         #maker-application .shop-details summary::-webkit-details-marker{display:none}
