@@ -18,6 +18,7 @@ beforeEach(function () {
         'instructions' => 'Wait for confirmation', 'shopify_location_gid' => 'eb:pickup:123']);
     $this->profile = ['tenant_id' => $tenant->id, 'maker_slug' => $this->maker->slug, 'product_slug' => 'item',
         'variant_gid' => 'gid://shopify/ProductVariant/83', 'pickup_id' => $this->studio->id,
+        'listing_id' => 104, 'location_gid' => 'gid://shopify/Location/9988',
         'address' => '1 Test St', 'regular_hours' => 'Mon–Thu, 9 a.m.–noon Eastern',
         'google_maps' => 'https://www.google.com/maps/place/Example', 'closed_dates' => ['2026-12-24'],
         'time_zone' => 'America/New_York', 'reviewed_on' => '2026-12-19'];
@@ -55,6 +56,17 @@ test('a studio cannot be used by another maker or a transferred store', function
 });
 
 test('pickup details stay scoped to the reviewed in-stock item and Google Maps', function () {
+    $variant = $this->profile['variant_gid'];
+    $location = $this->profile['location_gid'];
+    expect($this->hours->matchesStock($this->maker, 104, $location, $variant))->toBeTrue()
+        ->and($this->hours->matchesStock($this->maker, 105, $location, $variant))->toBeFalse()
+        ->and($this->hours->matchesStock($this->maker, 104, 'gid://shopify/Location/9999', $variant))->toBeFalse()
+        ->and($this->hours->matchesStock($this->maker, 104, $location, 'gid://shopify/ProductVariant/84'))->toBeFalse()
+        ->and($this->hours->matchesStock($this->maker, 105, $location, 'gid://shopify/ProductVariant/84'))->toBeTrue();
+    $this->settings->update(['readiness' => ['studio_pickups' => [$this->maker->id => [
+        'listing_id' => '104',
+    ] + $this->profile]]]);
+    expect($this->hours->matchesStock($this->maker, 104, $location, $variant))->toBeFalse();
     foreach (['stock_status' => 'sold_out', 'maker_slug' => 'other', 'slug' => 'other',
         'product_url' => 'https://test.example/products/item?variant=84'] as $key => $value) {
         expect($this->hours->forProduct($this->maker, [$key => $value] + $this->item))->toBeNull();

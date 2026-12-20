@@ -26,6 +26,20 @@ final class StudioPickup
         return true;
     }
 
+    public function matchesStock(Maker $maker, int $listingId, string $location, string $variant): bool
+    {
+        $profile = $this->profiles()[$maker->id] ?? null;
+        if (! is_array($profile) || ((int) ($profile['listing_id'] ?? 0) !== $listingId
+            && ($profile['variant_gid'] ?? null) !== $variant)) {
+            return true;
+        }
+
+        return $this->matches($maker, $profile)
+            && ($profile['listing_id'] ?? null) === $listingId
+            && ($profile['location_gid'] ?? null) === $location
+            && ($profile['variant_gid'] ?? null) === $variant;
+    }
+
     private function matches(Maker $maker, array $profile): bool
     {
         return $maker->status === 'approved' && $maker->tenant_id
@@ -56,7 +70,8 @@ final class StudioPickup
         $recent = is_string($review) && $review >= $today->subDays(29)->toDateString() && $review <= $today->toDateString();
         $closed = collect($profile['closed_dates'] ?? [])->filter(fn ($d) => is_string($d)
             && $d >= $today->toDateString() && $d <= $today->addDays(7)->toDateString()
-            && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d))->sort()->first();
+            && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $d, $date)
+            && checkdate((int) $date[2], (int) $date[3], (int) $date[1]))->sort()->first();
 
         return [
             'address' => $profile['address'], 'maps' => $profile['google_maps'],

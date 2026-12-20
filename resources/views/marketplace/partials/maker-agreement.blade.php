@@ -12,7 +12,7 @@
             @php($accepted = $offer['acceptance'])
             <article class="mf-card">
                 <header>
-                    <p>{{ $offer['scope'] }} · Rate {{ $rate->version }}</p>
+                    <p>{{ $offer['scope'] }} · Version {{ $rate->version }}</p>
                     <h2>{{ $offer['pricing']['fee'] }}</h2>
                     @if($offer['pricing']['processing'])<p>{{ $offer['pricing']['processing'] }}</p>@endif
                 </header>

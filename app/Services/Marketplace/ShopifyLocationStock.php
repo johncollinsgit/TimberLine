@@ -111,6 +111,8 @@ final class ShopifyLocationStock
             && preg_match('~^gid://shopify/ProductVariant/([1-9][0-9]{0,19})$~D', $variants->first(), $match)
             && preg_match('~^gid://shopify/Product/([1-9][0-9]{0,19})$~D', $products->first(), $parent), 409, 'Check both catalog source mappings.');
         $variant = $match[1];
+        abort_unless($release || app(StudioPickup::class)->matchesStock($maker, $listing->id, $location, $variants->first()),
+            409, 'Verify the Shopify option and location for this studio.');
         $item = app(EditorialShopCatalog::class)->reviewedFor($maker)->first(fn ($item) => $item['purchase_mode'] === 'checkout'
             && $item['product_url'] === $item['source_url'].'?variant='.$variant);
         abort_unless($item, 409, 'The reviewed shop option is missing.');

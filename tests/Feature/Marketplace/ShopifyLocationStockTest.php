@@ -144,6 +144,28 @@ it('checks a workspace owner and binding without sharing, adding the mirror or b
     $this->get($this->detail)->assertOk()->assertSee('Stock unavailable')->assertDontSee('Shop this product');
 });
 
+it('shows reviewed studio hours only for a verified available option without changing checkout', function () {
+    $this->travelTo('2026-12-21 15:00:00 UTC');
+    $settings = app(\App\Services\Marketplace\MarketplaceAccess::class)->settings();
+    $settings->update(['readiness' => ['studio_pickups' => [$this->maker->id => [
+        'tenant_id' => $this->maker->tenant_id, 'maker_slug' => 'forest-fixture', 'product_slug' => 'trimmer',
+        'listing_id' => $this->listing->id, 'variant_gid' => 'gid://shopify/ProductVariant/12345',
+        'location_gid' => 'gid://shopify/Location/9988', 'address' => '1 Test St', 'time_zone' => 'America/New_York',
+        'regular_hours' => 'Mon–Thu, 9 a.m.–noon Eastern', 'closed_dates' => ['2026-12-24'],
+        'google_maps' => 'https://www.google.com/maps/place/Example', 'reviewed_on' => '2026-12-19',
+    ]]]]);
+    $this->get($this->detail)->assertOk()->assertDontSee('Studio pickup hours');
+    $this->artisan('marketplace:shopify-stock', ['location' => '9989', '--bind' => true] + $this->args)
+        ->expectsOutputToContain('Verify the Shopify option and location')->assertFailed();
+    ($this->bind)();
+    $this->get($this->detail)->assertOk()->assertSee('Studio pickup hours')->assertSee('Closed Dec 24')
+        ->assertSee('Wait for your ready notice')->assertDontSee('Shop this product');
+    $this->live->available = 0;
+    $this->get($this->detail)->assertOk()->assertSee('Sold out')->assertDontSee('Studio pickup hours');
+    $this->live->offline = true;
+    $this->get($this->detail)->assertOk()->assertSee('Stock unavailable')->assertDontSee('Studio pickup hours');
+});
+
 it('uses only the linked location in the maker picker, bag, checkout and resume', function () {
     ($this->bind)();
     $row = ($this->share)();
