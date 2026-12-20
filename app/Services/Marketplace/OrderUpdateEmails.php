@@ -262,6 +262,18 @@ class OrderUpdateEmails
 
                     return null;
                 }
+                if ($p['kind'] === 'ready') {
+                    // A refund or handoff can finish while the notice waits for the next dispatch.
+                    $item = $p['items'][0] ?? [];
+                    $line = $order->lines()->with('eventPickup')->lockForUpdate()->find($item['id'] ?? null);
+                    if (! $line || $p['maker'] || count($p['items']) !== 1 || $line->fulfilled_at || $line->eventPickup?->collected_at
+                        || ! $order->canShowPickupCode($line) || ($item['quantity'] ?? null) !== $line->quantity - $line->refunded_quantity) {
+                        $finished = $line && ($line->fulfilled_at || $line->eventPickup?->collected_at || $line->refunded_quantity === $line->quantity);
+                        $op->update(['status' => $finished ? 'superseded' : 'held', 'result' => ['reason' => 'pickup_changed_before_dispatch']]);
+
+                        return null;
+                    }
+                }
                 $op->update(['status' => 'sending', 'result' => ['claimed_at' => now()->toIso8601String(),
                     'mailer' => config('mail.default'), 'attempt' => $evidence->attempt($op)]]);
 

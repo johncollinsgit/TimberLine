@@ -141,9 +141,10 @@ test('pickup and shipment updates use actual fulfillment and keep pickup codes p
     $this->line->update(['fulfillment_status' => 'ready']);
     $this->emails->fulfillment($this->line, 'ready');
     $this->emails->fulfillment($this->line, 'ready');
+    expect(($this->pending)())->toHaveCount(1)->and($this->emails->run())->toBe(1);
     $this->line->update(['fulfillment_status' => 'fulfilled', 'fulfilled_at' => now()]);
     $this->emails->fulfillment($this->line, 'collected');
-    expect(($this->pending)())->toHaveCount(2)->and($this->emails->run())->toBe(2);
+    expect(($this->pending)())->toHaveCount(2)->and($this->emails->run())->toBe(1);
     $messages = $this->transport->messages()->map(fn ($sent) => $sent->getOriginalMessage());
     $code = app(\App\Services\Marketplace\MarketplaceFulfillment::class)->pickupCode($this->line);
     expect($messages->first()->getSubject())->toContain('Ready for pickup')
@@ -152,6 +153,44 @@ test('pickup and shipment updates use actual fulfillment and keep pickup codes p
         expect($message->getTextBody())->not->toContain($code, 'Private billing address');
     }
 });
+
+test('collection or a full refund retires a queued ready notice before the next dispatch', function (string $change): void {
+    $this->order->update(['group_key' => 'pickup:1']);
+    $this->line->update(['fulfillment_status' => 'ready']);
+    $this->emails->fulfillment($this->line, 'ready');
+    $ready = ($this->pending)()->sole();
+    if ($change === 'collected') {
+        $this->line->update(['fulfillment_status' => 'fulfilled', 'fulfilled_at' => now()]);
+        $this->emails->fulfillment($this->line, 'collected');
+    } else {
+        $this->line->update(['refunded_quantity' => 2]);
+    }
+
+    $this->artisan('marketplace:order-emails')->assertSuccessful();
+    $this->artisan('marketplace:order-emails')->assertSuccessful();
+    $messages = $this->transport->messages();
+    expect($messages)->toHaveCount($change === 'collected' ? 1 : 0)
+        ->and($ready->fresh()->status)->toBe('superseded')
+        ->and($ready->fresh()->result)->not->toHaveKey('attempt');
+    if ($change === 'collected') {
+        expect($messages->sole()->getOriginalMessage()->getSubject())->toContain('Pickup collected');
+    }
+})->with(['collected', 'refunded']);
+
+test('a changed pickup needs review instead of sending the stale ready snapshot', function (string $change): void {
+    $this->order->update(['group_key' => 'pickup:1']);
+    $this->line->update(['fulfillment_status' => 'ready']);
+    $this->emails->fulfillment($this->line, 'ready');
+    match ($change) {
+        'partial refund' => $this->line->update(['refunded_quantity' => 1]),
+        'withdrawn' => $this->line->update(['fulfillment_status' => 'unfulfilled']),
+        'shipped instead' => $this->order->update(['group_key' => 'shipping']),
+    };
+
+    expect($this->emails->run())->toBe(0)->and($this->emails->run())->toBe(0)
+        ->and($this->transport->messages())->toHaveCount(0)
+        ->and(($this->pending)()->sole()->status)->toBe('held');
+})->with(['partial refund', 'withdrawn', 'shipped instead']);
 
 test('carrier delivery needs the matching handoff and confirmed carrier evidence', function (): void {
     $this->line->update(['fulfillment_status' => 'fulfilled', 'fulfilled_at' => now(), 'tracking_number' => 'TEST-PARCEL']);
