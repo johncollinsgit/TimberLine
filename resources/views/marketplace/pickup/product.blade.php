@@ -122,6 +122,7 @@
                 </div>
             @endforeach
         </div>
+        @if($canPurchase)<p class="delivery-note">Your checkout shows applicable shipping and tax.</p>@endif
         @if(count($delivery) > 1)
             <p class="delivery-note">Pay separately for shipping and each pickup location.</p>
         @endif
