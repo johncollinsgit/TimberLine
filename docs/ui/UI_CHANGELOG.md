@@ -20,6 +20,12 @@ orders in USD. Unresolved orders pause totals and export. Chromium and WebKit
 checks at seven widths from 320 to 1440px found no horizontal overflow in the
 summary or review state. Both actions had 44px touch targets.
 
+## Markets & Makers product links · December 20, 2026
+
+On phones, the Shop breadcrumb, save action and Explore all markets link on
+featured products each have a touch target of at least 44 × 44 CSS pixels.
+The market link uses the space between the section heading and its content.
+
 ## Multiple stores and addresses · December 17, 2026
 
 Select the business name to switch stores or add an independent US Store.
