@@ -161,6 +161,14 @@ a.shop-product-link:active .shop-maker-photo { opacity: .9; }
     .shop-good-intro { grid-template-columns: minmax(0, 1fr); gap: 16px; }
     .shop-good-photo { max-height: min(78vw, 400px); }
     .shop-good-summary .button { width: 100%; text-align: center; }
+    .shop-good-path { gap: .5rem; }
+    .shop-good-path a { min-width: 44px; }
+    .shop-good .product-market-section > .heading-row { row-gap: 4px; margin-bottom: 10px; }
+    .shop-good-summary .shop-save-action,
+    .shop-good .product-market-section > .heading-row > .text-link {
+        display: inline-flex; align-items: center; min-width: 44px; min-height: 44px;
+        font-size: 14px; font-weight: 600; color: var(--leaf); text-decoration: underline; text-underline-offset: 3px;
+    }
 }
 @media (max-width: 780px) {
     .market-product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
