@@ -28,7 +28,9 @@
         'reserved', 'incomplete' => ['Finish payout setup', 'Continue in Stripe, then return here to check your status.', 'start', 'Continue setup'],
         'platform_blocked' => ['Payout setup paused', 'Markets & Makers needs to update its Stripe settings. Retry after support confirms the fix.', 'start', 'Retry setup'],
         'verifying' => ['Verification in progress', 'Stripe is reviewing your details.', 'check', 'Check status'],
-        'ready' => ['Bank connected', $automatic ? 'Transfers run Mondays at 8 a.m. ET. Bank delivery follows.' : 'Your payout details are verified. Payments still require review.', 'manage', 'Manage in Stripe'],
+        'ready' => ['Bank connected', $automatic
+            ? ($businessDays ? 'Transfers start at 8 a.m. ET on US banking days.' : 'Transfers run Mondays at 8 a.m. ET. Bank delivery follows.')
+            : 'Your payout details are verified. Payments still require review.', 'manage', 'Manage in Stripe'],
         'expired' => ['Setup needs review', 'Contact us so we can check your payout account.', null, null],
         'support' => ['Setup needs review', 'Contact us for help, or check again if you’ve updated your details.', 'check', 'Check status'],
         'managed' => ['Payouts managed separately', 'Contact the account owner to update payout details.', null, null],
@@ -63,7 +65,7 @@
                         <rect x="3" y="5" width="18" height="16" rx="3"/>
                         <path d="M7 3v4m10-4v4M3 11h18M8 16h3"/>
                     </svg>
-                    Next payout
+                    {{ $businessDays ? 'Next transfer' : 'Next payout' }}
                 </span>
                 <strong>{{ $nextPayout ? 'Est. ' : '' }}{{ $nextLabel }}</strong>
             </div>
@@ -106,7 +108,11 @@
             @if($holdDays > 0 && $balance['initial_hold'])
                 <p>Until your first confirmed bank deposit, we hold each sale for {{ $holdDays }} days from payment.</p>
             @endif
-            <p>We send eligible earnings to Stripe on Mondays. Your bank may take a few days to post the deposit.</p>
+            @if($businessDays)
+                <p>Sales qualify on the third US banking day after payment or when fulfilled, whichever comes later. Holds still apply. Bank delivery can take longer.</p>
+            @else
+                <p>We send eligible earnings to Stripe on Mondays. Your bank may take a few days to post the deposit.</p>
+            @endif
         @endif
         <p>Refunds, postage and agreed fees can reduce your balance.</p>
         </details>

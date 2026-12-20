@@ -160,8 +160,9 @@ test('maker payout setup and statements stay readable on phones and desktop', as
         await expect(start).toBeInViewport();
         expect((await start.boundingBox())?.height).toBeGreaterThanOrEqual(44);
         await expect(page.getByText('Sandbox', { exact: false })).toBeVisible();
-        await expect(page.getByText('Next payout')).toBeInViewport();
-        await expect(page.getByText('After setup')).toBeVisible();
+        const transfer = page.locator('.mf-next');
+        await expect(transfer.getByText('Next transfer', { exact: true })).toBeInViewport();
+        await expect(transfer.getByText('After setup', { exact: true })).toBeVisible();
         const sale = page.locator('summary').filter({ hasText: 'Test market mug' });
         await sale.click();
         await expect(page.getByText('Agreed seller fees')).toBeVisible();
