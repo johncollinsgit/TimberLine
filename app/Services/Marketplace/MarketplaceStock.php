@@ -19,6 +19,7 @@ class MarketplaceStock
 
     public function adjust(Listing $listing, string $location, int $delta, bool $reserving = false): void
     {
+        ShopifyLocationStock::guardNative($listing);
         $level = InventoryLevel::query()->firstOrCreate(['listing_id' => $listing->id, 'shopify_location_gid' => $location], ['quantity' => 0]);
         $level = InventoryLevel::query()->lockForUpdate()->findOrFail($level->id);
         if ($reserving && $level->quantity + $delta < 0) {

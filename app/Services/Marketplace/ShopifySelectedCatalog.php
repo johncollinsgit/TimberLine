@@ -43,6 +43,29 @@ class ShopifySelectedCatalog
         return $data;
     }
 
+    /** Use the tenant's existing read grant. This is independent of the checkout channel. */
+    public function locationStock(ShopifyStore $store, string $variant, string $location): array
+    {
+        $query = <<<'GRAPHQL'
+query MarketplaceLocationStock($variant: ID!, $location: ID!) {
+  shop { id myshopifyDomain currencyCode }
+  productVariant(id: $variant) {
+    id price availableForSale inventoryPolicy sellableOnlineQuantity
+    product { id status onlineStoreUrl }
+    inventoryItem {
+      id tracked requiresShipping
+      inventoryLevel(locationId: $location) {
+        location { id isActive fulfillsOnlineOrders }
+        quantities(names: ["available"]) { name quantity }
+      }
+    }
+  }
+}
+GRAPHQL;
+
+        return $this->request($store, $query, compact('variant', 'location'));
+    }
+
     private const BROWSE = <<<'GRAPHQL'
 query SelectedCatalogBrowse($after: String, $groupsAfter: String, $groups: Boolean!, $id: ID!, $group: Boolean!) {
   shop { myshopifyDomain currencyCode }

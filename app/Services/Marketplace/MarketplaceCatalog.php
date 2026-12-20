@@ -71,6 +71,7 @@ class MarketplaceCatalog
 
     public function approve(Listing $listing, User $actor): void
     {
+        ShopifyLocationStock::guardNative($listing);
         abort_unless($listing->maker->status === 'approved', 422, 'Approve the maker first.');
         abort_unless($listing->images && $listing->title && $listing->description && ($listing->shipping || $listing->pickup_location_ids), 422, 'Complete product photos, details, and delivery options first.');
         $rates = app(MarketplaceRates::class);
@@ -113,6 +114,7 @@ class MarketplaceCatalog
 
                 return $previous;
             }
+            ShopifyLocationStock::guardNative($listing);
             $native = config('marketplace.checkout_provider') === 'everbranch';
             $allowed = $native ? array_filter([$listing->shipping ? 'eb:shipping:'.$listing->maker_id : null, ...PickupLocation::query()->whereIn('id', $listing->pickup_location_ids ?? [])->where('active', true)->pluck('id')->map(fn ($id) => 'eb:pickup:'.$id)->all()]) : [$listing->shipping_location_gid, ...PickupLocation::query()->whereIn('id', $listing->pickup_location_ids ?? [])->where('active', true)->pluck('shopify_location_gid')->all()];
             abort_unless(in_array($location, $allowed, true), 422, 'Choose this listing’s shipping or pickup location.');

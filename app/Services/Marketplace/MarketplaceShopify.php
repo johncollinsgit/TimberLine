@@ -100,6 +100,7 @@ class MarketplaceShopify
 
     public function publish(Listing $listing, string $uuid, int $actor): void
     {
+        ShopifyLocationStock::guardNative($listing);
         abort_unless($listing->status === 'approved' && $listing->maker->status === 'approved' && app(MarketplaceRates::class)->accepted($listing), 422, 'Approve this listing and its rate terms before publishing.');
         $connection = $this->current();
         $locations = array_values(array_unique(array_filter([

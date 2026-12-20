@@ -17,6 +17,13 @@ Monday transfer date. Expand a sale for its original fee breakdown. Refunds
 and adjustments appear separately from bank deposits. A payment under review
 or a failed deposit replaces the estimate with its current status.
 
+## Markets & Makers maker agreement · December 20, 2026
+
+Shop setup shows the agreement and bank status before delivery setup.
+Owners can review fees, accept an offer and revisit the saved terms. The
+optional cancellation addendum has a separate checkbox. Finances returns
+owners to Shop setup and keeps Stripe verification on the hosted page.
+
 ## Markets & Makers receipts and messages · December 19, 2026
 
 Order emails show the maker, product photo when available, quantity and
@@ -36,6 +43,12 @@ can track holds through bank deposits, check reserve coverage and export
 orders in USD. Unresolved orders pause totals and export. Chromium and WebKit
 checks at seven widths from 320 to 1440px found no horizontal overflow in the
 summary or review state. Both actions had 44px touch targets.
+
+## Markets & Makers product links · December 20, 2026
+
+On phones, the Shop breadcrumb, save action and Explore all markets link on
+featured products each have a touch target of at least 44 × 44 CSS pixels.
+The market link uses the space between the section heading and its content.
 
 ## Multiple stores and addresses · December 17, 2026
 
