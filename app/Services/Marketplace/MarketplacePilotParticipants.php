@@ -27,7 +27,7 @@ final class MarketplacePilotParticipants
         return $entries;
     }
 
-    /** Only new weekly claims. Stopping sales must never strand an existing transfer. */
+    /** Maker approval is independent of checkout. Existing transfers and recipient management stay recoverable. */
     public static function permitsPayout(?int $makerId, bool $live): bool
     {
         if (! $live && config('marketplace.stripe_platform.pilot_payout_maker_ids') === null) {
