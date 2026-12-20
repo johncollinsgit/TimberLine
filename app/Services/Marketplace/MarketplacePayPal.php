@@ -28,6 +28,10 @@ class MarketplacePayPal
 
     private function context(): ?array
     {
+        // Only new approvals and captures use this context. Recovery uses the original snapshot.
+        if (app(MarketplacePilotAccess::class)->active()) {
+            return null;
+        }
         $store = app(MarketplaceAccess::class)->store();
         $setup = app(TenantPayPalConnectionService::class);
         if (! config('marketplace.paypal_enabled') || ! config('marketplace.paypal_webhook_verified') || ! config('marketplace.paypal_webhook_id') || ! $store || ! $setup->configured() || ! app(TenantPaymentSetupAccess::class)->enabledFor($store->tenant)) {

@@ -7,6 +7,7 @@ use App\Models\Marketplace\ChannelVariant;
 use App\Services\Marketplace\HostedShopPay;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceHostedShopify;
+use App\Services\Marketplace\ShopifyLocationStock;
 use App\Services\Marketplace\ShopifySelectedCatalog;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
@@ -86,6 +87,11 @@ class SelectedCatalogController extends Controller
                 $domain = $store->shop_domain;
                 $channel = app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->makerStatus($maker, $store);
                 $page = $catalog->browse($store, $browse['after'] ?? null, $group, ! $request->expectsJson());
+                $counts = app(ShopifyLocationStock::class)->quantities($maker, $page['variants']->keys());
+                foreach ($counts as $id => $count) {
+                    $option = $page['variants']->get($id);
+                    $page['variants']->put($id, [...$option, 'availableForSale' => $option['availableForSale'] && $count > 0]);
+                }
                 $page['review'] = $catalog->reviewToken($maker, $store, $group ?? 'catalog', $page['variants']->keys()->all());
                 $shared = ChannelVariant::where('maker_id', $maker->id)->where('shopify_store_id', $store->id)
                     ->where('shop_domain', $domain)->whereIn('variant_id', $page['variants']->pluck('legacyResourceId'))

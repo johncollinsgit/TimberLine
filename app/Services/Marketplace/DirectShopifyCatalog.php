@@ -211,11 +211,15 @@ class DirectShopifyCatalog
         if ($rows->count() > ShopImportFile::LIMIT) {
             app(ShopImportFile::class)->tooMany();
         }
+        $maker = $rows->first()?->maker;
+        $counts = $maker && MarketplaceHostedShopify::shopPayDomain($maker->slug) === $install->payload['domain']
+            ? app(ShopifyLocationStock::class)->quantities($maker, $rows->pluck('variant_id')) : [];
         $items = $rows->map(fn ($row) => [
             'key' => (string) $row->variant_id, 'product' => (string) $row->product_id, 'title' => $row->title,
             'option' => $row->snapshot['option'], 'price' => $row->snapshot['price_cents'],
             'photo' => $row->snapshot['photo'] ?? null, 'category' => ($row->snapshot['category'] ?? null) ?: 'Shopify',
-            'options' => $row->snapshot['options'] ?? [], 'available' => $row->snapshot['available'] ?? false,
+            'options' => $row->snapshot['options'] ?? [], 'available' => ($row->snapshot['available'] ?? false)
+                && (! array_key_exists($row->variant_id, $counts) || $counts[$row->variant_id] > 0),
             'weight_oz' => $row->snapshot['weight_oz'] ?? null,
             ...$row->privateCollectionData(),
         ])->all();

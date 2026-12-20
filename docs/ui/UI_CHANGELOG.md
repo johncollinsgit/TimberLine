@@ -1,3 +1,17 @@
+## Markets & Makers shipping controls · December 19, 2026
+
+Shipping setup fields, filters, expanders and navigation use at least 44px touch
+areas. The FedEx label page applies the same size to status refresh, void and
+packing links.
+
+## Markets & Makers private checkout · December 19, 2026
+
+Invited shoppers sign in before requesting shipping rates. The bag flags
+ineligible selections. A paused checkout lets shoppers check payment
+status or close the checkout to edit their bag. A failed card form offers a
+reload action. After a partial cancellation, the receipt no longer prompts
+shoppers to buy the cancelled items again.
+
 ## Markets & Makers card cancellations · December 17, 2026
 
 The card pilot shows a 30-minute countdown for eligible orders. Buyers can
@@ -5,12 +19,24 @@ review revised shipping, tax and totals before removing items, or cancel the
 whole payment. The bag links back to the active checkout. Operators can
 review maker-caused costs and completed transfer reversals on Orders.
 
+## Markets & Makers transfer estimates · December 19, 2026
+
+Shops on the business-day schedule see the next estimated transfer in Eastern time.
+The earnings panel separates the initial hold and bank delivery from that estimate.
+
 ## Markets & Makers finances · December 17, 2026
 
 Shop owners see eligible and pending earnings, bank setup and an estimated
 Monday transfer date. Expand a sale for its original fee breakdown. Refunds
 and adjustments appear separately from bank deposits. A payment under review
 or a failed deposit replaces the estimate with its current status.
+
+## Markets & Makers maker agreement · December 20, 2026
+
+Shop setup shows the agreement and bank status before delivery setup.
+Owners can review fees, accept an offer and revisit the saved terms. The
+optional cancellation addendum has a separate checkbox. Finances returns
+owners to Shop setup and keeps Stripe verification on the hosted page.
 
 ## Markets & Makers receipts and messages · December 19, 2026
 

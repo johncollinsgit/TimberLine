@@ -18,6 +18,13 @@ class MarketplaceCardWindow
 
     public function __construct(private MarketplaceStripePlatform $platform, private MarketplaceCardPricing $prices, private MarketplaceStock $stock) {}
 
+    public static function hasPublishableKey(bool $live): bool
+    {
+        $key = (string) config('marketplace.stripe_platform.publishable_key');
+
+        return (bool) preg_match($live ? '/^pk_live_\S+$/D' : '/^pk_test_\S+$/D', $key);
+    }
+
     private function locked(Checkout $checkout): Checkout
     {
         $row = Checkout::lockForUpdate()->findOrFail($checkout->id);
@@ -31,11 +38,10 @@ class MarketplaceCardWindow
         if ($checkout->status !== 'card_setup') {
             return $checkout;
         }
-        $key = (string) config('marketplace.stripe_platform.publishable_key');
         $snapshot = $checkout->snapshot;
         $merchant = $snapshot['merchant'];
         try {
-            abort_unless(str_starts_with($key, $merchant['livemode'] ? 'pk_live_' : 'pk_test_'), 423);
+            abort_unless(self::hasPublishableKey($merchant['livemode']), 423);
             $quote = $checkout->provider_cart['quote'] ?? $this->prices->quote($snapshot, $checkout->uuid);
             if (($merchant['stripe_platform'] ?? false) && $merchant['livemode'] && ! isset($checkout->provider_cart['quote'])) {
                 app(MarketplaceTransferFunds::class)->assertPilotFunded($merchant);
@@ -59,7 +65,7 @@ class MarketplaceCardWindow
             $locked = $this->locked($checkout);
             abort_unless($locked->status === 'card_setup' && $locked->expires_at->isFuture(), 409);
             if (! isset($locked->provider_cart['quote'])) {
-                if ($limited && ! $cap->admits($locked, $quote['total'])) {
+                if (! app(MarketplacePilotAccess::class)->canOffer($locked) || ($limited && ! $cap->admits($locked, $quote['total']))) {
                     // Commit the stock release before returning the buyer to the bag.
                     $this->release($locked);
 
@@ -135,7 +141,7 @@ class MarketplaceCardWindow
     private function release(Checkout $row): void
     {
         $cart = $row->provider_cart ?? [];
-        unset($cart['client_secret'], $cart['preview']);
+        unset($cart['client_secret'], $cart['preview'], $cart['pilot_approvals']);
         $this->stock->settle($row, false);
         $row->update(['status' => 'cancelled', 'provider_cart' => $cart, 'failure_code' => null]);
     }
@@ -287,6 +293,11 @@ class MarketplaceCardWindow
                 abort_unless(($charge['payment_intent'] ?? '') === $intent['id'] && ($charge['currency'] ?? '') === 'usd'
                     && ($charge['amount'] ?? null) === $intent['amount'] && $intent['amount_capturable'] === $intent['amount'] && is_int($authorized)
                     && $authorized >= $current->created_at->timestamp - 60 && $authorized <= now()->timestamp + 60, 409);
+                if (! app(MarketplacePilotAccess::class)->admitsCharge($current, $authorized)) {
+                    $current->update(['status' => 'card_cancel']);
+
+                    return $current;
+                }
                 // A 3DS challenge can outlive charge creation. Prefer the signed, matched capturable event.
                 if ($authorizedAt !== null && $authorizedAt >= $authorized && $authorizedAt <= now()->timestamp + 60) {
                     $authorized = $authorizedAt;
@@ -304,7 +315,7 @@ class MarketplaceCardWindow
                     return $current;
                 }
                 $cart = $current->provider_cart;
-                unset($cart['client_secret']);
+                unset($cart['client_secret'], $cart['pilot_approvals']);
                 $until = $authorized + 1800;
                 $current->update(['status' => 'card_held', 'expires_at' => now()->setTimestamp($until),
                     'provider_cart' => [...$cart, 'charge_id' => $charge['id'], 'email' => $email, 'authorized_at' => $authorized,
@@ -316,8 +327,9 @@ class MarketplaceCardWindow
                 $safe = now()->timestamp < min($cart['capture_before'], $cart['quote']['expires']) - 60;
                 unset($cart['preview']);
                 $current->update(['status' => $safe ? 'card_capture' : 'card_cancel', 'provider_cart' => $cart]);
-            } elseif ($current->status === 'card_ready' && $current->expires_at->isPast()
-                && in_array($intent['status'], ['requires_payment_method', 'requires_confirmation', 'requires_action'], true)) {
+            } elseif ($current->status === 'card_ready'
+                && in_array($intent['status'], ['requires_payment_method', 'requires_confirmation', 'requires_action'], true)
+                && ($current->expires_at->isPast() || ! app(MarketplacePilotAccess::class)->canOffer($current))) {
                 $current->update(['status' => 'card_cancel']);
             }
 

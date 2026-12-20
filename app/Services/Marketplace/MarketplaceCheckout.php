@@ -68,7 +68,13 @@ class MarketplaceCheckout
         $done = $request->session()->get('marketplace_cleared_checkouts', []);
         $cart = $request->session()->get('marketplace_cart', []);
         foreach (Checkout::query()->where('session_hash', $this->owner($request))->where('status', 'paid')->where(fn ($q) => $q->whereNull('provider')->orWhere('provider', '!=', MarketplaceHostedShopify::PROVIDER))->whereNotIn('id', $done)->get() as $checkout) {
-            foreach ($checkout->snapshot['lines'] as $line) {
+            // A partial card cancellation changes the amount paid, but the entire original
+            // checkout group was locked. Do not offer its cancelled units for checkout again.
+            $originalLines = $checkout->snapshot['lines'];
+            if (($checkout->snapshot['manual_card'] ?? false) && ($changes = $checkout->provider_cart['changes'] ?? [])) {
+                $originalLines = reset($changes)['snapshot']['lines'];
+            }
+            foreach ($originalLines as $line) {
                 $key = $line['cart_key'];
                 if (isset($cart[$key])) {
                     $cart[$key]['quantity'] -= $line['quantity'];
@@ -235,6 +241,7 @@ class MarketplaceCheckout
 
     private function assertAvailable(Listing $listing, string $group): void
     {
+        ShopifyLocationStock::guardNative($listing);
         abort_unless($listing->status === 'approved' && $listing->maker->status === 'approved', 422, 'This item is not available.');
         if ($group === 'shipping') {
             abort_unless($listing->shipping, 422, 'This item is available for pickup only.');

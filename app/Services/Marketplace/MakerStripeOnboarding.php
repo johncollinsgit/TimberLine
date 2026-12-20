@@ -71,6 +71,12 @@ class MakerStripeOnboarding
             && $id !== $this->platform->accountId() && $id !== config('services.stripe.account_id');
     }
 
+    /** Enrollment must work before the first listing, sale or transfer is enabled. */
+    private function canCreateRecipient(int $makerId): bool
+    {
+        return ! $this->platform->live() || MarketplacePilotParticipants::permitsPayout($makerId, true);
+    }
+
     /** Offline state only. The transfer service rechecks the recipient at Stripe immediately before sending. */
     public function destination(int $makerId): ?string
     {
@@ -144,8 +150,14 @@ class MakerStripeOnboarding
         }
 
         $operation = $this->operation($maker->id);
+        if (! $operation && config('marketplace.supplier_transfers.accounts.'.$maker->id)) {
+            return 'managed';
+        }
+        if (empty($operation?->result['account']) && ! $this->canCreateRecipient($maker->id)) {
+            return 'offline';
+        }
         if (! $operation) {
-            return config('marketplace.supplier_transfers.accounts.'.$maker->id) ? 'managed' : 'new';
+            return 'new';
         }
         if ($operation->payload['owner_id'] !== $owner->id) {
             return 'managed';
@@ -190,6 +202,8 @@ class MakerStripeOnboarding
         $endpoint = ($v2 ? MakerStripeRecipientV2::API : MarketplaceSupplierTransfers::API).'accounts';
         $id = $operation->result['account'] ?? null;
         if (! $id) {
+            // A reserved retry can still create an account. Recheck eligibility at dispatch.
+            abort_unless($this->canCreateRecipient($operation->subject_id), 403);
             // An interrupted creation may have succeeded. Replay only the immutable, unexpired request.
             abort_unless($setup && $operation->status === 'reserved' && $this->canReplay($operation), 409);
             $response = (clone $client)->withHeaders(['Idempotency-Key' => $operation->uuid])
@@ -242,7 +256,7 @@ class MakerStripeOnboarding
         abort_unless($lock->get(), 409);
         try {
             $status = $this->status($maker, $owner);
-            abort_if(in_array($status, ['managed', 'expired'], true) || ($status === 'support' && $action !== 'check'), 403);
+            abort_if(in_array($status, ['offline', 'managed', 'expired'], true) || ($status === 'support' && $action !== 'check'), 403);
             $operation = $this->operation($maker->id);
             if (! $operation) {
                 abort_unless($action === 'start', 409);

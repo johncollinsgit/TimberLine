@@ -34,7 +34,11 @@ beforeEach(function (): void {
         }
     }
     Route::setRoutes($routes);
-    $this->withoutVite();
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $this->withVite();
+    } else {
+        $this->withoutVite();
+    }
     Http::preventStrayRequests();
     app(MarketplaceAccess::class)->settings();
     $this->labels = app(MarketplaceLabels::class);
@@ -121,6 +125,16 @@ function mmFedExOrder(bool $live = false): object
     return (object) compact('owner', 'buyer', 'maker', 'other', 'order', 'checkout', 'line', 'url', 'provider');
 }
 
+function mmShippingPage($test, string $name, string $url): void
+{
+    if (! getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        return;
+    }
+    $directory = storage_path('framework/testing/marketplace-console');
+    \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+    file_put_contents($directory.'/shipping-'.$name.'.html', $test->get($url)->assertOk()->getContent());
+}
+
 it('lets only the maker buy and reprint their boxes and tracks each box after handoff', function () {
     $f = mmFedExOrder();
     if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
@@ -150,7 +164,7 @@ it('lets only the maker buy and reprint their boxes and tracks each box after ha
     }
     $this->post($f->url, ['action' => 'ship', 'confirm' => '1'])->assertRedirect()->assertSessionHasNoErrors();
     expect($f->provider->bought)->toBe(['0', '2'])
-        ->and(LedgerEntry::where('kind', 'postage')->sum('amount_cents'))->toBe(-1250)
+        ->and((string) LedgerEntry::where('kind', 'postage')->sum('amount_cents'))->toBe('-1250')
         ->and(LedgerEntry::whereNotNull('eligible_at')->count())->toBe(0)
         ->and($f->order->fresh()->fulfillment_details['fedex_tracking'][$f->line->id])->toHaveCount(2)
         ->and($f->order->lines()->where('maker_id', $f->other->id)->first()->fulfilled_at)->toBeNull()
@@ -164,19 +178,23 @@ it('reserves one purchase through a timeout and credits only a verified void', f
     $buy = fn () => $this->labels->buy($f->order, $f->maker->id, 0, 625, $f->owner->id);
     expect($buy)->toThrow(ValidationException::class);
     $op = $buy();
+    $this->withSession(['marketplace_identity' => $f->owner->id]);
+    mmShippingPage($this, 'waiting', $f->url);
     expect($op->status)->toBe('sending')
         ->and(app(MarketplaceOrders::class)->financialReviewPending($f->order))->toBeTrue()
         ->and(fn () => $this->labels->assertShippable($f->line, []))->toThrow(ValidationException::class);
     config(['marketplace.fedex.labels' => false, 'marketplace.fedex.enabled' => false]);
     $op = $this->labels->refresh($op);
     $op = $this->labels->requestVoid($op, $f->owner->id);
+    mmShippingPage($this, 'void-pending', $f->url);
     expect($op->status)->toBe('void_pending')
         ->and(LedgerEntry::where('kind', 'postage_void')->count())->toBe(0);
     $f->provider->refund = 'refunded';
     $this->labels->refresh($op);
     $this->labels->refresh($op);
+    mmShippingPage($this, 'voided', $f->url);
     expect($f->provider->bought)->toBe(['0'])
-        ->and(LedgerEntry::where('kind', 'postage_void')->sum('amount_cents'))->toBe(625)
+        ->and((string) LedgerEntry::where('kind', 'postage_void')->sum('amount_cents'))->toBe('625')
         ->and($this->labels->attention()['unresolved'])->toBe(0);
     $this->labels->assertShippable($f->line, []);
 });
@@ -246,7 +264,7 @@ it('quotes a replacement only after confirmed void and binds fresh consent to th
     expect($f->provider->bought)->toBe(['0', '3'])
         ->and($f->checkout->fresh()->snapshot['carrier']['parcels'][0]['cents'])->toBe(625)
         ->and($op->fresh()->status)->toBe('voided')
-        ->and(LedgerEntry::whereIn('kind', ['postage', 'postage_void'])->sum('amount_cents'))->toBe(-710);
+        ->and((string) LedgerEntry::whereIn('kind', ['postage', 'postage_void'])->sum('amount_cents'))->toBe('-710');
 });
 
 it('holds unresolved purchases and lets HQ retire them only after checking provider absence', function () {
@@ -266,6 +284,25 @@ it('holds unresolved purchases and lets HQ retire them only after checking provi
         ->and(LedgerEntry::where('kind', 'postage')->count())->toBe(0);
 });
 
+it('expires a replacement quote before creating postage', function () {
+    $f = mmFedExOrder();
+    $this->withSession(['marketplace_identity' => $f->owner->id]);
+    $op = $this->labels->buy($f->order, $f->maker->id, 0, 625, $f->owner->id);
+    $op = $this->labels->requestVoid($op, $f->owner->id);
+    $f->provider->refund = 'refunded';
+    $this->labels->refresh($op);
+    $f->provider->refund = null;
+    $this->post($f->url, ['action' => 'replace', 'index' => 0])->assertRedirect()->assertSessionHasNoErrors();
+    $quote = Operation::where('kind', 'fedex_requote')->sole();
+    $this->travel(16)->minutes();
+    $this->get($f->url)->assertOk()->assertSee('The replacement quote expired.')->assertSee('Get replacement price');
+    mmShippingPage($this, 'expired', $f->url);
+    $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 710, 'quote' => $quote->uuid])->assertSessionHasErrors('shipping');
+    expect($f->provider->bought)->toBe(['0'])
+        ->and(Operation::where('kind', MarketplaceLabels::KIND)->count())->toBe(1)
+        ->and((string) LedgerEntry::whereIn('kind', ['postage', 'postage_void'])->sum('amount_cents'))->toBe('0');
+});
+
 it('prevents label purchases for held or changed orders', function () {
     $f = mmFedExOrder();
     $f->order->update(['review_required' => true]);
@@ -276,9 +313,20 @@ it('prevents label purchases for held or changed orders', function () {
     expect($buy)->toThrow(ValidationException::class)->and($f->provider->bought)->toBe([]);
 });
 
+it('keeps pickup and Shopify checkout orders outside native FedEx label purchases', function (string $provider, string $group) {
+    $f = mmFedExOrder();
+    $f->order->update(['provider' => $provider, 'group_key' => $group]);
+    $this->withSession(['marketplace_identity' => $f->owner->id]);
+    $this->get($f->url)->assertNotFound();
+    $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 625])->assertNotFound();
+    expect($f->provider->bought)->toBe([])->and(Operation::where('kind', 'fedex_label')->count())->toBe(0);
+    Http::assertNothingSent();
+})->with([['stripe', 'pickup:1'], ['shopify', 'shipping']]);
+
 it('replaces a failed purchase only after provider absence is confirmed and the maker accepts the new price', function () {
     $f = mmFedExOrder();
     $this->withSession(['marketplace_identity' => $f->owner->id]);
+    mmShippingPage($this, 'initial', $f->url);
     $f->provider->fail = true;
     expect(fn () => $this->labels->buy($f->order, $f->maker->id, 0, 625, $f->owner->id))->toThrow(ValidationException::class);
     $op = Operation::where('kind', 'fedex_label')->sole();
@@ -291,20 +339,23 @@ it('replaces a failed purchase only after provider absence is confirmed and the 
     $f->provider->fail = false;
     $receipt = $f->checkout->snapshot;
     $this->get($f->url)->assertOk()->assertSee('Get replacement price');
+    mmShippingPage($this, 'unused', $f->url);
     $this->post($f->url, ['action' => 'replace', 'index' => 0])->assertRedirect()->assertSessionHasNoErrors();
     $quote = Operation::where('kind', 'fedex_requote')->sole();
+    mmShippingPage($this, 'quote', $f->url);
     expect($op->fresh()->status)->toBe('unused')
         ->and($f->provider->bought)->toBe([])
         ->and(LedgerEntry::where('kind', 'postage')->count())->toBe(0);
     $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 625])->assertStatus(409);
     $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 710, 'quote' => $quote->uuid])
         ->assertRedirect()->assertSessionHasNoErrors();
+    mmShippingPage($this, 'recovered', $f->url);
     $this->post($f->url, ['action' => 'buy', 'index' => 0, 'accepted' => 710, 'quote' => $quote->uuid])
         ->assertRedirect()->assertSessionHasNoErrors();
     expect($f->provider->bought)->toBe(['3'])
         ->and($f->checkout->fresh()->snapshot)->toBe($receipt)
         ->and($this->labels->boxes($f->order, $f->other->id)->first()['shipment_id'])->toBe('shp_box1')
-        ->and(LedgerEntry::where('kind', 'postage')->sum('amount_cents'))->toBe(-710);
+        ->and((string) LedgerEntry::where('kind', 'postage')->sum('amount_cents'))->toBe('-710');
 });
 
 it('holds mismatched postage evidence without debiting a guessed cost and reconciles once', function () {
@@ -317,7 +368,7 @@ it('holds mismatched postage evidence without debiting a guessed cost and reconc
     $f->provider->fee = '6.25000';
     $this->labels->refresh($op);
     $this->labels->refresh($op);
-    expect($f->provider->bought)->toBe(['0'])->and(LedgerEntry::where('kind', 'postage')->sum('amount_cents'))->toBe(-625);
+    expect($f->provider->bought)->toBe(['0'])->and((string) LedgerEntry::where('kind', 'postage')->sum('amount_cents'))->toBe('-625');
 });
 
 it('prints a private per-box packing slip excluding other makers, totals and billing data', function () {
@@ -438,11 +489,13 @@ it('repackages only remaining paid units after a confirmed void and keeps every 
     $this->labels->refresh($op);
     $f->provider->refund = null;
     $page = $this->get($f->url)->assertOk()->assertSee('Repack and check FedEx rates');
+    mmShippingPage($this, 'repack', $f->url);
     preg_match('/name="version" value="([a-f0-9]{64})"/', $page->getContent(), $version);
     $data = ['action' => 'repack', 'version' => $version[1], 'destination' => 'Forged', 'quantity' => 3];
     $this->post($f->url, $data)->assertRedirect()->assertSessionHasNoErrors();
     $this->post($f->url, $data)->assertSessionHasErrors('shipping');
     $this->get($f->url)->assertOk()->assertSee('7.10')->assertSee('10 oz')->assertDontSee('Order changed');
+    mmShippingPage($this, 'repacked', $f->url);
     $boxes = $this->labels->boxes($f->order, $f->maker->id);
     $plan = $boxes->first()['quote'];
     expect($boxes)->toHaveCount(1)
@@ -459,7 +512,7 @@ it('repackages only remaining paid units after a confirmed void and keeps every 
     expect($f->provider->bought)->toBe(['0', '3'])
         ->and($f->line->fresh()->fulfilled_at)->not->toBeNull()
         ->and($f->order->lines()->where('maker_id', $f->other->id)->first()->fulfilled_at)->toBeNull()
-        ->and(LedgerEntry::whereIn('kind', ['postage', 'postage_void'])->sum('amount_cents'))->toBe(-710);
+        ->and((string) LedgerEntry::whereIn('kind', ['postage', 'postage_void'])->sum('amount_cents'))->toBe('-710');
 });
 
 it('shows only the remaining shipping credit for this shop after a shipping refund', function () {

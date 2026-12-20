@@ -8,7 +8,6 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\Statement;
 use Illuminate\Pagination\Paginator;
-use Illuminate\Support\Carbon;
 
 class MakerFinances
 {
@@ -54,7 +53,7 @@ class MakerFinances
         if ($setup === 'ready' && ! $this->onboarding->destination($maker->id)) {
             $setup = 'support';
         }
-        $automatic = $this->settlements->enabled();
+        $automatic = $this->settlements->enabled($maker->id);
 
         return [
             'history' => $history,
@@ -67,24 +66,22 @@ class MakerFinances
             'sandbox' => $test,
             'automatic' => $automatic,
             'holdDays' => $this->settlements->initialHoldDays(),
+            'businessDays' => MarketplacePayoutCalendar::businessDays(),
         ];
     }
 
-    /** Estimate the weekly transfer, never the day the bank will post it. */
+    /** Estimate the next transfer, never the day the bank will post it. */
     private function nextPayout(array $balance): ?string
     {
         if ($balance['paused'] || $balance['eligible'] < 0) {
             return null;
         }
-        $now = now('America/New_York');
+        $now = now(MarketplacePayoutCalendar::ZONE);
         $after = $balance['eligible'] > 0 ? $now : $balance['hold_until'];
         if (! $after || ($balance['eligible'] === 0 && $balance['pending'] <= 0)) {
             return null;
         }
-        $run = $after->copy()->timezone('America/New_York')->startOfWeek(Carbon::MONDAY)->setTime(8, 0);
-        if ($run->lt($after) || $run->lte($now)) {
-            $run = $run->addWeek();
-        }
+        $run = MarketplacePayoutCalendar::nextRun($after, $now, $balance['claimed_today'] ?? false);
 
         return $run->format($run->year === $now->year ? 'D, M j' : 'D, M j, Y');
     }

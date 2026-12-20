@@ -955,7 +955,7 @@ test('a return after a paid organizer week offsets the next week and references 
         $this->post($url.'/paid', ['reference' => 'Bank-08', 'amount_cents' => 120])->assertRedirect();
         $this->post($url.'/paid', ['reference' => 'Bank-08', 'amount_cents' => 120])->assertRedirect();
     }
-    expect(OrganizerPickupStatement::where('status', 'paid')->sum('amount_cents'))->toBe(300)
+    expect((string) OrganizerPickupStatement::where('status', 'paid')->sum('amount_cents'))->toBe('300')
         ->and(\App\Models\Marketplace\Audit::where('action', 'pickup.payment_recorded')->count())->toBe(2);
     Http::assertNothingSent();
 });

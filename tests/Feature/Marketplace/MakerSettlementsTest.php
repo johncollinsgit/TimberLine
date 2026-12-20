@@ -19,6 +19,7 @@ use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCardDisputes;
 use App\Services\Marketplace\MarketplaceMakerSettlements;
 use App\Services\Marketplace\MarketplaceOrders;
+use App\Services\Marketplace\MarketplacePilotParticipants;
 use App\Services\Marketplace\MarketplaceStripePlatform;
 use App\Services\Marketplace\MarketplaceSupplierTransfers;
 use App\Services\Marketplace\MarketplaceTransferFunds;
@@ -142,6 +143,49 @@ beforeEach(function () {
                 'currency' => 'usd', 'source' => $provider->payoutSource]]],
         });
     });
+});
+
+it('keeps live automatic transfers closed without an exact approved maker list', function () {
+    $key = 'marketplace.stripe_platform.pilot_payout_maker_ids';
+    foreach ([null, '', true, 1, '1,*', '1,', '1,08', '1:2', '1,-2', '1,0', '1,1.5', '1,9999999999999999999999999'] as $value) {
+        config([$key => $value]);
+        expect(MarketplacePilotParticipants::permitsPayout(null, true))->toBeFalse()
+            ->and(MarketplacePilotParticipants::permitsPayout(1, true))->toBeFalse();
+    }
+    config([$key => '11, 21']);
+    expect(MarketplacePilotParticipants::permitsPayout(1, true))->toBeFalse()
+        ->and(MarketplacePilotParticipants::permitsPayout(11, true))->toBeTrue()
+        ->and(MarketplacePilotParticipants::permitsPayout(21, true))->toBeTrue();
+});
+
+it('scopes new weekly transfers independently from buyer access and already sent deposits', function () {
+    $maker = $this->maker->id;
+    $key = 'marketplace.stripe_platform.pilot_payout_maker_ids';
+    config([$key => (string) ($maker + 1), 'marketplace.stripe_platform.pilot_maker_listings' => $maker.':2']);
+    $this->artisan('marketplace:settle-makers')->assertSuccessful();
+    expect(app(MarketplaceMakerSettlements::class)->settle($maker))->toBeNull()
+        ->and(Statement::count())->toBe(0)->and($this->provider->sent)->toBe(0);
+    Http::assertNothingSent();
+
+    config([$key => (string) $maker, 'marketplace.stripe_platform.pilot_maker_listings' => '']);
+    $this->artisan('marketplace:settle-makers')->assertSuccessful();
+    $statement = Statement::sole();
+    expect($this->provider->sent)->toBe(1)->and($statement->status)->toBe('transferred');
+    config([$key => '']);
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
+    expect($statement->fresh()->status)->toBe('paid')->and($this->provider->sent)->toBe(1);
+});
+
+it('rechecks maker approval inside the settlement lock before claiming any balance', function () {
+    $key = 'marketplace.stripe_platform.pilot_payout_maker_ids';
+    config([$key => (string) $this->maker->id]);
+    $this->provider->afterPreflight = fn () => config([$key => '']);
+    $this->artisan('marketplace:settle-makers')->assertFailed();
+    expect(Statement::count())->toBe(0)
+        ->and(Operation::where('kind', MarketplaceMakerSettlements::KIND)->count())->toBe(0)
+        ->and(LedgerEntry::whereNotNull('statement_id')->count())->toBe(0)
+        ->and($this->provider->sent)->toBe(0);
 });
 
 it('transfers once after fulfillment and verifies the actual bank batch before showing a deposit', function () {
@@ -372,6 +416,87 @@ it('keeps a transfer in review when a nonfinal bank page has no continuation cur
     expect($statement->refresh()->status)->toBe('transferred')->and($statement->paid_at)->toBeNull()
         ->and(Operation::where('kind', MarketplaceMakerSettlements::KIND)->sole()->result)->not->toHaveKey('payout_id')
         ->and($this->provider->sent)->toBe(1);
+});
+
+it('keeps the first hold, then waits for day three even after the first deposit clears', function () {
+    config(['marketplace.stripe_platform.business_day_payouts' => true]);
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-22 13:00 UTC'));
+    $this->entry->update(['eligible_at' => now()]);
+    $this->checkout->update(['paid_at' => now()->subDays(14)]);
+    $maker = $this->maker->id;
+    $service = app(MarketplaceMakerSettlements::class);
+    $recent = ($this->additionalSale)(0);
+    $first = $service->settle($maker);
+    expect($first->amount_cents)->toBe(4325)
+        ->and($recent->fresh()->statement_id)->toBeNull();
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
+    $balance = $service->balance($maker, true);
+    expect($balance)->toMatchArray(['initial_hold' => false, 'eligible' => 0, 'pending' => 4325])
+        ->and($balance['hold_until']->toDateString())->toBe('2026-12-28');
+    foreach (['23', '24', '25', '26', '27'] as $date) {
+        $this->travelTo(\Illuminate\Support\Carbon::parse("2026-12-{$date} 13:00 UTC"));
+        expect($service->settle($maker))->toBeNull();
+    }
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-28 13:00 UTC'));
+    $second = $service->settle($maker);
+    expect($second->amount_cents)->toBe(4325)
+        ->and($recent->fresh()->statement_id)->toBe($second->id)
+        ->and($service->settle($maker))->toBeNull()
+        ->and($this->provider->sent)->toBe(2);
+});
+
+it('pays on consecutive business days without repeating a maker claim on the same Eastern date', function () {
+    config(['marketplace.stripe_platform.business_day_payouts' => true]);
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-21 13:00 UTC'));
+    $this->checkout->update(['paid_at' => now()->subDays(15)]);
+    $this->entry->update(['eligible_at' => now()]);
+    $service = app(MarketplaceMakerSettlements::class);
+    $maker = $this->maker->id;
+    $first = $service->settle($maker);
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
+    $next = ($this->additionalSale)(7);
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-22 02:00 UTC'));
+    expect($first->refresh()->status)->toBe('paid')->and($service->settle($maker))->toBeNull()
+        ->and($service->balance($maker, true)['claimed_today'])->toBeTrue()
+        ->and($next->fresh()->statement_id)->toBeNull();
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-22 13:00 UTC'));
+    expect($service->settle($maker)->amount_cents)->toBe(4325)->and($this->provider->sent)->toBe(2);
+});
+
+it('does not release a recent sale through manual approval after an earlier deposit', function () {
+    config(['marketplace.stripe_platform.business_day_payouts' => true]);
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-21 13:00 UTC'));
+    $this->checkout->update(['paid_at' => now()->subDays(15)]);
+    $this->entry->update(['eligible_at' => now()]);
+    $service = app(MarketplaceMakerSettlements::class);
+    $service->settle($this->maker->id);
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
+    expect(Statement::sole()->status)->toBe('paid');
+    $later = ($this->additionalSale)(0);
+    $statement = Statement::create(['uuid' => (string) Str::uuid(), 'maker_id' => $this->maker->id,
+        'status' => 'approved', 'amount_cents' => $later->amount_cents]);
+    $later->update(['statement_id' => $statement->id]);
+    $this->travel(2)->days();
+    expect(fn () => $service->assertManualEligible($statement))->toThrow(HttpException::class);
+    $this->travel(1)->day();
+    $service->assertManualEligible($statement);
+    expect($this->provider->sent)->toBe(1);
+});
+
+it('defers a qualified sale on a bank holiday and still requires fulfillment', function () {
+    config(['marketplace.stripe_platform.business_day_payouts' => true]);
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-25 13:00 UTC'));
+    $this->checkout->update(['paid_at' => now()->subDays(16)]);
+    $this->entry->update(['eligible_at' => now()]);
+    $service = app(MarketplaceMakerSettlements::class);
+    expect($service->settle($this->maker->id))->toBeNull();
+    Http::assertNothingSent();
+    $this->travel(3)->days();
+    $this->line->update(['fulfilled_at' => null]);
+    expect(fn () => $service->settle($this->maker->id))->toThrow(HttpException::class)
+        ->and($this->provider->sent)->toBe(0);
+    $this->line->update(['fulfilled_at' => now()]);
+    expect($service->settle($this->maker->id)->amount_cents)->toBe(4325);
 });
 
 it('keeps the weekly claim in New York time across UTC midnight', function () {
