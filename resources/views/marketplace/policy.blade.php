@@ -4,7 +4,17 @@
 <article class="page-shell narrow shopping-policy">
     <h1>{{ $title }}</h1>
     @if(filled($body))
-        <div class="preserve-lines">{{ $body }}</div>
+        @foreach(preg_split('/\R\R+/', str_replace("\r\n", "\n", trim($body))) as $paragraph)
+            @if(in_array($paragraph, [
+                'Buying from a maker’s website', 'Requesting a quote', 'Ordering through Markets & Makers',
+                'If you paid on the maker’s website', 'Custom work and quotes', 'If you paid through Markets & Makers',
+                'Browsing and leaving the marketplace', 'Your account and public posts', 'Orders and fulfillment',
+            ], true))
+                <h2>{{ $paragraph }}</h2>
+            @else
+                <p class="preserve-lines">{{ $paragraph }}</p>
+            @endif
+        @endforeach
     @else
         @switch($type)
             @case('terms')

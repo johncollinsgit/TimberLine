@@ -198,6 +198,7 @@ class StorefrontController extends Controller
         $identity = $access->identity($request);
 
         return view('marketplace.editorial-product', [
+            'studio' => app(\App\Services\Marketplace\StudioPickup::class)->forProduct($maker, $item),
             'shopIdentity' => $identity, 'savedReferralIds' => $favorites->savedReferralIds($identity), 'referralSource' => 'product',
             'item' => $item, 'maker' => $maker, 'markets' => $profile->markets($maker),
             'people' => $profile->linkedProfiles($maker), 'related' => $goods->where('slug', '!=', $productSlug)->take(4),

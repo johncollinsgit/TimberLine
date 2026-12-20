@@ -27,6 +27,9 @@
                 <p>Preview this find and save it to your favorites. Marketplace ordering is coming to this product.</p>
             @endif
             @include('marketplace.partials.save-referral')
+            @if(!empty($studio))
+                @include('marketplace.partials.studio-pickup')
+            @endif
             @if(!($item['affiliate'] ?? false) && $item['purchase_mode'] !== 'quote')
                 @include('marketplace.partials.bring-to-market', ['requestMaker'=>$maker, 'requestShopper'=>$shopIdentity, 'requestItem'=>'good:'.$item['slug']])
             @endif
