@@ -27,7 +27,11 @@ class SelectedCatalogController extends Controller
         $viewer = app(MarketplaceAccess::class)->identity($request);
         $saved = $viewer && app(\App\Services\Marketplace\CustomerFavorites::class)->savedSelections($viewer)->whereKey($row->id)->exists();
 
-        return response()->view('marketplace.store-preview', compact('row', 'viewer', 'saved', 'canBuy', 'canShopPay'))->header('Cache-Control', 'private, no-store');
+        $options = ChannelVariant::publiclyVisible()->where($row->only([
+            'maker_id', 'shop_domain', 'product_id', 'shopify_store_id', 'channel_installation_id',
+        ]))->orderBy('id')->get();
+
+        return response()->view('marketplace.store-preview', compact('row', 'viewer', 'saved', 'canBuy', 'canShopPay', 'options'))->header('Cache-Control', 'private, no-store');
     }
 
     public function save(Request $request, int $selection, MarketplaceAccess $access)

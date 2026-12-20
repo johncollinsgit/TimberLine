@@ -145,10 +145,11 @@ it('continues from the selected store option to its own authorized Shopify cart'
     $large->fill(['variant_id' => '88', 'snapshot' => ['option' => 'Large', 'photo' => null, 'price_cents' => 2000, 'available' => true]])->save();
     $this->mock(\App\Services\Marketplace\ShopifySelectedCatalog::class)->shouldReceive('refresh')->twice()->with($large->id);
 
-    $card = $this->get($this->base.'/shop?q=Blue&store_variant='.$large->id)->assertOk()->assertSee('Large')->assertSee('$20.00');
+    $card = $this->get($this->base.'/shop?q=Blue&store_variant='.$large->id)->assertOk()->assertDontSee('>Large</a>', false)->assertSee('$20.00');
     $preview = $this->base.'/shop/store/'.$large->id;
     $card->assertSee($preview.'"', false)->assertDontSee($this->base.'/shop/store/'.$this->row->id.'"', false);
-    $this->get($preview)->assertOk()->assertSee('save it to your favorites')->assertDontSee('Continue to Shopify checkout');
+    $this->get($preview)->assertOk()->assertSee('>Large</a>', false)->assertSee('>Small</a>', false)
+        ->assertSee('save it to your favorites')->assertDontSee('Continue to Shopify checkout');
     $this->withSession(['marketplace_identity' => $this->owner->id])->post($this->base.'/maker/'.$this->maker->id.'/selected-catalog/'.$large->id.'/fulfillment', ['accept' => 1, 'terms' => \App\Services\Marketplace\StoreOrderChannels::terms()])->assertRedirect()->assertSessionHasNoErrors();
     $this->withSession(['marketplace_identity' => $this->buyer->id])->get($preview)->assertOk()->assertSee($preview.'/checkout', false);
     $this->post($preview.'/checkout', ['key' => $this->key, 'quantity' => 2])->assertRedirect('https://connected-channel.myshopify.com/checkout/fixture');

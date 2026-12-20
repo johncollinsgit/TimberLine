@@ -291,8 +291,10 @@ button, input, select, textarea { font-family: var(--sans); }
 .store-product-options { border: 0; margin: .75rem 0; padding: 0; min-inline-size: 0; }
 .store-product-options legend { margin-bottom: .35rem; font-weight: 600; }
 .store-product-options > div { display: flex; flex-wrap: wrap; gap: .35rem; }
-.store-product-options a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: .25rem .6rem; border: 1px solid var(--line); border-radius: .4rem; text-decoration: none; }
+.store-product-options :is(a, span) { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: .25rem .6rem; border: 1px solid var(--line); border-radius: .4rem; text-decoration: none; }
 .store-product-options a[aria-current="true"] { color: white; background: var(--leaf); border-color: var(--leaf); }
+.store-product-options span[aria-disabled="true"] { color: var(--muted); }
+[data-store-option-status]:not(.sr-only) { color: #873e22; }
 
 .maker-photo-preview { object-fit: cover; border-radius: .5rem; }
 .mm-conversation-history { list-style: none; padding: 0; }

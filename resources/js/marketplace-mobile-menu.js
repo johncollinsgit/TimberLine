@@ -1,4 +1,5 @@
 import './marketplace-notice-counts.js';
+import './marketplace-store-variants.js';
 import './marketplace-event-crops.js';
 import './marketplace-story-actions.js';
 

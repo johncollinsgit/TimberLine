@@ -4,32 +4,22 @@
         <div class="market-product-grid">
             @foreach($storeProducts as $product)
                 @continue(! $product['selected'])
-                @php($item = $product['selected'])
-                @php($variant = $item->snapshot)
+                @php
+                    $available = $product['variants']->filter(fn ($option) => $option->snapshot['available'] ?? false);
+                    $requested = $product['selected']->id === request()->integer('store_variant');
+                    $cheapest = $available->sortBy(fn ($option) => $option->snapshot['price_cents'])->first();
+                    $item = $requested ? $product['selected'] : ($cheapest ?? $product['selected']);
+                    $variant = $item->snapshot;
+                    $prices = $available->map(fn ($option) => $option->snapshot['price_cents']);
+                @endphp
                 <article class="shop-maker-card" id="{{ $product['anchor'] }}">
                     @include('marketplace.partials.shop-product-tile', [
                         'tile' => ['url' => $variant['available'] ? route('marketplace.public.selected-catalog.visit', $item->id) : null,
-                            'title' => $item->title, 'photo' => $variant['photo'] ?? null, 'price' => $variant['price_cents']],
+                            'title' => $item->title, 'photo' => $variant['photo'] ?? null, 'price' => $variant['price_cents'],
+                            'from' => !$requested && $prices->unique()->count() > 1],
                         'slug' => $item->maker->slug, 'name' => $item->maker->name, 'avatar' => $item->maker->avatarUrl(),
                     ])
-                    <div class="shop-product-options">
-                        @if($product['variants']->count() > 1)
-                            <fieldset class="store-product-options">
-                                <legend>Choose an option</legend>
-                                <div>
-                                    @foreach($product['variants'] as $option)
-                                        <a href="{{ request()->fullUrlWithQuery(['store_variant' => $option->id]).'#'.$product['anchor'] }}"
-                                           @if($option->is($item)) aria-current="true" @endif>{{ $option->snapshot['option'] ?? 'Option '.$loop->iteration }}{{ $option->snapshot['available'] ? '' : ' · Sold out' }}</a>
-                                    @endforeach
-                                </div>
-                            </fieldset>
-                        @elseif(filled($variant['option'] ?? null) && $variant['option'] !== 'Default Title')
-                            <p>{{ $variant['option'] }}</p>
-                        @endif
-                        @if(!$variant['available'])
-                            <p>Sold out at the maker’s store</p>
-                        @endif
-                    </div>
+                    @unless($variant['available'])<small>Sold out at the maker’s store</small>@endunless
                 </article>
             @endforeach
         </div>

@@ -133,7 +133,7 @@ beforeEach(function (): void {
     });
 });
 
-test('shop and maker cards keep source products together and select the exact visible option', function (): void {
+test('shop and maker cards group source products with options available only on the product page', function (): void {
     $add = function (string $product, int $id, string $label, int $price, bool $available = true, string $title = 'Summer shirt') {
         return ChannelVariant::create(['maker_id' => $this->maker->id, 'shopify_store_id' => $this->shop->id,
             'shop_domain' => $this->shop->shop_domain, 'product_id' => $product, 'variant_id' => (string) $id,
@@ -158,9 +158,9 @@ test('shop and maker cards keep source products together and select the exact vi
         ->assertSee($available->snapshot['photo'])->assertSee('$32.00')->assertSee('/shop/store/'.$available->id, false);
 
     foreach (['/shop?q=shirt', '/makers/selected-goods?section=products'] as $path) {
-        $page = $this->get($this->host.$path)->assertOk()->assertSee('Medium')->assertSee('Small · Sold out')
+        $page = $this->get($this->host.$path)->assertOk()->assertSee('From $20.00')->assertDontSee('Choose an option')
             ->assertSee('Showing 1 to 12 of 13 results')->assertDontSee('Z shirt 11')
-            ->assertDontSee('Hidden size')->assertDontSee('Stale size')->assertDontSee('No matching goods today.')
+            ->assertDontSee('Hidden size')->assertDontSee('Stale size')->assertDontSee('Small · Sold out')->assertDontSee('No matching goods today.')
             ->assertDontSee('No products listed yet.')->assertSee('/shop/store/'.$medium->id, false);
         expect(substr_count($page->getContent(), '<h3>Summer shirt</h3>'))->toBe(2);
         $this->get($this->host.$path.'&store_variant='.$large->id)->assertOk()
@@ -179,8 +179,14 @@ test('shop and maker cards keep source products together and select the exact vi
     $otherStore = $sold->replicate();
     $otherStore->fill(['shop_domain' => 'second-store.myshopify.com', 'shopify_store_id' => null,
         'channel_installation_id' => $otherInstall->id, 'snapshot' => [...$sold->snapshot, 'option' => 'Other store size']])->save();
-    $split = $this->get($this->host.'/makers/selected-goods?section=products')->assertOk()->assertSee('Other store size');
+    $split = $this->get($this->host.'/makers/selected-goods?section=products')->assertOk()->assertDontSee('Other store size');
     expect(substr_count($split->getContent(), '<h3>Summer shirt</h3>'))->toBe(3);
+
+    $this->mock(ShopifySelectedCatalog::class)->shouldReceive('refresh')->once()->with($medium->id);
+    $this->get($this->host.'/shop/store/'.$medium->id)->assertOk()
+        ->assertSee('Small · Sold out')->assertSee('>Medium</a>', false)->assertSee('>Large</a>', false)
+        ->assertSee('/shop/store/'.$large->id.'"', false)->assertDontSee('/shop/store/'.$sold->id.'"', false)
+        ->assertDontSee('Hidden size')->assertDontSee('Stale size')->assertDontSee('Unisex')->assertDontSee('Other store size');
 });
 
 function catalogSignal(object $case, string $event, string $topic, array $payload, string $secret = 'signed-fixture')
