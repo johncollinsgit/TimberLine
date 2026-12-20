@@ -203,8 +203,36 @@ final class ShopifyLocationStock
         return $quantities;
     }
 
+    /** A retired channel can hand this card only to its original, newly stocked native draft. */
+    public function permitsNative(Maker $maker, array $item, Listing $listing): bool
+    {
+        $domain = MarketplaceHostedShopify::shopPayDomain($maker->slug);
+        $key = $domain && preg_match('~^'.preg_quote($item['source_url'], '~').'\?variant=([1-9][0-9]*)$~D', $item['product_url'], $match)
+            ? $this->key($domain, $match[1]) : null;
+        $sources = Operation::where('kind', self::KIND)
+            ->where(fn ($query) => $query->where('subject_id', $listing->id)->orWhere('uuid', $key))->limit(2)->get();
+        if ($sources->isEmpty()) {
+            return true;
+        }
+        $source = $sources->first();
+        $binding = $source->payload;
+
+        return $sources->count() === 1 && $source->uuid === $key && $source->status === 'retired'
+            && (int) $source->subject_id === $listing->id && $binding['source'] === (int) $listing->source_variant_id
+            && $binding['maker'] === $maker->id && $binding['tenant'] === (int) $maker->tenant_id && $binding['url'] === $item['product_url']
+            && config('marketplace.checkout_provider') === 'everbranch' && $listing->price_cents === $item['price_cents']
+            && $listing->levels()->where('quantity', '>', 0)->exists()
+            && InventoryAllocation::where('listing_id', $listing->id)->where('source_variant_id', $listing->source_variant_id)
+                ->where('quantity', '>', 0)->whereNotNull('applied_at')->exists();
+    }
+
     public function editorialStatus(Maker $maker, array $item): ?string
     {
+        // Only the approved native route supersedes Shopify. Retired Shopify rows stay closed.
+        if (isset($item['native_listing_slug'], $item['checkout_url'])
+            && $item['checkout_url'] === route('marketplace.public.product', $item['native_listing_slug'])) {
+            return null;
+        }
         $domain = MarketplaceHostedShopify::shopPayDomain($maker->slug);
         if (! $domain || ! preg_match('~^'.preg_quote($item['source_url'], '~').'\?variant=([1-9][0-9]*)$~D', $item['product_url'], $match)) {
             return null;

@@ -20,6 +20,8 @@ use App\Services\Marketplace\MakerSalesDirectory;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceCheckout;
 use App\Services\Marketplace\MarketplaceHostedShopify;
+use App\Services\Marketplace\MarketplaceNativeCheckout;
+use App\Services\Marketplace\MarketplaceRates;
 use App\Services\Marketplace\MarketplaceStock;
 use App\Services\Marketplace\ShopifyLocationStock;
 use App\Services\Marketplace\StoreOrderChannels;
@@ -259,4 +261,42 @@ it('blocks native sales until an explicitly retired offer and a fresh physical c
     $this->artisan('marketplace:shopify-stock', $this->args + ['--release' => true])->assertSuccessful();
     ShopifyLocationStock::guardNative($listing);
     expect($listing->fresh()->status)->toBe('pending')->and($listing->fresh()->stock_quantity)->toBe(0);
+});
+
+it('offers only the approved native listing after retirement and a fresh allocation', function () {
+    ($this->bind)();
+    $listing = $this->listing;
+    config(['marketplace_editorial_shop.products.0.native_listing_slug' => $listing->slug]);
+    $this->live->override = ['product.status' => 'ARCHIVED'];
+    $this->source->update(['inventory_quantity' => 0]);
+    $this->artisan('marketplace:shopify-stock', $this->args + ['--release' => true])->assertSuccessful();
+
+    // Even a late Shopify refresh and valid channel terms must not reopen a retired offer.
+    $row = ($this->share)();
+    $this->live->override = [];
+    expect(app(StoreOrderChannels::class)->ready($row))->toBeFalse();
+    $this->post($this->host.'/shop/store/'.$row->id.'/bag', ['quantity' => 1])->assertStatus(423);
+    $this->mock(MarketplaceNativeCheckout::class)->shouldReceive('blockers')->andReturn([]);
+    $rates = app(MarketplaceRates::class);
+    $rates->accept($this->maker, $this->identity, $rates->resolve($listing));
+    $listing->update(['images' => ['https://fixture.example.test/photo.jpg'], 'description' => 'Trimmer']);
+    $catalog = app(MarketplaceCatalog::class);
+    $catalog->approve($listing, $this->owner);
+    $this->get($this->detail)->assertOk()->assertDontSee('Shop this product');
+    $listing->update(['stock_quantity' => 6]);
+    $this->get($this->detail)->assertOk()->assertDontSee('Shop this product');
+    $listing->update(['stock_quantity' => 0]);
+
+    $this->source->update(['inventory_quantity' => 3]);
+    $catalog->allocate($listing, 3, 'eb:shipping:'.$this->maker->id, (string) Str::uuid(), $this->owner, null);
+    $url = route('marketplace.public.product', $listing->slug);
+    $this->get($this->detail)->assertOk()->assertSee('Shop this product')->assertSee($url, false)
+        ->assertDontSee('Stock unavailable')->assertDontSee('/shop/store/'.$row->id.'"', false);
+    $other = $listing->fresh()->replicate()->fill(['slug' => 'another-item', 'source_variant_id' => null]);
+    $other->save();
+    config(['marketplace_editorial_shop.products.0.native_listing_slug' => $other->slug]);
+    $this->get($this->detail)->assertOk()->assertDontSee('Shop this product');
+    config(['marketplace_editorial_shop.products.0.native_listing_slug' => $listing->slug]);
+    $listing->update(['status' => 'pending']);
+    $this->get($this->detail)->assertOk()->assertDontSee($url, false)->assertDontSee('Shop this product');
 });

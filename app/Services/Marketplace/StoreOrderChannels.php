@@ -56,9 +56,12 @@ class StoreOrderChannels
         }
         if ($slug = $item['native_listing_slug'] ?? null) {
             $listing = $maker->listings()->publiclyVisible()->where('slug', $slug)->where('stock_quantity', '>', 0)->first();
-            if ($listing && app(MarketplaceRates::class)->accepted($listing) && app(MarketplaceCheckout::class)->blockers() === [] && app(ExternalOrderStores::class)->available($listing)) {
+            if ($listing && app(ShopifyLocationStock::class)->permitsNative($maker, $item, $listing)
+                && app(MarketplaceRates::class)->accepted($listing) && app(MarketplaceCheckout::class)->blockers() === [] && app(ExternalOrderStores::class)->available($listing)) {
                 return route('marketplace.public.product', $listing->slug);
             }
+
+            return null;
         }
         $rows = ChannelVariant::publiclyVisible()->where('maker_id', $maker->id);
         $domain = MarketplaceHostedShopify::shopPayDomain($maker->slug);
