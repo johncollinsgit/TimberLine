@@ -38,7 +38,8 @@ The command marketplace:order-emails --limit=50 handles a bounded batch of pendi
 Encrypted marketplace Operations retain the immutable event, recipient, line items, sender and link. A separate event marker freezes the complete recipient set. One durable claim changes a message from pending to sending before transport.
 
 - Sent means the configured mail transport accepted the message. This alone does not prove delivery to the inbox.
-- Held means the current source or delivery configuration differs from the snapshot.
+- Superseded means collection, fulfillment or a full refund made a queued pickup notice unnecessary before dispatch. No send or retry is needed.
+- Held means the current source or delivery configuration differs from the snapshot. For a partial refund or a change in pickup availability, verify the remaining quantity and handoff with the buyer before giving pickup directions.
 - Sending or unknown requires reconciliation with the original provider using the opaque marketplace_order_delivery reference and message ID. An authenticated callback for that exact attempt can confirm acceptance. Do not reset attempts for automatic replay.
 - Suppressed means a signed bounce, drop or spam report held this marketplace recipient. Later messages to the same address in this store remain held for review. Other tenants, marketing preferences and SMS are unchanged.
 - A failed or incomplete operation never causes an automatic replacement send. The command reports review states with a nonzero exit status.
