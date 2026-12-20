@@ -68,10 +68,7 @@
                 View application · {{ \App\Models\Marketplace\MakerApplication::STATES[$application] }}
             </a>
         @elseif(!$mine && !$cancelled)
-            @if($call?->accepting($market) && filled($call->details['fee'] ?? null))
-                <strong class="me-fee">Booth fee · {{ $call->details['fee'] }}</strong>
-            @endif
-            @include('marketplace.applications.invitation', ['marketCall' => $call, 'applyingShop' => $maker, 'callsLoaded' => true])
+            @include('marketplace.applications.invitation', ['marketCall' => $call, 'applyingShop' => $maker, 'callsLoaded' => true, 'finderCard' => true])
         @endif
         @if(!$application && ($cancelled || (!$mine && (!$call || in_array($call->mode, ['listing','invite'], true) || !$start->isFuture()))))
             <div class="me-open">

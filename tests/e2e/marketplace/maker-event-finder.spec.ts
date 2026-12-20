@@ -34,6 +34,12 @@ test('maker can find a specific date, see offers and return through a date link'
         await expect(finder.getByText('Booth fee · $45 per booth')).toBeVisible();
         await expect(finder.getByText('What will you demonstrate?')).toBeHidden();
         const apply = finder.getByRole('link', {name: 'Apply as a maker'});
+        await expect(apply).toHaveAttribute('aria-haspopup', 'dialog');
+        const cardBounds = (await apply.locator('xpath=ancestor::article').boundingBox())!;
+        const buttonBounds = (await apply.boundingBox())!;
+        expect(cardBounds.x + cardBounds.width - buttonBounds.x - buttonBounds.width).toBeLessThan(22);
+        expect(cardBounds.y + cardBounds.height - buttonBounds.y - buttonBounds.height).toBeLessThan(22);
+        expect(buttonBounds.height).toBeGreaterThanOrEqual(44);
         await apply.click();
         const dialog = page.getByRole('dialog', {name: 'Maker application'});
         await expect(dialog).toBeVisible();

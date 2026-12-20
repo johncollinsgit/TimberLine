@@ -13,7 +13,7 @@ if (finder && typeof dialog?.showModal === 'function') {
     dialog.querySelector('[data-application-close]').addEventListener('click', () => dialog.close());
 
     // Leave external forms, existing applications and other shops on their original paths.
-    for (const link of finder.querySelectorAll('.me-card .inline-actions a.button[href]')) {
+    for (const link of finder.querySelectorAll('.me-card a[data-hosted-application][href]')) {
         if (link.hasAttribute('download') || (link.target && link.target !== '_self')) continue;
         const card = link.closest('.me-card');
         const url = new URL(link.href);
