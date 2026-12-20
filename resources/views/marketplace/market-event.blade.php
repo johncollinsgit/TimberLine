@@ -56,16 +56,22 @@
                 @if(str_starts_with($market->source?->source_key ?? '', 'pendleton:christkindlmarkt-'))<a class="text-link" href="https://www.townofpendleton.org/Community-Life/Public-Events/Christkindlmarkt">Browse the town’s market photo gallery</a>@endif
                 @if($venue)<a class="text-link" href="{{ route('marketplace.public.markets.venue', $market->source->venue_slug) }}">{{ $venue['name'] }}</a>@endif
             </div>
-            @include('marketplace.applications.invitation', ['market' => $market])
+            @unless($market->hasCancellationNotice)
+                @include('marketplace.applications.invitation', ['market' => $market])
+            @endunless
             <section class="panel"><h2>Meet the makers</h2>
                 @forelse($market->makers as $maker)
                     <a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong>@if($maker->pivot->booth)<small>Booth {{ $maker->pivot->booth }}</small>@endif</span></a>
                 @empty<p>The maker lineup has yet to be announced.</p>@endforelse
-                @if($market->pickup_location_id)
+                @if($market->pickup_location_id && !$market->hasCancellationNotice)
                     <h3>Reserve for event pickup</h3>
                     @include('marketplace.partials.event-pickup-details')
                     @if($pickupOffers->isEmpty())<p>No maker items are accepting reservations for this date.</p>@else
-                    <ul>@foreach($pickupOffers as $offer)<li><a class="text-link" href="{{ route('marketplace.public.product', $offer->listing->slug) }}#event-pickup-{{ $offer->id }}">{{ $offer->listing->title }}</a></li>@endforeach</ul>
+                    <ul>@foreach($pickupOffers as $offer)
+                        <li><a class="text-link" href="{{ route('marketplace.public.product', $offer->listing->slug) }}#event-pickup-{{ $offer->id }}">{{ $offer->listing->title }}</a>
+                            @include('marketplace.pickup.deadline', ['until' => app(\App\Services\Marketplace\EventPickupOffers::class)->offerCutoff($offer)->copy()->timezone($market->timezone)])
+                        </li>
+                    @endforeach</ul>
                     @endif
                 @endif
             </section>

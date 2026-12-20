@@ -103,6 +103,8 @@ class VendorRoster
     public function accept(Market $market, VendorAccount $vendor): void
     {
         abort_if($vendor->status !== 'invited' || $vendor->accepted_at || ! $market->starts_at->isFuture(), 409);
+        app(MarketNotices::class)->attach($market->newCollection([$market]));
+        abort_if($market->hasCancellationNotice, 409, 'The organizer cancelled this date.');
         $applications = app(MarketApplications::class);
         abort_unless(($vendor->details['event'] ?? null) === $applications->eventVersion($market), 409,
             'The date or location changed. Ask the organizer for an updated offer.');

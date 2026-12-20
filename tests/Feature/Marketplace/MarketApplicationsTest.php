@@ -12,6 +12,7 @@ use App\Models\Marketplace\VendorAccount;
 use App\Models\User;
 use App\Services\Marketplace\BoothFees;
 use App\Services\Marketplace\MarketApplications;
+use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\MarketPlan;
 use App\Services\Marketplace\MarketProgramHq;
 use App\Services\Marketplace\PilotPolicy;
@@ -53,6 +54,53 @@ beforeEach(function (): void {
     $this->settings = ['revision' => 0, 'mode' => 'hosted', 'terms' => 'Handmade only', 'capacity' => 1, 'categories' => 'Paper, Fabric', 'question' => 'How do you print?'];
     $this->form = ['action' => 'submit', 'revision' => 0, 'call_revision' => 1, 'category' => 'Paper', 'statement' => 'Letterpress stationery', 'answer' => 'Wood blocks', 'agree' => '1'];
     $this->form['event_version'] = app(MarketApplications::class)->eventVersion($this->market);
+});
+
+test('a same-origin popup uses the shop profile and event questionnaire for a draft and final application', function () {
+    $photo = (string) Str::uuid();
+    $this->shop->update(['private_details' => ['public_profile' => ['practice' => 'Handbound notebooks', 'photos' => [$photo => 'Linen cover']]]]);
+    $settings = [...$this->settings, 'requirements' => ['biography' => 'required'], 'extra_questions' => ['Which press will you bring?']];
+    $this->withSession($this->org)->post($this->manage.'/settings', $settings)->assertSessionHasNoErrors();
+    $popup = $this->apply.'?maker='.$this->shop->id.'&popup=1';
+    $submit = $this->submit.'?popup=1';
+    $page = $this->withSession($this->owner)->get($popup)->assertOk()->assertHeader('X-Frame-Options', 'SAMEORIGIN')
+        ->assertSee('data-application-popup')->assertDontSee('data-application-saved')->assertDontSee('Back to the event')
+        ->assertSee('Paper fair')->assertSee($this->market->dateLabel())->assertSee('12 Test Lane')->assertSee('Handmade only')
+        ->assertSee('Linwood Studio')->assertSee('Easley')->assertSee('Handbound notebooks')->assertSee($this->host.'/makers/linwood')
+        ->assertSee('Linen cover')->assertSee('answers[biography]')->assertSee('How do you print?')->assertSee('Which press will you bring?')
+        ->assertSee('name="agree" value="1" required', false)->assertSee($submit)->assertSee('Save draft');
+    expect($page->headers->get('Content-Security-Policy'))->toContain("frame-ancestors 'self'");
+    expect($page->headers->get('Cache-Control'))->toContain('no-store');
+
+    $form = [...$this->form, 'photos' => [$photo], 'answers' => ['biography' => 'Local bookbinder']];
+    $this->post($submit, [...$form, 'action' => 'draft', 'agree' => '0'])->assertRedirect($popup)->assertSessionHasNoErrors();
+    $this->get($popup)->assertOk()->assertSee('data-application-saved="draft"', false)->assertSee('Private draft saved')
+        ->assertSee('data-application-done')->assertDontSee('Send application');
+    expect(MakerApplication::sole()->status)->toBe('draft');
+    $this->get($popup)->assertOk()->assertDontSee('data-application-saved')->assertSee('Local bookbinder')->assertSee('Letterpress stationery');
+    $this->post($submit, [...$form, 'revision' => 1, 'extra_answers' => ['Hand press']])->assertRedirect($popup)->assertSessionHasNoErrors();
+    $this->get($popup)->assertOk()->assertSee('data-application-saved="submitted"', false)->assertSee('Application sent')
+        ->assertSee('data-application-done')->assertDontSee('Save private draft');
+    $entry = MakerApplication::sole();
+    expect($entry->status)->toBe('submitted')->and($entry->submission['photos'])->toBe([$photo])
+        ->and($entry->submission['custom'][0]['value'])->toBe('Hand press');
+    $this->get($this->apply)->assertOk()->assertSee('Back to the event')->assertSee('Hand press')->assertDontSee('data-application-popup');
+});
+
+test('popup validation returns to the same shop and event without weakening consent or ownership', function () {
+    $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertSessionHasNoErrors();
+    $popup = $this->apply.'?maker='.$this->shop->id.'&popup=1';
+    $submit = $this->submit.'?popup=1';
+    $this->get($popup)->assertForbidden();
+    $this->post($submit, $this->form)->assertForbidden();
+    $form = [...$this->form, 'application_scope' => $this->market->id.'-'.$this->shop->id.'-1'];
+    $this->withSession($this->owner)->from($this->host)->post($submit, [...$form, 'agree' => '0'])
+        ->assertRedirect($popup)->assertSessionHasErrors('agree');
+    $this->get($popup)->assertOk()->assertSee('Check your application')->assertSee('Letterpress stationery')->assertSee('Wood blocks')
+        ->assertSee('data-application-popup')->assertDontSee('data-application-saved');
+    $this->post($submit, [...$form, 'category' => 'Unknown'])->assertRedirect($popup)->assertSessionHasErrors('category');
+    $this->get($popup)->assertOk()->assertSee('Choose one of this event’s categories.')->assertDontSee('data-application-done');
+    expect(MakerApplication::count())->toBe(0);
 });
 
 test('only a date organizer can configure the hosted questionnaire and accepted form versions are checked', function () {
@@ -282,6 +330,40 @@ test('an encrypted draft, review, offer and separate maker confirmation produce 
     $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSee('booth A4');
     $this->post($this->host.'/maker/'.$this->shop->id.'/markets', ['market_id' => $this->market->id, 'action' => 'withdraw'])->assertRedirect();
     expect(MakerApplication::sole()->status)->toBe('withdrawn');
+});
+
+test('a cancellation notice closes intake even for a form loaded while the date was open', function () {
+    $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertRedirect()->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSeeText('Send application');
+
+    DB::transaction(fn () => app(MarketNotices::class)->save('market:'.$this->market->id, $this->market->id,
+        ['notice_text' => 'Weather closure', 'notice_type' => 'cancelled'], false));
+
+    $this->get($this->apply)->assertOk()->assertSeeText('The organizer cancelled this date.')
+        ->assertDontSeeText('Send application')->assertDontSeeText('Save private draft');
+    $this->post($this->submit, $this->form)->assertConflict();
+    $this->post($this->submit, [...$this->form, 'action' => 'draft'])->assertConflict();
+    expect($this->market->fresh()->status)->toBe('published')
+        ->and(MakerApplication::count())->toBe(0)->and($this->market->makers()->count())->toBe(0);
+});
+
+test('a cancelled date keeps the submitted answers and lets an owner release an offer but never confirm it', function () {
+    $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertRedirect()->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->post($this->submit, $this->form)->assertRedirect()->assertSessionHasNoErrors();
+    $this->withSession($this->org)->post($this->review, ['action' => 'offer', 'revision' => 1])->assertRedirect()->assertSessionHasNoErrors();
+    $offer = MakerApplication::sole();
+    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSeeText('Confirm my attendance');
+
+    DB::transaction(fn () => app(MarketNotices::class)->save('market:'.$this->market->id, $this->market->id,
+        ['notice_text' => 'Weather closure', 'notice_type' => 'cancelled'], false));
+
+    $this->get($this->apply)->assertOk()->assertSeeText($this->form['statement'])
+        ->assertDontSeeText('Confirm my attendance')->assertSeeText('Confirm withdrawal');
+    $this->post($this->submit, ['action' => 'confirm', 'revision' => $offer->revision])->assertConflict();
+    expect($offer->fresh()->status)->toBe('offered')->and($this->market->makers()->count())->toBe(0);
+    $this->post($this->submit, ['action' => 'withdraw', 'revision' => $offer->revision])->assertRedirect()->assertSessionHasNoErrors();
+    expect($offer->fresh()->status)->toBe('withdrawn')->and($offer->fresh()->submission)->toBe($offer->submission)
+        ->and($this->market->makers()->count())->toBe(0);
 });
 
 test('a local deadline closes intake, preserves revision requests and prevents a stale offer after a venue change', function () {

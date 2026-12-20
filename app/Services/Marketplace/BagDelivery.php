@@ -66,6 +66,7 @@ final class BagDelivery
                                 'title' => $market->name, 'address' => $market->address, 'market_slug' => $market->slug,
                                 'window' => $market->starts_at->copy()->timezone($market->timezone)->format('D, M j · g:i a').' – '.$market->ends_at->copy()->timezone($market->timezone)->format('g:i a T'),
                                 'cutoff' => $choice['cutoff']->copy()->timezone($market->timezone)->format('M j, g:i a T'),
+                                'cutoff_at' => $choice['cutoff']->copy()->timezone($market->timezone)->toIso8601String(),
                                 'terms' => $choice['terms'], 'agreement' => $choice['agreement'], 'ask_id' => $choice['ask']?->id,
                             ];
                         }

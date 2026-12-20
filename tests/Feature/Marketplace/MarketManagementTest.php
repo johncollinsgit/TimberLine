@@ -399,8 +399,19 @@ test('export marketplace management browser fixtures', function (): void {
     \App\Models\Marketplace\MarketOrganizer::create(['market_id' => $hosted->id, 'identity_id' => $organizer->id,
         'status' => 'approved', 'requested_name' => $hosted->name, 'reviewed_by' => $f['owner']->id]);
     \App\Models\Marketplace\MarketCall::create(['market_id' => $hosted->id, 'owner_id' => $organizer->id,
-        'mode' => 'hosted', 'revision' => 1, 'details' => []]);
+        'mode' => 'hosted', 'revision' => 1, 'details' => ['fee' => '$45 per booth',
+            'requirements' => ['price_range' => 'required', 'power' => 'optional'],
+            'question' => 'What will you demonstrate?']]);
     Market::where('slug', 'fixture-market-3')->firstOrFail()->makers()->attach($f['maker']->id, ['status' => 'invited']);
+    foreach ([9, 19] as $day) {
+        $start = now()->setDate(now()->year + 1, 1, $day)->setTime(16, 0);
+        Market::create(['name' => 'Riverbank Growers Market', 'slug' => 'fixture-riverbank-'.$day, 'status' => 'published',
+            'address' => '109 Sample Street, Easley, SC 29642', 'timezone' => 'America/New_York',
+            'starts_at' => $start, 'ends_at' => $start->copy()->addHours(4), 'created_by' => $f['owner']->id]);
+    }
+    $popup = $this->get(route('marketplace.public.applications.apply', ['marketId' => $hosted->id, 'maker' => $f['maker']->id, 'popup' => 1]));
+    file_put_contents($directory.'/maker-popup.html', $popup->assertOk()->assertSee('data-application-popup', false)->getContent());
+    file_put_contents($directory.'/maker-pickup-clock.html', view('marketplace.pickup.deadline', ['until' => now()->addMinutes(3)])->render());
     foreach (['markets', 'orders'] as $tab) {
         $commands = $this->get('https://marketsandmakers.test/maker/'.$f['maker']->id.'?tab='.$tab)->assertOk();
         file_put_contents($directory.'/maker-commands-'.$tab.'.html', $commands->getContent());

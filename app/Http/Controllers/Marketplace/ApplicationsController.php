@@ -9,11 +9,13 @@ use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketCall;
 use App\Models\Marketplace\VendorAccount;
 use App\Services\Marketplace\MarketApplications;
+use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketPlan;
 use App\Services\Marketplace\MarketQuestions;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ApplicationsController extends Controller
 {
@@ -27,12 +29,15 @@ class ApplicationsController extends Controller
     public function apply(Request $request, int $marketId)
     {
         $market = Market::where('status', 'published')->whereNull('superseded_by_market_id')->findOrFail($marketId);
-        $call = $this->applications->availableCalls(collect([$marketId]))->get($marketId);
+        app(MarketNotices::class)->attach($market->newCollection([$market]));
+        $call = $market->hasCancellationNotice ? null : $this->applications->availableCalls(collect([$marketId]))->get($marketId);
         $identity = $this->access->identity($request);
         $shops = $identity?->memberships()->where('active', true)->where('role', 'owner')->with('maker')->get()->pluck('maker')->filter() ?? collect();
         $makerId = $request->integer('maker');
         $maker = $makerId && $identity ? $shops->firstWhere('id', $makerId) : ($shops->count() === 1 ? $shops->first() : null);
         abort_if($identity && $makerId && ! $maker, 403);
+        $popup = $request->query('popup') === '1';
+        abort_if($popup && (! $maker || ! $identity || ($request->has('maker') && ! $makerId)), 403);
         $entry = $maker ? MakerApplication::find(MakerApplication::keyFor($marketId, $maker->id)) : null;
         $vendor = $maker ? VendorAccount::where('market_id', $marketId)->where('maker_id', $maker->id)->whereIn('status', VendorAccount::ACTIVE)->first() : null;
         $participation = $maker ? $market->makers()->whereKey($maker->id)->first()?->pivot : null;
@@ -41,14 +46,50 @@ class ApplicationsController extends Controller
 
         $reuse = $editable && $maker && $identity ? MarketQuestions::previous($call, $maker->id, $identity->id) : [];
 
-        return response()->view('marketplace.applications.apply', compact('vendor', 'reuse', 'market', 'call', 'identity', 'shops', 'maker', 'entry', 'participation', 'editable'))
+        $saved = $popup && $entry && $request->session()->get('application_saved') === [$identity->id, $entry->id, $entry->revision];
+        $response = response()->view('marketplace.applications.apply', compact('vendor', 'reuse', 'market', 'call', 'identity', 'shops', 'maker', 'entry', 'participation', 'editable', 'popup', 'saved'))
             ->header('Cache-Control', 'private, no-store');
+
+        return $popup ? $response->withHeaders([
+            'Content-Security-Policy' => "frame-ancestors 'self'; form-action 'self'; base-uri 'none'; object-src 'none'",
+            'X-Frame-Options' => 'SAMEORIGIN',
+        ]) : $response;
     }
 
     public function submit(Request $request, int $marketId, int $makerId)
     {
         $identity = $this->identity($request);
-        $data = $request->validate([
+        $popup = $request->query('popup') === '1';
+        $target = ['marketId' => $marketId, 'maker' => $makerId];
+        if ($popup) {
+            $target['popup'] = 1;
+        }
+        try {
+            $data = $this->applicationData($request);
+            $entry = $this->applications->submit($marketId, $makerId, $identity, $data);
+        } catch (ValidationException $exception) {
+            if ($popup) {
+                $exception->redirectTo(route('marketplace.public.applications.apply', $target));
+            }
+            throw $exception;
+        }
+
+        $redirect = redirect()->route('marketplace.public.applications.apply', $target);
+        if ($popup && in_array($data['action'], ['draft', 'submit'], true)) {
+            return $redirect->with('application_saved', [$identity->id, $entry->id, $entry->revision]);
+        }
+
+        return $redirect->with('status', match ($entry->status) {
+            'submitted' => 'Sent to the organizer. Follow your application here.',
+            'confirmed' => 'You’re on the market roster.',
+            'withdrawn' => 'Your application has been withdrawn.',
+            default => 'Private draft saved.',
+        });
+    }
+
+    private function applicationData(Request $request): array
+    {
+        return $request->validate([
             'action' => 'required|in:draft,submit,withdraw,confirm', 'revision' => 'required|integer|min:0',
             'call_revision' => 'required_if:action,draft,submit|integer|min:1',
             'event_version' => 'required_if:action,draft,submit|string|size:64',
@@ -63,15 +104,6 @@ class ApplicationsController extends Controller
             'jury_photos.*' => 'nullable|uuid',
             'agree' => 'accepted_if:action,submit',
         ]);
-        $entry = $this->applications->submit($marketId, $makerId, $identity, $data);
-
-        return redirect()->route('marketplace.public.applications.apply', ['marketId' => $marketId, 'maker' => $makerId])
-            ->with('status', match ($entry->status) {
-                'submitted' => 'Sent to the organizer. Follow your application here.',
-                'confirmed' => 'You’re on the market roster.',
-                'withdrawn' => 'Your application has been withdrawn.',
-                default => 'Private draft saved.',
-            });
     }
 
     public function manage(Request $request, int $marketId)
