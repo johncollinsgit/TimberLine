@@ -50,6 +50,18 @@ asking a maker a question. Order threads show the relevant shop’s items.
 The Messages filter includes order and pickup conversations. Private
 message text stays inside the conversation.
 
+## Markets & Makers event finder · December 19, 2026
+
+The maker Markets tab shows photos, dates, invitations and booth details.
+Search by city, market or month. My events includes privately saved dates.
+Repeat listings share a card while each application and offer stays visible.
+Apply opens the selected market’s form in place, with a full-page fallback.
+Cancelled dates retain application history and block new commitments.
+
+Makers can set an event pickup order deadline in market local time. Shoppers
+see the earliest applicable deadline and a countdown. The timer honors
+reduced motion. Existing paid reservations keep their original terms.
+
 ## Markets & Makers operator payments · December 19, 2026
 
 Payments separates maker earnings, sales tax and marketplace share. Operators

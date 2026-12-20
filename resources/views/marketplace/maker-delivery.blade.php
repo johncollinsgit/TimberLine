@@ -128,8 +128,9 @@
             </fieldset>
             <label class="inline">Prep (business days)<input name="processing_days" type="number" inputmode="numeric" min="0" max="90" required value="{{ $field('processing_days',$setup['processing_days']) }}"></label>
             <input type="hidden" name="version" value="{{ $policy['version'] }}">
-            <div data-pickup class="rule compact-group" role="group" aria-label="Missed pickups">
-                <h3>Missed pickups</h3>
+            <div data-pickup class="rule compact-group" role="group" aria-label="Market pickup">
+                @include('marketplace.pickup.order-cutoff')
+                <h3 class="rule">Missed pickups</h3>
                 <label class="inline">Time after closing
                     <select name="hours">
                     @foreach(\App\Services\Marketplace\EventPickupPolicy::HOURS as $hours)
@@ -267,6 +268,7 @@
             if (!section) return;
             section.hidden = hidden;
             if (section.matches('[data-shipment],[data-address]')) section.disabled = hidden;
+            section.querySelectorAll('.event-order-cutoff').forEach(group => group.disabled = hidden);
             section.querySelectorAll('[data-required]').forEach(input => input.required = !hidden);
         };
         hide('[data-pickup]', !['pickup','both'].includes(root.querySelector('[name=method]:checked')?.value));

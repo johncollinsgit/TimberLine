@@ -42,6 +42,7 @@
                         @if($photo = $offer->listing->images[0] ?? null)<img src="{{ $photo }}" alt="" loading="lazy">@endif
                         <small>{{ $offer->maker->name }}</small>
                         <strong>{{ $offer->listing->title }} {{ $offer->listing->variant_label }}</strong>
+                        @include('marketplace.pickup.deadline', ['until' => app(\App\Services\Marketplace\EventPickupOffers::class)->offerCutoff($offer)->copy()->timezone($market->timezone)])
                         <span>${{ number_format($offer->listing->price_cents/100,2) }} · {{ $offer->kind === 'resellable' ? 'View pickup terms' : 'Maker approval required' }}</span>
                     </a>
                 @endforeach
