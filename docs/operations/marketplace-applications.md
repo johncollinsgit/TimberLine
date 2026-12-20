@@ -18,6 +18,10 @@ An organizer can enroll a date under **Booth payments** before the event starts.
 
 ## Pickup
 
+**Booth directions.** A confirmed maker can accept eligible preorders while the event map shows **Booth pending**. The organizer and maker must each enable pickup. The public date and shop list only approved, available offers with time left to order. Shoppers collect from each maker at the event.
+
+Assigning, moving or clearing a booth updates directions in order details and future reminders. Each affected buyer gets one private notice per change, even with several items from that maker. The link opens the item on their own order. A payment that finishes during a move uses the latest assignment. An assignment leaves the paid price, pickup terms and handoff checks intact.
+
 Each shop manages a policy under **Event pickup**. The defaults allow a replacement pickup and separately approved shipping quotes, with 48 hours to resolve a missed collection. A shop may set a window of one to seven days and choose either, both or neither option. New policy versions require fresh buyer approval. Keep previous paid snapshots unchanged. Personalized and perishable goods still require item-specific terms and maker approval.
 
 The existing marketplace event-pickup scheduler sends private inbox reminders to the buyer and current shop owners. Verify the scheduler is enabled in the target environment. The packing list uses the order’s remaining quantity, pickup code and collector name. Do not release an order on a review hold. A cancelled or changed event and a maker withdrawal pause missed-collection processing. The order must be resolved before fulfillment. A paid shipping quote still requires the original provider, explicit buyer acceptance and confirmed separate payment.
@@ -26,4 +30,4 @@ For an unresolved returnable line, use the existing original-provider refund rec
 
 ## Local checks
 
-Run the Marketplace feature tests for MarketApplicationsTest, EventPickupTest, MarketManagementTest and OrganizerDashboardTest. The two application tables are additive and preserved across a code rollback. Changes to the encrypted shop policy and paid terms use existing storage.
+Run the Marketplace feature tests for MarketApplicationsTest, EventBoothsTest, EventPickupTest, MarketManagementTest and OrganizerDashboardTest. The two application tables are additive and preserved across a code rollback. Changes to the encrypted shop policy and paid terms use existing storage.

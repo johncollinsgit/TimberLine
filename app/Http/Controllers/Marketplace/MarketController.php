@@ -12,6 +12,7 @@ use App\Models\Marketplace\Order;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\StoreLink;
 use App\Services\Marketplace\CommunityAuthors;
+use App\Services\Marketplace\EventPickupCatalog;
 use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketCovers;
 use App\Services\Marketplace\MarketFollows;
@@ -69,17 +70,8 @@ class MarketController extends Controller
             ->where('marketplace_makers.status', 'approved')->where('marketplace_market_makers.status', 'approved')->orderBy('name')])->firstOrFail();
         $venue = config('marketplace_venues')[$market->source?->venue_slug] ?? null;
 
-        $offers = app(\App\Services\Marketplace\EventPickupOffers::class);
-        $cutoff = $offers->cutoff($market);
         app(\App\Services\Marketplace\MarketNotices::class)->attach($market->newCollection([$market]));
-        $program = \App\Models\Marketplace\PickupProgram::where('active', true)->whereHas('organizer', fn ($q) => $q->where('status', 'approved')
-            ->where('market_id', $market->id)->whereHas('identity', fn ($identity) => $identity->where('active', true)))->find($market->id);
-        $pickupOffers = ! $program || $market->hasCancellationNotice || ! $market->pickupLocation?->active || ! $cutoff->isFuture() ? collect()
-            : \App\Models\Marketplace\PickupOffer::with('listing')->where('market_id', $market->id)->where('active', true)->whereIn('maker_id', $market->makers->pluck('id'))
-                ->whereHas('listing', fn ($q) => $q->publiclyVisible())->get()
-                ->each(fn ($offer) => $offer->setRelation('market', $market)->setRelation('maker', $market->makers->find($offer->maker_id)))
-                ->filter(fn ($offer) => $offer->maker_id === $offer->listing->maker_id && $offers->offerCutoff($offer)->isFuture()
-                    && in_array($market->pickup_location_id, array_map('intval', $offer->listing->pickup_location_ids ?? []), true));
+        $pickupOffers = app(EventPickupCatalog::class)->available($market);
 
         app(MarketCovers::class)->attach($market->newCollection([$market]));
 
@@ -98,7 +90,7 @@ class MarketController extends Controller
             return $this->guide($profile, $scope ?? 'market-'.$market->id, $market->newCollection([$market]), $brand, $market, $pickupOffers, $claimed);
         }
 
-        return view('marketplace.market-event', compact('market', 'venue', 'pickupOffers', 'cutoff'));
+        return view('marketplace.market-event', compact('market', 'venue', 'pickupOffers'));
     }
 
     public function follow(Request $request, string $venue, MarketplaceAccess $access, MarketFollows $follows)
@@ -140,7 +132,7 @@ class MarketController extends Controller
         $following = $canFollow && $planner && app(MarketFollows::class)->following($planner, $venue);
         $cover = $pages->cover($dates->first(), $profile['address']);
         $post = $dates->first() ? app(MarketCovers::class)->instagram($dates->first()) : null;
-        $makers = $pages->makers($dates, $event !== null);
+        $makers = $pages->makers($dates, $event !== null && ! $event->hasCancellationNotice);
         $dates = $dates->filter(fn ($date) => $date->ends_at->isFuture())->values();
         $attending = $planner ? DB::table('marketplace_market_rsvps')->where('identity_id', $planner->id)
             ->whereIn('market_id', $dates->modelKeys())->pluck('market_id')->all() : [];

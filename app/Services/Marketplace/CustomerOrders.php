@@ -74,7 +74,9 @@ final class CustomerOrders
             ->whereKey($items->pluck('market_id')->filter()->unique())->get(['id', 'slug', 'name', 'status'])->keyBy('id');
         $orders = new LengthAwarePaginator($visible, $rows->count(), $perPage, $page, ['path' => route('marketplace.public.account.orders')]);
 
-        return compact('orders', 'markets', 'makers');
+        $booths = app(EventBooths::class)->forOrders($native);
+
+        return compact('orders', 'markets', 'makers', 'booths');
     }
 
     private function marketplace(Order $order, Collection $listings): array

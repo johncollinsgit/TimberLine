@@ -91,6 +91,14 @@ class OrderUpdateEmails
         }
     }
 
+    /** Use the normal scoped outbox. The private order always resolves the latest booth. */
+    public function booth(OrderLine $line, string $event): void
+    {
+        if ($line->eventPickup && EventBooths::collectingAtEvent($line->order, $line, $line->eventPickup)) {
+            $this->enqueue($line->order, 'booth', $event, [$line->id]);
+        }
+    }
+
     public function delivered(Order $order, Operation $label): void
     {
         if (! $this->enabled()) {
@@ -191,7 +199,7 @@ class OrderUpdateEmails
             'mailer' => config('mail.default'), 'transport' => config('mail.mailers.'.config('mail.default').'.transport'),
             'url' => 'https://'.$store->host.($maker
                 ? '/maker/'.$maker.'?tab=orders&detail=line-'.$items->first()['id']
-                : '/account/orders/'.$order->id),
+                : '/account/orders/'.$order->id.($kind === 'booth' ? '#market-pickup-'.$items->first()['id'] : '')),
             'items' => $items->values()->all(),
             'amount_cents' => $kind === 'paid' && ! $maker ? $order->total_cents : $amount,
             'currency' => 'USD', 'occurred_at' => now()->toIso8601String(),
@@ -295,6 +303,13 @@ class OrderUpdateEmails
 
     private function recipientCurrent(Order $order, array $payload): bool
     {
+        if ($payload['kind'] === 'booth') {
+            $line = $order->lines()->with('eventPickup')->find($payload['items'][0]['id'] ?? null);
+            if ($payload['maker'] || ! $line?->eventPickup || ! EventBooths::collectingAtEvent($order, $line, $line->eventPickup)
+                || ! app(EventBooths::class)->current($line->eventPickup->market_id, $line->maker_id)) {
+                return false;
+            }
+        }
         if ($payload['maker']) {
             $lineIds = array_column($payload['items'], 'id');
             if (! $lineIds || $order->lines()->where('maker_id', $payload['maker'])->whereKey($lineIds)->count() !== count($payload['items'])) {

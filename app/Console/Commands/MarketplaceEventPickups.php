@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\EventPickupLine;
 use App\Models\Marketplace\PickupAsk;
+use App\Services\Marketplace\EventBooths;
 use App\Services\Marketplace\EventPickupSettlement;
 use App\Services\Marketplace\EventPickupShipping;
 use App\Services\Marketplace\MarketplaceFulfillment;
@@ -58,10 +59,15 @@ class MarketplaceEventPickups extends Command
                             return;
                         }
                         $label = $line->status === 'alternative_confirmed' ? 'your new pickup arrangement' : $line->terms['market'];
+                        if (EventBooths::collectingAtEvent($line->line->order, $line->line, $line)
+                            && ($booth = app(EventBooths::class)->current($line->market_id, $line->line->maker_id))) {
+                            $label = $booth.' · '.$label;
+                        }
                         if (in_array($line->status, EventPickupLine::HANDOFF_STATUSES, true)) {
                             $notifications->makerPackingReminder($line, $label);
                         }
-                        if ($notifications->pickupOrderNotice($line->line, 'pickup_reminder', $line->order_line_id.':'.$line->reminder_at->getTimestamp(), 'Pickup reminder for '.$line->line->title.' at '.$label.'.')) {
+                        $message = 'Pickup reminder for '.\Illuminate\Support\Str::limit($line->line->title, 70).' at '.$label.'.';
+                        if ($notifications->pickupOrderNotice($line->line, 'pickup_reminder', $line->order_line_id.':'.$line->reminder_at->getTimestamp(), \Illuminate\Support\Str::limit($message, 250))) {
                             $line->update(['reminded_at' => now()]);
                         }
                     });

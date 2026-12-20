@@ -74,6 +74,7 @@
                                                         <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg>
                                                         @if($market || !empty($item['market_name']))
                                                             @include('marketplace.partials.order-market', ['market' => $market, 'name' => $item['market_name'] ?? null])
+                                                            @if(isset($item['line'], $booths[$item['line']]))<strong>{{ $booths[$item['line']] }}</strong>@endif
                                                         @else
                                                             <span>Pickup at {{ $item['location'] }}</span>
                                                         @endif

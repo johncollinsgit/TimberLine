@@ -7,6 +7,7 @@ Native Stripe orders can queue transactional email for the buyer and the origina
 - A newly recorded captured payment queues one buyer confirmation and one notice per original maker owner, containing only that maker's items.
 - A successful item or shipping refund queues the original amount and the affected maker's update. An authorization, pending refund or external refund awaiting allocation queues no refund confirmation.
 - Confirmed pickup readiness, collection and shipment handoff queue buyer updates.
+- A booth assignment, move or removal queues one update per affected buyer when order email is enabled. It links to current directions for the purchased item. Booth numbers can change, so the email omits the number and the private pickup code. The worker checks the order, buyer and active pickup again before sending.
 - A delivery update requires the original label, matching tracking on this order and the recorded carrier confirmation.
 
 The existing native payment, refund, fulfillment and label services queue these snapshots inside their transaction. The scheduler performs the mail transport separately. A rollback removes the pending snapshot. A payment reconciliation, a new maker owner or later enablement cannot backfill historical confirmations.

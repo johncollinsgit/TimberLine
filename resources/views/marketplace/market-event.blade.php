@@ -61,7 +61,7 @@
             @endunless
             <section class="panel"><h2>Meet the makers</h2>
                 @forelse($market->makers as $maker)
-                    <a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong>@if($maker->pivot->booth)<small>Booth {{ $maker->pivot->booth }}</small>@endif</span></a>
+                    <a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong>@unless($market->hasCancellationNotice)<small>{{ \App\Services\Marketplace\EventBooths::label($maker->pivot->booth) }}</small>@endunless</span></a>
                 @empty<p>The maker lineup has yet to be announced.</p>@endforelse
                 @if($market->pickup_location_id && !$market->hasCancellationNotice)
                     <h3>Reserve for event pickup</h3>
@@ -69,6 +69,7 @@
                     @if($pickupOffers->isEmpty())<p>No maker items are accepting reservations for this date.</p>@else
                     <ul>@foreach($pickupOffers as $offer)
                         <li><a class="text-link" href="{{ route('marketplace.public.product', $offer->listing->slug) }}#event-pickup-{{ $offer->id }}">{{ $offer->listing->title }}</a>
+                            <small>{{ $offer->maker->name }} · {{ \App\Services\Marketplace\EventBooths::label($offer->maker->pivot->booth) }}</small>
                             @include('marketplace.pickup.deadline', ['until' => app(\App\Services\Marketplace\EventPickupOffers::class)->offerCutoff($offer)->copy()->timezone($market->timezone)])
                         </li>
                     @endforeach</ul>

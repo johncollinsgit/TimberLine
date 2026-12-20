@@ -14,6 +14,9 @@
 <link rel="stylesheet" href="/images/marketplace/tr/market.css?v=market-guide-6"><link rel="stylesheet" href="/images/marketplace/tr/chat.css?v=1">
 <link rel="stylesheet" href="/images/marketplace/tr/connect.css?v=2">
 @include('marketplace.tr.theme')
+@if($event && $pickupOffers?->isNotEmpty())
+    @vite('resources/js/marketplace-pickup-clock.js')
+@endif
 </head>
 <body data-directory="{{ $isTr ? 'Tr' : 'market' }}" data-save-key="{{ $isTr ? 'tr:2026:favorites' : 'market:'.$venue.':favorites' }}" data-name="{{ $pageName }}">
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">

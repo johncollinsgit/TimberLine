@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Marketplace;
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Order;
+use App\Models\Marketplace\OrderLine;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\OrderEmailItem;
@@ -71,7 +72,11 @@ class NotificationController extends Controller
             }
         }
 
-        return response()->view('marketplace.notifications', compact('items', 'messages', 'shops', 'products'))->header('Cache-Control', 'private, no-store');
+        $boothLines = $items->getCollection()->where('kind', 'pickup_booth')->pluck('subject_id');
+        $boothOrders = $boothLines->isEmpty() ? [] : OrderLine::whereKey($boothLines)
+            ->whereIn('order_id', Order::forBuyer($identity)->where('test_mode', false)->select('id'))->pluck('order_id', 'id');
+
+        return response()->view('marketplace.notifications', compact('items', 'messages', 'shops', 'products', 'boothOrders'))->header('Cache-Control', 'private, no-store');
     }
 
     public function read(Request $request, MarketplaceAccess $access, MarketplaceNotifications $notifications, ?string $key = null)
