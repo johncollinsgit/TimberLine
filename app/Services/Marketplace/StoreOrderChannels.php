@@ -99,9 +99,10 @@ class StoreOrderChannels
                 'app_id' => $shop['app_id'], 'accepted_at' => now()->toIso8601String()]]);
     }
 
-    public function ready(ChannelVariant $row, ?string $terms = null, bool $editorial = false): bool
+    public function ready(ChannelVariant $row, ?string $terms = null, bool $editorial = false, int $quantity = 1): bool
     {
-        return app(SellerLaunch::class)->hosted($row) && $this->configured($row, $terms, true, $editorial);
+        return app(SellerLaunch::class)->hosted($row) && $this->configured($row, $terms, true, $editorial)
+            && app(ShopifyLocationStock::class)->allows($row, $quantity);
     }
 
     public function configured(ChannelVariant $row, ?string $version = null, bool $requireLaunch = false, bool $editorial = false): bool

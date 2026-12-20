@@ -194,6 +194,10 @@ class StorefrontController extends Controller
         $goods = $catalog->items()->where('maker_slug', $makerSlug);
         $item = $goods->firstWhere('slug', $productSlug);
         abort_unless($item, 404);
+        $item['stock_status'] = app(\App\Services\Marketplace\ShopifyLocationStock::class)->editorialStatus($maker, $item);
+        if (in_array($item['stock_status'], ['unknown', 'sold_out'], true)) {
+            $item['checkout_url'] = null;
+        }
 
         $identity = $access->identity($request);
 

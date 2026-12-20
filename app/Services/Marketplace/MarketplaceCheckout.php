@@ -235,6 +235,7 @@ class MarketplaceCheckout
 
     private function assertAvailable(Listing $listing, string $group): void
     {
+        ShopifyLocationStock::guardNative($listing);
         abort_unless($listing->status === 'approved' && $listing->maker->status === 'approved', 422, 'This item is not available.');
         if ($group === 'shipping') {
             abort_unless($listing->shipping, 422, 'This item is available for pickup only.');

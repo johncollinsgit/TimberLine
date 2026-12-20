@@ -21,8 +21,14 @@
             @if($item['purchase_mode'] === 'quote')
                 <a class="button" rel="sponsored external" href="{{ $item['product_url'] }}">Request a quote from {{ $maker->name }}</a>
                 <p class="fine-print">The maker confirms your finish, delivery and final price before payment.</p>
+            @elseif(($item['stock_status'] ?? null) === 'sold_out')
+                <p>Sold out</p>
+            @elseif(($item['stock_status'] ?? null) === 'unknown')
+                <p>Stock unavailable. Check back soon.</p>
             @elseif(isset($item['checkout_url']))
                 <a class="button" href="{{ $item['checkout_url'] }}">Shop this product</a>
+            @elseif(($item['stock_status'] ?? null) === 'available')
+                <p>In stock at {{ $maker->name }}. Marketplace ordering is coming soon.</p>
             @else
                 <p>Preview this find and save it to your favorites. Marketplace ordering is coming to this product.</p>
             @endif

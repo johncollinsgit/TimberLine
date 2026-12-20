@@ -63,7 +63,7 @@ it('keeps two connected shops independent through checkout, payment reconciliati
         expect($request['query'])->toBe(MarketplaceHostedShopify::CART);
         $input = $request['variables']['input'];
         $submitted[$domain][] = $input;
-        $lines = array_map(fn ($line) => ['quantity' => $line['quantity'], 'merchandise' => ['id' => $line['merchandiseId'],
+        $lines = array_map(fn ($line) => ['quantity' => $line['quantity'], 'merchandise' => ['id' => $line['merchandiseId'], 'availableForSale' => true,
             'price' => ['currencyCode' => 'USD', 'amount' => $prices[basename($line['merchandiseId'])]]]], $input['lines']);
 
         return Http::response(['data' => ['cartCreate' => ['userErrors' => [], 'cart' => ['id' => 'gid://shopify/Cart/bag', 'checkoutUrl' => 'https://'.$domain.'/checkout/fixture', 'lines' => ['nodes' => array_reverse($lines)]]]]]);
