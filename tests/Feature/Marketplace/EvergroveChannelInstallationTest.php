@@ -427,6 +427,9 @@ test('an independent shop connects from Shopify and only its published variants 
     $run();
     expect(\App\Models\Marketplace\ChannelVariant::publiclyVisible()->sole()->variant_id)->toBe('11');
     expect($row->fresh()->snapshot)->toMatchArray(['price_cents' => 3200, 'photo' => 'https://cdn.shopify.com/new.jpg']);
+    $this->state->published[0]['variants']['nodes'][0]['media']['nodes'] = [['image' => ['url' => 'https://cdn.shopify.com/medium.jpg']]];
+    $run();
+    expect($row->fresh()->snapshot['photos'])->toBe(['https://cdn.shopify.com/medium.jpg', 'https://cdn.shopify.com/new.jpg']);
     $orders = app(\App\Services\Marketplace\StoreOrderChannels::class);
     $launch = app(\App\Services\Marketplace\MarketplaceLaunch::class);
     $switch = app(\App\Services\Marketplace\MarketplaceAccess::class)->settings();

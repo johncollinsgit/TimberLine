@@ -56,6 +56,13 @@ beforeEach(function (): void {
             'media' => ['nodes' => [['image' => ['url' => $source->photo]]]], 'product' => ['legacyResourceId' => '216',
                 'title' => $source->title, 'status' => $source->status, 'onlineStoreUrl' => 'https://maker.example.test/products/bowl']];
         $query = $request['query'];
+        if (isset($source->gallery)) {
+            $node['optionPhotos']['nodes'] = $source->gallery;
+            $node['product']['featuredMedia']['image']['url'] = 'https://cdn.shopify.com/cover.jpg';
+            $node['product']['hasOnlyDefaultVariant'] = $source->single ?? false;
+            $node['product']['media']['nodes'] = [['image' => ['url' => 'https://cdn.shopify.com/full-gallery.jpg']]];
+            expect($query)->toContain('optionPhotos: media', 'hasOnlyDefaultVariant');
+        }
         if (str_contains($query, 'SelectedCatalogHooks')) {
             return Http::response(['data' => ['shop' => $shop, 'webhookSubscriptions' => ['nodes' => array_values($source->hooks ?? []), 'pageInfo' => ['hasNextPage' => false]]]]);
         }
@@ -133,7 +140,7 @@ beforeEach(function (): void {
     });
 });
 
-test('shop and maker cards keep source products together and select the exact visible option', function (): void {
+test('shop and maker cards group source products with options available only on the product page', function (): void {
     $add = function (string $product, int $id, string $label, int $price, bool $available = true, string $title = 'Summer shirt') {
         return ChannelVariant::create(['maker_id' => $this->maker->id, 'shopify_store_id' => $this->shop->id,
             'shop_domain' => $this->shop->shop_domain, 'product_id' => $product, 'variant_id' => (string) $id,
@@ -158,9 +165,9 @@ test('shop and maker cards keep source products together and select the exact vi
         ->assertSee($available->snapshot['photo'])->assertSee('$32.00')->assertSee('/shop/store/'.$available->id, false);
 
     foreach (['/shop?q=shirt', '/makers/selected-goods?section=products'] as $path) {
-        $page = $this->get($this->host.$path)->assertOk()->assertSee('Medium')->assertSee('Small · Sold out')
+        $page = $this->get($this->host.$path)->assertOk()->assertSee('From $20.00')->assertDontSee('Choose an option')
             ->assertSee('Showing 1 to 12 of 13 results')->assertDontSee('Z shirt 11')
-            ->assertDontSee('Hidden size')->assertDontSee('Stale size')->assertDontSee('No matching goods today.')
+            ->assertDontSee('Hidden size')->assertDontSee('Stale size')->assertDontSee('Small · Sold out')->assertDontSee('No matching goods today.')
             ->assertDontSee('No products listed yet.')->assertSee('/shop/store/'.$medium->id, false);
         expect(substr_count($page->getContent(), '<h3>Summer shirt</h3>'))->toBe(2);
         $this->get($this->host.$path.'&store_variant='.$large->id)->assertOk()
@@ -179,8 +186,40 @@ test('shop and maker cards keep source products together and select the exact vi
     $otherStore = $sold->replicate();
     $otherStore->fill(['shop_domain' => 'second-store.myshopify.com', 'shopify_store_id' => null,
         'channel_installation_id' => $otherInstall->id, 'snapshot' => [...$sold->snapshot, 'option' => 'Other store size']])->save();
-    $split = $this->get($this->host.'/makers/selected-goods?section=products')->assertOk()->assertSee('Other store size');
+    $split = $this->get($this->host.'/makers/selected-goods?section=products')->assertOk()->assertDontSee('Other store size');
     expect(substr_count($split->getContent(), '<h3>Summer shirt</h3>'))->toBe(3);
+
+    $this->mock(ShopifySelectedCatalog::class)->shouldReceive('refresh')->once()->with($medium->id);
+    $this->get($this->host.'/shop/store/'.$medium->id)->assertOk()
+        ->assertSee('data-store-gallery', false)->assertSee('aria-label="Next photo"', false)
+        ->assertSeeInOrder(['src="'.$medium->snapshot['photo'].'"', 'src="'.$large->snapshot['photo'].'"'], false)
+        ->assertDontSee('https://cdn.shopify.com/14.jpg')->assertDontSee('https://cdn.shopify.com/15.jpg')->assertDontSee('https://cdn.shopify.com/16.jpg')
+        ->assertSee('Small · Sold out')->assertSee('data-store-options', false)->assertSee('>Medium</a>', false)->assertSee('>Large</a>', false)
+        ->assertSee('/shop/store/'.$large->id.'"', false)->assertDontSee('/shop/store/'.$sold->id.'"', false)
+        ->assertDontSee('Hidden size')->assertDontSee('Stale size')->assertDontSee('Unisex')->assertDontSee('Other store size');
+});
+
+test('detail photos deduplicate Shopify media and never mix in private options or untrusted sources', function () {
+    $this->provider->gallery = [
+        ['image' => ['url' => $this->provider->photo]], ['image' => null], [],
+        ['image' => ['url' => 'https://cdn.shopify.com/detail.jpg']],
+        ['image' => ['url' => 'https://cdn.shopify.com.untrusted.test/bar.jpg']],
+        ['image' => ['url' => 'https://user@cdn.shopify.com/foo.jpg']],
+        ['image' => ['url' => 'http://cdn.shopify.com/plain.jpg']],
+    ];
+    $row = app(ShopifySelectedCatalog::class)->select($this->maker, '172');
+    $url = $this->host.'/shop/store/'.$row->id;
+    $page = $this->get($url)->assertOk()->assertSeeInOrder(['first.jpg', 'detail.jpg', 'cover.jpg'])
+        ->assertDontSee('full-gallery.jpg')->assertDontSee('bar.jpg')->assertDontSee('foo.jpg')->assertDontSee('plain.jpg');
+    expect(array_column($page->viewData('gallery'), 'src'))->toBe([
+        $this->provider->photo, 'https://cdn.shopify.com/detail.jpg', 'https://cdn.shopify.com/cover.jpg',
+    ]);
+    $this->provider->single = true;
+    $this->provider->photo = null;
+    $this->provider->gallery = [];
+    $this->get($url)->assertOk()->assertSeeInOrder(['cover.jpg', 'full-gallery.jpg'])->assertDontSee('first.jpg');
+    $this->provider->single = false;
+    $this->get($url)->assertOk()->assertSee('cover.jpg')->assertDontSee('data-photo-step')->assertDontSee('full-gallery.jpg');
 });
 
 function catalogSignal(object $case, string $event, string $topic, array $payload, string $secret = 'signed-fixture')
