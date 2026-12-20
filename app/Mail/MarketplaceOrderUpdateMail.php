@@ -2,11 +2,13 @@
 
 namespace App\Mail;
 
+use App\Services\Marketplace\MarketCloseout;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Mail\Mailables\Headers;
+use Illuminate\Support\Str;
 
 class MarketplaceOrderUpdateMail extends Mailable
 {
@@ -27,13 +29,63 @@ class MarketplaceOrderUpdateMail extends Mailable
     public function summary(): string
     {
         return match ($this->receipt['kind']) {
-            'paid' => $this->receipt['maker'] ? 'Payment is confirmed. Prepare your items below.' : 'Payment is confirmed. Your makers will prepare your order.',
-            'refunded' => $this->receipt['maker'] ? 'A refund was confirmed. Review your items before packing.' : 'Your refund was confirmed. Your bank determines when it appears in your account.',
-            'ready' => 'Open your order for the pickup time, place and private collection code.',
+            'paid' => $this->receipt['maker'] ? 'Payment received. Check the order before packing.' : 'Thank you for supporting local makers.',
+            'refunded' => $this->receipt['maker'] ? 'Check the refund before packing this order.' : 'Your bank determines when the refund appears.',
+            'ready' => 'Open your order for the location, time and pickup code.',
             'collected' => 'Your maker marked this pickup collected.',
-            'shipped' => 'Your maker confirmed handoff. Open your order for tracking.',
-            'delivered' => 'The carrier marked this package delivered. Open your order for details.',
+            'shipped' => 'Your maker handed the package to the carrier. Open your order for tracking.',
+            'delivered' => 'The carrier marked this package as delivered.',
         };
+    }
+
+    /** Format only the frozen, recipient-scoped snapshot. Older deliveries have no price or photo. */
+    public static function itemDetails(array $item): array
+    {
+        $quantity = $item['quantity'] ?? null;
+        $product = $quantity === null || $quantity > 0;
+        $unit = $item['unit_price_cents'] ?? null;
+        $total = $item['line_total_cents'] ?? null;
+        $photo = $item['image_url'] ?? null;
+        $hasPhoto = $product && is_string($photo) && str_starts_with($photo, 'https://')
+            && filter_var($photo, FILTER_VALIDATE_URL) && parse_url($photo, PHP_URL_USER) === null;
+        $url = $item['url'] ?? null;
+        $hasLink = $product && is_string($url) && str_starts_with($url, 'https://')
+            && filter_var($url, FILTER_VALIDATE_URL) && parse_url($url, PHP_URL_HOST) === config('marketplace.host')
+            && parse_url($url, PHP_URL_USER) === null && parse_url($url, PHP_URL_PORT) === null
+            && parse_url($url, PHP_URL_QUERY) === null && parse_url($url, PHP_URL_FRAGMENT) === null
+            && preg_match('~\A/(?:products|shop/goods/[\w-]+)/[\w-]+\z~', parse_url($url, PHP_URL_PATH) ?? '');
+        $unitLabel = $product && is_int($unit) && ($quantity > 1 || $total === null)
+            ? (($item['price_is_from'] ?? false) ? 'From ' : '').MarketCloseout::money($unit)
+            : null;
+
+        return [
+            'title' => Str::squish($item['title'] ?? '') ?: 'Order item',
+            'maker' => Str::squish($item['maker'] ?? ''),
+            'image' => $hasPhoto ? $photo : null,
+            'url' => $hasLink ? $url : null,
+            'quantity' => $quantity,
+            'unit' => $unitLabel,
+            'total' => $quantity > 0 && is_int($total) ? MarketCloseout::money($total) : null,
+        ];
+    }
+
+    /** Show only charges supported by the buyer's original receipt. */
+    private function charges(): array
+    {
+        $breakdown = $this->receipt['breakdown'] ?? null;
+        if ($this->receipt['kind'] !== 'paid' || $this->receipt['maker'] || ! is_array($breakdown)) {
+            return [];
+        }
+        $subtotal = $breakdown['subtotal_cents'] ?? null;
+        $shipping = $breakdown['shipping_cents'] ?? null;
+        $tax = $breakdown['tax_cents'] ?? null;
+        if (! is_int($subtotal) || ! is_int($shipping) || ! is_int($tax)
+            || min($subtotal, $shipping, $tax) < 0
+            || $subtotal + $shipping + $tax !== ($this->receipt['amount_cents'] ?? null)) {
+            return [];
+        }
+
+        return array_map(MarketCloseout::money(...), array_filter(['Shipping' => $shipping, 'Sales tax' => $tax]));
     }
 
     public function envelope(): Envelope
@@ -58,7 +110,17 @@ class MarketplaceOrderUpdateMail extends Mailable
 
     public function content(): Content
     {
+        $maker = (bool) $this->receipt['maker'];
+        $amount = $this->receipt['amount_cents'] ?? null;
+
         return new Content(view: 'emails.marketplace-order-update', text: 'emails.marketplace-order-update-text',
-            with: ['heading' => $this->heading(), 'summary' => $this->summary()]);
+            with: [
+                'heading' => $this->heading(),
+                'summary' => $this->summary(),
+                'action' => $maker ? 'Open Maker orders' : 'View your order',
+                'charges' => $this->charges(),
+                'amountLabel' => $this->receipt['kind'] === 'refunded' ? 'Refund' : 'Total paid',
+                'amount' => ! $maker && is_int($amount) ? MarketCloseout::money($amount).' '.$this->receipt['currency'] : null,
+            ]);
     }
 }

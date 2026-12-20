@@ -138,6 +138,17 @@ class MakerController extends Controller
 
         abort_if($tab === 'earnings' && $request->attributes->has('studio_maker'), 403);
 
+        // A saved email link must still find the selected line after newer orders arrive.
+        $orderPage = null;
+        $pageSize = 20;
+        if ($tab === 'orders' && ! $request->hasAny(['page', 'open', 'pack'])
+            && preg_match('/^line-([1-9][0-9]{0,17})$/D', (string) $detail, $match)) {
+            $owned = OrderLine::where('maker_id', $maker->id);
+            if ((clone $owned)->whereKey($match[1])->exists()) {
+                $orderPage = 1 + intdiv($owned->where('id', '>', $match[1])->count(), $pageSize);
+            }
+        }
+
         // The daily view never loads listing forms, rate schedules or order history.
         $data = match ($tab) {
             'home' => ['home' => $daily->forMaker($maker)],
@@ -154,7 +165,7 @@ class MakerController extends Controller
                 $request->boolean('open') => $daily->actionableLines($maker),
                 default => OrderLine::query()->where('maker_id', $maker->id),
             })->when($tab === 'pickups', fn ($query) => $query->whereHas('order', fn ($order) => $order->where('group_key', 'like', 'pickup:%')))
-                ->with(['order.checkout', 'eventPickup.market'])->latest('id')->paginate(20)
+                ->with(['order.checkout', 'eventPickup.market'])->latest('id')->paginate($pageSize, page: $orderPage)
                 ->appends(array_filter(['tab' => $tab, 'pack' => $request->integer('pack'), 'open' => $request->boolean('open')]))],
             'markets' => ['markets' => \App\Models\Marketplace\Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>=', now())
                 ->with(['pickupLocation', 'makers' => fn ($q) => $q->where('marketplace_makers.id', $maker->id)])->orderBy('starts_at')->get()],

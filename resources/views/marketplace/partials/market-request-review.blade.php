@@ -3,8 +3,8 @@
     <section class="panel" aria-labelledby="bring-review">
         <span class="eyebrow">Bring it to market</span>
         <h2 id="bring-review">Review your request</h2>
-        <p><a class="text-link" href="{{ $marketRequest['product'] }}">{{ $marketRequest['label'] }}</a><br>
-            <a class="text-link" href="{{ route('marketplace.public.markets.show', $appearance->slug) }}">{{ $appearance->name }}</a> · {{ $appearance->dateLabel() }}<br>{{ $appearance->address }}</p>
+        @include('marketplace.partials.conversation-items', ['cards'=>[$marketRequest['item']]])
+        <p><a class="text-link" href="{{ route('marketplace.public.markets.show', $appearance->slug) }}">{{ $appearance->name }}</a> · {{ $appearance->dateLabel() }}<br>{{ $appearance->address }}</p>
         <form action="{{ $endpoint }}" method="post" class="stack">
             @csrf
             <input type="hidden" name="action" value="market_send">

@@ -1,3 +1,15 @@
+## Markets & Makers receipts and messages · December 19, 2026
+
+Order emails show the maker, product photo when available, quantity and
+purchase price. Buyer receipts itemize verified shipping and sales tax.
+The main button opens the buyer’s order or the maker’s own order line,
+even when the sale has moved to another page.
+
+Shoppers can attach the selected item and an optional quantity when
+asking a maker a question. Order threads show the relevant shop’s items.
+The Messages filter includes order and pickup conversations. Private
+message text stays inside the conversation.
+
 ## Markets & Makers card cancellations · December 17, 2026
 
 The card pilot shows a 30-minute countdown for eligible orders. Buyers can

@@ -3,7 +3,6 @@
 namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\Identity;
-use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
 use Illuminate\Database\Eloquent\Builder;
@@ -57,34 +56,19 @@ class MarketDayRequests
         if (! $market) {
             return null;
         }
-        if (preg_match('/^listing:([1-9][0-9]{0,18})$/D', $key, $matches)) {
-            $item = Listing::publiclyVisible()->where('maker_id', $makerId)
-                ->when($lock, fn ($q) => $q->lockForUpdate())->find($matches[1]);
-            if (! $item) {
-                return null;
-            }
-            $product = route('marketplace.public.product', $item->slug);
-            $title = $item->title;
-            $option = $item->variant_label;
-        } elseif (str_starts_with($key, 'good:')) {
-            $item = app(EditorialShopCatalog::class)->items()->whereStrict('maker_slug', $maker->slug)->firstWhere('slug', '===', substr($key, 5));
-            if (! $item || ($item['affiliate'] ?? false) || $item['purchase_mode'] === 'quote') {
-                return null;
-            }
-            $product = route('marketplace.public.shop.good', [$maker->slug, $item['slug']]);
-            $title = $item['title'];
-            $option = $item['variant_label'] ?? null;
-        } else {
+        $item = app(ConversationProducts::class)->preview($shopper, $maker, $key, $lock);
+        if (! $item) {
             return null;
         }
 
-        $label = $title.(filled($option) ? ' ('.$option.')' : '');
+        $product = $item['url'];
+        $label = $item['title'];
         $question = 'Could you bring “'.$label.'” to '.$market->name.' on '.$market->dateLabel().'? I’d like to see it in person.';
         // Bind the review to this shopper, exact option and published schedule. A reschedule needs a new review.
-        $stamp = hash_hmac('sha256', json_encode([$shopper->id, $makerId, $maker->name, $key, $product, $question,
+        $stamp = hash_hmac('sha256', json_encode([$item['stamp'], $question,
             $market->id, $market->address, $market->timezone, $market->starts_at->timestamp, $market->ends_at->timestamp], JSON_THROW_ON_ERROR), config('app.key'));
 
-        return compact('market', 'key', 'product', 'label', 'question', 'stamp');
+        return compact('market', 'key', 'product', 'label', 'question', 'stamp', 'item');
     }
 
     public function act(Identity $shopper, int $maker, array $data): void
@@ -111,7 +95,7 @@ class MarketDayRequests
             if (mb_strlen($body) > 2000) {
                 throw ValidationException::withMessages(['note' => 'Shorten your note before sending.']);
             }
-            $this->messages->send($shopper->id, $maker, false, ['request_id' => $data['request_id'], 'body' => $body]);
+            $this->messages->send($shopper->id, $maker, false, ['request_id' => $data['request_id'], 'body' => $body], $preview['item']);
         }, 3);
     }
 }
