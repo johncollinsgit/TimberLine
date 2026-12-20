@@ -805,7 +805,11 @@ test('continuous feed retries on demand and hides dismissed invitations on retur
     await next.scrollIntoViewIfNeeded();
     await expect(next).toHaveText('Try again');
     await next.click();
-    await page.locator('[data-hide-invitation]').click();
+    // Retry scrolls to the first new post. Move to the later invitation before tapping.
+    const dismiss = page.getByRole('button', {name: 'Hide maker invitations for a week'});
+    await dismiss.evaluate(button => button.scrollIntoView({block: 'center', behavior: 'instant'}));
+    await expect(dismiss).toBeInViewport({ratio: 1});
+    await dismiss.click();
     await expect(page.locator('[data-maker-invitation]')).toHaveCount(0);
     expect(batches).toEqual([2,2]);
     await page.goto('/?posts=2');
