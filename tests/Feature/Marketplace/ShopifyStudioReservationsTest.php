@@ -179,6 +179,38 @@ it('never returns inventory to a replacement item, location or installation', fu
         ->and(Operation::where('kind', ShopifyStudioReservations::RELEASE)->sole()->status)->toBe('prepared');
 })->with(['item', 'location', 'installation', 'grant', 'tracking']);
 
+it('accepts a complete adjustment with a null after-count on both the hold and return', function () {
+    $this->shop->adjustmentOverride = ['changes.0.quantityAfterChange' => null];
+    $checkout = ($this->hold)();
+    $this->stock->confirmReservations($checkout);
+    $this->stock->confirmReservations($checkout);
+    expect($this->shop->available)->toBe(0)
+        ->and(Operation::where('kind', ShopifyStudioReservations::HOLD)->sole()->status)->toBe('applied');
+    $this->stock->settle($checkout, false);
+    ($this->recover)();
+    ($this->recover)();
+    expect($this->shop->available)->toBe(1)->and($this->shop->deltas)->toBe([-1, 1])
+        ->and(Operation::where('kind', ShopifyStudioReservations::RELEASE)->sole()->status)->toBe('applied');
+});
+
+it('stops on an incomplete or conflicting Shopify receipt even when the count changes', function (string $field) {
+    $checkout = ($this->hold)();
+    $this->shop->adjustmentOverride = ['changes.0.quantityAfterChange' => null];
+    if ($field === 'missing') {
+        $this->shop->omitAfterQuantity = true;
+    } else {
+        $this->shop->adjustmentOverride[$field] = match ($field) {
+            'changes.0.quantityAfterChange' => 2,
+            'changes.0.delta' => -2,
+            default => 'different',
+        };
+    }
+    expect(fn () => $this->stock->confirmReservations($checkout))->toThrow(ValidationException::class);
+    expect($this->shop->available)->toBe(0)
+        ->and(Operation::where('kind', ShopifyStudioReservations::HOLD)->sole()->status)->toBe('sending')
+        ->and(fn () => $this->stock->settle($checkout, true))->toThrow(HttpException::class);
+})->with(['missing', 'referenceDocumentUri', 'changes.0.name', 'changes.0.delta', 'changes.0.item.id', 'changes.0.location.id', 'changes.0.quantityAfterChange']);
+
 it('avoids releasing stock on an unconfirmed return and replays the same key', function () {
     $checkout = ($this->hold)();
     $this->stock->confirmReservations($checkout);

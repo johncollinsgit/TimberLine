@@ -170,10 +170,13 @@ final class ShopifyStudioReservations
             }
             $changes = collect($group['changes'] ?? [])->whereStrict('name', 'available');
             $receipt = $changes->first();
+            // Shopify can return a null quantityAfterChange on the first successful write.
+            // The matched adjustment proves the change. A later stock read can include other sales.
             abort_unless(($reply['userErrors'] ?? null) === [] && ($group['referenceDocumentUri'] ?? null) === $request['input']['referenceDocumentUri']
                 && $changes->count() === 1 && ($receipt['delta'] ?? null) === $change['delta']
                 && data_get($receipt, 'item.id') === $change['inventoryItemId'] && data_get($receipt, 'location.id') === $change['locationId']
-                && ($receipt['quantityAfterChange'] ?? null) === $change['changeFromQuantity'] + $change['delta'], 409);
+                && array_key_exists('quantityAfterChange', $receipt)
+                && ($receipt['quantityAfterChange'] === null || $receipt['quantityAfterChange'] === $change['changeFromQuantity'] + $change['delta']), 409);
             $operation->update(['status' => 'applied', 'result' => [...$operation->result, 'receipt' => $receipt]]);
         });
     }

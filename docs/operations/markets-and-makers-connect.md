@@ -115,6 +115,9 @@ reference URI. Replays use the same request. Only a definitive stale
 comparison can trigger a fresh return request. Unresolved writes stop for
 review after one hour or three stale returns. Verify the original adjustment
 history before intervening. A stock count alone cannot prove a sale or return.
+Shopify can return a null `quantityAfterChange` on an accepted adjustment.
+Check the original reference, item, location and signed change to available
+units. A missing field or conflicting count still requires reconciliation.
 
 ### Pickup deadlines and directions
 

@@ -31,6 +31,10 @@ final class MarketplaceShopifyFixture
 
     public array $override = [];
 
+    public array $adjustmentOverride = [];
+
+    public bool $omitAfterQuantity = false;
+
     public bool $loseResponse = false;
 
     public bool $stale = false;
@@ -136,6 +140,14 @@ final class MarketplaceShopifyFixture
                 'name' => 'available', 'delta' => $change['delta'], 'quantityAfterChange' => $f->available,
                 'location' => ['id' => $change['locationId']], 'item' => ['id' => $change['inventoryItemId']],
             ]]], 'userErrors' => []];
+        }
+        if ($result['inventoryAdjustmentGroup']) {
+            foreach ($f->adjustmentOverride as $field => $value) {
+                data_set($result['inventoryAdjustmentGroup'], $field, $value);
+            }
+            if ($f->omitAfterQuantity) {
+                unset($result['inventoryAdjustmentGroup']['changes'][0]['quantityAfterChange']);
+            }
         }
         $response = ['data' => ['inventoryAdjustQuantities' => $result]];
         $f->responses[$key] = [$vars, $response];
