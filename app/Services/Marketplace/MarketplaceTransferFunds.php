@@ -10,6 +10,8 @@ class MarketplaceTransferFunds
 {
     private const LIVE_RESERVE_MINIMUM = 50000;
 
+    private const BALANCE_ERROR = 'Verify available marketplace funds including the refund reserve.';
+
     public function __construct(private MarketplaceStripePlatform $platform) {}
 
     public function reserveCents(): ?int
@@ -56,12 +58,34 @@ class MarketplaceTransferFunds
             }
         }
         $balance = $client->get(MarketplaceSupplierTransfers::API.'balance');
-        $available = collect($balance->json('available', []))->firstWhere('currency', 'usd')['amount'] ?? null;
-        abort_unless($balance->successful() && $balance->json('livemode') === $this->platform->live()
-            && is_int($available) && $available - $amount - $sending >= $reserve,
-            409, 'Verify available marketplace funds including the refund reserve.');
+        abort_unless($balance->successful() && $balance->json('livemode') === $this->platform->live(), 409, self::BALANCE_ERROR);
+        $available = $this->availableUsd($balance->json('available'));
+        $prefunding = $balance->json('refund_and_dispute_prefunding');
+        abort_unless($prefunding === null || is_array($prefunding), 409, self::BALANCE_ERROR);
+        $refunds = $this->availableUsd($prefunding['available'] ?? []) ?? 0;
 
-        return ['last_claim' => $lastClaim, 'reserve_cents' => $reserve, 'sending_cents' => $sending, 'available_cents' => $available];
+        // Stripe restricts prefunding to refunds and disputes. Even a surplus cannot pay a maker.
+        $paymentsReserve = max(0, $reserve - $refunds);
+        abort_unless($available !== null && $available - $amount - $sending >= $paymentsReserve, 409, self::BALANCE_ERROR);
+
+        return ['last_claim' => $lastClaim, 'reserve_cents' => $reserve, 'sending_cents' => $sending,
+            'available_cents' => $available, 'refund_prefunding_cents' => $refunds, 'payments_reserve_cents' => $paymentsReserve];
+    }
+
+    private function availableUsd(mixed $balances): ?int
+    {
+        abort_unless(is_array($balances) && array_is_list($balances), 409, self::BALANCE_ERROR);
+        $usd = null;
+        foreach ($balances as $balance) {
+            if (($balance['currency'] ?? null) !== 'usd') {
+                continue;
+            }
+            $amount = $balance['amount'] ?? null;
+            abort_unless($usd === null && is_int($amount) && $amount >= 0, 409, self::BALANCE_ERROR);
+            $usd = $amount;
+        }
+
+        return $usd;
     }
 
     /** Called under the shared marketplace settings lock before claiming a transfer. */
