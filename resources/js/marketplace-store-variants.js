@@ -4,13 +4,19 @@ let product = document.querySelector('[data-store-product]');
 if (product) {
     let pending;
     let disabled = [];
+    const showOptions = () => {
+        const field = product.querySelector('[data-store-variant-field]');
+        if (field) field.hidden = false;
+    };
+    showOptions();
 
-    document.addEventListener('click', async event => {
-        const link = event.target.closest('a[data-store-option]');
-        if (!link || !product.contains(link) || event.defaultPrevented || event.button !== 0
-            || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.origin !== location.origin) return;
+    document.addEventListener('change', async event => {
+        const select = event.target;
+        if (!select.matches('[data-store-options]') || !product.contains(select)) return;
+        const option = select.selectedOptions[0];
+        const url = new URL(option.dataset.url || location.href, location.href);
+        if (!option.dataset.url || url.origin !== location.origin) return;
 
-        event.preventDefault();
         pending?.abort();
         pending = undefined;
 
@@ -23,7 +29,7 @@ if (product) {
 
         status.classList.add('sr-only');
         status.textContent = '';
-        if (link.hasAttribute('aria-current')) {
+        if (option.value === product.dataset.storeProduct) {
             enableActions();
             return;
         }
@@ -35,34 +41,36 @@ if (product) {
         disabled.forEach(button => { button.disabled = true; });
 
         try {
-            const response = await fetch(link.href, { signal: controller.signal, redirect: 'error' });
+            const response = await fetch(url, { signal: controller.signal, redirect: 'error' });
             if (!response.ok) throw new Error('Option unavailable');
 
             const html = new DOMParser().parseFromString(await response.text(), 'text/html');
             const next = html.querySelector('[data-store-product]');
             if (pending !== controller) return;
-            if (next?.dataset.storeProduct !== link.dataset.storeOption) throw new Error('Product mismatch');
+            if (next?.dataset.storeProduct !== option.value) throw new Error('Product mismatch');
 
             const quantity = product.querySelector('[name="quantity"]');
             const nextQuantity = next.querySelector('[name="quantity"]');
             if (quantity?.validity.valid && nextQuantity) nextQuantity.value = quantity.value;
-            const focusOption = document.activeElement === link;
-            const top = product.querySelector('.store-product-options').getBoundingClientRect().top;
+            const focusOption = document.activeElement === select;
+            const top = select.getBoundingClientRect().top;
 
             product.replaceWith(next);
             product = next;
             disabled = [];
-            history.replaceState(history.state, '', link.href);
-            const options = product.querySelector('.store-product-options');
+            history.replaceState(history.state, '', url);
+            showOptions();
+            const options = product.querySelector('[data-store-options]');
             if (options) {
                 const offset = options.getBoundingClientRect().top - top;
                 if (Math.abs(offset) > 1) window.scrollBy({ top: offset, behavior: 'instant' });
             }
-            if (focusOption) product.querySelector('[aria-current="true"][data-store-option]')?.focus({ preventScroll: true });
+            if (focusOption) options?.focus({ preventScroll: true });
             product.querySelector('[data-store-option-status]').textContent =
-                [link.textContent.trim(), product.querySelector('[data-store-price]').textContent.trim()].join(' · ');
+                [option.textContent.trim(), product.querySelector('[data-store-price]').textContent.trim()].join(' · ');
         } catch {
             if (pending !== controller) return;
+            select.value = product.dataset.storeProduct;
             status.textContent = 'Couldn’t load this option. Try again.';
             status.classList.remove('sr-only');
         } finally {

@@ -184,7 +184,7 @@ test('shop and maker cards group source products with options available only on 
 
     $this->mock(ShopifySelectedCatalog::class)->shouldReceive('refresh')->once()->with($medium->id);
     $this->get($this->host.'/shop/store/'.$medium->id)->assertOk()
-        ->assertSee('Small · Sold out')->assertSee('>Medium</a>', false)->assertSee('>Large</a>', false)
+        ->assertSee('Small · Sold out')->assertSee('data-store-options', false)->assertSee('>Medium</a>', false)->assertSee('>Large</a>', false)
         ->assertSee('/shop/store/'.$large->id.'"', false)->assertDontSee('/shop/store/'.$sold->id.'"', false)
         ->assertDontSee('Hidden size')->assertDontSee('Stale size')->assertDontSee('Unisex')->assertDontSee('Other store size');
 });

@@ -1,9 +1,9 @@
 @extends('marketplace.layout')
 @section('title', $row->title)
 @section('content')
-<article @class(['page-shell narrow', 'hosted-product' => $canShopPay]) data-store-product="{{ $row->id }}">
-    @if($canShopPay && filled($row->snapshot['photo'] ?? null))
-        <img class="hosted-product-photo" src="{{ $row->snapshot['photo'] }}" alt="{{ $row->title }}" width="580" height="580">
+<article class="page-shell narrow hosted-product store-selection" data-store-product="{{ $row->id }}">
+    @if(filled($row->snapshot['photo'] ?? null))
+        <img class="hosted-product-photo store-preview-photo" src="{{ $row->snapshot['photo'] }}" alt="{{ $row->title }}" width="580" height="580">
     @endif
     <div class="hosted-product-details">
         <div class="hosted-product-maker">
@@ -20,33 +20,39 @@
                 <a class="hosted-product-save" href="{{ route('marketplace.public.account') }}">Sign in to save</a>
             @endif
         </div>
-        <h1>{{ $row->title }}</h1>
-        @if(!$canShopPay && filled($row->snapshot['photo'] ?? null))
-            <img class="store-preview-photo" src="{{ $row->snapshot['photo'] }}" alt="{{ $row->title }}" width="580" height="580">
-        @endif
-        <p data-store-price>@if($options->count() <= 1 && filled($row->snapshot['option'] ?? null) && $row->snapshot['option'] !== 'Default Title'){{ $row->snapshot['option'] }} · @endif<strong>${{ number_format($row->snapshot['price_cents'] / 100, 2) }}</strong></p>
+        <div class="store-selection-title">
+            <h1>{{ $row->title }}</h1>
+            <p data-store-price><strong>${{ number_format($row->snapshot['price_cents'] / 100, 2) }}</strong></p>
+        </div>
         @if($options->count() > 1)
-            <fieldset class="store-product-options">
-                <legend>Options</legend>
-                <div>
+            <div class="store-variant-field" data-store-variant-field hidden>
+                <label for="store-option">Option</label>
+                <select id="store-option" data-store-options>
                     @foreach($options as $option)
-                        @php($label = filled($option->snapshot['option'] ?? null) && $option->snapshot['option'] !== 'Default Title' ? $option->snapshot['option'] : 'Option '.$loop->iteration)
-                        @if($option->snapshot['available'] ?? false)
-                            <a href="{{ route('marketplace.public.selected-catalog.visit', $option->id) }}"
-                                data-store-option="{{ $option->id }}" @if($option->is($row)) aria-current="true" @endif>{{ $label }}</a>
-                        @else
-                            <span aria-disabled="true">{{ $label }} · Sold out</span>
-                        @endif
+                        @php($available = $option->snapshot['available'] ?? false)
+                        <option value="{{ $option->id }}" @selected($option->is($row)) @disabled(!$available)
+                            @if($available) data-url="{{ route('marketplace.public.selected-catalog.visit', $option->id) }}" @endif>
+                            {{ ($option->snapshot['option'] ?? null) === 'Default Title' ? 'Standard' : ($option->snapshot['option'] ?? 'Option '.$loop->iteration) }}{{ $available ? '' : ' · Sold out' }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+            <noscript>
+                <div class="store-variant-links">
+                    @foreach($options->filter(fn ($option) => $option->snapshot['available'] ?? false) as $option)
+                        <a href="{{ route('marketplace.public.selected-catalog.visit', $option->id) }}" @if($option->is($row)) aria-current="true" @endif>{{ $option->snapshot['option'] ?? 'Option '.$loop->iteration }}</a>
                     @endforeach
                 </div>
-            </fieldset>
+            </noscript>
+        @elseif(filled($row->snapshot['option'] ?? null) && $row->snapshot['option'] !== 'Default Title')
+            <small class="store-current-option">{{ $row->snapshot['option'] }}</small>
         @endif
         <p class="sr-only" data-store-option-status role="status"></p>
         @if($canBuy)
             @if(app()->environment('review'))
                 <p class="fine-print"><strong>Development store. Use Shopify test payment details.</strong></p>
             @endif
-            <form method="post" action="{{ route('marketplace.public.channel.checkout', $row->id) }}" @class(['hosted-pay-options' => $canShopPay])>@csrf
+            <form method="post" action="{{ route('marketplace.public.channel.checkout', $row->id) }}" @class(['store-selection-purchase', 'hosted-pay-options' => $canShopPay])>@csrf
                 <input type="hidden" name="key" value="{{ (string) Str::uuid() }}">
                 <div class="hosted-product-pick">
                     <label>Quantity<input type="number" inputmode="numeric" min="1" max="99" name="quantity" value="1" required></label>
@@ -55,7 +61,7 @@
                 @if($canShopPay)
                     @include('marketplace.partials.hosted-shop-pay')
                 @endif
-                <button class="{{ $canShopPay ? 'hosted-pay-other' : 'button secondary' }}">{{ $canShopPay ? 'Other payment methods' : 'Continue to Shopify checkout' }}</button>
+                <button class="store-checkout-link">{{ $canShopPay ? 'Other payment methods' : 'Continue to Shopify checkout' }}</button>
                 <p class="fine-print">{{ $row->maker->name }} handles delivery and returns.</p>
             </form>
         @else<p>Preview this find and save it to your favorites.</p>@endif
