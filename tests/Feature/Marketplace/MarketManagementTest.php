@@ -510,6 +510,12 @@ test('maker fulfillment pagination retains the orders section across more than t
     expect($first->viewData('lines')->count())->toBe(20)->and($first->viewData('lines')->pluck('title')->all())->not->toContain('Fictional owned item 1');
     $response = $this->get($url.'?page=2')->assertOk()->assertSee('page=1#orders', false)->assertSee('rel="prev">Previous</a>', false)->assertSeeText('Fictional owned item 1')->assertDontSeeText('Fictional owned item 21');
     expect($response->viewData('lines')->total())->toBe(21)->and($response->viewData('lines')->count())->toBe(1);
+    $lineId = $response->viewData('lines')->first()->id;
+    $emailLink = $url.'?tab=orders&detail=line-'.$lineId;
+    $this->get($emailLink)->assertOk()->assertSee('data-mm-detail="line-'.$lineId.'"', false)
+        ->assertSeeText('Fictional owned item 1')->assertDontSeeText('Fictional owned item 21');
+    $this->get($emailLink.'&page=1')->assertOk()->assertSeeText('Fictional owned item 21');
+    $this->get($url.'?tab=orders&detail=line-999999')->assertOk()->assertSeeText('Fictional owned item 21');
     Http::assertNothingSent();
 });
 
@@ -722,6 +728,54 @@ test('export maker directory examples for isolated browser tests', function (): 
         }
     }
 
+});
+
+test('order conversations show exact maker lines, safe photos and paid prices in the page and inline panel', function (): void {
+    $directory = storage_path('framework/testing/marketplace-messages');
+    if (getenv('MARKETPLACE_MESSAGE_FIXTURES') === '1') {
+        $this->withVite();
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+    }
+    $f = marketAdminFixture();
+    $order = marketTestSale($f);
+    $buyer = Identity::create(['email' => 'buyer@market.example.test', 'active' => true]);
+    $order->update(['identity_id' => $buyer->id]);
+    $photo = '/images/marketplace/categories/ceramics.jpg';
+    $f['listing']->update(['price_cents' => 8888, 'images' => [$photo]]);
+    if (getenv('MARKETPLACE_MESSAGE_FIXTURES') === '1') {
+        $store = Store::where('host', 'marketsandmakers.test')->sole();
+        $order->checkout->update(['snapshot' => [
+            'merchant' => ['store_id' => $store->id, 'tenant_id' => $store->tenant_id],
+            'lines' => [['listing_id' => $f['listing']->id, 'maker_id' => $f['maker']->id, 'images' => [$photo]]],
+        ]]);
+        $chat = app(\App\Services\Marketplace\OrderCorrespondence::class);
+        $chat->append($order->id, $f['maker']->id, $buyer, false, ['action' => 'allow', 'request_id' => (string) Str::uuid()]);
+        $chat->append($order->id, $f['maker']->id, $f['identity'], true, ['action' => 'message', 'request_id' => (string) Str::uuid(), 'body' => 'Your mugs are packed.']);
+        $notice = $this->withSession(['marketplace_identity' => $buyer->id])->get('https://marketsandmakers.test/account/notifications?messages=1')
+            ->assertOk()->assertSeeText('Qty 2')->assertSeeText('$90.00')->assertDontSeeText('Your mugs are packed.');
+        file_put_contents($directory.'/order-notifications.html', $notice->getContent());
+    }
+    $other = $order->lines()->sole()->replicate();
+    $other->maker_id = Maker::create(['name' => 'Other maker', 'slug' => 'other-maker', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Studio'])->id;
+    $other->title = 'Other private purchase';
+    $other->provider_line_gid = 'other-line';
+    $other->save();
+    foreach (['account' => $buyer, 'maker' => $f['identity']] as $role => $person) {
+        $this->withSession(['marketplace_identity' => $person->id]);
+        $url = 'https://marketsandmakers.test/'.$role.'/orders/'.$order->id.'/shops/'.$f['maker']->id.'/contact';
+        foreach (['', '?inline=1'] as $suffix) {
+            $response = $this->get($url.$suffix)->assertOk()->assertSeeText('Test market mug')->assertSeeText('Qty 2')
+                ->assertSee('45.00 each')->assertSee('90.00 total')->assertSee($photo)->assertSee('/products/test-market-mug')
+                ->assertDontSee('88.88')->assertDontSeeText('Other private purchase');
+            if ($role === 'account' && getenv('MARKETPLACE_MESSAGE_FIXTURES') === '1') {
+                file_put_contents($directory.($suffix ? '/order-inline.html' : '/order.html'), $response->getContent());
+            }
+        }
+    }
+    $order->lines()->where('maker_id', $f['maker']->id)->update(['refunded_quantity' => 1]);
+    $f['listing']->update(['status' => 'pending']);
+    $this->get($url)->assertOk()->assertSeeText('Qty 1')->assertSee('45.00')->assertSeeText('1 refunded')
+        ->assertDontSee($photo)->assertDontSee('/products/test-market-mug');
 });
 
 test('a private order keeps notes separate from buyer and verified pickup conversations', function (): void {

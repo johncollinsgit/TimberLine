@@ -58,8 +58,9 @@ class OrderCorrespondence
             $contact = $pickup && ($active || ! $shop) ? $journal['contact'] : [];
             $enabled = $journal['enabled'];
             $collectorChat = $shop && $active && $collector && ($contact['accepted'] ?? false);
+            $orderItems = app(ConversationProducts::class)->forOrder($maker, $order, $lines);
 
-            return compact('order', 'maker', 'collectorChat', 'shop', 'email', 'events', 'contact', 'enabled', 'active', 'pickup', 'canChat', 'lines');
+            return compact('order', 'maker', 'collectorChat', 'shop', 'email', 'events', 'contact', 'enabled', 'active', 'pickup', 'canChat', 'lines', 'orderItems');
         }
 
         return compact('order', 'maker', 'collector', 'buyer', 'entry', 'journal', 'uuid', 'active', 'pickup', 'canChat', 'lines');

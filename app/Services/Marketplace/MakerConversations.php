@@ -63,9 +63,9 @@ class MakerConversations
         }, 3);
     }
 
-    public function send(int $shopper, int $maker, bool $fromMaker, array $data): void
+    public function send(int $shopper, int $maker, bool $fromMaker, array $data, ?array $product = null): void
     {
-        DB::transaction(function () use ($shopper, $maker, $fromMaker, $data): void {
+        DB::transaction(function () use ($shopper, $maker, $fromMaker, $data, $product): void {
             // Unfollowing, sending and closing serialize on the shopper, even before a first conversation exists.
             $this->lockShopper($shopper);
             $thread = $this->pair($shopper, $maker)->lockForUpdate()->first();
@@ -85,6 +85,9 @@ class MakerConversations
             ]);
             $message = MakerMessage::create(['conversation_id' => $id, 'from_maker' => $fromMaker, 'request_id' => $data['request_id'],
                 'body' => $data['body'], 'created_at' => $now]);
+            if ($product && ! $fromMaker) {
+                app(ConversationProducts::class)->attach($message->id, $id, $maker, $product, $data['quantity'] ?? null);
+            }
             $this->pair($shopper, $maker)->update(['updated_at' => $now]);
             app(MarketplaceNotifications::class)->conversation($shopper, $maker, $id, $message->id, $fromMaker);
         }, 3);
