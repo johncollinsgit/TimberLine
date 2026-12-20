@@ -170,7 +170,17 @@ final class MakerAgreement
             'accepted' => $record, 'terms' => $record->details['agreement'],
         ]);
 
-        return compact('agreements', 'path', 'marketplace', 'history');
+        $scheduleReady = $this->scheduleReady();
+
+        return compact('agreements', 'path', 'marketplace', 'history', 'scheduleReady');
+    }
+
+    /** A missing payout calendar during rollout is not consent to a weekly schedule. */
+    private function scheduleReady(): bool
+    {
+        return config('marketplace.checkout_provider') !== 'everbranch'
+            || ! config('marketplace.stripe_platform.live')
+            || is_bool(config('marketplace.stripe_platform.business_day_payouts'));
     }
 
     private function marketplace(?string $path): bool
@@ -192,6 +202,9 @@ final class MakerAgreement
             abort_unless(Identity::whereKey($owner->id)->where('active', true)->lockForUpdate()->first()
                 && Membership::where('maker_id', $maker->id)->where('identity_id', $owner->id)
                     ->where('role', 'owner')->where('active', true)->lockForUpdate()->first(), 403);
+            if (! $this->scheduleReady()) {
+                throw ValidationException::withMessages(['rate' => 'Review the agreement when your payout schedule is confirmed.']);
+            }
             $offer = $this->current($maker)->get($rateId);
             $agreement = $offer ? $this->terms($maker, $offer['rate'], $offer['scope']) : null;
             if (! $agreement || ! hash_equals($this->digest($agreement, $owner), $digest)) {

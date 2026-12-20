@@ -27,6 +27,8 @@
                                 <p class="preserve-lines">{{ $rate->terms }}</p>
                             @endif
                         </details>
+                    @elseif(!$scheduleReady)
+                        <p>You can review and sign once your payout schedule is confirmed.</p>
                     @else
                         <p>{{ $terms['operator'] }}</p>
                         @isset($terms['clauses']['Payouts'])

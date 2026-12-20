@@ -90,6 +90,17 @@ it('records one consented native agreement and shows the frozen copy and next st
     Http::assertNothingSent();
 });
 
+it('never substitutes a weekly schedule while the live calendar is unavailable', function () {
+    config(['marketplace.stripe_platform.live' => true, 'marketplace.stripe_platform.business_day_payouts' => null]);
+    $this->get($this->screen)->assertOk()->assertSeeText('once your payout schedule is confirmed')
+        ->assertDontSeeText('Mondays')->assertDontSeeText('Accept agreement');
+    $this->post($this->base.'/rates', ($this->review)())->assertSessionHasErrors('rate');
+    expect(RateAcceptance::count())->toBe(0);
+    config(['marketplace.stripe_platform.business_day_payouts' => true]);
+    $this->get($this->screen)->assertSeeText('third US banking day')->assertSeeText('Accept agreement');
+    Http::assertNothingSent();
+});
+
 it('rejects a stale offer, a different signing owner, changed approval and revoked access', function () {
     $data = ($this->review)();
     $url = $this->base.'/rates';
