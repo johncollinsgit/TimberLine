@@ -134,7 +134,8 @@ beforeEach(function () {
                 'details_submitted' => true, 'payouts_enabled' => true, 'metadata' => $provider->recipient],
             '/v1/disputes' => ['has_more' => false, 'data' => $provider->disputes],
             '/v1/refunds' => ['has_more' => false, 'data' => $provider->refunds],
-            '/v1/balance' => ['livemode' => $provider->balanceLive ?? false, 'available' => [['amount' => $provider->available, 'currency' => 'usd']]],
+            '/v1/balance' => ['livemode' => $provider->balanceLive ?? false, 'available' => [['amount' => $provider->available, 'currency' => 'usd']],
+                ...($provider->extraBalances ?? [])],
             '/v1/transfers' => ['has_more' => false, 'data' => isset($provider->transfer) ? [$provider->transfer] : []],
             '/v1/payouts' => isset($provider->payoutPage) ? ($provider->payoutPage)($request) : ['has_more' => false, 'data' => $provider->payouts ?? [$provider->payout]],
             '/v1/payouts/'.$provider->payout['id'] => $provider->payout,
@@ -707,6 +708,77 @@ it('checks the live pilot balance before accepting a new card and preserves in-f
     $this->provider->available = 58135;
     expect($funds->check($client, 3200))->toMatchArray(['reserve_cents' => 50000, 'sending_cents' => 4935]);
     expect($this->provider->sent)->toBe(0);
+});
+
+it('counts only settled USD refund prefunding for the live pilot and keeps maker claims in payments', function () {
+    config(['marketplace.stripe_platform.live' => true, 'marketplace.stripe_platform.refund_reserve_cents' => 50000]);
+    $merchant = ['stripe_platform' => true, 'livemode' => true];
+    $platform = Mockery::mock(MarketplaceStripePlatform::class)->makePartial();
+    $client = Http::asForm()->withToken(config('marketplace.stripe_platform.secret'));
+    $platform->shouldReceive('forOrder')->with($merchant)->andReturn($client);
+    $funds = new MarketplaceTransferFunds($platform);
+    $this->provider->available = 0;
+    $this->provider->extraBalances = ['refund_and_dispute_prefunding' => [
+        'available' => [['currency' => 'usd', 'amount' => 50000]],
+    ]];
+    expect(fn () => $funds->assertPilotFunded($merchant))->toThrow(HttpException::class);
+    $this->provider->balanceLive = true;
+    $funds->assertPilotFunded($merchant);
+    expect(fn () => $funds->check($client, 1))->toThrow(HttpException::class);
+    foreach ([[], [['currency' => 'usd', 'amount' => -1]], [['currency' => 'eur', 'amount' => 50000]]] as $payments) {
+        $this->provider->extraBalances['available'] = $payments;
+        expect(fn () => $funds->assertPilotFunded($merchant))->toThrow(HttpException::class);
+    }
+    unset($this->provider->extraBalances['available']);
+    $this->provider->extraBalances['refund_and_dispute_prefunding']['available'][0]['amount'] = 49999;
+    expect(fn () => $funds->assertPilotFunded($merchant))->toThrow(HttpException::class);
+    $this->provider->available = 1;
+    $funds->assertPilotFunded($merchant);
+
+    Operation::create(['kind' => MarketplaceMakerSettlements::KIND, 'uuid' => (string) Str::uuid(), 'subject_id' => 123,
+        'status' => 'sending', 'payload' => ['source' => 'acct_market', 'live' => true,
+            'request' => ['amount' => 4935, 'currency' => 'usd']]]);
+    $this->provider->extraBalances['refund_and_dispute_prefunding']['available'][0]['amount'] = 90000;
+    expect(fn () => $funds->assertPilotFunded($merchant))->toThrow(HttpException::class);
+    $this->provider->available = 8134;
+    expect(fn () => $funds->check($client, 3200))->toThrow(HttpException::class);
+    $this->provider->available = 8135;
+    expect($funds->check($client, 3200))->toMatchArray(['reserve_cents' => 50000, 'sending_cents' => 4935,
+        'available_cents' => 8135, 'refund_prefunding_cents' => 90000, 'payments_reserve_cents' => 0]);
+    expect($this->provider->sent)->toBe(0);
+});
+
+it('does not use pending, non-USD, unrelated or malformed funds to release earnings', function (array $prefunding) {
+    config(['marketplace.stripe_platform.refund_reserve_cents' => 50000]);
+    $this->provider->available = 4325;
+    $this->provider->extraBalances = ['refund_and_dispute_prefunding' => $prefunding,
+        'pending' => [['currency' => 'usd', 'amount' => 50000]], 'connect_reserved' => [['currency' => 'usd', 'amount' => 50000]]];
+    expect(fn () => app(MarketplaceMakerSettlements::class)->settle($this->maker->id))->toThrow(HttpException::class)
+        ->and(Statement::count())->toBe(0)->and($this->provider->sent)->toBe(0);
+})->with([
+    'awaiting settlement' => [['pending' => [['currency' => 'usd', 'amount' => 50000]]]],
+    'another currency' => [['available' => [['currency' => 'cad', 'amount' => 50000]]]],
+    'string amount' => [['available' => [['currency' => 'usd', 'amount' => '50000']]]],
+    'negative amount' => [['available' => [['currency' => 'usd', 'amount' => -1]]]],
+    'duplicate USD' => [['available' => [['currency' => 'usd', 'amount' => 50000], ['currency' => 'usd', 'amount' => 50000]]]],
+    'invalid list' => [['available' => 'bad data']],
+]);
+
+it('deducts only the unfunded portion of the reserve from spendable payments and audits both balances', function () {
+    config(['marketplace.stripe_platform.refund_reserve_cents' => 50000]);
+    $this->provider->extraBalances = ['refund_and_dispute_prefunding' => ['available' => [
+        ['currency' => 'cad', 'amount' => 50000], ['currency' => 'usd', 'amount' => 48000],
+    ]]];
+    $service = app(MarketplaceMakerSettlements::class);
+    $this->provider->available = 6324;
+    expect(fn () => $service->settle($this->maker->id))->toThrow(HttpException::class)
+        ->and($this->provider->sent)->toBe(0);
+    $this->provider->available = 6325;
+    expect($service->settle($this->maker->id)->amount_cents)->toBe(4325)
+        ->and($this->provider->sent)->toBe(1)
+        ->and(Audit::where('action', 'statement.automatic_transfer_requested')->sole()->details['balance_check'])
+        ->toMatchArray(['reserve_cents' => 50000, 'available_cents' => 6325,
+            'refund_prefunding_cents' => 48000, 'payments_reserve_cents' => 2000]);
 });
 
 it('preserves the reserve and outstanding platform claims in the balance check', function () {
