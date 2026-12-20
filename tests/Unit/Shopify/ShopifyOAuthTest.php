@@ -35,6 +35,17 @@ test('shopify oauth includes candle cash discount scopes when configured', funct
     expect($scopes)->toContain('read_customers');
 });
 
+test('studio inventory adjustments need a separate retail grant and never expand normal store installs', function (): void {
+    $retail = file_get_contents(base_path('shopify.app.toml'));
+    $wholesale = file_get_contents(base_path('shopify.app.wholesale.toml'));
+    expect($retail)->toMatch('/^optional_scopes\s*=\s*\[\s*"write_inventory"\s*\]\s*$/m')
+        ->not->toMatch('/^scopes\s*=.*\bwrite_inventory\b/m')
+        ->and($wholesale)->not->toContain('write_inventory');
+    foreach (['retail', 'wholesale'] as $role) {
+        expect(app(ShopifyOAuth::class)->requestedScopes(config('services.shopify.stores.'.$role)))->not->toContain('write_inventory');
+    }
+});
+
 test('shopify app config scopes include every runtime oauth requested scope', function (): void {
     $appToml = file_get_contents(base_path('shopify.app.toml'));
     expect(is_string($appToml))->toBeTrue();

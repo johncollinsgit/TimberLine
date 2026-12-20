@@ -80,7 +80,18 @@ The separate invited buyer, maker/listing, payout, seller approval and manual
 card checks still apply. Repeat the pickup rehearsal after changing the
 binding or listing. Only that product can prove the studio rehearsal.
 
-- Use a Shopify partner development store for a local Stripe test run.
+- The retail app declares [optional inventory access](https://shopify.dev/docs/apps/build/authentication-authorization/manage-access-scopes).
+  A Forge deploy does not publish a Shopify app version or grant the permission.
+  Review the retail app version separately, including its extensions. After
+  publishing the optional scope, ask the store owner to grant only
+  `write_inventory` using [Shopify’s optional scope flow](https://shopify.dev/docs/apps/build/authentication-authorization/app-installation/manage-access-scopes).
+  Open `https://admin.shopify.com/store/{store_handle}/oauth/install?client_id={retail_client_id}&optional_scopes=write_inventory`
+  for the reviewed store and app. Verify the grant with
+  `currentAppInstallation.accessScopes` using that installation. A regular
+  reinstall will not request it. Leave the wholesale and sales channel apps alone.
+- Use a Shopify partner development store with its own test app and
+  separate callbacks for a local Stripe test run. Check the shop's
+  `plan.partnerDevelopment` value first. The CLI default can point at a live store.
   Verify the retail installation has product and location reads plus
   `write_inventory`. Use Shopify Admin GraphQL 2026-10. A production sale
   requires production mode and a non-development retail store.
@@ -104,6 +115,37 @@ reference URI. Replays use the same request. Only a definitive stale
 comparison can trigger a fresh return request. Unresolved writes stop for
 review after one hour or three stale returns. Verify the original adjustment
 history before intervening. A stock count alone cannot prove a sale or return.
+
+### Pickup deadlines and directions
+
+The maker chooses when quantities should be final in market local time.
+Use the earliest event, maker or product preparation limit. Close new event
+checkouts 45 minutes before that instant. With a 5 pm limit, shoppers must
+start before 4:15 pm. The marketplace card form gives each shopper 15 minutes
+to pay and 30 minutes from authorization to cancel. Reloads preserve the
+original clock. A retry with the same checkout ID, shopper, session, bag
+and pickup terms can resume a valid reservation across the cutoff. A fresh
+checkout cannot. Keep the agreed final deadline in the order snapshot.
+
+Keep `MARKETPLACE_EVENT_CARDS` off in production until event pickup has
+its own payment approval. This switch cannot enable checkout or bypass
+invitation, listing, funding, tax, account or sales limits. Studio inventory
+is restricted to its reviewed location. Other pickup locations require a
+separate stock allocation.
+
+Verify an approved maker with active pickup, valid hours, an active offer
+and stock can take a reservation before a booth is assigned. Assign, move and
+clear the booth and check that only affected shoppers receive each change once.
+Keep buyer pickup codes private. Confirm cancellations, venue changes and
+withdrawals continue to trigger review. Reconcile uncertain payments before
+adding their quantities to packing lists.
+
+Open **Pack pickups** to check paid units by event and product. The amount
+to pack excludes units already ready and units under review. In **Operations →
+Orders → Payment links needing review**, match overdue references with the
+original Stripe account before releasing stock or taking another payment.
+For a canceled Shopify hold, verify the return against the original store,
+item and location even if the listing price or publication status changed.
 
 ## Rollout plan
 

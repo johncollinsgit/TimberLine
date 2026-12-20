@@ -2761,7 +2761,12 @@ test('an event checkout started one second before closing keeps its payment and 
     $row = Checkout::sole();
     expect($row->expires_at->timestamp)->toBe(now()->addMinutes(15)->timestamp)
         ->and($row->snapshot['lines'][0]['pickup_terms'])->toHaveKey('booth_at_selection', 'Booth pending');
-    $this->travel(899)->seconds();
+    $originalDeadline = $row->expires_at->timestamp;
+    $this->travel(1)->second();
+    $this->post($base.'/checkout', ['uuid' => (string) Str::uuid(), 'group' => $group])->assertUnprocessable();
+    $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
+    expect(Checkout::sole()->expires_at->timestamp)->toBe($originalDeadline);
+    $this->travel(898)->seconds();
     $this->get($url)->assertOk()->assertSee('Time to pay')->assertSee('00:01');
     $this->postJson($url.'/check-access')->assertOk();
     marketCardAuthorize($state);
@@ -2791,6 +2796,78 @@ test('a card authorized at the payment deadline is voided once and the shopper k
     expect($checkout->refresh()->status)->toBe('cancelled')->and($state->voids)->toBe(1)
         ->and(session('marketplace_cart'))->toBe($bag)->and($state->captures)->toBe(0)->and(Order::count())->toBe(0);
 });
+
+test('the studio pilot holds the last Shopify trimmer once through a native card checkout', function (string $outcome) {
+    $this->freezeSecond();
+    extract(marketCardSetup());
+    $base = 'https://marketsandmakers.test';
+    $tenant = Tenant::create(['name' => 'Forest Fixture', 'slug' => 'forest-fixture']);
+    $f['maker']->update(['tenant_id' => $tenant->id, 'slug' => $tenant->slug, 'private_details' => ['delivery' => ['pickup' => true]]]);
+    $f['listing'] = Listing::create(['maker_id' => $f['maker']->id, 'title' => 'Wick Trimmer', 'slug' => 'wick-trimmer',
+        'category' => 'Home', 'description' => 'A trimmer', 'images' => ['https://fixture.example.test/photo.jpg'],
+        'price_cents' => 1200, 'shipping' => false, 'status' => 'approved', 'revision' => 1, 'published_revision' => 1]);
+    $pickup = \App\Models\Marketplace\PickupLocation::create(['name' => 'Studio · Suite 8', 'address' => '100 Example Street', 'instructions' => 'Wait for pickup confirmation.',
+        'active' => true, 'shopify_location_gid' => 'eb:studio', 'tax_address' => ['line1' => '100 Example Street', 'city' => 'Easley', 'state' => 'SC', 'postal_code' => '29642', 'country' => 'US']]);
+    $buyer = marketPilotBuyer($this, $f, $other);
+    config(['marketplace.stripe_platform.pilot_maker_listings' => $f['maker']->id.':'.$f['listing']->id]);
+    $shop = \Tests\Support\MarketplaceShopifyFixture::bind($f['maker'], $f['listing'], $pickup);
+    $group = 'pickup:'.$pickup->id;
+    $this->post($base.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => $group])->assertRedirect('/cart');
+    $bag = session('marketplace_cart');
+    expect($shop->available)->toBe(1)->and($shop->deltas)->toBeEmpty();
+    $uuid = (string) Str::uuid();
+    $url = $base.'/checkout/'.$uuid;
+    $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
+    $this->get($url)->assertOk()->assertSee('Wick Trimmer')->assertSee('$12.84')->assertSee('15:00');
+    $deadline = now()->addMinutes(15);
+    $this->travel(6)->minutes();
+    $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
+    $this->get($url)->assertOk()->assertSee('09:00');
+    $row = Checkout::sole();
+    expect($shop->available)->toBe(0)->and($shop->deltas)->toBe([-1])
+        ->and($row->expires_at->timestamp)->toBe($deadline->timestamp)->and($row->snapshot['shopify_stock'])->toBeTrue()
+        ->and($state->intent['amount'])->toBe(1284)->and($row->snapshot['lines'][0])->not->toHaveKey('external_store');
+    if ($outcome === 'expiry') {
+        $this->travelTo($deadline);
+    } else {
+        $this->postJson($url.'/check-access')->assertOk();
+        marketCardAuthorize($state);
+        replayNativePlatformEvent($this, 'payment_intent.amount_capturable_updated', $state->intent);
+        expect($row->refresh()->status)->toBe('card_held')->and($row->provider_cart['cancel_until'])->toBe(now()->addMinutes(30)->timestamp);
+        $this->travel(1799)->seconds();
+        if ($outcome === 'cancel') {
+            $this->post($url.'/cancel', ['action' => 'all', 'revision' => 0])->assertRedirect();
+        } else {
+            $this->travel(1)->second();
+        }
+    }
+    foreach ([1, 2] as $_) {
+        $this->artisan('marketplace:process-cards')->assertSuccessful()->run();
+        $this->artisan('marketplace:recover-shopify-stock')->assertSuccessful()->run();
+    }
+    expect($shop->source->fresh()->inventory_quantity)->toBe(6);
+    if ($outcome !== 'collect') {
+        expect($state->voids)->toBe(1)->and($state->captures)->toBe(0)->and(Order::count())->toBe(0)
+            ->and(LedgerEntry::count())->toBe(0)->and($shop->deltas)->toBe([-1, 1])->and($shop->available)->toBe(1)
+            ->and(session('marketplace_cart'))->toBe($bag);
+
+        return;
+    }
+    replayNativePlatformEvent($this, 'payment_intent.succeeded', $state->intent);
+    $order = Order::sole();
+    $line = $order->lines()->sole();
+    expect($order->identity_id)->toBe($buyer->id)->and($order->tax_cents)->toBe(84)->and($order->total_cents)->toBe(1284)
+        ->and($line->listing_id)->toBe($f['listing']->id)->and($state->captures)->toBe(1)->and($state->voids)->toBe(0);
+    $action = $base.'/maker/'.$f['maker']->id.'/orders/'.$line->id;
+    $this->withSession(['marketplace_identity' => $f['identity']->id])->post($action, ['uuid' => (string) Str::uuid(), 'action' => 'ready'])->assertRedirect();
+    $this->post($action, ['uuid' => (string) Str::uuid(), 'action' => 'collected', 'pickup_code' => 'WRONG'])->assertUnprocessable();
+    expect($line->fresh()->fulfilled_at)->toBeNull();
+    $handoff = ['uuid' => (string) Str::uuid(), 'action' => 'collected', 'pickup_code' => app(\App\Services\Marketplace\MarketplaceFulfillment::class)->pickupCode($line)];
+    $this->post($action, $handoff)->assertRedirect();
+    $this->post($action, $handoff)->assertRedirect();
+    expect($line->fresh()->fulfillment_status)->toBe('fulfilled')->and($shop->deltas)->toBe([-1])->and($shop->available)->toBe(0)
+        ->and(\App\Models\Marketplace\Audit::where('action', 'native.fulfillment.collected')->where('subject_id', $line->id)->count())->toBe(1);
+})->with(['expiry', 'cancel', 'collect']);
 
 test('native card pilot voids stale or missing preflight holds before capture', function (string $case) {
     $this->freezeSecond();

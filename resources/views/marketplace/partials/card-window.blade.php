@@ -90,6 +90,9 @@
         <a class="button" href="{{ route('marketplace.public.checkout.status', $attempt->uuid) }}" id="mm-card-retry" hidden>Reload card form</a>
     </form>
     @push('scripts')
+    <script>
+        document.getElementById('mm-pay-clock').dataset.started = Date.now();
+    </script>
     <script src="https://js.stripe.com/clover/stripe.js"></script>
     <script>
     (() => {
@@ -98,8 +101,10 @@
         const check = document.getElementById('mm-refresh');
         const button = form.querySelector('button');
         const clock = document.getElementById('mm-pay-clock');
-        const started = Date.now();
-        const remaining = () => Number(clock.dataset.left)*1000 - Math.max(performance.now(), Date.now()-started);
+        const started = Number(clock.dataset.started);
+        const elapsed = Date.now()-started;
+        const mounted = performance.now();
+        const remaining = () => Number(clock.dataset.left)*1000 - Math.max(elapsed+performance.now()-mounted, Date.now()-started);
         let submitting = false;
         const updateClock = () => {
             const left = Math.max(0, Math.ceil(remaining()/1000));

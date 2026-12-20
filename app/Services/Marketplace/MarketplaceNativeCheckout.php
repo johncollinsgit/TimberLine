@@ -186,6 +186,15 @@ class MarketplaceNativeCheckout
             $settings = app(MarketplaceAccess::class)->settings();
             $promotion = (int) ($settings->readiness['promotion_bps'] ?? 0);
             abort_unless($promotion >= 0 && $promotion <= 10000, 422);
+            $existing = Checkout::where('uuid', $uuid)->first();
+            $viewer = app(MarketplaceAccess::class)->identity($request);
+            abort_if($existing?->identity_id && $existing->identity_id !== $viewer?->id, 404);
+            // A lost response can put the same submit on the other side of the event cutoff.
+            // Rebuild its original fingerprint. Only a matching, still-open card can resume.
+            $reserved = $existing && $existing->session_hash === $owner && $existing->group_key === $group
+                && $provider === 'stripe' && str_starts_with($group, 'pickup:') && $existing->expires_at->isFuture()
+                && in_array($existing->status, ['card_setup', 'card_ready'], true) && ($existing->snapshot['manual_card'] ?? false)
+                    ? array_column($existing->snapshot['lines'], 'pickup_terms', 'cart_key') : [];
             foreach ($groups[$group]['lines'] as $entry) {
                 $listing = Listing::query()->with('maker')->lockForUpdate()->findOrFail($entry['listing']->id);
                 $lockedListings[] = $listing;
@@ -198,7 +207,14 @@ class MarketplaceNativeCheckout
                 // The existing reservation can contain the last unit on an idempotent retry.
                 // New attempts still reserve each unit under the listing lock below.
                 app(SellerLaunch::class)->guard($listing, $group, checkStock: false);
-                $policy = app(EventPickupOffers::class)->termsFor($listing, $group, $entry['quantity'], app(MarketplaceAccess::class)->identity($request), $entry);
+                if ($terms = $reserved[$entry['key']] ?? null) {
+                    abort_unless($viewer && $terms['agreed_by'] === $viewer->id && $terms['agreement'] === ($entry['agreement'] ?? null)
+                        && (int) $terms['ask_id'] === (int) ($entry['ask_id'] ?? 0), 409, 'This request has different pickup terms.');
+                    unset($terms['booth_at_selection']);
+                    $policy = ['pickup_terms' => $terms];
+                } else {
+                    $policy = app(EventPickupOffers::class)->termsFor($listing, $group, $entry['quantity'], $viewer, $entry);
+                }
                 $amounts = $rates->checkoutAmounts($listing, $rate);
                 $discount = MarketplaceRates::percentage($listing->price_cents, $promotion);
                 abort_unless($listing->price_cents - $discount >= 50, 422, 'The discounted item must be at least $0.50.');
@@ -238,8 +254,7 @@ class MarketplaceNativeCheckout
             }
             $shippingCollected = $freeShipping ? 0 : array_sum($shippingByMaker);
             $fingerprint = hash('sha256', json_encode([$lines, $shippingByMaker, $shippingCollected, $shippingActor, $merchant, $provider, ...($carrier ? [$carrier] : [])]));
-            if ($existing = Checkout::where('uuid', $uuid)->first()) {
-                abort_if($existing->identity_id && $existing->identity_id !== app(MarketplaceAccess::class)->identity($request)?->id, 404);
+            if ($existing) {
                 $pilot->guardRetry($existing);
                 abort_unless($existing->session_hash === $owner && ($existing->snapshot['fingerprint'] ?? '') === $fingerprint, 409, 'This request has different checkout terms.');
 
