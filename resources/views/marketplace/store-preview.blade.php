@@ -2,8 +2,30 @@
 @section('title', $row->title)
 @section('content')
 <article class="page-shell narrow hosted-product store-selection" data-store-product="{{ $row->id }}">
-    @if(filled($row->snapshot['photo'] ?? null))
-        <img class="hosted-product-photo store-preview-photo" src="{{ $row->snapshot['photo'] }}" alt="{{ $row->title }}" width="580" height="580">
+    @if($gallery)
+        <div class="store-gallery" data-store-gallery role="group" aria-label="Product photos">
+            <div class="store-slides" data-store-slides>
+                @foreach($gallery as $photo)
+                    <a href="{{ $photo['src'] }}" data-photo-group="store-product" data-photo-title="{{ $row->title }}"
+                        data-option-label="{{ $photo['option'] }}" aria-haspopup="dialog" draggable="false">
+                        <img class="hosted-product-photo store-preview-photo" src="{{ $photo['src'] }}" alt="{{ $photo['alt'] }}"
+                            width="580" height="580" draggable="false" @if(!$loop->first) loading="lazy" @endif>
+                    </a>
+                @endforeach
+            </div>
+            @if(count($gallery) > 1)
+                <div class="store-photo-controls" hidden>
+                    @foreach(['Previous', 'Next'] as $direction)
+                        <button type="button" aria-label="{{ $direction }} photo" data-photo-step="{{ $loop->first ? -1 : 1 }}">
+                            <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="{{ $loop->first ? 'm15 5-7 7 7 7' : 'm9 5 7 7-7 7' }}"/>
+                            </svg>
+                        </button>
+                    @endforeach
+                    <span class="store-photo-count" role="status" aria-atomic="true"></span>
+                </div>
+            @endif
+        </div>
     @endif
     <div class="hosted-product-details">
         <div class="hosted-product-maker">

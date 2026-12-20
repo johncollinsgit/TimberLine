@@ -1,10 +1,13 @@
 
+import { setupStorePhotos } from './marketplace-store-photos.js';
+
 let product = document.querySelector('[data-store-product]');
 
 if (product) {
     let pending;
     let disabled = [];
     const showOptions = () => {
+        setupStorePhotos(product);
         const field = product.querySelector('[data-store-variant-field]');
         if (field) field.hidden = false;
     };
@@ -37,7 +40,7 @@ if (product) {
         const controller = new AbortController();
         pending = controller;
         product.setAttribute('aria-busy', 'true');
-        disabled.push(...product.querySelectorAll('button:not(:disabled)'));
+        disabled.push(...product.querySelectorAll('form button:not(:disabled)'));
         disabled.forEach(button => { button.disabled = true; });
 
         try {

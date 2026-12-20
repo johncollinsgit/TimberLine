@@ -56,6 +56,13 @@ beforeEach(function (): void {
             'media' => ['nodes' => [['image' => ['url' => $source->photo]]]], 'product' => ['legacyResourceId' => '216',
                 'title' => $source->title, 'status' => $source->status, 'onlineStoreUrl' => 'https://maker.example.test/products/bowl']];
         $query = $request['query'];
+        if (isset($source->gallery)) {
+            $node['optionPhotos']['nodes'] = $source->gallery;
+            $node['product']['featuredMedia']['image']['url'] = 'https://cdn.shopify.com/cover.jpg';
+            $node['product']['hasOnlyDefaultVariant'] = $source->single ?? false;
+            $node['product']['media']['nodes'] = [['image' => ['url' => 'https://cdn.shopify.com/full-gallery.jpg']]];
+            expect($query)->toContain('optionPhotos: media', 'hasOnlyDefaultVariant');
+        }
         if (str_contains($query, 'SelectedCatalogHooks')) {
             return Http::response(['data' => ['shop' => $shop, 'webhookSubscriptions' => ['nodes' => array_values($source->hooks ?? []), 'pageInfo' => ['hasNextPage' => false]]]]);
         }
@@ -184,9 +191,35 @@ test('shop and maker cards group source products with options available only on 
 
     $this->mock(ShopifySelectedCatalog::class)->shouldReceive('refresh')->once()->with($medium->id);
     $this->get($this->host.'/shop/store/'.$medium->id)->assertOk()
+        ->assertSee('data-store-gallery', false)->assertSee('aria-label="Next photo"', false)
+        ->assertSeeInOrder(['src="'.$medium->snapshot['photo'].'"', 'src="'.$large->snapshot['photo'].'"'], false)
+        ->assertDontSee('https://cdn.shopify.com/14.jpg')->assertDontSee('https://cdn.shopify.com/15.jpg')->assertDontSee('https://cdn.shopify.com/16.jpg')
         ->assertSee('Small · Sold out')->assertSee('data-store-options', false)->assertSee('>Medium</a>', false)->assertSee('>Large</a>', false)
         ->assertSee('/shop/store/'.$large->id.'"', false)->assertDontSee('/shop/store/'.$sold->id.'"', false)
         ->assertDontSee('Hidden size')->assertDontSee('Stale size')->assertDontSee('Unisex')->assertDontSee('Other store size');
+});
+
+test('detail photos deduplicate Shopify media and never mix in private options or untrusted sources', function () {
+    $this->provider->gallery = [
+        ['image' => ['url' => $this->provider->photo]], ['image' => null], [],
+        ['image' => ['url' => 'https://cdn.shopify.com/detail.jpg']],
+        ['image' => ['url' => 'https://cdn.shopify.com.untrusted.test/bar.jpg']],
+        ['image' => ['url' => 'https://user@cdn.shopify.com/foo.jpg']],
+        ['image' => ['url' => 'http://cdn.shopify.com/plain.jpg']],
+    ];
+    $row = app(ShopifySelectedCatalog::class)->select($this->maker, '172');
+    $url = $this->host.'/shop/store/'.$row->id;
+    $page = $this->get($url)->assertOk()->assertSeeInOrder(['first.jpg', 'detail.jpg', 'cover.jpg'])
+        ->assertDontSee('full-gallery.jpg')->assertDontSee('bar.jpg')->assertDontSee('foo.jpg')->assertDontSee('plain.jpg');
+    expect(array_column($page->viewData('gallery'), 'src'))->toBe([
+        $this->provider->photo, 'https://cdn.shopify.com/detail.jpg', 'https://cdn.shopify.com/cover.jpg',
+    ]);
+    $this->provider->single = true;
+    $this->provider->photo = null;
+    $this->provider->gallery = [];
+    $this->get($url)->assertOk()->assertSeeInOrder(['cover.jpg', 'full-gallery.jpg'])->assertDontSee('first.jpg');
+    $this->provider->single = false;
+    $this->get($url)->assertOk()->assertSee('cover.jpg')->assertDontSee('data-photo-step')->assertDontSee('full-gallery.jpg');
 });
 
 function catalogSignal(object $case, string $event, string $topic, array $payload, string $secret = 'signed-fixture')

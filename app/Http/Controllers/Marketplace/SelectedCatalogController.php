@@ -9,6 +9,7 @@ use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceHostedShopify;
 use App\Services\Marketplace\ShopifyLocationStock;
 use App\Services\Marketplace\ShopifySelectedCatalog;
+use App\Services\Marketplace\StorePhotos;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -31,7 +32,9 @@ class SelectedCatalogController extends Controller
             'maker_id', 'shop_domain', 'product_id', 'shopify_store_id', 'channel_installation_id',
         ]))->orderBy('id')->get();
 
-        return response()->view('marketplace.store-preview', compact('row', 'viewer', 'saved', 'canBuy', 'canShopPay', 'options'))->header('Cache-Control', 'private, no-store');
+        $gallery = StorePhotos::gallery($row, $options);
+
+        return response()->view('marketplace.store-preview', compact('row', 'viewer', 'saved', 'canBuy', 'canShopPay', 'options', 'gallery'))->header('Cache-Control', 'private, no-store');
     }
 
     public function save(Request $request, int $selection, MarketplaceAccess $access)
