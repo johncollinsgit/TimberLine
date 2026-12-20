@@ -1,10 +1,25 @@
 @extends('marketplace.layout')
 @section('title', 'Messages · '.$order->number)
+@push('head')
+<style>
+    .page-shell.mm-order-chat{max-width:40rem;padding-block:10px 32px;margin-block:0;overflow-wrap:anywhere}
+    .mm-order-chat .back-link{display:inline-flex;align-items:center;min-height:44px;margin:0;font-size:.96rem;color:var(--leaf);text-decoration:underline}
+    .mm-order-chat h1,.mm-order-chat h2{font-family:var(--market-display);letter-spacing:-.02em;line-height:1.2;color:#183e30;margin:0}
+    .mm-order-chat h1{font-size:clamp(1.6rem,4vw,2.1rem)}
+    .mm-order-chat h2{font-size:1.22rem}
+    .mm-order-chat p{margin:0;line-height:1.45}
+    .mm-order-chat>p{margin-block:.35rem .8rem}
+    .mm-order-chat .panel{padding:16px;margin-block:12px}
+    .mm-order-chat .stack{gap:12px}
+    .mm-order-chat .button{border-radius:12px;min-height:46px;font-size:1rem;line-height:1.3;white-space:normal}
+</style>
+@endpush
 @section('content')
-<div class="page-shell narrow" style="overflow-wrap:anywhere">
+<div class="page-shell narrow mm-order-chat">
     <a class="back-link" href="{{ $shop ? route('marketplace.public.maker.dashboard', ['id'=>$maker->id,'tab'=>$pickup ? 'pickups' : 'orders']) : route('marketplace.public.account.order',$order->id) }}">{{ $shop ? ($pickup ? 'Pickups' : 'Orders') : 'Your order' }}</a>
     <h1>Order {{ $order->number }}</h1>
-    <p>{{ $maker->name }} · {{ $lines->pluck('title')->join(', ') }}</p>
+    <p>{{ $maker->name }} · {{ $pickup ? 'Pickup' : 'Shipping' }}</p>
+    @include('marketplace.partials.conversation-items', ['cards'=>$orderItems])
     @if($warning)<p class="notice error" role="alert">{{ $warning }}</p>@endif
     <section class="panel stack">
         <h2>{{ $pickup ? 'Pickup contact' : 'Order contact' }}</h2>
@@ -43,7 +58,7 @@
         @endif
     </section>
     <section class="panel stack" id="conversation">
-        <h2>Order history</h2>
+        <h2>Order messages</h2>
         @forelse($events as $event)
             @php($own = $shop === $event['from_shop'])
             <article style="background:{{ !in_array($event['type'], ['message','collector'], true) ? '#fff2cf' : ($own ? '#e6f3e8' : '#f3f5f3') }};border-radius:12px;padding:14px">
@@ -58,13 +73,6 @@
         @empty
             <p>No messages yet.</p>
         @endforelse
-        @if(!$shop && ($canChat || $enabled))
-            <form method="post" class="stack">@csrf
-                <input type="hidden" name="request_id" value="{{ Str::uuid() }}">
-                <p class="help">Messages are saved with this order. You can stop replies at any time.</p>
-                <button class="button secondary compact" name="action" value="{{ $enabled ? 'stop' : 'allow' }}">{{ $enabled ? 'Stop order messages' : 'Allow messages for this order' }}</button>
-            </form>
-        @endif
         @if($enabled && $canChat)
             <form method="post" class="stack">@csrf
                 <input type="hidden" name="request_id" value="{{ Str::uuid() }}">
@@ -73,6 +81,15 @@
             </form>
         @elseif($shop || !$canChat)
             <p class="help">Messaging requires a linked buyer account and the buyer’s permission for this order.</p>
+        @endif
+        @if(!$shop && ($canChat || $enabled))
+            <form method="post" class="stack">@csrf
+                <input type="hidden" name="request_id" value="{{ Str::uuid() }}">
+                @unless($enabled)
+                    <p class="help">Messages are saved with this order. You can stop replies at any time.</p>
+                @endunless
+                <button class="{{ $enabled ? 'text-button' : 'button secondary compact' }}" name="action" value="{{ $enabled ? 'stop' : 'allow' }}">{{ $enabled ? 'Stop order messages' : 'Allow messages for this order' }}</button>
+            </form>
         @endif
     </section>
     @if($collectorChat)

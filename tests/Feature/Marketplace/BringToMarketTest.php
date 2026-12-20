@@ -6,6 +6,8 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerMessage;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Membership;
+use App\Models\Marketplace\Store;
+use App\Models\Tenant;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -67,7 +69,8 @@ it('requires explicit review and send, and delivers one private question without
     $id = DB::table('marketplace_maker_conversations')->sole()->id;
     $room = $this->host.'/maker/'.$this->shop->id.'/messages/'.$id;
     ($this->asMember)($this->other)->get($room)->assertForbidden();
-    ($this->asMember)($this->owner)->get($room)->assertOk()->assertSeeText($request['note'])->assertDontSeeText($this->buyer->email)->assertDontSeeText('Private buyer');
+    ($this->asMember)($this->owner)->get($room)->assertOk()->assertSeeText($request['note'])->assertDontSeeText($this->buyer->email)->assertDontSeeText('Private buyer')
+        ->assertSee($this->product)->assertSeeText('View product')->assertSee('15.00');
     $this->assertDatabaseCount('marketplace_orders', 0);
     $this->assertDatabaseCount('marketplace_checkouts', 0);
     Mail::assertNothingSent();
@@ -152,4 +155,74 @@ it('also lets a shopper review a maker’s eligible editorial product without au
         ->assertSee('good:christmas-garland')->assertSeeText('Bring it to market');
     ($this->draft)();
     $this->assertDatabaseCount('marketplace_maker_messages', 0);
+});
+
+it('keeps the selected product and price on the exact question after reload without inferring from ordinary text', function () {
+    $directory = storage_path('framework/testing/marketplace-messages');
+    if (getenv('MARKETPLACE_MESSAGE_FIXTURES') === '1') {
+        $this->withVite();
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+    }
+    Store::create(['tenant_id' => Tenant::create(['name' => 'Test market', 'slug' => 'marketplace-test'])->id, 'name' => 'Test market', 'host' => 'marketsandmakers.test', 'verified_at' => now()]);
+    $photo = '/images/marketplace/categories/ceramics.jpg';
+    $this->listing->update(['images' => [$photo]]);
+    $this->market->makers()->detach();
+    $query = ['product' => $this->item['bring_item']];
+    $link = $this->account.'?'.http_build_query($query);
+    ($this->asMember)($this->buyer)->get($this->product)->assertOk()->assertSee('Follow &amp; ask about this item', false);
+    $this->post($this->account, ['action' => 'follow_to_chat', ...$query])->assertRedirect($link);
+    $preview = $this->get($link)->assertOk()->assertSeeText('River bowl (Blue)')->assertSee($photo)->assertSee('15.00')->assertSeeText('Send question');
+    $this->assertDatabaseCount('marketplace_maker_messages', 0);
+    $request = [...$query, 'stamp' => $preview->viewData('question')['stamp'], 'action' => 'product_send', 'request_id' => (string) Str::uuid(),
+        'body' => 'Is this food safe?', 'quantity' => 3, 'price_cents' => 1, 'image_url' => 'https://example.test/private.png'];
+    $this->post($this->account, [...$request, 'quantity' => 0])->assertSessionHasErrors('quantity');
+    $this->post($this->account, $request)->assertSessionHasNoErrors()->assertRedirect($this->account);
+    $this->post($this->account, $request)->assertSessionHasNoErrors();
+    $message = MakerMessage::sole();
+    $this->assertDatabaseCount('marketplace_orders', 0);
+    expect(DB::table('marketplace_operations')->where('kind', 'maker_message_product')->sole()->payload)->not->toContain('River bowl', $query['product']);
+    $this->post($this->account, ['action' => 'send', 'request_id' => (string) Str::uuid(), 'body' => 'River bowl (Blue)', ...$query])->assertRedirect();
+    $this->listing->update(['price_cents' => 2400]);
+    $response = $this->get($this->account)->assertOk()->assertSee($photo)->assertSee('15.00')->assertDontSee('24.00')
+        ->assertSeeText('Asking about 3')->assertDontSee('private.png')->assertSee('message-'.$message->id);
+    expect(substr_count($response->getContent(), 'View product'))->toBe(1);
+    $room = $this->host.'/maker/'.$this->shop->id.'/messages/'.$message->conversation_id;
+    ($this->asMember)($this->other)->get($room)->assertForbidden();
+    ($this->asMember)($this->owner);
+    if (getenv('MARKETPLACE_MESSAGE_FIXTURES') === '1') {
+        file_put_contents($directory.'/ask.html', $preview->getContent());
+        file_put_contents($directory.'/shopper.html', $response->getContent());
+        file_put_contents($directory.'/notifications.html', $this->get($this->host.'/account/notifications')->assertOk()->getContent());
+    }
+    $shop = $this->get($room)->assertOk()->assertSee($photo)->assertSeeText('Is this food safe?')->assertDontSee($this->buyer->email);
+    if (getenv('MARKETPLACE_MESSAGE_FIXTURES') === '1') {
+        file_put_contents($directory.'/owner.html', $shop->getContent());
+    }
+    $this->listing->update(['status' => 'pending']);
+    $this->get($room)->assertOk()->assertSeeText('River bowl (Blue)')->assertDontSee($photo)->assertDontSeeText('View product');
+    Mail::assertNothingOutgoing();
+});
+
+it('rejects swapped makers, changed prices, closed threads and stale product forms', function () {
+    $copy = $this->listing->replicate();
+    $copy->maker_id = Maker::create(['name' => 'Other shop', 'slug' => 'other-shop', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Other pottery'])->id;
+    $copy->slug = 'another-bowl';
+    $copy->save();
+    $query = ['product' => $this->item['bring_item']];
+    $link = $this->account.'?'.http_build_query($query);
+    ($this->asMember)($this->buyer)->post($this->account, ['action' => 'follow_to_chat', 'product' => 'listing:'.$copy->id])->assertNotFound();
+    $this->assertDatabaseCount('marketplace_maker_follows', 0);
+    $this->post($this->account, ['action' => 'follow_to_chat', ...$query])->assertRedirect();
+    $request = [...$query, 'stamp' => $this->get($link)->viewData('question')['stamp'], 'action' => 'product_send', 'request_id' => (string) Str::uuid(), 'body' => 'Is this available?'];
+    ($this->asMember)($this->other)->post($this->account, $request)->assertSessionHasErrors('product');
+    ($this->asMember)($this->buyer)->post($this->account, [...$request, 'product' => 'listing:'.$copy->id])->assertSessionHasErrors('product');
+    $this->listing->update(['price_cents' => 3100]);
+    $this->post($this->account, $request)->assertSessionHasErrors('product');
+    $this->listing->update(['price_cents' => 1500]);
+    $this->post($this->account, ['action' => 'invite'])->assertRedirect();
+    $this->post($this->account, ['action' => 'stop'])->assertRedirect();
+    $this->get($link)->assertNotFound();
+    $this->post($this->account, $request)->assertSessionHasErrors('body');
+    $this->assertDatabaseCount('marketplace_maker_messages', 0);
+    Mail::assertNothingOutgoing();
 });

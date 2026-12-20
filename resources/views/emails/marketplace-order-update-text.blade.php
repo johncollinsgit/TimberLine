@@ -1,17 +1,18 @@
-{{ $heading }} · {{ $receipt['number'] }}
+Markets & Makers · {!! $receipt['number'] !!}
+{{ $heading }}
 
 {{ $summary }}
 
-@foreach($receipt['items'] as $item)
-@if($item['quantity'] > 0){{ $item['quantity'] }} × @endif{{ $item['title'] }}@if($item['maker']) · {{ $item['maker'] }}@endif
+@include('emails.partials.marketplace-order-items-text', ['items' => $receipt['items']])
 
+@if($amount !== null)
+@foreach($charges as $label => $value)
+{{ $label }} {{ $value }}
 @endforeach
-@if($receipt['amount_cents'] !== null)
-{{ $receipt['kind'] === 'refunded' ? 'Refund' : 'Total paid' }} ${{ number_format($receipt['amount_cents'] / 100, 2) }} {{ $receipt['currency'] }}
+{{ $amountLabel }} {{ $amount }}
+
 @endif
+{{ $action }}
+{!! $receipt['url'] !!}
 
-{{ $receipt['maker'] ? 'Open Maker orders' : 'View your order' }}
-{{ $receipt['url'] }}
-
-{{ $receipt['maker'] ? 'Sign in with your maker account.' : 'Sign in with the email used for this order.' }}
-Markets & Makers · {{ $receipt['host'] }}
+Questions? Reply to this email or contact {!! $receipt['reply_to'] !!}
