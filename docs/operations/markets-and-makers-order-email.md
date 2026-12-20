@@ -26,6 +26,8 @@ Configure a reviewed, provider-verified marketplace sender with MARKETPLACE_ORDE
 
 The standard MAIL_MAILER supplies the existing application transport. The outbox does not create credentials, change providers, override provider suppression or use the event marketing sender. Validate real sending-domain ownership, the reply inbox and a delivery to an authorized test recipient before activation.
 
+Check the received HTML, plain text, item prices, product photos and support reply address. A supervised SendGrid preview reached an authorized test inbox on December 19, 2026. The preview linked to the public product and created no order. Verify the authenticated order link, queued delivery and signed event handling independently.
+
 The worker rejects log, failover and rotating transports. Array capture is permitted only in the testing environment. A change of store, sender, reply address, transport, buyer address or maker ownership holds a pending snapshot for review.
 
 ## Delivery and recovery
@@ -51,4 +53,4 @@ Coverage includes mode and store isolation, pre-capture suppression, exact recip
 
 Local Chromium and WebKit checks covered 12 scenarios at 320, 390, 480 and 768 pixels. All 96 checks passed with one primary action at least 50 pixels high, inline brand artwork and no horizontal overflow. The scenarios included both tax-only and shipping-plus-tax receipts, all six event types, long names, missing photos and older snapshots.
 
-Browser and array-transport checks do not establish mailbox delivery. Verify the approved sender, received HTML and plain text, reply destination and authenticated order link with an authorized test recipient before enabling customer delivery.
+No real customer email, provider delivery, production configuration or activation was performed by this work.
