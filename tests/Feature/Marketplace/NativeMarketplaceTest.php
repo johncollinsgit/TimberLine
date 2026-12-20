@@ -2595,7 +2595,10 @@ test('card window captures the original two credits once and records a partial r
     $line = $order->lines()->where('listing_id', $other->id)->firstOrFail();
     $uuid = (string) Str::uuid();
     $service->refund($line, 1, 0, 3210, $uuid, null);
+    // Retry with the same loaded relation, as a delayed reconciliation worker can do.
+    $service->refund($line, 1, 0, 3210, $uuid, null);
     $service->reconcile($checkout->fresh());
+    expect($state->refunds)->toHaveCount(1);
     expect($state->reversals)->toBe(1)->and($line->fresh()->refunded_quantity)->toBe(1)
         ->and($checkout->refresh()->provider_cart['tax_reversals'][$uuid])->toBe('tax_return');
 });
