@@ -10,6 +10,33 @@ Markets & Makers uses its dedicated US merchant account as the Stripe Connect pl
 
 Keep standard native commission at 10% of merchandise plus 3% and 25¢ processing per paid order. The fixed amount is shared across the order by merchandise value. Retain the verified Retail benefit, negotiated agreements and organizer terms. No buyer surcharge. For $50 and $30 of merchandise at the standard rate, plus $6 shipping per maker, seller credits are $49.35 and $32.00. A simulated $6.44 tax brings the buyer total to $98.44. Sales tax, postage obligations, maker earnings and organizer amounts are separate from platform earnings. Stripe charges, Connect costs, disputes, refunds and shipping adjustments still need reconciliation against provider statements.
 
+## Maker agreement and setup
+
+Choose **Markets & Makers** or **Both checkouts** in Shop setup. The owner can
+review the effective shop rate and any product-specific rates before picking a
+delivery method. Each offer uses the published fee schedule, the shop's verified
+Retail benefit where eligible, or the applicable negotiated override. Only an
+active owner of an approved shop can accept. Saving a path or setting up a bank
+account never signs a contract.
+
+The existing rate acceptance still controls listing eligibility. Each new
+acceptance and its `maker.agreement_accepted` audit record commit together.
+The record identifies the maker, signing identity, acceptance, version, text
+and digest. Replays do not add a second signature. Existing acceptances keep
+their original terms without assigning them the new agreement. Review prior
+signed copies in **Maker agreement**. Cancellation cost recovery requires
+its own approved optional addendum and the original checkout receipt.
+
+**Finances** resumes [Stripe-hosted onboarding](https://docs.stripe.com/connect/hosted-onboarding).
+Stripe collects identity and bank information. After the redirect, check the
+provider status before treating a bank as connected. A completed setup does
+not authorize checkout, fulfillment, transfers or live sales. Transfer timing
+uses the configured schedule and bank arrival remains separate.
+
+For Shopify-hosted sales, review the separate Shopify agreement and billing in
+the connected catalog. The legacy central Shopify cart retains its published
+rate agreement without native Stripe payout clauses.
+
 ## Rollout plan
 
 1. **Isolate the platform.** Use the verified Markets & Makers store and a dedicated US Stripe account. For local tests use only a disposable database, test merchant binding and sandbox credentials. Keep public checkout and live payments off. Never put provider credentials in fixtures, receipts, logs or Git.

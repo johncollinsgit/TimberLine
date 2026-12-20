@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Maker;
+use App\Services\Marketplace\MakerAgreement;
 use App\Services\Marketplace\MakerPromise;
+use App\Services\Marketplace\MakerStripeOnboarding;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceFedEx;
 use App\Services\Marketplace\MarketplaceLabels;
@@ -22,7 +24,15 @@ class SellerLaunchController extends Controller
         $maker = $access->maker($request, $id);
         abort_unless($access->canPlanMarketDates($request, $maker), 403);
 
-        return response()->view('marketplace.seller-setup', ['maker' => $maker, ...$launch->summary($maker)])
+        $data = $launch->summary($maker);
+        if ($data['native']) {
+            $data['pendingAgreements'] = app(MakerAgreement::class)->pending($maker);
+            $onboarding = app(MakerStripeOnboarding::class);
+            $status = $onboarding->status($maker, $access->identity($request));
+            $data['payoutStatus'] = $status === 'ready' && ! $onboarding->destination($id) ? 'support' : $status;
+        }
+
+        return response()->view('marketplace.seller-setup', ['maker' => $maker, ...$data])
             ->header('Cache-Control', 'private, no-store');
     }
 
