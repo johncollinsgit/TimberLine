@@ -37,6 +37,7 @@
                         <span>
                             <strong>{{ $sender?->name ?? 'Private message' }}</strong>
                             <span>{{ $toShop ? $item->message : 'Sent you a message' }}</span>
+                            <span class="notice-reply">View conversation</span>
                             <time datetime="{{ $created->toIso8601String() }}">{{ $created->diffInSeconds(now()) < 60 ? 'Just now' : $created->diffForHumans() }}</time>
                         </span>
                     </a>
@@ -55,7 +56,20 @@
             <li>
                 <div>
                     @unless($item->read_at)<small class="notice-unread">Unread</small>@endunless
-                    <p>{{ $item->message }}</p>
+                    @if($product = $products[$item->event_key] ?? null)
+                        <div class="notice-product">
+                            @if($product['image_url'])
+                                <img src="{{ $product['image_url'] }}" alt="" width="64" height="64" referrerpolicy="no-referrer">
+                            @endif
+                            <div>
+                                <strong>{{ $product['title'] }}</strong>
+                                <span>{{ $item->kind === 'buyer_order_message' ? $product['maker'] : 'Buyer message' }}</span>
+                                <span>Qty {{ $product['quantity'] }}@if($product['line_total_cents'] !== null) · {{ \App\Services\Marketplace\MarketCloseout::money($product['line_total_cents']) }}@endif</span>
+                            </div>
+                        </div>
+                    @else
+                        <p>{{ $item->message }}</p>
+                    @endif
                     @php($created = \Illuminate\Support\Carbon::parse($item->created_at))
                     <time datetime="{{ $created->toIso8601String() }}">{{ $created->diffInSeconds(now()) < 60 ? 'Just now' : $created->diffForHumans() }}</time>
                 </div>
@@ -65,9 +79,9 @@
                     @elseif($item->kind === 'pickup_contact_chat')
                         <a class="text-link" href="{{ route('marketplace.public.account.pickup-chat', $item->subject_id) }}">Open pickup chat</a>
                     @elseif($item->kind === 'maker_order_message')
-                        <a class="text-link" href="{{ route('marketplace.public.maker.order-contact', [$item->subject_id, $item->maker_id]) }}">Open order messages</a>
+                        <a class="notice-action" href="{{ route('marketplace.public.maker.order-contact', [$item->subject_id, $item->maker_id]) }}">Open order messages</a>
                     @elseif($item->kind === 'buyer_order_message')
-                        <a class="text-link" href="{{ route('marketplace.public.account.order', $item->subject_id) }}#order-messages">Open order</a>
+                        <a class="notice-action" href="{{ route('marketplace.public.account.order', $item->subject_id) }}#order-messages">Open order messages</a>
                     @elseif(in_array($item->kind, ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option', 'return_update'], true))
                         <a class="text-link" href="{{ route('marketplace.public.account.order', $item->subject_id) }}">View order</a>
                     @elseif($item->kind === 'maker_joined' && $shops->has($item->subject_id))

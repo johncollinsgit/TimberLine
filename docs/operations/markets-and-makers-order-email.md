@@ -11,6 +11,13 @@ Native Stripe orders can queue transactional email for the buyer and the origina
 
 The existing native payment, refund, fulfillment and label services queue these snapshots inside their transaction. The scheduler performs the mail transport separately. A rollback removes the pending snapshot. A payment reconciliation, a new maker owner or later enablement cannot backfill historical confirmations.
 
+## What recipients see
+
+- Buyers get one link to their order. Each maker receives only their own items and a link to the first relevant line in their order queue. The dashboard locates the current page within that maker’s own sales when the email opens. Before sending, the worker verifies ownership of every maker line again. It holds an unsent preparation notice if the items have been refunded, reassigned or fulfilled.
+- Items use the recorded title, maker, quantity and discounted merchandise amount. A unit price appears when it is exact and useful. A partially refunded order shows the remaining units on fulfillment messages. The refund notice describes the units returned in that event. A shipping-only refund has no product photo, count or merchandise amount.
+- Only a paid buyer receipt can show shipping and sales tax. Each charge must be positive to appear. The recorded line prices and discounts must reconcile to the merchandise subtotal, and that subtotal plus shipping and tax must match the captured amount. For instance, two $25 mugs and $4.10 in tax show $50 in merchandise, $4.10 in tax and $54.10 paid. If amounts cannot be reconciled, the receipt keeps its original total and omits the breakdown.
+- The order snapshot supplies any product photo. The store, tenant, listing and approved maker must match, and the URL must be a trusted static HTTPS image. The email worker never downloads remote images. Missing photos, blocked images and previously queued receipts without prices still leave readable item details. The HTML embeds the Markets & Makers tent and Blue Ridge artwork. Plain text includes the same order information and support address without images.
+
 ## Sender and activation
 
 All new delivery remains off unless MARKETPLACE_ORDER_EMAIL_ENABLED=true.
@@ -18,6 +25,8 @@ All new delivery remains off unless MARKETPLACE_ORDER_EMAIL_ENABLED=true.
 Configure a reviewed, provider-verified marketplace sender with MARKETPLACE_ORDER_EMAIL_FROM. An existing MARKETPLACE_SIGNIN_FROM_ADDRESS can supply the marketplace sender when appropriate. No other tenant's sending configuration is selected. MARKETPLACE_ORDER_EMAIL_REPLY_TO supplies the support reply address and otherwise uses the same marketplace sender.
 
 The standard MAIL_MAILER supplies the existing application transport. The outbox does not create credentials, change providers, override provider suppression or use the event marketing sender. Validate real sending-domain ownership, the reply inbox and a delivery to an authorized test recipient before activation.
+
+Check the received HTML, plain text, item prices, product photos and support reply address. A supervised SendGrid preview reached an authorized test inbox on December 19, 2026. The preview linked to the public product and created no order. Verify the authenticated order link, queued delivery and signed event handling independently.
 
 The worker rejects log, failover and rotating transports. Array capture is permitted only in the testing environment. A change of store, sender, reply address, transport, buyer address or maker ownership holds a pending snapshot for review.
 
@@ -33,7 +42,7 @@ Encrypted marketplace Operations retain the immutable event, recipient, line ite
 - Suppressed means a signed bounce, drop or spam report held this marketplace recipient. Later messages to the same address in this store remain held for review. Other tenants, marketing preferences and SMS are unchanged.
 - A failed or incomplete operation never causes an automatic replacement send. The command reports review states with a nonzero exit status.
 
-The body includes an authenticated order link. It contains no address, pickup code, private conversation or other maker's items. Image-independent plain text accompanies the watercolor HTML. Open and click tracking are disabled.
+The authenticated order link keeps shipping addresses, pickup codes and conversations inside the application. Open and click tracking are disabled.
 
 Transactional receipts are independent of marketing and SMS preferences. Existing delivery guards continue to apply. Test orders cannot enter this live outbox.
 
@@ -53,11 +62,11 @@ Choose a monitored marketplace support address and verify its forwarding or inbo
 
 ## Local acceptance
 
-OrderUpdateEmailsTest captures mail through Laravel's array transport, with provider HTTP disabled. NativeMarketplaceTest exercises the queue hooks through the real application capture and refund services using fictional provider responses.
+Run `php -d memory_limit=1G vendor/bin/pest tests/Feature/Marketplace/OrderUpdateEmailsTest.php tests/Feature/Marketplace/OrderEmailItemsTest.php tests/Feature/Marketplace/MarketplaceOrderEmailRenderingTest.php` with an isolated test database. These tests use fictional orders, disable outbound HTTP and capture messages with Laravel's array transport. NativeMarketplaceTest also exercises the queue hooks through application capture and refund services using fictional provider responses.
 
 Coverage includes mode and store isolation, pre-capture suppression, exact recipient/item scoping, frozen recipients and facts, ownership changes, enabling later, refund and capture replay, actual refund quantity and amount, shipping-only refunds, rollback, fulfillment and carrier evidence, changed sender/reply/transport, and ambiguous delivery without resending.
 
-The captured email was rendered for all six event types at 320 and 390 pixels. All 12 layout checks passed with one visible primary action, no horizontal overflow, complete inline artwork and a minimum CTA height of 50 pixels.
+Local Chromium and WebKit checks covered 12 scenarios at 320, 390, 480 and 768 pixels. All 96 checks passed with one primary action at least 50 pixels high, inline brand artwork and no horizontal overflow. The scenarios included both tax-only and shipping-plus-tax receipts, all six event types, long names, missing photos and older snapshots.
 
 The real Laravel SMTP transport also delivered fictional receipts to a loopback-only SMTP receiver. A synthetic client reply reached the captured support address with the matching In-Reply-To and References headers. Recipient rejection and loss of the DATA acknowledgment left one uncertain attempt and produced no automatic resend. These local probes cannot establish external delivery or inbox forwarding.
 

@@ -70,7 +70,7 @@ test('confirmed order receipts snapshot the buyer and each maker once and never 
     expect($messages)->toHaveCount(3);
     expect($messages[$this->buyer->email]->getTextBody())->toContain('Everyday mug', 'Tall vase', '$98.44 USD', '/account/orders/'.$this->order->id)
         ->not->toContain('Private billing address');
-    expect($messages[$this->owner->email]->getTextBody())->toContain('Everyday mug', '/maker/'.$this->maker->id.'?tab=orders')
+    expect($messages[$this->owner->email]->getTextBody())->toContain('Everyday mug', '/maker/'.$this->maker->id.'?tab=orders&detail=line-'.$this->line->id)
         ->not->toContain('Tall vase', '$98.44', $this->buyer->email);
     expect($messages[$this->otherOwner->email]->getTextBody())->toContain('Tall vase')->not->toContain('Everyday mug');
     expect(Operation::where('kind', OrderUpdateEmails::KIND)->where('status', 'sent')->count())->toBe(3)

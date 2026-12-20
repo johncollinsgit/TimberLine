@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\DB;
 
 class MarketplaceNotifications
 {
+    public const MESSAGES = ['maker_chat', 'shopper_chat', 'market_question', 'market_answer', 'buyer_order_message', 'maker_order_message', 'pickup_contact_chat'];
+
     public function inbox(Identity $identity): Builder
     {
         return DB::table('marketplace_customer_notifications')
@@ -45,7 +47,7 @@ class MarketplaceNotifications
         }
 
         return $this->inbox($identity)->whereNull('read_at')
-            ->selectRaw("COUNT(*) as total, COUNT(CASE WHEN kind IN ('maker_chat','shopper_chat','market_question','market_answer') THEN 1 END) as chats")
+            ->selectRaw('COUNT(*) as total, COUNT(CASE WHEN kind IN ('.implode(',', array_fill(0, count(self::MESSAGES), '?')).') THEN 1 END) as chats', self::MESSAGES)
             ->selectRaw("COUNT(CASE WHEN kind = 'maker_chat' AND maker_id = ? THEN 1 END) as shop_chats", [$shop])
             ->first();
     }
