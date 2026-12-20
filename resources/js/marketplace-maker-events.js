@@ -14,7 +14,10 @@ if (finder) {
             }
         });
         tools.addEventListener('focusout', event => {
-            if (event.relatedTarget && !tools.contains(event.relatedTarget)) tools.open = false;
+            // On iOS a tap on a link first moves focus to the surrounding main element.
+            // Keep the link in place for the click. Outside taps still close the menu.
+            const next = event.relatedTarget;
+            if (next && !tools.contains(next) && !next.contains(tools)) tools.open = false;
         });
     }
     finder.querySelectorAll('.me-image img').forEach(image => {
