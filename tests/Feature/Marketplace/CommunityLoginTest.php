@@ -427,24 +427,28 @@ test('expired follow destination is discarded and account settings point to work
     $this->get($this->site.'/account')->assertOk()->assertSee('Meadow')->assertSee('Greenville');
 });
 
-test('Facebook signup from a market returns to that date without subscribing or counting the visitor', function () {
+test('Facebook signup from a market or product returns to the public page without opting in', function (string $key) {
     $market = \App\Models\Marketplace\Market::create(['name' => 'Spring Market', 'slug' => 'spring-market', 'address' => 'Town Square',
         'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHours(4), 'status' => 'published',
         'timezone' => 'America/New_York', 'created_by' => \App\Models\User::factory()->create()->id]);
+    $maker = \App\Models\Marketplace\Maker::create(['name' => 'Loom', 'slug' => 'loom', 'city' => 'Easley', 'story' => 'Local textiles', 'status' => 'approved']);
+    $item = $maker->listings()->create(['slug' => 'linen', 'title' => 'Linen', 'category' => 'Textiles', 'description' => 'Linen', 'images' => [], 'price_cents' => 2000, 'status' => 'approved']);
+    $id = $key === 'market' ? $market->id : $item->id;
     $join = $this->site.'/join/shopper';
-    $this->get($join.'?market='.$market->id)->assertOk()->assertSee($join.'/auth/facebook')->assertSee('name="market"', false);
+    $this->get($join.'?'.$key.'='.$id)->assertOk()->assertSee($join.'/auth/facebook')->assertSee('name="'.$key.'"', false);
     $http = new Client(['handler' => HandlerStack::create(new MockHandler([
         new Response(200, [], json_encode(['access_token' => 'fixture'])),
         new Response(200, [], json_encode(['id' => 'market-visitor', 'name' => 'Lee Visitor', 'email' => 'lee@example.test'])),
     ]))]);
     Socialite::shouldReceive('buildProvider')->andReturnUsing(fn ($class, $config) => (new $class(request(), $config['client_id'], $config['client_secret'], $config['redirect']))->setHttpClient($http));
-    $start = $this->post($join.'/auth/facebook', ['market' => $market->id])->assertRedirect();
+    $start = $this->post($join.'/auth/facebook', [$key => $id])->assertRedirect();
     parse_str(parse_url($start->headers->get('Location'), PHP_URL_QUERY), $params);
     expect($params['scope'])->toContain('email')->not->toContain('pages_manage_posts');
     $this->get($this->site.'/account/auth/facebook/callback?'.http_build_query(['state' => $params['state'], 'code' => 'example']))
         ->assertRedirect($this->site.'/account/facebook/email');
     $this->post($this->site.'/account/facebook/email', ['email' => 'lee@example.test'])->assertRedirect()->assertSessionMissing('marketplace_identity');
-    $this->post(Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl)->assertRedirect($this->site.'/markets/spring-market');
+    $this->post(Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl)->assertRedirect($this->site.($key === 'market' ? '/markets/spring-market' : '/products/linen#product-actions'));
+    $this->assertDatabaseCount('marketplace_product_preferences', 0);
     expect(DB::table('marketplace_market_rsvps')->count())->toBe(0)
         ->and(DB::table('marketplace_alert_subscriptions')->count())->toBe(0);
-});
+})->with(['market', 'return_item']);

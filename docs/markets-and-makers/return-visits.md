@@ -64,6 +64,12 @@ The product drawer gives each reviewed option its own price, product button and 
 
 An immediate return uses the player's browser history entry and checks the clip and edition. It carries no new watch-library preference, public timestamp or save state in shared links. The player respects reduced motion, data saving and autoplay limits. A paused video stays paused. A playing tag resumes on closing the drawer where supported. The Community or Watch card is the next return destination in the design preview.
 
+A guest opening a tagged marketplace item can sign in or create an account. The public listing ID travels through the password, email or provider flow. After authentication the server checks the current listing and maker and uses the current slug. An unavailable listing returns to Shop. A separate tap is required to save or like. This handoff has no effect on checkout or the shopper's default workspace.
+
+For a same-tab sign-in, Back to video can restore the tagged option and paused time for up to 20 minutes. A new tab or browser can still open the product from the email link. The link carries no playback state. Browser storage contains no authentication details. A return to a different film or revision discards the old position.
+
+Run the guest browser case with CLIP_GUEST_ONLY=1 and set GUEST_OUTPUT to a local screenshot prefix if needed. CustomerFavoritesTest and CommunityLoginTest cover sign-in and provider callbacks with fake mail and providers.
+
 Build Vite and run BasketWatchTest, ClipShopTest, CustomerFavoritesTest, VideoCommentsTest and CommunityTest with BASKET_PREVIEW_FIXTURES=1. Run node scripts/qa/marketplace-basket-watch.mjs to test the return trip in Chromium and WebKit with a local video and rendered pages. CLIP_ITEM_ONLY=1 selects the product flow. CLIP_ITEM_OUTPUT sets the capture prefix. The isolated application tests cover the underlying preference, response and visibility rules.
 
 ## Shorts questions and replies

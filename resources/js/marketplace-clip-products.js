@@ -1,3 +1,4 @@
+import {leavingClip, returningFromItem} from './marketplace-product-return.js';
 // A maker's timed tag wins over a whole-video tag. Later, overlapping
 // moments take priority. Untimed products remain available in the shop.
 export function productAt(cues, seconds, duration) {
@@ -114,7 +115,7 @@ export async function openClipShop(sheet, id, returning = false) {
     }
 }
 
-// Keep the position only on the browser entry that opened this product. A share link,
+// Use browser history for Back and a short-lived handoff for sign-in. A share link,
 // a new edition or a different clip must never inherit a previous viewer's selection.
 export function rememberClipProduct(root) {
     const remember = event => {
@@ -130,6 +131,7 @@ export function rememberClipProduct(root) {
             time: video?.currentTime || 0,
             resume: Boolean(video && !video.paused) || trigger.closest('dialog').hasAttribute('data-resume-tag'),
         };
+        if (trigger.tagName === 'A') leavingClip(trigger, clipProduct);
         try { history.replaceState({...history.state, clipProduct}, ''); } catch { /* Optional on restricted browsers. */ }
     };
     root.addEventListener('click', remember);
@@ -137,11 +139,13 @@ export function rememberClipProduct(root) {
 }
 
 export function takeClipProduct(frame, cached = false) {
-    const {clipProduct, ...state} = history.state || {};
-    if (!clipProduct) return null;
-    try { history.replaceState(state, ''); } catch { /* Ignore unavailable history. */ }
-    if ((!cached && performance.getEntriesByType('navigation')[0]?.type !== 'back_forward')
-        || clipProduct.clip !== frame.dataset.clipId || clipProduct.edition !== frame.dataset.clipEdition
+    const {clipProduct: stored, ...state} = history.state || {};
+    const back = cached || performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
+    const clipProduct = back ? stored : returningFromItem();
+    if (stored) {
+        try { history.replaceState(state, ''); } catch { /* Ignore unavailable history. */ }
+    }
+    if (!clipProduct || clipProduct.clip !== frame.dataset.clipId || clipProduct.edition !== frame.dataset.clipEdition
         || !/^[1-9]\d*$/.test(clipProduct.tag) || !Number.isFinite(clipProduct.time) || clipProduct.time < 0) return null;
     return clipProduct;
 }

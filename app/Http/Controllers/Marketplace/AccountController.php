@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Marketplace;
 use App\Http\Controllers\Controller;
 use App\Mail\MarketplaceSignInMail;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\LoginLink;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MarketOrganizer;
@@ -32,7 +33,7 @@ class AccountController extends Controller
         $joining = $request->routeIs('marketplace.public.join*');
         $role = self::PATHS[$request->route('path')] ?? (in_array($request->query('role'), self::PATHS, true) ? $request->query('role') : null);
         // Older printed invitations and follow links should open their original destination directly.
-        if ($joining && ! $role && $request->hasAny(['maker', 'follow', 'market'])) {
+        if ($joining && ! $role && $request->hasAny(['maker', 'follow', 'market', 'return_item'])) {
             $role = 'customer';
         }
         if ($joining && ! $role && $request->session()->has('errors') && in_array(old('role'), self::PATHS, true)) {
@@ -54,6 +55,9 @@ class AccountController extends Controller
             $pendingProvider = null;
         }
         $followMaker = ! $identity && $request->boolean('follow') ? $this->returnMaker($request) : null;
+        $item = MemberSession::shopperIntent($request->only('market', 'return_item'))['return_item'] ?? null;
+        $returnItem = $item && ! $identity && $role === 'customer' && ! $request->hasAny(['maker', 'security'])
+            ? Listing::publiclyVisible()->find($item, ['title', 'variant_label']) : null;
         $organizerInvitation = $joining && $role === 'market' && in_array($request->query('via'), [OrganizerInvites::LINK['via'], 'organizer_invite'], true)
             && ! $request->hasAny(['claim_market', 'action']);
         if ($organizerInvitation && ! $identity) {
@@ -91,7 +95,7 @@ class AccountController extends Controller
         $interests = $categories->only(json_decode($profile?->interests ?? '[]', true));
         $passport = $identity ? app(MarketPassport::class)->forMember($identity) : null;
 
-        return response()->view('marketplace.account', compact('identity', 'activity', 'categories', 'interests', 'joining', 'role', 'joinPath', 'shops', 'makerHome', 'organizes', 'profile', 'followed', 'followedVenues', 'followMaker', 'pendingProvider', 'passport'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.account', compact('identity', 'activity', 'categories', 'interests', 'joining', 'role', 'joinPath', 'shops', 'makerHome', 'organizes', 'profile', 'followed', 'followedVenues', 'followMaker', 'returnItem', 'pendingProvider', 'passport'))->header('Cache-Control', 'private, no-store');
     }
 
     public function sendForPath(Request $request, string $path)
@@ -135,7 +139,7 @@ class AccountController extends Controller
             'maker' => $maker,
             'role' => $this->role($request) !== 'customer' ? $this->role($request) : null,
             'security' => $request->boolean('security') ? 1 : null,
-            'market' => MemberSession::marketIntent($request->only('market'))['market'] ?? null,
+            ...MemberSession::shopperIntent($request->only('market', 'return_item')),
             ...MemberSession::organizerIntent($request->only('role', 'claim_market', 'action')),
         ]);
         if ($maker && $request->boolean('follow')) {
@@ -171,9 +175,14 @@ class AccountController extends Controller
 
     private function retryIntent(Request $request): array
     {
+        $shopper = MemberSession::shopperIntent($request->only('market', 'return_item'));
+        if (isset($shopper['return_item']) && $request->input('role') === 'customer') {
+            return ['role' => 'customer', ...$shopper];
+        }
+
         return [...MemberSession::makerIntent($request->only('role', 'maker')),
             ...MemberSession::organizerIntent($request->only('role', 'claim_market', 'action')),
-            ...MemberSession::marketIntent($request->only('market'))];
+            ...$shopper];
     }
 
     private function emailStep(Request $request): array
@@ -228,7 +237,7 @@ class AccountController extends Controller
             'password_setup' => $request->boolean('password_setup'), 'remember_workspace' => $request->boolean('remember_workspace'),
             'social_login' => $this->socialLogin($request, $link),
             ...MemberSession::organizerIntent($request->only('role', 'claim_market', 'action')),
-            ...MemberSession::marketIntent($request->only('market')),
+            ...MemberSession::shopperIntent($request->only('market', 'return_item')),
             'role' => $request->boolean('returning') ? $identity->returningRole() : $this->role($request), 'maker' => $this->returnMaker($request)?->slug, 'follow_id' => $this->requestedFollow($request, $token)?->id, 'security' => $request->boolean('security'),
         ]);
     }
@@ -245,7 +254,7 @@ class AccountController extends Controller
                 'security' => $request->boolean('security') ? 1 : null,
                 'provider' => $this->socialLogin($request, $link)['provider'] ?? null,
                 ...MemberSession::organizerIntent($request->only('role', 'claim_market', 'action')),
-                ...MemberSession::marketIntent($request->only('market')),
+                ...MemberSession::shopperIntent($request->only('market', 'return_item')),
             ]);
         }
 
