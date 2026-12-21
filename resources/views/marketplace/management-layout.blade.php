@@ -32,7 +32,7 @@
     @include('marketplace.partials.maker-shell')
 @else
 <div class="mm-shell">
-    <aside class="mm-sidebar" id="mm-navigation" aria-label="{{ ($basketPreview ?? false) ? 'Maker and Basket navigation' : 'Markets and Makers navigation' }}" tabindex="-1">
+    <aside class="mm-sidebar" id="mm-navigation" aria-label="{{ ($basketPreview ?? false) ? 'Maker & Basket navigation' : 'Markets & Makers navigation' }}" tabindex="-1">
         <a class="mm-brand" href="{{ $consoleBase }}?tab=overview">
             @if($basketPreview ?? false)
                 @include('marketplace.partials.basket-wordmark', ['onDark' => true])
