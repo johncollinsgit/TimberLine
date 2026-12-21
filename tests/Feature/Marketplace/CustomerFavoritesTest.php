@@ -183,11 +183,16 @@ test('liking and saving are independent private choices for an active shopper an
     $this->get($favorites)->assertRedirect($this->market.'/account');
     $this->post($product.'/preferences/liked', ['selected' => 1])->assertForbidden();
     $this->withSession(['marketplace_identity' => $this->shopper->id]);
-    $this->get($product)->assertOk()->assertSee('Like product')->assertSee('Save product');
+    $this->get($product)->assertOk()->assertSee('data-product-choice')->assertSeeText('Like product')->assertSeeText('Save product');
     foreach (['liked', 'saved', 'liked'] as $kind) {
         $this->post($product.'/preferences/'.$kind, ['selected' => 1, 'identity_id' => $other->id])->assertRedirect($product);
     }
-    $this->get($product)->assertOk()->assertSee('Unlike product')->assertSee('Unsave product');
+    $this->get($product)->assertOk()->assertSeeText('Unlike product')->assertSeeText('Unsave product');
+    foreach (['liked', 'saved'] as $kind) {
+        foreach ([false, true] as $selected) {
+            $this->postJson($product.'/preferences/'.$kind, compact('selected'))->assertOk()->assertExactJson(compact('selected'));
+        }
+    }
     $page = $this->get($favorites)->assertOk();
     expect($page->viewData('liked')->total())->toBe(1)->and($page->viewData('saved')->total())->toBe(1);
     $this->post($product.'/preferences/liked', ['selected' => 0, 'from' => 'favorites'])->assertRedirect($favorites);

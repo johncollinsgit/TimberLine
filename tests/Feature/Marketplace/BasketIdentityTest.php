@@ -45,6 +45,33 @@ it('keeps the review local even with a configured preview flag and preserves exi
     Http::assertNothingSent();
 });
 
+it('releases the approved identity only on the verified marketplace with a separate rollback', function () {
+    $env = app()->environment();
+    try {
+        config(['marketplace.basket_design_preview' => false, 'marketplace.host' => 'marketsandmakers.com']);
+        app()->instance('env', 'production');
+        expect(\App\Services\Marketplace\MarketplaceBrand::live())->toBeTrue()
+            ->and(\App\Services\Marketplace\MarketplaceMailBrand::name())->toBe('Maker & Basket')
+            ->and(config('marketplace.checkout_enabled'))->toBeFalse();
+        expect(view('marketplace.videos.viewer-logo')->render())->toContain('basket/cream');
+        expect(view('marketplace.partials.basket-head')->render())->toContain('basket/basket.svg')->not->toContain('noindex');
+        expect(view('marketplace.partials.app-head')->render())->toContain('basket/app.webmanifest', 'basket/app-192.png', '/mm-worker.js');
+        expect(view('marketplace.partials.share-preview')->render())->toContain('basket/between-saturdays.jpg', 'Maker &amp; Basket');
+        $manifest = json_decode(file_get_contents(public_path('images/marketplace/basket/app.webmanifest')), true, flags: JSON_THROW_ON_ERROR);
+        expect($manifest['name'])->toBe('Maker & Basket')->and($manifest['start_url'])->toBe('/');
+        foreach ($manifest['icons'] as $icon) {
+            [$w, $h] = getimagesize(public_path('images/marketplace/basket/'.$icon['src']));
+            expect($icon['sizes'])->toBe($w.'x'.$h);
+        }
+        config(['marketplace.basket_brand_live' => false, 'marketplace.basket_design_preview' => true]);
+        expect(view('marketplace.videos.viewer-logo')->render())->toContain('tent-opening.webp');
+        expect(\App\Services\Marketplace\MarketplaceMailBrand::name())->toBe('Markets & Makers');
+    } finally {
+        app()->instance('env', $env);
+    }
+    Http::assertNothingSent();
+});
+
 it('serves the static lockup by default and reserves motion for devices that allow it', function () {
     $html = view('marketplace.partials.basket-wordmark')->render();
     expect($html)->toContain('src="/images/marketplace/basket/ink.svg"', 'alt="Maker &amp; Basket"');

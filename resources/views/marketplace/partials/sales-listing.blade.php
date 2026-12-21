@@ -1,6 +1,6 @@
 @php
     $shopifyStock = !$operator && ($shopifyStock ?? false);
-    $source = $operator ? $listing->maker->name : ($shopifyStock ? 'Marketplace checkout' : ($listing->source_variant_id ? 'Everbranch' : 'Markets & Makers'));
+    $source = $operator ? $listing->maker->name : ($shopifyStock ? 'Marketplace checkout' : ($listing->source_variant_id ? 'Everbranch' : \App\Services\Marketplace\MarketplaceBrand::name()));
 @endphp
 <details class="mm-record" data-mm-row data-mm-status="{{ $listing->status }}" data-mm-detail="product-{{ $listing->id }}"
          data-ms-amount="{{ $listing->price_cents }}" @if($shopifyStock) data-ms-flag="shared" @else data-ms-count="{{ $listing->stock_quantity }}" @endif

@@ -18,6 +18,7 @@ for (const engine of [chromium,webkit]) {
             page.setDefaultTimeout(4800);
             const errors=[];
             const writes=[];
+            let pickupChecks=0;
             page.on('pageerror',e=>errors.push(e.message));
             await page.route('**/*',async route=>{
                 const req=route.request(),url=new URL(req.url());
@@ -25,6 +26,11 @@ for (const engine of [chromium,webkit]) {
                 if (req.method()!=='GET') {
                     writes.push(req);
                     return route.fulfill({contentType:'text/html',body:pageBody('saved')});
+                }
+                if (url.pathname==='/maker/1' && req.resourceType()==='fetch') {
+                    pickupChecks++;
+                    if (pickupChecks===1) return route.fulfill({status:503,body:''});
+                    return route.fulfill({contentType:'text/html',body:pageBody(pickupChecks===2?'empty':'pickup')});
                 }
                 if (url.pathname==='/maker/1/bring'||url.pathname==='/maker/1') return route.fulfill({
                     contentType:'text/html',body:pageBody(url.pathname.endsWith('/bring')?'intake':'empty')
@@ -86,6 +92,27 @@ for (const engine of [chromium,webkit]) {
             await form.locator('[name=category]').fill('Pottery');
             await form.locator('[name=description]').fill('Wheel thrown');
             assert.equal(await form.evaluate(f=>f.checkValidity()),false);
+            const setup=form.locator('[data-pickup-setup]');
+            assert.equal(await setup.locator('a[target="_blank"][rel="noopener"]').count(),2);
+            const check=setup.getByRole('button',{name:'Check pickup locations'});
+            await check.scrollIntoViewIfNeeded();
+            await capture('pickup');
+            await fits();
+            await check.click();
+            await setup.getByText(/Couldn’t check/).waitFor();
+            await check.click();
+            await setup.getByText(/open yet/).waitFor();
+            await check.click();
+            const pickup=form.getByLabel('Pickup at Saturday Market');
+            await pickup.waitFor();
+            assert.equal(await form.evaluate(f=>f.checkValidity()),false);
+            await pickup.check();
+            assert.ok(await form.evaluate(f=>f.checkValidity()));
+            assert.equal(await form.locator('[name=title]').inputValue(),'Ash mug');
+            assert.equal(await form.locator('[name=price]').inputValue(),'29.50');
+            assert.deepEqual(await library.evaluate(input=>Array.from(input.files,f=>f.name)),['camera.jpg','new.webp']);
+            assert.equal(writes.length,0);
+            await pickup.uncheck();
             await form.locator('[name=shipping]').check();
             await form.locator('.listing-options summary').click();
             await form.locator('[name=variant_label]').fill('Oat');

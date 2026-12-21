@@ -102,7 +102,7 @@
             @if(isset($choices))
                 @include('marketplace.partials.market-connections', ['receiptMode' => true])
             @endif
-            <p class="fine-print">Markets &amp; Makers by Evergrove Software LLC collected payment.</p>
+            <p class="fine-print">{{ \App\Services\Marketplace\MarketplaceBrand::name() }} by Evergrove Software LLC collected payment.</p>
         @elseif(in_array($attempt->status, ['expired', 'cancelled'], true))
             <h1>Checkout closed</h1>
             @if($attempt->snapshot['manual_card'] ?? false)

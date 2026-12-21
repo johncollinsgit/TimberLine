@@ -2,13 +2,15 @@ import './marketplace-notice-counts.js';
 import './marketplace-store-variants.js';
 import './marketplace-event-crops.js';
 import './marketplace-story-actions.js';
+import './marketplace-choices.js';
 import './marketplace-pickup-clock.js';
 
 // Offer a way back only when the shopper came directly from a marketplace video.
 const originLink = document.querySelector('[data-shop-origin]');
 if (originLink && document.referrer) {
     const source = new URL(document.referrer);
-    if (source.origin === location.origin && /^\/watch\/(?:clips|[1-9]\d*)$/.test(source.pathname)) {
+    const shorts = source.pathname === '/watch' && source.searchParams.get('format') === 'short' && !source.searchParams.has('q');
+    if (source.origin === location.origin && (shorts || /^\/watch\/(?:clips|[1-9]\d*)$/.test(source.pathname))) {
         originLink.textContent = 'Back to video';
         originLink.classList.add('button', 'compact', 'secondary');
         originLink.href = source.href;

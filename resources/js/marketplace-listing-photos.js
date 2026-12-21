@@ -8,13 +8,46 @@ function attachPhotos(form) {
     const error = form.querySelector('[data-file-error]');
     const delivery = form.querySelector('.listing-delivery');
     const shipping = delivery.querySelector('[name=shipping]');
+    const setup = delivery.querySelector('[data-pickup-setup]');
     const urls = () => links.value.split(/\r?\n/).filter(line => line.trim()).length;
     const message = text => { error.textContent = text; };
     function validateDelivery() {
-        shipping.setCustomValidity(delivery.querySelector(':checked') ? '' : 'Choose shipping or a pickup location.');
+        const hint = setup?.isConnected ? 'Choose US shipping or check for an approved pickup location.' : 'Choose shipping or a pickup location.';
+        shipping.setCustomValidity(delivery.querySelector(':checked') ? '' : hint);
     }
     delivery.addEventListener('change', validateDelivery);
     validateDelivery();
+
+    if (setup) {
+        const check = setup.querySelector('[data-check-pickup]');
+        const status = setup.querySelector('[role=status]');
+        check.hidden = false;
+        check.addEventListener('click', async () => {
+            check.disabled = true;
+            status.textContent = 'Checking pickup locations…';
+            try {
+                // Read only this listing’s current server-approved choices. Keep the form and FileList intact.
+                const response = await fetch(location.href, {cache: 'no-store', redirect: 'error'});
+                if (!response.ok) throw new Error();
+                const template = document.createElement('template');
+                template.innerHTML = await response.text();
+                const current = template.content.getElementById(delivery.id);
+                if (!current) throw new Error();
+                const choices = current.querySelectorAll('input[name="pickup_location_ids[]"]');
+                if (!choices.length) {
+                    status.textContent = 'No pickup locations are open yet.';
+                    return;
+                }
+                setup.replaceWith(...Array.from(choices, choice => choice.closest('label')));
+                validateDelivery();
+                choices[0].focus();
+            } catch {
+                status.textContent = 'Couldn’t check pickup locations. Try again.';
+            } finally {
+                check.disabled = false;
+            }
+        });
+    }
 
     const selected = Array.from(input.files);
     let merge = false;

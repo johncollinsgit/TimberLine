@@ -5,7 +5,7 @@
     <h1>Connect your Shopify store</h1>
     <p><strong>{{ $domain }}</strong></p>
     @if(!$identity)
-        <p>Sign in to Markets &amp; Makers to choose your maker page.</p>
+        <p>Sign in to {{ \App\Services\Marketplace\MarketplaceBrand::name() }} to choose your maker page.</p>
         <a class="button" href="{{ route('marketplace.public.account', ['role' => 'maker']) }}">Sign in</a>
         <a class="text-link" href="{{ route('marketplace.public.join', ['role' => 'maker']) }}">Create a maker account</a>
     @elseif($shops->isEmpty())
@@ -16,7 +16,7 @@
                 <form class="panel stack" method="post" action="{{ route('marketplace.public.channel.authorize', $handle) }}">@csrf
                     <h2>{{ $shop->name }}</h2>
                     <input type="hidden" name="maker_id" value="{{ $shop->id }}">
-                    <p>Linking lets you share products you publish to Markets &amp; Makers. Paid checkout requires a separate fee agreement.</p>
+                    <p>Linking lets you share products you publish to {{ \App\Services\Marketplace\MarketplaceBrand::name() }}. Paid checkout requires a separate fee agreement.</p>
                     @include('marketplace.partials.channel-consent')
                     <button class="button" name="accept" value="1">Link {{ $shop->name }} in Shopify</button>
                 </form>

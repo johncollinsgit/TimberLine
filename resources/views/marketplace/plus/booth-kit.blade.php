@@ -16,9 +16,9 @@
                 <div class="booth-art"><img src="/images/marketplace/welcome/makers-meadow.webp" alt=""></div>
                 <div class="booth-name" data-length="{{ mb_strlen($maker->name) > 78 ? 'long' : (mb_strlen($maker->name) > 34 ? 'medium' : 'short') }}">{{ $maker->name }}</div>
                 <strong>Find us after the market</strong>
-                <img class="booth-qr" width="720" height="720" src="{{ $qr }}" alt="QR code to {{ $maker->name }} on Markets & Makers">
+                <img class="booth-qr" width="720" height="720" src="{{ $qr }}" alt="QR code to {{ $maker->name }} on {{ \App\Services\Marketplace\MarketplaceBrand::name() }}">
                 <div class="booth-scan">Scan to visit our shop and sign up<br>for Market Monday event alerts.</div>
-                <img class="booth-logo" src="/images/marketplace/markets-makers-wordmark.png" alt="Markets & Makers">
+                <img class="booth-logo" src="{{ ($basketPreview ?? false) ? '/images/marketplace/basket/ink.svg' : '/images/marketplace/markets-makers-wordmark.png' }}" alt="{{ \App\Services\Marketplace\MarketplaceBrand::name() }}">
             </div>
         </div>
         <div class="booth-tools">

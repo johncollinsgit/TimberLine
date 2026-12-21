@@ -1,5 +1,5 @@
 @extends('marketplace.layout')
-@section('title', 'Advertise with Markets & Makers')
+@section('title', 'Advertise with '.\App\Services\Marketplace\MarketplaceBrand::name())
 @push('head')
 <style>
 .ad-desk {max-width:1080px;margin-inline:auto;overflow-wrap:anywhere}
@@ -79,7 +79,7 @@
 @endphp
 <div class="page-shell ad-desk">
     <header>
-        <strong>{{ $maker?->name ?? 'Markets & Makers' }}</strong>
+        <strong>{{ $maker?->name ?? \App\Services\Marketplace\MarketplaceBrand::name() }}</strong>
         <h1>{{ $maker ? 'Advertising' : 'Reach local shoppers' }}</h1>
     </header>
     @if($maker)

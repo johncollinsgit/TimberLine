@@ -32,9 +32,9 @@ final class StudioStories
     {
         return $market->makers()->wherePivot('status', 'approved')->where('marketplace_makers.status', 'approved')
             ->when($makerId !== null, fn ($q) => $q->where('marketplace_makers.id', $makerId))
-            ->orderBy('marketplace_makers.name')->get(['marketplace_makers.id', 'name', 'slug'])
+            ->orderBy('marketplace_makers.name')->get(['marketplace_makers.id', 'name', 'slug', 'marketplace_makers.image_url'])
             ->mapWithKeys(fn ($maker) => [$maker->id => [
-                'name' => $maker->name, 'slug' => $maker->slug,
+                'name' => $maker->name, 'slug' => $maker->slug, 'photo' => $maker->avatarUrl(),
                 'booth' => $this->booth($maker->pivot->booth),
             ]]);
     }
@@ -117,6 +117,16 @@ final class StudioStories
         return array_filter(['format' => $kind, 'event' => $market->id, 'vendor' => $vendor]);
     }
 
+    public function lineupNotice(CommunityEntry $entry, array $links): ?string
+    {
+        if (($entry->story_context['format'] ?? null) === 'introduction'
+            && ($links['event']['ended'] ?? true) === false && ! isset($links['vendor'])) {
+            return 'This maker is no longer listed for this date.';
+        }
+
+        return null;
+    }
+
     /** Resolve a post at submission, approval and display. Never embed a submitted URL or a stale booth. */
     public function links(CommunityEntry $entry): array
     {
@@ -154,12 +164,12 @@ final class StudioStories
         }
         if ($organizer && $vendor) {
             $links['vendor'] = [
-                'action' => 'Visit maker', 'label' => $vendor['name'],
+                'action' => 'Visit maker', 'label' => $vendor['name'], 'photo' => $vendor['photo'],
                 'url' => route('marketplace.public.maker', $vendor['slug']),
             ];
         }
         $links['event'] = [
-            'ended' => $ended, 'action' => $ended ? 'Past market' : 'Market details',
+            'date' => $event->dateLabel(), 'market' => $event->name, 'ended' => $ended, 'action' => $ended ? 'Past market' : 'Market details',
             'label' => implode(' · ', array_filter([$event->name, $event->dateLabel(), $ended ? null : ($vendor['booth'] ?? null)])),
             'url' => route('marketplace.public.markets.show', $event->slug),
         ];

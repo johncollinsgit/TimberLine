@@ -40,7 +40,7 @@
             </form>
         @endif
         @if($card['affiliate'] ?? false)
-            <small>Markets &amp; Makers may earn a commission. Check for “markets-and-makers” in the referral field on your quote.</small>
+            <small>{{ \App\Services\Marketplace\MarketplaceBrand::name() }} may earn a commission. Check for “markets-and-makers” in the referral field on your quote.</small>
         @endif
     @else
         <p>{{ $tag->label }} · Currently unavailable</p>

@@ -1,8 +1,10 @@
-# Maker & Basket domain preview
+# Maker & Basket domain rollout
 
 The [design review](maker-and-basket.md) keeps `marketsandmakers.com` as the sole marketplace origin. The proposed additional address is `makerandbasket.com`. Its public redirect is **off by default**. This change provisions no DNS, certificate, store or customer account.
 
-## What the preview does
+John approved adding the new apex after protected checks, merge and deployment of the approved theme. Confirm the original site serves the new identity first. Keep customer accounts and provider flows on the original host. No wildcard or new maker subdomains. An edge redirect can handle public discovery without changing the origin binding. On that route, use a proxied DNS record for the apex with a reserved placeholder origin, an active managed certificate and temporary redirect to a fixed HTTPS host. Only redirect public navigation. Never send signed parameters or bodies to another origin. Verify the destination, TLS and both hostnames, and roll back the added rule and record independently if necessary. This is separate from the optional Laravel alias below.
+
+## What the application alias does
 
 With the alias enabled, a shopper opening `https://makerandbasket.com/shop` receives a temporary 302 to `https://marketsandmakers.com/shop#`. The empty fragment clears any incoming fragment. The response sets no session cookie, requests no caching or indexing, and suppresses the referrer.
 

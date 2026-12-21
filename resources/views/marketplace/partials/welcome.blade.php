@@ -1,4 +1,4 @@
-<aside class="market-intro" data-market-intro aria-label="About Markets and Makers">
+<aside class="market-intro" data-market-intro aria-label="About {{ \App\Services\Marketplace\MarketplaceBrand::name() }}">
     <div class="welcome-scene">
         <div class="welcome-copy">
             <img class="welcome-tagline" src="/images/marketplace/between-saturdays.svg" width="1349" height="78" alt="Find us between Saturdays">

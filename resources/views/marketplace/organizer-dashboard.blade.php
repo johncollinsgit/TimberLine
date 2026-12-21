@@ -107,14 +107,15 @@
             @if($basketPreview ?? false)
                 </section>
             @endif
+            <section class="event-work" aria-label="Manage this date">
             @if($editable || $market->cover_photo)
-                <details id="event-photos" class="desk-box" @if(request()->boolean('photos')) open @endif><summary>Event details &amp; photos</summary>
+                <details data-panel="Details" id="event-photos" class="desk-box" @if(request()->boolean('photos')) open @endif><summary>Event details &amp; photos</summary>
                     @include('marketplace.partials.event-cover-form')
                     @if($editable)<a class="text-link" href="{{ route('marketplace.public.organizer.setup', ['change_market' => $market->id]) }}">Edit market &amp; location</a>@endif
                 </details>
             @endif
             @if($editable)
-                <details class="desk-box" @if($search !== '') open @endif><summary>Invite a maker</summary>
+                <details data-panel="Invite" class="desk-box" @if($search !== '') open @endif><summary>Invite a maker</summary>
                     <form class="inline-actions" method="get" action="{{ route('marketplace.public.organizer.dashboard') }}">
                         <input type="hidden" name="date" value="{{ $market->id }}">
                         <label>Find a maker to invite <input type="search" name="search" maxlength="160" value="{{ $search }}" placeholder="Maker name"></label>
@@ -139,26 +140,37 @@
             @endif
             @foreach(['applied' => 'Maker requests', 'approved' => 'Approved roster', 'invited' => 'Open invitations'] as $status => $heading)
                 @continue($roster->where('status', $status)->isEmpty())
-                <details class="desk-box" @if($status === 'applied') open @endif><summary>{{ $heading }} ({{ $roster->where('status', $status)->count() }})</summary>
+                <details data-panel="{{ ['approved' => 'Roster', 'applied' => 'Requests', 'invited' => 'Invited'][$status] }}" class="desk-box" @if($status === 'applied') open @endif><summary>{{ $heading }} ({{ $roster->where('status', $status)->count() }})</summary>
                     @foreach($roster->where('status', $status) as $participant)
-                        <div class="section-box">
-                            <strong>{{ $participant->name }}</strong>@if($participant->booth)<span> · Booth {{ $participant->booth }}</span>@endif
+                        <div class="section-box roster-person">
+                            <strong>{{ $participant->name }}</strong>@if($participant->booth) <span class="roster-position">{{ preg_match('/^booth\b/i', $participant->booth) ? $participant->booth : 'Booth '.$participant->booth }}</span>@endif
                             @if($editable)
-                                <form class="inline-actions" method="post" action="{{ route('marketplace.public.organizer.participants', $market->id) }}">@csrf
+                                <form class="inline-actions {{ $status === 'approved' ? 'roster-actions' : '' }}" method="post" action="{{ route('marketplace.public.organizer.participants', $market->id) }}">@csrf
                                     <input type="hidden" name="maker_id" value="{{ $participant->id }}">
                                     @if($status === 'applied')
                                         <button class="button compact" name="action" value="approve">Approve request</button>
                                     @elseif($status === 'approved')
-                                        <a class="text-link" href="{{ $map }}#vendor-m{{ $participant->id }}">Assign booth</a>
+                                        @if($market->status === 'published' && !$market->superseded_by_market_id && $market->ends_at->isFuture())
+                                            <a class="button compact" href="{{ route('marketplace.public.organizer.story', ['id' => $market->id, 'introduce' => $participant->id]) }}" aria-label="Introduce {{ $participant->name }}">Introduce</a>
+                                        @endif
+                                        <a class="button compact secondary" href="{{ $map }}#vendor-m{{ $participant->id }}">{{ $participant->booth ? 'Edit booth' : 'Assign booth' }}</a>
                                     @endif
-                                    <button class="button compact secondary" name="action" value="decline">{{ match ($status) { 'invited' => 'Cancel invitation', 'approved' => 'Remove from roster', default => 'Decline request' } }}</button>
+                                    @if($status === 'approved')
+                                        <details>
+                                            <summary aria-label="Remove {{ $participant->name }} from roster">@include('marketplace.partials.maker-glyph', ['glyph'=>'more'])</summary>
+                                            <p>Remove {{ $participant->name }} from {{ $market->name }}? Their booth and introduction link will disappear.</p>
+                                            <button class="button compact secondary" name="action" value="decline">Confirm removal</button>
+                                        </details>
+                                    @else
+                                        <button class="button compact secondary" name="action" value="decline">{{ $status === 'invited' ? 'Cancel invitation' : 'Decline request' }}</button>
+                                    @endif
                                 </form>
                             @endif
                         </div>
                     @endforeach
                 </details>
             @endforeach
-            <details class="desk-box"><summary>Pickup activity @if($pickup?->ready) · {{ $pickup->ready }} ready @endif</summary>
+            <details data-panel="Pickups" class="desk-box"><summary>Pickup activity @if($pickup?->ready) · {{ $pickup->ready }} ready @endif</summary>
                 @if($market->pickup_location_id)
                     <p><strong>New reservations {{ $open ? 'open' : 'closed' }}</strong><br>Reservation cutoff <time datetime="{{ $cutoff->toIso8601String() }}">{{ $cutoff->format('M j, Y · g:i a T') }}</time></p>
                     @if($available && (int) $manager?->identity_id === (int) $identity->id)
@@ -184,6 +196,8 @@
                 @elseif($market->pickup_location_id)<p>The marketplace team manages pickup counts for this shared location.</p>
                 @else<p>Pickup is not set up for this event. @if($support)<a class="text-link" href="mailto:{{ $support }}?subject={{ rawurlencode('Set up pickup for '.$market->name.' · '.$start->toDateString()) }}">Ask the marketplace team to set up pickup</a>.@else Ask the marketplace team to add a pickup location and collection instructions for this date.@endif</p>@endif
             </details>
+            </section>
+            @include('marketplace.partials.organizer-panels')
         </article>
     @else
         <div class="craft-empty"><h2>{{ $past ? 'No past dates' : 'No upcoming dates' }}</h2>

@@ -26,59 +26,6 @@ requestAnimationFrame(() => {
     answer.scrollIntoView({block:'center', behavior:'instant'});
 });
 
-document.addEventListener('submit', async event => {
-    const form = event.target;
-    if (!form.matches('[data-clip-choice]') || !window.fetch || !window.AbortController) return;
-    event.preventDefault();
-    // The same maker can appear in the action row, shop drawer and later Shorts.
-    const matching = () => [...document.querySelectorAll('[data-clip-choice]')].filter(other => other.action === form.action);
-    if (matching().some(other => other.querySelector('button').disabled)) return;
-    const status = form.querySelector('[role=status]');
-    for (const other of matching()) {
-        other.querySelector('[role=status]').textContent = '';
-        other.querySelector('button').disabled = true;
-    }
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
-    try {
-        const response = await fetch(form.action, {
-            method:'POST', mode:'same-origin', body:new FormData(form), headers:{Accept:'application/json'},
-            signal:controller.signal, redirect:'error',
-        });
-        if (!response.ok) {
-            status.textContent = [401,403,419].includes(response.status) ? 'Sign in again to continue.'
-                : [404,410].includes(response.status) ? 'This is no longer available.' : 'Couldn’t update. Try again.';
-            return;
-        }
-        const {selected} = await response.json();
-        if (typeof selected !== 'boolean') throw new Error();
-        for (const other of matching()) {
-            const choice = other.querySelector('button');
-            (other.elements.selected || other.elements.following).value = selected ? '0' : '1';
-            const label = selected ? choice.dataset.on : choice.dataset.off;
-            if (choice.closest('.clip-quick')) {
-                choice.setAttribute('aria-label', label);
-                choice.title = label;
-            } else {
-                choice.textContent = label;
-            }
-            choice.setAttribute('aria-pressed', String(selected));
-        }
-        const picker = form.closest('[data-first-follow]');
-        if (picker) {
-            const see = picker.querySelector('[data-open-following]');
-            const explore = picker.querySelector('[data-explore]');
-            see.hidden = !see.hasAttribute('data-existing') && !picker.querySelector('[aria-pressed=true]');
-            if (explore) explore.hidden = !see.hidden;
-        }
-    } catch {
-        status.textContent = 'Couldn’t confirm. Try again.';
-    } finally {
-        clearTimeout(timeout);
-        for (const other of matching()) other.querySelector('button').disabled = false;
-    }
-});
-
 function commentIdentity(form) {
     const name = form.querySelector('.film-name');
     if (!name) return;

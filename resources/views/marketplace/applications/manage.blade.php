@@ -125,6 +125,7 @@
     if (settings) {
         const update = () => {
             const mode = settings.querySelector('[name=mode]:checked')?.value;
+            settings.elements.namedItem('url').disabled = mode !== 'external';
             settings.querySelectorAll('[data-mode]').forEach(group => {
                 group.hidden = group.dataset.mode !== mode;
                 if (group instanceof HTMLFieldSetElement) group.disabled = group.hidden;

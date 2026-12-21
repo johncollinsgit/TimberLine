@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "Maker & Basket",
+  "short_name": "Maker & Basket",
+  "description": "Find markets. Discover makers. Shop small.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#354b36",
+  "background_color": "#fcfaf2",
+  "icons": [
+    {"src": "app-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "app-512.png", "sizes": "512x512", "type": "image/png"}
+  ],
+  "shortcuts": [
+    {"name":"Invite a maker","url":"/invite"},
+    {"name":"Market map","url":"/markets"},
+    {"name":"My workspace","url":"/account"}
+  ]
+}

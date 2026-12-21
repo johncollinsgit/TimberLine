@@ -4,7 +4,7 @@
 @section('hide-footer', true)
 @section('content')
 <div class="page-shell community-page story-thread">
-    <a class="button compact secondary" href="{{ route('marketplace.public.stories') }}#community-{{ $post->id }}">Back to stories</a>
+    <a class="thread-back" href="{{ route('marketplace.public.stories') }}#community-{{ $post->id }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'next']) {{ ($basketPreview ?? false) ? 'Community' : 'Stories' }}</a>
     <h1 class="sr-only">Story and comments</h1>
     @include('marketplace.community.entry', ['entry' => $post, 'fullStory' => true])
     <section id="comments" data-discussion>
@@ -16,7 +16,7 @@
         @forelse($replies as $entry)
             @include('marketplace.community.entry')
         @empty
-            <p>Be the first to comment.</p>
+            @unless($viewer)<p>Be the first to comment.</p>@endunless
         @endforelse
         {{ $replies->links('marketplace.partials.pagination') }}
         @if($viewer)

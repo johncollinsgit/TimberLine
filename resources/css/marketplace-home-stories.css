@@ -292,9 +292,9 @@
 .community-entry .story-report > summary { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; margin-left: auto; list-style: none; }
 .community-entry .story-report > summary::-webkit-details-marker { display: none; }
 .community-entry .story-report[open] { margin: 0 14px 14px; max-width: none; padding: 0 12px 12px; }
-.story-thread.page-shell { max-width: 680px; padding-top: 16px; }
+.story-thread.page-shell { max-width: 680px; padding-block: 2px 14px; }
 .story-thread .back-link { margin-bottom: 8px; min-height: 44px; display: inline-flex; align-items: center; font-size: 15px; }
-.story-thread #comments h2 { font-size: 25px; margin-bottom: 12px; }
+.story-thread #comments h2 { font:600 17px/1.35 var(--sans); margin:0; letter-spacing:-.02em }
 .stories-shortcuts { position: sticky; top: 16px; display: grid; gap: 3px; }
 .stories-shortcuts a { padding: 12px; min-height: 44px; font: 600 15px var(--sans); border-radius: 8px; }
 .stories-shortcuts a:hover { background: #edf2ed; }

@@ -22,7 +22,7 @@ class MarketApplications
 
     public static function previewEnabled(): bool
     {
-        return app()->environment('local', 'testing') && config('marketplace.enabled') && config('marketplace.basket_design_preview') === true;
+        return config('marketplace.enabled') && MarketplaceBrand::basket();
     }
 
     public function managed(int $marketId, Identity $identity, bool $writing = false): Market

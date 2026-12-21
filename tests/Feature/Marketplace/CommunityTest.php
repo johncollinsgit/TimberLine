@@ -204,28 +204,77 @@ describe('maker workspace posts', function (): void {
         });
 
         it('limits maker introductions to approved organizers and confirmed booths', function () {
+            $capture = function ($response, string $name) {
+                if (getenv('INTRO_FIXTURES')) {
+                    $path = storage_path('framework/testing/basket-review');
+                    \Illuminate\Support\Facades\File::ensureDirectoryExists($path);
+                    file_put_contents($path.'/intro-'.$name.'.html', $response->getContent());
+                }
+            };
+            if (getenv('INTRO_FIXTURES')) {
+                $this->withVite();
+                config(['marketplace.basket_design_preview' => true]);
+            }
             $this->get($this->storyRoute)->assertForbidden();
             $this->post($this->storyRoute, $this->intro)->assertForbidden();
             $this->withSession(['marketplace_identity' => $this->other->id])->get($this->storyRoute)
                 ->assertOk()->assertSeeText('Meet a maker')->assertSeeText('Clay Studio')->assertDontSee('Private booth notes');
+            $start = $this->storyRoute.'?introduce='.$this->maker->id;
+            $dashboard = $this->get($this->market.'/organizer?date='.$this->event->id)->assertOk();
+            $capture($dashboard, 'roster');
+            $form = $this->get($start)->assertOk();
+            $capture($form, 'form');
+            $dashboard->assertSee($start)->assertSee('Introduce Clay Studio');
+            $form->assertSeeText('Clay Studio')->assertSeeText('Booth B4')->assertDontSee('Private booth notes')
+                ->assertSee('name="vendor" value="'.$this->maker->id.'"', false)
+                ->assertSee('-introduce-'.$this->maker->id)->assertDontSeeText('Choose a maker');
             foreach (['/community', '/stories', '/market-feed', '/organizer?date='.$this->event->id] as $page) {
                 $this->get($this->market.$page)->assertOk()->assertSee($this->storyRoute);
             }
             $this->post($this->storyRoute, [...$this->intro, 'story_format' => 'recap'])->assertSessionHasErrors('story_format');
             $this->post($this->storyRoute, [...$this->intro, 'vendor' => null])->assertSessionHasErrors('vendor');
             $this->post($this->storyRoute, [...$this->intro, 'vendor' => 999])->assertSessionHasErrors('vendor');
-            $this->post($this->storyRoute, [...$this->intro, 'actor' => 'maker:'.$this->maker->id, 'feature_consent' => 1])->assertRedirect($this->community.'/mine');
+            $this->post($this->storyRoute, [...$this->intro, 'body' => 'Clay Studio is bringing a new series of breakfast bowls.', 'actor' => 'maker:'.$this->maker->id, 'feature_consent' => 1])->assertRedirect($this->community.'/mine');
             $entry = CommunityEntry::sole();
             expect($entry->actor_kind)->toBe('market')->and($entry->market_id)->toBe($this->event->id);
             $this->actingAs($this->operator)->post($this->review.'/'.$entry->id, ['action' => 'approve'])->assertRedirect();
             $thread = $this->community.'/posts/'.$entry->id;
+            $this->get($thread)->assertOk();
+            $capture($this->get($thread)->assertOk(), 'post');
+            $this->get($thread)->assertSee('/images/marketplace/categories/ceramics.jpg')->assertDontSeeText('Lineup changed');
             $this->get($thread)->assertOk()->assertSeeText('Meet a maker')->assertSeeText('Visit maker')->assertSeeText('Booth B4')->assertDontSee('Private booth notes');
             $this->event->makers()->detach($this->maker->id);
+            $capture($this->get($thread)->assertOk(), 'changed');
+            $unavailable = $this->get($start)->assertOk()->assertSeeText('This maker is no longer confirmed.')
+                ->assertDontSeeText('Submit for review')->assertDontSeeText('Clay Studio');
+            $capture($unavailable, 'unavailable');
+            $this->get($thread)->assertSeeText('Lineup changed')->assertSeeText('Market details')
+                ->assertSeeText('Original post')->assertSeeText($entry->body)->assertDontSeeText('Meet a maker');
+            CommunityPhoto::create(['entry_id' => $entry->id, 'alt' => 'A blue plate', 'jpeg' => base64_encode('fixture')]);
+            $this->getJson($this->community.'/entries/'.$entry->id)->assertOk()
+                ->assertJsonPath('caption', 'This maker is no longer listed for this date.');
             $this->get($thread)->assertOk()->assertDontSeeText('Visit maker')->assertDontSeeText('Booth B4');
             $this->post($this->storyRoute, $this->intro)->assertSessionHasErrors('vendor');
             $this->event->update(['status' => 'cancelled']);
             $this->get($this->storyRoute)->assertNotFound();
             $this->get($thread)->assertNotFound();
+        });
+
+        it('keeps the roster shortcut scoped to this date and the original maker on revision', function () {
+            $start = $this->storyRoute.'?introduce='.$this->maker->id;
+            $this->get($start)->assertForbidden();
+            $this->withSession(['marketplace_identity' => $this->other->id]);
+            $other = Maker::create(['slug' => 'loom', 'name' => 'Loom Works', 'city' => 'Easley', 'story' => 'Towels', 'status' => 'approved']);
+            $this->event->makers()->attach($other->id, ['status' => 'invited']);
+            $otherLink = $this->storyRoute.'?introduce='.$other->id;
+            $this->get($otherLink)->assertOk()->assertSeeText('Choose another maker')->assertDontSee('Loom Works');
+            $this->get($this->market.'/organizer?date='.$this->event->id)->assertSee($start)->assertDontSee($otherLink);
+            $this->event->makers()->updateExistingPivot($other->id, ['status' => 'approved']);
+            $this->post($this->storyRoute, $this->intro)->assertRedirect();
+            $this->get($otherLink.'&revise='.CommunityEntry::sole()->id)->assertOk()
+                ->assertSee('value="'.$this->maker->id.'" selected', false)->assertDontSee('-introduce-');
+            $this->travel(3)->days();
+            $this->get($start)->assertOk()->assertSeeText('Write a recap')->assertDontSeeText('Submit for review')->assertDontSee('Booth B4');
         });
 
         it('allows recaps only after closing and drops booth directions', function () {

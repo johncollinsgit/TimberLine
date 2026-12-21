@@ -15,7 +15,7 @@
             <label>Horizontal position<input type="range" min="0" max="100" name="focus_x" value="50"></label>
             <label>Vertical position<input type="range" min="0" max="100" name="focus_y" value="50"></label>
         </fieldset>
-        <label class="check"><input type="checkbox" name="permission" value="1" required> I have permission for Markets &amp; Makers to crop and publish this photo with the credit above.</label>
+        <label class="check"><input type="checkbox" name="permission" value="1" required> I have permission for {{ \App\Services\Marketplace\MarketplaceBrand::name() }} to crop and publish this photo with the credit above.</label>
         <button class="button compact">Save event photo</button>
     </form>
     @if(isset($market->cover_photo['version']))

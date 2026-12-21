@@ -10,6 +10,8 @@
             @include('marketplace.partials.craft-avatar', ['maker' => $entry->maker])
         @elseif($entry->market?->image_url)
             <img class="craft-avatar" src="{{ $entry->market->image_url }}" alt="" loading="lazy">
+        @elseif($entry->market)
+            <span class="craft-avatar thread-market" aria-hidden="true">@include('marketplace.partials.maker-glyph', ['glyph'=>'markets'])</span>
         @else
             <span class="craft-avatar craft-initial" aria-hidden="true">{{ mb_substr($entry->public_name, 0, 1) }}</span>
         @endif

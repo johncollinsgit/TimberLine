@@ -80,6 +80,7 @@ final class BagDelivery
                         }
                         $options['pickup:'.$id] = [
                             'title' => $market->name, 'address' => $market->address, 'market_slug' => $market->slug,
+                            ...($from === 'pickup:'.$id ? ['offer_id' => $choice['offer']->id] : []),
                             'booth' => app(EventBooths::class)->current($market->id, $listing->maker_id),
                             'window' => $market->starts_at->copy()->timezone($market->timezone)->format('D, M j · g:i a').' – '.$market->ends_at->copy()->timezone($market->timezone)->format('g:i a T'),
                             'cutoff' => $choice['cutoff']->copy()->timezone($market->timezone)->format('M j, g:i a T'),

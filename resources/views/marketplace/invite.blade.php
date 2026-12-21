@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#fcfaf2">
-<title>{{ $booth ? $label : ($organizer ? 'Invite an organizer' : 'Invite a maker') }} · Markets &amp; Makers</title>
+<title>{{ $booth ? $label : ($organizer ? 'Invite an organizer' : 'Invite a maker') }} · {{ \App\Services\Marketplace\MarketplaceBrand::name() }}</title>
 @unless($booth)@include('marketplace.partials.share-preview', ['audience' => $organizer ? 'market' : 'maker'])@endunless
 @if(!$booth && !$label)
 <meta name="apple-mobile-web-app-title" content="{{ $organizer ? 'Market QR' : 'Maker QR' }}">
 <link rel="manifest" href="/images/marketplace/{{ $organizer ? 'invite-market' : 'invite' }}.webmanifest">
 @endif
-<link rel="apple-touch-icon" href="/images/marketplace/app-192.png">
+<link rel="apple-touch-icon" href="/images/marketplace/{{ ($basketPreview ?? false) ? 'basket/' : '' }}app-192.png">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#fcfaf2;color:#183f31;text-align:center;font:16px/1.4 system-ui,sans-serif;min-height:100svh;display:grid;place-items:center;padding:calc(1.4rem + env(safe-area-inset-top)) 16px calc(2rem + env(safe-area-inset-bottom))}
 body:before{content:'';position:fixed;inset:55% 0 0;background:linear-gradient(#fcfaf2,rgba(252,250,242,.86) 40%,rgba(252,250,242,.15)),url('/images/marketplace/welcome/blue-ridge.webp') center/cover;z-index:-1}
@@ -26,18 +26,18 @@ body.large #big{position:fixed;inset:0;background:white;width:100%;height:100%;z
 </style>
 </head>
 <body><main>
-<a href="/" aria-label="Markets and Makers home"><img class="brand" src="/images/marketplace/markets-makers-wordmark.png" alt="Markets &amp; Makers"></a>
+<a href="/" aria-label="{{ \App\Services\Marketplace\MarketplaceBrand::name() }} home"><img class="brand" src="{{ ($basketPreview ?? false) ? '/images/marketplace/basket/ink.svg' : '/images/marketplace/markets-makers-wordmark.png' }}" alt="{{ \App\Services\Marketplace\MarketplaceBrand::name() }}"></a>
 <small>{{ $booth ? 'Meet the maker' : ($organizer ? 'For market organizers' : ($label ?? 'For independent makers')) }}</small>
 <h1>{{ $booth ? $label : ($organizer ? 'Plan your next market' : 'Scan to explore the app') }}</h1>
 <button id="big" aria-label="Enlarge or close QR code" aria-pressed="false"><img id="code" width="880" height="880" src="{{ $image }}" alt="QR code for {{ $url }}"></button>
 <p class="sub">{{ $booth ? 'Scan to follow my work and find my next market.' : ($organizer ? 'Manage booth spaces, fees and paperwork.' : 'Add it to your home screen or look around first.') }}</p>
-<a href="{{ $url }}" id="target">{{ $booth ? 'Visit my maker page' : ($organizer ? 'Explore the market demo' : 'Open Markets & Makers') }}</a>
+<a href="{{ $url }}" id="target">{{ $booth ? 'Visit my maker page' : ($organizer ? 'Explore the market demo' : 'Open '.\App\Services\Marketplace\MarketplaceBrand::name()) }}</a>
 @unless($booth)<p class="switch"><a href="{{ $organizer ? '/invite' : '/invite/market' }}">{{ $organizer ? 'Show the maker QR instead' : 'Show the organizer QR instead' }}</a></p>@endunless
 <div class="actions"><button id="share">Share link</button><button id="save">Save QR</button><button id="print">Print</button></div>
 <p role="status" id="feedback"></p>
 <details class="helper"><summary>{{ $booth ? 'How to use your sign' : ($organizer ? 'Save the organizer code' : 'Choose a market or save this code') }}</summary>
 @if($organizer)
-<p>Add this invitation to your home screen to keep the code handy. Scan it to try the market demo or request access. The Markets &amp; Makers owner reviews each claim.</p>
+<p>Add this invitation to your home screen to keep the code handy. Scan it to try the market demo or request access. The {{ \App\Services\Marketplace\MarketplaceBrand::name() }} owner reviews each claim.</p>
 @elseif(!$booth)
 <label>Where are you meeting makers?<select id="event"><option value="">Any market</option></select></label>
 <p>Choosing a market only records where the invitation started. Makers apply for events separately.</p>
@@ -55,14 +55,14 @@ document.addEventListener('keydown', e=>{if(e.key==='Escape'&&document.body.clas
 byId('print').onclick=()=>window.print();
 byId('share').onclick=async()=>{
     try {
-        if(navigator.share) return await navigator.share({title:'Markets & Makers',url});
+        if(navigator.share) return await navigator.share({title:@js(\App\Services\Marketplace\MarketplaceBrand::name()),url});
         await navigator.clipboard.writeText(url);notify('Link copied');
     } catch(e) { if(e.name!=='AbortError') window.prompt('Copy the invitation link', url); }
 };
 byId('save').onclick=async()=>{
     const canvas=document.createElement('canvas');canvas.width=1000;canvas.height=1200;
     const c=canvas.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,1000,1200);
-    c.fillStyle='#163f31';c.textAlign='center';c.font='bold 58px Georgia';c.fillText('Markets & Makers',500,108);
+    c.fillStyle='#163f31';c.textAlign='center';c.font='bold 58px Georgia';c.fillText(@js(\App\Services\Marketplace\MarketplaceBrand::name()),500,108);
     c.drawImage(byId('code'),40,140,920,920);c.font='48px Georgia';c.fillText(document.querySelector('h1').textContent,500,1120,940);
     const blob=await new Promise(resolve=>canvas.toBlob(resolve));
     const files=[new File([blob],location.pathname==='/invite/market'?'invite-a-market.png':'markets-and-makers.png',{type:'image/png'})];

@@ -4,6 +4,8 @@
     $value = fn ($key, $default = '') => $restoring ? (is_scalar(old($key)) ? old($key) : '') : $default;
     $selectedLocations = $restoring ? (array) old('pickup_location_ids', []) : ($editing?->pickup_location_ids ?? []);
     $photoHint = 'listing-photos-'.($editing?->id ?? 'new');
+    $pickupOptions = $locations->reject(fn ($location) => ($studioPickup['pickup_id'] ?? null) === $location->id
+        && ($studioPickup['listing_id'] ?? null) !== ($editing?->id ?? 0));
     [$photoErrors, $otherErrors] = collect($restoring ? $errors->listing->messages() : [])->partition(
         fn ($messages, $field) => $field === 'photos' || str_starts_with($field, 'photos.') || $field === 'image_urls'
     );
@@ -51,13 +53,27 @@
         <label>Variant<input name="variant_label" value="{{ $value('variant_label', $editing?->variant_label) }}" maxlength="160" placeholder="12 oz · Oat glaze"></label>
         <label>Prep time<input name="lead_time" value="{{ $value('lead_time', $editing?->lead_time) }}" maxlength="160" placeholder="Ships in 2–3 business days"></label>
     </details>
-    <fieldset class="full listing-delivery">
+    <fieldset class="full listing-delivery" id="listing-delivery-{{ $editing?->id ?? 'new' }}">
         <legend>Delivery</legend>
         <label class="check"><input type="checkbox" name="shipping" value="1" @checked($value('shipping', $editing?->shipping))> US shipping</label>
-        @foreach($locations as $location)
-            @continue(($studioPickup['pickup_id'] ?? null) === $location->id && ($studioPickup['listing_id'] ?? null) !== ($editing?->id ?? 0))
+        @foreach($pickupOptions as $location)
             <label class="check"><input type="checkbox" name="pickup_location_ids[]" value="{{ $location->id }}" @checked(in_array($location->id, $selectedLocations))> Pickup at {{ $location->name }}</label>
         @endforeach
+        @if(($basketPreview ?? false) && $pickupOptions->isEmpty())
+            <div data-pickup-setup>
+                <small>No pickup locations are open for this product. Market pickup requires approval for the date.</small>
+                @if($canPlanMarkets)
+                    <div class="ms-actions">
+                        <a class="ms-link" href="{{ route('marketplace.public.maker.market-plan', $maker->id) }}" target="_blank" rel="noopener">Plan market dates (new tab)</a>
+                        <a class="ms-link" href="{{ route('marketplace.public.maker.delivery', $maker->id) }}" target="_blank" rel="noopener">Delivery settings (new tab)</a>
+                    </div>
+                @else
+                    <small>Ask the shop owner to check market dates and delivery settings.</small>
+                @endif
+                <button type="button" class="button secondary" data-check-pickup hidden>Check pickup locations</button>
+                <small role="status"></small>
+            </div>
+        @endif
     </fieldset>
     <div class="full">
         <button class="button">{{ $editing ? 'Save changes for review' : 'Submit listing for review' }}</button>

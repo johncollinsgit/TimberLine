@@ -36,7 +36,7 @@
     </div>
 @endif
 @if(!$market)
-<p>Manage vendors, booth fees and setup for dates you organize. Markets &amp; Makers reviews organizer requests before granting access.</p>
+<p>Manage vendors, booth fees and setup for dates you organize. {{ \App\Services\Marketplace\MarketplaceBrand::name() }} reviews organizer requests before granting access.</p>
 @forelse($dates as $date)
 <section><h3>{{ $date->name }}</h3><p>{{ $date->dateLabel() }}</p>
 <a class="primary" href="{{ route('marketplace.public.organizer.setup',['claim_market'=>$date->id]) }}">Claim this market date</a></section>

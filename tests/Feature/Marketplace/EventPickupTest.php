@@ -821,6 +821,7 @@ test('bag combines two makers at one event only after both qualify and accepts e
     if (getenv('MARKETPLACE_DELIVERY_FIXTURES')) {
         file_put_contents(storage_path('framework/testing/marketplace-console/bag-together.html'), $page->getContent());
     }
+    $page->assertDontSee('#event-pickup-', false);
     $choice = $page->viewData('delivery')['together'][0];
     expect($choice['lines'])->toHaveCount(2);
     $url = $this->base.'/cart/delivery';
@@ -834,6 +835,13 @@ test('bag combines two makers at one event only after both qualify and accepts e
     $second->update(['active' => true]);
     $this->post($url, $change)->assertRedirect('/cart');
     $page = $this->get($this->base.'/cart')->assertOk()->assertSeeText('Pickup · Winter market')->assertSeeText('Start checkout by')->assertSee($shop, false);
+    $page->assertSee('href="/products/print#event-pickup-'.$offer->id.'"', false)
+        ->assertSee('href="/products/postcard#event-pickup-'.$second->id.'"', false);
+    $this->get($this->base.'/products/postcard')->assertOk()->assertSee('id="event-pickup-'.$second->id.'"', false);
+    $second->update(['active' => false]);
+    $this->get($this->base.'/cart')->assertOk()->assertSee('href="/products/postcard"', false)
+        ->assertDontSee('#event-pickup-'.$second->id, false)->assertSee('Review delivery.');
+    $second->update(['active' => true]);
     $group = 'pickup:'.$this->location->id;
     $entries = $page->viewData('groups')[$group]['lines'];
     expect($entries)->toHaveCount(2)->and($entries[0]['agreement'])->not->toEqual($entries[1]['agreement']);

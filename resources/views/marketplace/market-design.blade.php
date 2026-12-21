@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Customize {{ $name }} · Markets &amp; Makers</title>
+<title>Customize {{ $name }} · {{ \App\Services\Marketplace\MarketplaceBrand::name() }}</title>
 <link rel="stylesheet" href="/images/marketplace/tr/market.css?v=3">
 @include('marketplace.tr.theme')
 <link rel="stylesheet" href="/images/marketplace/tr/editor.css?v=4">
 </head>
 <body class="design">
 <header><nav class="wrap">
-    <a href="{{ $back }}"><img src="/images/marketplace/markets-makers-wordmark.png?v=tent" alt="Markets &amp; Makers"></a>
+    <a href="{{ $back }}"><img src="{{ ($basketPreview ?? false) ? '/images/marketplace/basket/ink.svg' : '/images/marketplace/markets-makers-wordmark.png?v=tent' }}" alt="{{ \App\Services\Marketplace\MarketplaceBrand::name() }}"></a>
     <a href="{{ $back }}">Dashboard</a>
     @if($public)<a href="{{ $public }}" target="_blank" rel="noopener">View page</a>@endif
 </nav></header>

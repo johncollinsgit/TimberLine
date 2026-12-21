@@ -233,8 +233,14 @@ async function checkTaggedReturn(page, origin, engine) {
     await page.route(origin+'/products/cup-oat/preferences/saved', route => {
         assert.equal(route.request().method(),'POST');
         saves.push(route.request().postData());
-        selection='saved';
-        return route.fulfill({json:{selected:true}});
+        const selected = /name="selected"\r\n\r\n1/.test(saves.at(-1));
+        selection = selected ? 'saved' : 'shop';
+        return route.fulfill({json:{selected}});
+    });
+    let likes = 0;
+    await page.route(origin+'/products/cup-oat/preferences/liked', route => {
+        assert.equal(route.request().headers().accept, 'application/json');
+        return ++likes === 1 ? route.abort() : route.fulfill({json:{selected:true}});
     });
     await page.route(origin+'/products/cup-oat', route => route.fulfill({contentType:'text/html',body:local('product')}));
     await page.goto(origin+'/stories');
@@ -277,6 +283,17 @@ async function checkTaggedReturn(page, origin, engine) {
     await page.getByRole('button',{name:'Unsave product'}).waitFor();
     const returnLink = page.getByRole('link',{name:'Back to video'});
     await returnLink.waitFor();
+    const like = page.getByRole('button',{name:'Like product', exact:true});
+    await like.click();
+    await page.getByText('Couldn’t confirm. Try again.').waitFor();
+    assert.equal(await like.getAttribute('aria-pressed'),'false');
+    await like.click();
+    await page.getByRole('button',{name:'Unlike product',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Unsave product',exact:true}).click();
+    await page.getByRole('button',{name:'Save product',exact:true}).click();
+    await page.getByRole('button',{name:'Unsave product',exact:true}).waitFor();
+    assert.equal(saves.length,3);
+    assert.equal(await returnLink.getAttribute('href'), origin+'/watch/2');
     if (engine===chromium) await returnLink.click();
     else await page.goBack();
     await row.getByRole('button',{name:'Saved privately'}).waitFor();
