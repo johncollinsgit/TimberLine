@@ -236,10 +236,8 @@ class MakerController extends Controller
         if ($count > 6 || $count < 1) {
             throw ValidationException::withMessages(['photos' => 'Add one to six product photos. Upload a photo or enter a public HTTPS image URL.']);
         }
-        foreach ($photos as $photo) {
-            $images[] = '/storage/'.$photo->store('marketplace/'.$maker->id, 'public');
-        }
-        $data['images'] = $images ?: ($listing?->images ?? []);
+        $data['photos'] = $photos;
+        $data['images'] = ($photos || $images) ? $images : ($listing?->images ?? []);
         $data['shipping'] = $request->boolean('shipping');
         $catalog->save($maker, $data, $listing);
     }

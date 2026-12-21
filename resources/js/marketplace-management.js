@@ -258,6 +258,7 @@ document.querySelectorAll('[data-pickup-handoff]').forEach(panel => {
 });
 
 // Old bookmarks, notifications and redirects can still point to a fragment.
+if (document.querySelector('[data-listing-entry]')) import('./marketplace-listing-photos.js');
 const currentSection = document.querySelector('[data-maker-section]')?.dataset.makerSection;
 function openMakerSection() {
     const id = location.hash.slice(1);
@@ -275,6 +276,10 @@ function openMakerSection() {
     }
 }
 if (currentSection) {
+    // Reopening the editor after collapsing it does not change the fragment.
+    document.querySelector('a[href="#new-product"]')?.addEventListener('click', () => {
+        if (location.hash === '#new-product') openMakerSection();
+    });
     addEventListener('hashchange', openMakerSection);
     openMakerSection();
 }

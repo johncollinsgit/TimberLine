@@ -149,3 +149,11 @@ A heart likes one public comment or reply. It does not save the product, follow 
 - The badge sits by the public name on that comment. It can move when the vote changes. Reported and withdrawn entries cannot win. A reply to a video question can earn hearts and stays with its question. The badge gives no money, review credit, Top Maker status or permanent profile distinction.
 - Open a video discussion with the winner first. Resolve reply notifications using the same ordering even across pages. Keep story comment links chronological and link to the winner if it falls on another page. Preserve photo discussions, reporting and withdrawal.
 - For local browser checks, build the app, run BasketWatchTest, VideoCommentsTest and CommunityTest with BASKET_PREVIEW_FIXTURES=1, then run node scripts/qa/marketplace-basket-watch.mjs. The browser uses local pages and simulated responses. Separate HTTP tests verify persistence, identity, moderation and ranking.
+
+## Bringing the first product
+
+From Bring your shop, an owner can open Add a product or preview a website. An existing store selection and any private import stay intact. A CSV export is a secondary, collapsed option, with its own permission and template.
+
+The product editor puts photos first. A compatible phone can combine camera shots and library files, preview them locally and remove individual selections. Public image links remain optional. The six-image limit includes both sources. The server checks delivery and assignment before storing uploads. A successful submission enters review. A failed server submission restores the text and requests the files again.
+
+Build the app and run BringShopTest with MAKER_PHOTO_FIXTURES=1, then run node scripts/qa/marketplace-maker-intake.mjs. The browser check feeds files into both controls and inspects the submitted multipart request. The HTTP test verifies actual private listing state, scoped storage and preservation of a separate import. Physical camera capture requires a device.

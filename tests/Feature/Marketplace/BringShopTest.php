@@ -417,3 +417,39 @@ it('groups verified Shopify options across collections without publishing privat
     $this->get($this->url.'?review=1')->assertSeeText('3 of 4 options chosen')->assertDontSeeText('Size 102');
     expect(ChannelVariant::where('visible', true)->count())->toBe(0);
 });
+
+it('lets an owner submit a phone photo for review without changing an import preview', function () {
+    $base = Str::beforeLast($this->url, '/bring');
+    $products = $base.'?tab=products';
+    $capture = function ($name, $url) {
+        if (getenv('MAKER_PHOTO_FIXTURES')) {
+            $directory = storage_path('framework/testing/marketplace-bring');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+            $this->withVite();
+            file_put_contents($directory.'/'.$name.'.html', $this->get($url)->assertOk()->getContent());
+            $this->withoutVite();
+        }
+    };
+    $capture('intake', $this->url);
+    $capture('empty', $products);
+    $this->get($products)->assertOk()->assertSee('id="new-product"', false);
+    $this->post($this->url.'/preview', ($this->upload)())->assertSessionHasNoErrors();
+    $snapshot = ($this->draft)()->payload;
+    \Illuminate\Support\Facades\Storage::fake('public');
+    $image = fn () => UploadedFile::fake()->createWithContent('cup.jpg', file_get_contents(public_path('images/marketplace/categories/ceramics.jpg')));
+    $draft = ['title' => 'Ash mug', 'price' => '29.50', 'description' => 'Wheel thrown', 'category' => 'Pottery'];
+    foreach ([[], ['pickup_location_ids' => [99999]]] as $delivery) {
+        $this->from($products)->post($base.'/listings', $draft + $delivery + ['photos' => [$image()]])
+            ->assertRedirect($products.'#new-product')->assertSessionHasErrors($delivery ? ['pickup_location_ids'] : ['shipping'], errorBag: 'listing');
+        expect(\Illuminate\Support\Facades\Storage::disk('public')->allFiles())->toBeEmpty();
+        $this->get($products)->assertOk()->assertSee('value="Ash mug"', false);
+    }
+    $this->from($products)->post($base.'/listings', $draft + ['photos' => [$image()], 'shipping' => '1'])
+        ->assertSessionHasNoErrors()->assertRedirect($products);
+    $listing = Listing::sole();
+    expect($listing->maker_id)->toBe($this->maker->id)->and($listing->price_cents)->toBe(2950)
+        ->and($listing->status)->toBe('pending')->and(($this->draft)()->payload)->toBe($snapshot);
+    \Illuminate\Support\Facades\Storage::disk('public')->assertExists(Str::after($listing->images[0], '/storage/'));
+    $capture('saved', $products);
+    $this->get($products)->assertOk()->assertSeeText('Ash mug');
+});

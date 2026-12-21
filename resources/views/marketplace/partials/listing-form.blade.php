@@ -8,35 +8,59 @@
         fn ($messages, $field) => $field === 'photos' || str_starts_with($field, 'photos.') || $field === 'image_urls'
     );
 @endphp
-<form action="/maker/{{ $maker->id }}/listings" method="post" enctype="multipart/form-data" class="form-grid">
+<form action="/maker/{{ $maker->id }}/listings" method="post" enctype="multipart/form-data" class="form-grid listing-entry" data-listing-entry>
     @csrf
     @if($editing)<input type="hidden" name="listing_id" value="{{ $editing->id }}">@endif
     @if($restoring)
         <div class="notice error full" role="alert">
-            <strong>Check your listing before submitting it for review.</strong>
-            @if($photoErrors->isNotEmpty())<a class="text-link" href="#{{ $photoHint }}-{{ $errors->listing->has('image_urls') ? 'links' : 'upload' }}">Review product photos</a>@endif
+            <strong>Check your product</strong>
+            @if($photoErrors->isNotEmpty())<a class="button secondary compact" href="#{{ $photoHint }}-{{ $errors->listing->has('image_urls') ? 'links' : 'upload' }}">Review product photos</a>@endif
             @if($otherErrors->isNotEmpty())<ul>@foreach($otherErrors->flatten() as $message)<li>{{ $message }}</li>@endforeach</ul>@endif
-            <p>If you selected files, choose them again before submitting.</p>
+            <p>Reselect any new photos.</p>
         </div>
     @endif
-    <label>Product title<input name="title" value="{{ $value('title', $editing?->title) }}" required maxlength="160"></label>
-    <label>Option / variant label<input name="variant_label" value="{{ $value('variant_label', $editing?->variant_label) }}" maxlength="160" placeholder="12 oz · Oat glaze"></label>
-    <label>Category<input name="category" value="{{ $value('category', $editing?->category) }}" required maxlength="80" placeholder="Ceramics, Home & living, Pantry…"></label>
-    <label>Retail price ($)<input type="number" name="price" value="{{ $value('price', $editing ? number_format($editing->price_cents/100, 2, '.', '') : '') }}" required min="0.01" step="0.01" max="99999.99" placeholder="32.00"></label>
-    <label class="full">Tell the product’s story<textarea name="description" required maxlength="10000">{{ $value('description', $editing?->description) }}</textarea></label>
-    <label>Product photos<input id="{{ $photoHint }}-upload" type="file" name="photos[]" accept="image/jpeg,image/png,image/webp" multiple aria-describedby="{{ $photoHint }}" @if($restoring && ($errors->listing->has('photos') || $errors->listing->has('photos.*'))) aria-invalid="true" @endif></label>
-    <label>Or public HTTPS image URLs<textarea id="{{ $photoHint }}-links" name="image_urls" placeholder="One URL per line" aria-describedby="{{ $photoHint }}" @if($restoring && $errors->listing->has('image_urls')) aria-invalid="true" @endif>{{ $value('image_urls') }}</textarea></label>
-    <div class="full" id="{{ $photoHint }}">
-        <p class="fine-print">Add 1–6 photos using uploads or links. Upload JPG, PNG, or WebP files up to 8 MB each.@if($editing?->images) Leave both fields empty to keep your current photos. New photos replace the current set.@endif</p>
+    <div class="full listing-media" data-listing-media>
+        <div class="listing-picks">
+            <label class="listing-choose">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m3 18 5-5 3 3 5-6 5 6"/></svg>
+                Add photos
+                <input id="{{ $photoHint }}-upload" type="file" name="photos[]" accept="image/jpeg,image/png,image/webp" multiple aria-describedby="{{ $photoHint }}" @if($restoring && ($errors->listing->has('photos') || $errors->listing->has('photos.*'))) aria-invalid="true" @endif>
+            </label>
+            <label class="listing-choose listing-camera" hidden>
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6.5h4l2-3h6l2 3h4a1 1 0 0 1 1 1V20H2V7.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>
+                Camera
+                <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" aria-describedby="{{ $photoHint }}">
+            </label>
+        </div>
+        <div class="listing-thumbs"></div>
+        <small id="{{ $photoHint }}">1–6 photos · JPG, PNG or WebP · 8 MB each</small>
+        @if($editing?->images)<small>New photos replace the current set. Leave empty to keep it.</small>@endif
+        <details @if($restoring && (old('image_urls') || $errors->listing->has('image_urls'))) open @endif>
+            <summary>Use photo links</summary>
+            <label>Public HTTPS links<textarea id="{{ $photoHint }}-links" name="image_urls" placeholder="One link per line" aria-describedby="{{ $photoHint }}" @if($restoring && $errors->listing->has('image_urls')) aria-invalid="true" @endif>{{ $value('image_urls') }}</textarea></label>
+        </details>
+        <span data-file-error role="alert"></span>
         @foreach($photoErrors->flatten() as $message)<p class="notice error">{{ $message }}</p>@endforeach
     </div>
-    <label>Preparation / lead time<input name="lead_time" value="{{ $value('lead_time', $editing?->lead_time) }}" maxlength="160" placeholder="Ships in 2–3 business days"></label>
-    <div class="stack">
-        <label class="check"><input type="checkbox" name="shipping" value="1" @checked($value('shipping', $editing?->shipping))> Offer US shipping</label>
+    <label class="full">Product title<input name="title" value="{{ $value('title', $editing?->title) }}" required maxlength="160" placeholder="Speckled stoneware mug"></label>
+    <label>Price ($)<input type="number" inputmode="decimal" name="price" value="{{ $value('price', $editing ? number_format($editing->price_cents/100, 2, '.', '') : '') }}" required min="0.01" step="0.01" max="99999.99" placeholder="32.00"></label>
+    <label>Category<input name="category" value="{{ $value('category', $editing?->category) }}" required maxlength="80" placeholder="Ceramics"></label>
+    <label class="full">Description<textarea name="description" required maxlength="10000" rows="2">{{ $value('description', $editing?->description) }}</textarea></label>
+    <details class="full listing-options" @if($value('variant_label', $editing?->variant_label) || $value('lead_time', $editing?->lead_time) || ($restoring && $errors->listing->hasAny(['variant_label', 'lead_time']))) open @endif>
+        <summary>Variant &amp; prep time</summary>
+        <label>Variant<input name="variant_label" value="{{ $value('variant_label', $editing?->variant_label) }}" maxlength="160" placeholder="12 oz · Oat glaze"></label>
+        <label>Prep time<input name="lead_time" value="{{ $value('lead_time', $editing?->lead_time) }}" maxlength="160" placeholder="Ships in 2–3 business days"></label>
+    </details>
+    <fieldset class="full listing-delivery">
+        <legend>Delivery</legend>
+        <label class="check"><input type="checkbox" name="shipping" value="1" @checked($value('shipping', $editing?->shipping))> US shipping</label>
         @foreach($locations as $location)
             @continue(($studioPickup['pickup_id'] ?? null) === $location->id && ($studioPickup['listing_id'] ?? null) !== ($editing?->id ?? 0))
             <label class="check"><input type="checkbox" name="pickup_location_ids[]" value="{{ $location->id }}" @checked(in_array($location->id, $selectedLocations))> Pickup at {{ $location->name }}</label>
         @endforeach
+    </fieldset>
+    <div class="full">
+        <button class="button">{{ $editing ? 'Save changes for review' : 'Submit listing for review' }}</button>
+        @if($editing)<p class="fine-print">Changes need review. Paid orders keep their original terms.</p>@endif
     </div>
-    <div class="full"><button class="button">{{ $editing ? 'Save changes for review' : 'Submit listing for review' }}</button><p class="fine-print">Photo, description, price, or delivery changes require a new review. Your existing paid orders keep their original terms.</p></div>
 </form>

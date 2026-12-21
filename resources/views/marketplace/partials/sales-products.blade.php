@@ -3,7 +3,7 @@
         <h1>Products</h1>
         <div class="ms-actions">
             @if(in_array($maker->status, ['approved','pending'], true))
-                <a class="ms-link" href="{{ route('marketplace.public.bring', $maker->id) }}">Bring your shop</a>
+                <a class="ms-action" href="{{ route('marketplace.public.bring', $maker->id) }}">Bring your shop</a>
             @endif
             @if($maker->status === 'approved')
                 <a class="ms-action" href="{{ route('marketplace.public.selected-catalog',$maker->id) }}">Manage Shopify</a>
@@ -17,7 +17,7 @@
             <a class="ms-link" href="/maker/{{ $maker->id }}/delivery">Delivery</a>
         </nav>
     @endif
-    <div class="ms-sheet">
+    <div class="ms-sheet" @if($listings->isEmpty() && $sharedProducts->isEmpty()) data-empty-shop @endif>
         @include('marketplace.partials.sales-toolbar', [
             'label'=>'products', 'views'=> ['shared'=>'Shopify', 'approved'=>'Approved', 'pending'=>'Pending', 'paused'=>'Paused'],
             'sorts'=>['name-asc'=>'Title A–Z','name-desc'=>'Title Z–A','amount-asc'=>'Lowest price','amount-desc'=>'Highest price','count-asc'=>'Lowest stock','count-desc'=>'Highest stock'],

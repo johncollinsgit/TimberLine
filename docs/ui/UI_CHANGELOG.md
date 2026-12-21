@@ -1,3 +1,7 @@
+## Marketplace · Add a product · December 21, 2026
+
+Bring your shop opens with a single product and a website link. On a phone, camera and library photos share a removable preview. Price and category fit on one row. On desktop the gallery sits beside the form. [Test the first product](../markets-and-makers/return-visits.md#bringing-the-first-product).
+
 ## Marketplace · Community and video conversation · December 21, 2026
 
 Replies sit below their questions with public initials or shop pictures, compact hearts, a quiet date and a menu for reporting or withdrawing a comment. The [Top comment rules](../markets-and-makers/return-visits.md#comments-and-recognition) are shared across photos, posts and video. Photo likes and comment likes remain independent. Jumping to a reply preserves the discussion and video.

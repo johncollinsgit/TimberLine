@@ -14,6 +14,7 @@ use App\Models\WebsiteInventoryMovement;
 use App\Models\WebsiteInventoryReservation;
 use App\Models\WebsiteProductVariant;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -44,6 +45,24 @@ class MarketplaceCatalog
         }
         if (empty($data['shipping']) && $pickupIds === []) {
             throw ValidationException::withMessages(['shipping' => 'Offer shipping or an approved pickup location.']);
+        }
+        // Validate delivery before writing any uploaded files. Keep replacement
+        // files separate from the seller's existing gallery until the save succeeds.
+        $uploaded = [];
+        try {
+            foreach ($data['photos'] ?? [] as $photo) {
+                $path = $photo->store('marketplace/'.$maker->id, 'public');
+                if (! $path) {
+                    throw ValidationException::withMessages(['photos' => 'Could not save your photos. Choose the files and try again.']);
+                }
+                $uploaded[] = $path;
+                $data['images'][] = '/storage/'.$path;
+            }
+        } catch (\Throwable $error) {
+            if ($uploaded) {
+                Storage::disk('public')->delete($uploaded);
+            }
+            throw $error;
         }
         $allowed = ['title', 'variant_label', 'category', 'description', 'images', 'price_cents', 'shipping', 'lead_time'];
         $values = array_intersect_key($data, array_flip($allowed));
