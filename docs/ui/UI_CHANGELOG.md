@@ -1,3 +1,7 @@
+## Marketplace · Card and wallet form · December 21, 2026
+
+The native checkout opens the card fields immediately. Express Checkout can fit eligible Apple Pay and Google Pay options into two rows with automatic overflow. The Payment Element no longer offers Link alternatives in the card list. Saved cards remain opt-in behind the existing release flag.
+
 ## Marketplace · Following · December 21, 2026
 
 Shoppers can follow several local makers without losing their place. See posts opens the newest updates first. Find makers reopens search. The desktop sidebar shows the shops the member follows and links to account management.

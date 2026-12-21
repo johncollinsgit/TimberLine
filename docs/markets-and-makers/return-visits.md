@@ -52,6 +52,12 @@ Stripe owns consent, saving for on-session use, choosing another card and remova
 
 Run NativeMarketplaceTest with MARKETPLACE_CONSOLE_FIXTURES=1 and the current Vite build, then `node scripts/qa/marketplace-card-window.mjs`. The browser uses offline controls. Separately verify an unchecked save box, decline and retry, a different shopper, re-entry after signing out, a subsequent purchase, removal and a bank challenge on the real sandbox form before enabling this feature.
 
+### Stripe form evidence, December 21, 2026
+
+A local rendering of the signed-in card window used real Stripe.js, sandbox PaymentIntents with manual capture and fresh Customer Sessions in the dedicated test account. The bag access and refresh responses were local fixtures. The save choice started clear. The first card declined. Explicit opt-in on retry produced an authorization. A fresh browser showed the saved Visa. Choosing another card and returning to Saved caused no authorization. Place order authorized a second test payment. Removal detached the card at Stripe and a fresh session showed no card. A separate test customer saw no saved method. A simulated 3D Secure challenge reached authorization with Save unchecked, and Stripe listed no attached card for that customer. All temporary authorizations were canceled and test customers removed. No funds were captured.
+
+The wallet element rejected a row limit combined with disabled overflow. Keep overflow automatic with a row limit. Keep the card form expanded and Link out of both elements. Require a matching sandbox publishable key for the same platform that creates the intent. Only accept sessions that confirm saving for on-session use, removal and explicit redisplay. Otherwise fall back to one-time entry. These checks do not verify a real device wallet, a full deployed sign-in cycle, live money or production availability.
+
 ## Returning from a featured item
 
 The product drawer gives each reviewed option its own price, product button and private save. Save privately bookmarks that item. It does not follow the shop, add to the public discussion or select another finish. The listing links back to the video for same-site visits. Browser Back reopens the selected tag with a fresh check. A failed request offers a retry. A missing option leads back to the shop.

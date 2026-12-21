@@ -354,7 +354,8 @@
         });
         const payment = elements.create('payment', {
             fields: {billingDetails: {email: 'never'}},
-            wallets: {applePay: 'never', googlePay: 'never'}
+            layout: {type: 'accordion', defaultCollapsed: false},
+            wallets: {applePay: 'never', googlePay: 'never', link: 'never'}
         });
         payment.on('ready', () => {
             cardReady = true;
@@ -446,7 +447,7 @@
                 },
                 emailRequired: !email.readOnly,
                 buttonHeight: 48,
-                layout: {maxColumns: 2, maxRows: 2, overflow: 'never'}
+                layout: {maxColumns: 2, maxRows: 2, overflow: 'auto'}
             });
             wallets.on('ready', ({availablePaymentMethods: methods}) => {
                 express.toggleAttribute('data-available', !!(methods?.applePay || methods?.googlePay));
