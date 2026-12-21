@@ -1,3 +1,7 @@
+## Maker & Basket · Return to a featured item · December 21, 2026
+
+The sign-in button on a product keeps its selected option. The account page names the item and finish. After sign-in the shopper sees Like and Save, with Back to video for a same-tab visit from a Short. Login alone creates no favorite. If the maker withdraws the product, the shopper returns to Shop.
+
 ## Maker & Basket · Public identity and internal trial · December 21, 2026
 
 The approved theme uses the original marketplace account and links. Install icons, social cards, emails and saved invitation QR codes carry the same mark. The offline cache keeps only the two generic invitations and public artwork, manifests and fallback page. The public rollout is independent from the alternate hostname and checkout settings.

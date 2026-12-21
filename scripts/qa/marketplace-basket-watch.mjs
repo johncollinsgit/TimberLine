@@ -221,6 +221,80 @@ async function checkCommentHearts(page, origin) {
 }
 
 
+// Browser handoff only. CustomerFavoritesTest exercises the real authentication and database writes.
+async function checkGuestReturn(page, origin, engine) {
+    const local = name => html('tagged-'+name).replaceAll('https://marketsandmakers.test', origin);
+    const show = name => ({contentType:'text/html; charset=utf-8', body:local(name)});
+    let member = false, saves = 0;
+    await page.route(origin+'/watch/2', route => route.fulfill(show(member ? 'film' : 'preview')));
+    await page.route(origin+'/watch/2/shop', route => route.fulfill({json:{html:local(saves ? 'saved' : member ? 'shop' : 'browse')}}));
+    await page.route(origin+'/products/cup-oat', route => route.fulfill(show(member ? 'member' : 'guest')));
+    await page.route(origin+'/account?role=customer&return_item=2', route => route.fulfill(show('login')));
+    await page.route(origin+'/account/password', route => {
+        const data = new URLSearchParams(route.request().postData());
+        assert.equal(data.get('return_item'),'2');
+        assert.equal(data.get('role'),'customer');
+        member = true;
+        return route.continue();
+    });
+    await page.route(origin+'/products/cup-oat/preferences/saved', route => {
+        saves++;
+        return route.fulfill({json:{selected:true}});
+    });
+    await page.setViewportSize({width:390,height:844});
+    await page.goto(origin+'/watch/2');
+    await playing(page);
+    const elapsed = await page.locator('[data-current] video[data-watch-player]').evaluate(async v => {
+        v.pause();
+        v.currentTime = Math.min(v.duration/2, 3.5);
+        await new Promise(resolve => v.addEventListener('seeked',resolve,{once:true}));
+        return v.currentTime;
+    });
+    await page.locator('[data-current] [data-clip-cues]').click();
+    const drawer = page.locator('[data-current] [data-sheet=shop][open]');
+    await drawer.locator('a[href="/products/cup-oat"]').click();
+    const login = page.locator('[data-item-login]');
+    await login.waitFor();
+    await page.getByRole('link',{name:'Back to video'}).waitFor();
+    const checkSizes = async (selector, step) => {
+        await page.evaluate(()=>document.fonts.ready);
+        for (const [width,height] of [[320,680],[768,1024],[1440,900],[390,844]]) {
+            await page.setViewportSize({width,height});
+            await page.waitForTimeout(150);
+            const rect = await selector.boundingBox();
+            assert.ok(rect.height >= 44 && rect.x >= 0 && rect.x+rect.width<=width+1, step+' '+width);
+            assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+            if (engine===chromium && process.env.GUEST_OUTPUT) {
+                await page.screenshot({path:process.env.GUEST_OUTPUT+step+'-'+width+'.png',animations:'disabled',fullPage:true});
+            }
+        }
+    };
+    await checkSizes(login,'guest-product');
+    await login.click();
+    await page.getByText('Stoneware cup · Oat').waitFor();
+    await checkSizes(page.locator('form[action$="/account/password"] button:not([type=button])'),'guest-login');
+    await page.getByLabel('Email address',{exact:true}).fill('pottery@example.test');
+    await page.locator('input[name=password]').fill('test-sign-in');
+    await page.locator('form[action$="/account/password"] button:not([type=button])').first().click();
+    await page.waitForURL(origin+'/products/cup-oat#product-actions');
+    const save = page.getByRole('button',{name:'Save product',exact:true});
+    await save.waitFor();
+    assert.equal(saves,0);
+    await checkSizes(save,'guest-signed');
+    await save.click();
+    await page.getByRole('button',{name:'Unsave product',exact:true}).waitFor();
+    assert.equal(saves,1);
+    await page.getByRole('link',{name:'Back to video'}).click();
+    await drawer.getByRole('button',{name:'Saved privately'}).waitFor();
+    await page.waitForFunction(t=>{
+        const v = document.querySelector('[data-current] video[data-watch-player]');
+        return v?.paused && Math.abs(v.currentTime-t)<0.15;
+    },elapsed);
+    await page.reload();
+    await playing(page);
+    assert.equal(await drawer.count(),0);
+}
+
 async function checkTaggedReturn(page, origin, engine) {
     const local = name => html('tagged-'+name).replaceAll('https://marketsandmakers.test', origin);
     let selection = 'shop', offline = false;
@@ -342,6 +416,16 @@ for (const engine of [chromium, webkit]) {
     const ext = engine === webkit && process.platform === 'linux' ? 'webm' : 'mp4';
     const movie = readFileSync('tests/e2e/marketplace/fixtures/motion.' + ext);
     const server = createServer((req, res) => {
+        // Use the loopback server for a real form redirect across both browser engines.
+        if (req.method === 'POST' && req.url === '/account/password') {
+            req.resume();
+            return res.writeHead(303, {Location:'/products/cup-oat#product-actions'}).end();
+        }
+        // Redirect targets can bypass the route interceptor.
+        if (req.url === '/products/cup-oat') {
+            res.writeHead(200, {'Content-Type':'text/html; charset=utf-8'});
+            return res.end(html('tagged-member').replaceAll('https://marketsandmakers.test',origin));
+        }
         if (!/^\/watch\/\d+\/film$/.test(req.url)) return res.writeHead(404).end();
         const range = req.headers.range?.match(/^bytes=(\d+)-(\d*)$/);
         const start = Number(range?.[1] || 0);
@@ -383,6 +467,13 @@ for (const engine of [chromium, webkit]) {
                 if (path.startsWith(assets + sep) && statSync(path, {throwIfNoEntry:false})?.isFile()) return route.fulfill({path});
                 return route.abort();
             });
+            if (process.env.CLIP_GUEST_ONLY) {
+                await checkGuestReturn(page, origin, engine);
+                assert.deepEqual(errors, []);
+                await page.close();
+                console.log(engine.name(), 'guest sign-in passed');
+                break;
+            }
             if (process.env.CLIP_ITEM_ONLY) {
                 await checkTaggedReturn(page, origin, engine);
                 assert.deepEqual(errors, []);
@@ -457,6 +548,7 @@ for (const engine of [chromium, webkit]) {
                 await checkCommentHearts(page, origin);
                 await page.setViewportSize({width:390, height:740});
                 await checkTaggedReturn(page, origin, engine);
+                await checkGuestReturn(page, origin, engine);
             }
             assert.deepEqual(errors, []);
             await page.close();

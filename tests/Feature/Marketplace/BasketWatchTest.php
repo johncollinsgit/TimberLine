@@ -128,7 +128,6 @@ it('keeps each tagged option attached to its private save and its own product pa
     ($this->film)('First film', ['format' => 'long']);
     $clip = ($this->film)('Along the stalls');
     $viewer = Identity::create(['email' => 'pottery@example.test', 'active' => true]);
-    $this->withSession(['marketplace_identity' => $viewer->id]);
     $base = $this->origin.'/watch/'.$clip->id;
     foreach (['Moss', 'Oat'] as $n => $finish) {
         $cup = $clip->maker->listings()->create(['slug' => 'cup-'.strtolower($finish), 'title' => 'Stoneware cup', 'variant_label' => $finish,
@@ -138,6 +137,21 @@ it('keeps each tagged option attached to its private save and its own product pa
     }
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
         $this->withVite();
+    }
+    $guest = $this->get($this->origin.'/products/cup-oat')->assertOk()->assertSee('data-item-login')->assertSee('return_item='.$cup->id);
+    $login = $this->get($this->origin.'/account?role=customer&return_item='.$cup->id)->assertOk()
+        ->assertSee('name="return_item" value="'.$cup->id.'"', false)->assertSeeText('Stoneware cup · Oat');
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $directory = storage_path('framework/testing/basket-review');
+        File::ensureDirectoryExists($directory);
+        File::put($directory.'/tagged-guest.html', $guest->getContent());
+        File::put($directory.'/tagged-login.html', $login->getContent());
+        File::put($directory.'/tagged-preview.html', $this->get($base)->assertOk()->getContent());
+        File::put($directory.'/tagged-browse.html', $this->getJson($base.'/shop')->assertOk()->json('html'));
+    }
+    $this->withSession(['marketplace_identity' => $viewer->id]);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        File::put($directory.'/tagged-member.html', $this->get($this->origin.'/products/cup-oat')->assertOk()->getContent());
     }
     $film = $this->get($base)->assertOk()->assertSee('data-clip-cues', false)->assertSee('Stoneware cup');
     $shop = $this->getJson($base.'/shop')->assertOk()->json('html');

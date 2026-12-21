@@ -1,7 +1,9 @@
 <?php
 
+use App\Mail\MarketplaceSignInMail;
 use App\Models\Marketplace\CustomerTopEight;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
@@ -9,8 +11,11 @@ use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
 use App\Services\Marketplace\MarketplaceNotifications;
+use App\Services\Marketplace\MemberSession;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
@@ -270,4 +275,70 @@ test('sharing a Top 8 is optional, conceals private details and revokes the old 
     $this->post($share, ['enabled' => 1])->assertRedirect();
     expect(CustomerTopEight::find($this->shopper->id)->share_key)->not->toBe($key);
     $this->get($this->market.'/top-eight/'.Str::uuid())->assertNotFound();
+});
+
+test('product sign-in goes back to the current public option and requires a separate save', function (string $method) {
+    Mail::fake();
+    $maker = favoriteMaker(1);
+    $listing = $maker->listings()->create(['slug' => 'towel', 'title' => 'Woven towel', 'category' => 'Textiles', 'description' => 'Linen', 'images' => [], 'price_cents' => 2000, 'shipping' => true, 'status' => 'approved']);
+    $context = ['role' => 'customer', 'return_item' => $listing->id];
+    $account = $this->market.'/account';
+    $this->get($account.'?'.http_build_query($context))->assertOk()->assertSee('name="return_item"', false);
+    $product = $this->market.'/products/linen';
+    $password = 'local-only-example';
+    $email = $this->shopper->email;
+    if ($method === 'password') {
+        IdentityFactor::create(['identity_id' => $this->shopper->id, 'version' => 1, 'password_hash' => Hash::make($password)]);
+        $listing->update(['slug' => 'linen']);
+        $result = $this->post($account.'/password', [...$context, 'email' => $email, 'password' => $password]);
+    } else {
+        $signup = $method === 'signup';
+        $this->post($signup ? $this->market.'/join/shopper' : $account.'/link',
+            [...$context, 'email' => $signup ? 'new@example.test' : $email, 'entry' => 'signin', 'password_setup' => $signup ? 1 : 0])->assertRedirect();
+        $link = Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl;
+        $this->get($link)->assertOk()->assertSee('name="return_item" value="'.$listing->id.'"', false);
+        parse_str(parse_url($link, PHP_URL_QUERY), $fields);
+        $listing->update(['slug' => 'linen']);
+        if ($method === 'withdrawn') {
+            $maker->update(['status' => 'pending']);
+        }
+        $result = $this->post(strtok($link, '?'), ['role' => 'customer', ...$fields]);
+        if ($signup) {
+            $result->assertRedirect($account.'/set-password');
+            $result = $this->post($account.'/set-password', ['password' => $password, 'password_confirmation' => $password]);
+        }
+    }
+    $this->assertDatabaseCount('marketplace_product_preferences', 0);
+    if ($method === 'withdrawn') {
+        $result->assertRedirect($this->market.'/shop')->assertSessionHas('status', 'That item is no longer available.');
+
+        return;
+    }
+    $result->assertRedirect($product.'#product-actions');
+    $this->get($product)->assertOk()->assertSeeText('Save product');
+    $this->postJson($product.'/preferences/saved', ['selected' => 1])->assertOk();
+    $this->assertDatabaseCount('marketplace_product_preferences', 1);
+    $this->assertDatabaseCount('marketplace_community_entries', 0);
+})->with(['password', 'email', 'signup', 'withdrawn']);
+
+test('shopper handoff accepts one positive identifier and preserves market attendance precedence', function () {
+    foreach (['https://example.test/', [], -1, '0', '1.5', true] as $invalid) {
+        expect(MemberSession::shopperIntent(['return_item' => $invalid]))->toBe([]);
+    }
+    expect(MemberSession::shopperIntent(['return_item' => 1, 'market' => 2]))->toBe(['market' => 2]);
+});
+
+test('an unsuccessful password attempt preserves the selected item through a required second factor', function () {
+    $password = 'local-only-example';
+    IdentityFactor::create(['identity_id' => $this->shopper->id, 'version' => 1, 'password_hash' => Hash::make($password), 'secret' => 'fixture-secret']);
+    $account = $this->market.'/account';
+    $url = $account.'?role=customer&return_item=7';
+    $intent = ['role' => 'customer', 'email' => $this->shopper->email, 'return_item' => '7'];
+    $this->from($url)->post($account.'/password', [...$intent, 'password' => 'wrong'])
+        ->assertRedirect($url)->assertSessionHasErrors('email')->assertSessionMissing('marketplace_identity');
+    $this->get($url)->assertOk()->assertSee('name="return_item" value="7"', false);
+    $this->post($account.'/password', [...$intent, 'password' => $password])
+        ->assertRedirect($account.'/challenge')->assertSessionHas('marketplace_challenge.destination.return_item', 7)
+        ->assertSessionMissing('marketplace_identity');
+    $this->assertDatabaseCount('marketplace_product_preferences', 0);
 });
