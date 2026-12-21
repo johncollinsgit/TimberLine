@@ -1,20 +1,12 @@
 @php
-    $money = static fn ($cents) => ($cents < 0 ? '−' : '').'$'.number_format(abs($cents) / 100, 2);
-    $labels = [
-        'merchandise' => 'Product earnings',
-        'shipping' => 'Shipping credits',
-        'refund' => 'Refunds',
-        'shipping_refund' => 'Shipping refunds',
-        'postage' => 'Postage',
-        'postage_void' => 'Postage credits',
-        'cancellation_fee' => 'Cancellation fees',
-        'transfer_reversal' => 'Transfer reversals',
-    ];
+    $money = \App\Services\Marketplace\MarketCloseout::money(...);
+    $labels = \App\Services\Marketplace\MakerPayoutStatements::LABELS;
     $canSchedule = $automatic && $setup === 'ready';
     $paused = $canSchedule && ($balance['paused'] || $balance['eligible'] < 0);
-    $inTransit = $paused && in_array($openStatement, ['sending', 'transferred'], true);
+    $inTransit = $paused && $openStatement === 'transferred';
     $nextLabel = match (true) {
         $inTransit => 'On the way',
+        $paused && $openStatement === 'sending' => 'Transfer pending',
         $paused => 'On hold',
         $nextPayout !== null => $nextPayout,
         $canSchedule && $balance['pending'] > 0 => 'After fulfillment and review',
@@ -153,7 +145,7 @@
         @endif
         <details class="mf-explainer">
         <summary>How payouts work</summary>
-        <p>Pending earnings need fulfillment, review or time to clear. Use Activity to match fees to a sale and Payout history to match statements to bank deposits.</p>
+        <p>Open an order to see fees and holds. Payout history shows bank confirmations.</p>
         @if($automatic)
             @if($holdDays > 0 && $balance['initial_hold'])
                 <p>Until your first confirmed bank deposit, we hold each sale for {{ $holdDays }} days from payment.</p>
@@ -174,26 +166,7 @@
             <a href="?tab=orders">See orders</a>
         </div>
         @foreach($activity as $item)
-            @php($sale = $item['sale'])
-            @if($sale)
-                <details class="mf-payout">
-                    <summary>
-                        <span>{{ $item['title'] }}<small>{{ $item['number'] }} · {{ $item['date'] }}</small></span>
-                        <strong>{{ $money($item['amount']) }}</strong>
-                    </summary>
-                    <dl>
-                        @foreach($sale as $label => $amount)
-                            <div><dt>{{ $label }}</dt><dd>{{ $money($amount) }}</dd></div>
-                        @endforeach
-                        <div class="mf-net"><dt>Net earnings</dt><dd>{{ $money($item['amount']) }}</dd></div>
-                    </dl>
-                </details>
-            @else
-                <div class="mf-entry">
-                    <span>{{ $labels[$item['kind']] ?? 'Adjustment' }}<small>{{ $item['number'] }} · {{ $item['date'] }}</small></span>
-                    <strong>{{ $money($item['amount']) }}</strong>
-                </div>
-            @endif
+            @include('marketplace.partials.maker-finance-order', ['expanded' => false])
         @endforeach
         @if($activity->hasPages())
             <nav class="mf-row" aria-label="Activity pages">
@@ -220,8 +193,12 @@
                     <div><dt>Payment reference</dt><dd>{{ $payout['reference'] }}</dd></div>
                 @endif
             </dl>
-            @if($payout['status'] === 'Deposit failed')
-                <p>Check your bank details in Stripe, then <a href="{{ route('marketplace.public.help') }}">contact support</a>.</p>
+            <p class="mf-confirmation">{{ $payout['confirmed'] ? 'Bank confirmed '.$payout['confirmed'] : $payout['note'] }}</p>
+            @if($maker->status === 'approved' && $payout['complete'])
+                <div class="mf-row">
+                    <a href="{{ route('marketplace.public.maker.payouts.statement', [$maker->id, $payout['uuid']]) }}">View payout</a>
+                    <a href="{{ route('marketplace.public.maker.payouts.csv', [$maker->id, $payout['uuid']]) }}" download>Download CSV</a>
+                </div>
             @endif
         </details>
     @empty

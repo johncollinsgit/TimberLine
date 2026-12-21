@@ -23,6 +23,7 @@ async function fixture(page: Page, role = 'preview', tab = 'overview', simulated
         if (url.pathname.startsWith('/marketplace/operations/makers/')) name='operator-maker';
         if (/^\/maker\/\d+$/.test(url.pathname)) name=url.searchParams.has('page') ? 'maker-orders-page-'+url.searchParams.get('page') : url.searchParams.has('tab') ? 'maker-'+url.searchParams.get('tab') : 'maker';
         if (/^\/maker\/\d+\/stats$/.test(url.pathname)) name='maker-stats-'+(url.searchParams.get('days') || '30');
+        if (/^\/maker\/\d+\/payouts\/statements\/[\da-f-]+$/.test(url.pathname)) name='maker-finance-statement';
         if (/^\/maker\/orders\/\d+\/shops\/\d+\/contact$/.test(url.pathname) && url.searchParams.has('inline')) {
             const file = 'storage/framework/testing/marketplace-console/maker-demo-thread-'+url.pathname.split('/')[3]+'.html';
             if (fs.existsSync(file)) return route.fulfill({contentType:'text/html',body:fs.readFileSync(file,'utf8')});
@@ -167,6 +168,8 @@ test('maker payout setup and statements stay readable on phones and desktop', as
         await sale.click();
         await expect(page.getByText('Agreed seller fees')).toBeVisible();
         await expect(page.getByText('−$15.00')).toBeVisible();
+        await expect(page.getByText('Sent to Stripe', { exact: true })).toBeVisible();
+        await expect(page.locator('.mf-line a').first()).toHaveAttribute('href', /tab=orders&detail=line-\d+/);
         await noOverflow(page);
         await sale.click();
         await page.getByText('On the way').click();
@@ -177,6 +180,15 @@ test('maker payout setup and statements stay readable on phones and desktop', as
         await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await noOverflow(page);
         await page.screenshot({ path: 'storage/framework/testing/marketplace-console/finances-' + width + '-' + info.project.name + '.png' });
+        await page.getByText('On the way').click();
+        await page.getByRole('link', { name: 'View payout', exact: true }).click();
+        await expect(page.getByText('Sent to Stripe. Bank deposit pending.')).toBeVisible();
+        const download = page.getByRole('link', { name: 'Download CSV' });
+        await expect(download).toHaveAttribute('href', /\/payouts\/statements\/[\da-f-]+\.csv$/);
+        expect((await download.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+        await expect(page.getByText('Agreed seller fees')).toBeVisible();
+        await noOverflow(page);
+        await page.screenshot({ path: 'storage/framework/testing/marketplace-console/statement-' + width + '-' + info.project.name + '.png' });
     }
     expect(errors).toEqual([]);
     expect(writes).toEqual([]);

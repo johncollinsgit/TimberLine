@@ -162,6 +162,10 @@ it('lets only the maker buy and reprint their boxes and tracks each box after ha
     if (isset($directory)) {
         file_put_contents($directory.'/maker-handoff.html', $this->get($f->url)->assertOk()->getContent());
     }
+    $f->order->update(['review_required' => true]);
+    $this->get($f->url)->assertOk()->assertSeeText('Handoff on hold')->assertSeeText('Contact support')->assertDontSeeText('Mark shipped');
+    $f->order->update(['review_required' => false]);
+    $this->get($f->url)->assertOk()->assertSeeText('Mark shipped')->assertDontSeeText('Handoff on hold');
     $this->post($f->url, ['action' => 'ship', 'confirm' => '1'])->assertRedirect()->assertSessionHasNoErrors();
     expect($f->provider->bought)->toBe(['0', '2'])
         ->and((string) LedgerEntry::where('kind', 'postage')->sum('amount_cents'))->toBe('-1250')

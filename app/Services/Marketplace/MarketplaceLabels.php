@@ -130,11 +130,20 @@ class MarketplaceLabels
 
     private function clearForShipping(Order $order, Collection $lines): void
     {
-        $this->check($order->status === 'paid' && $order->checkout->status === 'paid' && $order->currency === 'USD'
-            && ! app(MarketplaceOrders::class)->financialReviewPending($order)
-            && Maker::whereKey($lines->first()->maker_id)->where('status', 'approved')->exists(),
-            'Resolve payment, refund and shipping reviews before shipping.');
-        $this->check(! $lines->contains(fn ($line) => $line->fulfilled_at), 'This order has already shipped.');
+        if ($issue = $this->handoffIssue($order, $lines)) {
+            throw ValidationException::withMessages(['shipping' => $issue]);
+        }
+    }
+
+    public function handoffIssue(Order $order, Collection $lines): ?string
+    {
+        if ($order->status !== 'paid' || $order->checkout->status !== 'paid' || $order->currency !== 'USD'
+            || app(MarketplaceOrders::class)->financialReviewPending($order)
+            || ! Maker::whereKey($lines->first()->maker_id)->where('status', 'approved')->exists()) {
+            return 'Resolve payment, refund and shipping reviews before shipping.';
+        }
+
+        return $lines->contains(fn ($line) => $line->fulfilled_at) ? 'This order has already shipped.' : null;
     }
 
     public function contentsMatch(Collection $lines, Collection $boxes): bool

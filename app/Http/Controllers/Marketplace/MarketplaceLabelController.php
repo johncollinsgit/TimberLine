@@ -44,12 +44,14 @@ class MarketplaceLabelController
             && ! $boxes->contains(fn ($box) => in_array($box['operation']?->status, MarketplaceLabels::HOLDS, true));
 
         $buy = $eligible && $matches;
+        $labelsReady = $matches && $boxes->every(fn ($box) => $box['operation']?->status === 'purchased');
+        $handoffIssue = $labelsReady ? $this->labels->handoffIssue($order, $lines) : null;
         $repack = ! $matches && $eligible && ! $this->labels->active($lines->first())
             && $lines->contains(fn ($line) => $line->refunded_quantity > 0)
             && $lines->contains(fn ($line) => $line->quantity > $line->refunded_quantity)
             ? $this->labels->repackVersion($lines, $boxes) : null;
 
-        return response()->view('marketplace.labels', compact('maker', 'order', 'boxes', 'lines', 'adjustments', 'blocked', 'buy', 'history', 'matches', 'repack', 'shippingCredit'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.labels', compact('maker', 'order', 'boxes', 'lines', 'adjustments', 'blocked', 'buy', 'history', 'matches', 'repack', 'shippingCredit', 'labelsReady', 'handoffIssue'))->header('Cache-Control', 'private, no-store');
     }
 
     public function update(Request $request, int $id, int $order): RedirectResponse

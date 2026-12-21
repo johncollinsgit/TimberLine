@@ -77,7 +77,8 @@
             <form method="post" action="{{ route('marketplace.public.channel.checkout', $row->id) }}" @class(['store-selection-purchase', 'hosted-pay-options' => $canShopPay])>@csrf
                 <input type="hidden" name="key" value="{{ (string) Str::uuid() }}">
                 <div class="hosted-product-pick">
-                    <label>Quantity<input type="number" inputmode="numeric" min="1" max="99" name="quantity" value="1" required></label>
+                    @php($quantity = $errors->has('wallet') ? min(99, max(1, (int) old('quantity', 1))) : 1)
+                    <label>Quantity<input type="number" inputmode="numeric" min="1" max="99" name="quantity" value="{{ $quantity }}" required></label>
                     <button class="button" formaction="{{ route('marketplace.public.channel.bag.add', $row->id) }}">Add to bag</button>
                 </div>
                 @if($canShopPay)

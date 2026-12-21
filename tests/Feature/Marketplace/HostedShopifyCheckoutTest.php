@@ -185,7 +185,7 @@ it('requests Shop Pay on the attributed cart and applies the verified retail fee
     $this->state->wallets = [];
     $this->get($receipt)->assertOk()->assertDontSee('Return to Shopify checkout');
     $this->post($receipt.'/resume')->assertRedirect($receipt)->assertSessionHasErrors('checkout');
-    $this->post($url.'/checkout', $data)->assertUnprocessable();
+    $this->postJson($url.'/checkout', $data)->assertUnprocessable()->assertJsonValidationErrors('wallet');
     expect($this->state->carts)->toBe(1);
     $event = (string) Str::uuid();
     ($this->send)($event)->assertNoContent();
@@ -199,13 +199,34 @@ it('requests Shop Pay on the attributed cart and applies the verified retail fee
     expect($commission->fresh()->result['fee_cents'])->toBe(150);
 });
 
+it('returns a shopper to the same option when Shop Pay becomes unavailable', function () {
+    config(['marketplace.hosted_shop_pay_shops' => [$this->maker->slug => $this->row->shop_domain]]);
+    $this->mock(\App\Services\Marketplace\ShopifySelectedCatalog::class)->shouldReceive('refresh')->twice()->with($this->row->id);
+    $this->withSession(['marketplace_identity' => $this->owner->id])
+        ->post($this->base.'/maker/'.$this->maker->id.'/selected-catalog/'.$this->row->id.'/fulfillment',
+            ['accept' => 1, 'terms' => \App\Services\Marketplace\StoreOrderChannels::terms()])
+        ->assertRedirect()->assertSessionHasNoErrors();
+
+    $url = $this->base.'/shop/store/'.$this->row->id;
+    $data = ['quantity' => 2, 'key' => $this->key];
+    $this->withSession(['marketplace_identity' => $this->buyer->id])->get($url)->assertOk()->assertSee('Buy with Shop Pay');
+    $this->state->wallets = [];
+    $this->post($url.'/checkout', $data + ['wallet' => 'shop_pay'])->assertRedirect($url)->assertSessionHasErrors('wallet');
+    expect(Checkout::count())->toBe(0)->and($this->state->carts)->toBe(0);
+    $this->get($url)->assertOk()->assertSee('Shop Pay is unavailable. Review your checkout options.')
+        ->assertSee('Continue to Shopify checkout')->assertSee('name="quantity" value="2"', false)
+        ->assertDontSee('Buy with Shop Pay');
+    $this->post($url.'/checkout', $data)->assertRedirect('https://connected-channel.myshopify.com/checkout/fixture');
+    expect($this->state->carts)->toBe(1)->and($this->state->cartInput)->not->toHaveKey('buyerIdentity');
+});
+
 it('keeps the wallet tied to both maker and shop and leaves ordinary checkout unchanged', function () {
     $url = $this->base.'/shop/store/'.$this->row->id.'/checkout';
     $data = ['quantity' => 2, 'key' => $this->key];
     $this->postJson($url, $data + ['wallet' => 'bogus'])->assertUnprocessable()->assertJsonValidationErrors('wallet');
     foreach (['unrelated' => $this->row->shop_domain, $this->maker->slug => 'different.myshopify.com'] as $slug => $domain) {
         config(['marketplace.hosted_shop_pay_shops' => [$slug => $domain]]);
-        $this->post($url, $data + ['wallet' => 'shop_pay'])->assertUnprocessable();
+        $this->postJson($url, $data + ['wallet' => 'shop_pay'])->assertUnprocessable()->assertJsonValidationErrors('wallet');
     }
     expect(Checkout::count())->toBe(0);
     config(['marketplace.hosted_shop_pay_shops' => [$this->maker->slug => $this->row->shop_domain]]);

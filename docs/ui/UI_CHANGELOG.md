@@ -1,3 +1,11 @@
+## Markets & Makers launch and payouts · December 21, 2026
+
+Launch checks name who owns each blocker and link to the next step. Makers
+can open a payout or download its orders and adjustments as a CSV. The
+receipt distinguishes a Stripe transfer from a confirmed bank deposit.
+Shop Pay recovery preserves the bag, and shipment reviews show a hold
+before the maker can confirm handoff.
+
 ## Markets & Makers product to pickup · December 20, 2026
 
 Invited studio shoppers can add the reviewed item directly, resume their bag

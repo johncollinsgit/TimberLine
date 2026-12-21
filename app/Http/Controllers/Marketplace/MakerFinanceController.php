@@ -3,19 +3,46 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
+use App\Models\Marketplace\Maker;
+use App\Services\Marketplace\MakerFinances;
 use App\Services\Marketplace\MakerPayoutProviderFailure;
+use App\Services\Marketplace\MakerPayoutStatements;
 use App\Services\Marketplace\MakerStripeOnboarding;
 use App\Services\Marketplace\MarketplaceAccess;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class MakerFinanceController extends Controller
 {
     public function __construct(private MarketplaceAccess $access, private MakerStripeOnboarding $onboarding) {}
+
+    private function ownerShop(Request $request, int $id): Maker
+    {
+        abort_if($request->attributes->has('studio_maker'), 403);
+        $maker = $this->access->maker($request, $id);
+        abort_unless($maker->status === 'approved', 403);
+
+        return $maker;
+    }
+
+    public function statement(Request $request, int $id, string $uuid, MakerFinances $finances): Response
+    {
+        $maker = $this->ownerShop($request, $id);
+
+        return response()->view('marketplace.maker-statement', ['maker' => $maker] + $finances->statement($maker, $uuid))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function export(Request $request, int $id, string $uuid, MakerFinances $finances, MakerPayoutStatements $statements): StreamedResponse
+    {
+        return $statements->download($finances->statement($this->ownerShop($request, $id), $uuid));
+    }
 
     public function open(Request $request, int $id): RedirectResponse
     {

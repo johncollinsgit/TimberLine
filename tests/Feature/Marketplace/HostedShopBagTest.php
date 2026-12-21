@@ -103,17 +103,19 @@ it('keeps two connected shops independent through checkout, payment reconciliati
     [$paperGroup, $clayGroup] = array_keys($groups);
     $paperRequest = ['group' => $paperGroup, 'key' => $groups[$paperGroup]['key'], 'wallet' => 'shop_pay'];
     $clayRequest = ['group' => $clayGroup, 'key' => $groups[$clayGroup]['key']];
-    $this->post($host.'/cart/store/checkout', $clayRequest + ['wallet' => 'shop_pay'])->assertUnprocessable();
+    $this->postJson($host.'/cart/store/checkout', $clayRequest + ['wallet' => 'shop_pay'])->assertUnprocessable()->assertJsonValidationErrors('wallet');
     $wallet->supported = false;
     $this->get($host.'/cart')->assertOk()->assertDontSee('Buy with Shop Pay')->assertSee('Check out with Paper Studio');
-    $this->post($host.'/cart/store/checkout', $paperRequest)->assertUnprocessable();
+    $this->post($host.'/cart/store/checkout', $paperRequest)->assertRedirect($host.'/cart')->assertSessionHasErrors('wallet');
+    $this->get($host.'/cart')->assertOk()->assertSee('Shop Pay is unavailable. Review your checkout options.')
+        ->assertSee('Check out with Paper Studio')->assertSee('Check out with Clay Studio')->assertDontSee('Buy with Shop Pay');
     $wallet->supported = true;
     expect(Checkout::count())->toBe(0);
     $this->post($host.'/cart/store/checkout', ['group' => $paperGroup, 'key' => $clayRequest['key']])->assertConflict();
     $this->post($host.'/cart/store/checkout', $paperRequest)->assertRedirect('https://paper.myshopify.com/checkout/fixture');
     $this->post($host.'/cart/store/checkout', $paperRequest)->assertRedirect();
     $wallet->supported = false;
-    $this->post($host.'/cart/store/checkout', $paperRequest)->assertUnprocessable();
+    $this->postJson($host.'/cart/store/checkout', $paperRequest)->assertUnprocessable()->assertJsonValidationErrors('wallet');
     $wallet->supported = true;
     expect($submitted['paper.myshopify.com'])->toHaveCount(1)
         ->and($submitted['paper.myshopify.com'][0]['buyerIdentity']['preferences']['wallet'])->toBe(['shop_pay'])
