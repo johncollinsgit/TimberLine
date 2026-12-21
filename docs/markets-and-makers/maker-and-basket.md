@@ -113,3 +113,11 @@ For browser checks use the fixture export with BASKET_PREVIEW_FIXTURES=1 in the 
 An offer holds a space for this date. Open View as maker to confirm or release it. Only confirmation adds a vendor to the roster. A waitlisted maker can receive an offer later. Ask for changes with a message, or decline for this date without changing shop approval. The maker can read the decision and feedback. Scores and private notes stay with reviewers.
 
 In the private example, add a cup and choose Ship to me. The $6 per maker rate and delivery estimate are illustrative. The preview keeps pickup-only goods in the basket, creates no shipment and leaves attendance unchanged. Actual prices and service availability come from the applicable shop and shipping configuration. Keep the invited trimmer order on studio pickup.
+
+## Social publishing study
+
+[Post once](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/studio/once) · [Organizer Page post](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/organizer/share)
+
+- Try a maker post with a product, market or shop destination. Choose Facebook and preview the return link. The Instagram sample previews a caption. Import post works in the opposite direction, using local samples. It does not select the source account as a destination. See in Community opens a temporary copy with local reactions and comments.
+- Choose Invite shoppers or Recruit makers on an event. The first path opens the date before asking a visitor to sign in to attend. The second opens the maker application for that date. An organizer adding a new date can choose to preview a matching Facebook Page post. No Facebook Event is created.
+- The social destinations, import queue examples and sign-in actions in this study are simulated. The study requests no Meta permissions. In the app, keep member login separate from granting a managed Page permission to publish. Require an authorized organizer, a connected Page and a public event before sharing. Recheck on edits, cancellation and retries. Preserve existing links and measure visits through to confirmed attendance, applications and orders.
