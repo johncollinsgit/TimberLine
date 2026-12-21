@@ -157,3 +157,9 @@ From Bring your shop, an owner can open Add a product or preview a website. An e
 The product editor puts photos first. A compatible phone can combine camera shots and library files, preview them locally and remove individual selections. Public image links remain optional. The six-image limit includes both sources. The server checks delivery and assignment before storing uploads. A successful submission enters review. A failed server submission restores the text and requests the files again.
 
 Build the app and run BringShopTest with MAKER_PHOTO_FIXTURES=1, then run node scripts/qa/marketplace-maker-intake.mjs. The browser check feeds files into both controls and inspects the submitted multipart request. The HTTP test verifies actual private listing state, scoped storage and preservation of a separate import. Physical camera capture requires a device.
+
+## Shopify settings
+
+Catalog connected means a maker can choose products. The Shopify checkout row shows Test only for a development store and Off when paid access is unavailable or the specific installation is outside the launch selection. Check eligibility opens seller setup. It is never a promise that an item can be bought. Review Shopify billing is offered for supported paid stores. Choosing Shop Pay does not enable marketplace sales, accept commission terms or change billing. Existing per-item, stock, ownership and checkout checks still apply.
+
+Build the assets and run EvergroveChannelInstallationTest with MARKETPLACE_CONSOLE_FIXTURES=1, then run node scripts/qa/marketplace-shopify-settings.mjs. The isolated test changes a preference and verifies the checkout status stays separate.

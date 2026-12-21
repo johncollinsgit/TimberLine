@@ -1,3 +1,7 @@
+## Marketplace · Shopify settings · December 21, 2026
+
+The [Shopify settings](../markets-and-makers/return-visits.md#shopify-settings) screen separates catalog access, checkout eligibility and Shop Pay. Store and billing links stay tied to the current shop. Test stores do not prompt makers for live billing.
+
 ## Marketplace · Add a product · December 21, 2026
 
 Bring your shop opens with a single product and a website link. On a phone, camera and library photos share a removable preview. Price and category fit on one row. On desktop the gallery sits beside the form. [Test the first product](../markets-and-makers/return-visits.md#bringing-the-first-product).

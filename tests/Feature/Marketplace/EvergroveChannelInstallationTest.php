@@ -319,6 +319,8 @@ test('a connected owner can choose Shop Pay without releasing marketplace or Sho
     if ($direct) {
         $this->get($catalog)->assertOk()
             ->assertSeeTextInOrder(['Choose products', 'Shop Pay', 'Enable Shop Pay', 'Agreement receipts'])
+            ->assertSeeTextInOrder(['Catalog connected', 'Shopify checkout', 'Test only', 'Check setup'])
+            ->assertDontSeeText('Review Shopify billing')
             ->assertSee('id="shop-pay"', false)
             ->assertDontSee('fixture-admin-');
         if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
@@ -354,7 +356,8 @@ test('a connected owner can choose Shop Pay without releasing marketplace or Sho
     expect(\App\Services\Marketplace\MarketplaceHostedShopify::offersShopPay($row))->toBeFalse();
     $row->maker_id = $this->maker->id;
     if ($direct) {
-        $response = $this->get($catalog.'?payments=1')->assertOk()->assertSee('Hide Shop Pay');
+        $response = $this->get($catalog.'?payments=1')->assertOk()->assertSee('Hide Shop Pay')
+            ->assertSeeText('Test only')->assertDontSeeText('Review Shopify billing');
         if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
             file_put_contents($directory.'/shop-pay-selected.html', $response->getContent());
         }
