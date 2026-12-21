@@ -28,6 +28,21 @@
                 </button>
             </form>
         </details>
+        @if(session('study_result'))<p role="status">{{ session('study_result') }}</p>@endif
+        @if($study ?? null)
+            <details class="notice-video" id="return-study">
+                <summary>Shopping study · {{ $study['joined'] ? 'Joined' : 'Optional' }}</summary>
+                <p>For 90 days, share visit days, shop suggestions, reply opens and order issues. We compare public replies, orders, refunds, blocks and muted alerts.</p>
+                <p>The team sees totals. No messages or card details. Leave anytime to erase study data.</p>
+                <form method="post" action="{{ route('marketplace.public.account.notifications.study') }}">
+                    @csrf
+                    <input type="hidden" name="version" value="{{ $study['version'] }}">
+                    <button class="button compact secondary" name="enabled" value="{{ $study['joined'] ? 0 : 1 }}">
+                        {{ $study['joined'] ? 'Leave and erase study data' : 'Join the study' }}
+                    </button>
+                </form>
+            </details>
+        @endif
     @endunless
     <ul class="market-notices">
         @forelse($items as $item)

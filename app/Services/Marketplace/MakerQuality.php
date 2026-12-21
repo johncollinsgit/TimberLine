@@ -54,10 +54,10 @@ final class MakerQuality
                 }
                 $orders++;
                 $buyers[$buyer->id] = true;
-                $results = $lines->map(fn ($line) => $this->onTime($line, $ready->get($line->id)));
-                if (! $results->containsStrict(null)) {
+                $result = $this->orderTiming($lines, $ready);
+                if ($result !== null) {
                     $timed++;
-                    $onTime += (int) ! $results->containsStrict(false);
+                    $onTime += (int) $result;
                 }
             }
         }
@@ -67,6 +67,17 @@ final class MakerQuality
         $meets = $orders >= 10 && $shoppers >= 5 && $weeks >= 3 && $timed === $orders && 100 * $onTime >= 95 * $timed;
 
         return compact('orders', 'shoppers', 'weeks', 'timed', 'onTime', 'meets');
+    }
+
+    public function orderTiming(Collection $lines, ?Collection $ready = null): ?bool
+    {
+        if ($lines->isEmpty()) {
+            return null;
+        }
+        $ready ??= $this->readyTimes($lines->pluck('id'));
+        $results = $lines->map(fn ($line) => $this->onTime($line, $ready->get($line->id)));
+
+        return $results->containsStrict(null) ? null : ! $results->containsStrict(false);
     }
 
     private function readyTimes(Collection $ids): Collection

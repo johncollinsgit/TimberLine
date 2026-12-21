@@ -4,10 +4,19 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Services\Marketplace\MarketplaceHq;
+use App\Services\Marketplace\ReturnReport;
+use App\Services\Marketplace\ReturnStudy;
 use Illuminate\Http\Request;
 
 class HqController extends Controller
 {
+    public function returns(ReturnStudy $study, ReturnReport $report)
+    {
+        abort_unless($study->invited(), 404);
+
+        return response()->view('marketplace.return-report', $report->summary())->header('Cache-Control', 'private, no-store');
+    }
+
     public function __invoke(Request $request, MarketplaceHq $hq)
     {
         $days = $request->validate(['days' => 'sometimes|integer|in:7,30,90,365'])['days'] ?? 30;

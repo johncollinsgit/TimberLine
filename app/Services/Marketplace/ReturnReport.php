@@ -1,0 +1,141 @@
+<?php
+
+namespace App\Services\Marketplace;
+
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Operation;
+use App\Models\Marketplace\Order;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+
+final class ReturnReport
+{
+    public function __construct(private ReturnStudy $study, private VerifiedPurchase $purchases, private MakerQuality $quality) {}
+
+    public function summary(): array
+    {
+        $now = CarbonImmutable::now('UTC');
+        $members = Identity::whereIn('id', $this->study->invited())->where('active', true)->get()->keyBy('id');
+        $counts = array_fill_keys([
+            'joined', 'visitors', 'day7', 'day28', 'back7', 'back28', 'buyers', 'repeatEligible', 'repeat',
+            'paid', 'fulfilled', 'timed', 'onTime', 'refunded', 'issues', 'questions', 'answered', 'helpful',
+            'opened', 'muted', 'blocked', 'slots', 'new',
+        ], 0);
+        $start = null;
+        foreach (Operation::where('kind', ReturnStudy::KIND)->where('status', 'enrolled')
+            ->whereIn('subject_id', $members->keys())->lazyById(100) as $record) {
+            $member = $members->get($record->subject_id);
+            $data = $record->payload;
+            $since = CarbonImmutable::parse($data['since'])->utc();
+            if ($since->gt($now)) {
+                continue;
+            }
+            $end = $since->addDays(90)->min($now);
+            $start = $start ? $start->min($since) : $since;
+            $counts['joined']++;
+            $counts['muted'] += (int) (bool) $member->video_notices_muted_at;
+            $counts['blocked'] += (int) DB::table('marketplace_friendships')->where('actor_kind', 'person')
+                ->where(fn ($q) => $q->where(fn ($low) => $low->where('low_id', $member->id)->where('low_blocked', true))
+                    ->orWhere(fn ($high) => $high->where('high_id', $member->id)->where('high_blocked', true)))->exists();
+            $this->visits($counts, $data, $end);
+            $this->questions($counts, $member, $data, $since, $end);
+            $this->orders($counts, $member, $data, $since, $end);
+        }
+
+        return ['counts' => $counts, 'start' => $start, 'now' => $now];
+    }
+
+    private function visits(array &$counts, array $data, CarbonImmutable $end): void
+    {
+        foreach ($data['suggestions'] ?? [] as $display) {
+            $counts['slots'] += $display['slots'];
+            $counts['new'] += $display['new'];
+        }
+        $days = array_keys($data['visits'] ?? []);
+        if (! $days) {
+            return;
+        }
+        sort($days);
+        $counts['visitors']++;
+        $first = CarbonImmutable::parse($days[0], 'UTC');
+        foreach ([7, 28] as $window) {
+            $until = $first->addDays($window)->endOfDay();
+            if ($until->gt($end)) {
+                continue;
+            }
+            $counts['day'.$window]++;
+            if (isset($days[1]) && $days[1] <= $until->toDateString()) {
+                $counts['back'.$window]++;
+            }
+        }
+    }
+
+    private function questions(array &$counts, Identity $member, array $data, CarbonImmutable $since, CarbonImmutable $end): void
+    {
+        $shops = $member->memberships()->pluck('maker_id');
+        $questions = VideoComments::visible()->whereNull('parent_id')->whereNull('reported_at')
+            ->where('identity_id', $member->id)->whereBetween('published_at', [$since, $end->subHours(48)])
+            ->where('body', 'like', '%?%')->whereNull('maker_id')->whereNull('market_id')
+            ->whereHas('video', fn ($q) => $q->whereNotIn('maker_id', $shops))
+            ->with('video:id,maker_id')->get(['id', 'video_id', 'published_at']);
+        if ($questions->isEmpty()) {
+            return;
+        }
+        $answers = VideoComments::visible()->whereIn('parent_id', $questions->pluck('id'))
+            ->where('actor_kind', 'maker')->where('identity_id', '<>', $member->id)->whereNull('reported_at')
+            ->select(['id', 'parent_id', 'video_id', 'maker_id', 'identity_id', 'published_at'])
+            ->withExists(['likes as thanked' => fn ($q) => $q->where('identity_id', $member->id)])->get()->groupBy('parent_id');
+        foreach ($questions as $question) {
+            $counts['questions']++;
+            $replies = $answers->get($question->id, collect())->filter(fn ($reply) => $reply->maker_id === $question->video->maker_id
+                && $reply->video_id === $question->video_id && $reply->published_at?->between($question->published_at, $question->published_at->copy()->addHours(48))
+                && ! VideoComments::blocked($reply->identity_id, $member->id));
+            if ($replies->isNotEmpty()) {
+                $counts['answered']++;
+                $counts['helpful'] += (int) $replies->contains('thanked', true);
+                $counts['opened'] += (int) $replies->contains(fn ($reply) => isset($data['answers'][$reply->id]));
+            }
+        }
+    }
+
+    private function orders(array &$counts, Identity $member, array $data, CarbonImmutable $since, CarbonImmutable $end): void
+    {
+        $shops = $member->memberships()->pluck('maker_id');
+        $orders = Order::forBuyer($member)->where('identity_id', $member->id)->where('test_mode', false)
+            ->where('review_required', false)->whereIn('status', ['paid', 'partially_refunded', 'refunded'])
+            ->where('total_cents', '>', 0)->whereBetween('created_at', [$since, $end])
+            ->with(['lines.maker', 'lines.eventPickup', 'lines.returns'])->orderBy('created_at')->orderBy('id')->get();
+        $first = null;
+        $again = false;
+        foreach ($orders as $order) {
+            $lines = $order->lines->whereNotIn('maker_id', $shops);
+            if ($lines->isEmpty()) {
+                continue;
+            }
+            $counts['paid']++;
+            $counts['issues'] += (int) isset($data['issues'][$order->id]);
+            $counts['refunded'] += (int) ($order->status !== 'paid' || $lines->contains(fn ($line) => $line->refunded_quantity > 0));
+            $kept = $lines->filter(fn ($line) => $line->quantity > $line->refunded_quantity);
+            if ($kept->isEmpty() || ! $this->purchases->eligibleOrder($order)
+                || ! $kept->every(fn ($line) => $this->purchases->eligibleLine($line) && $line->fulfilled_at->lte($end))) {
+                continue;
+            }
+            $counts['fulfilled']++;
+            $ready = $this->quality->orderTiming($kept);
+            if ($ready !== null) {
+                $counts['timed']++;
+                $counts['onTime'] += (int) $ready;
+            }
+            if (! $first) {
+                $first = $order->created_at->toImmutable();
+                $counts['buyers']++;
+            } elseif ($order->created_at->gt($first) && $order->created_at->lte($first->addDays(60))) {
+                $again = true;
+            }
+        }
+        if ($first && $first->addDays(60)->lte($end)) {
+            $counts['repeatEligible']++;
+            $counts['repeat'] += (int) $again;
+        }
+    }
+}

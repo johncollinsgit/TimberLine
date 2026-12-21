@@ -117,6 +117,7 @@ return [
     // Separate review gate for makerandbasket.com. Never grant this alias a marketplace session.
     'market_reminders' => env('MARKETPLACE_MARKET_REMINDERS', false) === true,
     'shop_again' => env('MARKETPLACE_SHOP_AGAIN', false) === true,
+    'return_study_members' => env('MARKETPLACE_RETURN_STUDY_MEMBERS', ''),
     'top_maker_preview' => env('MARKETPLACE_TOP_MAKER_PREVIEW', false) === true,
     'product_reviews' => env('MARKETPLACE_PRODUCT_REVIEWS', false) === true,
     'basket_design_preview' => env('MARKETPLACE_BASKET_DESIGN_PREVIEW', false) === true,

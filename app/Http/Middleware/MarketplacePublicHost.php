@@ -18,6 +18,15 @@ class MarketplacePublicHost
         }
         $response->headers->set('X-Content-Type-Options', 'nosniff');
 
+        if (config('marketplace.return_study_members') && $request->hasSession()) {
+            try {
+                app(\App\Services\Marketplace\ReturnStudy::class)->observe($request, $response);
+            } catch (\Throwable $error) {
+                // Measurement cannot hold up a purchase, support request or public page.
+                report($error);
+            }
+        }
+
         return $response;
     }
 }

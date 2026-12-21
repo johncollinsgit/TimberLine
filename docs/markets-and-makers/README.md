@@ -8,6 +8,8 @@ The checklist distinguishes the production inspection from local development. Th
 
 See [Maker & Basket design and transition](maker-and-basket.md), [Posting from a phone](home-and-stories.md#posts-from-a-phone), [Return visits and maker offers](return-visits.md) and [M&M Advertising, signup and measurement](advertising-review.md).
 
+The [optional return study](return-visits.md#return-visits-in-hq) uses the marketplace identity, signed-in visit days, public video discussions and existing scoped orders. The HQ report is operator-only. This change creates no retail customer, provider enrollment or cross-tenant profile link.
+
 The marketplace identity owns private saves, follows and video alert preferences. Public comment attribution uses the existing authorized actor and moderation record. An active owner membership scopes each maker inquiry, approval and report. Session counters for an ad never create a customer record. Commerce retains each originating shop and order line, rate agreement and provider. Linked retail customers continue to use the tenant’s canonical profile and existing source checks. No cross-shop identity merge, retail rewards write, birthday change or provider cutover occurs here.
 
 ## Start a pilot

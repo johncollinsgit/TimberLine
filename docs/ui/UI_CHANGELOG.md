@@ -1,3 +1,7 @@
+## Marketplace · Return visits in HQ · December 21, 2026
+
+The [optional shopping study](../markets-and-makers/return-visits.md#return-visits-in-hq) gives invited members a choice in Notifications. Operators can see aggregate return visits, reply opens, repeat purchases, pickup timing and reported problems. The HQ shortcuts, reporting period and mobile inbox actions have distinct buttons.
+
 ## Marketplace · Maker progress and discovery · December 21, 2026
 
 The [private Top Maker preview](../markets-and-makers/return-visits.md#top-maker-private-pilot) shows four targets and a human review option. Timing gaps are explicit. A separate New nearby spot rotates through recently opened local shops for shoppers starting their Following feed.

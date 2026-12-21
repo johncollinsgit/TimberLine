@@ -19,20 +19,35 @@
 .hq .clips{display:grid;align-items:center;grid-template-columns:minmax(0,2fr) repeat(3,minmax(74px,1fr));gap:10px;padding:14px 0;border-bottom:1px solid var(--hair)}
 .hq .clips small{display:block;font-size:13px}.hq a{color:inherit}.hq .clips b{font-size:18px}
 @media(max-width:970px){.hq .panes,.hq .split{grid-template-columns:1fr}.hq .clips{grid-template-columns:repeat(3,minmax(0,1fr))}.hq .clips a{grid-column:1/-1}.hq .period{gap:4px}}
+.mm-console .hq .hq-shortcuts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.mm-console .hq .hq-shortcuts a{display:grid;place-items:center;min-height:44px;padding:6px 14px;border:1px solid #c8d2c5;border-radius:10px;color:#243b2d;background:#fffefa;text-decoration:none;font-size:14px;font-weight:600;text-align:center}
+.mm-console .hq .hq-shortcuts a:hover{background:#edf3e9}
+.mm-console .hq .heading-row{gap:4px;margin-bottom:10px}
+.mm-console .hq .heading-row h1{margin:0;font-size:clamp(22px,3vw,28px)}
+.mm-console .hq .period{display:grid;grid-template-columns:repeat(4,1fr);gap:0;max-width:420px;background:#eeeee7;border-radius:12px;padding:3px}
+.mm-console .hq .period a{display:grid;place-items:center;min-height:44px;padding:4px 1px;font-size:14px;border:0;border-radius:10px}
+.mm-console .hq .period a[aria-current]{background:#213d2c;color:white}
+@media(max-width:600px){.mm-console .hq .hq-shortcuts a{flex:1 1 calc(50% - 5px);padding-inline:5px}}
 </style>
 @endpush
 @section('content')
 @php($usd = static fn($v) => ($v<0?'−':'').'$'.number_format(abs($v)/100,2))
 <div class="hq">
-    <a class="text-link" href="{{ route('marketplace.operator.pilot-checks') }}">Daily review &amp; pilot checklist</a>
-    @if(app(\App\Services\Marketplace\MarketplaceAccess::class)->canConfirmOrganizer(auth()->user()))
-    <a class="text-link" href="{{ route('marketplace.operator.pilot') }}">Rates &amp; program settings</a>
-    @if(Route::has('marketplace.operator.wholesale'))<a class="text-link" href="{{ route('marketplace.operator.wholesale') }}">Wholesale partners</a>@endif
-    @endif
+    <nav class="hq-shortcuts" aria-label="HQ tools">
+        <a href="{{ route('marketplace.operator.pilot-checks') }}">Pilot checklist</a>
+        @if(app(\App\Services\Marketplace\ReturnStudy::class)->invited())
+            <a href="{{ route('marketplace.operator.hq.returns') }}">Return visits</a>
+        @endif
+        @if(app(\App\Services\Marketplace\MarketplaceAccess::class)->canConfirmOrganizer(auth()->user()))
+            <a href="{{ route('marketplace.operator.pilot') }}">Rates &amp; settings</a>
+            @if(Route::has('marketplace.operator.wholesale'))<a href="{{ route('marketplace.operator.wholesale') }}">Wholesale</a>@endif
+        @endif
+    </nav>
     <div class="heading-row">
-        <div><span class="eyebrow">{{ $from->format('M j, Y') }} – {{ $to->format('M j, Y') }} · Eastern</span><h1>Markets &amp; Makers HQ</h1></div>
-        <nav class="period" aria-label="Reporting period">@foreach([7,30,90,365] as $n)<a href="?days={{ $n }}" @if($days === $n) aria-current="page" @endif>{{ $n }} days</a>@endforeach</nav>
+        <h1>Sales overview</h1>
+        <small>{{ $from->format('M j, Y') }} – {{ $to->format('M j, Y') }} · Eastern</small>
     </div>
+    <nav class="period" aria-label="Reporting period">@foreach([7,30,90,365] as $n)<a href="?days={{ $n }}" @if($days === $n) aria-current="page" @endif>{{ $n }} days</a>@endforeach</nav>
     <div class="split">
         <section class="box earn">
             <h2>What the marketplace kept</h2>

@@ -42,7 +42,9 @@
 
 .mm-notifications .notice-tabs{display:flex;gap:20px;margin:6px 0 12px}
 .mm-notifications .notice-tabs a{display:grid;place-items:center;min-height:44px;font-size:1rem;text-decoration:none;color:#39604c}
-.mm-notifications .notice-tabs a:last-child{margin-left:auto;text-decoration:underline;text-underline-offset:3px}
+.mm-notifications .notice-tabs a:nth-last-child(-n+2){padding:4px 10px;border:1px solid #cbd4c7;border-radius:10px;color:#24412d;font-weight:600;text-align:center;background:#fffefa}
+.mm-notifications .notice-tabs a:nth-last-child(2){margin-left:auto}
+.mm-notifications .notice-tabs a:last-child{background:#203e2b;color:#fff;border-color:#203e2b}
 .mm-notifications .notice-tabs a[aria-current]{font-weight:700;color:#123c2a;box-shadow:inset 0 -3px #1b4f37}
 .mm-notifications .market-notices{padding:0 16px;margin:0;background:#fffefa;border:1px solid #d2ddd1;border-radius:18px}
 .mm-notifications .market-notices li:first-child{border-top:0}
@@ -60,7 +62,7 @@
 .mm-notifications .chat-notice a,.mm-notifications .chat-notice a>span{min-width:0;overflow-wrap:anywhere}
 @media(max-width:540px){
     .mm-notifications .notice-tabs{display:grid;grid-template-columns:1fr 1fr;gap:2px 12px}
-    .mm-notifications .notice-tabs a:last-child{margin-left:0}
+    .mm-notifications .notice-tabs a:nth-last-child(2){margin-left:0}
     .mm-notifications .inline-actions:has(.notice-action){display:grid;gap:4px}
     .mm-notifications .inline-actions:has(.notice-action) form{margin:0;text-align:center}
 }
@@ -69,4 +71,4 @@
 .mm-notifications .chat-notice button{background:#e7f1e5;color:#194b37;display:grid;place-items:center;border:0;border-radius:50%;width:44px;height:44px;cursor:pointer}
 .mm-notifications .notice-read{margin:8px 0;text-align:right}
 .mm-notifications .notice-read button,.mm-notifications .market-notices .inline-actions .text-button{min-height:44px;font-size:.95rem;color:#305b45}
-@media(max-width:365px){.mm-notifications .notice-tabs{gap:14px}.mm-notifications .notice-tabs a{font-size:.93rem}.mm-notifications .market-notices{padding:0 10px}}
+@media(max-width:365px){.mm-notifications .notice-tabs{gap:6px}.mm-notifications .notice-tabs a{font-size:.93rem}.mm-notifications .market-notices{padding:0 10px}}

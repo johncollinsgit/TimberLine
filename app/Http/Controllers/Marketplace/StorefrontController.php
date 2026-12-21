@@ -91,6 +91,9 @@ class StorefrontController extends Controller
             $near = $starting ? trim($request->validate(['near' => 'nullable|string|max:100'])['near'] ?? '') : '';
             $makers = $starting ? $feed->firstFollows($identity, $near)
                 : Maker::query()->where('status', 'approved')->orderBy('name')->orderBy('id')->limit(4)->get();
+            if (config('marketplace.return_study_members') && $starting && $near === '' && $makers->isNotEmpty()) {
+                $request->attributes->set('study_suggestions', ['slots' => $makers->count(), 'new' => $makers->where('new_nearby', true)->count()]);
+            }
             $localAd = ! $following && $posts->onFirstPage() && $posts->isNotEmpty()
                 ? app(\App\Services\Marketplace\MarketplaceLocalAds::class)->placement($request) : null;
             $authors = $identity ? app(\App\Services\Marketplace\CommunityAuthors::class)->postChoices($identity) : collect();

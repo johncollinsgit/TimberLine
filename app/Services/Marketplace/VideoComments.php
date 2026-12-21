@@ -64,6 +64,11 @@ class VideoComments
             ->latest('published_at')->latest('id')->simplePaginate(10, ['*'], 'comments_page', $page);
         // Group within the existing window. A reply split across pages keeps a parent link.
         $rows = $comments->getCollection();
+        if (config('marketplace.return_study_members') && $viewer && $focus?->parent_id && $rows->contains('id', $focus->id)
+            && $focus->identity_id !== $viewer->id && $focus->parent?->identity_id === $viewer->id
+            && ! self::blocked($viewer->id, $focus->identity_id)) {
+            $request->attributes->set('study_open_answer', $focus->id);
+        }
         $byParent = $rows->whereNotNull('parent_id')->groupBy('parent_id');
         $ids = $rows->pluck('id')->flip();
         $comments->setCollection($rows->reject(fn ($row) => $ids->has($row->parent_id))

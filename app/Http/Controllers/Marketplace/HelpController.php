@@ -45,6 +45,10 @@ class HelpController extends Controller
             return $message;
         });
 
+        if ($message->wasRecentlyCreated && isset($order) && $order->identity_id === $member->id && $order->test_mode === false) {
+            $request->attributes->set('study_support_order', $order->id);
+        }
+
         return redirect()->route('marketplace.public.help')->with('status', 'Your support request was received. Your reference is MM-'.$message->id.'.');
     }
 }

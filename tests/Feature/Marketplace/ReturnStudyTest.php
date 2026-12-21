@@ -1,0 +1,226 @@
+<?php
+
+use App\Models\Marketplace\Audit;
+use App\Models\Marketplace\CommunityEntry;
+use App\Models\Marketplace\EventPickupLine;
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerVideo;
+use App\Models\Marketplace\Membership;
+use App\Models\Marketplace\Operation;
+use App\Models\Marketplace\Order;
+use App\Models\Marketplace\Store;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\Marketplace\ReturnReport;
+use App\Services\Marketplace\ReturnStudy;
+use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
+beforeEach(function (): void {
+    $this->operator = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    config(['app.url' => 'https://app.reviews.test', 'marketplace.operator_user_ids' => [$this->operator->id],
+        'marketplace.basket_design_preview' => true, 'marketplace.product_reviews' => true, 'marketplace.enabled' => true, 'marketplace.checkout_provider' => 'shopify', 'marketplace.host' => 'feedback.market.test']);
+    Route::middleware('web')->group(base_path('routes/marketplace.php'));
+    $routes = new RouteCollection;
+    foreach (collect(Route::getRoutes()->getRoutes())->sortBy(fn ($route) => str_starts_with((string) $route->getName(), 'marketplace.public.') ? 0 : 1) as $route) {
+        $routes->add($route);
+    }
+    Route::setRoutes($routes);
+    $this->withoutVite();
+    Http::preventStrayRequests();
+    Queue::fake();
+
+    $this->buyer = Identity::create(['email' => 'private-buyer@example.test', 'active' => true]);
+    $this->vendor = Identity::create(['email' => 'vendor@example.test', 'active' => true]);
+    $this->maker = Maker::create(['name' => 'Sage Studio', 'slug' => 'sage-studio', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Local pottery']);
+    Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->vendor->id, 'role' => 'owner', 'active' => true]);
+    $this->base = 'https://feedback.market.test';
+    $this->inbox = $this->base.'/account/notifications';
+    $this->manage = $this->inbox.'/return-study';
+    $this->hq = 'https://app.reviews.test/marketplace/operations/hq';
+    $this->report = $this->hq.'/return-visits';
+    $this->study = app(ReturnStudy::class);
+    $this->invite = function () {
+        config(['marketplace.return_study_members' => (string) $this->buyer->id]);
+        $this->withSession(['marketplace_identity' => $this->buyer->id]);
+    };
+    $this->enroll = function () {
+        ($this->invite)();
+        $this->post($this->manage, ['enabled' => 1, 'version' => $this->study->choice($this->buyer)['version']])->assertRedirect($this->inbox);
+    };
+    $this->stats = fn () => app(ReturnReport::class)->summary()['counts'];
+    $this->state = fn () => Operation::where('kind', ReturnStudy::KIND)->sole();
+    $this->capture = function ($url, $name) {
+        if (! getenv('RETURN_REPORT_FIXTURES')) {
+            return;
+        }
+        $dir = storage_path('framework/testing/basket-review');
+        File::ensureDirectoryExists($dir);
+        $this->withVite();
+        file_put_contents("$dir/return-$name.html", $this->get($url)->assertOk()->getContent());
+        $this->withoutVite();
+    };
+    config(['marketplace.return_study_members' => '']);
+});
+
+it('keeps research separate from notices, checks consent, rejects stale forms and erases the record on withdrawal', function () {
+    $this->post($this->manage, ['enabled' => 1, 'version' => 'first'])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->buyer->id])->get($this->inbox)->assertDontSee('Shopping study');
+    $this->post($this->manage, ['enabled' => 1, 'version' => 'first'])->assertForbidden();
+    $this->actingAs($this->operator)->get($this->report)->assertNotFound();
+    ($this->invite)();
+    $this->get($this->base.'/stories')->assertOk();
+    $this->get($this->inbox)->assertSee('Join the study');
+    expect(Operation::where('kind', ReturnStudy::KIND)->count())->toBe(0);
+    $initial = $this->study->choice($this->buyer)['version'];
+    ($this->enroll)();
+    $this->get($this->inbox)->assertSee('Leave and erase study data');
+    $this->get($this->base.'/stories', ['Sec-GPC' => '1'])->assertOk();
+    $this->get($this->base.'/stories', ['DNT' => '1'])->assertOk();
+    $this->get($this->base.'/stories', ['Purpose' => 'prefetch'])->assertOk();
+    $this->get($this->base.'/stories?feed=following', ['Accept' => 'application/json'])->assertOk();
+    expect(($this->state)()->payload)->not->toHaveKey('visits');
+    $this->get($this->base.'/stories')->assertOk();
+    expect(($this->stats)()['visitors'])->toBe(1);
+    $this->actingAs(User::factory()->create())->get($this->report)->assertForbidden();
+    config(['marketplace.return_study_members' => '']);
+    $this->get($this->inbox)->assertSee('Leave and erase study data');
+    $this->post($this->manage, ['enabled' => 0, 'version' => $this->study->choice($this->buyer)['version']])->assertRedirect($this->inbox);
+    expect(($this->state)()->payload)->toBe([])->and($this->buyer->refresh()->video_notices_muted_at)->toBeNull();
+    ($this->invite)();
+    $this->post($this->manage, ['enabled' => 1, 'version' => $initial])->assertStatus(409);
+    expect(($this->stats)()['joined'])->toBe(0);
+});
+
+it('counts complete windows, ignores reloads and distinguishes no evidence from zero', function () {
+    ($this->enroll)();
+    DB::table('marketplace_customer_profiles')->insert(['identity_id' => $this->buyer->id, 'town' => 'Easley']);
+    $this->maker->update(['approved_at' => now()]);
+    $this->get($this->base.'/stories?feed=following')->assertOk()->assertSee('New nearby');
+    $this->get($this->base.'/stories?feed=following')->assertOk();
+    expect(($this->stats)())->toMatchArray(['slots' => 1, 'new' => 1, 'visitors' => 1, 'day7' => 0, 'day28' => 0]);
+    $this->travel(8)->days();
+    $this->get($this->base.'/stories')->assertOk();
+    expect(($this->stats)())->toMatchArray(['day7' => 1, 'back7' => 0, 'day28' => 0]);
+    $this->travel(21)->days();
+    expect(($this->stats)())->toMatchArray(['day28' => 1, 'back28' => 1]);
+    $this->travel(62)->days();
+    $this->get($this->base.'/stories')->assertOk();
+    expect(($this->state)()->payload['visits'])->toHaveCount(2);
+});
+
+it('attributes an actual focused reply only to the original shopper and drops hidden editions', function () {
+    ($this->enroll)();
+    Storage::fake('marketplace_video');
+    Storage::disk('marketplace_video')->put('render.mp4', 'local fixture');
+    $film = MakerVideo::create(['maker_id' => $this->maker->id, 'title' => 'Pottery demo', 'format' => 'short', 'theme' => 'behind-the-scenes',
+        'source_path' => 'private/raw.mp4', 'source_type' => 'video/mp4', 'render_path' => 'render.mp4', 'status' => 'approved', 'publish_at' => now(), 'revision' => 2]);
+    $base = ['video_id' => $film->id, 'video_revision' => 2, 'status' => 'published', 'published_at' => now()];
+    $question = CommunityEntry::create($base + ['identity_id' => $this->buyer->id, 'actor_kind' => 'customer', 'request_key' => Str::uuid(), 'public_name' => 'A', 'body' => 'Is this local?']);
+    $reply = CommunityEntry::create($base + ['identity_id' => $this->vendor->id, 'actor_kind' => 'maker', 'maker_id' => $this->maker->id, 'parent_id' => $question->id, 'request_key' => Str::uuid(), 'public_name' => 'B', 'body' => 'Yes, from Easley.']);
+    $this->travel(49)->hours();
+    $this->get($this->base.'/watch/'.$film->id.'?comments='.$film->id.'&answer='.$question->id)->assertOk();
+    expect(($this->stats)())->toMatchArray(['questions' => 1, 'answered' => 1, 'opened' => 0, 'helpful' => 0]);
+    $this->followingRedirects()->get($this->base.'/watch/discussion/'.$reply->id)->assertOk()->assertSee('Yes, from Easley.');
+    DB::table('marketplace_community_likes')->insert(['identity_id' => $this->buyer->id, 'entry_id' => $reply->id]);
+    expect(($this->stats)())->toMatchArray(['opened' => 1, 'helpful' => 1]);
+    $reply->update(['status' => 'hidden']);
+    expect(($this->stats)())->toMatchArray(['opened' => 0, 'answered' => 0, 'questions' => 1]);
+    $film->update(['revision' => 3]);
+    expect(($this->stats)()['questions'])->toBe(0);
+});
+
+it('shows a private HQ report without customer data and excludes reversed and test orders from repurchase', function () {
+    $this->actingAs($this->operator);
+    ($this->capture)($this->hq, 'before');
+    ($this->invite)();
+    ($this->capture)($this->inbox, 'choice');
+    ($this->enroll)();
+    ($this->capture)($this->inbox, 'joined');
+    $this->get($this->base.'/stories?feed=following')->assertOk();
+    $this->travel(1)->day();
+    $this->get($this->base.'/stories')->assertOk();
+    $tenant = Tenant::create(['name' => 'Study', 'slug' => 'study-qa']);
+    Store::create(['tenant_id' => $tenant->id, 'host' => 'feedback.market.test', 'name' => 'Markets', 'verified_at' => now()]);
+    $data = ['number' => 'MM-PRIVATE', 'identity_id' => $this->buyer->id, 'customer' => ['email' => $this->buyer->email], 'email_hash' => hash('sha256', $this->buyer->email),
+        'group_key' => 'pickup:4', 'total_cents' => 2000, 'merchandise_cents' => 2000, 'status' => 'paid', 'test_mode' => false, 'shipping_allocated_at' => now()];
+    foreach (range(1, 4) as $n) {
+        $order = Order::create(['checkout_id' => $n, 'provider_order_gid' => 'test-'.$n, 'number' => 'MB-'.$n, 'test_mode' => $n === 4] + $data);
+        $line = $order->lines()->create(['maker_id' => $this->maker->id, 'listing_id' => 1, 'provider_line_gid' => 'fixture-'.$n, 'title' => 'Cup',
+            'quantity' => 2, 'unit_price_cents' => 1000, 'maker_unit_cents' => 925, 'rate_id' => 1, 'fulfillment_status' => 'fulfilled', 'fulfilled_at' => now(), 'refunded_quantity' => $n === 3 ? 2 : 0]);
+        if ($n === 1) {
+            $args = ['order_id' => $order->id, 'request_id' => Str::uuid()->toString(), 'topic' => 'Orders', 'message' => 'Private damaged parcel'];
+            $this->post($this->base.'/help', $args)->assertRedirect();
+            $this->post($this->base.'/help', $args)->assertRedirect();
+            EventPickupLine::create(['order_line_id' => $line->id, 'market_id' => 1, 'organizer_assignment_id' => 1, 'organizer_identity_id' => 8,
+                'status' => 'collected', 'terms' => ['starts_at' => now()->subHours(1)->toIso8601String()], 'collected_at' => now(),
+                'resolve_at' => now()->addDay(), 'reminder_at' => now()->subDay()]);
+            Audit::create(['action' => 'native.fulfillment.ready', 'subject_id' => $line->id, 'details' => [], 'created_at' => now()->subHours(2)]);
+        }
+        if ($n === 2) {
+            $repeat = $line;
+        }
+        $this->travel(1)->day();
+    }
+    expect(($this->stats)())->toMatchArray(['paid' => 3, 'issues' => 1, 'repeatEligible' => 0, 'timed' => 1, 'onTime' => 1]);
+    $this->travel(61)->days();
+    $this->buyer->update(['video_notices_muted_at' => now()]);
+    expect(($this->stats)())->toMatchArray(['paid' => 3, 'fulfilled' => 2, 'repeatEligible' => 1, 'repeat' => 1, 'refunded' => 1, 'muted' => 1]);
+    $this->get($this->hq)->assertOk()->assertSee('Return visits');
+    ($this->capture)($this->hq, 'hq');
+    ($this->capture)($this->report, 'report');
+    $this->get($this->report)->assertOk()->assertSee('Bought again within 60 days')->assertSee('1 of 3')
+        ->assertDontSee('Private damaged parcel')->assertDontSee($this->buyer->email)->assertDontSee('MB-1')->assertSee('Unknown');
+    $repeat->update(['refunded_quantity' => 2]);
+    expect(($this->stats)())->toMatchArray(['repeat' => 0, 'fulfilled' => 1, 'refunded' => 2]);
+    Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->buyer->id, 'active' => false, 'role' => 'owner']);
+    expect(($this->stats)())->toMatchArray(['paid' => 0, 'repeatEligible' => 0]);
+});
+
+it('measures one invited cohort across different first visits, questions, mutes and orders', function () {
+    $people = collect(range(1, 8))->map(fn ($id) => Identity::create(['email' => "study-$id@example.test", 'active' => true]));
+    config(['marketplace.return_study_members' => $people->pluck('id')->implode(',')]);
+    $this->maker->update(['approved_at' => now()]);
+    $film = MakerVideo::create(['maker_id' => $this->maker->id, 'title' => 'Glazing a cup', 'format' => 'short', 'theme' => 'behind-the-scenes',
+        'source_path' => 'private/raw.mp4', 'source_type' => 'video/mp4', 'render_path' => 'render.mp4', 'status' => 'approved', 'publish_at' => now(), 'revision' => 2]);
+    Storage::fake('marketplace_video');
+    Storage::disk('marketplace_video')->put('render.mp4', 'local fixture');
+    $base = ['video_id' => $film->id, 'video_revision' => 2, 'status' => 'published', 'published_at' => now()];
+    foreach ($people as $index => $person) {
+        $this->study->choose($person, true, $this->study->choice($person)['version']);
+        DB::table('marketplace_customer_profiles')->insert(['identity_id' => $person->id, 'town' => $index < 5 ? 'Easley' : 'Greenville']);
+        $this->withSession(['marketplace_identity' => $person->id])->get($this->base.'/stories?feed=following')->assertOk();
+        $question = CommunityEntry::create($base + ['identity_id' => $person->id, 'actor_kind' => 'customer', 'request_key' => Str::uuid(), 'public_name' => 'Member', 'body' => 'Could this go in the dishwasher?']);
+        if ($index < 6) {
+            $reply = CommunityEntry::create($base + ['identity_id' => $this->vendor->id, 'actor_kind' => 'maker', 'maker_id' => $this->maker->id, 'parent_id' => $question->id, 'request_key' => Str::uuid(), 'public_name' => 'Sage', 'body' => 'Yes, on the top rack.']);
+            if ($index < 5) {
+                $this->get($this->base.'/watch/'.$film->id.'?comments='.$film->id.'&answer='.$reply->id)->assertOk();
+            }
+            if ($index < 4) {
+                DB::table('marketplace_community_likes')->insert(['identity_id' => $person->id, 'entry_id' => $reply->id]);
+            }
+        }
+    }
+    $this->travel(2)->days();
+    foreach ($people->take(4) as $person) {
+        $this->withSession(['marketplace_identity' => $person->id])->get($this->base.'/stories')->assertOk();
+    }
+    $this->travel(10)->days();
+    foreach ($people->take(6) as $person) {
+        $this->withSession(['marketplace_identity' => $person->id])->get($this->base.'/stories')->assertOk();
+    }
+    $people[3]->update(['video_notices_muted_at' => now()]);
+    DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $people[0]->id, 'high_id' => $people[6]->id, 'high_blocked' => true]);
+    $this->travel(20)->days();
+    expect(($this->stats)())->toMatchArray(['joined' => 8, 'visitors' => 8, 'day7' => 8, 'back7' => 4, 'day28' => 8, 'back28' => 6,
+        'questions' => 8, 'answered' => 6, 'helpful' => 4, 'opened' => 5, 'muted' => 1, 'blocked' => 1, 'new' => 5, 'slots' => 8]);
+    $this->actingAs($this->operator)->get($this->report)->assertOk()->assertSee('83.3%')->assertSee('5 of 6')->assertDontSee('top rack');
+    ($this->capture)($this->report, 'cohort');
+});

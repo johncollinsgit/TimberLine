@@ -339,6 +339,7 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     require __DIR__.'/marketplace-campaigns.php';
     require __DIR__.'/marketplace-program-hq.php';
     Route::get('/hq', \App\Http\Controllers\Marketplace\HqController::class)->name('hq');
+    Route::get('/hq/return-visits', [\App\Http\Controllers\Marketplace\HqController::class, 'returns'])->name('hq.returns');
     Route::get('/hq/pilot-checks', [\App\Http\Controllers\Marketplace\PilotReviewController::class, 'index'])->name('pilot-checks');
     Route::post('/hq/pilot-checks/{area}/{key}/{stage}', [\App\Http\Controllers\Marketplace\PilotReviewController::class, 'store'])
         ->whereNumber('stage')->middleware('throttle:60,1,mm-pilot-checks')->name('pilot-checks.record');

@@ -9,6 +9,7 @@ use App\Models\Marketplace\OrderLine;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\OrderEmailItem;
+use App\Services\Marketplace\ReturnStudy;
 use Illuminate\Http\Request;
 
 class NotificationController extends Controller
@@ -76,7 +77,19 @@ class NotificationController extends Controller
         $boothOrders = $boothLines->isEmpty() ? [] : OrderLine::whereKey($boothLines)
             ->whereIn('order_id', Order::forBuyer($identity)->where('test_mode', false)->select('id'))->pluck('order_id', 'id');
 
-        return response()->view('marketplace.notifications', compact('identity', 'items', 'messages', 'shops', 'products', 'boothOrders'))->header('Cache-Control', 'private, no-store');
+        $study = app(ReturnStudy::class)->choice($identity);
+
+        return response()->view('marketplace.notifications', compact('study', 'identity', 'items', 'messages', 'shops', 'products', 'boothOrders'))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function study(Request $request, MarketplaceAccess $access, ReturnStudy $study)
+    {
+        $identity = $access->identity($request) ?? abort(403);
+        $data = $request->validate(['enabled' => 'required|boolean', 'version' => 'required|string|max:80']);
+        $study->choose($identity, $request->boolean('enabled'), $data['version']);
+
+        return to_route('marketplace.public.account.notifications')
+            ->with('study_result', $request->boolean('enabled') ? 'You joined the study.' : 'Your study data was deleted.');
     }
 
     public function videoAlerts(Request $request, MarketplaceAccess $access)
