@@ -32,7 +32,7 @@
         @if($authors->isNotEmpty())
             <details class="community-compose stories-compose" @if($errors->any()) open @endif>
                 <summary>Share something good</summary>
-                @include('marketplace.community.form', ['viewer' => $identity, 'replyTo' => null, 'preferredActor' => $authors->keys()->first() ?? 'customer'])
+                @include('marketplace.community.story-authors', ['viewer' => $identity])
             </details>
         @endif
         <section id="feed" class="craft-feed stories-stream" aria-labelledby="feed-title" data-feed-page="{{ $posts->currentPage() }}" data-feed-scope="{{ $feedScope }}">

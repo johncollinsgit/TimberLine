@@ -18,7 +18,7 @@ class CommunityEntry extends Model
 
     protected function casts(): array
     {
-        return ['published_at' => 'datetime', 'reported_at' => 'datetime'];
+        return ['story_context' => 'array', 'published_at' => 'datetime', 'reported_at' => 'datetime'];
     }
 
     public function identity(): BelongsTo
@@ -89,7 +89,7 @@ class CommunityEntry extends Model
 
     public function scopeForFeed(Builder $query, ?Identity $viewer): Builder
     {
-        return $query->visible()->with(['photo', 'maker:id,name,slug,image_url', 'market:id,name,slug,image_url'])
+        return $query->visible()->with(['photo', 'maker:id,name,slug,image_url,status', 'market:id,name,slug,image_url'])
             ->withCount(['likes', 'replies' => fn ($replies) => $replies->published()])
             ->withExists(['likes as viewer_likes' => fn ($likes) => $likes->where('identity_id', $viewer?->id ?? 0)]);
     }

@@ -9,6 +9,10 @@ This is the product plan for the period between market days. Keep the [invited p
 - Market Passport counts personal milestones for verified pickups, Top 8 makers and saved finds. MarketPerks checks separate event eligibility, funding evidence, commitments and redemption. A regular studio purchase cannot automatically redeem an event benefit.
 - The order-level buy-again question is private. Never republish that answer as a review. The existing card checkout uses Stripe Elements, eligible wallets and a separate eligible merchant Shopify checkout.
 
+[Compare maker posts](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/changes/studio-write/m) · [Market introductions](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/changes/studio-intro/m) · [Friends and privacy](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/changes/studio-request/m)
+
+[Posting and review](home-and-stories.md#posts-from-a-phone) now covers photo posts, journals, date-specific introductions, recaps and interruptions. The walkthrough uses isolated accounts and the changes retain existing access checks and posting restrictions.
+
 ## Delivery plan
 
 1. From a Short, open the featured product, save it privately, follow the maker, ask a public question and reopen the right approved reply. Keep the clip, scroll location and moderation context. Make an empty Following screen useful. Verify both the original upload and an approved re-edit.

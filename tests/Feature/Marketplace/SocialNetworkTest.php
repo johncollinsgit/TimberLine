@@ -251,3 +251,21 @@ test('operators can hide only the reported version of a community profile', func
     $this->assertDatabaseHas('marketplace_social_people', ['identity_id' => $this->fan->id, 'discoverable' => 0, 'share_passport' => 0, 'recognition' => 0]);
     $this->assertDatabaseHas('marketplace_audits', ['action' => 'community.profile_hidden', 'actor_user_id' => $operator->id]);
 });
+
+test('friend choices survive a new session without revealing a private list or sending muted alerts', function (): void {
+    $prefs = ['public_name' => 'Clay friend', 'discoverable' => 1, 'notify_circle' => 1, 'share_activity' => 0];
+    $this->withSession(['marketplace_identity' => $this->fan->id])->post($this->network.'/preferences', $prefs)->assertSessionHasNoErrors()->assertRedirect();
+    $this->withSession(['marketplace_identity' => $this->owner->id])->post($this->network.'/preferences', ['public_name' => 'Owner', 'discoverable' => 1])->assertRedirect();
+    $person = $this->network.'/profiles/person/';
+    $this->withSession(['marketplace_identity' => $this->fan->id])->post($person.$this->owner->id.'/friend', ['actor' => 'person:'.$this->fan->id, 'action' => 'request'])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $this->owner->id])->get($this->network.'?as=person:'.$this->owner->id)
+        ->assertOk()->assertSee('data-network-switch="connections"', false)->assertSeeText('Friend request');
+    $this->post($person.$this->fan->id.'/friend', ['actor' => 'person:'.$this->owner->id, 'action' => 'accept'])->assertRedirect();
+    $this->flushSession();
+    $this->withSession(['marketplace_identity' => $this->fan->id])->get($this->network)
+        ->assertOk()->assertSeeText('This friendship is private.')->assertSee('#favorite-makers')->assertSeeText('Privacy & alerts');
+    $profile = DB::table('marketplace_social_people')->where('identity_id', $this->fan->id)->sole();
+    expect((bool) $profile->notify_friend)->toBeFalse()->and((bool) $profile->notify_circle)->toBeTrue()
+        ->and((bool) $profile->share_passport)->toBeFalse()->and((bool) $profile->recognition)->toBeFalse()
+        ->and(DB::table('marketplace_customer_notifications')->where('kind', 'social_friend')->count())->toBe(0);
+});

@@ -10,6 +10,6 @@
         <label>Describe your photo<input name="alt" maxlength="200" value="{{ old('alt') }}"></label>
         <label class="check"><input type="checkbox" name="feature_consent" value="1" @checked(old('feature_consent'))> Allow Markets &amp; Makers to feature this photo in its public featured gallery. You can withdraw permission at any time.</label>
     @unless($photoFirst ?? false)</details>@endunless
-    <p class="fine-print">Approved posts, comments and attachments are public. For a personal post, leave the public name blank to appear as Market member.</p>
+    <p class="fine-print">Public once approved. A blank personal name appears as Market member.</p>
     <button class="button">{{ $replyTo ? 'Submit comment' : 'Submit post' }}</button>
 </form>

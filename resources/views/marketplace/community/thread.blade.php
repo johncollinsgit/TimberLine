@@ -4,9 +4,9 @@
 @section('hide-footer', true)
 @section('content')
 <div class="page-shell community-page story-thread">
-    <a class="back-link" href="{{ route('marketplace.public.stories') }}#community-{{ $post->id }}">Back to stories</a>
+    <a class="button compact secondary" href="{{ route('marketplace.public.stories') }}#community-{{ $post->id }}">Back to stories</a>
     <h1 class="sr-only">Story and comments</h1>
-    @include('marketplace.community.entry', ['entry' => $post])
+    @include('marketplace.community.entry', ['entry' => $post, 'fullStory' => true])
     <section id="comments">
         <h2>Comments</h2>
         @forelse($replies as $entry)

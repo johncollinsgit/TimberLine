@@ -16,7 +16,7 @@
     @if($authors->isNotEmpty())
         <details id="share" class="community-compose" @if($errors->any() || request('compose') === 'market') open @endif>
             <summary>Share a market photo or update</summary>
-            @include('marketplace.community.form', ['replyTo' => null, 'preferredActor' => $authors->keys()->first(), 'photoFirst' => true])
+            @include('marketplace.community.story-authors')
         </details>
     @endif
     <div class="market-social-posts">

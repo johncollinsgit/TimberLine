@@ -1,3 +1,7 @@
+## Marketplace · Studio journals, market recaps and friends · December 21, 2026
+
+A maker can add a photo, open the existing Short editor when invited or write a journal with product and market links. The organizer posts for one date, introduces confirmed makers and shares a recap after closing. The review receipt keeps public gallery consent separate. Incoming friend requests appear first, with privacy and alerts in Settings. The [comparison](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/changes/studio-stories/m) includes phone and desktop views.
+
 ## Markets & Makers · Shorts, maker tools and ads · December 21, 2026
 
 Shoppers can save a featured product and follow the maker from a Short. A public question goes through moderation. An approved reply opens at the right thread. Following has a local starting point and comment alerts have a mute control.

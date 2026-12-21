@@ -9,7 +9,7 @@
 .mm-covers input:focus-visible+img{outline:3px dashed #b6601f;outline-offset:4px}
 </style>
 @endpush
-<p>Your public introduction and photo are separate from your private account details. You can save a draft by keeping your community profile hidden.</p>
+<p>Keep your profile hidden while you edit.</p>
 <label>Public introduction<textarea name="public_intro" rows="3" maxlength="280" placeholder="What do you look for on a market morning?">{{ old('public_intro', $prefs?->public_intro) }}</textarea></label>
 <fieldset><legend>Choose your cover</legend>
     <div class="mm-covers">

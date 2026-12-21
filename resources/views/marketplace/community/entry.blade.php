@@ -22,7 +22,7 @@
         </small>
         </div>
     </header>
-    @if($entry->body)
+    @if($entry->body && !$entry->story_context)
         @php
             [$body, $link, $label] = $entry->maker_id && !$entry->parent_id
                 ? \App\Services\Marketplace\MakerUpdates::linkedBody($entry->body)
@@ -35,6 +35,9 @@
         <a class="community-picture" data-photo-group="community" data-photo-entry="{{ route('marketplace.public.community.permalink', $entry->id) }}" data-photo-title="{{ $entry->public_name }}" href="{{ route('marketplace.public.community.photo', $entry->id) }}">
             <img class="community-photo" src="{{ route('marketplace.public.community.photo', $entry->id) }}" alt="{{ $entry->photo->alt }}" loading="lazy">
         </a>
+    @endif
+    @if($entry->story_context)
+        @include('marketplace.community.story-links')
     @endif
     <div class="inline-actions community-actions">
         @if($viewer)<form method="post" data-community-like action="{{ route('marketplace.public.community.like', $entry->id) }}">

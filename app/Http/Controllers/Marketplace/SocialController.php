@@ -56,6 +56,9 @@ class SocialController extends Controller
                     ->where('p.identity_id', '<>', $id)->whereNotIn('p.identity_id', $this->social->edges($kind, $id)->filter(fn ($e) => $e->low_blocked || $e->high_blocked)->keys())->orderBy('p.public_name')->limit(30)->pluck('p.public_name', 'p.identity_id');
             }
         }
+        $incoming = $edges->filter(fn ($edge, $other) => $names->has($other) && ! $edge->accepted && ! $edge->low_blocked
+            && ! $edge->high_blocked && $edge->requested_by && (int) $edge->requested_by === $other);
+        $edges = $incoming->union($edges);
         $prefs = $viewer ? DB::table('marketplace_social_people')->where('identity_id', $viewer->id)->first() : null;
 
         $cover = $photography->craft('ceramics');
@@ -67,7 +70,7 @@ class SocialController extends Controller
             ->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [$prefs?->spotlight_id ?? 0])
             ->latest('published_at')->limit(30)->get(['id', 'body', 'published_at']) : collect();
 
-        return view('marketplace.social.hub', compact('covers', 'highlights', 'cover', 'founderPhotos', 'discovery', 'founders', 'viewer', 'actors', 'actor', 'circles', 'people', 'edges', 'names', 'invitations', 'prefs', 'search'));
+        return view('marketplace.social.hub', compact('incoming', 'covers', 'highlights', 'cover', 'founderPhotos', 'discovery', 'founders', 'viewer', 'actors', 'actor', 'circles', 'people', 'edges', 'names', 'invitations', 'prefs', 'search'));
     }
 
     private function highlights(int $id): Builder

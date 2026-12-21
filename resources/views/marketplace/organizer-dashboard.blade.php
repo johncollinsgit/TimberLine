@@ -41,6 +41,9 @@
         <article>
             <header class="desk-line"><h2>{{ $market->name }}</h2><span class="badge">{{ ucfirst($market->status) }}</span></header>
             <p><time datetime="{{ $start->toIso8601String() }}">{{ $start->format('D, M j, Y · g:i a') }}</time>–<time datetime="{{ $end->toIso8601String() }}">{{ $end->format($start->isSameDay($end) ? 'g:i a T' : 'D, M j, Y · g:i a T') }}</time><br>{{ $market->address }}</p>
+            @if($market->status === 'published' && !$market->superseded_by_market_id)
+                <a class="button secondary" href="{{ route('marketplace.public.organizer.story', $market->id) }}">{{ $past ? 'Write a recap' : 'Share a market story' }}</a>
+            @endif
             <nav class="desk-links" aria-label="Run this date">
                 <a href="{{ $map }}"><strong>Booth map</strong><span>{{ $confirmed->filter(fn ($row) => blank($row['booth']))->count() }} to place</span></a>
                 <a href="{{ $map }}#check-in"><strong>Check-in</strong><span>{{ $confirmed->whereNotNull('arrived')->count() }} of {{ $confirmed->count() }} here</span></a>
@@ -62,7 +65,6 @@
                     <a href="{{ route('marketplace.public.organizer.closeout', $market->id) }}">Cash box &amp; SNAP</a>
                     <a href="{{ route('marketplace.public.markets.show', $market->slug) }}">Public page</a>
                 @endif
-                @if($editable)<a href="{{ route('marketplace.public.market-feed', ['compose' => 'market']) }}#share">Share a market post</a>@endif
             </nav>
             @if($editable || $market->cover_photo)
                 <details id="event-photos" class="desk-box" @if(request()->boolean('photos')) open @endif><summary>Event details &amp; photos</summary>
