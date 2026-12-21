@@ -8,7 +8,7 @@ const submit = form?.querySelector('[data-add-again]');
 if (submit) {
     const cards = form.querySelectorAll('[data-repeat-item]');
     const update = () => {
-        let quantity = 0, subtotal = 0, invalid = false;
+        let quantity = 0, subtotal = 0, invalid = '', needsDelivery = false;
         for (const card of cards) {
             const include = card.querySelector('[data-include]');
             const active = !include || include.checked;
@@ -31,8 +31,12 @@ if (submit) {
             const limit = card.querySelector('[data-available]');
             let message = '';
             if (active && !option) {
-                message = choices.querySelector('input[type=radio]:enabled')
-                    ? 'Pickup has closed. Choose another delivery option.' : 'Pickup has closed for this item.';
+                if (!choices.querySelector('input[type=radio]:enabled')) {
+                    message = 'Pickup has closed for this item.';
+                } else {
+                    message = choices.querySelector('[data-pickup-clock][data-closed]')
+                        ? 'Pickup has closed. Choose another delivery option.' : 'Choose a new delivery option.';
+                }
             } else if (active && count > maximum) {
                 message = 'Only ' + maximum + ' available here.';
             }
@@ -43,16 +47,17 @@ if (submit) {
                 terms.disabled = !selected;
             }
             if (!active) continue;
-            if (!option || !units.validity.valid) {
-                invalid = true;
+            if (!option) needsDelivery = true;
+            if (!units.validity.valid) {
+                invalid = 'Check quantity';
                 continue;
             }
             quantity += count;
             subtotal += count * Number(card.dataset.repeatItem);
         }
-        submit.disabled = invalid || quantity === 0;
-        form.querySelector('[data-subtotal]').textContent = money.format(subtotal / 100);
-        form.querySelector('[data-units]').textContent = quantity + (quantity === 1 ? ' item' : ' items');
+        submit.disabled = needsDelivery || Boolean(invalid) || quantity === 0;
+        form.querySelector('[data-subtotal]').textContent = invalid ? '' : money.format(subtotal / 100);
+        form.querySelector('[data-units]').textContent = invalid || quantity + (quantity === 1 ? ' item' : ' items');
     };
     form.addEventListener('input', update);
     form.addEventListener('change', update);

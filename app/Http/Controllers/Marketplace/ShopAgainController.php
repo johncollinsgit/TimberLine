@@ -8,6 +8,7 @@ use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\ShopAgain;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 final class ShopAgainController extends Controller
 {
@@ -22,9 +23,11 @@ final class ShopAgainController extends Controller
             return redirect()->route('marketplace.public.account.order', $order->id)
                 ->with('status', 'These items are no longer available to order again.');
         }
+        $reviewKey = 'marketplace_repeat_review.'.$buyer->id.'.'.$order->id;
         if ($request->isMethod('GET')) {
             return response()->view('marketplace.shop-again', $again->page($request, $order, $buyer)
-                + ['attempt' => (string) Str::uuid()])->header('Cache-Control', 'private, no-store');
+                + ['attempt' => (string) Str::uuid(), 'review' => $request->session()->pull($reviewKey)])
+                ->header('Cache-Control', 'private, no-store');
         }
 
         $data = $request->validate([
@@ -45,7 +48,20 @@ final class ShopAgainController extends Controller
             return redirect()->route('marketplace.public.cart');
         }
         $page = $again->page($request, $order, $buyer);
-        $again->add($request, $page['items'], $data['items']);
+        try {
+            $again->add($request, $page['items'], $data['items']);
+        } catch (ValidationException $error) {
+            if ($request->expectsJson() || $error->redirectTo) {
+                throw $error;
+            }
+            // Only carry the shopper's intent. Every offer and acceptance must be fresh.
+            $review = collect($data['items'])->intersectByKeys($page['items'])
+                ->filter(fn ($row) => ! empty($row['include']))
+                ->map(fn ($row) => ['quantity' => $row['quantity'] ?? '', 'group' => $row['group'] ?? null])->all();
+
+            return to_route('marketplace.public.account.shop-again', $id)
+                ->withErrors($error->errors(), 'repeat')->with($reviewKey, $review);
+        }
         $request->session()->put('marketplace_repeat_additions', array_slice([...$seen, $key], -40));
 
         return redirect()->route('marketplace.public.cart')->with('status', 'Added to your bag.');

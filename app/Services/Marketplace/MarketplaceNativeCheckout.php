@@ -311,8 +311,11 @@ class MarketplaceNativeCheckout
             $manual = ($merchant['stripe_platform'] ?? false) && config('marketplace.stripe_platform.manual_cards')
                 && ($rated || $group !== 'shipping');
             abort_if($shared && ! $manual, 423);
+            // Receipt metadata belongs only on a new checkout. Keep retries of existing carts unchanged.
+            $options = collect($lockedListings)->mapWithKeys(fn (Listing $item) => [$item->id => $item->receiptOption()]);
             // Booth directions can change without changing the buyer's agreement or retry fingerprint.
             foreach ($lines as $index => $line) {
+                $lines[$index]['receipt_option'] = $options[$line['listing_id']];
                 if (isset($line['pickup_terms'])) {
                     abort_if($manual && $merchant['livemode'] && ! config('marketplace.stripe_platform.event_cards'), 423, 'Card checkout for this event is not open yet.');
                     $lines[$index]['pickup_terms']['booth_at_selection'] = app(EventBooths::class)->current($line['pickup_terms']['market_id'], $line['maker_id']);

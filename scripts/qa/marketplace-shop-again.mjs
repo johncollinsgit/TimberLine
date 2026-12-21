@@ -8,7 +8,7 @@ import {resolve, sep} from 'node:path';
 const assets = resolve('public');
 const output = process.env.BASKET_PREVIEW_OUTPUT;
 if (output) mkdirSync(output, {recursive:true});
-const html = Object.fromEntries(['before','receipt','form','bag','event','multi'].map(name =>
+const html = Object.fromEntries(['before','receipt','form','bag','event','multi','stale','revised','closed'].map(name =>
     [name, readFileSync('storage/framework/testing/basket-review/again-' + name + '.html', 'utf8')]));
 const again = new URL(html.receipt.match(/href="([^"]+\/orders\/\d+\/shop-again)"/)[1]);
 const order = again.href.slice(0, -'/shop-again'.length);
@@ -54,6 +54,11 @@ for (const engine of [chromium, webkit]) {
                 assert.equal(await page.locator('[data-subtotal]').textContent(), dollars);
                 assert.equal(await submit.isDisabled(), disabled);
             };
+            const incomplete = async message => {
+                assert.equal(await page.locator('[data-units]').textContent(),message);
+                assert.equal(await page.locator('[data-subtotal]').textContent(),'');
+                assert.ok(await submit.isDisabled());
+            };
             const label = engine.name() + ' ' + width;
             const check = async name => {
                 await page.evaluate(async () => {
@@ -95,10 +100,10 @@ for (const engine of [chromium, webkit]) {
             await summary(3, '$40.50');
             await quantity.fill('6');
             assert.equal(await page.locator('[data-available]').innerText(), 'Only 5 available here.');
-            await summary(0, '$0.00');
+            await incomplete('Check quantity');
             assert.equal(submissions.length, 0);
             await quantity.fill('');
-            await summary(0, '$0.00');
+            await incomplete('Check quantity');
             await quantity.fill('1');
             await summary(1, '$13.50');
             const shipping = await send();
@@ -122,7 +127,7 @@ for (const engine of [chromium, webkit]) {
             await pickup.tap();
             assert.equal(await quantity.getAttribute('max'), '2');
             assert.equal(await page.locator('[data-available]').innerText(), 'Only 2 available here.');
-            await summary(0, '$0.00');
+            await incomplete('Check quantity');
             await quantity.fill('2');
             await summary(2, '$27.00');
             assert.ok(await agree.isVisible() && !await agree.isChecked());
@@ -145,6 +150,17 @@ for (const engine of [chromium, webkit]) {
             assert.equal(reservation.get(key+'[accepted]['+group+']'), '1');
             assert.equal(reservation.get(key+'[offers]['+group+']').length, 64);
 
+            state = 'revised';
+            await page.goto(again.href);
+            await summary(2, '$27.00');
+            assert.ok(await pickup.isChecked());
+            assert.ok(await agree.isEnabled() && !await agree.isChecked());
+            assert.match(await page.locator('fieldset').innerText(), /300 Market Street/);
+            assert.equal(await page.locator('[data-shop-again]').evaluate(form=>form.checkValidity()),false);
+            await agree.tap();
+            assert.equal(await page.locator('[data-shop-again]').evaluate(form=>form.checkValidity()),true);
+
+            state = 'event';
             await page.goto(again.href);
             await pickup.tap();
             await agree.tap();
@@ -156,7 +172,7 @@ for (const engine of [chromium, webkit]) {
             assert.ok(await pickup.isDisabled() && !await pickup.isChecked());
             assert.ok(await agree.isDisabled() && !await agree.isChecked());
             assert.match(await page.locator('[data-available]').innerText(), /Choose another delivery option/);
-            await summary(0, '$0.00');
+            await summary(1, '$13.50', true);
             await page.locator('input[type=radio][value=shipping]').tap();
             await summary(1, '$13.50');
             const replacement = await send();
@@ -170,7 +186,7 @@ for (const engine of [chromium, webkit]) {
             assert.equal(await include.count(), 2);
             await summary(2, '$24.30');
             await quantity.first().fill('6');
-            await summary(1, '$10.80', true);
+            await incomplete('Check quantity');
             await include.first().tap();
             assert.ok(await quantity.first().isDisabled());
             await summary(1, '$10.80');
@@ -183,6 +199,26 @@ for (const engine of [chromium, webkit]) {
             const selected = await send();
             assert.equal(selected.get(second), '2');
             assert.equal([...selected.keys()].some(field => field.startsWith(key+'[')), false);
+            state = 'stale';
+            await page.goto(again.href);
+            await summary(3, '$48.60');
+            assert.equal(await include.first().isChecked(),false);
+            assert.equal(await quantity.last().inputValue(),'3');
+            await check('stale');
+            const retry=await send();
+            assert.equal(retry.get(second),'3');
+            assert.ok(![...retry.keys()].some(field=>field.startsWith(key+'[')));
+
+            state = 'closed';
+            await page.goto(again.href);
+            await summary(2, '$27.00', true);
+            assert.equal(await page.locator('input[type=radio]:checked').count(),0);
+            await check('closed');
+            await page.getByText('Ship to me',{exact:true}).tap();
+            await summary(2,'$27.00');
+            const changed=await send();
+            assert.equal(changed.get(key+'[group]'),'shipping');
+            assert.ok(![...changed.keys()].some(field=>field.includes(group)));
             assert.deepEqual(errors, []);
             await page.close();
             console.log(label + ' verified Shop again, updated bag, pickup terms and multi-item selection');

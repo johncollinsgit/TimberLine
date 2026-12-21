@@ -22,6 +22,16 @@ class Listing extends Model
         return ['images' => 'array', 'pickup_location_ids' => 'array', 'shipping' => 'boolean', 'price_cents' => 'integer', 'stock_quantity' => 'integer', 'revision' => 'integer', 'published_revision' => 'integer', 'synced_at' => 'datetime'];
     }
 
+    /** The purchased option must survive price changes without being silently substituted. */
+    public function receiptOption(): array
+    {
+        return [
+            'source' => (string) $this->source_variant_id,
+            'variant' => (string) $this->shopify_variant_gid,
+            'label' => trim((string) $this->variant_label),
+        ];
+    }
+
     public function maker(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(Maker::class, 'maker_id');

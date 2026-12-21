@@ -279,9 +279,15 @@ test('event pickup requires fresh terms, valid quantities and an open deadline a
     $payload['items'][$id]['quantity'] = 2;
     $market->update(['address' => '300 Market Street, Easley, SC']);
     $this->postJson($this->again, $payload)->assertUnprocessable()->assertJsonValidationErrors('items');
+    $this->post($this->again, $payload)->assertRedirect($this->again);
+    $revised = $this->get($this->again)->assertOk()->assertSee('300 Market Street')->assertSee('value="2" required', false);
+    shopAgainCapture('revised', $revised);
     $market->update(['address' => $location->address]);
     $this->travelTo(app(EventPickupOffers::class)->offerCutoff($offer), function () use ($payload): void {
         $this->get($this->again)->assertOk()->assertDontSee('Pickup · Saturday Market')->assertSee('Ship to me');
+        $this->post($this->again, $payload)->assertRedirect($this->again);
+        $closed = $this->get($this->again)->assertOk()->assertSee('Choose a new delivery option.')->assertDontSee('I agree to these pickup terms');
+        shopAgainCapture('closed', $closed);
         $this->postJson($this->again, $payload)->assertUnprocessable()->assertJsonValidationErrors('items');
     });
     expect(session('marketplace_cart', []))->toBe([]);
@@ -331,6 +337,7 @@ test('a repeat shipping checkout freezes fresh amounts and leaves the original p
     $this->post($this->base.'/checkout', ['group' => 'shipping', 'uuid' => $uuid])->assertRedirect($redirect);
     $checkout = Checkout::where('uuid', $uuid)->sole();
     $line = $checkout->snapshot['lines'][0];
+    expect($line['receipt_option'])->toBe($this->tool->receiptOption());
     expect($checkout->identity_id)->toBe($this->buyer->id)->and($checkout->snapshot['lines'])->toHaveCount(1)
         ->and($line['listing_id'])->toBe($this->tool->id)->and($line['price_cents'])->toBe(1500)
         ->and($line['discount_unit_cents'])->toBe(150)->and($line['net_unit_cents'])->toBe(1350)
@@ -342,4 +349,86 @@ test('a repeat shipping checkout freezes fresh amounts and leaves the original p
         ->and(Order::count())->toBe(2)->and($this->order->fresh()->total_cents)->toBe(1400);
     $this->getJson($this->base.'/checkout/'.$uuid)->assertOk()->assertJson(['finished' => true]);
     $this->get($this->bag)->assertOk()->assertDontSee($this->tool->title);
+});
+test('a stale price sends the shopper back to the same selection and quantities with fresh offers', function (): void {
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $second = shopAgainPurchase($this->order, $this->other, 1200);
+    $payload = shopAgainForm($this->get($this->again)->assertOk());
+    unset($payload['items'][$this->line->id]);
+    $payload['items'][$second->id]['quantity'] = '3';
+    $this->other->update(['price_cents' => 1800]);
+    $this->from($this->again)->post($this->again, $payload)->assertRedirect($this->again)->assertSessionHasErrorsIn('repeat', 'items');
+    $review = $this->get($this->again)->assertOk();
+    shopAgainCapture('stale', $review);
+    $review->assertSee('Review the updated price and delivery for Ceramic candle holder.')->assertSee('$16.20 each')->assertSee('value="3" required', false);
+    expect(session('marketplace_cart', []))->toBe([]);
+    $fresh = shopAgainForm($review);
+    expect($fresh['items'][$second->id]['offers']['shipping'])->not->toBe($payload['items'][$second->id]['offers']['shipping']);
+    unset($fresh['items'][$this->line->id]);
+    $fresh['items'][$second->id]['quantity'] = '3';
+    $this->post($this->again, $fresh)->assertRedirect($this->bag);
+    expect(array_keys(session('marketplace_cart')))->toBe([$this->other->id.':shipping'])
+        ->and(session('marketplace_cart')[$this->other->id.':shipping']['quantity'])->toBe(3);
+});
+
+test('a previous pickup never silently becomes shipping', function (): void {
+    $this->order->update(['group_key' => 'pickup:77']);
+    $page = $this->get($this->again)->assertOk()->assertSee('Choose a new delivery option.');
+    expect($page->viewData('items')[$this->line->id]['preferred'])->toBeNull();
+    $data = shopAgainForm($page);
+    $this->postJson($this->again, $data)->assertUnprocessable();
+    expect(session('marketplace_cart', []))->toBe([]);
+    $data['items'][$this->line->id]['group'] = 'shipping';
+    $this->post($this->again, $data)->assertRedirect($this->bag);
+});
+
+test('a changed listing or variant cannot substitute for the original item', function () {
+    $this->tool->update(['variant_label' => 'Small']);
+    $this->get($this->again)->assertOk()->assertSee('Check the current options.')->assertDontSee('Add to bag');
+    $checkout = $this->order->checkout;
+    $snapshot = $checkout->snapshot;
+    $snapshot['lines'][0]['receipt_option'] = $this->tool->receiptOption();
+    $checkout->update(['snapshot' => $snapshot]);
+    $first = $this->get($this->again)->assertOk()->assertSee('Small')->assertSee('Add to bag');
+    $payload = shopAgainForm($first);
+    foreach ([
+        ['variant_label' => 'Large'],
+        ['source_variant_id' => 11],
+        ['shopify_variant_gid' => 'gid://shopify/ProductVariant/99'],
+        ['title' => 'New product'],
+    ] as $change) {
+        $previous = $this->tool->refresh()->only(array_keys($change));
+        $this->tool->update($change);
+        $this->get($this->again)->assertOk()->assertSee('Small')->assertSee('Check the current options.')
+            ->assertSee('View item')->assertDontSee('Add to bag');
+        $this->postJson($this->again, $payload)->assertUnprocessable()->assertJsonValidationErrors('items');
+        $this->tool->update($previous);
+    }
+    expect(session('marketplace_cart', []))->toBe([]);
+    $this->tool->update(['shopify_variant_gid' => 'gid://shopify/ProductVariant/8']);
+    unset($snapshot['lines'][0]['receipt_option']);
+    $snapshot['lines'][0]['variant_gid'] = $this->tool->shopify_variant_gid;
+    $checkout->update(['snapshot' => $snapshot]);
+    $this->get($this->again)->assertOk()->assertSee('Add to bag');
+    $this->tool->update(['shopify_variant_gid' => 'gid://shopify/ProductVariant/9']);
+    $this->get($this->again)->assertOk()->assertDontSee('Add to bag');
+});
+
+test('a tool can pair with a named scent or soap refill from its maker without adding it', function () {
+    $this->candle->update(['title' => 'Autumn No. 9', 'variant_label' => '8 oz Cotton Wick']);
+    $this->get($this->again)->assertOk()->assertSee('Autumn No. 9')->assertSee('8 oz Cotton Wick')
+        ->assertSee('View candle')->assertDontSee($this->other->title);
+    $this->candle->update(['variant_label' => 'Wax Melt']);
+    $this->get($this->again)->assertOk()->assertDontSee('View candle');
+    $this->tool->update(['title' => 'Stoneware soap dish']);
+    $this->line->update(['title' => 'Stoneware soap dish']);
+    $this->candle->update(['title' => 'Rosemary bar soap', 'variant_label' => 'Lemon', 'category' => 'Soap']);
+    $page = $this->get($this->again)->assertOk()->assertSee('A fresh bar for your dish')
+        ->assertSee('Rosemary bar soap')->assertSee('View soap');
+    expect(shopAgainForm($page)['items'])->toHaveCount(1);
+    $this->candle->levels()->update(['quantity' => 0]);
+    $this->get($this->again)->assertOk()->assertDontSee('View soap');
+    expect(session('marketplace_cart', []))->toBe([]);
 });

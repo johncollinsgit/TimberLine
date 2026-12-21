@@ -1,3 +1,7 @@
+## Marketplace · Repeat order review · December 21, 2026
+
+[Shop again](../markets-and-makers/return-visits.md#reviewing-a-repeat-purchase) preserves the shopper’s selection on an offer change. Expired pickup leaves delivery open for a new choice. The page shows a short message near the order, a fresh subtotal and a link to review any changed variant. Refill suggestions remain optional.
+
 ## Marketplace · Return visits in HQ · December 21, 2026
 
 The [optional shopping study](../markets-and-makers/return-visits.md#return-visits-in-hq) gives invited members a choice in Notifications. Operators can see aggregate return visits, reply opens, repeat purchases, pickup timing and reported problems. The HQ shortcuts, reporting period and mobile inbox actions have distinct buttons.
