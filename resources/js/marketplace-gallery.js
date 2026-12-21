@@ -1,5 +1,5 @@
 import '../css/marketplace-gallery.css';
-import {renderReaction} from './marketplace-story-actions.js';
+import {renderReaction, renderTopComment} from './marketplace-story-actions.js';
 import markup from './marketplace-gallery.html?raw';
 import { photoGestures } from './marketplace-photo-gestures.js';
 
@@ -106,6 +106,7 @@ function updateSheet() {
                     }
                     const card = document.getElementById('community-' + comment.id);
                     if (card) renderReaction(card, result);
+                    else renderTopComment(item.source.closest('.story-thread')?.querySelector('[data-discussion]'), result.top);
                     comment.busy = false;
                     if (item === current && sheet === 'comments') {
                         const index = data.comments.indexOf(comment);

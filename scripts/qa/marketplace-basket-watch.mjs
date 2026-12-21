@@ -181,9 +181,15 @@ async function checkCommentHearts(page, origin) {
     await page.route(origin + '/community/entries/*/photo', route => route.fulfill({path:'public/images/marketplace/categories/ceramics.jpg'}));
     await page.route(origin + '/community/posts/1', route => route.fulfill({contentType:'text/html; charset=UTF-8',body:local(html('comment-thread'))}));
     await page.route(origin + '/community/entries/1', route => route.fulfill({contentType:'application/json',body:local(JSON.stringify(JSON.parse(readFileSync('storage/framework/testing/basket-review/comment-photo.json','utf8'))))}));
-    await page.route(origin + '/community/entries/2/like', route => route.fulfill({json:{liked:false,likes:0,top:null}}));
+    let votes;
+    await page.route(origin + '/community/entries/2/like', route => route.fulfill({json:votes.shift()}));
     for (const width of [320,390,1440]) {
         await page.setViewportSize({width,height:844});
+        votes = [
+            {liked:false,likes:0,top:22},
+            {liked:true,likes:1,top:2},
+            {liked:false,likes:0,top:null},
+        ];
         await page.goto(origin + '/community/posts/1');
         const first = page.locator('#community-2');
         await first.locator('[data-top-comment]').waitFor();
@@ -200,6 +206,17 @@ async function checkCommentHearts(page, origin) {
         await page.keyboard.press('Escape');
         await first.getByLabel('Like comment',{exact:true}).waitFor();
         assert.equal(await first.locator('[data-top-comment]').isVisible(), false);
+        const link = page.locator('[data-top-link]');
+        await link.waitFor();
+        assert.equal(await link.getAttribute('href'), origin + '/community/entries/22');
+        await first.getByLabel('Like comment',{exact:true}).click();
+        await first.locator('[data-top-comment]').waitFor();
+        assert.equal(await link.isVisible(), false);
+        assert.equal(await link.getAttribute('href'), null);
+        await first.getByLabel('Unlike comment').click();
+        await first.locator('[data-top-comment]').waitFor({state:'hidden'});
+        assert.equal(await link.isVisible(), false);
+        assert.equal(votes.length, 0);
     }
 }
 

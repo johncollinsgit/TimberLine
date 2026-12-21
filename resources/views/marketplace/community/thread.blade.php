@@ -10,9 +10,8 @@
     <section id="comments" data-discussion>
         <div class="inline-actions">
             <h2>Comments</h2>
-            @if($top && !$replies->contains('id', $top))
-                <a class="button secondary compact" href="{{ route('marketplace.public.community.permalink', $top) }}">Top comment</a>
-            @endif
+            <a class="button secondary compact" data-top-link="{{ route('marketplace.public.community.permalink', '__winner__') }}"
+               @if($top && !$replies->contains('id', $top)) href="{{ route('marketplace.public.community.permalink', $top) }}" @else hidden @endif>Top comment</a>
         </div>
         @forelse($replies as $entry)
             @include('marketplace.community.entry')

@@ -558,6 +558,8 @@ test('photo viewer shares visible reactions, paged public comments and the moder
         ]);
     }
     $this->get($discussion)->assertOk()->assertSee('data-top-comment="'.$first->id.'" >', false)->assertSee('Unlike comment');
+    $this->get($discussion.'?page=2')->assertOk()->assertSeeInOrder(['data-top-link=', 'href="'.$child.'"', '>Top comment</a>'], false);
+    $this->get($child)->assertRedirect($discussion.'?page=1#community-'.$first->id);
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
         $directory = storage_path('framework/testing/basket-review');
         \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);

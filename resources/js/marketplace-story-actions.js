@@ -1,4 +1,20 @@
+export function renderTopComment(discussion, winner) {
+    if (!discussion || winner === undefined) return;
+    const top = Number.isSafeInteger(winner) && winner > 0 ? winner : null;
+    let onPage = false;
+    for (const badge of discussion.querySelectorAll('[data-top-comment]')) {
+        badge.hidden = Number(badge.dataset.topComment) !== top;
+        if (!badge.hidden) onPage = true;
+    }
+    const link = discussion.querySelector('[data-top-link]');
+    if (!link) return;
+    link.hidden = !top || onPage;
+    if (link.hidden) link.removeAttribute('href');
+    else link.href = link.dataset.topLink.replace('__winner__', String(top));
+}
+
 export function renderReaction(card, result) {
+    renderTopComment(card.closest('[data-discussion]'), result.top);
     const form = card.querySelector('[data-community-like]');
     if (!form) return;
     const button = form.querySelector('button');
@@ -8,11 +24,6 @@ export function renderReaction(card, result) {
     button.setAttribute('aria-label', action + (form.hasAttribute('data-comment-like') ? ' comment' : ' post'));
     const label = button.querySelector('[data-like-label]');
     if (label) label.textContent = action;
-    if ('top' in result) {
-        form.closest('[data-discussion]')?.querySelectorAll('[data-top-comment]').forEach(badge => {
-            badge.hidden = Number(badge.dataset.topComment) !== result.top;
-        });
-    }
     const count = card.querySelector('[data-like-count]');
     count.textContent = new Intl.NumberFormat('en-US').format(result.likes);
     count.dataset.count = String(result.likes);

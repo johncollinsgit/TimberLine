@@ -1,3 +1,7 @@
+## Marketplace · Top comment across pages · December 21, 2026
+
+The Top comment link follows the current winner when a reader adds or removes a heart in a long discussion or a photo. When the winner is visible, the badge beside the name replaces the extra link.
+
 ## Marketplace · Private support from a review · December 21, 2026
 
 Shoppers can report a problem to marketplace support directly from a receipt or review. The private form keeps the public review in place, confirms delivery with a reference and allows a retry after an interruption.

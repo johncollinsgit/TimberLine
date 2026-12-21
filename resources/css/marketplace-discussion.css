@@ -48,3 +48,4 @@
 .story-thread #comments .community-reply .community-byline:not(:has(+ p)) { padding-bottom:9px; border-radius:16px }
 .story-thread #comments .community-reply .community-picture { width:fit-content; max-width:100% }
 .story-thread #comments .community-reply .community-photo { width:auto; max-width:100%; max-height:150px; border-radius:12px; margin:6px 0 0 }
+.story-thread [data-top-link][hidden] { display:none }
