@@ -6,7 +6,7 @@
     @if($term === '')
         <div class="mb-explore">
             <nav aria-label="Explore Maker and Basket">
-                @foreach(['shop' => 'Shop', 'markets' => 'Markets', 'stories' => 'Stories', 'watch' => 'Watch'] as $destination => $label)
+                @foreach(['shop' => 'Shop', 'markets' => 'Markets', 'stories' => 'Community', 'watch' => 'Watch'] as $destination => $label)
                     <a href="{{ route('marketplace.public.'.$destination) }}" data-home-path="{{ $destination }}">{{ $label }}</a>
                 @endforeach
             </nav>

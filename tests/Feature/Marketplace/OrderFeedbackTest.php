@@ -189,6 +189,8 @@ test('a signed-in shopper can reopen a collected pottery order', function (): vo
         $dir = storage_path('framework/testing/basket-review');
         \Illuminate\Support\Facades\File::ensureDirectoryExists($dir);
         file_put_contents($dir.'/pickup.html', $page->getContent());
+        $history = $this->get($this->base.'/account/orders')->assertOk()->assertSee('MB-1042');
+        file_put_contents($dir.'/history.html', $history->getContent());
     }
     $page->assertSee('Shop Sage Studio again')->assertSee('1 pickup');
     $shop = $this->get($this->base.'/makers/sage-studio')->assertOk()->assertSee('Sage Studio');

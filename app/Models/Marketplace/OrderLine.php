@@ -35,6 +35,12 @@ class OrderLine extends Model
         return $this->belongsTo(Maker::class, 'maker_id');
     }
 
+    public function collectedAtPickup(): bool
+    {
+        return $this->fulfillment_status === 'fulfilled' && $this->fulfilled_at?->lte(now())
+            && (! $this->eventPickup || ($this->eventPickup->status === 'collected' && $this->eventPickup->collected_at?->lte(now())));
+    }
+
     public function netMerchandiseCents(): int
     {
         $discounted = $this->unit_price_cents * $this->quantity - $this->discount_cents;

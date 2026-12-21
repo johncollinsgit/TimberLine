@@ -277,3 +277,32 @@ html[data-basket-preview] :is([data-market-map],[data-event-canvas]) .market-pin
 html[data-basket-preview] :is([data-market-map],[data-event-canvas]) .market-pin:is(:focus-visible,.market-pin-active) {
     outline:3px solid var(--mb-olive);
 }
+
+html[data-basket-preview] :is(h1,h2,h3) { text-wrap:balance; }
+html[data-basket-preview] .stories-main .stories-heading h1 { font:400 clamp(1.55rem,3vw,2rem)/1.1 var(--mb-display); }
+html[data-basket-preview] .stories-main .mb-friends {
+    display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:6px 12px;
+    border-radius:12px; font:600 .86rem/1.25 var(--mb-sans); text-align:center;
+    border:1px solid var(--mb-line); background:var(--mb-white); color:var(--mb-olive); text-decoration:none;
+}
+html[data-basket-preview] .stories-main .stories-filter { display:flex; flex-wrap:wrap; gap:2px; }
+html[data-basket-preview] .stories-main .stories-filter a { padding:12px 6px; font:600 .88rem/1.3 var(--mb-sans); flex:1; text-align:center; white-space:nowrap; }
+html[data-basket-preview] .stories-main .stories-filter a[aria-current] { border-color:var(--mb-clay); color:var(--mb-clay); }
+html[data-basket-preview] .stories-main .community-entry { background:var(--mb-white); border:1px solid var(--mb-line); border-radius:16px; padding:14px; }
+html[data-basket-preview] .stories-main .community-actions { gap:6px; flex-wrap:wrap; }
+html[data-basket-preview] .stories-main .community-actions :is(.story-like,.story-comment) { min-height:44px; }
+@media(max-width:360px) {
+    html[data-basket-preview] .stories-main .stories-filter a { font-size:.82rem; padding-inline:3px; }
+    html[data-basket-preview] .mb-explore nav:first-child a { padding-inline:3px; font-size:.86rem; }
+}
+
+html[data-basket-preview] .stories-main .stories-filter {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0}
+html[data-basket-preview] .stories-main .stories-filter a {padding-inline:1px;min-width:0}
+@media(min-width:701px) {
+    html[data-basket-preview] body:not(.workspace-screen) .site-header .market-tabs {
+        display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;container-type:inline-size;
+    }
+    html[data-basket-preview] body:not(.workspace-screen) .site-header .market-tabs>a {
+        min-width:0;padding-inline:0;font-size:clamp(.78rem,3.05cqw,1.04rem);
+    }
+}

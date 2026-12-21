@@ -46,7 +46,7 @@
         ['Markets', '/markets', 'markets', ['marketplace.public.markets.*']],
         ['Shop', '/shop', 'shop', ['marketplace.public.shop.*', 'marketplace.public.product', 'marketplace.public.cart', 'marketplace.public.checkout.*']],
         ['Watch', '/watch', 'watch', ['marketplace.public.watch.show', 'marketplace.public.watch.live']],
-        ['Stories', '/stories', 'stories', ['marketplace.public.market-feed', 'marketplace.public.community.*']],
+        [($basketPreview ?? false) ? 'Community' : 'Stories', '/stories', 'stories', ['marketplace.public.market-feed', 'marketplace.public.community.*', 'marketplace.public.social.*']],
     ];
 @endphp
 <div class="market-masthead{{ request()->routeIs('marketplace.public.sell') ? ' market-masthead-sell' : '' }}">

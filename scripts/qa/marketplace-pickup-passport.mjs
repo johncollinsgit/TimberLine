@@ -5,6 +5,7 @@ import {readFileSync, statSync} from 'node:fs';
 import {resolve, sep} from 'node:path';
 
 const html = readFileSync('storage/framework/testing/basket-review/pickup.html', 'utf8');
+const history = readFileSync('storage/framework/testing/basket-review/history.html', 'utf8');
 const shop = readFileSync('storage/framework/testing/basket-review/pickup-shop.html', 'utf8');
 const assets = resolve('public');
 for (const engine of [chromium, webkit]) {
@@ -20,7 +21,7 @@ for (const engine of [chromium, webkit]) {
             if (request.method() !== 'GET') return route.abort();
             if (url.pathname === '/makers/sage-studio') return route.fulfill({contentType:'text/html', body:shop});
             if (request.isNavigationRequest()) {
-                return route.fulfill({contentType: 'text/html', body: url.pathname === '/receipt' ? html : 'Unknown destination'});
+                return route.fulfill({contentType: 'text/html', body: url.pathname === '/account/orders' ? history : html});
             }
             if (['xhr', 'fetch'].includes(request.resourceType())) return route.fulfill({json: {}});
             const file = resolve(assets, '.' + decodeURIComponent(url.pathname));
@@ -31,7 +32,19 @@ for (const engine of [chromium, webkit]) {
         });
         for (const width of [320, 390, 768, 1440]) {
             await page.setViewportSize({width, height:844});
-            await page.goto('https://feedback.market.test/receipt');
+            await page.goto('https://feedback.market.test/account/orders');
+            const record = page.locator('.ms-orders summary').first();
+            await record.tap();
+            const popup = page.getByRole('dialog', {name:'MB-1042'});
+            await popup.waitFor();
+            assert.ok(await popup.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+            await popup.getByRole('button', {name:'Close details'}).tap();
+            assert.ok(await record.evaluate(el => document.activeElement === el));
+            await record.tap();
+            const open = popup.getByRole('link', {name:'View full order'});
+            assert.match(await open.getAttribute('href'), /account[/]orders[/][0-9]+$/);
+            await open.tap();
+            await page.locator('.pickup-progress').waitFor();
             await page.evaluate(() => document.fonts.ready);
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
             const progress = page.locator('.pickup-progress');
@@ -39,6 +52,7 @@ for (const engine of [chromium, webkit]) {
             assert.equal(await progress.locator('progress').getAttribute('max'), '3');
             const question = page.getByRole('heading', {name:'Would you buy again?'});
             assert.ok(await question.evaluate(el => el.offsetHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight))));
+            assert.ok(await page.locator('.order-feedback').evaluate(el => el.offsetHeight <= 85));
             const answers = await page.locator('.order-feedback button[name=answer]').evaluateAll(items => items.map(el => el.getBoundingClientRect()));
             assert.equal(answers.length, 2);
             assert.ok(answers[0].height >= 44 && answers[0].top === answers[1].top && Math.abs(answers[0].width - answers[1].width) <= 1);

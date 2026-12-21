@@ -266,3 +266,24 @@ it('gives an approved home ad the first slot before follows without repeating it
     $ad->update(['status' => 'withdrawn']);
     $this->get($this->base)->assertOk()->assertDontSeeText('Winter candle feature');
 });
+
+it('keeps discovery and chronological follows in the Community tab in the private design', function (): void {
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    app(\App\Services\Marketplace\MakerFollows::class)->follow($this->customer, $this->maker);
+    $this->withSession(['marketplace_identity' => $this->customer->id]);
+    foreach (['before' => false, 'after' => true] as $state => $preview) {
+        config(['marketplace.basket_design_preview' => $preview]);
+        $feed = $this->get($this->base.'/stories')->assertOk()->assertSeeText($this->note->body)
+            ->assertSeeText($this->update->body)->assertSee('data-community-like');
+        if (getenv('BASKET_PREVIEW_FIXTURES')) {
+            $dir = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($dir);
+            file_put_contents($dir.'/community-'.$state.'.html', $feed->getContent());
+        }
+    }
+    $feed->assertSeeText('Community')->assertSeeText('Friends & circles')->assertDontSeeText('Only good news.');
+    $this->get($this->base.'/stories?feed=following')->assertOk()->assertSeeText($this->note->body)
+        ->assertDontSeeText($this->update->body);
+});

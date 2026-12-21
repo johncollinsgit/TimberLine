@@ -1,5 +1,5 @@
 @extends('marketplace.layout')
-@section('title', 'Real Local Stories')
+@section('title', ($basketPreview ?? false) ? 'Community' : 'Real Local Stories')
 @section('page-class', 'stories-page')
 @section('masthead-title', 'feed-title')
 @section('hide-footer', true)
@@ -11,27 +11,39 @@
         <a href="{{ route('marketplace.public.shop') }}">Shop Online</a>
         <a href="{{ route('marketplace.public.markets') }}">Shop Local</a>
         <a href="{{ route('marketplace.public.watch') }}">Watch Videos</a>
-        <a href="{{ route('marketplace.public.social.hub') }}">Circles & friends</a>
+        @if($basketPreview ?? false)
+            <a href="{{ route('marketplace.public.market-feed') }}">Market updates</a>
+        @else
+            <a href="{{ route('marketplace.public.social.hub') }}">Circles & friends</a>
+        @endif
         @if($identity)
             <a href="{{ route('marketplace.public.account.orders') }}">My Orders</a>
             <a href="{{ route('marketplace.public.account.favorites') }}">Saved Finds</a>
         @endif
     </aside>
     <div class="stories-main">
-        <header class="stories-heading"><div><h1 id="feed-title">Real Local Stories</h1><p>Only good news.</p></div>
+        <header class="stories-heading"><div><h1 id="feed-title">{{ ($basketPreview ?? false) ? 'Community' : 'Real Local Stories' }}</h1>@unless($basketPreview ?? false)<p>Only good news.</p>@endunless</div>
+            @if($basketPreview ?? false)
+                <a class="mb-friends" href="{{ route('marketplace.public.social.hub') }}">Friends &amp; circles</a>
+            @else
             <details class="stories-options"><summary>Explore</summary><nav aria-label="More stories">
                 <a href="{{ route('marketplace.public.market-feed') }}">Market updates</a>
                 <a href="{{ route('marketplace.public.social.hub') }}">Circles & friends</a>
                 @if($identity)<a href="{{ route('marketplace.public.community.mine') }}">My posts</a>@endif
             </nav></details>
+            @endif
         </header>
         <nav class="stories-filter" aria-label="Story selection">
-            <a href="{{ route('marketplace.public.stories') }}" @unless($following) aria-current="page" @endunless>Discover</a>
+            <a href="{{ route('marketplace.public.stories') }}" @unless($following) aria-current="page" @endunless>{{ ($basketPreview ?? false) ? 'Stories' : 'Discover' }}</a>
             <a href="{{ route('marketplace.public.stories', ['feed' => 'following']) }}" @if($following) aria-current="page" @endif>Following</a>
+            @if($basketPreview ?? false)
+                <a href="{{ route('marketplace.public.market-feed') }}">Markets</a>
+                @if($identity)<a href="{{ route('marketplace.public.community.mine') }}">My posts</a>@endif
+            @endif
         </nav>
         @if($authors->isNotEmpty())
             <details class="community-compose stories-compose" @if($errors->any()) open @endif>
-                <summary>Share something good</summary>
+                <summary>{{ ($basketPreview ?? false) ? 'Share a post or photo' : 'Share something good' }}</summary>
                 @include('marketplace.community.story-authors', ['viewer' => $identity])
             </details>
         @endif

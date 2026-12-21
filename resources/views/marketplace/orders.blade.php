@@ -2,6 +2,9 @@
 @section('title', 'Your orders')
 @push('head')
     @vite('resources/js/marketplace-buyer-orders.js')
+    @if($basketPreview ?? false)
+        <link rel="stylesheet" href="/images/marketplace/basket/orders.css">
+    @endif
 @endpush
 @section('content')
 <div class="buyer-orders mm-main" id="orders">
@@ -20,6 +23,7 @@
                     $owner = $makers->get($first['maker_id'] ?? null);
                     $thumbnail = $first['photo'] ?? ($owner?->status === 'approved' ? $owner->avatarUrl() : null);
                     $more = count($order['items']) - 1;
+                    $collected = ($basketPreview ?? false) && ($order['collected'] ?? false);
                     $ready = collect($order['items'])->contains('ready',true);
                 @endphp
                 <details class="mm-record" data-mm-detail="purchase-{{ $loop->iteration }}" data-mm-status="{{ $ready ? 'ready':'clear' }}">
@@ -30,7 +34,7 @@
                                 <small>{{ $first['title'] ?? $order['source'] }}{{ $more > 0 ? ' +'.$more : '' }}</small>
                             </span>
                         </span>
-                        <span><span class="ms-pill">{{ $ready ? 'Ready' : Str::before($order['source'], ' · ') }}</span></span>
+                        <span><span class="ms-pill">{{ $ready ? 'Ready' : ($collected ? 'Collected' : Str::before($order['source'], ' · ')) }}</span></span>
                         <span>{{ $order['date']->format('M j, Y') }}</span>
                         <span class="ms-money">{{ isset($order['total']) ? '$'.number_format($order['total']/100,2) : '—' }}</span>
                     </summary>
@@ -84,6 +88,8 @@
                                                     <span>{{ $item['refunded'] }} refunded</span>
                                                 @elseif(!empty($item['manual_handoff']))
                                                     <span>Handoff reported by maker</span>
+                                                @elseif($collected)
+                                                    <span>Collected</span>
                                                 @elseif(empty($item['tracking']) && !empty($item['status']))
                                                     <span>{{ str($item['status'])->replace('_', ' ')->ucfirst() }}</span>
                                                 @endif
@@ -103,7 +109,7 @@
                         @if(!empty($order['receipt']))
                             <a class="buyer-details" href="{{ $order['receipt'] }}">
                                 @if(!empty($order['refund']))<span>{{ '$'.number_format($order['refund'] / 100, 2) }} refunded</span>@endif
-                                Order details
+                                {{ ($basketPreview ?? false) ? 'View full order' : 'Order details' }}
                             </a>
                         @endif
                     </div>

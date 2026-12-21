@@ -69,6 +69,14 @@ async function check(engine) {
                     return logo?.naturalWidth && !logo.currentSrc.includes('motion');
                 });
                 assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), message);
+                for (const selector of ['.mb-explore nav:first-child', '.market-tabs', '.mh-tabs']) {
+                    const aligned = await page.locator(selector + ' > a').evaluateAll(links => {
+                        const visible = links.filter(link => link.offsetWidth);
+                        return visible.every(link => Math.abs(link.offsetWidth - visible[0].offsetWidth) <= 1
+                            && link.scrollWidth <= link.clientWidth + 1);
+                    });
+                    assert.ok(aligned, message + ' uneven tabs in ' + selector);
+                }
                 if (screen === 'home') {
                     const next = page.locator('.mb-next-slide');
                     await next.tap();

@@ -6,7 +6,7 @@
         ['Home', '/', ['/'], 'home'],
         ['Shop Local', '/markets', ['markets', 'markets/*'], 'markets'],
         ['Shop Online', '/shop', ['shop', 'shop/*', 'products/*', 'cart', 'checkout/*'], 'shop'],
-        ['Real Local Stories', '/stories', ['stories'], 'stories'],
+        [($basketPreview ?? false) ? 'Community' : 'Real Local Stories', '/stories', ['stories'], 'stories'],
         ['Watch Videos', '/watch', $shorts || request()->is('watch/live', 'watch/live/*') ? [] : ['watch', 'watch/*'], 'watch'],
         ['Shorts', '/watch/clips', ['watch/clips'], 'watch.clips'],
         ['Your account', '/account', request()->is('account/orders','account/favorites','account/messages','account/messages/*','account/makers/*/messages') ? [] : ['account', 'account/*'], 'user'],
@@ -15,7 +15,7 @@
         ['Following', '/stories?feed=following#feed', []],
         ['Market Feed', '/market-feed', ['market-feed']],
         ['Makers', '/makers', ['makers', 'makers/*']],
-        ['Community', '/community/network', ['community', 'community/*']],
+        [($basketPreview ?? false) ? 'Friends & circles' : 'Community', '/community/network', ['community', 'community/*']],
         ['Market Mondays', '/mondays', ['mondays']],
         ['Watch Live', '/watch/live', ['watch/live', 'watch/live/*']],
     ];

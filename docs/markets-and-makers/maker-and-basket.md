@@ -64,3 +64,17 @@ The private study uses the original Everbranch mark and three Modern Forestry fi
 In the application review, the directory starts with all published upcoming dates and keeps explicit search, date and area filters. List pages still contain 60 dates. Matching dates on other pages contribute links and coordinates to the map. Dates without coordinates stay in the list. Nearby venues cluster and dates at one location share a popup. The pointed mark has a 44 pixel hit area. The enlarged market map includes zoom and recenter buttons.
 
 The updated six-suite run passed 18 tests with 693 assertions. The Chromium and WebKit check loads a 62-date fixture and checks both dates on the second page through their shared pin. A separate phone-width check rendered public OpenStreetMap tiles. Google Maps and physical devices still need verification.
+
+### Order history, pickup and Community
+
+John approved the compact MB-1042 receipt as the visual reference. Keep the order number, date and fulfillment state easy to find. Put quantity, item price and photograph together. Align the totals and show contact, return and private feedback controls beside their context. Keep the yes and no controls equally prominent and at least 44 pixels tall. An order opens the existing record dialog. Let shoppers close it without losing their place and open the complete receipt when needed.
+
+[Order history](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/history) · [Order popup](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/popup) · [Receipt](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/pickup)
+
+The order pairs compare successive versions of the private design. The shopper now has a payment breakdown on receipts that qualify for pickup progress. Other order types keep their existing payment displays. The receipt uses amounts stored on the order. It never recalculates a charge or moves money.
+
+[Try Community](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/community) · [Compare Community](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/community)
+
+Keep Community in the existing marketplace. Use the established /stories URL and existing account, follow, moderation and visibility rules. Provide direct access to recent stories, chronological Following, market updates, friends, circles and the current member’s contributions. Watch stays in the main navigation. Sample follows, shared picks and comments in the private study are local examples. They do not publish to the real community or create new permission to post.
+
+The four new comparison pairs add 24 screenshots across three widths to the original 54. Use screenshots from isolated fixtures only. The application test for order history verifies the popup, focus return, receipt navigation, private support and maker link through both browser engines.

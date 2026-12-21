@@ -415,3 +415,12 @@ html[data-basket-preview] .mb-participate span {
     html[data-basket-preview] .mb-feature-actions a { padding-inline: 6px; font-size: .85rem; }
     html[data-basket-preview] .mb-landing .home-choice-heading h2 { font-size: 1.35rem; }
 }
+
+html[data-basket-preview] .mb-explore nav:first-child {
+    display:grid;grid-template-columns:repeat(4,1fr);gap:0;
+}
+html[data-basket-preview] .mb-explore nav:first-child a {justify-content:center;padding-inline:4px}
+@media(max-width:780px) {
+    html[data-basket-preview] .mb-explore nav:first-child {grid-template-columns:repeat(4,minmax(0,1fr))}
+    html[data-basket-preview] .mb-explore nav:first-child a {padding-inline:0;font-size:clamp(.775rem,3.6vw,.94rem);letter-spacing:-.01em}
+}
