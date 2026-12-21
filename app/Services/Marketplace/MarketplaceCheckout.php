@@ -128,13 +128,50 @@ class MarketplaceCheckout
     public function add(Request $request, Listing $listing, int $quantity, string $group): void
     {
         $this->cleanPaidGroups($request);
-        $this->requireEditable($request, $group);
-        $this->assertAvailable($listing, $group);
-        app(SellerLaunch::class)->guard($listing, $group);
         $cart = $request->session()->get('marketplace_cart', []);
         $key = $listing->id.':'.$group;
         $total = (int) ($cart[$key]['quantity'] ?? 0) + $quantity;
         abort_unless($quantity > 0 && $total <= 99 && count($cart) < 100, 422);
+        $terms = $this->validatedTerms($request, $listing, $total, $group);
+        $tag = $request->session()->pull('marketplace.video_tags.'.$listing->id);
+        $attribution = $tag ? app(MakerVideoSales::class)->attribution($listing, (int) $tag) : [];
+        // Do not credit an entire mixed cart line to the last video clicked.
+        if (isset($cart[$key]) && ($cart[$key]['video_tag_id'] ?? null) !== ($attribution['video_tag_id'] ?? null)) {
+            $attribution = [];
+        }
+        $cart[$key] = ['listing_id' => $listing->id, 'quantity' => $total, 'group' => $group, ...$attribution, ...$terms];
+        $request->session()->put('marketplace_cart', $cart);
+    }
+
+    /** Apply a server-reviewed batch in one session write. Never replay old tags or overwrite bag lines. */
+    public function addReviewedItems(Request $request, array $entries): void
+    {
+        $cart = $request->session()->get('marketplace_cart', []);
+        $byGroup = collect($cart)->groupBy('group');
+        $existing = Listing::whereKey(array_column($cart, 'listing_id'))->get();
+        $bound = ShopifyLocationStock::boundIds([...$existing, ...array_column($entries, 'listing')]);
+        abort_unless($entries && count($cart) + count($entries) <= 100, 422);
+        foreach ($entries as $entry) {
+            ['listing' => $listing, 'quantity' => $quantity, 'group' => $group, 'selection' => $selection] = $entry;
+            $siblings = $byGroup->get($group, collect());
+            abort_if($siblings->count() >= 90 || in_array($listing->id, array_column($cart, 'listing_id'), true)
+                || $quantity < 1 || $quantity > 99, 422);
+            if ($siblings->isNotEmpty() && (isset($bound[$listing->id]) || $siblings->contains(fn ($row) => isset($bound[$row['listing_id']])))) {
+                throw ValidationException::withMessages(['items' => 'Finish the separate studio pickup in your bag first.'])->redirectTo('/cart');
+            }
+            $terms = $this->validatedTerms($request, $listing, $quantity, $group, $selection);
+            $entry = ['listing_id' => $listing->id, 'quantity' => $quantity, 'group' => $group, ...$terms];
+            $cart[$listing->id.':'.$group] = $entry;
+            $byGroup->put($group, $siblings->push($entry));
+        }
+        $request->session()->put('marketplace_cart', $cart);
+    }
+
+    private function validatedTerms(Request $request, Listing $listing, int $total, string $group, ?array $selection = null): array
+    {
+        $this->requireEditable($request, $group);
+        $this->assertAvailable($listing, $group);
+        app(SellerLaunch::class)->guard($listing, $group);
         $studio = app(ShopifyLocationStock::class)->studioLevels($listing);
         if ($studio !== null && ($studio['eb:'.$group] ?? 0) < $total) {
             if ($request->filled('addition') && ! $request->expectsJson()) {
@@ -145,20 +182,14 @@ class MarketplaceCheckout
             abort(422, 'This quantity isn’t available for pickup.');
         }
         abort_unless(app(ExternalOrderStores::class)->available($listing, $total), 423, 'This product is currently available to preview and save.');
-        $selection = $request->validate(['agreement' => 'nullable|string|size:64', 'ask_id' => 'nullable|integer|min:1']);
+        $selection ??= $request->validate(['agreement' => 'nullable|string|size:64', 'ask_id' => 'nullable|integer|min:1']);
         $policy = app(EventPickupOffers::class)->termsFor($listing, $group, $total, $this->access->identity($request), $selection);
         if ($policy) {
             $offer = \App\Models\Marketplace\PickupOffer::findOrFail($policy['pickup_terms']['offer_id']);
             abort_unless(app(EventPickupOffers::class)->availableUnits($offer) >= $total, 422, 'Ask the maker first. More units must be allocated to this event before checkout.');
         }
-        $tag = $request->session()->pull('marketplace.video_tags.'.$listing->id);
-        $attribution = $tag ? app(MakerVideoSales::class)->attribution($listing, (int) $tag) : [];
-        // Do not credit an entire mixed cart line to the last video clicked.
-        if (isset($cart[$key]) && ($cart[$key]['video_tag_id'] ?? null) !== ($attribution['video_tag_id'] ?? null)) {
-            $attribution = [];
-        }
-        $cart[$key] = ['listing_id' => $listing->id, 'quantity' => $total, 'group' => $group, ...$attribution, ...($policy ? $selection : [])];
-        $request->session()->put('marketplace_cart', $cart);
+
+        return $policy ? $selection : [];
     }
 
     public function begin(Request $request, string $group, string $uuid): Checkout
@@ -201,7 +232,7 @@ class MarketplaceCheckout
                 $location = $group === 'shipping' ? $listing->shipping_location_gid : PickupLocation::query()->findOrFail((int) substr($group, 7))->shopify_location_gid;
                 abort_unless(($levels[$location] ?? 0) >= $entry['quantity'], 422, 'An item no longer has enough stock for this delivery option.');
                 $policy = app(EventPickupOffers::class)->termsFor($listing, $group, $entry['quantity'], $this->access->identity($request), $entry);
-                $lines[] = [...$entry, ...$policy, ...$this->rates->checkoutAmounts($listing, $rate), 'maker_id' => $listing->maker_id, 'title' => $listing->title, 'lead_time' => MakerShippingSetup::prepEstimate($listing), 'variant_gid' => $listing->shopify_variant_gid, 'location_gid' => $location];
+                $lines[] = [...$entry, ...$policy, ...$this->rates->checkoutAmounts($listing, $rate), 'maker_id' => $listing->maker_id, 'title' => $listing->title, 'lead_time' => MakerShippingSetup::prepEstimate($listing), 'variant_gid' => $listing->shopify_variant_gid, 'receipt_option' => $listing->receiptOption(), 'location_gid' => $location];
             }
 
             $new = Checkout::query()->create(['uuid' => $uuid, 'session_hash' => $owner, 'identity_id' => $this->access->identity($request)?->id, 'connection_id' => $connection->id, 'group_key' => $group, 'status' => 'creating', 'snapshot' => ['fingerprint' => $fingerprint, 'lines' => $this->rates->allocateOrderFees($lines), 'currency' => 'USD', 'subsidy_limit_cents' => (int) ($this->access->settings()->readiness['promotion_subsidy_limit_cents'] ?? 0)], 'expires_at' => now()->addDays(10)]);

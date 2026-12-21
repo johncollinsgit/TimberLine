@@ -79,12 +79,13 @@ class WatchController extends Controller
         $videos = (clone $collection)->when($format || $search === null, fn ($q) => $q->where('format', $format ?? 'long'))
             ->paginate(12)->withQueryString();
         $videos->setCollection($videos->getCollection()->filter(fn ($video) => $video->isPlayable())->values());
-        [$scope, $reactions] = $this->audience($request, $videos->getCollection());
         $shorts = collect();
         if (! $format && $search === null && $videos->onFirstPage()) {
             $shorts = (clone $collection)->where('format', 'short')->limit(16)->get()
                 ->filter(fn ($video) => $video->isPlayable())->values();
         }
+        // The lead can be a native Short when there is no playable full-length upload.
+        [$scope, $reactions] = $this->audience($request, $videos->getCollection()->concat($shorts));
 
         return response()->view('marketplace.videos.watch', compact('videos', 'filters', 'maker', 'scope', 'reactions', 'shorts'))
             ->header('Cache-Control', 'private, no-store');
@@ -140,7 +141,11 @@ class WatchController extends Controller
         $marketsByVideo = WatchMarkets::forVideos($items);
         [$scope, $reactions] = $this->audience($request, $items);
 
-        return response()->view('marketplace.videos.clips', compact('videos', 'cardsByVideo', 'marketsByVideo', 'filters', 'maker', 'scope', 'reactions'))
+        $clipViewer = app(MarketplaceAccess::class)->identity($request);
+        $followedMakers = $clipViewer ? DB::table('marketplace_maker_follows')->where('identity_id', $clipViewer->id)
+            ->whereIn('maker_id', $items->pluck('maker_id'))->pluck('maker_id')->all() : [];
+
+        return response()->view('marketplace.videos.clips', compact('clipViewer', 'followedMakers', 'videos', 'cardsByVideo', 'marketsByVideo', 'filters', 'maker', 'scope', 'reactions'))
             ->header('Cache-Control', 'private, no-store');
     }
 

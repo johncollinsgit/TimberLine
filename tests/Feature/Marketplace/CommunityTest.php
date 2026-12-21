@@ -47,6 +47,202 @@ describe('maker workspace posts', function (): void {
         $this->note = ['request_key' => (string) Str::uuid(), 'body' => 'Fresh off the lathe!'];
     });
 
+    describe('studio and organizer stories', function () {
+        beforeEach(function () {
+            $this->travelTo(\Illuminate\Support\Carbon::parse('2027-04-08 12:00:00', 'UTC'));
+            $photo = '/images/marketplace/categories/ceramics.jpg';
+            $this->maker->update(['name' => 'Clay Studio', 'image_url' => $photo]);
+            DB::table('marketplace_video_invitations')->insert(['maker_id' => $this->maker->id]);
+            $event = Market::create(['slug' => 'spring-market', 'name' => 'Spring Market', 'kind' => 'market', 'status' => 'published',
+                'address' => '10 Test Street', 'timezone' => 'America/New_York', 'starts_at' => now()->addDays(2)->setTime(14, 0),
+                'ends_at' => now()->addDays(2)->setTime(18, 0), 'created_by' => $this->operator->id]);
+            $event->makers()->attach($this->maker->id, ['status' => 'approved', 'booth' => 'B4', 'notes' => 'Private booth notes']);
+            \App\Models\Marketplace\MarketOrganizer::create(['identity_id' => $this->other->id, 'market_id' => $event->id, 'status' => 'approved', 'requested_name' => 'Spring Market']);
+            $listing = \App\Models\Marketplace\Listing::create(['maker_id' => $this->maker->id, 'slug' => 'breakfast-bowl', 'title' => 'Breakfast bowl', 'category' => 'Pottery', 'status' => 'approved', 'stock_quantity' => 8, 'price_cents' => 2400, 'description' => 'Speckled oatmeal glaze', 'images' => [$photo], 'shipping' => true]);
+
+            $this->event = $event;
+            $this->listing = $listing;
+            $this->storyRoute = $this->market.'/organizer/markets/'.$event->id.'/story';
+            $this->journal = [...$this->note, 'story_format' => 'journal', 'heading' => 'Inside the kiln',
+                'body' => str_repeat('This is the beginning. ', 200).'The very last line.',
+                'product' => 'marketplace:'.$listing->id, 'market' => $event->id];
+            $this->intro = [...$this->note, 'story_format' => 'introduction', 'vendor' => $this->maker->id];
+        });
+
+        it('repairs a pending introduction without approving a stale version or losing the post', function () {
+            $this->withSession(['marketplace_identity' => $this->other->id])->post($this->storyRoute, [...$this->intro, 'body' => 'Meet Clay Studio this Saturday.'])->assertRedirect();
+            $entry = CommunityEntry::sole();
+            $this->event->makers()->detach($this->maker->id);
+            $mine = $this->community.'/mine';
+            $edit = $this->storyRoute.'?revise='.$entry->id;
+            $capture = function ($response, string $name) {
+                if (getenv('STORY_REPAIR_FIXTURES')) {
+                    $path = storage_path('framework/testing/basket-review');
+                    \Illuminate\Support\Facades\File::ensureDirectoryExists($path);
+                    file_put_contents($path.'/repair-'.$name.'.html', $response->getContent());
+                }
+            };
+            if (getenv('STORY_REPAIR_FIXTURES')) {
+                $this->withVite();
+                config(['marketplace.basket_design_preview' => true]);
+            }
+            $pending = $this->get($mine)->assertOk();
+            $capture($pending, 'pending');
+            $pending->assertSeeText('Fix post')->assertSee($edit)->assertSeeText('This maker is no longer confirmed.');
+            $this->actingAs($this->operator)->get($this->review)->assertOk()->assertSeeText('This maker is no longer confirmed.')->assertDontSee('value="approve"', false);
+            $this->post($this->review.'/'.$entry->id, ['action' => 'approve'])->assertConflict();
+            $form = $this->get($edit)->assertOk()->assertSeeText('Meet Clay Studio this Saturday.')->assertSeeText('Save for review')->assertDontSee('Private booth notes');
+            $capture($form, 'form');
+            $changes = [...$this->note, 'edit_entry' => $entry->id, 'story_version' => 0, 'story_format' => 'update', 'body' => 'The market opens at ten.'];
+            $this->post($this->storyRoute, $changes)->assertRedirect($mine);
+            $capture($this->get($mine)->assertOk()->assertSeeText('Edit post')->assertDontSeeText('Fix post'), 'saved');
+            $this->post($this->storyRoute, $changes)->assertRedirect($mine);
+            $this->post($this->storyRoute, [...$changes, 'body' => 'Old edit'])->assertConflict();
+            foreach (['approve', 'reject'] as $action) {
+                $this->post($this->review.'/'.$entry->id, ['action' => $action, 'story_version' => 0])->assertConflict();
+            }
+            expect(CommunityEntry::sole()->body)->toBe($changes['body'])->and($entry->refresh()->status)->toBe('pending');
+            $this->post($this->review.'/'.$entry->id, ['action' => 'approve', 'story_version' => 1])->assertRedirect();
+            $this->get($edit)->assertNotFound();
+            $this->post($this->storyRoute, [...$changes, 'story_version' => 1])->assertNotFound();
+            $this->get($this->community.'/posts/'.$entry->id)->assertOk()->assertSeeText($changes['body'])->assertDontSeeText('Meet Clay Studio');
+        });
+
+        it('protects a pending studio photo and isolates edits between shops and their owners', function () {
+            $post = [...$this->journal, 'body' => 'Kiln day', 'alt' => 'Clay bowl', 'photo' => UploadedFile::fake()->image('bowl.png', 50, 50)];
+            $this->post($this->compose, $post)->assertRedirect();
+            $entry = CommunityEntry::sole();
+            $original = CommunityPhoto::sole()->jpeg;
+            $edit = $this->compose.'?revise='.$entry->id;
+            $this->listing->update(['stock_quantity' => 0]);
+            $this->get($this->community.'/mine')->assertOk()->assertSeeText('Fix post')->assertSeeText('This product is unavailable.', false);
+            $this->get($edit)->assertOk()->assertSee('Inside the kiln')->assertSee('Clay bowl')->assertSee('Kiln day')->assertDontSee('Breakfast bowl');
+            $repair = [...$this->journal, 'product' => '', 'edit_entry' => $entry->id, 'story_version' => 0, 'body' => 'New bowl'];
+            $otherShop = Maker::create(['slug' => 'other', 'name' => 'Other studio', 'city' => 'Easley', 'story' => 'Other pots', 'status' => 'approved']);
+            $this->shopper->memberships()->create(['maker_id' => $otherShop->id, 'role' => 'owner', 'active' => true]);
+            $otherRoute = $this->market.'/maker/'.$otherShop->id.'/update';
+            $this->get($otherRoute.'?revise='.$entry->id)->assertNotFound();
+            $this->post($otherRoute, [...$repair, 'market' => null])->assertNotFound();
+            $this->post($this->compose, [...$repair, 'photo' => UploadedFile::fake()->image('new.png')])->assertSessionHasErrors('photo');
+            $this->post($this->compose, $repair)->assertRedirect($this->community.'/mine');
+            expect(CommunityPhoto::sole()->jpeg)->toBe($original)->and($entry->refresh()->story_context)->not->toHaveKey('product');
+            $this->membership->update(['active' => false]);
+            $this->get($this->community.'/mine')->assertOk()->assertDontSeeText('Edit post');
+            $this->other->memberships()->create(['maker_id' => $this->maker->id, 'role' => 'owner', 'active' => true]);
+            $this->withSession(['marketplace_identity' => $this->other->id])->get($edit)->assertNotFound();
+            $this->post($this->compose, [...$repair, 'story_version' => 1])->assertNotFound();
+        });
+
+        it('converts a delayed introduction into a recap without publishing an old booth', function () {
+            $this->withSession(['marketplace_identity' => $this->other->id])->post($this->storyRoute, $this->intro)->assertRedirect();
+            $entry = CommunityEntry::sole();
+            $this->travel(3)->days();
+            $this->get($this->community.'/mine')->assertOk()->assertSeeText('Share a recap instead.');
+            $this->get($this->storyRoute.'?revise='.$entry->id)->assertOk()->assertSee('value="recap"', false)->assertDontSee('Booth B4');
+            $this->post($this->storyRoute, [...$this->intro, 'story_format' => 'recap', 'story_version' => 0, 'edit_entry' => $entry->id, 'body' => 'What a weekend!'])->assertRedirect();
+            $this->actingAs($this->operator)->post($this->review.'/'.$entry->id, ['action' => 'approve', 'story_version' => 1])->assertRedirect();
+            $this->get($this->community.'/posts/'.$entry->id)->assertOk()->assertSeeText('Market recap')->assertSeeText('What a weekend!')->assertDontSee('Booth B4');
+        });
+
+        it('keeps a studio journal private through review then links current products, dates and booths', function () {
+            foreach (['/community', '/stories'] as $page) {
+                $this->get($this->market.$page)->assertOk()->assertSee($this->compose);
+            }
+            $this->get($this->compose)->assertOk()->assertSeeText('Breakfast bowl')->assertSeeText('Studio journal')->assertDontSee('Private booth notes');
+            $this->post($this->compose, [...$this->journal, 'heading' => ''])->assertSessionHasErrors('heading');
+            $this->post($this->compose, [...$this->journal, 'story_format' => 'update'])->assertSessionHasErrors('body');
+            $this->post($this->compose, [...$this->journal, 'actor' => 'customer', 'circle_id' => 99])->assertRedirect($this->community.'/mine');
+            $this->get($this->community.'/mine')->assertOk()->assertSeeText('Pending review')->assertSeeText('Inside the kiln');
+            $this->post($this->compose, $this->journal)->assertRedirect($this->community.'/mine');
+            $this->post($this->compose, [...$this->journal, 'heading' => 'Different post'])->assertConflict();
+            $entry = CommunityEntry::sole();
+            expect($entry->maker_id)->toBe($this->maker->id)->and($entry->status)->toBe('pending')->and($entry->body)->not->toContain('Booth', 'https://');
+            $thread = $this->community.'/posts/'.$entry->id;
+            $this->withSession(['marketplace_identity' => $this->other->id])->get($thread)->assertNotFound();
+            $this->get($this->market.'/stories')->assertDontSeeText('Inside the kiln');
+            $this->actingAs($this->operator)->get($this->review)->assertOk()->assertSeeText('Inside the kiln')->assertSeeText('Breakfast bowl');
+            $this->post($this->review.'/'.$entry->id, ['action' => 'approve'])->assertRedirect();
+            $this->get($this->market.'/stories')->assertOk()->assertSeeText('Read journal')->assertDontSeeText('The very last line.');
+            $this->get($thread)->assertOk()->assertSeeText('The very last line.')->assertSeeText('Booth B4')->assertSeeText('Breakfast bowl')->assertSee('/products/breakfast-bowl')->assertDontSee('Private booth notes');
+            $this->event->makers()->updateExistingPivot($this->maker->id, ['booth' => '9']);
+            $this->listing->update(['stock_quantity' => 0]);
+            $this->get($thread)->assertOk()->assertSeeText('Booth 9')->assertDontSeeText('Booth B4')->assertDontSeeText('Breakfast bowl');
+            $this->event->update(['status' => 'cancelled']);
+            $this->get($thread)->assertOk()->assertDontSeeText('Market details')->assertDontSeeText('Booth 9');
+        });
+
+        it('rejects foreign products, revoked links and invalid stock before publishing', function () {
+            $second = Maker::create(['slug' => 'river', 'name' => 'River', 'story' => 'Glass', 'city' => 'Greenville', 'status' => 'approved']);
+            $this->listing->update(['maker_id' => $second->id]);
+            $this->post($this->compose, $this->journal)->assertSessionHasErrors('product');
+            $this->listing->update(['maker_id' => $this->maker->id, 'stock_quantity' => 0]);
+            $this->post($this->compose, $this->journal)->assertSessionHasErrors('product');
+            $this->listing->update(['stock_quantity' => 1]);
+            $this->post($this->compose, [...$this->journal, 'product' => 'https://outside.test'])->assertSessionHasErrors('product');
+            $this->post($this->compose, $this->journal)->assertRedirect($this->community.'/mine');
+            $review = $this->review.'/'.CommunityEntry::sole()->id;
+            $this->listing->update(['stock_quantity' => 0]);
+            $this->actingAs($this->operator)->post($review, ['action' => 'approve'])->assertConflict();
+            $this->listing->update(['stock_quantity' => 1]);
+            $this->event->makers()->detach($this->maker->id);
+            $this->post($review, ['action' => 'approve'])->assertConflict();
+            expect(CommunityEntry::sole()->status)->toBe('pending');
+        });
+
+        it('retries the same photo once and refuses different files or shop identities', function () {
+            $data = [...$this->note, 'body' => '', 'story_format' => 'update', 'alt' => 'Blue ceramic pot', 'photo' => UploadedFile::fake()->image('studio.png', 50, 50)];
+            $this->post($this->compose, $data)->assertRedirect($this->community.'/mine');
+            $this->post($this->compose, $data)->assertRedirect($this->community.'/mine');
+            $this->post($this->compose, [...$data, 'photo' => UploadedFile::fake()->image('other.png', 10, 30)])->assertConflict();
+            $second = Maker::create(['slug' => 'river', 'name' => 'River', 'city' => 'Easley', 'story' => 'Pottery', 'status' => 'approved']);
+            $this->shopper->memberships()->create(['maker_id' => $second->id, 'role' => 'owner', 'active' => true]);
+            $this->post($this->market.'/maker/'.$second->id.'/update', $data)->assertConflict();
+            $entry = CommunityEntry::sole();
+            expect($entry->photo->alt)->toBe('Blue ceramic pot')->and($entry->maker_id)->toBe($this->maker->id);
+            $this->post($this->community.'/entries/'.$entry->id.'/withdraw')->assertRedirect();
+            $this->post($this->compose, $data)->assertConflict();
+        });
+
+        it('limits maker introductions to approved organizers and confirmed booths', function () {
+            $this->get($this->storyRoute)->assertForbidden();
+            $this->post($this->storyRoute, $this->intro)->assertForbidden();
+            $this->withSession(['marketplace_identity' => $this->other->id])->get($this->storyRoute)
+                ->assertOk()->assertSeeText('Meet a maker')->assertSeeText('Clay Studio')->assertDontSee('Private booth notes');
+            foreach (['/community', '/stories', '/market-feed', '/organizer?date='.$this->event->id] as $page) {
+                $this->get($this->market.$page)->assertOk()->assertSee($this->storyRoute);
+            }
+            $this->post($this->storyRoute, [...$this->intro, 'story_format' => 'recap'])->assertSessionHasErrors('story_format');
+            $this->post($this->storyRoute, [...$this->intro, 'vendor' => null])->assertSessionHasErrors('vendor');
+            $this->post($this->storyRoute, [...$this->intro, 'vendor' => 999])->assertSessionHasErrors('vendor');
+            $this->post($this->storyRoute, [...$this->intro, 'actor' => 'maker:'.$this->maker->id, 'feature_consent' => 1])->assertRedirect($this->community.'/mine');
+            $entry = CommunityEntry::sole();
+            expect($entry->actor_kind)->toBe('market')->and($entry->market_id)->toBe($this->event->id);
+            $this->actingAs($this->operator)->post($this->review.'/'.$entry->id, ['action' => 'approve'])->assertRedirect();
+            $thread = $this->community.'/posts/'.$entry->id;
+            $this->get($thread)->assertOk()->assertSeeText('Meet a maker')->assertSeeText('Visit maker')->assertSeeText('Booth B4')->assertDontSee('Private booth notes');
+            $this->event->makers()->detach($this->maker->id);
+            $this->get($thread)->assertOk()->assertDontSeeText('Visit maker')->assertDontSeeText('Booth B4');
+            $this->post($this->storyRoute, $this->intro)->assertSessionHasErrors('vendor');
+            $this->event->update(['status' => 'cancelled']);
+            $this->get($this->storyRoute)->assertNotFound();
+            $this->get($thread)->assertNotFound();
+        });
+
+        it('allows recaps only after closing and drops booth directions', function () {
+            $this->travel(4)->days();
+            $this->withSession(['marketplace_identity' => $this->other->id])->get($this->storyRoute)->assertOk()
+                ->assertSeeText('Market recap')->assertDontSeeText('Booth B4')->assertDontSeeText('Meet a maker');
+            $this->post($this->storyRoute, $this->intro)->assertSessionHasErrors('story_format');
+            $this->post($this->storyRoute, [...$this->intro, 'story_format' => 'update'])->assertSessionHasErrors('story_format');
+            $this->post($this->storyRoute, [...$this->intro, 'story_format' => 'recap'])->assertRedirect($this->community.'/mine');
+            $entry = CommunityEntry::sole();
+            $this->actingAs($this->operator)->post($this->review.'/'.$entry->id, ['action' => 'approve'])->assertRedirect();
+            $this->get($this->community.'/posts/'.$entry->id)->assertOk()->assertSeeText('Past market')->assertSeeText('Visit maker')->assertDontSeeText('Booth B4');
+            \App\Models\Marketplace\MarketOrganizer::where('market_id', $this->event->id)->where('identity_id', $this->other->id)->delete();
+            $this->post($this->storyRoute, [...$this->intro, 'story_format' => 'recap'])->assertForbidden();
+        });
+    });
+
     it('posts once as the current approved shop and preserves photo review, permissions and privacy', function (): void {
         $this->get($this->compose)->assertOk()->assertSeeText('Posting as')->assertSeeText('Cedar Studio')
             ->assertDontSee('name="actor"', false)->assertDontSeeText('Create a Short')->assertDontSeeText('Link a market');
@@ -300,6 +496,7 @@ test('reactions and approved replies deliver private deduplicated notifications 
     $this->post($reaction, ['liked' => 1])->assertRedirect();
     $this->get($inbox)->assertOk()->assertDontSee('Someone liked');
     $this->actingAs($this->operator)->post($this->review.'/'.$reply->id, ['action' => 'approve'])->assertRedirect();
+    $this->get($this->community.'/mine')->assertOk()->assertSee($permalink)->assertSeeText('View comment');
     $this->get($inbox)->assertOk()->assertSee('Your community contribution was published.')->assertDontSee('Someone commented');
     $this->withSession(['marketplace_identity' => $this->shopper->id])->get($inbox)->assertOk()
         ->assertSee('Someone commented on your post.')->assertSee($permalink, false)
@@ -353,7 +550,28 @@ test('photo viewer shares visible reactions, paged public comments and the moder
     CommunityPhoto::create(['entry_id' => $first->id, 'alt' => 'A place setting', 'jpeg' => base64_encode('fixture')]);
     $child = $this->community.'/entries/'.$first->id;
     $this->getJson($child)->assertOk()->assertJsonPath('likes', 0)->assertJsonPath('reply', $discussion.'/comments');
-    $this->withSession(['marketplace_identity' => null])->getJson($url)->assertOk()->assertJsonPath('liked', false);
+    $this->postJson($child.'/like', ['liked' => true])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->other->id]);
+    foreach ([true, true, false, true] as $liked) {
+        $this->postJson($child.'/like', ['liked' => $liked])->assertExactJson([
+            'liked' => $liked, 'likes' => (int) $liked, 'top' => $liked ? $first->id : null,
+        ]);
+    }
+    $this->get($discussion)->assertOk()->assertSee('data-top-comment="'.$first->id.'" >', false)->assertSee('Unlike comment');
+    $this->get($discussion.'?page=2')->assertOk()->assertSeeInOrder(['data-top-link=', 'href="'.$child.'"', '>Top comment</a>'], false);
+    $this->get($child)->assertRedirect($discussion.'?page=1#community-'.$first->id);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $directory = storage_path('framework/testing/basket-review');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+        $this->withVite();
+        file_put_contents($directory.'/comment-thread.html', $this->get($discussion)->assertOk()->getContent());
+        file_put_contents($directory.'/comment-photo.json', $this->getJson($url)->assertOk()->getContent());
+        $this->withoutVite();
+    }
+    $this->getJson($url)->assertJsonPath('comments.0.like', $child.'/like')->assertJsonPath('comments.0.likes', 1)
+        ->assertJsonPath('comments.0.liked', true)->assertJsonPath('top', $first->id);
+    $this->withSession(['marketplace_identity' => null])->getJson($url)->assertOk()->assertJsonPath('liked', false)
+        ->assertJsonPath('comments.0.like', null)->assertJsonPath('comments.0.liked', false);
     $post->update(['status' => 'withdrawn']);
     $this->getJson($url)->assertNotFound();
     $this->getJson($child)->assertNotFound();

@@ -100,9 +100,11 @@ body:has(.mm-studio) .site-header .market-wordmark { width:7.5rem; }
     .studio-open { display:none; }
     .studio-filters { grid-template-columns:minmax(0,1fr) auto; }
     .studio-filters input { grid-column:1/-1; }
-    .studio-actions { bottom:calc(5.1rem + env(safe-area-inset-bottom)); gap:.3rem; padding:.5rem; }
-    .mm-studio [data-upload-panel] { bottom:calc(9rem + env(safe-area-inset-bottom)); }
-    .mm-studio.page-shell { padding-bottom:calc(9rem + env(safe-area-inset-bottom)); }
+    .studio-actions { bottom:0; gap:.3rem; padding:.5rem .5rem calc(.5rem + env(safe-area-inset-bottom)); border-radius:.85rem .85rem 0 0 }
+    .mm-studio .studio-choice { min-height:44px }
+    .mm-studio :is(input,textarea,select,.studio-choice) { scroll-margin-bottom:calc(5rem + env(safe-area-inset-bottom)) }
+    .mm-studio [data-upload-panel] { bottom:calc(4.5rem + env(safe-area-inset-bottom)); }
+    .mm-studio.page-shell { padding-bottom:calc(4.5rem + env(safe-area-inset-bottom)); }
 }
 @media(max-width:405px) {
     .studio-grid { grid-template-columns:minmax(0,1fr); }

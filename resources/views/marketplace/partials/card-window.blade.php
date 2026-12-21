@@ -45,6 +45,8 @@
     .mm-paying .card-head a { display:grid; place-items:center; min-width:44px; min-height:44px }
     .mm-paying .card-head img { height:42px; width:auto }
     .mm-paying .card-head .mh-icon { width:26px; height:26px; stroke-width:2 }
+    html[data-basket-preview] .mm-paying .card-head { background:var(--mb-white); color:var(--mb-olive); border-bottom:1px solid var(--mb-line) }
+    html[data-basket-preview] .mm-paying .card-head .basket-lockup .market-wordmark { height:42px; width:auto }
     .mm-paying .card-body { max-width:var(--checkout-width); margin:auto }
     .mm-paying .card-main { min-width:0; padding:22px var(--inset) 10px }
     .mm-paying .mm-receipt #mm-review { margin:0; min-width:0 }
@@ -71,6 +73,7 @@
     #mm-card .fine-print { margin:-4px 0 14px; font-size:13px; line-height:1.5; color:var(--muted) }
     #mm-card-error:not(:empty) { margin:10px 0; color:#953a1e; font-weight:600 }
     #mm-stripe { min-height:160px }
+    #mm-stripe[data-returning] { min-height:0 }
     #mm-express:not([data-available]) { height:0; overflow:hidden; visibility:hidden }
     #mm-express .card-divider { display:flex; align-items:center; gap:12px; margin:14px 0; font-size:13px; color:var(--muted) }
     #mm-express .card-divider::before, #mm-express .card-divider::after { content:""; flex:1; border-top:1px solid var(--line) }
@@ -120,7 +123,11 @@
     <header class="card-head">
         <div>
             <a href="{{ route('marketplace.public.home') }}">
-                <img src="/images/marketplace/markets-makers-wordmark.png?v=tent" alt="Markets &amp; Makers" width="800" height="270">
+                @if($basketPreview ?? false)
+                    @include('marketplace.partials.basket-wordmark')
+                @else
+                    <img src="/images/marketplace/markets-makers-wordmark.png?v=tent" alt="Markets &amp; Makers" width="800" height="270">
+                @endif
             </a>
             <a href="/cart" aria-label="Shopping bag">@include('marketplace.partials.maker-glyph', ['glyph'=>'bag'])</a>
         </div>
@@ -224,6 +231,7 @@
                         @endif
                     </div>
                 </div>
+                @include('marketplace.pickup.attendance', ['attendanceOrder' => $attempt])
             @endif
         </div>
         <div class="card-title">
@@ -236,6 +244,9 @@
             <div id="mm-wallets"></div>
             <div class="card-divider">or pay by card</div>
         </div>
+        @if(isset($card['stripe_customer']) && empty($customerSession))
+            <p class="fine-print" role="status">Saved cards unavailable. Enter a card for this order.</p>
+        @endif
         <div id="mm-stripe"></div>
         <div role="alert" id="mm-card-error" aria-atomic="true"></div>
         <button class="button" disabled>
@@ -326,6 +337,9 @@
         const stripe = Stripe(@js(config('marketplace.stripe_platform.publishable_key')));
         const elements = stripe.elements({
             clientSecret: @js($card['client_secret']),
+            @if(!empty($customerSession))
+            customerSessionClientSecret: @js($customerSession),
+            @endif
             appearance: {
                 theme: 'stripe',
                 labels: 'floating',
@@ -344,6 +358,9 @@
         });
         payment.on('ready', () => {
             cardReady = true;
+            @if(!empty($customerSession))
+            document.getElementById('mm-stripe').toggleAttribute('data-returning', true);
+            @endif
             if (!submitting && !sheetOpen) retry();
         });
         payment.on('loaderror', unavailable);
@@ -379,7 +396,7 @@
                     return fail('Try your wallet again or pay by card.');
                 }
             }
-            @if(isset($attempt->snapshot['pilot_factor_version']))
+            @if(isset($attempt->snapshot['pilot_factor_version']) || isset($card['stripe_customer']))
             try {
                 const response = await fetch(@js(route('marketplace.public.checkout.check-access', $attempt->uuid)), {
                     method:'POST', headers:{Accept:'application/json','X-CSRF-TOKEN':form.elements._token.value}, cache:'no-store'

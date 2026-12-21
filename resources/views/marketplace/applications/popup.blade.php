@@ -1,10 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" @if($basketPreview ?? false) data-basket-preview @endif>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex,nofollow">
-    <title>@yield('title') · Markets &amp; Makers</title>
+    <title>@yield('title') · @if($basketPreview ?? false) Maker &amp; Basket @else Markets &amp; Makers @endif</title>
+    @if($basketPreview ?? false) @include('marketplace.partials.basket-head') @endif
     @vite('resources/css/marketplace.css')
     @stack('head')
     <style>

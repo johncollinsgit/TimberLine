@@ -1,5 +1,5 @@
 @extends('marketplace.layout')
-@section('title', $joining ? 'Join Markets & Makers' : 'Your account')
+@section('title', $joining ? (($basketPreview ?? false) ? 'Join' : 'Join Markets & Makers') : 'Your account')
 @push('head') @vite('resources/js/marketplace-account.js') @endpush
 @section('content')
 @if(!$identity)
@@ -20,7 +20,7 @@
         <nav class="account-entry-links">
             <a href="{{ $step['path'] ? route('marketplace.public.join.path', ['path'=>$step['path'], ...$step['context']]) : route('marketplace.public.account', [...$step['context'], 'access'=>$step['access']]) }}">Use a different email</a>
             <a href="{{ route('marketplace.public.account', $step['context']) }}">Back to sign in</a>
-            @unless($step['path'])<a href="{{ route('marketplace.public.join', $step['context']) }}">New here? Create an account</a>@endunless
+            @unless($step['path'])<a href="{{ route('marketplace.public.join', $step['context']) }}">{{ ($basketPreview ?? false) ? 'Create an account' : 'New here? Create an account' }}</a>@endunless
         </nav>
     </section>
     @elseif($joining && !$joinPath)
@@ -45,7 +45,7 @@
     <section class="account-entry" aria-labelledby="account-entry-title">
         @php($accessMode = in_array(request('access'), ['reset', 'email'], true) ? request('access') : null)
         @php($context = array_filter(['role' => $role, ...request()->only('maker', 'follow', 'security'), ...\App\Services\Marketplace\MemberSession::organizerIntent(['role' => $role, ...request()->only('claim_market', 'action')]), ...\App\Services\Marketplace\MemberSession::marketIntent(request()->only('market'))]))
-        <h1 id="account-entry-title">{{ $joining ? match ($role) { 'customer' => 'Join as a Shopper', 'maker' => 'Start your maker page', 'market' => 'Organize a market', default => 'Create your account' } : match ($accessMode) { 'reset' => 'Set or reset your password', 'email' => 'Sign in with an email link', default => 'Sign in to Markets & Makers' } }}</h1>
+        <h1 id="account-entry-title">{{ $joining ? match ($role) { 'customer' => 'Join as a Shopper', 'maker' => 'Start your maker page', 'market' => 'Organize a market', default => 'Create your account' } : match ($accessMode) { 'reset' => 'Set or reset your password', 'email' => 'Sign in with an email link', default => ($basketPreview ?? false) ? 'Sign in' : 'Sign in to Markets & Makers' } }}</h1>
         @if($joining)
             <p class="account-entry-note">{{ match ($role) {
                 'customer' => 'Follow the makers you love, plan market visits and keep your purchases together.',
@@ -107,7 +107,7 @@
             @if($joining || $accessMode)<a class="account-sign-in" href="{{ route('marketplace.public.account', $context) }}">{{ $joining ? 'Sign in' : 'Back to sign in' }}</a>@endif
             @unless($joining)
                 @unless($accessMode)<a href="{{ route('marketplace.public.account', [...$context, 'access' => 'email']) }}">Email me a sign-in link</a>@endunless
-                <a href="{{ route('marketplace.public.join', $context) }}">New here? Create an account</a>
+                <a href="{{ route('marketplace.public.join', $context) }}">{{ ($basketPreview ?? false) ? 'Create an account' : 'New here? Create an account' }}</a>
             @endunless
             @if($pendingProvider)<a href="{{ route('marketplace.public.join', Arr::except($context, 'security')) }}">Other sign-up options</a>@endif
             <a href="{{ route('marketplace.public.home') }}">Browse first</a>

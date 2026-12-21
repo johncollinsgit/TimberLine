@@ -1,0 +1,104 @@
+// A transient hand-off within this tab. Never store feed content or viewing progress.
+const key = 'mm.watch.place.v1';
+const ordinary = event => !event.defaultPrevented && !event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
+const sourcePage = url => url.pathname === '/stories' || (url.pathname === '/watch'
+    && (url.searchParams.get('format') !== 'short' || url.searchParams.has('q')));
+const viewer = url => /^\/watch\/(?:[1-9]\d*|clips)$/.test(url.pathname)
+    || (url.pathname === '/watch' && !sourcePage(url));
+
+function store(record) {
+    try { sessionStorage.setItem(key, JSON.stringify({...record, at: Date.now()})); }
+    catch { /* Browser history still has the card anchor. */ }
+}
+
+function take() {
+    try {
+        const item = JSON.parse(sessionStorage.getItem(key));
+        sessionStorage.removeItem(key);
+        if (Number.isFinite(item?.at) && Math.abs(Date.now() - item.at) < 60_000) return item;
+    } catch { /* Storage is optional. */ }
+}
+
+function remember(root) {
+    root.addEventListener('click', event => {
+        const link = event.target.closest('a[href]');
+        if (!ordinary(event) || !link || link.target || link.hasAttribute('download')) return;
+        const target = new URL(link.href);
+        if (target.origin !== location.origin || !viewer(target)) return;
+        const card = link.closest('[data-watch-card][id], .story-video[id], #watch-shorts');
+        if (!card) return;
+        const source = new URL(location.href);
+        source.hash = card.id;
+        // A Community post can have arrived in a later page of the endless feed.
+        const page = card.dataset.feedPage || root.dataset.feedPage;
+        if (page === '1') source.searchParams.delete('posts');
+        else if (page) source.searchParams.set('posts', page);
+        const place = {id: card.id, top: card.getBoundingClientRect().top, left: card.closest('.cinema-rail')?.scrollLeft};
+        try { history.replaceState({...history.state, watchPlace: place}, '', source); } catch { /* Native Back still works. */ }
+        store({place, path: source.pathname, page, target: target.pathname + target.search});
+    });
+
+    // Native traversal keeps history.state. Older WebKit may have followed a real anchor instead.
+    const saved = take();
+    function restore() {
+        const place = history.state?.watchPlace ?? (saved?.restore === location.pathname ? saved.place : null);
+        if (!place || location.hash !== '#' + place.id || !Number.isFinite(place.top)) return;
+        const card = document.getElementById(place.id);
+        if (!card || !root.contains(card)) return;
+        requestAnimationFrame(() => {
+            const rail = card.closest('.cinema-rail');
+            if (rail && Number.isFinite(place.left)) rail.scrollLeft = place.left;
+            window.scrollBy({top: card.getBoundingClientRect().top - place.top, behavior: 'instant'});
+        });
+    }
+    window.addEventListener('pageshow', restore);
+    if (document.readyState === 'complete') restore();
+}
+
+function back(link) {
+    const arrival = take();
+    // A product round trip can reload the player after the one-use arrival was consumed.
+    const stored = history.state?.watchOrigin;
+    const returning = performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
+    const prior = returning && stored?.path?.startsWith('/') ? stored : null;
+    if (!prior && !document.referrer) return;
+    const source = new URL(prior?.path || document.referrer, location.href);
+    if (source.origin !== location.origin || !sourcePage(source)) return;
+    const community = source.pathname === '/stories';
+    const place = prior?.place ?? (arrival?.path === source.pathname && arrival.target === location.pathname + location.search
+        ? arrival.place : null);
+    if (!prior && community && place && arrival?.page) {
+        if (arrival.page === '1') source.searchParams.delete('posts');
+        else source.searchParams.set('posts', arrival.page);
+    }
+    const video = location.pathname.match(/^\/watch\/(\d+)$/)?.[1];
+    if (place) source.hash = place.id;
+    else if (!prior && video) source.hash = (community ? 'post-video-' : 'watch-card-') + video;
+    if (!prior) {
+        const watchOrigin = {path: source.pathname + source.search + source.hash, place};
+        try { history.replaceState({...history.state, watchOrigin}, ''); } catch { /* Native Back still works. */ }
+    }
+    link.href = source.href;
+    link.title = community ? 'Back to Community' : 'Back to Watch';
+    link.setAttribute('aria-label', link.title);
+    link.addEventListener('click', event => {
+        if (!ordinary(event)) return;
+        // A same-site referrer cannot by itself prove where history.back() will go.
+        const nav = window.navigation;
+        const previous = nav?.entries()[nav.currentEntry?.index - 1];
+        if (previous?.url === source.href) {
+            event.preventDefault();
+            history.back();
+        } else if (place) {
+            store({restore: source.pathname, place});
+        }
+    });
+}
+
+export function mountWatchReturn() {
+    if (!document.documentElement.hasAttribute('data-basket-preview')) return;
+    const root = document.querySelector('[data-watch-index], #feed.stories-stream');
+    const link = document.querySelector('[data-watch-back]');
+    if (root) remember(root);
+    if (link) back(link);
+}

@@ -6,6 +6,12 @@ The site connects people with local makers through public profiles, market dates
 
 The checklist distinguishes the production inspection from local development. This guide supersedes older rollout assumptions for seller approval, pickup, carrier quotes and Studio. Use the [operations manual](../operations/markets-and-makers.md) for detailed commands and existing deployment controls. Never copy secrets, real address data or banking evidence into this guide.
 
+See [Maker & Basket design and transition](maker-and-basket.md), [Posting from a phone](home-and-stories.md#posts-from-a-phone), [Return visits and maker offers](return-visits.md) and [M&M Advertising, signup and measurement](advertising-review.md).
+
+The [optional return study](return-visits.md#return-visits-in-hq) uses the marketplace identity, signed-in visit days, public video discussions and existing scoped orders. The HQ report is operator-only. This change creates no retail customer, provider enrollment or cross-tenant profile link.
+
+The marketplace identity owns private saves, follows and video alert preferences. Public comment attribution uses the existing authorized actor and moderation record. An active owner membership scopes each maker inquiry, approval and report. Session counters for an ad never create a customer record. Commerce retains each originating shop and order line, rate agreement and provider. Linked retail customers continue to use the tenant’s canonical profile and existing source checks. No cross-shop identity merge, retail rewards write, birthday change or provider cutover occurs here.
+
 ## Start a pilot
 
 1. Invite three to five makers to try a profile and a post. Have one person unfamiliar with the product start at the QR code, choose a shop and return through Google and email on a physical phone. Verify the maker promise, account boundaries, moderation and a genuine Studio upload.

@@ -232,3 +232,179 @@ test('only visible replies count, with no discussion shortcut when a maker has d
     $this->film->update(['studio_options' => ['children' => true]]);
     $this->get($this->page)->assertDontSee('data-video-comment=')->assertDontSeeText($this->question['body']);
 });
+
+it('routes an approved question to the maker and returns the shopper to the exact approved reply on an older page', function () {
+    Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->other->id, 'role' => 'owner', 'active' => true]);
+    $notices = app(\App\Services\Marketplace\MarketplaceNotifications::class);
+    ($this->asMember)($this->shopper)->post($this->postUrl, $this->question)->assertRedirect();
+    $question = CommunityEntry::sole();
+    expect($notices->inbox($this->other)->where('kind', 'video_question')->exists())->toBeFalse();
+    $this->actingAs($this->operator)->post($this->review.'/'.$question->id, ['action' => 'approve'])->assertRedirect();
+    expect($notices->inbox($this->other)->where('kind', 'video_question')->value('subject_id'))->toBe($question->id);
+    ($this->asMember)($this->other)->get($this->page)->assertSee('data-reply-to="'.$question->id.'"', false);
+    $reply = [...$this->question, 'reply_to' => $question->id, 'actor' => 'maker:'.$this->maker->id,
+        'request_key' => (string) Str::uuid(), 'body' => 'Carolina red clay.'];
+    $this->post($this->postUrl, $reply)->assertRedirect();
+    $this->post($this->postUrl, $reply)->assertRedirect();
+    $answer = CommunityEntry::where('parent_id', $question->id)->sole();
+    $jump = $this->host.'/watch/discussion/'.$answer->id;
+    $this->get($jump)->assertNotFound();
+    $this->post($this->review.'/'.$answer->id, ['action' => 'approve'])->assertRedirect();
+    ($this->asMember)($this->other)->get($this->host.'/community/mine')->assertOk()->assertSee($jump)->assertSeeText('View reply');
+    expect($notices->inbox($this->shopper)->where('kind', 'video_reply')->sole()->subject_id)->toBe($answer->id);
+    expect($notices->inbox($this->other)->where('kind', 'video_reply')->exists())->toBeFalse();
+    for ($i = 0; $i < 11; $i++) {
+        $another = $question->fresh()->replicate();
+        $another->forceFill(['request_key' => (string) Str::uuid(), 'body' => 'Next visitor '.$i, 'published_at' => now()->addMinute()])->save();
+    }
+    ($this->asMember)($this->shopper)->post($this->postUrl, [...$this->question,
+        'request_key' => (string) Str::uuid(), 'reply_to' => $answer->id])->assertNotFound();
+    $link = $this->get($jump)->assertRedirect()->headers->get('Location');
+    expect($link)->toEndWith('#answer-'.$answer->id);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        config(['marketplace.basket_design_preview' => true]);
+        $this->withVite();
+    }
+    $opened = $this->get($link)->assertOk()->assertSee('data-focus-answer', false)->assertSeeText($reply['body'])->assertDontSeeText('Next visitor 10');
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $directory = storage_path('framework/testing/basket-review');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+        file_put_contents($directory.'/watch-answer.html', $opened->getContent());
+        CommunityEntry::where('body', 'like', 'Next visitor %')->where('body', '!=', 'Next visitor 0')->delete();
+        $example = CommunityEntry::where('body', 'Next visitor 0')->sole();
+        $example->update(['public_name' => 'June', 'body' => 'That glaze looks like river stone.', 'identity_id' => $this->other->id]);
+        $this->postJson($this->postUrl.'/'.$example->id.'/like', ['liked' => true, 'video_revision' => 2])->assertOk();
+        file_put_contents($directory.'/watch-liked.html', $this->get($link)->assertOk()->getContent());
+        $this->withoutVite();
+    }
+    $this->assertDatabaseMissing('marketplace_product_preferences', ['identity_id' => $this->shopper->id]);
+    $this->film->update(['studio_options' => ['comments' => false]]);
+    $this->get($jump)->assertNotFound();
+    expect($notices->inbox($this->shopper)->where('kind', 'video_reply')->exists())->toBeFalse();
+    $this->film->update(['studio_options' => ['comments' => true]]);
+    $this->post($this->postUrl.'/'.$question->id.'/withdraw')->assertRedirect();
+    $this->get($jump)->assertNotFound();
+    $this->get($this->page.'?comments='.$this->film->id.'&comments_page=2')->assertDontSeeText($reply['body']);
+    expect($notices->inbox($this->shopper)->where('kind', 'video_reply')->exists())->toBeFalse();
+});
+
+it('requires a visible root in the same edition and respects member blocks at submission and approval', function () {
+    ($this->asMember)($this->shopper)->post($this->postUrl, $this->question)->assertRedirect();
+    $question = CommunityEntry::sole();
+    $reply = [...$this->question, 'request_key' => (string) Str::uuid(), 'reply_to' => $question->id];
+    ($this->asMember)($this->other)->post($this->postUrl, $reply)->assertNotFound();
+    $this->actingAs($this->operator)->post($this->review.'/'.$question->id, ['action' => 'approve'])->assertRedirect();
+    $another = $this->film->replicate();
+    $another->save();
+    $this->post($this->host.'/watch/'.$another->id.'/comments', $reply)->assertNotFound();
+    $this->post($this->postUrl, $reply)->assertRedirect();
+    $answer = CommunityEntry::where('parent_id', $question->id)->sole();
+    \Illuminate\Support\Facades\DB::table('marketplace_friendships')->insert([
+        'actor_kind' => 'person', 'low_id' => $this->shopper->id, 'high_id' => $this->other->id, 'low_blocked' => true,
+    ]);
+    $this->post($this->postUrl, [...$reply, 'request_key' => (string) Str::uuid()])->assertForbidden();
+    $this->post($this->review.'/'.$answer->id, ['action' => 'approve'])->assertStatus(409);
+    expect($answer->fresh()->status)->toBe('pending');
+    $this->film->increment('revision');
+    $this->post($this->postUrl, [...$reply, 'video_revision' => 3])->assertNotFound();
+});
+
+it('lets a member mute new video alerts without affecting other members or replaying muted alerts', function () {
+    Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->other->id, 'role' => 'owner', 'active' => true]);
+    $alerts = $this->host.'/account/notifications/video-alerts';
+    $this->post($alerts, ['enabled' => '0'])->assertForbidden();
+    ($this->asMember)($this->other)->post($alerts, ['enabled' => 'sometimes'])->assertSessionHasErrors('enabled');
+    $this->post($alerts, ['enabled' => '0', 'identity_id' => $this->shopper->id])->assertRedirect();
+    $this->get($this->host.'/account/notifications')->assertOk()->assertSeeText('Turn on video alerts');
+    expect($this->shopper->fresh()->video_notices_muted_at)->toBeNull();
+    ($this->asMember)($this->shopper)->post($this->postUrl, $this->question)->assertRedirect();
+    $this->actingAs($this->operator)->post($this->review.'/'.CommunityEntry::sole()->id, ['action' => 'approve'])->assertRedirect();
+    ($this->asMember)($this->other)->post($alerts, ['enabled' => '1'])->assertRedirect();
+    $this->assertDatabaseMissing('marketplace_customer_notifications', ['kind' => 'video_question']);
+    ($this->asMember)($this->shopper)->post($this->postUrl, [...$this->question, 'request_key' => (string) Str::uuid()])->assertRedirect();
+    $this->post($this->review.'/'.CommunityEntry::latest('id')->first()->id, ['action' => 'approve'])->assertRedirect();
+    ($this->asMember)($this->other)->get($this->host.'/account/notifications')->assertOk()->assertSeeText('Open question');
+    Http::assertNothingSent();
+});
+
+it('acknowledges the exact submitted question once and accepts a new question on a re-edited Short', function () {
+    ($this->asMember)($this->shopper);
+    $this->postJson($this->postUrl, ['promise' => 0] + $this->question)->assertUnprocessable()->assertJsonValidationErrors('promise');
+    $receipt = $this->postJson($this->postUrl, $this->question)->assertOk()->assertJsonPath('status', 'pending');
+    $key = $receipt->json('next_key');
+    expect(Str::isUuid($key))->toBeTrue()->and($key)->not->toBe($this->question['request_key']);
+    $this->postJson($this->postUrl, $this->question)->assertOk()->assertJsonPath('status', 'pending');
+    $this->postJson($this->postUrl, ['body' => 'A different question'] + $this->question)->assertConflict();
+    $this->postJson($this->postUrl, ['public_name' => 'A different name'] + $this->question)->assertConflict();
+    Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->shopper->id, 'role' => 'owner', 'active' => true]);
+    $this->postJson($this->postUrl, ['actor' => 'maker:'.$this->maker->id] + $this->question)->assertConflict();
+    $original = CommunityEntry::sole();
+    expect($original->body)->toBe($this->question['body']);
+    $this->actingAs($this->operator)->post($this->review.'/'.$original->id, ['action' => 'approve'])->assertRedirect();
+    $this->postJson($this->postUrl, $this->question)->assertOk()->assertJsonPath('status', 'published');
+    $this->film->update(['revision' => 3]);
+    $this->postJson($this->postUrl, $this->question)->assertConflict();
+    $this->get($this->host.'/watch/discussion/'.$original->id)->assertNotFound();
+    $this->get($this->host.'/community/mine')->assertOk()->assertDontSee('/watch/discussion/'.$original->id);
+    $next = ['request_key' => $key, 'video_revision' => 3, 'body' => 'Is the new glaze matte?'] + $this->question;
+    $this->postJson($this->postUrl, $next)->assertOk()->assertJsonPath('status', 'pending');
+    $item = CommunityEntry::where('video_revision', 3)->sole();
+    $this->post($this->review.'/'.$item->id, ['action' => 'approve'])->assertRedirect();
+    $this->get($this->page)->assertSeeText($next['body'])->assertDontSeeText($original->body);
+    $this->post($this->postUrl.'/'.$item->id.'/withdraw')->assertRedirect();
+    $this->postJson($this->postUrl, $next)->assertConflict();
+    expect(CommunityEntry::count())->toBe(2);
+});
+
+test('likes rank only published original comments in one edition and follow blocks, reports and withdrawals', function () {
+    $make = fn (array $changes = []) => CommunityEntry::create($changes + [
+        'request_key' => (string) Str::uuid(), 'identity_id' => $this->shopper->id, 'actor_kind' => 'customer',
+        'video_id' => $this->film->id, 'video_revision' => 2, 'public_name' => 'Sam', 'body' => 'What glaze did you use?',
+        'status' => 'published', 'published_at' => now()->subMinute(),
+    ]);
+    $first = $make();
+    $second = $make(['body' => 'Are these dishwasher safe?']);
+    $answer = $make(['parent_id' => $first->id, 'identity_id' => $this->other->id, 'public_name' => 'Clay studio',
+        'body' => 'A speckled ash glaze.', 'actor_kind' => 'maker', 'maker_id' => $this->maker->id]);
+    $url = fn ($item) => $this->postUrl.'/'.$item->id.'/like';
+    $vote = ['video_revision' => 2, 'liked' => true];
+    $this->postJson($url($first), $vote)->assertForbidden();
+    ($this->asMember)($this->shopper)->postJson($url($first), $vote)->assertForbidden();
+    $this->postJson($url($answer), $vote)->assertExactJson(['liked' => true, 'likes' => 1, 'top' => null]);
+    ($this->asMember)($this->other)->postJson($url($second), $vote)->assertJsonPath('top', $second->id);
+    foreach ([1, 2] as $attempt) {
+        $this->postJson($url($first), $vote)->assertExactJson(['liked' => true, 'likes' => 1, 'top' => $first->id]);
+    }
+    $this->get($this->page)->assertSee('data-top-comment="'.$first->id.'" >', false)
+        ->assertSeeInOrder([$first->body, $answer->body, $second->body])->assertDontSee('Private personal name');
+    $third = Identity::create(['email' => 'third@example.test', 'active' => true]);
+    ($this->asMember)($third)->postJson($url($second), $vote)->assertJsonPath('top', $second->id);
+    $this->postJson($url($second), ['liked' => false] + $vote)->assertJsonPath('top', $first->id);
+    $first->update(['reported_at' => now()]);
+    $this->postJson($url($answer), $vote)->assertJsonPath('top', $second->id);
+    $this->postJson($url($make(['status' => 'pending'])), $vote)->assertNotFound();
+    $this->postJson($url($make(['video_revision' => 1])), $vote)->assertNotFound();
+    $this->postJson($url($first), ['video_revision' => 1] + $vote)->assertConflict();
+    $first->update(['status' => 'withdrawn']);
+    $this->postJson($url($answer), $vote)->assertNotFound();
+    \Illuminate\Support\Facades\DB::table('marketplace_friendships')->insert([
+        'actor_kind' => 'person', 'low_id' => $this->shopper->id, 'high_id' => $this->other->id, 'high_blocked' => true,
+    ]);
+    ($this->asMember)($this->other)->postJson($url($second), $vote)->assertForbidden();
+    expect(\App\Services\Marketplace\TopComment::video($this->film->id, 2))->toBeNull();
+    $this->film->update(['studio_options' => ['comments' => false]]);
+    $this->postJson($url($second), $vote)->assertNotFound();
+});
+
+test('pinning a much older comment preserves a direct link on either side of a page boundary', function () {
+    $items = collect(range(1, 12))->map(fn ($i) => CommunityEntry::create([
+        'request_key' => (string) Str::uuid(), 'identity_id' => $this->shopper->id, 'actor_kind' => 'customer',
+        'video_id' => $this->film->id, 'video_revision' => 2, 'public_name' => 'Sam', 'body' => "Question $i?",
+        'status' => 'published', 'published_at' => now()->subMinutes(13 - $i),
+    ]));
+    ($this->asMember)($this->other)->postJson($this->postUrl.'/'.$items[0]->id.'/like', ['video_revision' => 2, 'liked' => true])->assertOk();
+    foreach ([0, 2, 3] as $i) {
+        $this->get($this->page.'?comments='.$this->film->id.'&answer='.$items[$i]->id)
+            ->assertSee('id="answer-'.$items[$i]->id.'" tabindex="-1"  data-focus-answer', false);
+    }
+});

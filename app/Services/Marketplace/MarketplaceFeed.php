@@ -12,6 +12,7 @@ use App\Models\Marketplace\Membership;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class MarketplaceFeed
@@ -82,6 +83,40 @@ class MarketplaceFeed
         [$image, $caption] = $art[($slot + intdiv(now()->timestamp, 86400)) % count($art)];
 
         return compact('after', 'slot', 'image', 'caption');
+    }
+
+    public function firstFollows(Identity $viewer, string $term): Collection
+    {
+        // Rank by the member's town without placing it in a link or returning it to the browser.
+        $town = $term === '' ? trim((string) DB::table('marketplace_customer_profiles')
+            ->where('identity_id', $viewer->id)->value('town')) : '';
+        $excluded = app(MakerCommunity::class)->edges('person', $viewer->id)
+            ->filter(fn ($edge) => $edge->low_blocked || $edge->high_blocked)->keys()->push($viewer->id);
+
+        $makers = app(PublicDiscovery::class)->matchingMakers($term)
+            ->whereNotIn('id', Membership::select('maker_id')->where('active', true)->whereIn('identity_id', $excluded));
+
+        // A stable daily place for a newly opened local shop, independent of ads and reviews.
+        $new = null;
+        if ($town !== '') {
+            $window = [now()->subDays(30), now()];
+            $local = (clone $makers)->whereRaw('lower(city) = lower(?)', [$town])
+                ->whereBetween('approved_at', $window)->whereBetween('created_at', $window);
+            $count = $local->count();
+            if ($count) {
+                $offset = (intdiv(now()->timestamp, 86400) + $viewer->id) % $count;
+                $new = $local->orderBy('id')->offset($offset)->first();
+            }
+        }
+        $selection = $makers->when($new, fn ($q) => $q->whereKeyNot($new->id))
+            ->when($town !== '', fn ($q) => $q->orderByRaw('case when lower(city) = lower(?) then 0 else 1 end', [$town]))
+            ->orderByDesc('approved_at')->orderByDesc('id')->limit($new ? 3 : 4)->get();
+        if ($new) {
+            $new->setAttribute('new_nearby', true);
+            $selection->prepend($new);
+        }
+
+        return $selection;
     }
 
     public function page(?Identity $identity, bool $following): LengthAwarePaginator

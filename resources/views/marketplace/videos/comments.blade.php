@@ -2,16 +2,18 @@
     <p>Comments are off for this video.</p>
 @else
 @php
-    ['viewer' => $commentViewer, 'authors' => $commentAuthors, 'comments' => $filmComments, 'origin' => $clipOrigin] =
+    ['viewer' => $commentViewer, 'authors' => $commentAuthors, 'comments' => $filmComments, 'origin' => $clipOrigin, 'focus' => $focusAnswer, 'top' => $top] =
         app(\App\Services\Marketplace\VideoComments::class)->panel(request(), $video);
+    $shortDiscussion = $shortDiscussion ?? false;
     $commentErrors = $errors->getBag('videoComment'.$video->id);
     $commentRetry = $commentErrors->any();
+    $replyTo = $commentRetry && is_numeric(old('reply_to')) ? $filmComments->firstWhere('id', (int) old('reply_to')) : null;
 @endphp
 @once
     @push('head')
         <style>
             .film-comments{color:#173b2e;background:#fffef9;padding:clamp(.75rem,2vw,1.2rem);border-radius:.75rem;overflow-wrap:anywhere;text-align:left;min-width:0;font-size:1rem;line-height:1.5}
-            .film-comments .film-answer{padding:1rem 0;border-top:1px solid #ded9c9}
+            .film-comments [data-replying]:not([hidden]){display:flex;gap:.6rem;justify-content:space-between;align-items:center;padding:.5rem;background:#edf3e9}
             .film-comments .film-answer p{white-space:pre-wrap;margin:.4rem 0}
             .film-comments .film-answer small,.film-comments small{color:#516557;line-height:1.45;font-size:.87rem}
             .film-comments form.stack{display:grid;gap:.65rem;min-width:0;margin:.65rem 0}
@@ -24,19 +26,39 @@
         </style>
     @endpush
 @endonce
-<section class="film-comments" id="video-comments-{{ $video->id }}" aria-label="Comments on {{ $video->title }}">
+<section class="film-comments" data-discussion id="video-comments-{{ $video->id }}" aria-label="Comments on {{ $video->title }}">
     @if(session('video_comment_'.$video->id))
         <p role="status">{{ session('video_comment_'.$video->id) }}</p>
     @endif
     @if($commentViewer)
-        <form class="stack" method="post" action="{{ route('marketplace.public.watch.comments', $video->id) }}">
+        @if($shortDiscussion)
+            <div data-comment-receipt hidden>
+                <strong role="status" tabindex="-1"></strong>
+                <a class="button secondary compact" href="{{ route('marketplace.public.community.mine') }}">My contributions</a>
+                <button class="button compact" type="button" data-continue-watching>Back to video</button>
+            </div>
+        @endif
+        <form class="stack" data-public-comment method="post" action="{{ route('marketplace.public.watch.comments', $video->id) }}">
             @csrf
             <input type="hidden" name="request_key" value="{{ (string) Str::uuid() }}">
             <input type="hidden" name="video_revision" value="{{ $video->revision }}">
+            <input type="hidden" name="comments_page" value="{{ $filmComments->currentPage() }}">
             @if($clipOrigin)<input type="hidden" name="clip_origin" value="{{ $clipOrigin }}">@endif
             @foreach($commentErrors->all() as $error)<div role="alert">{{ $error }}</div>@endforeach
-            <label>Leave a comment
-                <textarea name="body" rows="2" required maxlength="1500" placeholder="What caught your eye?">{{ $commentRetry && is_string(old('body')) ? old('body') : '' }}</textarea>
+            <input type="hidden" name="reply_to" value="{{ $replyTo?->id }}" @disabled(!$replyTo)>
+            <div data-replying @if(!$replyTo) hidden @endif>
+                <span>Reply to <strong>{{ $replyTo?->public_name }}</strong></span>
+                <button class="button compact secondary" type="button" data-stop-reply>Cancel reply</button>
+            </div>
+            @if($shortDiscussion)
+                <div role="alert" tabindex="-1" data-comment-error hidden>
+                    <span></span>
+                    <a class="button secondary compact" data-check-comments href="{{ route('marketplace.public.community.mine') }}">My contributions</a>
+                    <a class="button secondary compact" data-comment-login href="{{ route('marketplace.public.account') }}">Sign in</a>
+                </div>
+            @endif
+            <label class="film-text"><span @if($shortDiscussion) class="sr-only" @endif>Leave a comment</span>
+                <textarea name="body" rows="2" required maxlength="1500" placeholder="{{ $shortDiscussion ? 'Ask or comment…' : 'What caught your eye?' }}">{{ $commentRetry && is_string(old('body')) ? old('body') : '' }}</textarea>
             </label>
             @if($commentAuthors->count() > 1)
                 <label>Comment as
@@ -49,32 +71,67 @@
             @else
                 <input type="hidden" name="actor" value="customer">
             @endif
-            <details @if($commentRetry && old('public_name')) open @endif>
-                <summary>Personal comments appear as Market member</summary>
-                <label>Use a public name instead (optional)
+            <details class="film-name" @if($commentRetry && old('public_name')) open @endif>
+                <summary>@if($shortDiscussion)<span data-public-label>{{ $commentRetry && is_string(old('public_name')) && old('public_name') ? old('public_name') : 'Market member' }}</span>@else Personal comments appear as Market member @endif</summary>
+                <label>Public name (optional)
                     <input type="text" name="public_name" maxlength="100" autocomplete="off" value="{{ $commentRetry && is_string(old('public_name')) ? old('public_name') : '' }}">
                 </label>
             </details>
-            <label class="film-agree"><input name="promise" type="checkbox" value="1" required>
-                <span>I’ll keep this conversation welcoming and focused on creative work. No campaigning, harassment or spam.</span>
-            </label>
-            <small>Approved comments are public. Leave out contact details and order numbers.</small>
+            @if($shortDiscussion)
+                <small class="film-visibility">Public after review</small>
+                <div class="film-consent">
+                    <label class="film-agree"><input name="promise" type="checkbox" value="1" required aria-label="I agree to the community rules"> I agree to the</label>
+                    <details class="film-rules">
+                        <summary>community rules</summary>
+                        <p>Be kind and stay on topic. No campaigning, harassment or spam. Keep order numbers and contact details private.</p>
+                    </details>
+                </div>
+            @else
+                <label class="film-agree"><input name="promise" type="checkbox" value="1" required>
+                    <span>I’ll keep this conversation welcoming and focused on creative work. No campaigning, harassment or spam.</span>
+                </label>
+                <small>Approved comments are public. Leave out contact details and order numbers.</small>
+            @endif
             <div class="inline-actions">
-                <button class="button compact">Submit comment</button>
-                <a class="text-link" href="{{ route('marketplace.public.community.mine') }}">My contributions</a>
+                <button class="button compact" type="submit">{{ $shortDiscussion ? 'Send' : 'Submit comment' }}</button>
+                @unless($shortDiscussion)<a class="button compact secondary" href="{{ route('marketplace.public.community.mine') }}">My contributions</a>@endunless
             </div>
         </form>
     @else
-        <p><a class="text-link" href="{{ route('marketplace.public.account') }}">Sign in to comment</a> or report a concern.</p>
+        <p><a class="button secondary compact" href="{{ route('marketplace.public.account') }}">Sign in to comment</a> or report a concern.</p>
     @endif
     @forelse($filmComments as $comment)
-        <article class="film-answer">
-            <strong>{{ $comment->public_name }}</strong>
-            <small>{{ match ($comment->actor_kind) { 'maker' => 'Maker', 'market' => 'Organizer', default => 'Member' } }} · <time datetime="{{ $comment->published_at->toIso8601String() }}">{{ $comment->published_at->format('M j, Y') }}</time></small>
-            <p>{{ $comment->body }}</p>
+        <article class="film-answer" @if($comment->parent_id) data-response @endif id="answer-{{ $comment->id }}" tabindex="-1" @if($focusAnswer?->is($comment)) data-focus-answer @endif>
+            @if($comment->maker)
+                @include('marketplace.partials.craft-avatar', ['maker' => $comment->maker])
+            @else
+                <span class="craft-avatar craft-initial" aria-hidden="true">{{ mb_substr($comment->public_name, 0, 1) }}</span>
+            @endif
+            <div class="answer-message">
+                @if($comment->parent && !$filmComments->contains('id', $comment->parent_id))
+                    <a class="answer-context" href="{{ route('marketplace.public.watch.discussion', $comment->parent_id) }}">{{ Str::limit($comment->parent->body, 75) }}</a>
+                @endif
+                <div class="answer-head">
+                    <strong>{{ $comment->public_name }}</strong>
+                    @if($comment->actor_kind !== 'customer')<span>{{ $comment->actor_kind === 'maker' ? 'Maker' : 'Organizer' }}</span>@endif
+                    @unless($comment->parent_id)
+                        @include('marketplace.partials.top-comment', ['candidate' => $comment->id])
+                    @endunless
+                </div>
+                <p>{{ $comment->body }}</p>
+            </div>
+            <div class="answer-tools">
+                <time datetime="{{ $comment->published_at->toIso8601String() }}" title="{{ $comment->published_at->format('M j, Y') }}">{{ $comment->published_at->format('M j') }}</time>
+                @include('marketplace.partials.comment-heart', ['member' => $commentViewer, 'note' => $comment,
+                    'endpoint' => route('marketplace.public.watch.comments.like', [$video->id, $comment->id]), 'edition' => $video->revision])
+                @if($commentViewer && !$comment->parent_id && $commentViewer->id !== $comment->identity_id)
+                    <button type="button" data-reply-to="{{ $comment->id }}" data-reply-name="{{ $comment->public_name }}">Reply</button>
+                @endif
+            </div>
+            <span data-community-status role="status"></span>
             @if($commentViewer?->id === $comment->identity_id)
                 <details>
-                    <summary>Withdraw comment</summary>
+                    <summary aria-label="Withdraw comment"><span aria-hidden="true">•••</span></summary>
                     <form method="post" action="{{ route('marketplace.public.watch.comments.withdraw', [$video->id, $comment->id]) }}">
                         @csrf
                         @if($clipOrigin)<input type="hidden" name="clip_origin" value="{{ $clipOrigin }}">@endif
@@ -84,7 +141,7 @@
             @elseif($commentViewer)
                 @php($reportErrors = $errors->getBag('videoReport'.$comment->id))
                 <details @if($reportErrors->any()) open @endif>
-                    <summary>Report this comment</summary>
+                    <summary aria-label="Report this comment"><span aria-hidden="true">•••</span></summary>
                     <form class="stack" method="post" action="{{ route('marketplace.public.watch.comments.report', [$video->id, $comment->id]) }}">
                         @csrf
                         <input type="hidden" name="comments_page" value="{{ $filmComments->currentPage() }}">
@@ -108,7 +165,7 @@
             @endif
         </article>
     @empty
-        <p>No comments yet. What would you like to know about this maker’s work?</p>
+        @unless($shortDiscussion && $commentViewer)<p>No comments yet. What would you like to know about this maker’s work?</p>@endunless
     @endforelse
     @if($filmComments->hasPages())
         <nav class="inline-actions" aria-label="Video comments">

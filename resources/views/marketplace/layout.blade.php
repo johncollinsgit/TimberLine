@@ -4,14 +4,21 @@
     $guestAccount = request()->routeIs('marketplace.public.account', 'marketplace.public.join*', 'marketplace.public.facebook.email', 'marketplace.public.password.setup') && !isset($identity);
 @endphp
 <!doctype html>
-<html lang="en" class="market-public-site">
+<html lang="en" class="market-public-site"@if($basketPreview ?? false) data-basket-preview @endif>
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <meta name="description" content="Meet independent makers, watch them work and shop at markets across Upstate South Carolina, western North Carolina and north Georgia.">
-    <title>@yield('title', 'The maker market') — Markets & Makers</title>
-    <link rel="icon" type="image/png" href="/images/marketplace/markets-makers-mark.png?v=tent">
-    @if($publicMarket)
+    @if($basketPreview ?? false)
+        <meta name="description" content="Find markets. Discover makers. Shop small.">
+        <title>@yield('title', 'Shop small') — Maker &amp; Basket</title>
+    @else
+        <meta name="description" content="Meet independent makers, watch them work and shop at markets across Upstate South Carolina, western North Carolina and north Georgia.">
+        <title>@yield('title', 'The maker market') — Markets & Makers</title>
+    @endif
+    @unless($basketPreview ?? false)
+        <link rel="icon" type="image/png" href="/images/marketplace/markets-makers-mark.png?v=tent">
+    @endunless
+    @if($publicMarket && ! ($basketPreview ?? false))
         @include('marketplace.partials.app-head')
         @if(request()->routeIs('marketplace.public.home', 'marketplace.public.join*', 'marketplace.public.sell'))
             @include('marketplace.partials.share-preview', ['audience' => request()->routeIs('marketplace.public.sell') ? 'maker' : ($role ?? null)])
@@ -19,6 +26,9 @@
     @endif
     @vite(['resources/css/marketplace.css', 'resources/js/marketplace-mobile-menu.js'])
     @stack('head')
+    @if($basketPreview ?? false)
+        @include('marketplace.partials.basket-head')
+    @endif
 </head>
 <body class="@yield('page-class') @yield('body-mode'){{ $guestAccount ? 'market-guest-account' : '' }} {{ request()->routeIs('marketplace.operator.*', 'marketplace.workspace.*', 'marketplace.public.maker.*') ? 'workspace-screen' : '' }}">
 <a class="skip-link" href="#main">Skip to content</a>
@@ -36,17 +46,21 @@
         ['Markets', '/markets', 'markets', ['marketplace.public.markets.*']],
         ['Shop', '/shop', 'shop', ['marketplace.public.shop.*', 'marketplace.public.product', 'marketplace.public.cart', 'marketplace.public.checkout.*']],
         ['Watch', '/watch', 'watch', ['marketplace.public.watch.show', 'marketplace.public.watch.live']],
-        ['Stories', '/stories', 'stories', ['marketplace.public.market-feed', 'marketplace.public.community.*']],
+        [($basketPreview ?? false) ? 'Community' : 'Stories', '/stories', 'stories', ['marketplace.public.market-feed', 'marketplace.public.community.*', 'marketplace.public.social.*']],
     ];
 @endphp
 <div class="market-masthead{{ request()->routeIs('marketplace.public.sell') ? ' market-masthead-sell' : '' }}">
 <header class="site-header">
     @include('marketplace.partials.mobile-navigation')
-    <a class="wordmark" href="{{ $marketRoot }}/" aria-label="Markets and Makers home">
+    <a class="wordmark" href="{{ $marketRoot }}/" aria-label="{{ ($basketPreview ?? false) ? 'Maker and Basket home' : 'Markets and Makers home' }}">
+        @if($basketPreview ?? false)
+            @include('marketplace.partials.basket-wordmark')
+        @else
         <picture>
             <source type="image/webp" media="(prefers-reduced-motion: no-preference)" srcset="/images/marketplace/tent-opening.webp">
             <img class="market-wordmark" src="/images/marketplace/markets-makers-wordmark.png?v=tent" width="800" height="270" alt="Markets &amp; Makers">
         </picture>
+        @endif
     </a>
     @if($homeSearch)
         <div class="home-desktop-search">@yield('home-search')</div>

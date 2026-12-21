@@ -119,6 +119,7 @@ class MemberSession
     {
         $venueIntent = $request->session()->pull('mm_follow_venue');
         $contactIntent = $request->session()->pull('mm_contact_organizer');
+        $application = $request->session()->pull('mm_application_return');
         if ($destination['security']) {
             return redirect()->route('marketplace.public.account.security');
         }
@@ -164,8 +165,20 @@ class MemberSession
         }
         if ($destination['role'] === 'maker') {
             $workspaces = app(MakerWorkspaces::class);
+            $shops = $workspaces->owned($identity);
+            // Require the same specific sign-in flow in this browser, never a user-supplied return URL.
+            if ($application && MarketApplications::previewEnabled() && ($application['expires'] ?? 0) > now()->timestamp
+                && ! $request->session()->has('url.intended') && empty($destination['maker']) && empty($destination['follow_id'])
+                && ($application['market'] ?? null) === (self::marketIntent($destination)['market'] ?? null)
+                && $shops->whereIn('status', ['approved', 'pending'])->isNotEmpty()) {
+                $event = Market::where('status', 'published')->whereNull('superseded_by_market_id')
+                    ->where('starts_at', '>', now())->find($application['market']);
+                if ($event) {
+                    return redirect()->route('marketplace.public.applications.apply', $event->id);
+                }
+            }
 
-            return redirect()->to($workspaces->home($identity, $workspaces->owned($identity), $destination['maker'] ?? null));
+            return redirect()->to($workspaces->home($identity, $shops, $destination['maker'] ?? null));
         }
         if ($destination['role'] === 'customer' && ($marketId = self::marketIntent($destination)['market'] ?? null)) {
             $market = Market::where('status', 'published')->whereNull('superseded_by_market_id')

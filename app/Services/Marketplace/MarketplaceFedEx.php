@@ -187,7 +187,7 @@ class MarketplaceFedEx
         $settings = app(MarketplaceAccess::class)->settings()->readiness;
 
         return hash('sha256', json_encode([app(MarketplaceCheckout::class)->owner($request), $this->account(), $boxes, $lines,
-            $settings['promotion_bps'] ?? 0, $settings['free_shipping_promotion'] ?? false, $settings['free_shipping_credit_per_maker_cents'] ?? null, app(WebsiteStripeService::class)->live()], JSON_THROW_ON_ERROR));
+            $settings['promotion_bps'] ?? 0, ...(! empty($settings['maker_sale_bps']) ? [$settings['maker_sale_bps']] : []), $settings['free_shipping_promotion'] ?? false, $settings['free_shipping_credit_per_maker_cents'] ?? null, app(WebsiteStripeService::class)->live()], JSON_THROW_ON_ERROR));
     }
 
     public function quote(Request $request, array $entries): void

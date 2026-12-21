@@ -83,7 +83,9 @@ class MarketplaceCardWindow
                 : 'We couldn’t verify the total. Your card hasn’t been charged. Review your bag and try again.';
             throw ValidationException::withMessages(['checkout' => $message])->redirectTo('/cart');
         }
-        $checkout = DB::transaction(function () use ($checkout, $quote) {
+        $customer = ! isset($checkout->provider_cart['quote']) && config('marketplace.stripe_platform.saved_cards')
+            ? app(MarketplaceSavedCards::class)->prepare($checkout) : null;
+        $checkout = DB::transaction(function () use ($checkout, $quote, $customer) {
             $cap = app(MarketplacePilotCap::class);
             $limited = $cap->applies($checkout->snapshot['merchant']);
             if ($limited) {
@@ -100,6 +102,7 @@ class MarketplaceCardWindow
                     return null;
                 }
                 $locked->update(['provider_cart' => ['quote' => $quote, 'authorized_cents' => $quote['total'],
+                    ...($customer ? ['stripe_customer' => $customer] : []),
                     'revision' => 0, 'url' => '/checkout/'.$locked->uuid]]);
             }
 
@@ -122,6 +125,9 @@ class MarketplaceCardWindow
             'payment_method_types' => ['card'], 'capture_method' => 'manual',
             'metadata' => ['marketplace_checkout' => $checkout->uuid, 'marketplace_nonce' => $checkout->snapshot['nonce'],
                 'marketplace_store' => (string) $merchant['store_id']]];
+        if (isset($checkout->provider_cart['stripe_customer'])) {
+            $payload['customer'] = $checkout->provider_cart['stripe_customer'];
+        }
         if ($address = $this->prices->delivery($checkout->snapshot)) {
             $payload['shipping'] = $address;
         }
@@ -158,6 +164,7 @@ class MarketplaceCardWindow
         $merchant = $row->snapshot['merchant'];
         abort_unless(preg_match('/^pi_[a-zA-Z0-9]+$/D', $intent['id'] ?? '')
             && (! $row->provider_payment_ref || $intent['id'] === $row->provider_payment_ref)
+            && (! isset($row->provider_cart['stripe_customer']) || ($intent['customer'] ?? null) === $row->provider_cart['stripe_customer'])
             && ($intent['metadata']['marketplace_checkout'] ?? '') === $row->uuid
             && ($intent['metadata']['marketplace_nonce'] ?? '') === $row->snapshot['nonce']
             && ($intent['metadata']['marketplace_store'] ?? '') === (string) $merchant['store_id']

@@ -247,7 +247,7 @@ test('no-charge Local Ad needs independent review and exact maker approval, expi
     expect((int) DB::table('marketplace_local_ad_days')->value('views'))->toBe(1)->and((int) DB::table('marketplace_local_ad_days')->value('clicks'))->toBe(1);
     $this->get($this->host.'/stories')->assertDontSee('A bowl for broth');
     $this->defaultCookies = [];
-    $this->withSession(['marketplace_identity' => $this->owner->id])->get($this->host.'/advertising?maker='.$this->maker->id)->assertSee('1 measured view')->assertDontSee('viewer_key');
+    $this->withSession(['marketplace_identity' => $this->owner->id])->get($this->host.'/advertising?maker='.$this->maker->id)->assertSee('1 measured view')->assertSee('Click-through rate (CTR)')->assertSee('100.00%')->assertDontSee('viewer_key');
     $this->actingAs($this->staff)->post($ops, [...$proposal, 'copy' => 'New review needed'])->assertRedirect();
     expect($ad->fresh()->status)->toBe('proposed')->and($ad->fresh()->approved_by)->toBeNull();
     $this->actingAs($owner)->post($decide, ['decision' => 'approve', 'revision' => $ad->revision, 'consent' => '1'])->assertConflict();
@@ -383,4 +383,44 @@ test('home and Maker Feed spotlights require separate approvals, dates and view 
     $this->post($this->ops.'/advertising/'.$home, ['status' => 'closed', 'response' => 'Closed.'])->assertRedirect();
     expect($service->placement($visitor, 'home'))->toBeNull()
         ->and($service->placement($visitor)['ad']->request_id)->toBe($feed);
+});
+
+test('campaign CTR uses matching totals and keeps missing observations distinct from no clicks', function () {
+    $day = now(config('marketplace.timezone'))->subDays(2)->startOfDay()->toImmutable();
+    $reports = app(\App\Services\Marketplace\MarketplaceAdvertising::class);
+    $id = DB::table('marketplace_ad_requests')->insertGetId(['maker_id' => $this->maker->id, 'placement' => 'market', 'title' => 'Open studio', 'brief' => 'Ceramics', 'budget_cents' => 7500,
+        'desired_start' => $day->toDateString(), 'status' => 'reviewing', 'created_at' => $day, 'updated_at' => $day]);
+    $rows = DB::table('marketplace_ad_reports');
+    $entry = ['request_id' => $id, 'evidence' => 'Verified fixture', 'reviewer_id' => $this->staff->id, 'created_at' => $day, 'updated_at' => $day];
+    $read = fn () => $reports->summary($this->maker->id, $day, $day->addDays(2))['ctr'];
+    expect($read())->toBeNull();
+    $rows->insert($entry + ['report_date' => $day->toDateString(), 'impressions' => 0, 'clicks' => 0]);
+    expect($read())->toBeNull();
+    $rows->where('request_id', $id)->update(['impressions' => 50]);
+    expect($read())->toBe(0.0);
+    $rows->insert($entry + ['report_date' => $day->addDay()->toDateString(), 'impressions' => 1450, 'clicks' => 30]);
+    expect($read())->toBe(2.0);
+    $rows->insert($entry + ['report_date' => $day->addDays(2)->toDateString(), 'impressions' => 200, 'clicks' => null]);
+    expect($read())->toBeNull();
+});
+
+test('the shop owner can send one free inquiry at the displayed placement price without subscribing', function () {
+    $me = ['marketplace_identity' => $this->owner->id];
+    $version = \App\Services\Marketplace\PilotPolicy::current()['version'];
+    $quote = \App\Services\Marketplace\MarketplaceAdvertising::prices()['home'];
+    $form = $this->withSession($me)->get($this->host.'/advertising?maker='.$this->maker->id)
+        ->assertOk()->assertSee('Send free inquiry')->assertSee('No payment or subscription');
+    expect(substr_count($form->getContent(), 'form="placement-request" name="placement"'))->toBe(6);
+    $url = $this->host.'/maker/'.$this->maker->id.'/advertising';
+    $inquiry = ['placement' => 'home', 'title' => 'Spring stoneware', 'brief' => 'A new bowl glaze', 'desired_start' => today()->addDay()->toDateString(), 'budget' => '', 'use_listed_price' => '1'];
+    $this->post($url, $inquiry)->assertSessionHasErrors('version');
+    $this->post($url, $inquiry + ['version' => $version + 1])->assertConflict();
+    expect(DB::table('marketplace_ad_requests')->count())->toBe(0);
+    $this->post($url, $inquiry + ['version' => $version])->assertSessionHasNoErrors()->assertRedirect();
+    $request = DB::table('marketplace_ad_requests')->sole();
+    expect($request->maker_id)->toBe($this->maker->id)->and($request->placement)->toBe('home')
+        ->and($request->budget_cents)->toBe($quote)->and($request->status)->toBe('requested');
+    $this->get($this->host.'/advertising?maker='.$this->maker->id)->assertSeeInOrder(['Spring stoneware', 'Send free inquiry']);
+    expect(DB::table('marketplace_local_ads')->count())->toBe(0)
+        ->and(DB::table('marketplace_ad_reports')->count())->toBe(0);
 });

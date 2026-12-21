@@ -1,10 +1,9 @@
 @extends('marketplace.layout')
 @section('title', $circle->name)
 @section('content')
-<div class="page-shell community-page social-network community-photo-page">
+<div class="page-shell community-page social-network network-circle community-photo-page">
     @include('marketplace.community.photo-heading', [
         'heading' => $circle->name, 'description' => $circle->introduction, 'backUrl' => route('marketplace.public.social.hub'), 'backLabel' => 'Circles and friends',
-        'actionUrl' => '#discussion', 'actionLabel' => 'Circle discussion',
     ])
     @if(!$viewer)<a class="button" href="{{ route('marketplace.public.join') }}">Join the community</a>@elseif($actors->isEmpty())<a class="button" href="{{ route('marketplace.public.social.hub') }}#preferences">Set up your community profile</a>@endif
     @foreach($actors as $key=>$label)
@@ -19,6 +18,30 @@
             </form>
         @endif
     @endforeach
+    <h2 id="discussion">Circle discussion</h2>
+    @if($postActors->isNotEmpty())
+        <details class="community-compose" @if($errors->any()) open @endif><summary>Share with the circle</summary>
+            <form class="stack community-form" method="post" enctype="multipart/form-data" action="{{ route('marketplace.public.community.store') }}">@csrf
+                <input name="request_key" type="hidden" value="{{ old('request_key',(string)Str::uuid()) }}"><input name="circle_id" type="hidden" value="{{ $circle->id }}">
+                <small>Anyone can see approved posts and circle members.</small>
+                <label>Post publicly as<select name="actor">@foreach($postActors as $key=>$label)<option value="{{ str_starts_with($key,'person:')?'customer':$key }}">{{ $label }}</option>@endforeach</select></label>
+                <label>Post or recommendation<textarea name="body" maxlength="3000">{{ old('body') }}</textarea></label>
+                <label>Photo<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+                <label>Describe the photo<input name="alt" maxlength="200" value="{{ old('alt') }}"></label>
+                <label>Recommend a maker with a photo and a reason<select name="recommended_maker_id"><option value="">Regular post</option>@foreach($choices as $id=>$label)<option value="{{ $id }}">{{ $label }}</option>@endforeach</select></label>
+                <button class="button">Submit for publication</button>
+            </form>
+        </details>
+    @endif
+    @forelse($posts as $entry)
+        @if($recommended=$recommendations->get($entry->id))<p><strong>{{ $entry->public_name }} recommends</strong> <a class="community-author" href="{{ route('marketplace.public.maker',$recommended->slug) }}">{{ $recommended->name }}</a></p>@endif
+        @include('marketplace.community.entry')
+        @if($moderators->isNotEmpty())<form method="post" action="{{ route('marketplace.public.social.circle.moderate',$circle->id) }}">@csrf
+            <input type="hidden" name="actor" value="{{ $moderators->keys()->first() }}"><input type="hidden" name="entry" value="{{ $entry->id }}"><button class="text-button">Remove post</button>
+        </form>@endif
+    @empty<p>No published posts yet.</p>@endforelse
+    {{ $posts->links('marketplace.partials.pagination') }}
+    <details class="network-members" @if($find || ($moderators->isNotEmpty() && $reported->isNotEmpty())) open @endif><summary>Members &amp; tools</summary>
     <section class="community-entry"><h2>Members</h2><ul class="social-roster">
         @foreach($active as $key=>$seat)@if($names->has($key))
             <li><a class="community-author roster-profile" href="{{ route('marketplace.public.social.profile',[$seat->actor_kind,$seat->actor_id]) }}">@if($seat->actor_kind === 'maker' && ($memberMaker = $memberMakers->get($seat->actor_id)))@include('marketplace.partials.craft-avatar', ['maker' => $memberMaker])@else<span class="craft-avatar craft-initial" aria-hidden="true">{{ mb_substr($names[$key], 0, 1) }}</span>@endif{{ $names[$key] }}</a>@if($seat->moderator) · Moderator @endif</li>
@@ -55,31 +78,10 @@
             @endif @endforeach
         </details>
     @endif
+    </details>
     @if($markets->isNotEmpty())<section class="community-entry"><h2>Find our makers at a market</h2>@foreach($markets as $market)
-        <p><a class="community-author" href="{{ route('marketplace.public.markets.show',$market->slug) }}">{{ $market->name }}</a> · {{ $market->starts_at->timezone($market->timezone)->format('M j, Y') }}</p>
+        <p><a class="button secondary compact" href="{{ route('marketplace.public.markets.show',$market->slug) }}">{{ $market->name }}</a> · {{ $market->starts_at->timezone($market->timezone)->format('M j, Y') }}</p>
     @endforeach</section>@endif
-    <h2 id="discussion">Circle discussion</h2>
-    @if($postActors->isNotEmpty())
-        <details class="community-compose" @if($errors->any()) open @endif><summary>Share a photo, post or maker recommendation</summary>
-            <form class="stack community-form" method="post" enctype="multipart/form-data" action="{{ route('marketplace.public.community.store') }}">@csrf
-                <input name="request_key" type="hidden" value="{{ old('request_key',(string)Str::uuid()) }}"><input name="circle_id" type="hidden" value="{{ $circle->id }}">
-                <label>Post publicly as<select name="actor">@foreach($postActors as $key=>$label)<option value="{{ str_starts_with($key,'person:')?'customer':$key }}">{{ $label }}</option>@endforeach</select></label>
-                <label>Post or recommendation<textarea name="body" maxlength="3000">{{ old('body') }}</textarea></label>
-                <label>Photo<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
-                <label>Describe the photo<input name="alt" maxlength="200" value="{{ old('alt') }}"></label>
-                <label>Recommend a maker (include a photo and why you recommend them)<select name="recommended_maker_id"><option value="">Regular post</option>@foreach($choices as $id=>$label)<option value="{{ $id }}">{{ $label }}</option>@endforeach</select></label>
-                <button class="button">Submit for publication</button>
-            </form>
-        </details>
-    @endif
-    @forelse($posts as $entry)
-        @if($recommended=$recommendations->get($entry->id))<p><strong>{{ $entry->public_name }} recommends</strong> <a class="community-author" href="{{ route('marketplace.public.maker',$recommended->slug) }}">{{ $recommended->name }}</a></p>@endif
-        @include('marketplace.community.entry')
-        @if($moderators->isNotEmpty())<form method="post" action="{{ route('marketplace.public.social.circle.moderate',$circle->id) }}">@csrf
-            <input type="hidden" name="actor" value="{{ $moderators->keys()->first() }}"><input type="hidden" name="entry" value="{{ $entry->id }}"><button class="text-button">Remove post</button>
-        </form>@endif
-    @empty<p>No published posts yet.</p>@endforelse
-    {{ $posts->links('marketplace.partials.pagination') }}
     @if($viewer)@include('marketplace.social.report',['reportKind'=>'circle','reportId'=>$circle->id])@endif
 </div>
 @endsection

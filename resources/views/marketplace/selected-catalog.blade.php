@@ -10,9 +10,10 @@
     @endif
     <header class="ms-heading">
         <h1>Shopify</h1>
-        <a class="text-link" href="{{ route('marketplace.public.maker', ['slug'=>$maker->slug, 'section'=>'products', 'visitor'=>1]) }}">View my shop</a>
+        <a class="button compact secondary" href="{{ route('marketplace.public.maker', ['slug'=>$maker->slug, 'section'=>'products', 'visitor'=>1]) }}">View my shop</a>
     </header>
     @php
+        $liveInstallations = \App\Models\Marketplace\Setting::find(1)?->readiness['live_shopify_installations'] ?? [];
         $wallets = collect($walletOptions)->keyBy('id');
         $agreements = \App\Services\Marketplace\ChannelAgreement::receipts($maker->id)->get();
     @endphp
@@ -28,7 +29,7 @@
                 @include('marketplace.partials.channel-consent', ['domain' => $connection->payload['domain']])
                 <button class="button">Accept and resume updates</button>
             </form>
-            <a class="text-link" href="https://admin.shopify.com/store/{{ Str::before($connection->payload['domain'], '.') }}/apps/{{ config('evergrove_channel.client_id') }}">Manage connection in Shopify</a>
+            <a class="button secondary compact" href="https://admin.shopify.com/store/{{ Str::before($connection->payload['domain'], '.') }}/apps/{{ config('evergrove_channel.client_id') }}">Manage connection in Shopify</a>
         </section>
         @continue
     @endif
@@ -38,17 +39,16 @@
     <section class="ms-connected">
         <div class="ms-store-header">
             <h2>{{ $connection->payload['domain'] }}</h2>
-            <span class="ms-connected-label">Connected</span>
+            <span class="ms-connected-label">Catalog connected</span>
         </div>
         <div class="ms-store-actions">
             <a class="button" href="{{ route('marketplace.public.bring', ['id'=>$maker->id, 'store'=>$connection->id]) }}">Choose products</a>
-            <a class="text-link" href="{{ $adminUrl }}/products">Edit in Shopify</a>
+            <a class="button compact secondary" href="{{ $adminUrl }}/products">Edit in Shopify</a>
         </div>
-        @if(config('evergrove_channel.paid_enabled'))
-            <a class="text-link ms-billing" href="{{ $adminUrl }}/charges/{{ config('evergrove_channel.handle') }}/pricing_plans">Review Shopify billing</a>
-        @else
-            <p class="ms-billing">Checkout off until Shopify verifies billing.</p>
-        @endif
+        @include('marketplace.partials.shopify-checkout-status', [
+            'installationId' => $connection->id, 'shopDomain' => $connection->payload['domain'],
+            'sandbox' => ($connection->payload['mode'] ?? null) === 'test',
+        ])
         @if($wallets->has($connection->id))
             @include('marketplace.partials.shop-pay-option', ['option' => $wallets->get($connection->id), 'showDomain' => false])
         @endif
@@ -66,11 +66,14 @@
             @if($direct->isEmpty() || $page)
                 @if($channel === 'connected')
                     <p class="ms-channel"><strong>Sales channel connected</strong></p>
-                    @if(config('evergrove_channel.paid_enabled'))
-                        <a class="text-link" href="https://admin.shopify.com/store/{{ Str::before($domain, '.') }}/charges/{{ config('evergrove_channel.handle') }}/pricing_plans">Review Shopify billing</a>
-                    @else
-                        <p>Checkout off until Shopify verifies billing.</p>
-                    @endif
+                    @php
+                        $retailInstall = \App\Services\Marketplace\StoreOrderChannels::connections($maker)
+                            ->first(fn ($row) => $row->kind === 'mm_hosted_store_install' && ($row->payload['domain'] ?? null) === $domain);
+                    @endphp
+                    @include('marketplace.partials.shopify-checkout-status', [
+                        'installationId' => $retailInstall?->id, 'shopDomain' => $domain,
+                        'sandbox' => ($retailInstall?->payload['mode'] ?? null) === 'test',
+                    ])
                 @elseif(app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->enabled())
                     <details class="ms-channel" @if(in_array($channel,['prepared','expired','agreement_required'], true) || !$domain || $channel === 'unlinked') open @endif>
                         <summary>Shopify sales channel <span>{{ match ($channel) { 'prepared'=>'Waiting for Shopify', 'expired'=>'Request expired', 'unavailable'=>'Check store access', default=>'Set up' } }}</span></summary>
@@ -106,7 +109,7 @@
         <details class="ms-setting ms-agreements">
             <summary>Agreement receipts</summary>
             @foreach($agreements as $receipt)
-                <a class="text-link" href="{{ route('marketplace.public.channel.agreement-receipt', [$maker->id, $receipt->uuid]) }}">
+                <a class="button compact secondary" href="{{ route('marketplace.public.channel.agreement-receipt', [$maker->id, $receipt->uuid]) }}">
                     {{ $receipt->payload['domain'] }} · {{ $receipt->created_at->format('M j, Y') }}
                 </a>
             @endforeach

@@ -18,7 +18,7 @@ class CommunityEntry extends Model
 
     protected function casts(): array
     {
-        return ['published_at' => 'datetime', 'reported_at' => 'datetime'];
+        return ['story_context' => 'array', 'published_at' => 'datetime', 'reported_at' => 'datetime'];
     }
 
     public function identity(): BelongsTo
@@ -61,13 +61,15 @@ class CommunityEntry extends Model
         return $this->belongsTo(MakerVideo::class);
     }
 
-    public function scopePublished(Builder $query, int|array|null $videoId = null): Builder
+    public function scopePublished(Builder $query, int|array|Builder|null $videoId = null, bool $includeReplies = true): Builder
     {
         // Video discussions only belong on the public edition viewers commented on.
         return $query->where('status', 'published')
-            ->when(is_array($videoId), fn ($q) => $q->whereIn('video_id', $videoId), fn ($q) => $q->where('video_id', $videoId))
+            ->when(is_array($videoId) || $videoId instanceof Builder, fn ($q) => $q->whereIn('video_id', $videoId), fn ($q) => $q->where('video_id', $videoId))
             ->when($videoId !== null, fn ($q) => $q->whereHas('video', fn ($video) => $video->published()
                 ->whereColumn('marketplace_videos.revision', 'marketplace_community_entries.video_revision')))
+            ->when($videoId !== null && $includeReplies, fn ($q) => $q->where(fn ($rows) => $rows
+                ->whereNull('parent_id')->orWhereIn('parent_id', self::published($videoId, false)->whereNull('parent_id')->select('id'))))
             ->whereNotIn('id', DB::table('marketplace_circle_posts')->select('entry_id')
                 ->whereNotIn('circle_id', app(MakerCircles::class)->circles()->select('id')))
             ->whereHas('identity', fn ($identity) => $identity->where('active', true))
@@ -87,7 +89,7 @@ class CommunityEntry extends Model
 
     public function scopeForFeed(Builder $query, ?Identity $viewer): Builder
     {
-        return $query->visible()->with(['photo', 'maker:id,name,slug,image_url', 'market:id,name,slug,image_url'])
+        return $query->visible()->with(['photo', 'maker:id,name,slug,image_url,status', 'market:id,name,slug,image_url'])
             ->withCount(['likes', 'replies' => fn ($replies) => $replies->published()])
             ->withExists(['likes as viewer_likes' => fn ($likes) => $likes->where('identity_id', $viewer?->id ?? 0)]);
     }

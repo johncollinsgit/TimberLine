@@ -1,0 +1,48 @@
+.mm-console .maker-quality {
+    display: grid;
+    gap: 12px;
+    max-width: 640px;
+    margin: 0 auto;
+    overflow-wrap: anywhere;
+    color: #243d30;
+    line-height: 1.4;
+}
+.maker-quality > header {
+    padding: 18px 16px 32px;
+    background: linear-gradient(108deg, #fffcf5 6%, #fffcf5de 38%, transparent 85%), url('/images/marketplace/welcome/blue-ridge-email.jpg') center 65% / cover;
+    border-radius: 16px;
+}
+.mm-console .maker-quality :is(h1,h2,p,dl,dd,form) { margin: 0; }
+.mm-console .maker-quality h1 { font-size: clamp(26px,4vw,32px); margin: 5px 0; }
+.mm-console .maker-quality h2 { font-size: 20px; }
+.maker-quality .mq-card {
+    background: #fffefa;
+    border: 1px solid #dbdace;
+    padding-inline: 14px;
+    border-radius: 14px;
+    min-width: 0;
+}
+.maker-quality :is(article,section).mq-card { display:grid; gap: 8px; padding-block: 14px; }
+.maker-quality dl > div {
+    display: grid;
+    gap: 6px 10px;
+    align-items: baseline;
+    grid-template-columns: minmax(0,1fr) auto;
+    padding-block: 14px;
+    border-bottom: 1px solid #e6e5da;
+    font-size: 15px;
+}
+.maker-quality dd { font-variant-numeric: tabular-nums; font-weight: 650; }
+.mm-console .maker-quality :is(.mq-detail,details p,small) { grid-column: 1/-1; color: #506151; font-size: 14px; font-weight: 400; }
+.maker-quality summary { display: flex; justify-content: space-between; cursor:pointer; align-items: center; min-height: 50px; font-weight: 650; }
+.maker-quality summary::-webkit-details-marker { display: none; }
+.maker-quality summary::after { content: '+'; font-size: 22px; }
+.maker-quality [open] > summary::after { content: '−'; }
+.mm-console .maker-quality details p { margin-bottom: 12px; }
+.mm-console .maker-quality form { display:grid; gap:12px; padding-block: 4px 14px; }
+.mm-console .maker-quality label { display:grid; gap: 5px; font-size: 14px; }
+.mm-console .maker-quality :is(textarea,select,button) { width:100%; min-width:0; min-height:46px; font-size:16px; border-radius:10px; padding:10px; }
+.mm-console .maker-quality button { background:#203e2b; color:#fff; border:none; cursor:pointer; }
+.mm-console .maker-quality details { margin: 0; padding-block: 0; }
+.mm-console .maker-quality .mq-card > details { padding-inline: 0; border: none; background: transparent; }
+.mm-console .maker-quality summary { padding-block: 0; font-size: 15px; }

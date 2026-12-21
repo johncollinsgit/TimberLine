@@ -49,6 +49,7 @@
             @include('marketplace.partials.product-links')
         </div>
     </div>
+    @include('marketplace.reviews.product', ['signedIn' => !empty($shopIdentity)])
     @include('marketplace.partials.maker-people')
     @include('marketplace.partials.product-market-map')
     @if($related->isNotEmpty())

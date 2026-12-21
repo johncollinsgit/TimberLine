@@ -1,0 +1,269 @@
+<?php
+
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Listing;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Membership;
+use App\Models\Marketplace\Operation;
+use App\Models\Marketplace\Order;
+use App\Models\Marketplace\ProductReview;
+use App\Models\Marketplace\ProductReviewReport;
+use App\Models\User;
+use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+
+beforeEach(function (): void {
+    $this->operator = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    config(['app.url' => 'https://app.reviews.test', 'marketplace.operator_user_ids' => [$this->operator->id],
+        'marketplace.basket_design_preview' => true, 'marketplace.product_reviews' => true, 'marketplace.enabled' => true, 'marketplace.checkout_provider' => 'shopify', 'marketplace.host' => 'feedback.market.test']);
+    Route::middleware('web')->group(base_path('routes/marketplace.php'));
+    $routes = new RouteCollection;
+    foreach (collect(Route::getRoutes()->getRoutes())->sortBy(fn ($route) => str_starts_with((string) $route->getName(), 'marketplace.public.') ? 0 : 1) as $route) {
+        $routes->add($route);
+    }
+    Route::setRoutes($routes);
+    $this->withoutVite();
+    Http::preventStrayRequests();
+    Queue::fake();
+
+    $this->buyer = Identity::create(['email' => 'private-buyer@example.test', 'active' => true]);
+    $this->vendor = Identity::create(['email' => 'vendor@example.test', 'active' => true]);
+    $this->maker = Maker::create(['name' => 'Sage Studio', 'slug' => 'sage-studio', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Local pottery']);
+    Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->vendor->id, 'role' => 'owner', 'active' => true]);
+    $this->order = Order::create(['checkout_id' => 1, 'identity_id' => $this->buyer->id, 'number' => 'MM-PRIVATE',
+        'provider_order_gid' => 'fixture-123', 'customer' => ['email' => $this->buyer->email], 'email_hash' => hash('sha256', $this->buyer->email),
+        'group_key' => 'shipping', 'total_cents' => 2000, 'merchandise_cents' => 2000, 'status' => 'paid', 'test_mode' => false, 'shipping_allocated_at' => now()]);
+    $this->line = $this->order->lines()->create(['maker_id' => $this->maker->id, 'listing_id' => 1, 'provider_line_gid' => 'fixture-1', 'title' => 'Green mug',
+        'quantity' => 2, 'unit_price_cents' => 1000, 'maker_unit_cents' => 925, 'rate_id' => 1, 'fulfillment_status' => 'fulfilled', 'fulfilled_at' => now()]);
+    $this->base = 'https://feedback.market.test';
+    $this->receipt = $this->base.'/account/orders/'.$this->order->id;
+    $this->answer = $this->receipt.'/feedback/'.$this->maker->id;
+    $this->product = Listing::create(['maker_id' => $this->maker->id, 'slug' => 'cup', 'title' => 'Speckled stoneware cup',
+        'category' => 'Pottery', 'status' => 'approved', 'stock_quantity' => 8, 'price_cents' => 1000, 'description' => 'Thrown by hand in Easley.',
+        'images' => ['/images/marketplace/categories/ceramics.jpg'], 'shipping' => true]);
+    $this->line->update(['listing_id' => $this->product->id, 'title' => $this->product->title]);
+    $checkout = \App\Models\Marketplace\Checkout::create([
+        'uuid' => Str::uuid(), 'session_hash' => hash('sha256', Str::random()), 'provider' => 'stripe',
+        'group_key' => 'pickup:4', 'status' => 'paid', 'snapshot' => ['lines' => [[
+            'listing_id' => $this->product->id, 'maker_id' => $this->maker->id, 'images' => $this->product->images,
+        ]]], 'expires_at' => now()->addDay(),
+    ]);
+    $this->order->update(['checkout_id' => $checkout->id, 'group_key' => 'pickup:4', 'number' => 'MB-1042',
+        'fulfillment_details' => ['pickup' => ['name' => 'Spring Market', 'address' => 'Downtown Easley']]]);
+    $this->url = $this->receipt.'/lines/'.$this->line->id.'/review';
+    $this->shop = $this->base.'/products/cup';
+    $this->queue = 'https://app.reviews.test/marketplace/operations/community';
+    $this->decide = fn () => $this->queue.'/product-reviews/'.ProductReview::sole()->id;
+    $this->payload = ['rating' => 1, 'body' => 'The handle was too small for me.', 'public_review' => '1'];
+    $this->asBuyer = ['marketplace_identity' => $this->buyer->id];
+});
+
+test('a shopper can review a collected item separately from private feedback and withdraw it', function (): void {
+    $save = function ($key, $response) {
+        if (getenv('BASKET_PREVIEW_FIXTURES')) {
+            $dir = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($dir);
+            file_put_contents($dir.'/review-'.$key.'.html', $response->getContent());
+        }
+    };
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $this->withSession($this->asBuyer);
+    config(['marketplace.product_reviews' => false]);
+    $save('before', $this->get($this->receipt)->assertOk()->assertDontSee('Review item'));
+    $this->get($this->url)->assertNotFound();
+    $this->post($this->url, $this->payload)->assertNotFound();
+    config(['marketplace.product_reviews' => true]);
+    $save('receipt', $this->get($this->receipt)->assertOk()->assertSee('Review item')->assertSee('Report a problem'));
+    $save('form', $this->get($this->url)->assertOk()->assertSee('Any rating earns one private stamp')->assertSee('Submit public review'));
+    $this->post($this->answer, ['answer' => 'no'])->assertRedirect();
+    expect(ProductReview::count())->toBe(0);
+    foreach (range(1, 2) as $attempt) {
+        $this->post($this->url, $this->payload + ['status' => 'published', 'identity_id' => $this->vendor->id])
+            ->assertRedirect($this->url);
+    }
+    $review = ProductReview::sole();
+    expect($review->identity_id)->toBe($this->buyer->id)->and($review->status)->toBe('pending');
+    $this->postJson($this->url, ['rating' => 5] + $this->payload)->assertUnprocessable();
+    $save('pending', $this->get($this->url)->assertOk()->assertSee('Awaiting moderation')->assertDontSee('stamp earned'));
+    $this->get($this->shop)->assertOk()->assertDontSee($review->body);
+    $this->actingAs($this->operator)->get($this->queue)->assertOk()->assertSee($review->body);
+    $this->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
+    $this->post(($this->decide)(), ['action' => 'publish'])->assertConflict();
+    $this->withSession($this->asBuyer);
+    $save('published', $this->get($this->url)->assertOk()->assertSee('Review stamp earned')->assertSee('See product reviews'));
+    $page = $this->get($this->receipt)->assertOk()->assertSee('Your review')->assertSee('Remove answer');
+    expect(substr_count($page->getContent(), 'Review stamp earned'))->toBe(1);
+    $save('product', $this->get($this->shop)->assertOk()->assertSee($review->body)->assertSee('1 out of 5 stars')
+        ->assertSee('Reviews earn a private stamp for any rating')->assertDontSee('Would you buy again?'));
+    $this->flushSession();
+    $this->get($this->shop)->assertOk()->assertSee($review->body)->assertDontSee('MB-1042')->assertDontSee($this->buyer->email);
+    $this->line->update(['refunded_quantity' => 2]);
+    $this->withSession($this->asBuyer)->get($this->receipt)->assertOk()->assertDontSee('Review stamp earned')->assertSee('Your review');
+    $this->get($this->shop)->assertOk()->assertSee($review->body);
+    $this->delete($this->url)->assertRedirect($this->receipt);
+    $this->get($this->shop)->assertOk()->assertDontSee($review->body);
+    expect($review->fresh()->body)->toBeNull()->and(Operation::where('kind', 'mm_order_feedback')->sole()->payload['answer'])->toBe('no');
+});
+
+test('all ratings receive identical recognition, including after partial refunds', function (int $rating): void {
+    $this->withSession($this->asBuyer)->post($this->url, ['rating' => $rating] + $this->payload)->assertRedirect();
+    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
+    $this->line->update(['refunded_quantity' => 1]);
+    $this->withSession($this->asBuyer)->get($this->receipt)->assertOk()->assertSee('Review stamp earned');
+    $this->post($this->url, ['rating' => $rating] + $this->payload)->assertRedirect();
+    expect(ProductReview::count())->toBe(1);
+})->with([1, 3, 5]);
+
+test('only the member on the order can submit or remove a review', function (): void {
+    $this->post($this->url, $this->payload)->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->vendor->id])->get($this->url)->assertNotFound();
+    $this->post($this->url, $this->payload)->assertNotFound();
+    $this->delete($this->url)->assertNotFound();
+    $this->withSession($this->asBuyer)->post($this->receipt.'/lines/9999/review', $this->payload)->assertNotFound();
+    $this->order->update(['identity_id' => null]);
+    $this->get($this->receipt)->assertOk()->assertDontSee('Review item');
+    $this->post($this->url, $this->payload)->assertNotFound();
+    expect(ProductReview::count())->toBe(0);
+});
+
+test('a stale form cannot submit after a change in purchase or shop eligibility', function (): void {
+    $this->withSession($this->asBuyer)->get($this->url)->assertOk()->assertSee('Submit public review');
+    foreach ([
+        [$this->order, 'test_mode', true], [$this->order, 'review_required', true], [$this->order, 'status', 'cancelled'],
+        [$this->order, 'fulfillment_details', ['stripe_disputes' => ['pending']]],
+        [$this->line, 'refunded_quantity', 2], [$this->line, 'fulfillment_status', 'ready'], [$this->line, 'fulfilled_at', now()->addHour()],
+        [$this->product, 'status', 'pending'], [$this->product, 'maker_id', 9999],
+    ] as [$model, $field, $invalid]) {
+        $original = $model->refresh()->$field;
+        $model->update([$field => $invalid]);
+        $this->postJson($this->url, $this->payload)->assertUnprocessable()->assertJsonValidationErrors('review');
+        $model->update([$field => $original]);
+    }
+    $self = Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->buyer->id, 'role' => 'owner', 'active' => true]);
+    $this->postJson($this->url, $this->payload)->assertUnprocessable();
+    $self->update(['active' => false]);
+    $this->postJson($this->url, $this->payload)->assertUnprocessable();
+    expect(ProductReview::count())->toBe(0);
+});
+
+test('reviews require explicit consent, a rating and text', function (): void {
+    $this->withSession($this->asBuyer);
+    foreach (['rating' => 6, 'body' => '  ', 'public_review' => '0'] as $key => $value) {
+        $this->postJson($this->url, [$key => $value] + $this->payload)->assertUnprocessable()->assertJsonValidationErrors($key);
+    }
+    expect(ProductReview::count())->toBe(0);
+});
+
+test('a maker report cannot suppress a critical review and only an operator can decide', function (): void {
+    $this->withSession($this->asBuyer)->post($this->url, $this->payload)->assertRedirect();
+    $decision = ($this->decide)();
+    $report = $this->base.'/product-reviews/'.ProductReview::sole()->id.'/report';
+    $this->actingAs(User::factory()->create(['is_active' => true, 'email_verified_at' => now()]))
+        ->post($decision, ['action' => 'publish'])->assertForbidden();
+    $this->post($report, ['reason' => 'spam'])->assertNotFound();
+    $this->actingAs($this->operator)->postJson($decision, ['action' => 'reject', 'reason' => 'low_rating'])->assertUnprocessable();
+    $this->post($decision, ['action' => 'publish'])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $this->vendor->id]);
+    $this->postJson($report, ['reason' => 'low_rating'])->assertUnprocessable();
+    $this->post($report, ['reason' => 'spam'])->assertRedirect();
+    $this->post($report, ['reason' => 'abuse'])->assertRedirect();
+    expect(ProductReviewReport::sole()->reason)->toBe('spam');
+    $this->get($this->shop)->assertOk()->assertSee($this->payload['body']);
+    $this->get($this->queue.'?filter=reported')->assertOk()->assertSee('Dismiss reports')->assertSee($this->payload['body']);
+    $this->post($decision, ['action' => 'dismiss'])->assertRedirect();
+    expect(ProductReviewReport::sole()->resolved_at)->not->toBeNull();
+    $this->postJson($decision, ['action' => 'hide'])->assertUnprocessable();
+    $this->post($decision, ['action' => 'hide', 'reason' => 'privacy'])->assertRedirect();
+    $this->get($this->shop)->assertDontSee($this->payload['body']);
+    $this->withSession($this->asBuyer)->get($this->url)->assertSee('Personal information')->assertDontSee('Review stamp earned');
+    $this->post($decision, ['action' => 'publish'])->assertConflict();
+    expect(DB::table('marketplace_audits')->where('action', 'like', 'product_review.%')->count())->toBe(3);
+});
+
+test('published reviews are scoped to the item, author and visible viewer relationships', function (): void {
+    $this->withSession($this->asBuyer)->post($this->url, ['body' => 'Great <b>glaze</b>'] + $this->payload)->assertRedirect();
+    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
+    $this->product->replicate()->fill(['slug' => 'other'])->save();
+    $this->get($this->base.'/products/other')->assertOk()->assertDontSee('Verified buyer reviews');
+    $this->withSession(['marketplace_identity' => $this->vendor->id])->get($this->shop)->assertOk()
+        ->assertSee('Great <b>glaze</b>')->assertDontSee('<b>glaze</b>', false);
+    DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $this->buyer->id,
+        'high_id' => $this->vendor->id, 'low_blocked' => true]);
+    $this->get($this->shop)->assertDontSee('Verified buyer reviews');
+    $this->post($this->base.'/product-reviews/'.ProductReview::sole()->id.'/report', ['reason' => 'privacy'])->assertNotFound();
+    $this->buyer->update(['active' => false]);
+    $this->flushSession();
+    $this->get($this->shop)->assertOk()->assertDontSee('Verified buyer reviews');
+});
+
+test('withdrawal before moderation cannot be undone by a stale publish or duplicate submit', function (): void {
+    $this->withSession($this->asBuyer)->post($this->url, $this->payload)->assertRedirect();
+    $this->delete($this->url)->assertRedirect();
+    $this->delete($this->url)->assertRedirect();
+    $this->postJson($this->url, $this->payload)->assertUnprocessable();
+    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertConflict();
+    expect(ProductReview::sole()->status)->toBe('withdrawn');
+});
+
+test('a later refund leaves the decision on an already submitted review independent', function (): void {
+    $this->withSession($this->asBuyer)->post($this->url, $this->payload)->assertRedirect();
+    $this->line->update(['refunded_quantity' => 2]);
+    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
+    $this->get($this->shop)->assertOk()->assertSee($this->payload['body']);
+    $this->withSession($this->asBuyer)->get($this->url)->assertOk()->assertDontSee('stamp earned');
+});
+
+test('private reports reject unowned orders, unrelated items and missing fields', function (): void {
+    $help = $this->base.'/help';
+    $report = ['request_id' => (string) Str::uuid(), 'order_id' => $this->order->id,
+        'order_line_id' => $this->line->id, 'topic' => 'Orders', 'message' => 'A private broken handle report.'];
+    $this->withSession(['marketplace_identity' => $this->vendor->id])->postJson($help, $report)->assertNotFound();
+    $this->withSession($this->asBuyer)->get($this->url)->assertOk()->assertSee('Report a problem privately')
+        ->assertSee('name="order_line_id"', false)->assertDontSee('#order-messages');
+    $this->postJson($help, ['order_line_id' => 999999] + $report)->assertNotFound();
+    $this->postJson($help, ['order_id' => null] + $report)->assertUnprocessable();
+    $this->postJson($help, ['message' => '  '] + $report)->assertUnprocessable();
+    expect(\App\Models\Marketplace\SupportMessage::count())->toBe(0);
+});
+
+test('a private line report and a one-star review have separate recipients and independent retries', function (): void {
+    $tenant = \App\Models\Tenant::create(['name' => 'Support', 'slug' => 'support-review']);
+    \App\Models\Marketplace\Store::create(['tenant_id' => $tenant->id, 'host' => 'feedback.market.test', 'name' => 'Markets', 'verified_at' => now()]);
+    $help = $this->base.'/help';
+    $report = ['request_id' => (string) Str::uuid(), 'order_id' => $this->order->id,
+        'order_line_id' => $this->line->id, 'topic' => 'Orders', 'message' => 'A private broken handle report.'];
+    $this->withSession($this->asBuyer);
+    $this->postJson($help, $report + $this->payload)->assertCreated()->assertDontSee($report['message']);
+    $ticket = \App\Models\Marketplace\SupportMessage::sole();
+    expect($ticket->body)->toContain('Order MB-1042', 'Item '.$this->line->id.' · Speckled stoneware cup', $report['message'])
+        ->not->toContain($this->payload['body']);
+    $this->postJson($help, $report)->assertOk()->assertExactJson(['reference' => 'MM-'.$ticket->id]);
+    $this->postJson($help, ['message' => 'Different private report'] + $report)->assertConflict();
+    $this->from($this->url)->post($help, ['message' => 'Revised report'] + $report)->assertSessionHasErrors('message');
+    $this->get($this->url)->assertSee('Revised report')->assertDontSee($report['request_id']);
+    expect(\App\Models\Marketplace\SupportMessage::count())->toBe(1)
+        ->and(Operation::where('kind', 'mm_support_alert')->count())->toBe(1)
+        ->and(ProductReview::count())->toBe(0);
+    $this->post($this->url, $this->payload + $report)->assertRedirect($this->url);
+    $this->get($this->url)->assertSeeText('Awaiting moderation')->assertSeeText('Report a problem privately')->assertDontSee($report['message']);
+    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
+    $this->get($this->shop)->assertOk()->assertSeeText($this->payload['body'])->assertDontSee($report['message'])->assertDontSee('MB-1042');
+    $this->get($this->url)->assertSee('Review stamp earned')->assertDontSee($report['message']);
+    Http::assertNothingSent();
+});
+
+test('only a failed review for this purchase restores its text and publication always needs consent', function (): void {
+    $this->withSession($this->asBuyer + ['_old_input' => ['body' => 'Private note from a different form', 'rating' => 5]])
+        ->get($this->url)->assertOk()->assertDontSeeText('Private note from a different form');
+    $this->from($this->url)->post($this->url, ['public_review' => '0'] + $this->payload)->assertSessionHasErrors('public_review');
+    $this->get($this->url)->assertOk()->assertSeeText($this->payload['body'])
+        ->assertSee('value="1" required checked', false)->assertDontSee('name="public_review" value="1" checked', false);
+    expect(ProductReview::count())->toBe(0);
+});

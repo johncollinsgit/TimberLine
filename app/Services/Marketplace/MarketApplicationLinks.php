@@ -2,9 +2,14 @@
 
 namespace App\Services\Marketplace;
 
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerApplication;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketCall;
+use App\Models\Marketplace\VendorAccount;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class MarketApplicationLinks
 {
@@ -40,5 +45,79 @@ class MarketApplicationLinks
         $url = $call->details['url'] ?? null;
 
         return is_string($url) ? ShopImportWebsite::url($url, true) : null;
+    }
+
+    /** Use the application form's owner boundary. Never pick a shop from the public URL. */
+    public function eventActions(Market $market, ?Identity $member): Collection
+    {
+        if (! $market->exists || $market->status !== 'published' || $market->superseded_by_market_id
+            || $market->hasCancellationNotice || ! $market->starts_at?->isFuture()) {
+            return collect();
+        }
+        $option = $this->forDates(collect([$market]))->first();
+        $shops = $member ? Maker::whereIn('status', ['pending', 'approved'])
+            ->whereIn('id', $member->memberships()->where('role', 'owner')->where('active', true)->select('maker_id'))
+            ->orderBy('name')->get(['id', 'name', 'status']) : collect();
+        if ($shops->isEmpty()) {
+            return collect([$this->publicAction($market, $option)])->filter();
+        }
+
+        $ids = $shops->pluck('id');
+        $applications = MakerApplication::where('market_id', $market->id)->whereIn('maker_id', $ids)->pluck('status', 'maker_id');
+        $roster = DB::table('marketplace_market_makers')->where('market_id', $market->id)->whereIn('maker_id', $ids)
+            ->whereIn('status', ['applied', 'approved', 'invited'])->pluck('status', 'maker_id');
+        $vendors = VendorAccount::where('market_id', $market->id)->whereIn('maker_id', $ids)
+            ->whereIn('status', VendorAccount::ACTIVE)->pluck('status', 'maker_id');
+
+        return $shops->toBase()->map(function (Maker $shop) use ($market, $option, $applications, $roster, $vendors) {
+            $status = $applications->get($shop->id);
+            $vendor = $vendors->get($shop->id);
+            $place = $roster->get($shop->id);
+            $dashboard = route('marketplace.public.maker.dashboard', ['id' => $shop->id, 'tab' => 'markets']).'#market-'.$market->id;
+            if ($vendor || $place) {
+                $label = match (true) {
+                    $vendor === 'invited' => 'Review booth offer',
+                    $vendor === 'confirmed' => 'View booth details',
+                    $place === 'invited' => 'Review invitation',
+                    $place === 'approved' => 'Manage attendance',
+                    default => 'View participation',
+                };
+
+                return ['title' => $shop->name, 'label' => $label, 'url' => $dashboard];
+            }
+            if ($status && ! ($status === 'withdrawn' && ($option['state'] ?? null) === 'open')) {
+                $label = match (true) {
+                    $status === 'revision' && $option => 'Update application',
+                    $status === 'draft' && ($option['state'] ?? null) === 'open' => 'Continue draft',
+                    $status === 'offered' => 'Review offer',
+                    default => 'View application',
+                };
+
+                return ['title' => $shop->name, 'note' => MakerApplication::STATES[$status], 'label' => $label,
+                    'url' => route('marketplace.public.applications.apply', ['marketId' => $market->id, 'maker' => $shop->id])];
+            }
+
+            return $this->publicAction($market, $option, $shop);
+        })->filter();
+    }
+
+    private function publicAction(Market $market, ?array $option, ?Maker $shop = null): ?array
+    {
+        if (! $option) {
+            return null;
+        }
+        $call = $option['call'];
+        $title = $shop?->name ?? 'Sell at this market';
+        if ($option['state'] === 'open') {
+            return ['title' => $title, 'fee' => $call->details['fee'] ?? null, 'deadline' => $call->closes_at,
+                'label' => $shop?->status === 'pending' ? 'Start a draft' : 'Apply as a maker',
+                'url' => route('marketplace.public.applications.apply', ['marketId' => $market->id, 'maker' => $shop?->id])];
+        }
+        if ($option['external']) {
+            return ['title' => $title, 'external' => true, 'url' => $option['external'],
+                'label' => 'Apply on '.parse_url($option['external'], PHP_URL_HOST)];
+        }
+
+        return ['title' => $title, 'note' => $option['state'] === 'closed' ? 'Applications closed' : 'By invitation only'];
     }
 }

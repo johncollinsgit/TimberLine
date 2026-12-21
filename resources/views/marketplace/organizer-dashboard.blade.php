@@ -2,15 +2,33 @@
 @section('title', 'Market dashboard')
 @include('marketplace.partials.organizer-style')
 @section('content')
-<div class="page-shell event-desk">
+<div class="page-shell event-desk{{ ($basketPreview ?? false) ? ' mb-organizer' : '' }}">
+    @if($basketPreview ?? false)
+        <div class="desk-line mb-desk-title">
+            <div><span class="mb-desk-label">Organizer workspace</span><h1>Market day</h1></div>
+            <a class="button compact" href="{{ route('marketplace.public.organizer.setup', ['action' => 'propose']) }}">
+                @include('marketplace.partials.maker-glyph', ['glyph' => 'plus']) Add date
+            </a>
+        </div>
+    @else
     <div class="desk-line"><h1>Market dashboard</h1><a class="button compact secondary" href="{{ route('marketplace.public.organizer.setup', ['action' => 'propose']) }}">Add date</a></div>
+    @endif
+    @if(($basketPreview ?? false) && $selected)
+        <section popover id="mb-choose-date" class="mb-desk-panel" aria-labelledby="mb-date-title">
+            <div class="desk-line">
+                <h2 id="mb-date-title">Choose a date</h2>
+                <button type="button" class="button compact secondary" popovertarget="mb-choose-date" popovertargetaction="hide">Close</button>
+            </div>
+    @endif
     <nav class="desk-tabs" aria-label="Your market dates">
         <a href="{{ route('marketplace.public.organizer.dashboard') }}" @unless($past) aria-current="page" @endunless>Upcoming dates</a>
         <a href="{{ route('marketplace.public.organizer.dashboard', ['when' => 'past']) }}" @if($past) aria-current="page" @endif>Past dates</a>
-        <a href="{{ route('marketplace.public.account') }}">Your account</a>
-        <a href="{{ route('marketplace.public.plus.preferences') }}">Text alerts</a>
+        @unless(($basketPreview ?? false) && $selected)
+            <a href="{{ route('marketplace.public.account') }}">Your account</a>
+            <a href="{{ route('marketplace.public.plus.preferences') }}">Text alerts</a>
+        @endunless
     </nav>
-    @if($markets->total() > 1)
+    @if($markets->total() > 1 || (($basketPreview ?? false) && $selected))
         <nav class="desk-dates" aria-label="Choose a date">
             @foreach($markets as $option)
                 <a href="{{ route('marketplace.public.organizer.dashboard', ['date' => $option->id, 'when' => $past ? 'past' : null]) }}" @if($option->is($selected)) aria-current="page" @endif>
@@ -20,6 +38,9 @@
             @if($markets->previousPageUrl())<a href="{{ $markets->previousPageUrl() }}">Previous dates</a>@endif
             @if($markets->nextPageUrl())<a href="{{ $markets->nextPageUrl() }}">More dates</a>@endif
         </nav>
+    @endif
+    @if(($basketPreview ?? false) && $selected)
+        </section>
     @endif
     @if($selected)
         @php
@@ -39,8 +60,20 @@
             $manager = $program ? $designated : ($market->organizers->count() === 1 ? $market->organizers->first() : null);
         @endphp
         <article>
+            @if($basketPreview ?? false)
+                @include('marketplace.partials.basket-organizer-event')
+                <section popover id="mb-date-tools" class="mb-desk-panel" aria-labelledby="mb-tools-title">
+                    <div class="desk-line">
+                        <h2 id="mb-tools-title">More tools</h2>
+                        <button type="button" class="button compact secondary" popovertarget="mb-date-tools" popovertargetaction="hide">Close</button>
+                    </div>
+            @else
             <header class="desk-line"><h2>{{ $market->name }}</h2><span class="badge">{{ ucfirst($market->status) }}</span></header>
             <p><time datetime="{{ $start->toIso8601String() }}">{{ $start->format('D, M j, Y · g:i a') }}</time>–<time datetime="{{ $end->toIso8601String() }}">{{ $end->format($start->isSameDay($end) ? 'g:i a T' : 'D, M j, Y · g:i a T') }}</time><br>{{ $market->address }}</p>
+            @includeWhen($shopperRsvps !== null, 'marketplace.partials.organizer-shopper-rsvps')
+            @if($market->status === 'published' && !$market->superseded_by_market_id)
+                <a class="button secondary" href="{{ route('marketplace.public.organizer.story', $market->id) }}">{{ $past ? 'Write a recap' : 'Share a market story' }}</a>
+            @endif
             <nav class="desk-links" aria-label="Run this date">
                 <a href="{{ $map }}"><strong>Booth map</strong><span>{{ $confirmed->filter(fn ($row) => blank($row['booth']))->count() }} to place</span></a>
                 <a href="{{ $map }}#check-in"><strong>Check-in</strong><span>{{ $confirmed->whereNotNull('arrived')->count() }} of {{ $confirmed->count() }} here</span></a>
@@ -49,7 +82,11 @@
                 <a href="{{ route('marketplace.public.organizer.payments', $market->id) }}"><strong>Booth payments</strong><span>{{ '$'.number_format($attendance->sum('balance')/100, 2) }} due</span></a>
                 <a href="{{ route('marketplace.public.organizer.messages', $market->id) }}"><strong>Messages</strong><span>Team &amp; vendors</span></a>
             </nav>
+            @endif
             <nav class="desk-tabs" aria-label="More date tools">
+                @if(($basketPreview ?? false) && $submitted && $market->status === 'published' && !$market->superseded_by_market_id)
+                    <a href="{{ route('marketplace.public.organizer.story', $market->id) }}">{{ $past ? 'Write a recap' : 'Share a market story' }}</a>
+                @endif
                 @if($market->status === 'published' && $market->source?->venue_slug === \App\Services\Marketplace\TravelersRest::VENUE)
                     <a href="{{ route('marketplace.public.tr.admin', ['date' => $market->id]) }}">TR organizer desk</a>
                 @endif
@@ -62,8 +99,14 @@
                     <a href="{{ route('marketplace.public.organizer.closeout', $market->id) }}">Cash box &amp; SNAP</a>
                     <a href="{{ route('marketplace.public.markets.show', $market->slug) }}">Public page</a>
                 @endif
-                @if($editable)<a href="{{ route('marketplace.public.market-feed', ['compose' => 'market']) }}#share">Share a market post</a>@endif
+                @if($basketPreview ?? false)
+                    <a href="{{ route('marketplace.public.account') }}">Your account</a>
+                    <a href="{{ route('marketplace.public.plus.preferences') }}">Text alerts</a>
+                @endif
             </nav>
+            @if($basketPreview ?? false)
+                </section>
+            @endif
             @if($editable || $market->cover_photo)
                 <details id="event-photos" class="desk-box" @if(request()->boolean('photos')) open @endif><summary>Event details &amp; photos</summary>
                     @include('marketplace.partials.event-cover-form')

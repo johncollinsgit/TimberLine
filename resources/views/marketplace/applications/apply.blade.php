@@ -9,19 +9,24 @@
         <button type="button" class="button compact" data-application-done>Done</button>
     </section>
 @else
-<div class="page-shell mm-call">
+<div @class(['page-shell mm-call', 'call-response' => !$popup && ($entry || ($basketPreview ?? false)), 'mb-apply' => $basketPreview ?? false])>
     @unless($popup)
-        <a class="text-link" href="{{ route('marketplace.public.markets.show', $market->slug) }}">Back to the event</a>
+        <a class="button compact secondary" href="{{ route('marketplace.public.markets.show', $market->slug) }}">Back to the event</a>
     @endunless
     <h1>{{ $market->name }}</h1>
     <p>{{ $market->dateLabel() }} · {{ $market->address }}</p>
     @if($market->hasCancellationNotice)
         <p class="call-note">The organizer cancelled this date.</p>
     @endif
-    @if($maker && ! $popup)
+    @if($maker && ! $popup && (!($basketPreview ?? false) || $entry || $shops->count() > 1))
         <div class="inline-actions">
-            <a class="text-link" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}?tab=markets">{{ $maker->name }} · All market dates</a>
-            @if($shops->count() > 1)<a class="text-link" href="{{ route('marketplace.public.applications.apply', $market->id) }}">Change shop</a>@endif
+            @if($basketPreview ?? false)
+                @if($entry)<a class="button compact secondary" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}?tab=markets">{{ $maker->name }} · My markets</a>@endif
+                @if($shops->count() > 1)<a class="button compact secondary" href="{{ route('marketplace.public.applications.apply', $market->id) }}">Change shop</a>@endif
+            @else
+                <a class="button compact secondary" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}?tab=markets">{{ $maker->name }} · All market dates</a>
+                @if($shops->count() > 1)<a class="text-link" href="{{ route('marketplace.public.applications.apply', $market->id) }}">Change shop</a>@endif
+            @endif
         </div>
     @endif
     @if($popup && $entry)
@@ -33,7 +38,13 @@
     @elseif($entry)
         <section class="paper">
             <h2>{{ \App\Models\Marketplace\MakerApplication::STATES[$entry->status] }}</h2>
-            @if($entry->feedback)<p class="call-note">{{ $entry->feedback }}</p>@endif
+            @if($entry->feedback)
+                @if($entry->status === 'confirmed')
+                    <details><summary>Earlier message from the organizer</summary><p class="call-note">{{ $entry->feedback }}</p></details>
+                @else
+                    <p class="call-note">{{ $entry->feedback }}</p>
+                @endif
+            @endif
             @if($vendor?->status === 'confirmed' && $market->status === 'published' && $maker?->status === 'approved')
                 <a class="text-link" href="{{ route('marketplace.public.organizer.messages', ['marketId' => $market->id, 'channel' => 'vendors']) }}">Vendor messages</a>
             @endif
@@ -41,19 +52,15 @@
                 @if($vendor)
                     <a class="button compact" href="{{ $vendor->privateUrl() }}">Review booth offer &amp; forms · {{ $vendor->rosterStatus() }}</a>
                 @elseif($entry->status === 'offered')
-                    <p>Confirm only if you can attend this date and agree to the terms below. Your shop will then appear on the public roster.</p>
+                    @if($entry->submission['fee'] ?? null)<p><strong>Booth fee · {{ $entry->submission['fee'] }}</strong></p>@endif
+                    @if($entry->submission['terms'] ?? null)<p class="call-note">{{ $entry->submission['terms'] }}</p>@endif
+                    <p>Confirm to accept the terms and add your shop to the public roster for this date.</p>
                 @elseif($entry->status === 'confirmed')
                     <p>You’re on the roster. {{ $participation?->booth ? 'Find your space at booth '.$participation->booth.'.' : 'Your booth assignment will appear here.' }}</p>
                 @elseif($entry->status === 'waitlisted')
                     <p>We’ll leave a note in your inbox if the organizer offers you a space.</p>
                 @endif
             @endunless
-            @if($entry->submitted_at)
-                <details @if($entry->status === 'offered') open @endif>
-                    <summary>What you submitted · {{ $entry->submitted_at->timezone($market->timezone)->format('M j, Y') }}</summary>
-                    @include('marketplace.applications.submission', ['response' => $entry->submission, 'shop' => $maker])
-                </details>
-            @endif
             @if($market->starts_at->isFuture() && in_array($entry->status, ['draft','submitted','revision','waitlisted','offered'], true))
                 @unless($vendor && $entry->status === 'offered')
                 <form class="inline-actions" method="post" action="{{ route('marketplace.public.applications.submit', [$market->id, $maker->id]) }}">
@@ -68,26 +75,45 @@
                 </form>
                 @endunless
             @endif
+            @if($entry->submitted_at)
+                @if(($basketPreview ?? false) && !$editable)
+                    @include('marketplace.applications.alerts', ['manage' => true])
+                @endif
+                <details>
+                    <summary>What you submitted · {{ $entry->submitted_at->timezone($market->timezone)->format('M j, Y') }}</summary>
+                    @include('marketplace.applications.submission', ['response' => $entry->submission, 'shop' => $maker])
+                </details>
+            @endif
         </section>
     @endif
     @if($editable || (! $maker && $call?->accepting($market)))
-        <section class="paper">
-            @unless($popup)<h2>Before you apply</h2>@endunless
-            @if($popup)<div class="event-costs">@endif
-            @if($call->closes_at)<p>{{ $popup ? 'Apply by' : 'Applications close' }} {{ $call->closes_at->timezone($market->timezone)->format($popup ? 'M j · g:i a T' : 'M j, Y · g:i a T') }}</p>@endif
+        @php
+            $compactTerms = $popup || (($basketPreview ?? false) && $maker);
+        @endphp
+        <section @class(['paper', 'mb-terms' => ($basketPreview ?? false) && $compactTerms])>
+            @unless($compactTerms)<h2>Before you apply</h2>@endunless
+            @if($compactTerms)<div class="event-costs">@endif
+            @if($call->closes_at)<p>{{ $compactTerms ? 'Apply by' : 'Applications close' }} {{ $call->closes_at->timezone($market->timezone)->format($compactTerms ? 'M j · g:i a T' : 'M j, Y · g:i a T') }}</p>@endif
             @if($call->details['fee'] ?? null)
                 <p>Booth fee · {{ $call->details['fee'] }}</p>
             @endif
-            @if($popup)</div>@endif
+            @if($compactTerms)</div>@endif
             @if($call->details['terms'] ?? null)<p class="call-note">{{ $call->details['terms'] }}</p>@endif
-            @if($popup)
+            @if($popup || ($basketPreview ?? false))
                 <small>Free to apply · Shared only with organizers</small>
             @else
                 <p>There’s no charge to apply here. The organizer handles any booth fees separately. Your application stays between your shop and the organizers.</p>
             @endif
             @if(! $identity)
-                <a class="button compact" href="{{ route('marketplace.public.join', ['role' => 'maker']) }}">Sign in or start a maker profile</a>
-                <p>Then open this date under Markets and shows in your maker dashboard.</p>
+                @if($basketPreview ?? false)
+                    <form method="post" action="{{ route('marketplace.public.applications.sign-in', $market->id) }}">
+                        @csrf
+                        <button class="button compact">Sign in to apply</button>
+                    </form>
+                @else
+                    <a class="button compact" href="{{ route('marketplace.public.join', ['role' => 'maker']) }}">Sign in or start a maker profile</a>
+                    <p>Then open this date under Markets and shows in your maker dashboard.</p>
+                @endif
             @elseif(! $maker && $shops->isEmpty())
                 <a class="button compact" href="{{ route('marketplace.public.join', ['role' => 'maker']) }}">Set up a shop first</a>
             @elseif(! $maker)
@@ -100,14 +126,25 @@
     @elseif(! $entry && (! $market->hasCancellationNotice || ! $maker))
         <section class="paper">
             @if(in_array($participation?->status, ['approved','applied','invited'], true))
-                <p>Check this date in your maker dashboard to manage your existing participation.</p>
+                @if($basketPreview ?? false)
+                    <a class="button compact" href="{{ route('marketplace.public.maker.dashboard', ['id' => $maker->id, 'tab' => 'markets']) }}#market-{{ $market->id }}">Manage attendance</a>
+                @else
+                    <p>Check this date in your maker dashboard to manage your existing participation.</p>
+                @endif
             @elseif($call?->mode === 'external')
                 @include('marketplace.applications.invitation', ['marketCall' => $call, 'callsLoaded' => true])
             @elseif(! $maker && $shops->count() > 1)
                 @foreach($shops as $shop)<a class="button compact secondary" href="{{ route('marketplace.public.applications.apply', ['marketId' => $market->id, 'maker' => $shop->id]) }}">Check {{ $shop->name }}</a>@endforeach
             @else
                 <p>This date isn’t taking new applications here.</p>
-                @if(! $identity)<a class="text-link" href="{{ route('marketplace.public.join', ['role' => 'maker']) }}">Sign in to check your application</a>@endif
+                @if(! $identity && ($basketPreview ?? false) && $market->starts_at->isFuture() && !$market->hasCancellationNotice)
+                    <form method="post" action="{{ route('marketplace.public.applications.sign-in', $market->id) }}">
+                        @csrf
+                        <button class="button compact">Sign in to check your application</button>
+                    </form>
+                @elseif(! $identity && !($basketPreview ?? false))
+                    <a class="text-link" href="{{ route('marketplace.public.join', ['role' => 'maker']) }}">Sign in to check your application</a>
+                @endif
             @endif
         </section>
     @endif
@@ -119,6 +156,9 @@
             $submitParams = [$market->id, $maker->id];
             if ($popup) {
                 $submitParams['popup'] = 1;
+            }
+            $compactApplication = $popup || ($basketPreview ?? false);
+            if ($compactApplication) {
                 $bio = $profile->biography($maker);
             }
             $requirements = array_filter($call->details['requirements'] ?? [], fn ($mode) => in_array($mode, ['required', 'optional'], true));
@@ -138,7 +178,7 @@
                 <input type="hidden" name="revision" value="{{ $entry?->revision ?? 0 }}">
                 <input type="hidden" name="call_revision" value="{{ $call->revision }}">
                 <input type="hidden" name="event_version" value="{{ app(\App\Services\Marketplace\MarketApplications::class)->eventVersion($market) }}">
-                <label @if($popup) class="full" @endif>Category
+                <label @if($compactApplication) class="full" @endif>Category
                     @if($call->categories())
                         <select name="category" required>
                             <option value="">Choose a category</option>
@@ -148,9 +188,9 @@
                         <input name="category" maxlength="120" required value="{{ $answerFor('category', $draft['category'] ?? '') }}" placeholder="Ceramics, fiber art, baked goods…">
                     @endif
                 </label>
-                @if($popup)
+                @if($compactApplication)
                     <details class="full shop-details" @if(blank($statement) || $errors->hasAny(['statement', 'portfolio', 'booth_needs', 'photos', 'photos.*'])) open @endif>
-                        <summary>{{ $entry ? 'Shop details' : 'Review shop details' }} <span>{{ $maker->name }}@if(filled($bio['location'] ?? null)) · {{ $bio['location'] }}@endif</span></summary>
+                        <summary>{{ $entry || ($basketPreview ?? false) ? 'Shop details' : 'Review shop details' }} @if(!($basketPreview ?? false) || $popup)<span>{{ $maker->name }}@if(filled($bio['location'] ?? null)) · {{ $bio['location'] }}@endif</span>@endif</summary>
                 @endif
                 <label>Portfolio link (optional)<input type="url" name="portfolio" maxlength="1000" placeholder="https://" value="{{ $answerFor('portfolio', $draft['portfolio'] ?? '') }}"></label>
                 <label class="full">What do you make, and how?<textarea name="statement" rows="{{ $popup ? 3 : 5 }}" maxlength="2500" required>{{ $statement }}</textarea></label>
@@ -166,16 +206,19 @@
                     </fieldset>
                 @endif
                 <label class="full">Space, power or access needs (optional)<textarea name="booth_needs" maxlength="1000">{{ $answerFor('booth_needs', $draft['booth_needs'] ?? '') }}</textarea></label>
-                @if($popup)</details>@endif
+                @if($compactApplication)</details>@endif
                 @include('marketplace.applications.questions')
                 @if($call->details['question'] ?? null)
                     <label class="full">{{ $call->details['question'] }}<textarea name="answer" maxlength="1500" required>{{ $answerFor('answer', ($draft['question'] ?? null) === $call->details['question'] ? ($draft['answer'] ?? '') : '') }}</textarea></label>
+                @endif
+                @if($basketPreview ?? false)
+                    @include('marketplace.applications.alerts', ['manage' => false])
                 @endif
                 <label class="full check"><input type="checkbox" name="agree" value="1" required> I’ve reviewed the date, location and booth terms. I’ll confirm if I accept an offer.</label>
                 <div class="full inline-actions">
                     @if($maker->status === 'approved')<button class="button compact" name="action" value="submit">Send application</button>
                     @else<p>Save a draft while your shop is awaiting approval.</p>@endif
-                    <button class="button compact secondary" name="action" value="draft" formnovalidate>{{ $popup ? 'Save draft' : 'Save private draft' }}</button>
+                    <button class="button compact secondary" name="action" value="draft" formnovalidate>{{ $compactApplication ? 'Save draft' : 'Save private draft' }}</button>
                 </div>
             </form>
         </section>

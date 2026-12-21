@@ -1,24 +1,36 @@
 @php
-    $sources = ['website' => 'Use your website', 'csv' => 'Upload a product CSV'];
+    $sources = ['website' => 'Use your website'];
     if ($site) $sources['everbranch'] = 'Your Everbranch shop';
     $connected = [];
     foreach ($stores as $connection) $connected['shopify-'.$connection->id] = $connection->payload['domain'];
-    $sources = $connected + $sources;
+    $sources = $connected + $sources + ['csv' => 'Upload a product CSV'];
     $preferred = 'shopify-'.request()->integer('store');
     $default = isset($connected[$preferred]) ? $preferred : array_key_first($sources);
     $open = old('source') === 'shopify' && is_scalar(old('store')) ? 'shopify-'.old('store') : old('source', $default);
 @endphp
 <div class="bring-sources">
+    @unless($draft)
+        <div class="bring-single">
+            <img src="/images/marketplace/pottery-workbench.webp" alt="">
+            <div>
+                <h2>One product</h2>
+                <a class="button" href="{{ route('marketplace.public.maker.dashboard', ['id'=>$maker->id,'tab'=>'products']) }}#new-product">
+                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6.5h4l2-3h6l2 3h4a1 1 0 0 1 1 1V20H2V7.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>
+                    Add a product
+                </a>
+            </div>
+        </div>
+    @endunless
     @foreach($sources as $source => $heading)
-        <details class="panel" @if($open === $source) open @endif>
+        <details @class(['panel','bring-csv'=>$source === 'csv']) @if($open === $source) open @endif>
             <summary>{{ $heading }}</summary>
             <form method="post" action="{{ $base }}/preview" enctype="multipart/form-data" class="stack">
                 @csrf
                 <input type="hidden" name="revision" value="{{ $revision }}">
                 <input type="hidden" name="source" value="{{ Str::before($source,'-') }}">
                 @if($source === 'website')
-                    <p>Paste a product or collection link. We’ll check that page for items priced in USD.</p>
-                    <label>{{ $platform === 'Website' ? 'Shop' : $platform }} address<input type="text" name="website" required inputmode="url" autocapitalize="none" autocomplete="url" maxlength="1800" placeholder="yourshop.com/products" value="{{ is_string(old('website', $url)) ? old('website', $url) : $url }}"></label>
+                    <p>Preview products from a link. USD prices only.</p>
+                    <label>{{ $platform === 'Website' ? 'Product or collection link' : $platform.' address' }}<input type="text" name="website" required inputmode="url" autocapitalize="none" autocomplete="url" maxlength="1800" placeholder="yourshop.com/products" value="{{ is_string(old('website', $url)) ? old('website', $url) : $url }}"></label>
                     <label class="check"><input type="checkbox" name="permission" value="1" required>I manage this shop and can use its content.</label>
                 @elseif($source === 'csv')
                     <p>Use a Shopify, Squarespace, Wix, Square, WooCommerce or Etsy export with USD retail prices.</p>
@@ -35,7 +47,7 @@
                         <p>If your file has different headings, copy the product details into the blank template. Keep order records and customer details out of the file.</p>
                     </details>
                     <label>Products only · 4 MB or less<input type="file" name="file" accept=".csv,text/csv" required></label>
-                    <a class="text-link" href="{{ $base }}/template.csv">Download a blank template</a>
+                    <a class="button secondary" href="{{ $base }}/template.csv">Download a blank template</a>
                     <small>Include a title and price for each option. Keep Variant Grams from Shopify, or add Weight (oz), Length (in), Width (in) and Height (in) per option. You can review each measurement before shipping. Up to 800 options per file.</small>
                     <label class="check"><input type="checkbox" name="permission" value="1" required>I can use this catalog. It contains no customer or order details.</label>
                 @elseif($source === 'everbranch')
@@ -50,12 +62,17 @@
                     <input type="hidden" name="store" value="{{ Str::after($source, '-') }}">
                 @endif
                 @if($draft)<label class="check"><input type="checkbox" name="replace" value="1" required>Replace my saved preview with this one.</label>@endif
-                <button class="button {{ $source === 'website' ? '' : 'secondary' }}">{{ $source === 'website' ? 'Preview this page' : 'Browse products' }}</button>
+                <button class="button {{ $open === $source && $source !== 'website' ? '' : 'secondary' }}">{{ $source === 'website' ? 'Preview this page' : 'Browse products' }}</button>
             </form>
         </details>
     @endforeach
 </div>
-<div class="bring-line">
-    @unless($site)<a class="text-link" href="/maker/{{ $maker->id }}?tab=connection">{{ $maker->tenant_id ? 'Manage Everbranch' : 'Connect Everbranch' }}</a>@endunless
-    @if($maker->status === 'approved')<a class="text-link" href="{{ route('marketplace.public.selected-catalog', $maker->id) }}">Manage Shopify connection</a>@endif
+<div class="bring-connections">
+    @unless($site)<a class="button secondary" href="/maker/{{ $maker->id }}?tab=connection">{{ $maker->tenant_id ? 'Manage Everbranch' : 'Connect Everbranch' }}</a>@endunless
+    @if($maker->status === 'approved')<a class="button secondary" href="{{ route('marketplace.public.selected-catalog', $maker->id) }}">Manage Shopify connection</a>@endif
+    @unless($draft)
+        <a class="button secondary" href="/maker/{{ $maker->id }}/delivery">Set up delivery</a>
+        <a class="button secondary" href="{{ route('marketplace.public.maker.market-plan', $maker->id) }}">Choose market dates</a>
+        <a class="button secondary" href="{{ route('marketplace.public.maker.profile.edit', $maker->id) }}">Edit your maker page</a>
+    @endunless
 </div>

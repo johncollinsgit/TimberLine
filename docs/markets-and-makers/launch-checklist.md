@@ -4,6 +4,10 @@ December 21, 2026 · [Project guide](README.md) · [Daily review](https://app.th
 
 **Next sale** · One invited shopper, one [$12 Modern Forestry wick trimmer](https://marketsandmakers.com/shop/goods/modern-forestry-nmeiji/candle-wick-trimmer), native card checkout and studio pickup at Suite 8. Discovery stays public. Keep checkout, automatic transfers and postage closed pending their own approvals.
 
+### Return visits and advertising
+
+[Private preview and acceptance](return-visits.md) · [Advertising review](advertising-review.md). Keep reward previews, sale terms, campaign approvals and subscriptions independent of the first pickup. The preview offers a next-order percentage first. Previously signed agreements remain in place. The managed ad pilot has no automatic charge. Check impression and click evidence separately from reported sales.
+
 ### Before the first charge
 
 | Owner and action | Evidence that clears the check |

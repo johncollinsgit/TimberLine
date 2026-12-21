@@ -3,9 +3,13 @@
 @section('content')
 <section class="panel community-page">
     <h1>Review community posts</h1>
+    @if(config('marketplace.top_maker_preview'))
+        <a class="button" href="{{ route('marketplace.operator.quality') }}">Top Maker reviews</a>
+    @endif
     <nav class="feed-tabs" aria-label="Community moderation">
         @foreach(['pending', 'reported', 'published'] as $tab)<a href="{{ route('marketplace.operator.community', ['filter' => $tab]) }}" @if($tab === $filter) aria-current="page" @endif>{{ ucfirst($tab) }}</a>@endforeach
     </nav>
+    @include('marketplace.reviews.moderation')
     @if($reports->total())
         <a class="text-link" href="#community-reports">{{ $reports->total() }} open video, business and community {{ Str::plural('report', $reports->total()) }}</a>
     @endif
@@ -16,13 +20,24 @@
                 <p><a class="text-link" href="{{ route('marketplace.public.watch.show', $entry->video_id) }}" target="_blank" rel="noopener">Watch video #{{ $entry->video_id }}</a> · Comment on revision {{ $entry->video_revision }}</p>
             @endif
             @if($entry->parent_id)<p>Reply to post #{{ $entry->parent_id }}</p>@endif
-            @if($entry->body)<p class="preserve-lines">{{ $entry->body }}</p>@endif
+            @if($entry->story_context)
+                @php([$destinations, $issue] = app(\App\Services\Marketplace\StudioStories::class)->review($entry))
+                @include('marketplace.community.story-links', ['fullStory' => true, 'resolvedLinks' => $destinations])
+                @if($issue)<p><strong>{{ $issue }}</strong></p>@endif
+            @elseif($entry->body)
+                <p class="preserve-lines">{{ $entry->body }}</p>
+            @endif
             @if($entry->photo)<img class="community-photo" src="{{ route('marketplace.operator.community.photo', $entry->id) }}" alt="{{ $entry->photo->alt }}" loading="lazy">@endif
             @if($entry->reported_at)<p>Reported for review · {{ $entry->report_reason }}</p>@endif
             <form method="post" class="inline-actions" action="{{ route('marketplace.operator.community.review', $entry->id) }}">
                 @csrf
                 @if($entry->status === 'pending')
-                    <button name="action" value="approve" class="button">Publish</button>
+                    @if($entry->story_context)
+                        <input type="hidden" name="story_version" value="{{ $entry->story_context['version'] ?? 0 }}">
+                    @endif
+                    @if(!$entry->story_context || !$issue)
+                        <button name="action" value="approve" class="button">Publish</button>
+                    @endif
                     <button name="action" value="reject" class="button secondary">Reject</button>
                 @else
                     <button name="action" value="hide" class="button secondary">Hide</button>

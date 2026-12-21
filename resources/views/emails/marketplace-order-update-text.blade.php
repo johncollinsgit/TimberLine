@@ -1,4 +1,4 @@
-Markets & Makers · {!! $receipt['number'] !!}
+{!! \App\Services\Marketplace\MarketplaceMailBrand::name() !!} · {!! $receipt['number'] !!}
 {{ $heading }}
 
 {{ $summary }}

@@ -1,0 +1,213 @@
+# Markets & Makers return visits
+
+**Current design brief** · [Maker & Basket](maker-and-basket.md). Review the redesign first. Keep both domains and the existing launch controls.
+
+This is the product plan for the period between market days. Keep the [invited pickup](launch-checklist.md), public marketplace sales and this work independently gated. The private role walkthrough covers 146 baseline views at 390 × 844 and 1440 × 900. Rehearsals, estimates, staging screenshots and private concepts are not evidence of a production transaction.
+
+## What can already be reused
+
+- The discovery feed mixes creators. Following is chronological. Native clips support playback, comments, sharing, product moments and market links. Watch later, a saved product, a public comment and a maker follow are distinct actions.
+- Community posts, photos and replies have moderation. Approved maker and organizer identities, friends, circles, sharing controls, private alerts and revocable Top 8 shares already exist. A contribution can stay pending or be removed.
+- Market Passport counts personal milestones for verified pickups, Top 8 makers and saved finds. MarketPerks checks separate event eligibility, funding evidence, commitments and redemption. A regular studio purchase cannot automatically redeem an event benefit.
+- The order-level buy-again question is private. Never republish that answer as a review. The existing card checkout uses Stripe Elements, eligible wallets and a separate eligible merchant Shopify checkout.
+
+[Compare maker posts](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/changes/studio-write/m) · [Market introductions](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/changes/studio-intro/m) · [Friends and privacy](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/changes/studio-request/m)
+
+[Posting and review](home-and-stories.md#posts-from-a-phone) now covers photo posts, journals, date-specific introductions, recaps and interruptions. The walkthrough uses isolated accounts and the changes retain existing access checks and posting restrictions.
+
+## Delivery plan
+
+1. From a Short, open the featured product, save it privately, follow the maker, ask a public question and reopen the right approved reply. Keep the clip, scroll location and moderation context. Make an empty Following screen useful. Verify both the original upload and an approved re-edit.
+2. Make posting easy on phones. Offer camera, photo, short note and a longer studio journal. Reuse moderated attribution and image permission. Let an approved organizer introduce confirmed vendors, link to the correct date and booth and recap the show. Keep products and pickup promises current. Make circles, friends, Top 8, report, block, visibility and alert controls easy to find.
+3. On a collected receipt, show private progress and one useful next step. For a durable purchase like a wick trimmer, prefer a new candle or a gift from that shop. Recheck stock, current prices, taxes, cutoff and fulfillment before placing a fresh order.
+4. Accept a voluntary public product review only for an eligible, retained, fulfilled order line and its verified shopper. Keep concerns and return requests private. One recognition per member and eligible line, regardless of sentiment. Disclose the incentive before submission and on the review. Exclude duplicates, self-awards and test activity. A refund can reverse an award without silencing criticism. [FTC guidance](https://www.ftc.gov/business-guidance/resources/consumer-reviews-testimonials-rule-questions-answers).
+5. For returning buyers, evaluate [Stripe saved payment methods](https://docs.stripe.com/payments/save-customer-payment-methods) with a platform-scoped Customer and CustomerSession, an unchecked opt-in, signed-in customer selection and removal. Card details stay at Stripe. Preserve eligible wallets, verification, manual capture and explicit purchase confirmation. Never use maker bank accounts, login email matching, a different platform’s customer IDs or off-session charging.
+6. Improve mobile setup. Prioritize a camera, manual entry and a website. Keep CSV a secondary desktop import. Separate Shopify catalog health from checkout status, put booth decisions before submitted answers and separate internal scoring from applicant feedback.
+
+### Top Maker private pilot
+
+The optional `MARKETPLACE_TOP_MAKER_PREVIEW` flag defaults to false. Approved owners can open More → Top Maker when enabled. Only the shop owner and authorized operations team can review progress or a correction request. The private pilot grants no public badge, money, discount or search boost. Establish timing coverage and review the impact on shipping and studio pickup shops before considering any award.
+
+- Count the last 90 days of paid, fulfilled orders from at least five distinct active shoppers with matching member and email records. Ten orders are required. Count each order once per maker when all retained items for that maker qualify. Skip test data, team purchases, complete refunds, unresolved returns and financial holds.
+- The proposed timing target is 95%. Each retained item needs a confirmed ready record by market opening. Use the first native ready timestamp or successful Shopify ready operation. Late shopper arrival has no effect. Shipping, changed pickups and missing deadlines or readiness records leave timing unknown and prevent a positive qualification result.
+- A helpful week starts Monday in UTC. Count three separate weeks when someone likes a public maker reply to their own original post or video comment. Use reply publication time. Exclude blocked pairs, team activity, reported content, old editions, purchases of advertising and rating sentiment. Top comment hearts have no other effect on maker standing.
+- Request a review keeps one open request per shop. The operations community queue links to Top Maker reviews. Store the submitted counts, reason and the owner’s note in an encrypted operation. The reviewer checks the original records, handles any justified correction there and sends a private answer in the same workspace. Neither action changes fulfillment records or issues an award. A later owner cannot read a previous owner’s note or response.
+- Independently, a new shopper’s empty Following page rotates one recently opened local shop each UTC day. Shops must match the saved town and have been created and approved in the last 30 days. Search stays explicit and the chronological Following feed stays untouched.
+
+For isolated UI checks, build the Vite assets, run MakerQualityTest with `MAKER_QUALITY_FIXTURES=1` and run `node scripts/qa/marketplace-maker-quality.mjs`. HTTP tests verify storage and authorization. Chromium and WebKit use isolated rendered pages with simulated responses.
+
+## Saved cards in native checkout
+
+The optional `MARKETPLACE_SAVED_CARDS` flag defaults to false. Keep it off until an isolated Stripe account verifies the provider form and the owner authorizes launch. Preserve the current platform API version for existing PaymentIntents. Guest, hosted Shopify, and maker payout flows stay independent.
+
+A signed-in shopper with a fresh native quote can use the [Payment Element with a Customer Session](https://docs.stripe.com/payments/existing-customers?platform=web&ui=elements). The encrypted marketplace operation binds the member, verified store, platform and mode. It stores a Stripe Customer reference. Never match by email or store card data. Keep the same customer on retries and reconciliation. Customer Session secrets are short-lived, sent only in the owner's private payment form, and never persisted. Missing sessions fall back to one-time card entry. A customer creation that cannot be confirmed within 22 hours needs reconciliation before reuse.
+
+Stripe owns consent, saving for on-session use, choosing another card and removal. Only explicitly redisplayable methods qualify. No default future usage, automatic confirmation or off-session charge. The buyer confirms the current total. The existing wallet, bank challenge, reservation, cancellation and webhook paths still apply.
+
+Run NativeMarketplaceTest with MARKETPLACE_CONSOLE_FIXTURES=1 and the current Vite build, then `node scripts/qa/marketplace-card-window.mjs`. The browser uses offline controls. Separately verify an unchecked save box, decline and retry, a different shopper, re-entry after signing out, a subsequent purchase, removal and a bank challenge on the real sandbox form before enabling this feature.
+
+## Returning from a featured item
+
+The product drawer gives each reviewed option its own price, product button and private save. Save privately bookmarks that item. It does not follow the shop, add to the public discussion or select another finish. The listing links back to the video for same-site visits. Browser Back reopens the selected tag with a fresh check. A failed request offers a retry. A missing option leads back to the shop.
+
+An immediate return uses the player's browser history entry and checks the clip and edition. It carries no new watch-library preference, public timestamp or save state in shared links. The player respects reduced motion, data saving and autoplay limits. A paused video stays paused. A playing tag resumes on closing the drawer where supported. The Community or Watch card is the next return destination in the design preview.
+
+Build Vite and run BasketWatchTest, ClipShopTest, CustomerFavoritesTest, VideoCommentsTest and CommunityTest with BASKET_PREVIEW_FIXTURES=1. Run node scripts/qa/marketplace-basket-watch.mjs to test the return trip in Chromium and WebKit with a local video and rendered pages. CLIP_ITEM_ONLY=1 selects the product flow. CLIP_ITEM_OUTPUT sets the capture prefix. The isolated application tests cover the underlying preference, response and visibility rules.
+
+## Shorts questions and replies
+
+In a Short, Ask opens the discussion without leaving the player. The consent checkbox and Send button appear while composing. The public name is optional. Expand community rules for details. A successful submission shows its moderation status and offers My contributions or Back to video. Drafts stay in the open page only. Closing and reopening the sheet keeps unsent text. Reloading the page discards it.
+
+Keep the request key until confirmation. A retry with different text, author, parent, public name or edition cannot silently succeed. Approval, hiding, withdrawal, member blocks and alert preferences remain server decisions. A reply notification points to the specific answer even when newer comments have pushed it to another page.
+
+Build Vite and run BasketWatchTest and VideoCommentsTest with BASKET_PREVIEW_FIXTURES=1, then run `node scripts/qa/marketplace-basket-watch.mjs`. Use only disposable test data. Browser checks simulate an interrupted send and return to a server-rendered, approved answer. HTTP tests exercise the actual writes and moderation. No live alerts are sent.
+
+## Shop rewards and marketplace sales
+
+[Try the shopper and maker examples](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/social/funding) · [M&M Advertising review](advertising-review.md)
+
+The calculator is an optional preview in **Shop tools** and **Finances**. It cannot enroll a shop, issue credit, change a sale or deduct a fee. The default preview is **% off next order**. The second choice is **Store credit**. Both are limited to the issuing maker. Rewards remain off until the owner explicitly enrolls. Never show an aggregate shopper wallet across unrelated makers.
+
+| Maker choice | What the shopper sees | Standard example |
+| --- | --- | --- |
+| Off | No reward | On a $12 order the maker keeps $10.19 |
+| 5% off next order | “5% off your next Modern Forestry order” | The original $12 sale still pays $10.19. A later $20 candle sells for $19. The maker keeps $16.28 after $1.90 commission and $0.82 processing |
+| 5% store credit | “You earned 60¢ at Modern Forestry” | The $12 sale sets aside 60¢. The maker keeps $9.59. Applying the funded 60¢ to a later $20 candle leaves $19.40 before tax |
+
+For coupons, present terms, eligibility, expiry and the saving at checkout. Apply once, never stack with another discount on the same item and restore unused eligibility after a cancelled purchase. No deduction until used. In a mixed bag, never reduce another shop’s proceeds. Confirm the final price, pickup date, eligibility and stock again when a shopper returns.
+
+For store credit, a monthly maximum is optional. Show the most the maker wants to give. Read the amount shoppers already earned from posted records. Never require the maker to key it in. If shoppers already earned $49.75 of a $50 maximum, the next eligible $12 order can earn 25¢, leaving $9.94 for the maker. In the preview, a clearly labeled example simulates that month. Issuance, redemption and real balances still require implementation and approval.
+
+### Separate agreement for a marketplace sale
+
+New, standard native agreements may include the separately versioned sale allowance below. Preserve original receipts and agreements, including legacy rate acceptance. Omission never supplies permission. Shopify checkout and negotiated pricing stay separate. The source control setting is `MARKETPLACE_MAKER_SALE_TERMS`, disabled by default. Do not switch on terms or an operator discount during a walkthrough or release.
+
+> Markets & Makers may discount your eligible items by up to 10% for a marketplace sale. You cover the discount. We calculate commission on the discounted merchandise price, excluding tax and shipping. Discounts do not stack. Larger discounts and paid ads each need separate approval.
+
+A 10% sale takes a $20 item to $18. At standard rates, $1.80 commission plus $0.79 processing leaves $15.41. For two participating shops selling a $20 candle and a $15 mug the shopper pays $31.50 before tax. If only the candle qualifies, the shopper pays $33. The standard processing fee is 3% plus 25¢ once per paid order, allocated by discounted merchandise value. Preserve existing negotiated and retail rates. A separate marketplace-funded subsidy follows its own original fee basis.
+
+When available, operator control starts at zero and accepts 0–10%. Recheck the exact shop, signed clause and applicable rate when creating checkout. Round item savings down to a cent to stay within the signed maximum. Freeze the original price, markdown, payment price and receipt reference. Test stale offers and existing holds, one eligible shop beside one excluded shop, refund retries, shipping, tax, and account statements before activation. Larger discounts, paid ad invoices and recurring placements must stay off until the owner separately approves the quote, scope and dates.
+
+### Acceptance before any reward enrollment
+
+- Record shop, actor, policy version, selected method and rate, effective date, timezone and optional maximum. Keep historical agreements, pending commitments and reserves intact. Agree on closure, refunds, accounting and outstanding obligations before issuing real rewards.
+- Reserve any budget atomically across concurrent orders. Expire abandoned reservations. Issue once after eligible paid fulfillment. Reverse unused credit on refunds, send spent-credit cases to review and preserve earned amounts when future issuance pauses.
+- Use integer cents and immutable policy and order references. Reconcile reserved, issued, redeemed, reversed and outstanding amounts per shop. Never deduct prepaid credit twice or combine it with platform income, sponsorships, other makers’ funds or the refund reserve.
+- Test opt-out, concurrent claims, order retries, month boundaries and cross-shop rejection. Keep private issue resolution, critical reviews, recognition and paid advertising independent.
+
+## Advertising and repeat sales
+
+Use the [advertising review](advertising-review.md) to compare the shopper card, owner signup and approval, one-time placement versus a monthly subscription, and renewal and cancellation controls. Review impressions, CTR, fulfillment, refunded sales and incremental contribution after spend. The existing managed flow takes a free inquiry. The [interactive walkthrough](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/social/ads) uses sample numbers. It cannot book a campaign.
+
+## Evidence and success measures
+
+The baseline ran ten local feature suites covering social, video, follows, feedback, favorites, discovery and perks. 98 tests passed initially. The three not run initially passed in separate fixture and encoder runs after enabling browser fixtures and supplying a compatible local FFmpeg/FFprobe. No production provider calls were used to validate social behavior. Demo orders, comments and submitted photos are isolated fixtures.
+
+For the first eligible cohort, compare 7-day and 28-day return visits, questions receiving a meaningful reply within 48 hours, opens of the correct reply, repeat fulfilled purchases by 60 days and on-time handoffs. Report each numerator, denominator, window and cohort size. Exclude test accounts, self-interactions, unfulfilled orders and fully refunded purchases. Track blocks, muted alerts, missing replies, refund and complaint rates alongside discovery share for new makers. Insufficient data is unknown. Avoid storing private message content, payment data or public purchase histories for analytics.
+
+### Return visits in HQ
+
+The optional study is off by default. A small roster of genuine marketplace member IDs in `MARKETPLACE_RETURN_STUDY_MEMBERS` makes the invitation available in Notifications. Keep out staff, testers, demonstration identities and paid traffic experiments. An invitation never enrolls anyone. A member must choose Join the study. The first 90 days start at that choice. Removing the roster stops observation and hides the report. Existing participants can still erase their observations. Withdrawal clears the encrypted study payload and rotates the form version to reject stale submissions. It leaves operational records and notification preferences alone.
+
+Only authorized marketplace operators can open HQ → Return visits on the app host. Read the study separately from the sales date picker. The report shows each numerator and denominator. Unknown means there is no eligible denominator yet. The first and last days of separate participants may differ. This is an opt-in sample, so avoid extrapolating to all visitors.
+
+- Count successful signed-in browsing pages once per UTC day. Skip previews from Studio, prefetch, JSON, guest traffic and requests with DNT or Global Privacy Control. Count another day within days 1–7 and 1–28 after first observation. Wait for the full window in each case.
+- Review visible top-level video questions containing a question mark after 48 hours. Exclude the maker’s team and hidden or reported content. Keep the earliest qualifying window for each question. Count an approved answer from the featured maker within 48 hours once, even across multiple replies. The asker's like on such an answer is a helpfulness signal. A focused open requires the right reply on the asker’s rendered page. Neither metric establishes that someone read the full reply.
+- Count a second distinct, fulfilled purchase within 60 days of the first qualifying purchase in the study. Exclude guests, test orders, team items, unresolved holds, full refunds and unfulfilled purchases. Late reversals can reduce a previous count. Show paid orders with item refunds and private help requests separately so refunded orders remain visible in problem rates. A help request does not establish fault.
+- Readiness and coverage reuse the Top Maker evidence. Count the first set of local suggestions per member-day. Current video mutes and people blocks come from existing choices. Missing timing or an incomplete measurement window cannot produce a pass.
+- Each member has one encrypted `mm_return_study` operation for enrollment, UTC visit days, focused reply references, private order-help references and suggestion totals. Existing consented source records supply the rest. No additional card data, URLs, message bodies, IP addresses, raw search terms or browsing paths are stored. The collection window closes after 90 days. Encrypted observations remain for reporting until withdrawal. Review retention, privacy notices and the invited roster before enabling the feature. The roster is installation-specific and does not change commerce permissions or invitations.
+
+Build assets, run ReturnStudyTest with `RETURN_REPORT_FIXTURES=1`, then run `node scripts/qa/marketplace-return-report.mjs`. The private captures use simulated shops and dates. Browser fixtures exercise the controls, while HTTP tests verify authorization, persistence, removal and calculations.
+
+## Pickup receipt review
+
+[Compare a collected receipt](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/pickup) at phone, tablet and desktop sizes. The two captures use the same synthetic pottery order and review branding.
+
+MarketPassport counts each member's qualifying order once, even after repeated visits and partial refunds. Shipped alternatives, missing or future handoffs, test orders, staff purchases, guest email matches, held sales and fully refunded lines do not earn pickup progress. A historical shop membership also excludes that maker from the member's count. A stamp is personal progress. It never issues credit or redeems a perk. The buyer can reopen the approved maker or view their Passport if the maker is unavailable.
+
+“Would you buy again?” stays private. The separate support form retains the order reference. A public review has its own form, consent, moderation and private recognition. Run OrderFeedbackTest with BASKET_PREVIEW_FIXTURES=1 and a current asset build, then node scripts/qa/marketplace-pickup-passport.mjs. Keep generated HTML local.
+
+## Verified product reviews
+
+[Compare receipts](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/reviews) · [Submission and moderation](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/verified) · [Published review](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/published)
+
+The private walkthrough uses a one-star example. It shows actual screens rendered with an isolated order. No shopper text from production appears in the study.
+
+- From a receipt, **Review item** opens a separate form. The shopper chooses one to five stars and writes a review. Publication requires explicit consent. Private answers, order help and returns each keep their existing purpose.
+- Report a problem privately opens the support form on the receipt or review. It sends only the support message and validated order context to marketplace support. Repeating an unchanged request returns the original reference. Editing a delivered request requires a separate confirmation. Support reports never publish a review, contact the maker or grant a stamp. The optional return study counts the new report once per order, without collecting text.
+- At submission, verify the signed-in member and order email, retained value, fulfillment or event handoff, active listing and maker, prior shop memberships, payment holds and returns. A guest email match alone does not qualify. Recheck the purchase under a lock. One unique review belongs to each order line across retries and quantity changes.
+- Operators use Community moderation. Review text appears without the star rating in the queue. Publishing, rejecting, hiding or dismissing reports requires an authorized operator and creates an audit entry. Rejections and removals require a reason. Reports alone leave a review visible. The shopper can withdraw a review even after a refund. Withdrawal removes rating and body and keeps a record to prevent another award.
+- Public product pages show approved reviews for that exact listing and maker. Editorial items require a confirmed catalog binding. The public view omits reviewer names, profiles, order references and private feedback. Signed-in viewers can report a review. Blocked relationships and inactive authors are excluded.
+- Display one private, nonmonetary review stamp on the receipt and review status for each published, eligible line. Every rating gets the same treatment. A full refund removes recognition and leaves the review available. This never grants Passport pickup progress, a coupon, cash, a MarketPerks redemption or a change in maker payouts.
+
+### Release and verification
+
+The additive migration creates marketplace_product_reviews and marketplace_product_review_reports. Apply it before enabling MARKETPLACE_PRODUCT_REVIEWS. The flag defaults to false, independently of the brand preview. Keep it off in production pending review. Turning it off retains data. The marketplace checkout, financial settings and production DNS are unchanged.
+
+Run ProductReviewsTest, OrderFeedbackTest and CommunityTest in the isolated test environment. With a current asset build, set BASKET_PREVIEW_FIXTURES=1 for the tests, then run node scripts/qa/marketplace-product-reviews.mjs and node scripts/qa/marketplace-pickup-passport.mjs. The HTTP tests perform the writes. The browser checks use the resulting local HTML and capture form submissions without sending them to a provider. Keep fixture HTML local.
+
+## Attendance and repeat purchases
+
+[Walk through the private pickup example](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/site-map.html#pickup).
+
+- Distinguish saving a date, choosing to attend and paying for pickup. Only the latter two count. Tell shoppers before payment that a paid market pickup includes attendance and an email reminder. Do not require a separate RSVP. Store pickup and shipping do not count. Count a shopper once per event, even across maker lines, orders and voluntary plans. A full reversal removes that reason for attending. Keep an independent RSVP or another eligible order intact.
+- A shopper can withdraw permission to show a name independently of attendance. Recheck the visible community name and organizer assignment. Never include shopper email addresses or phone numbers in the roster. Vendor check-in and expected shopper count are separate.
+- Use the event pickup schedule for paid orders. Queue one buyer reminder per order and market starting 24 hours before opening, including a later payment before the end of the market. Recheck the current date, market status, remaining quantities, identity, sender, merchant scope and delivery suppression. Skip collected, refunded, canceled or rerouted items. Avoid sending a second voluntary reminder for the paid visit. Keep optional text messages subject to verified consent and current event preferences.
+- Applications use one market per submission. Restore the intended event after sign-in and show existing drafts or decisions. Save alert choices per member, maker and market. The application alert preview is limited to local and testing environments with MARKETPLACE_BASKET_DESIGN_PREVIEW enabled.
+- [Shop again](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/again) is a fresh basket. Recheck ownership, variant, availability, current pricing and pickup terms. Do not silently add suggested products, charge the shopper or change an old receipt. Keep hosted checkout separate.
+
+Apply the RSVP choices and application alert migrations before enabling these paths. MARKETPLACE_MARKET_REMINDERS and MARKETPLACE_SHOP_AGAIN default to off. Required transactional pickup reminders also depend on the existing order mail configuration and scheduler. Verify mail and callback delivery in an authorized environment before enabling the pickup rollout. Private screenshots and in-memory delivery tests do not establish live readiness.
+
+### Reviewing a repeat purchase
+
+- New marketplace checkout lines record the source variant, Shopify variant when present and printed option label in the encrypted checkout snapshot. Receipt metadata is separate from provider requests and the retry fingerprint. A changed product name, changed option or older receipt without enough variant evidence sends the shopper to the current item. Plain items and older receipts with matching Shopify variant IDs remain supported. Existing receipts are never rewritten.
+- Rebuild choices using the current offer, available quantity and local deadline. A previous pickup or delivery method that is no longer offered leaves delivery unselected. A failed offer check carries only selected lines, quantities and delivery choices to the next review for this member and receipt. It never carries old agreements. A shopper must review any revised pickup terms. For invalid quantities, show the required action in place of a partial subtotal. The merchandise subtotal stays visible while the shopper chooses delivery.
+- Offer one optional item from the same maker when a compatible refill has current inventory and delivery. For example, a named scent with a cotton wick can accompany a wick trimmer, and a handmade soap bar can accompany a soap dish. Suggestions never enter the bag automatically.
+- Build assets, run `ShopAgainTest` with `BASKET_PREVIEW_FIXTURES=1`, then run `node scripts/qa/marketplace-shop-again.mjs`. The redirected stale-price example changes a candle holder’s price after the shopper selects three and omits a trimmer. Verify the new subtotal and exactly one bag line. Also exercise a moved market, a closed deadline and a fresh explicit shipping choice.
+
+### Pickup email verification
+
+The order email queue retains the Stripe scope for ordinary receipts. For pickup reminders only, native Shop Pay and PayPal orders must also match the active merchant or wallet, recorded checkout, provider, capture, identity, pickup group, live environment and store. Recheck at dispatch and check provider identity again when processing delivery evidence. Keep external hosted orders out of this path. Cover changed account, test mode, mismatched order, changed buyer and changed tenant. No new live capability is enabled by the local tests.
+
+## Post once proposal
+
+Let makers and organizers create one original post in Community and optionally publish it to their own connected Instagram professional account or Facebook Page. The maker chooses each destination. The canonical post, product, replies, saves and checkout stay within Maker & Basket. Keep the audience and interactions on each external account independent.
+
+Reuse the existing Marketing Desk social publisher, its permission checks and per-destination delivery tracking. For makers who post elsewhere first, offer a private import queue for their authorized content. Start with the existing manual Instagram snapshot and invited maker video picker. A connected account alone never implies permission to publish.
+
+- Preview each import, verify ownership and music rights, and let the author tag the correct product or event. Apply normal visibility, moderation and reporting rules. Exclude comments, likes and other people's posts.
+- Where platform terms require a backlink or a media license prevents reuse, skip the import and let the maker upload their original. Keep source IDs private for deduplication and removal handling. No third-party embeds or traffic redirects in the shopping flow.
+- Prevent loops across platforms and duplicate imports after retries. Check revocation and deletion handling. Start with explicit review. Verify account eligibility, platform permissions and reuse terms before introducing an optional automatic sync.
+
+No automatic Facebook or Instagram feed has been enabled in Community.
+
+## Correcting a pending post
+
+My posts checks the current product, confirmed maker and event date before offering **Edit post** or **Fix post**. A maker can unlink an unavailable listing. An organizer can replace a withdrawn vendor, post an update or turn a past event into a recap. The original post, photo and gallery permission stay together. Withdraw and create a new post to replace the photo.
+
+Only the original author with current access to the same shop or event can change the pending text and links. Each edit gets its own draft in the current tab. Publishing or rejecting a stale version requires reopening the review queue. Retrying the same save keeps one post. After publication, My posts links directly to the comment or video reply on its current page. A superseded video edition loses that shortcut.
+
+Build Vite, run CommunityTest with STORY_REPAIR_FIXTURES=1, then run node scripts/qa/marketplace-story-repair.mjs. The browser check loads test HTML, edits, reloads and inspects the request. HTTP tests exercise real database writes, owner changes, retries and competing moderation.
+
+## Comments and recognition
+
+A heart likes one public comment or reply. It does not save the product, follow the author or like the video. Tapping again removes the like. Retries send the desired state. The original thread remains in place during the interaction.
+
+- Award one Top comment badge per story or published video edition. Count one like per active member on an approved original comment. Ignore self-votes and blocked pairs. With no qualifying votes there is no badge. Earlier publication wins a tie, then the earlier record.
+- The badge sits by the public name on that comment. It can move when the vote changes. Reported and withdrawn entries cannot win. A reply to a video question can earn hearts and stays with its question. The badge gives no money, review credit, Top Maker status or permanent profile distinction.
+- Open a video discussion with the winner first. Resolve reply notifications using the same ordering even across pages. Keep story comment links chronological and link to the winner if it falls on another page. When a like changes the winner, update the link and badge together, including likes made in the photo viewer. Preserve photo discussions, reporting and withdrawal.
+- For local browser checks, build the app, run BasketWatchTest, VideoCommentsTest and CommunityTest with BASKET_PREVIEW_FIXTURES=1, then run node scripts/qa/marketplace-basket-watch.mjs. The browser uses local pages and simulated responses. Separate HTTP tests verify persistence, identity, moderation and ranking.
+
+## Bringing the first product
+
+From Bring your shop, an owner can open Add a product or preview a website. An existing store selection and any private import stay intact. A CSV export is a secondary, collapsed option, with its own permission and template.
+
+The product editor puts photos first. A compatible phone can combine camera shots and library files, preview them locally and remove individual selections. Public image links remain optional. The six-image limit includes both sources. The server checks delivery and assignment before storing uploads. A successful submission enters review. A failed server submission restores the text and requests the files again.
+
+Build the app and run BringShopTest with MAKER_PHOTO_FIXTURES=1, then run node scripts/qa/marketplace-maker-intake.mjs. The browser check feeds files into both controls and inspects the submitted multipart request. The HTTP test verifies actual private listing state, scoped storage and preservation of a separate import. Physical camera capture requires a device.
+
+## Shopify settings
+
+Catalog connected means a maker can choose products. The Shopify checkout row shows Test only for a development store and Off when paid access is unavailable or the specific installation is outside the launch selection. Check eligibility opens seller setup. It is never a promise that an item can be bought. Review Shopify billing is offered for supported paid stores. Choosing Shop Pay does not enable marketplace sales, accept commission terms or change billing. Existing per-item, stock, ownership and checkout checks still apply.
+
+Build the assets and run EvergroveChannelInstallationTest with MARKETPLACE_CONSOLE_FIXTURES=1, then run node scripts/qa/marketplace-shopify-settings.mjs. The isolated test changes a preference and verifies the checkout status stays separate.

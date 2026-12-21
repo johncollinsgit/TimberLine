@@ -1,0 +1,89 @@
+@extends('marketplace.management-layout', ['consoleRole'=>'operator', 'consoleContext'=>'Marketplace operations', 'consoleTitle'=>'Shopping study', 'consoleTab'=>'hq', 'consoleBase'=>route('marketplace.operator.index')])
+@section('title', 'Return visits')
+@push('head')
+<style>
+.mm-console .return-report{max-width:1050px;margin:auto;color:#273f32;font-variant-numeric:tabular-nums;line-height:1.4}
+.return-report .report-heading{display:flex;gap:6px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 14px}
+.mm-console .return-report :is(h1,h2,p,dl,dd){margin:0}
+.mm-console .return-report h1{font-size:clamp(23px,4vw,32px)}
+.mm-console .return-report h2{font-size:21px}
+.return-report .report-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:14px}
+.return-report article{border:1px solid #dcdacf;background:#fffefa;border-radius:14px;padding:16px;min-width:0}
+.return-report .report-grid dl>div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid #e7e4d9}
+.return-report dt{font-size:15px;overflow-wrap:anywhere}
+.return-report dd{display:grid;text-align:right;font-size:16px;font-weight:650}
+.return-report :is(small,p){color:#536559;font-size:14px;font-weight:400}
+.return-report .report-grid details{padding:0;margin:6px 0 0;border:none;background:transparent}
+.return-report summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;cursor:pointer;font-size:14px;font-weight:600}
+.return-report summary::after{content:'+';font-size:21px}
+.return-report details[open] summary::after{content:'−'}
+.return-report summary::-webkit-details-marker{display:none}
+.return-report .report-grid article{padding-bottom:8px}
+</style>
+@endpush
+@section('content')
+@php
+    $groups = [
+        ['Coming back', [
+            ['Returned within 7 days', 'back7', 'day7'],
+            ['Returned within 28 days', 'back28', 'day28'],
+            ['Bought again within 60 days', 'repeat', 'repeatEligible'],
+        ], 'We count a later UTC day after the first visit, and a second fulfilled order after the first qualifying purchase. Only complete windows count.'],
+        ['Video questions', [
+            ['Maker answered in 48 hours', 'answered', 'questions'],
+            ['No maker answer in 48 hours', $counts['questions'] - $counts['answered'], 'questions'],
+            ['Shopper opened the reply', 'opened', 'answered'],
+            ['Shopper liked a timely answer', 'helpful', 'questions'],
+        ], 'Public shopper comments with a question mark get 48 hours for an answer from the featured maker. An open means the asker loaded that reply. A like is the shopper’s signal that it helped.'],
+        ['Orders', [
+            ['Ready by market opening', 'onTime', 'timed'],
+            ['Orders with timing evidence', 'timed', 'fulfilled'],
+            ['Orders with refunds', 'refunded', 'paid'],
+            ['Order problems reported', 'issues', 'paid'],
+        ], 'Each order counts once. Shipping and missing pickup times stay outside the on-time rate. Refunds include partial item refunds. Problems come from the private order help form.'],
+        ['Discovery and alerts', [
+            ['New shops in suggestions', 'new', 'slots'],
+            ['Video alerts muted', 'muted', 'joined'],
+            ['Members blocking someone', 'blocked', 'joined'],
+        ], 'The first set of Following suggestions each day counts once per member. Alert and block totals reflect current settings.'],
+    ];
+@endphp
+<section class="return-report">
+    <div class="report-heading">
+        <h1>Return visits</h1>
+        <a class="button secondary" href="{{ route('marketplace.operator.hq') }}">Back to HQ</a>
+        <div style="flex-basis:100%">
+            @if($start)
+                <p>{{ $counts['joined'] }} joined · {{ $counts['visitors'] }} visited · {{ $counts['buyers'] }} bought</p>
+                <small>Since {{ $start->format('M j, Y') }} · First 90 days per member</small>
+            @else
+                <p>No members have joined the shopping study.</p>
+            @endif
+        </div>
+    </div>
+    <div class="report-grid">
+        @foreach($groups as [$title, $rows, $description])
+            <article>
+                <h2>{{ $title }}</h2>
+                <dl>
+                    @foreach($rows as [$label,$numerator,$denominator])
+                        @php
+                            $number = is_int($numerator) ? $numerator : $counts[$numerator];
+                            $total = $counts[$denominator];
+                        @endphp
+                        <div><dt>{{ $label }}</dt><dd>
+                            @if($total)
+                                {{ round(100 * $number / $total, 1) }}%
+                                <small>{{ $number }} of {{ $total }}</small>
+                            @else
+                                <small>Unknown</small>
+                            @endif
+                        </dd></div>
+                    @endforeach
+                </dl>
+                <details><summary>How we count</summary><p>{{ $description }}</p></details>
+            </article>
+        @endforeach
+    </div>
+</section>
+@endsection

@@ -5,7 +5,6 @@ namespace App\Services\Marketplace;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
-use App\Models\Marketplace\OrderLine;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Ramsey\Uuid\Uuid;
@@ -14,7 +13,7 @@ final class OrderFeedback
 {
     private const KIND = 'mm_order_feedback';
 
-    public function __construct(private MarketplaceOrders $orders) {}
+    public function __construct(private VerifiedPurchase $purchase) {}
 
     /** The order page has already scoped this order to its buyer with Order::forBuyer. */
     public function forOrder(Order $order, Identity $buyer): Collection
@@ -23,7 +22,7 @@ final class OrderFeedback
         $keys = $makers->keys()->mapWithKeys(fn ($makerId) => [$makerId => $this->key($order, $makerId)]);
         $saved = Operation::where('kind', self::KIND)->where('subject_id', $order->id)
             ->whereIn('uuid', $keys->values())->get()->keyBy('uuid');
-        $eligible = $this->eligibleOrder($order);
+        $eligible = $this->purchase->eligibleOrder($order);
         $ownShops = $buyer->memberships()->where('active', true)->pluck('maker_id');
 
         return $makers->map(function ($lines, $makerId) use ($keys, $saved, $eligible, $ownShops, $buyer) {
@@ -32,7 +31,7 @@ final class OrderFeedback
                 return null;
             }
 
-            $canAnswer = $eligible && ! $ownShops->contains($makerId) && $lines->contains($this->eligibleLine(...));
+            $canAnswer = $eligible && ! $ownShops->contains($makerId) && $lines->contains($this->purchase->eligibleLine(...));
             if (! $record && ! $canAnswer) {
                 return null;
             }
@@ -62,7 +61,7 @@ final class OrderFeedback
 
             $lines->load(['maker', 'eventPickup' => fn ($query) => $query->lockForUpdate(),
                 'returns' => fn ($query) => $query->lockForUpdate()]);
-            abort_unless($this->eligibleOrder($order) && $lines->contains($this->eligibleLine(...))
+            abort_unless($this->purchase->eligibleOrder($order) && $lines->contains($this->purchase->eligibleLine(...))
                 && ! $buyer->memberships()->where('active', true)->where('maker_id', $makerId)->exists(), 409,
                 'This purchase is no longer eligible for feedback.');
 
@@ -82,26 +81,5 @@ final class OrderFeedback
         $payload = $record->payload;
 
         return (int) ($payload['identity_id'] ?? 0) === $buyer->id && (int) ($payload['maker_id'] ?? 0) === $makerId;
-    }
-
-    private function eligibleOrder(Order $order): bool
-    {
-        return $order->status === 'paid' && $order->test_mode === false && $order->total_cents > 0
-            && ! $order->review_required && empty($order->fulfillment_details['unallocated_refunds'])
-            && ! $this->orders->financialReviewPending($order);
-    }
-
-    private function eligibleLine(OrderLine $line): bool
-    {
-        if (! $line->maker || $line->fulfillment_status !== 'fulfilled' || ! $line->fulfilled_at?->lte(now())
-            || $line->refunded_quantity >= $line->quantity || $line->netMerchandiseCents() <= 0
-            || $line->returns->contains(fn ($case) => $case->status !== 'declined' && ! $case->refundConfirmed())) {
-            return false;
-        }
-
-        $pickup = $line->eventPickup;
-
-        return ! $pickup || (! $pickup->refund_key && ($pickup->status === 'shipped'
-            || ($pickup->status === 'collected' && $pickup->collected_at?->lte(now()))));
     }
 }

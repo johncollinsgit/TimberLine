@@ -1,4 +1,6 @@
-@if($planner)
+@if($planner && config('marketplace.market_reminders') && !$market->hasCancellationNotice)
+    @include('marketplace.partials.attendance')
+@elseif($planner)
     <form method="post" action="{{ route('marketplace.public.market-life.going', $market->id) }}" class="market-going">
         @csrf
         <input type="hidden" name="going" value="{{ $going ? '0' : '1' }}">

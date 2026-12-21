@@ -42,13 +42,15 @@ class AdvertisingController extends Controller
         $data = $request->validate([
             'placement' => ['required', Rule::in(array_keys(MarketplaceAdvertising::PLACEMENTS))],
             'title' => 'required|string|max:120', 'brief' => 'required|string|max:2000',
-            'budget' => 'required|numeric|decimal:0,2|min:0|max:100000', 'version' => 'sometimes|integer',
+            'budget' => 'required_unless:use_listed_price,1|nullable|numeric|decimal:0,2|min:0|max:100000',
+            'use_listed_price' => 'sometimes|in:1', 'version' => 'required_if:use_listed_price,1|nullable|integer',
             'desired_start' => 'required|date_format:Y-m-d|after_or_equal:today',
         ]);
-        $budget = (int) round($data['budget'] * 100);
         $rates = PilotPolicy::current();
         abort_if(isset($data['version']) && (int) $data['version'] !== $rates['version'], 409, 'Prices changed. Review the new offer.');
         $price = MarketplaceAdvertising::prices($rates)[$data['placement']];
+        // A one-placement inquiry can use the displayed quote. Never infer a higher spend.
+        $budget = isset($data['budget']) ? (int) round($data['budget'] * 100) : $price;
         if ($budget < $price || ($data['placement'] === 'mondays' && $budget !== $price)) {
             throw \Illuminate\Validation\ValidationException::withMessages(['budget' => 'A single '.MarketplaceAdvertising::PLACEMENTS[$data['placement']].' placement costs $'.number_format($price / 100, 2).'.']);
         }

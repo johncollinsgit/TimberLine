@@ -1,5 +1,8 @@
 @extends('marketplace.layout')
 @section('title', $market->name)
+@if($basketPreview ?? false)
+    @push('head')<link rel="stylesheet" href="/images/marketplace/basket/event.css">@endpush
+@endif
 @section('content')
 <article class="page-shell event-guide">
     <a class="text-link" href="{{ route('marketplace.public.markets') }}">All markets</a>
@@ -16,6 +19,9 @@
             'location' => $market->address, 'details' => route('marketplace.public.markets.show', $market->slug)]);
     @endphp
     <h1>{{ $market->name }}</h1>
+    @if($basketPreview ?? false)
+        @include('marketplace.partials.basket-market-blurb', ['about' => $market->description])
+    @endif
     @if($market->ends_at->isFuture() && $market->makers->isNotEmpty())
         <a class="button compact" href="{{ route('marketplace.public.markets.shop',$market->slug) }}">Shop this market</a>
     @endif
@@ -28,11 +34,19 @@
             @else
                 {{ $market->dateLabel() }}
             @endif</strong></p>
-            <p>{{ $market->address }}</p>
-            <a class="button" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ rawurlencode($market->address) }}">Get directions</a>
+            @if($basketPreview ?? false)
+                @if(filled($market->address))<p>{{ $market->address }}</p>@endif
+                @include('marketplace.partials.basket-market-location')
+            @else
+                <p>{{ $market->address }}</p>
+                <a class="button" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ rawurlencode($market->address) }}">Get directions</a>
+            @endif
             @if($market->ends_at->isFuture())
                 @php($planner = app(\App\Services\Marketplace\MarketplaceAccess::class)->identity(request()))
                 @include('marketplace.partials.going', ['going'=>$planner && DB::table('marketplace_market_rsvps')->where(['identity_id'=>$planner->id,'market_id'=>$market->id])->exists()])
+            @endif
+            @if($basketPreview ?? false)
+                @include('marketplace.applications.event-action', ['market' => $market])
             @endif
             @include('marketplace.plus.save')
             @if($market->ends_at->isFuture())
@@ -50,13 +64,13 @@
             @if(str_starts_with($market->source?->source_key ?? '', 'village:2026-12-'))
                 <p>The organizer announced extended hours starting Friday, December 11. <a class="text-link" href="https://www.instagram.com/p/DglyaIxOjhT/">Check the latest market hours</a>.</p>
             @endif
-            @if($market->description)<p class="preserve-lines">{{ $market->description }}</p>@endif
+            @if(!($basketPreview ?? false) && $market->description)<p class="preserve-lines">{{ $market->description }}</p>@endif
             <div class="inline-actions event-actions">
                 <a class="text-link" href="{{ route('marketplace.public.community.index', ['market' => $market->slug]) }}">Organizer posts &amp; photos</a>
                 @if(str_starts_with($market->source?->source_key ?? '', 'pendleton:christkindlmarkt-'))<a class="text-link" href="https://www.townofpendleton.org/Community-Life/Public-Events/Christkindlmarkt">Browse the town’s market photo gallery</a>@endif
                 @if($venue)<a class="text-link" href="{{ route('marketplace.public.markets.venue', $market->source->venue_slug) }}">{{ $venue['name'] }}</a>@endif
             </div>
-            @unless($market->hasCancellationNotice)
+            @unless(($basketPreview ?? false) || $market->hasCancellationNotice)
                 @include('marketplace.applications.invitation', ['market' => $market])
             @endunless
             <section class="panel"><h2>Meet the makers</h2>

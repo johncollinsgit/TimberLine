@@ -1,7 +1,13 @@
 @extends('marketplace.layout')
 @section('title', $category['name'] ?? 'Shop handmade goods')
+@if($basketPreview ?? false)
+    @push('head')
+        <link rel="stylesheet" href="/images/marketplace/basket/shop.css">
+    @endpush
+@endif
 @section('content')
 @php
+    $basketShop = $basketPreview ?? false;
     $otherFilters = array_filter(Arr::except($filters, 'category'), fn ($value) => filled($value));
     $isBrowsing = ! $category && ! array_filter($filters, fn ($value) => filled($value)) && $listings->currentPage() === 1;
     $shopUrl = $category ? route('marketplace.public.shop.category', $category['slug']) : route('marketplace.public.shop');
@@ -9,7 +15,7 @@
     $desktopCategoryCount = 6;
     $hasGoods = $listings->isNotEmpty() || ($listings->currentPage() === 1 && $storeGoods->isNotEmpty());
 @endphp
-<div @class(['market-shop', 'shop-browse' => $isBrowsing])>
+<div @class(['market-shop', 'shop-browse' => $isBrowsing, 'mb-shop' => $basketShop])>
     <header class="market-shop-intro">
         @if($category)<a class="back-link" href="{{ route('marketplace.public.shop', $otherFilters) }}">All goods</a>@endif
         <h1>{{ $category['name'] ?? 'Shop handmade goods' }}</h1>
@@ -95,7 +101,7 @@
             </div>
         @elseif(! $storeProducts->total())
             <div class="shop-no-matches">
-                <img src="/images/marketplace/markets-makers-mark.png?v=tent" alt="" width="48" height="48">
+                <img src="{{ (($basketPreview ?? false) ? '/images/marketplace/basket/basket.svg' : '/images/marketplace/markets-makers-mark.png?v=tent') }}" alt="" width="48" height="48">
                 <div><h3>{{ $category && ! $otherFilters ? 'No products here yet.' : 'No matching goods today.' }}</h3>
                     <p>{{ $otherFilters ? 'Try another search, remove a filter, or explore a collection above.' : 'Explore another collection or meet the makers behind the shops.' }}</p>
                     <a class="text-link" href="{{ route('marketplace.public.shop') }}">Explore all goods</a>

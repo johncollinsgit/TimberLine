@@ -28,5 +28,42 @@
 .mm-call .floor-grid button,.mm-call .call-options label{transition:background-color .16s ease,transform .16s ease}
 .mm-call .floor-grid button:enabled:hover{transform:translateY(-2px);background:#f8dec0}
 }
+ .mm-call.call-response {max-width:45rem;padding-block:1rem}
+.mm-call.call-response :is(h1,h2) {font-size:clamp(1.32rem,4vw,1.8rem);letter-spacing:-.02em;line-height:1.18;margin-block:.75rem .4rem}
+.mm-call.call-response h2 {font-size:clamp(1.2rem,3vw,1.55rem);margin-top:0}
+.mm-call.call-response :is(p,.inline-actions) {margin-block:.6rem;line-height:1.4}
+.mm-call.call-response .call-note {padding:.25rem .65rem}
+.mm-call.call-response .button {min-height:44px;border-radius:.6rem}
+.mm-call.call-response :is(details,summary) {min-width:0}
+.mm-call.call-response summary {min-height:44px;display:flex;align-items:center;gap:.5rem;justify-content:space-between;list-style:none}
+.mm-call.call-response summary::-webkit-details-marker {display:none}
+.mm-call.call-response summary::after {content:'+';font:600 1.25rem var(--sans)}
+.mm-call.call-response details[open]>summary::after {content:'−'}
+.mm-call.call-response form.inline-actions {display:grid;grid-template-columns:1fr;gap:.25rem}
+.mm-call.call-response form.inline-actions>button {width:100%;font-size:1rem}
+.mm-call.call-response .paper {margin-block:.75rem}
+html[data-basket-preview] .mb-apply{color:var(--mb-ink);font:400 1rem/1.45 var(--mb-sans)}
+html[data-basket-preview] .mb-apply :is(h1,h2){font-family:var(--mb-display);font-weight:400;letter-spacing:0}
+html[data-basket-preview] .mb-apply .paper{border-color:var(--mb-line);background:var(--mb-white);padding:clamp(.85rem,2vw,1.3rem);color:var(--mb-ink)}
+html[data-basket-preview] .mb-apply .mb-terms{display:grid;gap:.3rem;padding:0;background:none;border:none}
+html[data-basket-preview] .mb-apply .event-costs{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+html[data-basket-preview] .mb-apply .event-costs p{font:600 .88rem/1.35 var(--mb-sans);margin:0;color:var(--mb-olive)}
+html[data-basket-preview] .mb-apply :is(.form-grid,.shop-details[open]){display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+html[data-basket-preview] .mb-apply :is(.shop-details,.mb-application-alerts){min-width:0;padding:0 .9rem;background:var(--mb-paper);border:1px solid var(--mb-line);border-radius:12px}
+html[data-basket-preview] .mb-apply .shop-details[open]{padding-bottom:14px}
+html[data-basket-preview] .mb-apply .shop-details summary span{font-weight:400}
+html[data-basket-preview] .mb-apply #maker-application :is(textarea,select,input:not([type=checkbox])){font:400 1rem/1.4 var(--mb-sans);min-height:44px;width:100%;border-color:var(--mb-line)}
+html[data-basket-preview] .mb-apply #maker-application textarea{height:5rem;resize:vertical}
+html[data-basket-preview] .mb-apply .mb-application-alerts{display:grid;gap:4px;margin:0;padding:.35rem .8rem .8rem}
+html[data-basket-preview] .mb-apply .mb-application-alerts legend{font-weight:700;padding-inline:.25em}
+html[data-basket-preview] .mb-apply .mb-application-alerts div{display:flex;flex-wrap:wrap;align-items:center;gap:6px 20px}
+html[data-basket-preview] .mb-apply .mb-application-alerts .check{min-height:44px;align-items:center;font:600 .94rem/1.35 var(--mb-sans);padding:0}
+html[data-basket-preview] .mb-apply .mb-application-alerts .check input{min-height:0;accent-color:var(--mb-olive)}
+html[data-basket-preview] .mb-apply .mb-application-alerts small{font:400 .84rem/1.4 var(--mb-sans)}
+html[data-basket-preview] .mb-apply .mb-alert-form{display:grid;gap:10px;margin-block:14px}
+html[data-basket-preview] .mb-apply .full.inline-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(8rem,100%),1fr));align-items:center;gap:8px;margin:0}
+html[data-basket-preview] .mb-apply .full.inline-actions .button{padding-inline:.45rem;min-height:48px;height:100%}
+html[data-basket-preview] .mb-apply .full.check{font:400 .88rem/1.38 var(--mb-sans);align-items:flex-start;margin:0}
+html[data-basket-preview] .mb-apply .button{font:600 .95rem/1.3 var(--mb-sans);min-height:44px;white-space:normal}
 </style>
 @endpush

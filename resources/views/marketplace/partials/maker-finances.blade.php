@@ -18,15 +18,15 @@
     [$tone, $heading, $copy, $action, $button] = match ($setup) {
         'new' => ['action', 'Connect your bank', 'Stripe verifies your identity and bank details.', 'start', 'Set up payouts'],
         'reserved' => ['action', 'Resume payout setup', 'Pick up where you left off in Stripe.', 'start', 'Continue setup'],
-        'incomplete' => ['action', 'Finish payout setup', 'Stripe needs a few more details.', 'start', 'Continue setup'],
-        'platform_blocked' => ['attention', 'Payout setup paused', 'Markets & Makers is still setting up Stripe.', 'start', 'Retry setup'],
-        'verifying' => ['waiting', 'Verification in progress', 'Stripe is reviewing your details.', 'check', 'Check status'],
+        'incomplete' => ['action', 'Finish payout setup', 'Continue in Stripe to see what’s missing. Return here to check your status.', 'start', 'Continue setup'],
+        'platform_blocked' => ['attention', 'Payout setup paused', 'Our team needs to finish connecting Stripe. You can keep setting up your shop.', 'start', 'Retry setup'],
+        'verifying' => ['waiting', 'Verification in progress', 'Stripe is reviewing your details. You can leave this page and check back later.', 'check', 'Check status'],
         'bank_schedule' => ['action', 'Finish bank setup', 'Turn on automatic deposits in Stripe.', 'start', 'Enable bank deposits'],
         'ready' => ['success', 'Bank connected', $automatic
             ? ($businessDays ? 'Transfers start at 8 a.m. ET on US banking days.' : 'Transfers run Mondays at 8 a.m. ET.')
             : 'Payments still require review.', 'manage', 'Manage in Stripe'],
         'expired' => ['attention', 'Setup needs review', 'Your Stripe setup request expired.', null, null],
-        'support' => ['attention', 'Setup needs review', 'Check for updates or ask support for help.', 'check', 'Check status'],
+        'support' => ['attention', 'Setup needs review', 'Contact support to check why your bank setup is on hold.', 'check', 'Check status'],
         'managed' => ['waiting', 'Payouts managed separately', 'Ask the account owner about payouts.', null, null],
         'unapproved' => ['waiting', 'Waiting for shop approval', 'Once approved, you can connect your bank.', null, null],
         default => ['waiting', 'Payout setup unavailable', 'Ask support about direct payments.', null, null],
@@ -157,6 +157,7 @@
             @endif
             <p>Refunds, postage and agreed fees can reduce your balance.</p>
         </details>
+        <a class="mf-rewards" href="#maker-rewards">Learn about rewards</a>
     </div>
 
     @if($activity->isNotEmpty() || !$activity->onFirstPage())
@@ -210,3 +211,5 @@
         </nav>
     @endif
 </section>
+
+@include('marketplace.partials.maker-rewards')

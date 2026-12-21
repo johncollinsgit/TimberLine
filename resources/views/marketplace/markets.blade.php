@@ -1,6 +1,11 @@
 @extends('marketplace.layout')
 @section('title', 'Find a market')
 @push('head') @vite('resources/js/marketplace-map.js') @endpush
+@if($basketPreview ?? false)
+    @push('head')
+        <link rel="stylesheet" href="/images/marketplace/basket/finder.css">
+    @endpush
+@endif
 @section('content')
 <div class="page-shell market-discovery market-finder" data-market-directory @include('marketplace.partials.map-provider') data-default-bounds='@json(config("marketplace.discovery_bounds"))'>
     <header class="heading-row market-banner"><h1>Find a market</h1>
@@ -10,14 +15,19 @@
         @foreach(request()->only(['maker', 'south', 'north', 'west', 'east', 'area', 'near', 'distance']) as $field => $value)
             <input type="hidden" name="{{ $field }}" value="{{ $value }}">
         @endforeach
-        <label class="sr-only" for="market-search">Find a market</label>
-        <input id="market-search" type="search" name="q" maxlength="160" value="{{ request('q') }}" placeholder="Market, maker or town">
+        <label class="sr-only" for="market-search">{{ ($basketPreview ?? false) ? 'Market, maker or town' : 'Find a market' }}</label>
+        <input id="market-search" type="search" name="q" maxlength="160" value="{{ request('q') }}" placeholder="{{ ($basketPreview ?? false) ? 'Search' : 'Market, maker or town' }}">
         <label class="market-date-field" for="market-day">
             <span><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>Visit on</span>
             <input type="date" id="market-day" name="day" min="{{ now('America/New_York')->toDateString() }}" value="{{ $filters['day'] ?? '' }}">
         </label>
         <button class="button compact" aria-label="Search markets"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button>
     </form>
+    @if($basketPreview ?? false)
+        <div class="mb-finder-tools">
+        <details class="mb-locations">
+            <summary>@include('marketplace.partials.icon', ['name' => 'pin']) Location</summary>
+    @endif
     <div class="market-filters">
     <div class="market-nearby" data-nearby hidden>
         <select aria-label="Search radius" data-radius hidden>
@@ -36,6 +46,9 @@
         <a href="{{ route('marketplace.public.markets', ['area' => 'all']) }}" @if(($filters['area'] ?? null) === 'all') aria-current="page" @endif>All markets</a>
     </nav>
     </div>
+    @if($basketPreview ?? false)
+        </details>
+    @endif
     <div class="directory-tools">
         <nav class="map-switch" aria-label="Market display" hidden><button type="button" data-list-view aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11"/></svg>List</button><button type="button" data-map-view aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16"/></svg>Map</button></nav>
     <div class="market-discovery-summary">
@@ -46,6 +59,9 @@
     </div>
     @include('marketplace.partials.market-stops')
     </div>
+    @if($basketPreview ?? false)
+        </div>
+    @endif
     <div class="market-explorer">
         <section class="market-results" aria-label="Upcoming market dates" data-market-list>
             @forelse($markets->getCollection()->groupBy(fn ($event) => $event->starts_at->timezone($event->timezone)->toDateString()) as $date => $events)
@@ -72,11 +88,19 @@
             @endforelse
             {{ $markets->links('marketplace.partials.pagination') }}
         </section>
+        @if($basketPreview ?? false)
+            @foreach($extraPins ?? [] as $pin)
+                <div hidden data-extra-pin data-lat="{{ $pin->source->latitude }}" data-lng="{{ $pin->source->longitude }}">
+                    <a data-event-link href="{{ route('marketplace.public.markets.show', $pin->slug) }}">@if($pin->hasCancellationNotice)Cancelled · @endif{{ $pin->name }}</a>
+                    <span data-date>{{ $pin->dateLabel() }}</span>
+                </div>
+            @endforeach
+        @endif
         <aside class="market-map-panel" aria-label="Market locations" hidden>
             <div class="market-map-canvas" data-market-map aria-label="Map of upcoming market locations"></div>
             <div class="market-map-tools"><button type="button" class="button compact" data-search-area>Search this map area</button>
                 <button type="button" class="button compact secondary" data-fit-events>Fit all pins</button></div>
-            <p class="fine-print" data-map-status role="status">Pins show dates on this page. Move the map and select “Search this map area” to find more.</p>
+            <p class="fine-print" data-map-status role="status">@if($basketPreview ?? false)Select a pin for market dates.@else Pins show dates on this page. Move the map and select “Search this map area” to find more.@endif</p>
         </aside>
     </div>
     @unless($markets->getCollection()->contains('source.venue_slug', \App\Services\Marketplace\TravelersRest::VENUE))

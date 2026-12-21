@@ -51,7 +51,7 @@
     <section class="paper" id="review">
         <h2>Maker applications</h2>
         @if($entries->isNotEmpty())
-            <p>Highest average score first. Each organizer can leave one private review per submission. Makers see only decisions and the message you send with them.</p>
+            <p>Highest scores first. Makers see your decision and message. Scores and notes stay private.</p>
             <div class="form-grid">
                 <label>Status<select id="call-state"><option value="">All applications</option>
                     @foreach($entries->pluck('status')->unique() as $state)<option value="{{ $state }}">{{ ucfirst($state) }} ({{ $entries->where('status', $state)->count() }})</option>@endforeach
@@ -73,22 +73,25 @@
                 @if($mine)
                     <p>Another organizer must review your shop.</p>
                 @else
-                    @if($shop->status === 'approved')<a class="text-link" href="{{ route('marketplace.public.maker', $shop->slug) }}">Visit shop</a>@endif
+                    @if($shop->status === 'approved')<a class="button compact secondary" href="{{ route('marketplace.public.maker', $shop->slug) }}">Visit shop</a>@endif
                     @include('marketplace.applications.submission')
                     @if($entry->feedback)<p class="call-note">Last message to maker · {{ $entry->feedback }}</p>@endif
                     @if($editable && $market->starts_at->isFuture() && ($reviewable || $entry->status === 'offered'))
                         @if($reviewable)
-                            <form class="form-grid call-line" method="post" action="{{ route('marketplace.public.applications.review', [$market->id, $shop->id]) }}">
+                            <details class="private-review" @if(old('action') === 'score') open @endif>
+                                <summary>Private score &amp; notes · Organizers only</summary>
+                                <form class="form-grid call-line" method="post" action="{{ route('marketplace.public.applications.review', [$market->id, $shop->id]) }}">
                                 @csrf<input type="hidden" name="revision" value="{{ $entry->revision }}">
                                 <label>Your score<select name="score" required><option value="">Choose 1 to 5</option>@foreach(range(1,5) as $score)<option @selected(($review['score'] ?? null) === $score)>{{ $score }}</option>@endforeach</select></label>
                                 <label>Private note<textarea name="note" maxlength="1200">{{ $review['note'] ?? '' }}</textarea></label>
                                 <div><button class="button compact secondary" name="action" value="score">Save private review</button></div>
-                            </form>
+                                </form>
+                            </details>
                         @endif
                         <form method="post" class="call-line" action="{{ route('marketplace.public.applications.review', [$market->id, $shop->id]) }}">
                             @csrf<input type="hidden" name="revision" value="{{ $entry->revision }}">
                             <label>Message to {{ $shop->name }}<textarea name="feedback" maxlength="1200" placeholder="Required when requesting changes"></textarea></label>
-                            <p>Offering a space holds it until the maker confirms or releases it. Only confirmed makers appear on the roster.</p>
+                            <p>An offer holds the space. The maker joins the roster after confirming.</p>
                             <div class="inline-actions">
                                 @if($reviewable)
                                     @if(! $call->capacity || $reserved < $call->capacity)<button class="button compact" name="action" value="offer">Offer a space</button>@endif

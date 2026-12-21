@@ -4,6 +4,7 @@ namespace App\Services\Marketplace;
 
 use App\Mail\MarketplaceOrderUpdateMail;
 use App\Models\Marketplace\Audit;
+use App\Models\Marketplace\EventPickupLine;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Operation;
@@ -121,6 +122,33 @@ class OrderUpdateEmails
         }
     }
 
+    /** One transactional reminder per order and market date, even for multiple maker booths. */
+    public function marketPickup(EventPickupLine $pickup): void
+    {
+        if (! config('marketplace.market_reminders') || ! $this->enabled() || ! $pickup->line?->order?->identity_id
+            || ! $this->pickupCurrent($pickup->line->order, $pickup->line, $pickup)) {
+            return;
+        }
+
+        $order = $pickup->line->order;
+        $rows = $order->lines()->with('eventPickup')->get()->filter(fn (OrderLine $item) => $item->eventPickup?->market_id === $pickup->market_id && EventBooths::collectingAtEvent($order, $item, $item->eventPickup));
+        if ($rows->isNotEmpty()) {
+            $this->enqueue($order, 'pickup_reminder', 'market-pickup:'.$pickup->market_id, $rows->modelKeys());
+        }
+    }
+
+    private function pickupCurrent(Order $order, OrderLine $line, EventPickupLine $pickup): bool
+    {
+        if (! $pickup->reminder_at?->lte(now()) || ! EventBooths::collectingAtEvent($order, $line, $pickup)
+            || ! ($market = $pickup->market) || $market->status !== 'published' || $market->superseded_by_market_id
+            || ! $market->ends_at?->isFuture() || ! $market->starts_at?->copy()->subDay()->equalTo($pickup->reminder_at)) {
+            return false;
+        }
+        app(MarketNotices::class)->attach($market->newCollection([$market]));
+
+        return ! $market->hasCancellationNotice;
+    }
+
     /** Only durable application facts are snapshotted here. Provider traffic happens in run(). */
     private function enqueue(Order $original, string $kind, string $event, ?array $lineIds = null, ?int $amount = null, bool $notifyMakers = false, array $quantities = []): void
     {
@@ -130,7 +158,7 @@ class OrderUpdateEmails
         DB::transaction(function () use ($original, $kind, $event, $lineIds, $amount, $notifyMakers, $quantities): void {
             $order = Order::with('checkout', 'lines.maker')->lockForUpdate()->findOrFail($original->id);
             $store = app(MarketplaceAccess::class)->store();
-            if (! $this->scoped($order, $store) || ($kind !== 'refunded' && $order->review_required)) {
+            if (! $this->scoped($order, $store, $kind, $order->provider) || ($kind !== 'refunded' && $order->review_required)) {
                 return;
             }
             $lines = $order->lines->when($lineIds !== null, fn ($items) => $items->whereIn('id', $lineIds));
@@ -174,13 +202,13 @@ class OrderUpdateEmails
         });
     }
 
-    private function scoped(Order $order, ?Store $store): bool
+    private function scoped(Order $order, ?Store $store, string $kind, string $provider): bool
     {
         $merchant = $order->checkout?->snapshot['merchant'] ?? [];
 
-        return $store && $store->verified_at && $store->tenant && $order->provider === 'stripe'
+        return $store && $store->verified_at && $store->tenant && OrderEmailPayment::matches($order, $store, $kind, $provider)
             && $order->status === 'paid' && ! $order->test_mode && $order->currency === 'USD'
-            && $order->checkout?->provider === 'stripe' && $order->checkout->status === 'paid' && $order->checkout->paid_at
+            && $order->checkout->status === 'paid' && $order->checkout->paid_at
             && (int) ($merchant['store_id'] ?? 0) === (int) $store->id
             && (int) ($merchant['tenant_id'] ?? 0) === (int) $store->tenant_id && ($merchant['livemode'] ?? null) === true
             && filter_var('https://'.$store->host, FILTER_VALIDATE_URL) && ! strpbrk($store->host, '/?#@');
@@ -199,11 +227,20 @@ class OrderUpdateEmails
             'mailer' => config('mail.default'), 'transport' => config('mail.mailers.'.config('mail.default').'.transport'),
             'url' => 'https://'.$store->host.($maker
                 ? '/maker/'.$maker.'?tab=orders&detail=line-'.$items->first()['id']
-                : '/account/orders/'.$order->id.($kind === 'booth' ? '#market-pickup-'.$items->first()['id'] : '')),
+                : '/account/orders/'.$order->id.(in_array($kind, ['booth', 'pickup_reminder'], true) ? '#market-pickup-'.$items->first()['id'] : '')),
             'items' => $items->values()->all(),
             'amount_cents' => $kind === 'paid' && ! $maker ? $order->total_cents : $amount,
             'currency' => 'USD', 'occurred_at' => now()->toIso8601String(),
         ];
+        if ($kind === 'pickup_reminder') {
+            $market = $order->lines->find($items->first()['id'])?->eventPickup?->market;
+            if (! $market) {
+                return;
+            }
+            $payload['payment_provider'] = $order->provider;
+            $payload['pickup'] = ['market_id' => $market->id, 'name' => $market->name,
+                'when' => $market->pickupWindow(), 'address' => $market->address];
+        }
         if ($kind === 'paid' && $maker === null && ($breakdown = $this->breakdown($order, $items))) {
             $payload['breakdown'] = $breakdown;
         }
@@ -248,7 +285,7 @@ class OrderUpdateEmails
                 $p = $op->payload;
                 $order = Order::with('checkout')->find($op->subject_id);
                 $store = app(MarketplaceAccess::class)->store();
-                if (! $order || ! $this->scoped($order, $store) || ($order->review_required && $p['kind'] !== 'refunded')
+                if (! $order || ! $this->scoped($order, $store, $p['kind'], $p['payment_provider'] ?? 'stripe') || ($order->review_required && $p['kind'] !== 'refunded')
                     || $p['store'] !== (int) $store->id || $p['tenant'] !== (int) $store->tenant_id || $p['host'] !== $store->host
                     || $p['order'] !== (int) $order->id || $p['from'] !== config('marketplace-mail.order_from_address')
                     || $p['reply_to'] !== (config('marketplace-mail.order_reply_to') ?: config('marketplace-mail.order_from_address'))
@@ -315,6 +352,23 @@ class OrderUpdateEmails
 
     private function recipientCurrent(Order $order, array $payload): bool
     {
+        if ($payload['kind'] === 'pickup_reminder') {
+            if (! config('marketplace.market_reminders') || $payload['maker'] || ! $order->identity_id || empty($payload['items'])) {
+                return false;
+            }
+            $lines = $order->lines()->with('eventPickup.market')->get();
+            foreach ($payload['items'] as $item) {
+                $line = $lines->find($item['id']);
+                $pickup = $line?->eventPickup;
+                if (! $pickup || $pickup->market_id !== $payload['pickup']['market_id']
+                    || $line->quantity - $line->refunded_quantity !== $item['quantity']
+                    || ! $this->pickupCurrent($order, $line, $pickup)
+                    || $pickup->market->pickupWindow() !== $payload['pickup']['when']
+                    || $pickup->market->address !== $payload['pickup']['address']) {
+                    return false;
+                }
+            }
+        }
         if ($payload['kind'] === 'booth') {
             $line = $order->lines()->with('eventPickup')->find($payload['items'][0]['id'] ?? null);
             if ($payload['maker'] || ! $line?->eventPickup || ! EventBooths::collectingAtEvent($order, $line, $line->eventPickup)

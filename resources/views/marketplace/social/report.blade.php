@@ -23,7 +23,7 @@
         <label>What should we review?
             <textarea required name="reason" maxlength="250" rows="3" placeholder="{{ $reportKind === 'video' ? 'Include a timestamp if useful.' : 'Describe what happened.' }}"></textarea>
         </label>
-        <small>Leave out private contact details and payment information.</small>
+        <small>Reports go to moderators. Leave out contact and payment details.</small>
         <button class="button secondary compact">Send report</button>
     </form>
 </details>

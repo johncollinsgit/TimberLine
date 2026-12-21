@@ -1,3 +1,6 @@
+@if(\App\Services\Marketplace\MarketplaceMailBrand::preview())
+    @include('emails.basket-mondays')
+@else
 <!doctype html>
 <html lang="en"><body style="margin:0;background:#f3f4ee;color:#173c2e;font:16px/1.5 Arial,sans-serif">
 <div style="max-width:580px;margin:auto;padding:26px;background:white">
@@ -20,3 +23,4 @@
         <a href="{{ route('marketplace.public.market-life') }}">Manage preferences</a> · <a href="{{ $unsubscribe }}">Unsubscribe from Market Mondays</a></p>
 </div>
 </body></html>
+@endif

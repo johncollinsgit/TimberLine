@@ -141,6 +141,35 @@
  .bring .bring-config summary::after{content:'+';font-size:21px}
  .bring .bring-config[open]>summary::after{content:'−'}
  .bring #bring-picker [hidden]{display:none!important}
+ .mh-main:has(.bring[data-intake])>.mh-back{display:none}
+ .bring[data-intake]{max-width:970px;padding-bottom:1rem}
+ .bring .bring-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+ .bring .bring-heading h1{flex:1;font-size:clamp(22px,4vw,32px);line-height:1.12;margin:0}
+ .bring .bring-note{font-size:14px;margin:6px 0 0}
+ .bring[data-intake] .button{min-height:44px;display:inline-flex;align-items:center;justify-content:center;padding:9px 13px;border-radius:11px;gap:8px}
+ .bring .bring-heading .button{flex:none}
+ .bring .bring-single{display:flex;align-items:center;background:#fffdf7;border-radius:14px;border:1px solid var(--line);padding:16px 40% 16px 16px;position:relative;isolation:isolate;overflow:hidden;align-self:stretch}
+ .bring .bring-single img{position:absolute;z-index:-1;right:0;top:0;height:100%;width:65%;object-fit:cover;mask-image:linear-gradient(to right,transparent 0%,black 44%)}
+ .bring .bring-single h2{font-size:clamp(20px,3vw,26px);margin:0 0 12px;line-height:1.15}
+ .bring .bring-single a{white-space:nowrap}
+ .bring .bring-sources>.panel>summary::after{content:"+";border:none;transform:none!important;width:auto;height:auto;font:500 22px/1 var(--sans,sans-serif)}
+ .bring .bring-sources>.panel[open]>summary::after{content:"−"}
+ .bring .bring-sources .check{display:flex;align-items:center;gap:10px}
+ .bring .bring-sources .check input{width:20px;height:20px;margin:0}
+ .bring .bring-sources>.bring-csv>summary{font-size:14px;font-weight:500;min-height:46px}
+ .bring .bring-sources>.bring-csv{grid-column:1/-1}
+ .bring .bring-connections{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+ .bring[data-intake] .bring-connections a{flex:1 1 auto}
+ .bring .bring-sources .panel{min-width:0}
+ @media(max-width:720px){
+    .bring .bring-sources{grid-template-columns:1fr;margin:10px 0}
+    .bring .bring-single{padding:16px 0 16px 14px}
+    .bring .bring-single img{width:56%}
+    .bring .bring-single h2{font-size:19px;margin-bottom:9px}
+    .bring[data-intake] .button{font-size:14px;padding-inline:11px}
+    .bring[data-intake] .bring-connections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+    .bring .bring-sources>.bring-csv:not([open]){background:none;border:none}
+ }
 </style>
 @endpush
 @section('content')
@@ -151,34 +180,28 @@
     $requestedStore = $stores->firstWhere('id', request()->integer('store'));
     $switchStore = $draft && !$review && $requestedStore && ($draft['install_id'] ?? null) !== $requestedStore->id;
 @endphp
-<div class="bring">
+<div class="bring" @unless($draft) data-intake @endunless>
     @if($switchStore)
         <p class="notice">Current preview · {{ $draft['label'] }}. <a class="text-link" href="#bring-sources">Switch to {{ $requestedStore->payload['domain'] }}</a></p>
     @endif
-    @if(!$draft || $review)
-    <div class="bring-line bring-links">
-        @if(!empty($maker->private_details['bring_logo']))<img src="{{ $maker->private_details['bring_logo'] }}" width="48" height="48" alt="" style="border-radius:8px;object-fit:contain" referrerpolicy="no-referrer">@endif
-        <a class="text-link" href="/maker/{{ $maker->id }}/launch">Shop setup</a>
-        @if(!$draft || $review)
-            <a class="text-link" href="{{ route('marketplace.public.maker.market-plan', $maker->id) }}">Choose market dates</a>
-        @endif
-    </div>
-    <ol class="bring-steps" aria-label="Bring your shop">
-        <li @if(!$draft) aria-current="step" @endif>1. Source</li>
-        <li @if($draft && !$review) aria-current="step" @endif>2. Choose</li>
-        <li @if($review) aria-current="step" @endif>3. Review</li>
-    </ol>
+    @if($review)
+        <div class="bring-line bring-links">
+            <a class="button secondary" href="/maker/{{ $maker->id }}/launch">Shop setup</a>
+            <a class="button secondary" href="{{ route('marketplace.public.maker.market-plan', $maker->id) }}">Choose market dates</a>
+        </div>
+        <ol class="bring-steps" aria-label="Bring your shop">
+            <li>1. Source</li><li>2. Choose</li><li aria-current="step">3. Review</li>
+        </ol>
     @endif
     @if(!$draft)
-        <div class="bring-intro">
-            <div>
-                <h1>Where are your products?</h1>
-                <p>Preview your shop privately. Pick just the products and options you want.
-                    @if($maker->status === 'pending')<strong>You can save drafts while we review your page.</strong>@endif
-                </p>
-            </div>
-            <img src="/images/marketplace/pottery-workbench.webp" alt="">
+        <div class="bring-heading">
+            @if(!empty($maker->private_details['bring_logo']))
+                <img src="{{ $maker->private_details['bring_logo'] }}" width="36" height="36" alt="" style="border-radius:8px;object-fit:contain" referrerpolicy="no-referrer">
+            @endif
+            <h1>Bring your shop</h1>
+            <a class="button secondary" href="/maker/{{ $maker->id }}/launch">Shop setup</a>
         </div>
+        @if($maker->status === 'pending')<p class="bring-note">Your drafts stay private during review.</p>@endif
     @else
         @if($review)
             <span class="eyebrow">{{ $draft['label'] }} · Private preview</span>
@@ -325,13 +348,6 @@
         @include('marketplace.partials.bring-sources')
         @if($draft)</details>@endif
     @endunless
-    @if(!$draft)
-        <div class="bring-line bring-links">
-            <a class="text-link" href="/maker/{{ $maker->id }}/delivery">Set up delivery</a>
-            <a class="text-link" href="/maker/{{ $maker->id }}?tab=products#new-product">Add a product by hand</a>
-            <a class="text-link" href="{{ route('marketplace.public.maker.profile.edit', $maker->id) }}">Edit your maker page</a>
-        </div>
-    @endif
     @if($shared || $stores->isNotEmpty())
         <details class="bring-manage"><summary>Stop sharing connected products</summary>
             <p>Removes shared products from your maker page. Your source shop, previous orders and independent listings stay as they are.</p>

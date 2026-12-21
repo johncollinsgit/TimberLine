@@ -48,6 +48,9 @@ class CustomerFavoritesController extends Controller
             'home_turn' => 'sometimes|integer|between:0,999999999']);
         $listing = Listing::publiclyVisible()->where('slug', $slug)->firstOrFail();
         $this->favorites->setPreference($identity, $listing, $kind, $request->boolean('selected'));
+        if ($request->expectsJson()) {
+            return response()->json(['selected' => $request->boolean('selected')])->header('Cache-Control', 'private, no-store');
+        }
 
         if ($request->input('from') === 'home') {
             $this->rememberHomeTurn($request);

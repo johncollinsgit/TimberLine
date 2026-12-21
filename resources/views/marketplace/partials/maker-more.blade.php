@@ -21,11 +21,14 @@
             'Pickups' => $base.'?tab=pickups',
             'Maker desk & booth fees' => $approved ? $base.'?tab=booth-fees' : null,
             'Customers' => $base.'?tab=customers',
+            'Top Maker' => $approved && config('marketplace.top_maker_preview') && ! request()->attributes->has('studio_maker') ? route('marketplace.public.maker.quality', $maker->id) : null,
             'Maker stats' => route('marketplace.public.maker.stats', $maker->id),
             'Finances & payouts' => $base.'?tab=earnings',
             'Cash box & SNAP closeout' => $approved ? route('marketplace.public.maker.closeout', $maker->id) : null,
             'Accepted terms' => $base.'?tab=agreements',
             'Selling fees' => route('marketplace.public.fees'),
+            'Advertise' => $approved ? route('marketplace.public.advertising', ['maker' => $maker->id]) : null,
+            'Learn about rewards' => '#maker-rewards',
         ],
         'Settings' => [
             'Business details' => $base.'?tab=business-details',
@@ -54,3 +57,5 @@
 @if($plusFeature)
     @include('marketplace.plus.feature', $plusFeature)
 @endif
+
+@include('marketplace.partials.maker-rewards')

@@ -1,3 +1,35 @@
+export function renderTopComment(discussion, winner) {
+    if (!discussion || winner === undefined) return;
+    const top = Number.isSafeInteger(winner) && winner > 0 ? winner : null;
+    let onPage = false;
+    for (const badge of discussion.querySelectorAll('[data-top-comment]')) {
+        badge.hidden = Number(badge.dataset.topComment) !== top;
+        if (!badge.hidden) onPage = true;
+    }
+    const link = discussion.querySelector('[data-top-link]');
+    if (!link) return;
+    link.hidden = !top || onPage;
+    if (link.hidden) link.removeAttribute('href');
+    else link.href = link.dataset.topLink.replace('__winner__', String(top));
+}
+
+export function renderReaction(card, result) {
+    renderTopComment(card.closest('[data-discussion]'), result.top);
+    const form = card.querySelector('[data-community-like]');
+    if (!form) return;
+    const button = form.querySelector('button');
+    form.elements.liked.value = result.liked ? '0' : '1';
+    button.setAttribute('aria-pressed', String(result.liked));
+    const action = result.liked ? 'Unlike' : 'Like';
+    button.setAttribute('aria-label', action + (form.hasAttribute('data-comment-like') ? ' comment' : ' post'));
+    const label = button.querySelector('[data-like-label]');
+    if (label) label.textContent = action;
+    const count = card.querySelector('[data-like-count]');
+    count.textContent = new Intl.NumberFormat('en-US').format(result.likes);
+    count.dataset.count = String(result.likes);
+    button.setAttribute('aria-description', `${result.likes} ${result.likes === 1 ? 'like' : 'likes'}`);
+}
+
 export function mountStoryActions(root = document) {
     for (const form of root.querySelectorAll('[data-community-like]')) {
         if (form.dataset.mounted) continue;
@@ -6,7 +38,7 @@ export function mountStoryActions(root = document) {
             event.preventDefault();
             const button = form.querySelector('button');
             if (button.disabled) return;
-            const card = form.closest('.community-entry');
+            const card = form.closest('.community-entry,.film-answer');
             const status = card.querySelector('[data-community-status]');
             button.disabled = true;
             status.textContent = '';
@@ -17,14 +49,7 @@ export function mountStoryActions(root = document) {
                 if (!response.ok || response.redirected) throw new Error('Not saved');
                 const result = await response.json();
                 if (typeof result.liked !== 'boolean' || !Number.isInteger(result.likes) || result.likes < 0) throw new Error('Invalid response');
-                form.elements.liked.value = result.liked ? '0' : '1';
-                button.setAttribute('aria-pressed', String(result.liked));
-                button.setAttribute('aria-label', result.liked ? 'Unlike post' : 'Like post');
-                button.querySelector('[data-like-label]').textContent = result.liked ? 'Unlike' : 'Like';
-                const count = card.querySelector('[data-like-count]');
-                count.textContent = new Intl.NumberFormat('en-US').format(result.likes);
-                count.dataset.count = String(result.likes);
-                button.setAttribute('aria-description', `${result.likes} ${result.likes === 1 ? 'like' : 'likes'}`);
+                renderReaction(card, result);
             } catch {
                 status.textContent = 'Couldn’t save your like. Please try again.';
             } finally {

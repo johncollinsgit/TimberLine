@@ -13,7 +13,7 @@
     </nav>
     @if($authors->isNotEmpty())
         <details class="community-compose" @if($errors->any()) open @endif><summary>Write a post or share a photo</summary>
-            @include('marketplace.community.form', ['replyTo' => null, 'preferredActor' => $maker ? 'maker:'.$maker->id : ($market ? 'market:'.$market->id : 'customer')])
+            @include('marketplace.community.story-authors')
         </details>
     @elseif(!$viewer)
         <p><a class="text-link" href="{{ route('marketplace.public.account') }}">Sign in to comment or like</a></p>

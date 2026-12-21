@@ -1,0 +1,316 @@
+html[data-basket-preview] .page-shell.market-finder {
+    --finder-ink: var(--mb-ink);
+    --finder-rule: var(--mb-line);
+    --leaf: var(--mb-olive);
+    --line: var(--mb-line);
+    --white: var(--mb-white);
+    width: min(92%, 1080px);
+    padding: 0 0 32px;
+}
+html[data-basket-preview] .market-finder .heading-row.market-banner {
+    padding: clamp(16px, 2vw, 28px) 0 16px;
+}
+html[data-basket-preview] .market-finder .market-banner h1 {
+    font: 400 clamp(1.7rem, 3.2vw, 2.85rem)/1.1 var(--mb-display);
+    letter-spacing: -.045em;
+    -webkit-text-stroke: .012em;
+}
+html[data-basket-preview] .market-finder :is(
+    .market-banner .market-create, .mb-locations summary, .market-stops summary,
+    .market-area-links a, .market-nearby .text-link, .market-discovery-summary a, .stop-book nav a,
+    .inline-actions .text-link, .craft-empty .text-link, .mb-view-market, a.market-going, .market-going button
+) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    border-radius: 30px;
+    padding: 8px 16px;
+    border: 1px solid #9ea697;
+    background: var(--mb-white);
+    color: var(--mb-olive);
+    font: 600 .92rem/1.25 var(--mb-sans);
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+}
+html[data-basket-preview] .market-finder :is(
+    .mb-view-market, .market-going button[aria-pressed=true], .market-area-links a[aria-current], .market-discovery-search .button
+) {
+    color: var(--mb-white);
+    background: var(--mb-olive);
+    border-color: var(--mb-olive);
+}
+html[data-basket-preview] .market-finder .market-discovery-search {
+    gap: 10px;
+    margin: 0;
+}
+html[data-basket-preview] .market-finder .market-discovery-search :is(input, .button) {
+    height: 48px;
+    min-height: 48px;
+    border-radius: 12px;
+}
+html[data-basket-preview] .market-finder .market-discovery-search .button {
+    width: 48px;
+    padding: 0;
+}
+html[data-basket-preview] .market-finder .market-discovery-search input {
+    padding-inline: 14px;
+    color: var(--mb-ink);
+    font: 400 1rem/1.25 var(--mb-sans);
+}
+html[data-basket-preview] .market-finder .market-date-field span { color: var(--mb-olive); }
+html[data-basket-preview] .market-finder .mb-finder-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin: 12px 0 14px;
+}
+html[data-basket-preview] .market-finder .directory-tools { display: contents; }
+html[data-basket-preview] .market-finder .mb-locations {
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+html[data-basket-preview] .market-finder .mb-locations summary::-webkit-details-marker { display: none; }
+html[data-basket-preview] .market-finder .mb-locations summary svg { width: 18px; stroke-width: 1.9; }
+html[data-basket-preview] .market-finder :is(.mb-locations[open], .market-stops:has(details[open])) { flex: 1 0 100%; }
+html[data-basket-preview] .market-finder .mb-locations[open] summary,
+html[data-basket-preview] .market-finder .market-stops details[open] summary {
+    background: var(--mb-sage);
+    border-color: var(--mb-sage);
+}
+html[data-basket-preview] .market-finder .mb-locations .market-filters {
+    margin: 10px 0 0;
+    padding: 12px;
+    overflow: visible;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+    border: 1px solid var(--mb-line);
+    background: var(--mb-white);
+    border-radius: 15px;
+}
+html[data-basket-preview] .market-finder .market-filters :is(.market-nearby, .market-area-links) {
+    margin: 0;
+    gap: 6px;
+    flex-wrap: wrap;
+    flex-shrink: 1;
+}
+html[data-basket-preview] .market-finder .market-filters .market-nearby [data-radius] {
+    min-height: 44px;
+    border-radius: 12px;
+    padding-inline: 10px;
+    font-size: 1rem;
+}
+html[data-basket-preview] .market-finder .market-filters .market-nearby [role=status]:not(:empty) { flex-basis: 100%; }
+html[data-basket-preview] .market-finder .map-switch {
+    padding: 0;
+    border-radius: 30px;
+    background: #e6e9e0;
+}
+html[data-basket-preview] .market-finder .map-switch button {
+    min-height: 44px;
+    min-width: 44px;
+    padding-inline: 15px;
+    border-radius: 30px;
+    font: 600 .92rem/1.2 var(--mb-sans);
+}
+html[data-basket-preview] .market-finder .map-switch button[aria-pressed=true] {
+    color: var(--mb-white);
+    background: var(--mb-olive);
+    box-shadow: none;
+}
+html[data-basket-preview] .market-finder .market-stops { margin-left: auto; }
+html[data-basket-preview] .market-finder .market-stops .stop-book nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+}
+html[data-basket-preview] .market-finder .market-stops .stop-book nav a {
+    flex: auto;
+    padding: 6px 10px;
+}
+html[data-basket-preview] .market-finder .market-stops [data-stop-status]:not(:empty) {
+    padding: 8px 0;
+    font-size: .91rem;
+}
+html[data-basket-preview] .market-finder .market-stops:has([data-stop-status]:not(:empty)) { flex-basis: 100%; }
+
+/* The title and the photo share one link. Keep directions and the public source in the options menu. */
+html[data-basket-preview] .market-discovery.market-finder .market-results {
+    gap: 12px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+html[data-basket-preview] .market-finder .market-results .market-day .market-result {
+    border: 1px solid var(--mb-line);
+    border-radius: 17px;
+    background: var(--mb-white);
+}
+html[data-basket-preview] .market-finder .market-results .market-result:is(:hover,:focus-within,.is-selected) {
+    border-color: #909f90;
+}
+html[data-basket-preview] .market-finder .market-result .finder-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    gap: 10px;
+    padding: 12px;
+}
+html[data-basket-preview] .market-finder .finder-row .market-photo-link { gap: clamp(12px, 1.7vw, 22px); }
+html[data-basket-preview] .market-finder .finder-row .market-photo-link img.market-cover {
+    width: clamp(112px, 13vw, 166px);
+    height: 112px;
+    border-radius: 12px;
+}
+html[data-basket-preview] .market-finder .finder-row .market-photo-link .market-caption {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+    text-align: left;
+}
+html[data-basket-preview] .market-finder .market-results .finder-row .market-photo-link .market-caption h3 {
+    font: 400 clamp(1.32rem, 2.1vw, 1.85rem)/1.12 var(--mb-display);
+    letter-spacing: -.034em;
+    white-space: normal;
+    -webkit-text-stroke: .012em;
+    color: var(--mb-ink);
+}
+html[data-basket-preview] .market-finder .market-results .market-result .market-caption :is(time, .finder-place, .market-venue-link) {
+    display: block;
+    order: 0;
+    color: #485646;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font: 500 .94rem/1.3 var(--mb-sans);
+}
+html[data-basket-preview] .market-finder .market-results .market-result .market-caption time {
+    color: var(--mb-olive);
+    font-weight: 650;
+}
+html[data-basket-preview] .market-finder .market-caption time span { display: inline-block; }
+html[data-basket-preview] .market-finder .market-results .market-result .market-caption .market-venue-link {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    width: fit-content;
+}
+html[data-basket-preview] .market-finder .mb-finder-blurb {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    overflow: hidden;
+    color: #58594f;
+    font: 400 .93rem/1.4 var(--mb-sans);
+}
+html[data-basket-preview] .market-finder .finder-row :is(.market-going, .market-going button, .market-cancelled) {
+    justify-content: center;
+    text-align: center;
+}
+html[data-basket-preview] .market-finder .finder-row .market-options summary {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: #f0f0e8;
+    color: var(--mb-olive);
+}
+html[data-basket-preview] .market-finder .market-options .market-menu {
+    width: min(260px, 78vw);
+    color: var(--mb-ink);
+    background: var(--mb-white);
+}
+html[data-basket-preview] .market-finder .market-menu :is(a,button) {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 8px;
+    color: var(--mb-olive);
+    background: #edf0e8;
+    border-radius: 8px;
+}
+html[data-basket-preview] .market-finder .inline-actions { justify-content: center; }
+@media (hover: hover) {
+    html[data-basket-preview] .market-finder :is(.mb-view-market, .market-going button, a.market-going, .market-create, .text-link, .market-area-links a, .mb-finder-tools summary):hover {
+        background: #25372c;
+        color: white;
+        border-color: #25372c;
+    }
+}
+@media (max-width: 760px) {
+    html[data-basket-preview] .page-shell.market-finder { width: calc(100% - 28px); }
+    html[data-basket-preview] .market-finder .market-result .finder-row {
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) 44px;
+        padding: 10px;
+        gap: 10px 8px;
+    }
+    html[data-basket-preview] .market-finder .market-photo-link { grid-column: 1 / -1; }
+    html[data-basket-preview] .market-finder .finder-row .market-photo-link img.market-cover {
+        width: clamp(88px, 24vw, 132px);
+        height: clamp(88px, 24vw, 112px);
+    }
+    html[data-basket-preview] .market-finder .finder-row .market-photo-link .market-caption { gap: 4px; }
+    html[data-basket-preview] .market-finder .market-results .market-result .market-caption :is(time, .finder-place, .market-venue-link, .mb-finder-blurb) {
+        font-size: .86rem;
+    }
+    html[data-basket-preview] .market-finder .market-going button { width: 100%; }
+    html[data-basket-preview] .market-finder .market-options { grid-column: 3; }
+    html[data-basket-preview] .market-finder .mb-view-market:has(+ .market-options) { grid-column: span 2; }
+    html[data-basket-preview] .market-finder .mb-finder-tools { gap: 8px; margin: 10px 0 9px; }
+    html[data-basket-preview] .market-finder .directory-tools .market-discovery-summary {
+        flex-basis: 100%;
+        order: 2;
+        min-height: 0;
+        justify-content: space-between;
+    }
+    html[data-basket-preview] .market-finder .market-stops details:not([open]) [data-stop-count] { display: none; }
+    html[data-basket-preview] .market-finder .market-stops .stop-book nav a { flex: 1 1 40%; }
+    html[data-basket-preview] .market-finder :is(.mb-locations summary, .market-stops summary, .market-area-links a, .market-nearby .text-link, .market-banner .market-create) {
+        font-size: .86rem;
+        padding-inline: 12px;
+    }
+    html[data-basket-preview] .market-finder .map-switch button { padding-inline: 10px; font-size: .86rem; }
+    html[data-basket-preview] .market-finder .market-discovery-search { gap: 6px; }
+    html[data-basket-preview] .market-finder .market-discovery-search .market-date-field input {
+        padding-inline: 6px;
+        font-size: 1rem;
+    }
+    html[data-basket-preview] .market-finder .market-date-field span { background: var(--mb-white); }
+}
+@media (max-width: 430px) {
+    html[data-basket-preview] .market-finder .map-switch svg { display: none; }
+    html[data-basket-preview] .market-finder .map-switch button { padding-inline: 11px; }
+    html[data-basket-preview] .market-finder .market-discovery-search {
+        grid-template-columns: minmax(0, 1fr) 140px 46px;
+    }
+    html[data-basket-preview] .market-finder .market-discovery-search .button { width: 46px; }
+    html[data-basket-preview] .market-finder .market-discovery-search input[type=search] { padding-inline: 9px; }
+}
+@media (max-width: 380px) {
+    html[data-basket-preview] .market-finder .mb-finder-tools { gap: 5px; }
+    html[data-basket-preview] .market-finder .mb-finder-tools .map-switch button,
+    html[data-basket-preview] .market-finder .mb-finder-tools .mb-locations summary,
+    html[data-basket-preview] .market-finder .mb-finder-tools .market-stops summary { padding-inline: 8px; }
+}
+@media (max-width: 365px) {
+    html[data-basket-preview] .page-shell.market-finder { width: calc(100% - 22px); }
+    html[data-basket-preview] .market-finder .mb-locations summary svg { display: none; }
+    html[data-basket-preview] .market-finder .market-banner h1 { font-size: 1.5rem; }
+    html[data-basket-preview] .market-finder .market-results .market-result .market-caption time { font-size: .815rem; }
+}
+
+html[data-basket-preview] .market-finder.show-map .market-explorer { display:flex; flex-direction:column; gap:16px; }
+html[data-basket-preview] .market-finder.show-map .market-map-panel { order:-1; }
+html[data-basket-preview] .market-finder.show-map .market-results { display:grid; }
+html[data-basket-preview] .market-finder .market-map-canvas { height:clamp(320px,46dvh,510px); min-height:320px; }
+html[data-basket-preview] .market-finder .market-cluster {
+    width:44px; height:44px; display:grid; place-items:center; border-radius:50%; padding:0;
+    font:700 16px var(--mb-sans); background:var(--mb-olive);
+}
+html[data-basket-preview] .market-finder .market-map-popup { max-height:185px; overflow:auto; }
+html[data-basket-preview] .market-finder .market-map-popup a { padding:10px; background:var(--mb-sage); border-radius:8px; text-decoration:none; }
+html[data-basket-preview] .market-finder .leaflet-control-zoom a { width:44px; height:44px; line-height:44px; }

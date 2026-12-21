@@ -3,7 +3,7 @@
 @section('content')
 <div class="page-shell craft-auth"><div class="auth-print" aria-hidden="true"></div><section class="panel">
     <span class="craft-kicker">Market account</span><h1>One more click.</h1>
-    <p>@if($followMaker)Confirm to sign in and follow <strong>{{ $followMaker->name }}</strong>.@else Confirm here to sign in to Markets &amp; Makers.@endif</p>
+    <p>@if($followMaker)Confirm to sign in and follow <strong>{{ $followMaker->name }}</strong>.@else Confirm here to sign in to {{ ($basketPreview ?? false) ? 'Maker & Basket' : 'Markets & Makers' }}.@endif</p>
     @if(request()->boolean('password_setup'))<p>Next, choose a password for your account.</p>@endif
     @if($socialLogin)<p>Confirm to connect {{ ucfirst($socialLogin['provider']) }} to this market account for future sign-ins.</p>@endif
     <form method="post" action="/account/verify/{{ $token }}">@csrf <input type="hidden" name="role" value="{{ $role }}">

@@ -56,7 +56,7 @@ final class MarketRoleTexts
                 }
             }
 
-            if ($this->tomorrow($event)) {
+            if (app(MarketReminders::class)->due($event)) {
                 $start = $event->starts_at->copy()->timezone($event->timezone);
                 // Same key as a saved event. The unique delivery constraint also protects concurrent sweeps.
                 $this->deliver($event, $watch, 'events', 'event-'.$event->id.'-'.$start->toDateString(),
@@ -68,14 +68,6 @@ final class MarketRoleTexts
     private function name(Market $event): string
     {
         return Str::limit(Str::squish($event->name), 55);
-    }
-
-    private function tomorrow(Market $event): bool
-    {
-        $local = now($event->timezone);
-
-        return $event->status === 'published' && $local->hour >= 10 && $local->hour < 18
-            && $local->copy()->addDay()->isSameDay($event->starts_at->copy()->timezone($event->timezone));
     }
 
     /** Bulk calendar imports can bypass Eloquent. Compare the same schedule fingerprint on every sweep. */
@@ -111,9 +103,13 @@ final class MarketRoleTexts
         }, 3);
     }
 
-    private function participants(DateTimeInterface $at, ?int $marketId = null, ?string $topic = null): Builder
+    private function participants(DateTimeInterface $at, ?int $marketId = null, ?string $topic = null, bool $reminder = false): Builder
     {
         $going = DB::table('marketplace_market_rsvps')->select('market_id', 'identity_id')->where('going_at', '<=', $at);
+        if ($reminder) {
+            // A shopper can mute this RSVP without changing independently approved maker and organizer roles.
+            $going->where(fn ($query) => $query->whereNull('text_reminder')->orWhere('text_reminder', true));
+        }
         $organizers = DB::table('marketplace_market_organizers')->select('market_id', 'identity_id')
             ->where('status', 'approved')->whereNotNull('market_id')
             ->where(fn ($q) => $q->whereNull('updated_at')->orWhere('updated_at', '<=', $at));
@@ -139,7 +135,7 @@ final class MarketRoleTexts
 
     private function deliver(Market $event, array $watch, string $topic, string $key, string $body, DateTimeInterface $at, bool $reminder = false): void
     {
-        $targets = $this->participants($at, $event->id, $topic)->select('role.identity_id')
+        $targets = $this->participants($at, $event->id, $topic, $reminder)->select('role.identity_id')
             ->whereNotExists(fn ($q) => $q->from('marketplace_alert_deliveries')
                 ->whereColumn('identity_id', 'role.identity_id')->where('delivery_key', $key));
 
@@ -154,7 +150,7 @@ final class MarketRoleTexts
         foreach ($targets->lazyById(100, 'role.identity_id', 'identity_id') as $target) {
             $fresh = Market::find($event->id);
             if (! $fresh || $fresh->ends_at->isPast() || MarketChangeAlerts::version($fresh) !== $watch['version']
-                || ($reminder && ! $this->tomorrow($fresh))) {
+                || ($reminder && ! app(MarketReminders::class)->due($fresh))) {
                 return;
             }
             $member = (int) $target->identity_id;

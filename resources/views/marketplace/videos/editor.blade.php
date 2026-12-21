@@ -148,17 +148,17 @@
 
                 </section>
                 <section class="studio-pane" data-pane id="studio-step-2">
-                    <h2>Checks</h2>
-                    <ul class="studio-checks" data-checks aria-live="polite"></ul>
-                    <label class="studio-choice"><input type="checkbox" name="rights" value="1" @checked(old('rights'))> I own or have permission to publish this footage, artwork and music.</label>
-                    <small>We check playback when you submit. Make sure you have permission to use the footage, images and music. These checks don’t identify copyright claims.</small>
-                    <h3>Audience</h3>
+                    <h2>Audience</h2>
                     <label class="studio-choice"><input type="checkbox" name="children" value="1" @checked(old('children', $prefs['children'] ?? false))> Made for children</label>
                     <label>Comments<select name="comments"><option value="1" @selected(old('comments', $prefs['comments'] ?? true))>On · reviewed before posting</option><option value="0" @selected(!old('comments', $prefs['comments'] ?? true))>Off</option></select></label>
                     <small>Comments are off for children’s videos and unlisted videos.</small>
-                    <h3>Disclosures</h3>
+                    <h3>Rights and disclosures</h3>
+                    <label class="studio-choice"><input type="checkbox" name="rights" value="1" @checked(old('rights'))> I own or have permission to publish this footage, artwork and music.</label>
                     <label class="studio-choice"><input type="checkbox" name="paid" value="1" @checked(old('paid', $prefs['paid'] ?? false))> Includes a paid promotion or sponsorship</label>
                     <label class="studio-choice"><input type="checkbox" name="altered" value="1" @checked(old('altered', $prefs['altered'] ?? false))> Includes realistic altered or synthetic footage</label>
+                    <h3>Checks</h3>
+                    <ul class="studio-checks" data-checks aria-live="polite"></ul>
+                    <small>We check playback when you submit. Copyright clearance is your responsibility.</small>
                 </section>
                 <section class="studio-pane" data-pane id="studio-step-3">
                     <h2>Visibility</h2>

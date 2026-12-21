@@ -70,7 +70,8 @@ function marketTestSale(array $f, bool $testMode = false): Order
 
 test('a private Market Passport counts real collections once and shares only opted-in milestones', function (): void {
     $f = marketAdminFixture();
-    $member = $f['identity'];
+    // The maker's own pickup must never earn a stamp.
+    $member = Identity::create(['email' => 'buyer@market.example.test', 'active' => true]);
     $account = 'https://marketsandmakers.test/account';
     $social = 'https://marketsandmakers.test/community/network';
     $profile = $social.'/profiles/person/'.$member->id;
@@ -413,6 +414,8 @@ test('export marketplace management browser fixtures', function (): void {
         $response = $this->get('https://marketsandmakers.test/maker/'.$f['maker']->id.'/stats?days='.$days)->assertOk();
         file_put_contents($directory.'/maker-stats-'.$days.'.html', $response->getContent());
     }
+    $advertising = $this->get('https://marketsandmakers.test/advertising?maker='.$f['maker']->id)->assertOk();
+    file_put_contents($directory.'/maker-advertising.html', $advertising->getContent());
     // The fulfillment and participation forms use real customer-facing markup.
     foreach (['shipped', 'ready', 'collected'] as $action) {
         $sale = marketTestSale($f);
@@ -904,4 +907,40 @@ test('pickup operations links open the event queue independently of creating a p
         ->and($routes->getByName('marketplace.operator.pickup')->methods())->toContain('GET')
         ->and(route('marketplace.operator.pickup.store', [], false))->toBe('/marketplace/operations/pickup')
         ->and($routes->getByName('marketplace.operator.pickup.store')->methods())->toBe(['POST']);
+});
+
+test('export marketplace studio and connection browser fixtures', function () {
+    if (! getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $this->markTestSkipped('Synthetic browser fixtures are opt-in.');
+    }
+    $this->withVite();
+    $directory = storage_path('framework/testing/marketplace-console');
+    if (! is_dir($directory)) {
+        mkdir($directory, 0755, true);
+    }
+    $record = function (string $name, string $path) use ($directory) {
+        file_put_contents($directory.'/story-'.$name.'.html', $this->get('https://marketsandmakers.test'.$path)->assertOk()->getContent());
+    };
+    $f = marketAdminFixture();
+    $maker = $f['maker'];
+    $f['listing']->update(['stock_quantity' => 5]);
+    DB::table('marketplace_video_invitations')->insert(['maker_id' => $maker->id]);
+    $event = Market::create(['slug' => 'spring-market', 'name' => 'Spring Market', 'kind' => 'market', 'status' => 'published', 'address' => '10 Test Street', 'timezone' => 'America/New_York', 'starts_at' => now()->addWeek(), 'ends_at' => now()->addWeek()->addHours(4), 'created_by' => $f['owner']->id]);
+    $event->makers()->attach($maker->id, ['status' => 'approved', 'booth' => 'B4']);
+    $organizer = Identity::create(['email' => 'organizer@stories.example.test', 'active' => true]);
+    \App\Models\Marketplace\MarketOrganizer::create(['identity_id' => $organizer->id, 'market_id' => $event->id, 'status' => 'approved', 'requested_name' => $event->name]);
+    $this->withSession(['marketplace_identity' => $f['identity']->id]);
+    $record('maker', '/maker/'.$maker->id.'/update');
+    foreach ([$f['identity'], $organizer] as $identity) {
+        DB::table('marketplace_social_people')->insert(['identity_id' => $identity->id, 'public_name' => 'Member '.$identity->id, 'discoverable' => true]);
+    }
+    $friendPath = '/community/network/profiles/person/';
+    $this->post('https://marketsandmakers.test'.$friendPath.$organizer->id.'/friend', ['action' => 'request', 'actor' => 'person:'.$f['identity']->id])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $organizer->id]);
+    $record('request', '/community/network');
+    $this->post('https://marketsandmakers.test'.$friendPath.$f['identity']->id.'/friend', ['action' => 'accept', 'actor' => 'person:'.$organizer->id])->assertRedirect();
+    $record('friend', '/community/network?as=person:'.$organizer->id);
+    $record('organizer', '/organizer/markets/'.$event->id.'/story');
+    $this->travel(9)->days();
+    $record('recap', '/organizer/markets/'.$event->id.'/story');
 });

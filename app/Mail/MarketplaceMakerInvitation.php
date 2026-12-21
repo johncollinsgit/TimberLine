@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Services\Marketplace\MarketplaceMailBrand;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
@@ -14,8 +15,8 @@ final class MarketplaceMakerInvitation extends Mailable
 
     public function envelope(): Envelope
     {
-        return new Envelope(from: new Address(config('marketplace-mail.signin_from_address') ?: config('mail.from.address'), 'Markets & Makers'),
-            subject: 'Your invitation to join Markets & Makers');
+        return new Envelope(from: new Address(config('marketplace-mail.signin_from_address') ?: config('mail.from.address'), MarketplaceMailBrand::name()),
+            subject: 'Your invitation to join '.MarketplaceMailBrand::name());
     }
 
     public function headers(): Headers
@@ -25,6 +26,6 @@ final class MarketplaceMakerInvitation extends Mailable
 
     public function content(): Content
     {
-        return new Content(view: 'emails.marketplace-maker-invitation', text: 'emails.marketplace-maker-invitation-text');
+        return new Content(view: MarketplaceMailBrand::preview() ? 'emails.basket-maker-invitation' : 'emails.marketplace-maker-invitation', text: 'emails.marketplace-maker-invitation-text');
     }
 }

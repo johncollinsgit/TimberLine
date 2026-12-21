@@ -87,11 +87,17 @@ class StorefrontController extends Controller
                 'html' => view('marketplace.partials.feed-entries', $data)->render(),
             ]);
         } else {
-            $makers = Maker::query()->where('status', 'approved')->orderBy('name')->orderBy('id')->limit(4)->get();
+            $starting = $following && $identity && $posts->onFirstPage() && $posts->total() === 0;
+            $near = $starting ? trim($request->validate(['near' => 'nullable|string|max:100'])['near'] ?? '') : '';
+            $makers = $starting ? $feed->firstFollows($identity, $near)
+                : Maker::query()->where('status', 'approved')->orderBy('name')->orderBy('id')->limit(4)->get();
+            if (config('marketplace.return_study_members') && $starting && $near === '' && $makers->isNotEmpty()) {
+                $request->attributes->set('study_suggestions', ['slots' => $makers->count(), 'new' => $makers->where('new_nearby', true)->count()]);
+            }
             $localAd = ! $following && $posts->onFirstPage() && $posts->isNotEmpty()
                 ? app(\App\Services\Marketplace\MarketplaceLocalAds::class)->placement($request) : null;
             $authors = $identity ? app(\App\Services\Marketplace\CommunityAuthors::class)->postChoices($identity) : collect();
-            $response = response()->view('marketplace.stories', $data + compact('makers', 'localAd', 'authors'));
+            $response = response()->view('marketplace.stories', $data + compact('makers', 'localAd', 'authors', 'starting', 'near'));
         }
 
         return $response->header('Cache-Control', 'private, no-store')->header('Vary', 'Accept');
@@ -181,8 +187,7 @@ class StorefrontController extends Controller
         $term = trim($request->validate(['q' => 'nullable|string|max:100'])['q'] ?? '');
 
         return response()->view('marketplace.makers', [
-            'makers' => Maker::query()->where('status', 'approved')
-                ->when($term !== '', fn ($q) => $q->where(fn ($q) => $q->whereLike('name', "%$term%")->orWhereLike('city', "%$term%")))
+            'makers' => app(PublicDiscovery::class)->matchingMakers($term)
                 ->orderBy('name')->orderBy('id')->paginate(8)->appends(['q' => $term ?: null]),
             'identity' => $identity,
             'followedMakers' => $identity ? DB::table('marketplace_maker_follows')->where('identity_id', $identity->id)->pluck('maker_id')->flip() : collect(),
@@ -223,8 +228,14 @@ class StorefrontController extends Controller
             }
         }
 
+        // A sold-out product can still have reviews. Only use the operator's exact catalog binding.
+        $reviewListing = config('marketplace.product_reviews')
+            ? ($studioListing ?? app(\App\Services\Marketplace\ShopifyLocationStock::class)->studioListing($maker, $item))
+            : null;
+
         return response()->view('marketplace.editorial-product', [
             'pickup' => $pickup, 'inviteOnly' => $inviteOnly,
+            'productReviews' => app(\App\Services\Marketplace\ProductReviews::class)->forProduct($reviewListing, $identity),
             'studio' => app(\App\Services\Marketplace\StudioPickup::class)->forProduct($maker, $item),
             'shopIdentity' => $identity, 'savedReferralIds' => $favorites->savedReferralIds($identity), 'referralSource' => 'product',
             'item' => $item, 'maker' => $maker, 'markets' => $profile->markets($maker),
@@ -252,6 +263,7 @@ class StorefrontController extends Controller
         $inviteOnly = $studio !== null && $canPurchase && ! app(MarketplacePilotAccess::class)->canShop($identity, $listing);
 
         return response()->view('marketplace.product', ['prepDays' => \App\Services\Marketplace\MakerShippingSetup::prepDays($listing), ...compact('listing', 'identity', 'preferences', 'eventChoices', 'people', 'canPurchase', 'canShip', 'inviteOnly'),
+            'productReviews' => app(\App\Services\Marketplace\ProductReviews::class)->forProduct($listing, $identity),
             'markets' => app(\App\Services\Marketplace\MakerProfile::class)->markets($listing->maker),
             'locations' => $canPickup ? $this->pickupLocations($listing) : collect(),
         ])->header('Cache-Control', 'private, no-store');
@@ -311,6 +323,10 @@ class StorefrontController extends Controller
             app(MakerFollows::class)->follow($identity, $maker);
         } else {
             app(MakerFollows::class)->unfollow($identity, $maker);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json(['selected' => $request->boolean('following')])->header('Cache-Control', 'private, no-store');
         }
 
         if (isset($context['feed'])) {
@@ -501,7 +517,17 @@ class StorefrontController extends Controller
                 ->pluck('name', 'id')->all();
         }
 
-        return response()->view('marketplace.checkout-status', compact('attempt', 'choices', 'remaining', 'canViewOrder', 'paused', 'checking', 'makerNames'))
+        $customerSession = null;
+        if (! $checking && ! $paused && ! $request->has('returned') && $attempt->status === 'card_ready'
+            && isset($attempt->provider_cart['stripe_customer']) && $attempt->expires_at->isFuture()) {
+            $customerSession = app(\App\Services\Marketplace\MarketplaceSavedCards::class)
+                ->session($attempt, app(MarketplaceAccess::class)->identity($request));
+            $attempt->refresh();
+            $checking = \App\Services\Marketplace\MarketplaceCardWindow::checking($attempt);
+            $paused = ! $checking && $attempt->status === 'card_ready' && ! app(MarketplacePilotAccess::class)->canOffer($attempt);
+        }
+
+        return response()->view('marketplace.checkout-status', compact('customerSession', 'attempt', 'choices', 'remaining', 'canViewOrder', 'paused', 'checking', 'makerNames'))
             ->header('Cache-Control', 'private, no-store');
     }
 

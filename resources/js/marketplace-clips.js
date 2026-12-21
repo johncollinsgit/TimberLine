@@ -1,11 +1,12 @@
 import '../css/marketplace-clips.css';
 import {shareWatchLink} from './marketplace-share.js';
 import {shortsPager} from './marketplace-shorts-scroll.js';
+import {mountStoryActions} from './marketplace-story-actions.js';
 import {mountShare} from './marketplace-feed.js';
 import {mountFilm} from './marketplace-film.js';
 import {mountTranscript} from './marketplace-transcript.js';
 import {shortsPlayback} from './marketplace-shorts-playback.js';
-import {bindProductTag, openClipShop} from './marketplace-clip-products.js';
+import {bindProductTag, openClipShop, rememberClipProduct, takeClipProduct} from './marketplace-clip-products.js';
 
 const icons = {
     share:'M14 9V4L22 12L14 20V15Q7 15 2 21Q2 10 14 9Z',
@@ -80,7 +81,7 @@ export function mountClips(root, recordPlay) {
         clearTimeout(timer); notice.textContent=text;
         timer=setTimeout(()=>notice.textContent='',2500);
     };
-    bindBack(root.querySelector('.clip-back'));
+    bindBack(root.querySelector('.clip-back:not([data-watch-back])'));
     const previous=button('prev','Previous clip'), next=button('next','Next clip');
     const more=list.querySelector(':scope > .clip-more');
     let nextUrl=more?.querySelector('a[href]')?.href;
@@ -184,7 +185,7 @@ export function mountClips(root, recordPlay) {
             url.pathname=canonical.pathname;
             url.searchParams.delete('cursor');
         }
-        for (const key of ['t','comments','comments_page','first']) url.searchParams.delete(key);
+        for (const key of ['t','comments','comments_page','answer','first']) url.searchParams.delete(key);
         url.hash=frame.id;
         try { history.replaceState(history.state,'',url); } catch { /* A rapid swipe may hit a browser limit. */ }
     }
@@ -216,12 +217,24 @@ export function mountClips(root, recordPlay) {
             players.delete(item);
             item.classList.remove('clip-playing');
         }
-        const player=prepare(frame,prior ? null : params.get('t'));
-        if (automatic() && !document.hidden) player?.play();
+        const visit = !prior && takeClipProduct(frame);
+        const player=prepare(frame,prior ? null : visit?.time ?? params.get('t'));
+        if (visit) {
+            const sheet = frame.querySelector('[data-sheet="shop"]');
+            sheet.showModal();
+            openClipShop(sheet, visit.tag, true);
+            if (automatic() && !document.hidden) player?.loadPaused();
+            sheet.toggleAttribute('data-resume-tag', visit.resume);
+            sheet.addEventListener('close', () => {
+                sheet.removeAttribute('data-resume-tag');
+                if (visit.resume && automatic() && !document.hidden && frames[current] === frame) player?.play();
+            }, {once:true});
+        } else if (automatic() && !document.hidden) player?.play();
         if (n>=frames.length-2 && !navigator.connection?.saveData) loadPage();
     }
 
     function register(frame) {
+        mountStoryActions(frame);
         const i=frames.length;
         ids.add(frame.dataset.clipId);
         frames.push(frame);
@@ -243,17 +256,24 @@ export function mountClips(root, recordPlay) {
             const panel=frame.querySelector('[data-sheet="'+which+'"]');
             if(!panel)return;
             panel.showModal();
+            // Keep the active Short in place when native focus scrolls its parent.
+            if (list.scrollTop !== frame.offsetTop) list.scrollTop = frame.offsetTop;
             if (which==='shop') openClipShop(panel, productId);
             return panel;
         };
         bindProductTag(frame,open);
+        frame.querySelector('[data-open-shop]')?.addEventListener('click', () => open('shop'));
+        frame.querySelectorAll('[data-ask-clip]').forEach(button => button.addEventListener('click', () => {
+            button.closest('dialog')?.close();
+            open('comment');
+        }));
         const actions=document.createElement('div');
         actions.id='clip-actions-'+frame.dataset.clipId;
         actions.className='clip-actions';
         actions.setAttribute('role','group');
         actions.setAttribute('aria-label','Clip actions');
         actions.inert=true;
-        actions.append(...card.children);
+        actions.append(...card.querySelectorAll(':scope > :not(.clip-quick)'));
         const toggle=button('more','Show actions');
         toggle.setAttribute('aria-expanded','false');
         toggle.setAttribute('aria-controls',actions.id);
@@ -264,7 +284,8 @@ export function mountClips(root, recordPlay) {
             toggle.title=expanded?'Hide actions':'Show actions';
             toggle.setAttribute('aria-label',toggle.title);
             // Keep the buttons stationary while the playback controls auto-hide.
-            card.style.bottom=expanded?getComputedStyle(card).bottom:'';
+            const screen = frame.querySelector('.clip-screen');
+            screen.style.setProperty('--clip-bottom', expanded ? getComputedStyle(card.closest('.clip-label')).paddingBottom : '');
             actions.inert=!expanded;
             collapseActions=expanded?()=>setExpanded(false):undefined;
         }
@@ -376,6 +397,11 @@ export function mountClips(root, recordPlay) {
     list.addEventListener('mm:settled',event=>activate(event.detail));
     list.addEventListener('scroll',()=>{
         clearTimeout(scrollTimer);
+        const active = frames[current];
+        if (active?.querySelector('dialog[open]')) {
+            if (Math.abs(list.scrollTop - active.offsetTop) > 1) list.scrollTop = active.offsetTop;
+            return;
+        }
         if (list.hasAttribute('data-scrolling')) return;
         scrollTimer=setTimeout(()=>{
             if (list.hasAttribute('data-scrolling')) return;
@@ -399,7 +425,15 @@ export function mountClips(root, recordPlay) {
     }
     document.addEventListener('visibilitychange',()=>document.hidden?suspend():restore());
     window.addEventListener('pagehide',suspend);
-    window.addEventListener('pageshow',restore);
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) {
+            const frame = frames[current];
+            const visit = takeClipProduct(frame, true);
+            const sheet = frame?.querySelector('[data-sheet="shop"][open]');
+            if (visit && sheet) openClipShop(sheet, visit.tag, true);
+        }
+        restore();
+    });
     root.classList.add('clip-enhanced');
     // The first measurement can arrive after a native swipe but before its
     // scroll event settles. Only a change in slide height needs realignment.
@@ -418,6 +452,7 @@ export function mountClips(root, recordPlay) {
     const selected=location.hash.match(/^#(?:clip-|video-comments-)(\d+)$/)?.[1] || comments || params.get('first');
     const initial=Math.max(0,frames.findIndex(frame=>frame.dataset.clipId===selected));
     list.scrollTop=frames[initial].offsetTop;
+    rememberClipProduct(root);
     activate(initial);
-    if (comments===frames[initial].dataset.clipId) frames[initial].querySelector('[data-sheet="comment"]')?.showModal();
+    if (!root.querySelector('dialog[open]') && comments===frames[initial].dataset.clipId) frames[initial].querySelector('[data-sheet="comment"]')?.showModal();
 }

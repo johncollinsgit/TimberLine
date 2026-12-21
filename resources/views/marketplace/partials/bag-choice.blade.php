@@ -16,6 +16,7 @@
             @include('marketplace.pickup.deadline', ['until' => \Illuminate\Support\Carbon::parse($policy->first()['cutoff_at']), 'formatted' => $policy->first()['cutoff']])
             <p>{{ $policy->first()['terms'] }}</p>
         @endforeach
+        @include('marketplace.pickup.attendance', ['eventSelected' => true])
         <label class="check"><input type="checkbox" name="accept" value="1" required> I agree to these pickup terms.</label>
     @endif
     <button class="button secondary wide">{{ $destination['target']==='shipping' ? 'Ship this item' : 'Choose pickup' }}</button>

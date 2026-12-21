@@ -25,10 +25,10 @@ class CommunityAuthors
             $choices->put('maker:'.$maker->id, ['kind' => 'maker', 'name' => $maker->name, 'maker_id' => $maker->id, 'market_id' => null]);
         }
 
-        $markets = Market::where('status', 'published')->whereIn('id', MarketOrganizer::select('market_id')
-            ->where('identity_id', $identity->id)->where('status', 'approved'))->orderBy('name')->get(['id', 'name']);
+        $markets = Market::where('status', 'published')->whereNull('superseded_by_market_id')->whereIn('id', MarketOrganizer::select('market_id')
+            ->where('identity_id', $identity->id)->where('status', 'approved'))->orderBy('name')->orderBy('starts_at')->get(['id', 'name', 'timezone', 'starts_at', 'ends_at']);
         foreach ($markets as $market) {
-            $choices->put('market:'.$market->id, ['kind' => 'market', 'name' => $market->name, 'maker_id' => null, 'market_id' => $market->id]);
+            $choices->put('market:'.$market->id, ['kind' => 'market', 'name' => $market->name, 'date' => $market->dateLabel(), 'maker_id' => null, 'market_id' => $market->id]);
         }
 
         return $choices;

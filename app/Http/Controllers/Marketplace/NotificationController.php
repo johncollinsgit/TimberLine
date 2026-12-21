@@ -9,6 +9,7 @@ use App\Models\Marketplace\OrderLine;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\OrderEmailItem;
+use App\Services\Marketplace\ReturnStudy;
 use Illuminate\Http\Request;
 
 class NotificationController extends Controller
@@ -76,7 +77,30 @@ class NotificationController extends Controller
         $boothOrders = $boothLines->isEmpty() ? [] : OrderLine::whereKey($boothLines)
             ->whereIn('order_id', Order::forBuyer($identity)->where('test_mode', false)->select('id'))->pluck('order_id', 'id');
 
-        return response()->view('marketplace.notifications', compact('items', 'messages', 'shops', 'products', 'boothOrders'))->header('Cache-Control', 'private, no-store');
+        $study = app(ReturnStudy::class)->choice($identity);
+
+        return response()->view('marketplace.notifications', compact('study', 'identity', 'items', 'messages', 'shops', 'products', 'boothOrders'))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function study(Request $request, MarketplaceAccess $access, ReturnStudy $study)
+    {
+        $identity = $access->identity($request) ?? abort(403);
+        $data = $request->validate(['enabled' => 'required|boolean', 'version' => 'required|string|max:80']);
+        $study->choose($identity, $request->boolean('enabled'), $data['version']);
+
+        return to_route('marketplace.public.account.notifications')
+            ->with('study_result', $request->boolean('enabled') ? 'You joined the study.' : 'Your study data was deleted.');
+    }
+
+    public function videoAlerts(Request $request, MarketplaceAccess $access)
+    {
+        $identity = $access->identity($request) ?? abort(403);
+        $request->validate(['enabled' => 'required|boolean']);
+        $enabled = $request->boolean('enabled');
+        $identity->update(['video_notices_muted_at' => $enabled ? null : now()]);
+
+        return redirect()->route('marketplace.public.account.notifications')
+            ->with('video_alerts_result', $enabled ? 'Video alerts are on.' : 'Video alerts are off.');
     }
 
     public function read(Request $request, MarketplaceAccess $access, MarketplaceNotifications $notifications, ?string $key = null)

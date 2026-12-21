@@ -1,0 +1,89 @@
+<?php
+
+use App\Models\Marketplace\EventPickupLine;
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Market;
+use App\Models\Marketplace\Membership;
+use App\Models\Marketplace\Order;
+use App\Services\Marketplace\MakerConversations;
+use App\Services\Marketplace\MakerFollows;
+use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+
+it('previews the active maker’s actual next pickup and keeps shop tools, replies and packing filters', function () {
+    Http::preventStrayRequests();
+    $this->withoutVite();
+    $this->travelTo(Carbon::parse('2026-12-12 17:00:00', 'UTC'));
+    config([
+        'marketplace.enabled' => true,
+        'marketplace.host' => 'makers.test',
+        'marketplace.timezone' => 'America/New_York',
+        'marketplace.checkout_provider' => 'shopify',
+        'marketplace.basket_design_preview' => false,
+    ]);
+    Route::middleware('web')->group(base_path('routes/marketplace.php'));
+    $routes = new RouteCollection;
+    foreach (collect(Route::getRoutes()->getRoutes())->sortBy(fn ($route) => ! str_starts_with((string) $route->getName(), 'marketplace.public.')) as $route) {
+        $routes->add($route);
+    }
+    Route::setRoutes($routes);
+
+    $maker = Maker::create(['name' => 'Modern Forestry', 'slug' => 'modern-forestry-nmeiji', 'city' => 'Powdersville',
+        'status' => 'approved', 'story' => 'Handmade candles']);
+    $owner = Identity::create(['email' => 'maker@example.test', 'active' => true]);
+    Membership::create(['identity_id' => $owner->id, 'maker_id' => $maker->id, 'active' => true, 'role' => 'owner']);
+    $this->withSession(['marketplace_identity' => $owner->id]);
+    $url = 'https://makers.test/maker/'.$maker->id;
+    $this->get($url)->assertOk()->assertSee('Post an update')->assertDontSee('mb-maker-start');
+
+    config(['marketplace.basket_design_preview' => true]);
+    $this->get($url)->assertOk()->assertSee('Find your next market')->assertDontSee('to pack');
+    $buyer = Identity::create(['email' => 'shopper@example.test', 'active' => true]);
+    app(MakerFollows::class)->follow($buyer, $maker);
+    app(MakerConversations::class)->send($buyer->id, $maker->id, false, [
+        'request_id' => (string) Str::uuid(), 'body' => 'Can you bring a pine candle?',
+    ]);
+    $this->get($url)->assertOk()->assertSee('1 conversation awaiting a reply');
+    $market = Market::create(['name' => 'TR Farmers Market', 'slug' => 'tr-market', 'status' => 'published',
+        'address' => 'Trailblazer Park', 'starts_at' => now(), 'ends_at' => now()->addHours(4),
+        'created_by' => $owner->id, 'timezone' => 'America/New_York']);
+    $market->makers()->attach($maker->id, ['status' => 'approved', 'booth' => '32']);
+    $neighbor = Maker::create(['name' => 'Cedar & Clay', 'slug' => 'cedar-clay', 'status' => 'approved',
+        'city' => 'Travelers Rest', 'story' => 'Pottery', 'image_url' => '/images/marketplace/categories/ceramics.jpg']);
+    $market->makers()->attach($neighbor->id, ['status' => 'approved']);
+    foreach (range(1, 4) as $index) {
+        $order = Order::create(['checkout_id' => $index, 'provider' => 'stripe', 'provider_order_gid' => Str::uuid(),
+            'number' => 'MM-'.$index, 'customer' => ['email' => $buyer->email], 'email_hash' => hash('sha256', $buyer->email),
+            'group_key' => 'pickup:'.$market->id, 'merchandise_cents' => 600, 'total_cents' => 600,
+            'status' => 'paid', 'test_mode' => $index === 4]);
+        $line = $order->lines()->create(['maker_id' => $maker->id, 'listing_id' => 1, 'provider_line_gid' => Str::uuid(),
+            'title' => 'Pine candle '.$index, 'quantity' => 1, 'unit_price_cents' => 600, 'maker_unit_cents' => 550, 'rate_id' => 1]);
+        EventPickupLine::create(['order_line_id' => $line->id, 'market_id' => $market->id, 'organizer_assignment_id' => 1,
+            'organizer_identity_id' => $owner->id, 'status' => 'reserved', 'terms' => [], 'reminder_at' => now(), 'resolve_at' => now()->addDay()]);
+    }
+
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $page = $this->get($url)->assertOk()->assertSee('data-basket-preview')->assertSee('mb-maker-start')
+        ->assertSee('3 pickups to pack')->assertSee('Booth 32')->assertSee('Review orders')
+        ->assertSee('?tab=orders&pack='.$market->id)->assertSee('New post')->assertSee('View shop')
+        ->assertSee('visitor=1')->assertSee('Can you bring a pine candle?')->assertDontSee($buyer->email)
+        ->assertSee('Shopify')->assertSee('Finances')->assertSee('Customers')->assertSee('Shop setup');
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $directory = storage_path('framework/testing/basket-review');
+        File::ensureDirectoryExists($directory);
+        File::put($directory.'/maker.html', $page->getContent());
+        config(['marketplace.basket_design_preview' => false]);
+        File::put($directory.'/before-maker.html', $this->get($url)->assertOk()->getContent());
+        config(['marketplace.basket_design_preview' => true]);
+    }
+    $this->get($url.'?tab=orders&pack='.$market->id)->assertOk()->assertSee('Pine candle 3')->assertDontSee('Pine candle 4');
+    $this->get($url.'?tab=more')->assertOk()->assertSee('Find a tool')->assertSee('Finances & payouts');
+    $this->withSession(['marketplace_identity' => $buyer->id])->get($url)->assertForbidden()->assertDontSee('mb-maker-start');
+});

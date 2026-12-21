@@ -20,6 +20,9 @@
         @if($quote['tax'])<div class="amount"><span>Sales tax</span><span>${{ number_format($quote['tax'] / 100, 2) }}</span></div>@endif
         <div class="amount total"><span>Order total</span><strong>${{ number_format($quote['total'] / 100, 2) }}</strong></div>
     @endif
+    @if($available)
+        @include('marketplace.pickup.attendance', ['attendanceOrder' => $hold])
+    @endif
     @if($retryStock)
         <p>Stock check incomplete. No payment taken.</p>
     @elseif($canChange)

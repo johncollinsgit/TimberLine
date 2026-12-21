@@ -1,8 +1,8 @@
-Markets & Makers · Travelers Rest Farmers Market
+{!! \App\Services\Marketplace\MarketplaceMailBrand::name() !!} · Travelers Rest Farmers Market
 
 An invitation for {{ $business }}
 
-A member wants to see your shop on Markets & Makers. Your business is in the market directory. Sign in and request a profile review to share your work and connect with shoppers.
+A member wants to see your shop on {!! \App\Services\Marketplace\MarketplaceMailBrand::name() !!}. Your business is in the market directory. Sign in and request a profile review to share your work and connect with shoppers.
 
 {{ $claimUrl }}
 

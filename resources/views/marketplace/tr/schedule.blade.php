@@ -35,6 +35,8 @@
                 <div class="attendance">
                     @if($cancelled)
                         <span class="called-off">Cancelled</span>
+                    @elseif($planner && config('marketplace.market_reminders'))
+                        @include('marketplace.partials.going')
                     @elseif($planner)
                         <form method="post" action="{{ route('marketplace.public.market-life.going', $market->id) }}">
                             @csrf

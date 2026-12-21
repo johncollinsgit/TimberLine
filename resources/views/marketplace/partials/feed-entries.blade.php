@@ -1,4 +1,5 @@
 @foreach($posts as $post)
+    @continue(($basketPreview ?? false) && $post['kind'] === 'video' && !$post['record']->isPlayable())
     @if($post['kind'] === 'community')
         @include('marketplace.community.entry', ['entry' => $post['record'], 'viewer' => $identity])
     @else

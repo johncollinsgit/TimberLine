@@ -2,13 +2,17 @@
     @include('marketplace.partials.mobile-navigation', ['marketRoot' => rtrim(route('marketplace.public.home'), '/'), 'theater' => true])
     <div class="cinema-brand">
         @if($backToWatch ?? false)
-            <a class="cinema-round" href="{{ route('marketplace.public.watch') }}" aria-label="Back to Watch">@include('marketplace.videos.theater-icon', ['icon' => 'back'])</a>
+            <a class="cinema-round" href="{{ route('marketplace.public.watch') }}" aria-label="Back to Watch" @if($basketPreview ?? false) data-watch-back @endif>@include('marketplace.videos.theater-icon', ['icon' => 'back'])</a>
         @endif
-        <a href="{{ route('marketplace.public.home') }}" aria-label="Markets and Makers home">
+        <a href="{{ route('marketplace.public.home') }}" aria-label="{{ ($basketPreview ?? false) ? 'Maker and Basket home' : 'Markets and Makers home' }}">
+            @if($basketPreview ?? false)
+                @include('marketplace.partials.basket-wordmark', ['onDark' => true, 'inClips' => false])
+            @else
             <picture>
                 <source type="image/webp" media="(prefers-reduced-motion: no-preference)" srcset="/images/marketplace/tent-opening.webp">
                 <img src="/images/marketplace/markets-makers-wordmark.png?v=tent" width="800" height="270" alt="Markets &amp; Makers">
             </picture>
+            @endif
         </a>
         <a href="{{ route('marketplace.public.watch') }}" class="cinema-label">Watch</a>
     </div>

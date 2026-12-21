@@ -246,6 +246,9 @@ class MakerPlus
                     app(TextEnrollment::class)->firstOptIn($phone);
                 }
                 $query->update($columns);
+                if (array_key_exists('events_at', $columns) && ! $columns['events_at']) {
+                    $this->clearTopicReminders($member);
+                }
                 $this->auditPhone($phone, 'choices', '/account/event-alerts', $changes);
             }
         }, 3);
@@ -254,7 +257,14 @@ class MakerPlus
     private function clearEventTexts(int $member): void
     {
         app(TextEnrollment::class)->cancel($member);
+        $this->clearTopicReminders($member);
         DB::table('marketplace_saved_events')->where('identity_id', $member)->update(['text_reminder' => false, 'sms_change_watch' => null]);
+    }
+
+    private function clearTopicReminders(int $member): void
+    {
+        DB::table('marketplace_market_rsvps')->where('identity_id', $member)->where('text_reminder', true)->update(['text_reminder' => false]);
+        DB::table('marketplace_application_alerts')->where('identity_id', $member)->update(['text_at' => null, 'text_hash' => null]);
     }
 
     public function disconnectPhone(int $member, ?string $stoppingHash = null): void

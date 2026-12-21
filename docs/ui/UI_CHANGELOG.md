@@ -1,3 +1,57 @@
+## Marketplace · Top comment across pages · December 21, 2026
+
+The Top comment link follows the current winner when a reader adds or removes a heart in a long discussion or a photo. When the winner is visible, the badge beside the name replaces the extra link.
+
+## Marketplace · Private support from a review · December 21, 2026
+
+Shoppers can report a problem to marketplace support directly from a receipt or review. The private form keeps the public review in place, confirms delivery with a reference and allows a retry after an interruption.
+
+## Marketplace · Featured items and maker controls · December 21, 2026
+
+The [featured product drawer](../markets-and-makers/return-visits.md#returning-from-a-featured-item) pairs the photo, option and price with separate View product and Save privately actions. Browser Back restores the exact option and rechecks availability. A product opened from Watch offers Back to video.
+
+The mobile management drawer announces the current brand. Video Studio puts audience and comment choices at the top of Checks. The action bar sits against the phone’s bottom safe area so Save draft no longer covers the first audience tap.
+
+## Marketplace · My posts · December 21, 2026
+
+[Fix a pending post](../markets-and-makers/return-visits.md#correcting-a-pending-post) lets a maker or organizer correct an outdated link without starting over. One status replaces the repeated submission banner. View comment and View reply take members to their own part of a discussion.
+
+## Marketplace · Repeat order review · December 21, 2026
+
+[Shop again](../markets-and-makers/return-visits.md#reviewing-a-repeat-purchase) preserves the shopper’s selection on an offer change. Expired pickup leaves delivery open for a new choice. The page shows a short message near the order, a fresh subtotal and a link to review any changed variant. Refill suggestions remain optional.
+
+## Marketplace · Return visits in HQ · December 21, 2026
+
+The [optional shopping study](../markets-and-makers/return-visits.md#return-visits-in-hq) gives invited members a choice in Notifications. Operators can see aggregate return visits, reply opens, repeat purchases, pickup timing and reported problems. The HQ shortcuts, reporting period and mobile inbox actions have distinct buttons.
+
+## Marketplace · Maker progress and discovery · December 21, 2026
+
+The [private Top Maker preview](../markets-and-makers/return-visits.md#top-maker-private-pilot) shows four targets and a human review option. Timing gaps are explicit. A separate New nearby spot rotates through recently opened local shops for shoppers starting their Following feed.
+
+## Marketplace · Shopify settings · December 21, 2026
+
+The [Shopify settings](../markets-and-makers/return-visits.md#shopify-settings) screen separates catalog access, checkout eligibility and Shop Pay. Store and billing links stay tied to the current shop. Test stores do not prompt makers for live billing.
+
+## Marketplace · Add a product · December 21, 2026
+
+Bring your shop opens with a single product and a website link. On a phone, camera and library photos share a removable preview. Price and category fit on one row. On desktop the gallery sits beside the form. [Test the first product](../markets-and-makers/return-visits.md#bringing-the-first-product).
+
+## Marketplace · Community and video conversation · December 21, 2026
+
+Replies sit below their questions with public initials or shop pictures, compact hearts, a quiet date and a menu for reporting or withdrawing a comment. The [Top comment rules](../markets-and-makers/return-visits.md#comments-and-recognition) are shared across photos, posts and video. Photo likes and comment likes remain independent. Jumping to a reply preserves the discussion and video.
+
+## Marketplace · Studio journals, market recaps and friends · December 21, 2026
+
+A maker can add a photo, open the existing Short editor when invited or write a journal with product and market links. The organizer posts for one date, introduces confirmed makers and shares a recap after closing. The review receipt keeps public gallery consent separate. Incoming friend requests appear first, with privacy and alerts in Settings. The [comparison](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/changes/studio-stories/m) includes phone and desktop views.
+
+## Markets & Makers · Shorts, maker tools and ads · December 21, 2026
+
+Shoppers can save a featured product and follow the maker from a Short. A public question goes through moderation. An approved reply opens at the right thread. Following has a local starting point and comment alerts have a mute control.
+
+The marketplace uses Georgia headings and DM Sans for controls. Maker tools separate catalog, billing and payout setup. Finances has separate controls for shop setup, payout questions and the optional rewards preview. Organizers see private review details on demand. Booth confirmation comes before saved answers.
+
+Approved makers can reach **Advertise** from shop tools. The free inquiry leads to review. Maker Stats shows click-through rate for reported results and each Local Ad displays its own measured rate. See the [subscription concept](../markets-and-makers/advertising-review.md) and [sale terms and rewards](../markets-and-makers/return-visits.md) for the separate approval steps.
+
 ## Markets & Makers launch and payouts · December 21, 2026
 
 Launch checks name who owns each blocker and link to the next step. Makers

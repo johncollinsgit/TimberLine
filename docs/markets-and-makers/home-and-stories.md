@@ -1,6 +1,10 @@
 # Home and Real Local Stories
 
-Source change, December 14, 2026. Deployment must be verified separately.
+See [Return visits](return-visits.md) and [M&M Advertising](advertising-review.md) for the current work. Verify deployments separately.
+
+Shorts keep playback and the product drawer in place for private product saves and maker follows. Asking a question creates a moderated public comment. The maker and shopper can open the approved thread from their in-app alerts and turn those notices off. A withdrawn thread, blocked participant or superseded video revision must stop appearing. Following stays chronological. Paid placements stay outside Following.
+
+The discovery pages use Georgia for headings and DM Sans for interface text. Keep the watercolor art, photo previews and compact layouts. Check both platform and shop routes when editing labels.
 
 Home is a decision page, with the approved watercolor welcome and six destinations:
 
@@ -44,6 +48,18 @@ organizers can submit public root posts for review. Customers can still comment
 and react. The POST endpoint enforces this restriction independently of the UI.
 Existing circle participation remains available inside circles, and existing
 permalinks are retained. The flag is not a moderation or payment bypass.
+
+## Posts from a phone
+
+Open [the private comparison](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/changes/studio-write/m). Stories, Community and the market feed use the same list of approved posting identities. A maker opens a shop-specific form. An organizer opens a single published market date. The server resolves that role on submission and again during moderation. Existing short video invitations and upload checks still apply.
+
+- **Quick post** supports an image, a note or both. Photos require a description. **Studio journal** adds a title and up to 12,000 characters. Long entries open from a short feed excerpt.
+- The browser stores unfinished text and choices in the current tab for up to one day, scoped to the account and shop or market. It asks the author to reselect photos. Replaying the same submission keeps one record. Changed content or another shop requires a new submission.
+- The post keeps references in the nullable JSON column `story_context`. Product links use the maker’s approved, in-stock listings or a reviewed catalog page. External availability and checkout are checked separately. Approved events supply their own date and current booth. Private roster notes stay private. Broken links block approval and fall away from published posts if a product sells out or participation ends.
+- **Meet a maker** uses that market’s confirmed roster. After closing, **Market recap** omits booth directions. The author can withdraw a post or manage public gallery consent separately.
+- **Circles & friends** prioritizes new requests. Membership and approved posts are public. Sharing friendships with mutual friends needs both members’ permission. Top 8 sharing, Passport stamps and alerts remain separate choices.
+
+Run CommunityTest, SocialNetworkTest, HomeStoriesTest and the marketplace management fixture export before studio-stories.spec.ts. For rollback retain the nullable column. Legacy updates continue to use their existing text links.
 
 Legacy `/?posts=`, `/?feed=following` and preview URLs still serve the feed.
 Bookmarked Home anchors for posts redirect to Stories. Saved product searches and

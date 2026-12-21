@@ -3,6 +3,14 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_21_030000_create_marketplace_product_reviews.php' => [
+        'test' => 'tests/Integration/MarketplaceReviewMySqlRecoveryTest.php',
+        'scenarios' => ['Review retained before report table creation', 'Review and report retained before migration bookkeeping'],
+    ],
+    '2026_12_21_040000_add_marketplace_rsvp_choices.php' => [
+        'test' => 'tests/Integration/MarketRsvpChoicesMySqlRecoveryTest.php',
+        'scenarios' => ['Resume partial attendance preferences and a missing reminder index without changing opt-outs or sharing any names by default.'],
+    ],
     '2026_12_16_010000_add_marketplace_text_choices.php' => [
         'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['Resume a partially applied topic migration without enabling new text topics or overwriting existing consent.'],

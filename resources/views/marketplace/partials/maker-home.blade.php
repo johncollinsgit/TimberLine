@@ -22,6 +22,9 @@
         $photo = ['src'=>($approved ? $profile->coverImage($maker) : null) ?: '/images/marketplace/welcome/maker.webp'];
     }
 @endphp
+@if($basketPreview ?? false)
+    @include('marketplace.partials.basket-maker-home')
+@else
 <section class="mh-hero" aria-labelledby="mh-title">
     <img class="mh-photo" src="{{ $photo['src'] }}" alt="" fetchpriority="high" width="1280" height="600">
     <div class="mh-caption">
@@ -62,7 +65,9 @@
     </div>
     @if(!empty($photo['credit']))<small class="mh-credit">{{ $photo['credit'] }}</small>@endif
 </section>
+@endif
 <div class="mh-sheet">
+    @unless($basketPreview ?? false)
     @if($approved)
         <div class="mh-actions">
             <a href="{{ route('marketplace.public.maker.update', $maker->id) }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'pen']) Post an update</a>
@@ -88,6 +93,7 @@
             @if($approved)<a href="?tab=earnings">Finances</a>@endif
         </div>
     @endif
+    @endunless
     @if($approved)
         <div class="mh-pair">
             <section class="mh-card">

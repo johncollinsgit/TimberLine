@@ -279,3 +279,56 @@ it('distinguishes a pre-tag Shopify receipt from a grandfathered acceptance with
     config(['marketplace.checkout_provider' => 'shopify']);
     expect(MakerAgreement::accepted($this->maker->id, $rate->id))->toBeTrue();
 });
+
+it('keeps pre-sale agreements and previously opened signatures outside maker sales', function () {
+    config(['marketplace.maker_sale_terms' => false]);
+    $offer = ($this->review)();
+    $this->post($this->base.'/rates', $offer)->assertRedirect($this->screen);
+    config(['marketplace.maker_sale_terms' => true]);
+    expect(MakerAgreement::accepted($this->maker->id, $offer['rate_id']))->toBeTrue()
+        ->and(MakerAgreement::saleReceipt($this->maker->id, $offer['rate_id']))->toBeNull();
+    $this->get($this->screen)->assertOk()->assertDontSee('Sale terms v1')->assertDontSee('You cover the discount');
+});
+
+it('requires fresh, scoped consent for a maker sale and charges standard fees only on discounted merchandise', function () {
+    config(['marketplace.maker_sale_terms' => false]);
+    $old = ($this->review)();
+    config(['marketplace.maker_sale_terms' => true]);
+    $this->post($this->base.'/rates', $old)->assertSessionHasErrors('rate');
+    $this->get($this->screen)->assertOk()->assertSeeText('You cover the discount')->assertSeeText('paid ads each need separate approval');
+    $offer = ($this->review)();
+    $this->post($this->base.'/rates', $offer)->assertRedirect($this->screen);
+    $rate = $this->rates->global();
+    $receipt = Audit::where('action', MakerAgreement::ACTION)->sole();
+    expect($receipt->details['agreement']['sale_max_bps'])->toBe(1000)
+        ->and(MakerAgreement::saleReceipt($this->maker->id, $rate->id))->toBe($receipt->id)
+        ->and(MakerAgreement::saleReceipt($this->maker->id + 1, $rate->id))->toBeNull()
+        ->and(MakerAgreement::saleReceipt($this->maker->id, $rate->id + 1))->toBeNull();
+
+    $item = new \App\Models\Marketplace\Listing(['maker_id' => $this->maker->id, 'status' => 'approved', 'price_cents' => 2000]);
+    $item->setRelation('maker', $this->maker);
+    $quote = fn ($bps, $promo = 0) => \App\Services\Marketplace\MakerSale::quote($item, $rate, ['maker_sale_bps' => $bps, 'promotion_bps' => $promo]);
+    foreach ([0, -1, 1001, '1000', 10000] as $invalid) {
+        expect($quote($invalid))->toBeNull();
+    }
+    expect($quote(1000, 200))->toBeNull();
+    $discounted = $quote(1000);
+    $line = $discounted + $this->rates->checkoutAmounts($item, $rate) + ['quantity' => 1, 'maker_id' => $this->maker->id, 'listing_id' => 1];
+    $result = $this->rates->allocateOrderFees([$line])[0];
+    expect($result['price_cents'])->toBe(1800)->and($result['fees']['marketplace_cents'])->toBe(180)
+        ->and($result['fees']['processing_cents'])->toBe(79)->and($result['maker_total_cents'])->toBe(1541);
+    $second = ['maker_id' => $this->maker->id + 1, 'listing_id' => 2, 'price_cents' => 1500, 'quantity' => 1, 'retail_benefit' => false, 'rate_id' => $rate->id];
+    $bag = $this->rates->allocateOrderFees([$line, $second]);
+    expect(array_sum(array_column(array_column($bag, 'fees'), 'order_share_cents')))->toBe(25)
+        ->and(array_sum(array_column($bag, 'maker_total_cents')))->toBe(2846);
+    $item->price_cents = 1999;
+    expect($quote(1000)['maker_sale']['discount_unit_cents'])->toBe(199);
+    $item->price_cents = 50;
+    expect($quote(1000))->toBeNull();
+    $item->price_cents = 2000;
+    $rate->kind = 'fixed';
+    expect($quote(1000))->toBeNull();
+    $rate->kind = MarketplaceRates::STANDARD;
+    config(['marketplace.checkout_provider' => 'shopify']);
+    expect($quote(1000))->toBeNull();
+});

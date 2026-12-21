@@ -1,7 +1,6 @@
 <style>
-    @font-face{font-family:Barlow;src:url(/fonts/marketplace/barlow-regular.woff2) format("woff2");font-display:swap}
-    @font-face{font-family:Barlow;src:url(/fonts/marketplace/barlow-semibold.woff2) format("woff2");font-weight:600 900;font-display:swap}
-    :root{--sans:Barlow,system-ui,sans-serif;--ink:#173e34;--paper:#faf9f2;--line:#dde2d6;--rust:#a74429;font:16px/1.4 var(--sans);color:var(--ink);background:var(--paper)}
+    @font-face{font-family:"DM Sans";src:url(/images/marketplace/tr/dm-sans.woff2) format("woff2");font-display:swap;font-weight:100 1000}
+    :root{font-variant-ligatures:none;--sans:"DM Sans",system-ui,sans-serif;--ink:#173e34;--paper:#faf9f2;--line:#dde2d6;--rust:#a74429;font:16px/1.4 var(--sans);color:var(--ink);background:var(--paper)}
     *{box-sizing:border-box}
     body,h1,h2,h3,p,ol{margin:0}
     [hidden]{display:none!important}

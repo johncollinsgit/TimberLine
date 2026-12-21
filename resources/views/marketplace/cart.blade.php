@@ -136,6 +136,10 @@
                             <a href="/products/{{ $item->slug }}"><strong>{{ $saved['title'] ?? $item->title }}{{ $item->variant_label ? ' · '.$item->variant_label : '' }}</strong></a>
                             <p>{{ $item->maker->name }}@if($row['current']['booth'] ?? null) · {{ $row['current']['booth'] }}@endif @unless($adjustable) · Qty {{ $quantity }} @endunless</p>
                             @if($estimate = $saved ? ($saved['lead_time'] ?? null) : \App\Services\Marketplace\MakerShippingSetup::prepEstimate($item))<p>Prep · {{ $estimate }}</p>@endif
+                            @php($makerSaving = $hold ? (($saved['maker_sale']['discount_unit_cents'] ?? 0) * $quantity) : ($price['maker_savings'][$item->id] ?? 0))
+                            @if($makerSaving)
+                                <p class="maker-saving">Save {{ '$'.number_format($makerSaving / 100, 2) }} from {{ $item->maker->name }}</p>
+                            @endif
                             @if(!$hold && isset($row['current']['cutoff_at']))
                                 @include('marketplace.pickup.deadline', ['until' => \Illuminate\Support\Carbon::parse($row['current']['cutoff_at']), 'formatted' => $row['current']['cutoff']])
                             @endif
@@ -212,6 +216,9 @@
                             @endif
                             <div class="amount total"><span>Before tax</span><strong>${{ number_format(($group['subtotal_cents'] - $price['discount'] + $price['shipping']) / 100, 2) }}</strong></div>
                         @endif
+                        @if(!$shipping && !empty($first['agreement']) && !empty($first['market_slug']))
+                            @include('marketplace.pickup.attendance', ['eventSelected' => true])
+                        @endif
                         <form class="checkout-actions" action="/checkout" method="post">
                             @csrf
                             <input type="hidden" name="group" value="{{ $key }}">
@@ -230,12 +237,12 @@
         </section>
     @endforeach
     @if($groups)
-        <p class="fine-print legal">Markets &amp; Makers by Evergrove Software LLC collects payment. Each maker fulfills their items and handles <a href="/policies/return">returns</a>.</p>
+        <p class="fine-print legal">{{ ($basketPreview ?? false) ? 'Maker & Basket' : 'Markets & Makers' }} by Evergrove Software LLC collects payment. Each maker fulfills their items and handles <a href="/policies/return">returns</a>.</p>
     @endif
     @include('marketplace.partials.hosted-shop-bag')
     @unless($checkoutCount)
         <div class="empty-state">
-            <img src="/images/marketplace/markets-makers-mark.png?v=tent" width="56" height="56" alt="">
+            <img src="{{ (($basketPreview ?? false) ? '/images/marketplace/basket/basket.svg' : '/images/marketplace/markets-makers-mark.png?v=tent') }}" width="56" height="56" alt="">
             <h2>Your bag is empty.</h2>
             <a class="button" href="/shop">Explore the goods</a>
         </div>

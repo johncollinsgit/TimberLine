@@ -1,8 +1,16 @@
 <footer class="site-footer market-footer">
+    @if($basketPreview ?? false)
+    <a class="footer-home" href="{{ $marketRoot }}/" aria-label="Maker and Basket home">
+        <img src="/images/marketplace/basket/basket.svg" alt="" width="30" height="30" loading="lazy">
+        <span>Maker &amp; Basket</span>
+    </a>
+    <span class="basket-endorsement"><img src="/brand/everbranch-mark.png" alt="" width="24" height="24"> Powered by Everbranch</span>
+    @else
     <a class="footer-home" href="{{ $marketRoot }}/" aria-label="Markets & Makers home">
         <img src="/images/marketplace/markets-makers-mark.png" alt="" width="26" height="26" loading="lazy">
         <span>© {{ date('Y') }} <span>Markets &amp; Makers</span></span>
     </a>
+    @endif
     <a class="footer-help" href="{{ $marketRoot }}/help">Help</a>
     <details class="footer-menu" data-footer-menu>
         <summary>More
@@ -24,7 +32,7 @@
                 <a href="{{ $marketRoot }}/seller-fees">Selling fees</a>
                 <a href="{{ $marketRoot }}/advertising">Advertise</a>
             </div>
-            <a class="market-credit" href="https://evergrovesoftware.com/">by Evergrove Software</a>
+            <a class="market-credit" href="https://evergrovesoftware.com/">{{ ($basketPreview ?? false) ? 'Evergrove Software LLC' : 'by Evergrove Software' }}</a>
         </nav>
     </details>
 </footer>

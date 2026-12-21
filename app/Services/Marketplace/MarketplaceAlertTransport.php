@@ -10,7 +10,7 @@ class MarketplaceAlertTransport
     public function email(string $email, string $subject, string $plain, string $html, string $ref): Response
     {
         return Http::withToken(config('services.sendgrid.api_key'))->timeout(12)->post('https://api.sendgrid.com/v3/mail/send', [
-            'from' => ['email' => config('marketplace_alerts.from'), 'name' => 'Markets & Makers'],
+            'from' => ['email' => config('marketplace_alerts.from'), 'name' => MarketplaceMailBrand::name()],
             'reply_to' => ['email' => config('marketplace_alerts.reply_to')], 'subject' => $subject,
             'personalizations' => [['to' => [['email' => $email]], 'custom_args' => ['mm_plus_delivery' => $ref]]],
             'content' => [['type' => 'text/plain', 'value' => $plain], ['type' => 'text/html', 'value' => $html]],

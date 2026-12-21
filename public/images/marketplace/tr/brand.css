@@ -1,7 +1,7 @@
 .primary,.venue-follow button[aria-pressed=true],.attendance button[aria-pressed=true],.market-mail span{color:var(--on-brand);background:var(--brand);border-color:var(--ink)}
 .maker-name,.upcoming time,.content>p[role=status]{background:var(--soft)}
 .logo{object-fit:contain;max-height:124px}
-.monogram{display:grid;place-items:center;aspect-ratio:1;border-radius:30%;font:600 40px/1 Fraunces;color:var(--on-brand);background:var(--brand);margin:0 0 15px}
+.monogram{display:grid;place-items:center;aspect-ratio:1;border-radius:30%;font:600 40px/1 Georgia,Cambria,serif;color:var(--on-brand);background:var(--brand);margin:0 0 15px}
 .sidewrap h1,.mobiletitle,.market-about,.inforow,.trdesk .content,.details a,.location,.market-tools{overflow-wrap:anywhere;min-width:0}
 .sidewrap h1,.mobiletitle{text-wrap:balance}
 .market-about{margin-top:18px;font-size:16px;white-space:pre-line}

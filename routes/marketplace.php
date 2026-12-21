@@ -8,6 +8,7 @@ use App\Http\Controllers\Marketplace\MakerConversationController;
 use App\Http\Controllers\Marketplace\MakerVideoController;
 use App\Http\Controllers\Marketplace\MakerVideoUploadController;
 use App\Http\Controllers\Marketplace\OperatorController;
+use App\Http\Controllers\Marketplace\ProductReviewController;
 use App\Http\Controllers\Marketplace\ShopifyWebhookController;
 use App\Http\Controllers\Marketplace\SocialVideoImportController;
 use App\Http\Controllers\Marketplace\StorefrontController;
@@ -143,7 +144,9 @@ if (config('marketplace.host')) {
         Route::get('/watch/{videoId}/shop', \App\Http\Controllers\Marketplace\ClipShopController::class)->whereNumber('videoId')->middleware('throttle:30,1,mm-clip-shop')->name('watch.clip-shop');
         Route::get('/watch/live', [WatchController::class, 'live'])->name('watch.live');
         Route::get('/watch/{videoId}', [WatchController::class, 'show'])->whereNumber('videoId')->name('watch.show');
+        Route::get('/watch/discussion/{entry}', [\App\Http\Controllers\Marketplace\VideoCommentController::class, 'show'])->whereNumber('entry')->name('watch.discussion');
         Route::post('/watch/{videoId}/comments', [\App\Http\Controllers\Marketplace\VideoCommentController::class, 'store'])->whereNumber('videoId')->middleware('throttle:12,1,mm-community-entry')->name('watch.comments');
+        Route::post('/watch/{videoId}/comments/{entry}/like', [\App\Http\Controllers\Marketplace\VideoCommentController::class, 'like'])->whereNumber(['videoId', 'entry'])->middleware('throttle:60,1,mm-video-likes')->name('watch.comments.like');
         Route::post('/watch/{videoId}/comments/{entry}/report', [\App\Http\Controllers\Marketplace\VideoCommentController::class, 'report'])->whereNumber(['videoId', 'entry'])->middleware('throttle:12,60,mm-video-reports')->name('watch.comments.report');
         Route::post('/watch/{videoId}/comments/{entry}/withdraw', [\App\Http\Controllers\Marketplace\VideoCommentController::class, 'withdraw'])->whereNumber(['videoId', 'entry'])->middleware('throttle:30,1,mm-video-withdraw')->name('watch.comments.withdraw');
         Route::get('/watch/{videoId}/film', [WatchController::class, 'file'])->whereNumber('videoId')->name('watch.file');
@@ -188,6 +191,8 @@ if (config('marketplace.host')) {
         require __DIR__.'/marketplace-delivery.php';
         Route::post('/cart/delivery', [StorefrontController::class, 'delivery'])->middleware('throttle:30,1,mm-delivery')->name('cart.delivery');
         Route::post('/cart/shipping', [StorefrontController::class, 'shipping'])->middleware('throttle:6,1,mm-quote')->name('cart.shipping');
+        Route::get('/maker/{id}/quality', [\App\Http\Controllers\Marketplace\MakerQualityController::class, 'show'])->whereNumber('id')->name('maker.quality');
+        Route::post('/maker/{id}/quality', [\App\Http\Controllers\Marketplace\MakerQualityController::class, 'appeal'])->whereNumber('id')->middleware('throttle:6,1,mm-quality')->name('maker.quality.appeal');
         Route::get('/maker/{id}/launch', [\App\Http\Controllers\Marketplace\SellerLaunchController::class, 'show'])->whereNumber('id')->name('maker.setup');
         Route::post('/maker/{id}/launch', [\App\Http\Controllers\Marketplace\SellerLaunchController::class, 'update'])->whereNumber('id')->middleware('throttle:12,1,mm-launch')->name('maker.setup.save');
         Route::get('/cart', [StorefrontController::class, 'cart'])->name('cart');
@@ -244,6 +249,14 @@ if (config('marketplace.host')) {
         }
         Route::get('/account/orders', [AccountController::class, 'orders'])->name('account.orders');
         Route::get('/account/orders/{id}', [AccountController::class, 'order'])->whereNumber('id')->name('account.order');
+        Route::match(['get', 'post'], '/account/orders/{id}/shop-again', \App\Http\Controllers\Marketplace\ShopAgainController::class)
+            ->whereNumber('id')->middleware('throttle:30,1,mm-shop-again')->name('account.shop-again');
+        Route::prefix('/account/orders/{orderId}/lines/{lineId}/review')->whereNumber(['orderId', 'lineId'])->group(function () {
+            Route::get('/', [ProductReviewController::class, 'show'])->name('reviews.show');
+            Route::post('/', [ProductReviewController::class, 'store'])->middleware('throttle:12,1,mm-review')->name('reviews.store');
+            Route::delete('/', [ProductReviewController::class, 'withdraw'])->middleware('throttle:12,1,mm-withdraw')->name('reviews.withdraw');
+        });
+        Route::post('/product-reviews/{review}/report', [ProductReviewController::class, 'report'])->whereNumber('review')->middleware('throttle:12,1,mm-report-review')->name('reviews.report');
         Route::get('/sell', [MakerController::class, 'index'])->name('sell');
         Route::post('/sell', [MakerController::class, 'apply'])->middleware('throttle:5,60')->name('apply');
         Route::get('/maker/{id}', [MakerController::class, 'dashboard'])->whereNumber('id')->middleware(\App\Http\Middleware\RememberMakerShop::class)->name('maker.dashboard');
@@ -308,7 +321,10 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     Route::post('/event-pickup/statements', [\App\Http\Controllers\Marketplace\EventPickupOperations::class, 'approve'])->name('pickup.statements');
     Route::post('/event-pickup/statements/{statementId}/refresh', [\App\Http\Controllers\Marketplace\EventPickupOperations::class, 'refresh'])->whereNumber('statementId')->name('pickup.refresh');
     Route::post('/event-pickup/statements/{statementId}/paid', [\App\Http\Controllers\Marketplace\EventPickupOperations::class, 'paid'])->whereNumber('statementId')->name('pickup.paid');
+    Route::get('/quality', [\App\Http\Controllers\Marketplace\MakerQualityController::class, 'index'])->name('quality');
+    Route::post('/quality/{appeal}', [\App\Http\Controllers\Marketplace\MakerQualityController::class, 'answer'])->whereNumber('appeal')->middleware('throttle:30,1,mm-quality-answer')->name('quality.answer');
     Route::get('/community', [\App\Http\Controllers\Marketplace\CommunityReviewController::class, 'index'])->name('community');
+    Route::post('/community/product-reviews/{review}', [ProductReviewController::class, 'decide'])->whereNumber('review')->name('community.product-review');
     Route::post('/community/social-reports/{report}', [\App\Http\Controllers\Marketplace\CommunityReviewController::class, 'resolveReport'])->whereNumber('report')->name('community.social-report');
     Route::get('/community/{entry}/photo', [\App\Http\Controllers\Marketplace\CommunityReviewController::class, 'photo'])->whereNumber('entry')->name('community.photo');
     Route::post('/community/{entry}', [\App\Http\Controllers\Marketplace\CommunityReviewController::class, 'decide'])->whereNumber('entry')->name('community.review');
@@ -323,6 +339,7 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     require __DIR__.'/marketplace-campaigns.php';
     require __DIR__.'/marketplace-program-hq.php';
     Route::get('/hq', \App\Http\Controllers\Marketplace\HqController::class)->name('hq');
+    Route::get('/hq/return-visits', [\App\Http\Controllers\Marketplace\HqController::class, 'returns'])->name('hq.returns');
     Route::get('/hq/pilot-checks', [\App\Http\Controllers\Marketplace\PilotReviewController::class, 'index'])->name('pilot-checks');
     Route::post('/hq/pilot-checks/{area}/{key}/{stage}', [\App\Http\Controllers\Marketplace\PilotReviewController::class, 'store'])
         ->whereNumber('stage')->middleware('throttle:60,1,mm-pilot-checks')->name('pilot-checks.record');

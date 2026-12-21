@@ -8,6 +8,7 @@ use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\CommunityPhoto;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
+use App\Models\Marketplace\ProductReview;
 use App\Services\Marketplace\CommunityAuthors;
 use App\Services\Marketplace\CommunityReports;
 use App\Services\Marketplace\MarketplaceNotifications;
@@ -34,7 +35,13 @@ class CommunityReviewController extends Controller
             ->whereIn('identity_id', $reports->where('target_kind', 'person')->pluck('target_id'))
             ->pluck('profile_revision', 'identity_id');
 
-        return view('marketplace.community.review', compact('profiles', 'entries', 'filter', 'reports', 'videos', 'businesses'));
+        $productReviews = config('marketplace.product_reviews') ? ProductReview::with([
+            'listing.maker', 'reports' => fn ($q) => $q->whereNull('resolved_at'),
+        ])->when($filter === 'reported', fn ($q) => $q->where('status', 'published')
+            ->whereHas('reports', fn ($reports) => $reports->whereNull('resolved_at')), fn ($q) => $q->where('status', $filter))
+            ->oldest('id')->paginate(12, ['*'], 'product_page')->withQueryString() : null;
+
+        return view('marketplace.community.review', compact('productReviews', 'profiles', 'entries', 'filter', 'reports', 'videos', 'businesses'));
     }
 
     public function resolveReport(Request $request, int $report, CommunityReports $reports)
@@ -61,8 +68,11 @@ class CommunityReviewController extends Controller
         DB::transaction(function () use ($request, $entry, $action, $authors, $notifications): void {
             $item = CommunityEntry::lockForUpdate()->findOrFail($entry);
             if (in_array($action, ['approve', 'reject'], true)) {
+                abort_unless($request->integer('story_version') === ($item->story_context['version'] ?? 0), 409,
+                    'The author edited this post. Refresh to review the latest version.');
                 abort_unless($item->status === 'pending', 409);
                 if ($action === 'approve') {
+                    app(\App\Services\Marketplace\StudioStories::class)->check($item);
                     if ($item->video_id !== null) {
                         abort_unless($item->video()->published()->where('revision', $item->video_revision)->exists(), 409, 'This video edition is no longer public.');
                     }
@@ -80,7 +90,13 @@ class CommunityReviewController extends Controller
                             abort_unless(app(\App\Services\Marketplace\MakerCommunity::class)->names('person', [$item->identity_id])->isNotEmpty(), 409, 'The community profile is no longer public.');
                         }
                     }
-                    abort_if($item->parent_id && ! CommunityEntry::visible()->whereKey($item->parent_id)->exists(), 409, 'The original post is unavailable.');
+                    if ($item->parent_id && $item->video_id) {
+                        $parent = CommunityEntry::published($item->video_id)->whereNull('parent_id')->find($item->parent_id);
+                        abort_if(! $parent || ! $item->video->commentsEnabled() ||
+                            \App\Services\Marketplace\VideoComments::blocked($item->identity_id, $parent->identity_id), 409);
+                    } else {
+                        abort_if($item->parent_id && ! CommunityEntry::visible()->whereKey($item->parent_id)->exists(), 409, 'The original post is unavailable.');
+                    }
                 }
                 $item->update(['status' => $action === 'approve' ? 'published' : 'rejected', 'published_at' => $action === 'approve' ? now() : null, 'reviewed_by' => $request->user()->id]);
             } elseif ($action === 'hide' || $action === 'dismiss') {

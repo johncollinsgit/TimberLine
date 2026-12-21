@@ -15,7 +15,7 @@
 .roster-tabs span{font-size:13px;padding:2px 8px;border-radius:12px;background:var(--soft);font-weight:650;color:var(--ink)}
 .roster-list{list-style:none;padding:0;margin:0}
 .roster-list li{padding:13px 0;gap:15px;border-bottom:1px solid var(--line)}
-.roster-thumb{position:relative;width:54px;height:54px;flex:none;display:grid;place-items:center;overflow:hidden;border-radius:13px;background:var(--soft);color:var(--ink);font:650 24px Fraunces,Georgia,serif}
+.roster-thumb{position:relative;width:54px;height:54px;flex:none;display:grid;place-items:center;overflow:hidden;border-radius:13px;background:var(--soft);color:var(--ink);font:650 24px Georgia,Cambria,serif}
 .roster-thumb img{position:absolute;inset:0;height:100%;width:100%;object-fit:cover;background:white}
 .roster-label{flex:1;min-width:0}
 .roster-label strong,.roster-label small{display:block}
@@ -24,7 +24,7 @@
 .roster-list .outline{min-width:78px;min-height:44px;font-size:15px;padding:8px 16px;border-radius:12px}
 .tr-roster dialog{width:min(560px,94vw);max-height:90vh;max-height:90dvh;overflow-y:auto;overflow-wrap:anywhere;color:var(--text);box-shadow:0 14px 80px #2323432e}
 .tr-roster dialog::backdrop{background:#11162b73;backdrop-filter:blur(2px)}
-.tr-roster dialog h3{margin:0;line-height:1.22;font:600 25px/1.2 Fraunces,Georgia,serif}
+.tr-roster dialog h3{margin:0;line-height:1.22;font:600 25px/1.2 Georgia,Cambria,serif}
 .roster-top,.roster-foot{justify-content:space-between;background:white;position:sticky;z-index:1;padding:12px 22px}
 .roster-top{top:0;border-bottom:1px solid var(--line)}
 .roster-top [data-close]{width:44px;flex:none;border-radius:50%;background:var(--soft)}

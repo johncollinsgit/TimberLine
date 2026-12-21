@@ -13,8 +13,12 @@ final class ShopperActivity
 {
     public function plans(Identity $member): Collection
     {
+        $tickets = config('marketplace.market_reminders') ? app(PaidMarketAttendance::class)->marketIds($member->id) : [];
+
         return Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>', now())
-            ->whereIn('id', DB::table('marketplace_market_rsvps')->where('identity_id', $member->id)->select('market_id'))
+            ->where(fn ($query) => $query
+                ->whereIn('id', DB::table('marketplace_market_rsvps')->where('identity_id', $member->id)->select('market_id'))
+                ->orWhereIn('id', $tickets))
             ->orderBy('starts_at')->get();
     }
 

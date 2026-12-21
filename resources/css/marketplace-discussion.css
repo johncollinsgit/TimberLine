@@ -1,0 +1,51 @@
+/* One compact conversation layout for stories and the video drawer. */
+.comment-award:not([hidden]) { display:inline-flex; align-items:center; gap:4px; padding:3px 7px; border-radius:12px; background:#f3e9d3; color:#765524; font:600 11px/1.25 var(--sans,system-ui); white-space:nowrap; vertical-align:middle }
+.comment-award[hidden], [data-discussion] [data-community-status]:empty, [data-discussion] [data-like-count][data-count="0"] { display:none }
+[data-discussion] .comment-heart, [data-discussion] .answer-tools button { display:inline-flex; align-items:center; justify-content:center; border:0; gap:5px; padding:0 5px; min-height:44px; min-width:44px; background:none; color:#59615b; font:600 13px/1.25 var(--sans,system-ui); text-decoration:none; cursor:pointer }
+[data-discussion] span.comment-heart { cursor:default }
+[data-discussion] .comment-heart[aria-pressed=true] { color:#9c463c }
+[data-discussion] .comment-heart[aria-pressed=true] svg { fill:currentColor }
+[data-discussion] .comment-heart svg { width:18px; height:18px }
+[data-discussion] [data-comment-like] { margin:0; padding:0; width:auto }
+[data-discussion].film-comments .film-answer { display:grid; position:relative; grid-template-columns:32px minmax(0,1fr); column-gap:9px; align-items:start; padding:3px 0; margin:0; background:none; border:none; border-radius:0; scroll-margin:10px; font-size:15px; color:#292d29 }
+[data-discussion].film-comments .film-answer[data-response] { margin-left:clamp(20px,7vw,40px); grid-template-columns:26px minmax(0,1fr) }
+[data-discussion] .film-answer > .craft-avatar, .story-thread #comments .community-reply .craft-avatar { display:grid; place-items:center; width:32px; height:32px; object-fit:cover; border-radius:50%; color:#485a4e; background:#e0e8df; font:600 14px/1 var(--sans,system-ui) }
+[data-discussion] .film-answer[data-response] > .craft-avatar { width:26px; height:26px; background:#efe4d7; color:#725339 }
+[data-discussion] .answer-message { justify-self:start; min-width:0; max-width:100%; border-radius:16px; padding:9px 13px; background:#f0efea }
+[data-discussion].film-comments .film-answer[data-focus-answer] { background:none; outline:none; padding:3px 0 }
+[data-discussion] [data-focus-answer] .answer-message { background:#e8eee5 }
+[data-discussion] .film-answer:focus-visible .answer-message { outline:2px solid #73836f; outline-offset:1px }
+[data-discussion] .answer-head { display:flex; align-items:center; gap:3px 7px; flex-wrap:wrap; font-size:12px; color:#61645e }
+[data-discussion] .answer-head strong { color:#252922; font-size:14px; line-height:1.3; overflow-wrap:anywhere }
+[data-discussion].film-comments .film-answer .answer-message p { margin:2px 0 0; color:#30322e; font-size:15px; line-height:1.38 }
+[data-discussion] .answer-context { display:block; border-left:2px solid #acafa4; padding-left:7px; margin:2px 0 6px; color:#595e55; font-size:13px }
+[data-discussion] .answer-tools { grid-column:2; display:flex; align-items:center; flex-wrap:wrap; gap:0 6px; padding:0 44px 0 9px; min-height:44px; color:#62655f; font-size:12px }
+[data-discussion].film-comments .film-answer > details { grid-column:2; padding:0; margin:0; border:none; background:none }
+[data-discussion].film-comments .film-answer > details > summary { position:absolute; display:grid; place-items:center; right:0; top:100%; transform:translateY(-47px); width:44px; height:44px; padding:0; letter-spacing:2px; list-style:none; color:#656a61; font-size:13px }
+[data-discussion].film-comments .film-answer > details[open] > summary { position:static; transform:none; margin-left:auto }
+[data-discussion].film-comments .film-answer > details[open] { grid-column:1/-1; margin-top:-44px; pointer-events:none }
+[data-discussion].film-comments .film-answer > details[open] > * { pointer-events:auto }
+[data-discussion] .film-answer > details[open] > form { position:relative; background:#faf9f5; padding:10px; border-radius:14px }
+[data-discussion].film-comments .film-answer [data-community-status] { grid-column:1/-1; color:#84382f; background:none; font-size:14px; padding:0 44px 4px 0 }
+.story-thread #comments .community-reply { border:0; padding:0 0 0 41px; margin:0 0 6px; background:none; overflow:visible }
+.story-thread #comments .community-reply .community-byline { display:block; border-radius:16px 16px 0 0; padding:9px 46px 0 13px; background:#efeee9; color:#252922; font-size:14px; overflow-wrap:anywhere }
+.story-thread #comments .community-reply .community-byline .craft-avatar { position:absolute; left:0; top:0 }
+.story-thread #comments .community-reply .community-byline small { display:inline; font-size:12px; color:#65675e }
+.story-thread #comments .community-reply > p { background:#efeee9; border-radius:0 0 16px 16px; margin:0; padding:3px 13px 9px; font-size:15px; line-height:1.4; color:#30322e }
+.story-thread #comments .community-reply .community-actions { margin:0; padding:0; min-height:0; border:none }
+.story-thread #comments .community-reply .story-report:not([open]) { top:0; right:0; background:none; border:0 }
+.story-thread #comments .community-reply .story-report summary { color:#62655f }
+.story-thread #comments .community-form { display:flex; flex-wrap:wrap; align-items:center; gap:4px 14px; padding:10px; border-radius:15px }
+.story-thread #comments .community-form > :is(label,details[open]) { flex:1 1 100%; min-width:0 }
+.story-thread #comments .community-form textarea { font-size:16px; min-height:54px; padding:11px; border-radius:12px }
+.story-thread #comments .community-form summary { min-height:44px; display:flex; align-items:center; gap:6px; font-size:13px }
+.story-thread #comments .community-form summary:before { content:"+"; font-size:19px }
+.story-thread #comments .community-form details[open] summary:before { content:"−" }
+.story-thread #comments .community-form > small { color:#5c655d; font-size:12px; margin-right:auto }
+.story-thread #comments .community-form > button { min-height:44px; padding:9px 14px; font-size:14px }
+.story-thread #comments .community-reply .community-actions { align-items:center; gap:7px; padding-left:10px }
+.story-thread #comments .community-reply .reply-date { display:inline-flex; align-items:center; min-height:44px; font-size:12px; color:#5b635c; text-decoration:none }
+.story-thread #comments .community-reply .community-byline:not(:has(+ p)) { padding-bottom:9px; border-radius:16px }
+.story-thread #comments .community-reply .community-picture { width:fit-content; max-width:100% }
+.story-thread #comments .community-reply .community-photo { width:auto; max-width:100%; max-height:150px; border-radius:12px; margin:6px 0 0 }
+.story-thread [data-top-link][hidden] { display:none }

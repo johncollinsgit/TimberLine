@@ -93,3 +93,39 @@ it('links reviewed goods and public in-stock previews locally without exposing a
     expect($this->getJson($this->shop)->assertOk()->json('html'))->not->toContain('Winter candle');
     Http::assertNothingSent();
 });
+
+it('saves a live item privately and follows the maker in place without leaking across signed-in viewers', function () {
+    $viewer = \App\Models\Marketplace\Identity::create(['email' => 'viewer@example.test', 'active' => true]);
+    $other = \App\Models\Marketplace\Identity::create(['email' => 'other@example.test', 'active' => true]);
+    $cup = $this->maker->listings()->create(['slug' => 'clay-cup', 'title' => 'Handmade cup', 'category' => 'Ceramics',
+        'description' => 'Cup', 'price_cents' => 2000, 'images' => ['/cup.jpg'], 'status' => 'approved', 'stock_quantity' => 2]);
+    $this->clip->tags()->create(['product_key' => 'marketplace:'.$cup->id, 'label' => 'Handmade cup']);
+    $this->mock(MarketplaceRates::class)->shouldReceive('accepted')->andReturnTrue();
+    $this->mock(MarketplaceCheckout::class)->shouldReceive('blockers')->andReturn([]);
+    $save = 'https://marketsandmakers.test/products/clay-cup/preferences/saved';
+    $follow = 'https://marketsandmakers.test/makers/clay-studio/follow';
+    $this->postJson($save, ['selected' => true])->assertForbidden();
+    $this->postJson($follow, ['following' => true])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $viewer->id]);
+    $html = $this->getJson($this->shop)->assertOk()->json('html');
+    expect($html)->toContain($save, '>Save privately</button>');
+    foreach ([1, 2] as $attempt) {
+        $this->postJson($save, ['selected' => true])->assertExactJson(['selected' => true]);
+    }
+    $this->assertDatabaseCount('marketplace_product_preferences', 1);
+    $this->assertDatabaseCount('marketplace_customer_notifications', 0);
+    expect($this->getJson($this->shop)->assertOk()->json('html'))->toContain('>Saved privately</button>');
+    $this->postJson($follow, ['following' => true])->assertExactJson(['selected' => true]);
+    $this->assertDatabaseHas('marketplace_maker_follows', ['identity_id' => $viewer->id, 'maker_id' => $this->maker->id]);
+    $this->withSession(['marketplace_identity' => $other->id]);
+    expect($this->getJson($this->shop)->assertOk()->json('html'))->toContain('>Save privately</button>');
+    $this->withSession(['marketplace_identity' => $viewer->id]);
+    config(['marketplace.checkout_provider' => 'shopify']);
+    expect($this->getJson($this->shop)->assertOk()->json('html'))->toContain('>Saved privately</button>');
+    $this->postJson($follow, ['following' => false])->assertExactJson(['selected' => false]);
+    $this->postJson($save, ['selected' => false])->assertExactJson(['selected' => false]);
+    $this->assertDatabaseCount('marketplace_product_preferences', 0);
+    $cup->update(['status' => 'pending']);
+    $this->postJson($save, ['selected' => true])->assertNotFound();
+    Http::assertNothingSent();
+});

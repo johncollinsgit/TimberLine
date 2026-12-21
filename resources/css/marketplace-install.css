@@ -1,7 +1,6 @@
-@font-face { font-family: Barlow; font-weight: 400; src: url('/fonts/marketplace/barlow-regular.woff2') format('woff2'); font-display: swap; }
-@font-face { font-family: Barlow; font-weight: 600 800; src: url('/fonts/marketplace/barlow-semibold.woff2') format('woff2'); font-display: swap; }
+@import './marketplace-type.css';
 * { box-sizing: border-box; }
-:root { color: #153e30; background: #fffbf1; font: 17px/1.4 Barlow, sans-serif; }
+:root { color: #153e30; background: #fffbf1; font: 17px/1.4 var(--sans); }
 body, p, h1 { margin: 0; }
 main { display: grid; min-height: 100vh; min-height: 100svh; grid-template-rows: minmax(clamp(145px, 30svh, 320px), 1fr) auto; }
 .meadow { position: relative; background: #f5e9cb; }

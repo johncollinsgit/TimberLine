@@ -1,4 +1,5 @@
 import '../css/marketplace-gallery.css';
+import {renderReaction, renderTopComment} from './marketplace-story-actions.js';
 import markup from './marketplace-gallery.html?raw';
 import { photoGestures } from './marketplace-photo-gestures.js';
 
@@ -59,7 +60,7 @@ function updateSheet() {
     get('.mg-metadata small').textContent = [data?.date, size, data ? data.likes + (data.likes === 1 ? ' like' : ' likes') : ''].filter(Boolean).join(' · ');
     get('.mg-thread').hidden = !current.entry;
     get('.mg-thread').href = data?.thread || current.entry || '';
-    get('.mg-login').hidden = !data || Boolean(data.like);
+    get('.mg-login').hidden = !data || Boolean(data.reply);
     get('.mg-comments').hidden = !comments;
     get('.mg-more').hidden = !comments || !data?.next;
     form.hidden = !comments || !data?.reply;
@@ -73,8 +74,54 @@ function updateSheet() {
         row.href = comment.url;
         const name = document.createElement('strong');
         name.textContent = comment.name;
+        const item = current;
+        const group = document.createElement('div');
+        group.className = 'mg-note';
+        if (comment.id && data.top === comment.id) {
+            const badge = document.createElement('span');
+            badge.className = 'comment-award';
+            badge.textContent = 'Top comment';
+            name.append(' ', badge);
+        }
         row.append(name, document.createTextNode(comment.text || 'View photo'));
-        list.append(row);
+        group.append(row);
+        if (comment.like || comment.likes) {
+            const heart = document.createElement('button');
+            heart.type = 'button';
+            heart.disabled = !comment.like || comment.busy;
+            heart.setAttribute('aria-pressed', String(comment.liked));
+            heart.setAttribute('aria-label', comment.liked ? 'Unlike comment' : 'Like comment');
+            heart.setAttribute('aria-description', String(comment.likes) + (comment.likes === 1 ? ' like' : ' likes'));
+            heart.append(like.querySelector('svg').cloneNode(true), String(comment.likes || ''));
+            heart.onclick = async () => {
+                if (comment.busy || item !== current) return;
+                comment.busy = heart.disabled = true;
+                try {
+                    const result = await request(comment.like, {liked: !comment.liked});
+                    Object.assign(comment, result);
+                    data.top = result.top;
+                    if (comment.id === data.entry) {
+                        Object.assign(data, result);
+                        reactions(item);
+                    }
+                    const card = document.getElementById('community-' + comment.id);
+                    if (card) renderReaction(card, result);
+                    else renderTopComment(item.source.closest('.story-thread')?.querySelector('[data-discussion]'), result.top);
+                    comment.busy = false;
+                    if (item === current && sheet === 'comments') {
+                        const index = data.comments.indexOf(comment);
+                        updateSheet();
+                        list.children[index]?.querySelector('button')?.focus({preventScroll:true});
+                    }
+                } catch {
+                    if (item === current) message('Couldn’t save your like. Try again.');
+                } finally {
+                    comment.busy = heart.disabled = false;
+                }
+            };
+            group.append(heart);
+        }
+        list.append(group);
     }
 }
 async function request(url, body, signal) {
@@ -92,17 +139,9 @@ async function request(url, body, signal) {
 function reactions(item) {
     const { liked, likes, total } = item.data;
     const source = item.source.closest('.community-entry');
-    if (source) {
-        const count = source.querySelector('[data-like-count]');
-        if (count) count.textContent = likes + (likes === 1 ? ' like' : ' likes');
-        const state = source.querySelector('input[name=liked]');
-        if (state) {
-            state.value = liked ? '0' : '1';
-            const button = state.form.querySelector('button');
-            button.textContent = liked ? 'Unlike' : 'Like';
-            button.setAttribute('aria-pressed', String(liked));
-        }
-    }
+    if (source) renderReaction(source, item.data);
+    const ownRow = item.data.comments.find(row => row.id && row.id === item.data.entry);
+    if (ownRow) Object.assign(ownRow, {liked, likes});
     if (current !== item) return;
     like.setAttribute('aria-pressed', String(liked));
     like.setAttribute('aria-label', liked ? 'Unlike photo' : 'Like photo');
@@ -118,11 +157,12 @@ async function loadDiscussion(item, next = false) {
         if (next) {
             item.data.comments.push(...data.comments);
             item.data.next = data.next;
+            item.data.top = data.top;
         } else {
             item.data = data;
             reactions(item);
         }
-        like.disabled = false;
+        like.disabled = Boolean(item.data.reply && !item.data.like);
     } catch {
         if (current !== item) return;
         item.failed = true;

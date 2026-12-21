@@ -58,6 +58,7 @@ return [
         fn (string $id): bool => ctype_digit($id) && (int) $id > 0,
     ))),
     'checkout_enabled' => (bool) env('MARKETPLACE_CHECKOUT_ENABLED', false),
+    'maker_sale_terms' => env('MARKETPLACE_MAKER_SALE_TERMS', false),
     'checkout_provider' => env('MARKETPLACE_CHECKOUT_PROVIDER', 'everbranch'),
     // Exactly one reviewed maker:listing:studio. Blank permits reads only.
     'shopify_stock_pilot' => env('MARKETPLACE_SHOPIFY_STOCK_PILOT'),
@@ -76,6 +77,7 @@ return [
         'pilot_buyer_ids' => env('MARKETPLACE_PILOT_BUYER_IDS'),
         'pilot_maker_listings' => env('MARKETPLACE_PILOT_MAKER_LISTINGS'),
         'refund_terms_approved' => (bool) env('MARKETPLACE_REFUND_TERMS_APPROVED', false),
+        'saved_cards' => (bool) env('MARKETPLACE_SAVED_CARDS', false),
         'manual_cards' => (bool) env('MARKETPLACE_MANUAL_CARDS', false),
         'event_cards' => (bool) env('MARKETPLACE_EVENT_CARDS', false),
         'publishable_key' => env('MARKETPLACE_STRIPE_PUBLISHABLE_KEY'),
@@ -112,6 +114,14 @@ return [
     'stripe_live_verified' => (bool) env('MARKETPLACE_STRIPE_LIVE_VERIFIED', false),
     // Only independently verified hosts belong here. No wildcard or tenant fallback.
     'host' => env('MARKETPLACE_VERIFIED_HOST', ''),
+    // Separate review gate for makerandbasket.com. Never grant this alias a marketplace session.
+    'market_reminders' => env('MARKETPLACE_MARKET_REMINDERS', false) === true,
+    'shop_again' => env('MARKETPLACE_SHOP_AGAIN', false) === true,
+    'return_study_members' => env('MARKETPLACE_RETURN_STUDY_MEMBERS', ''),
+    'top_maker_preview' => env('MARKETPLACE_TOP_MAKER_PREVIEW', false) === true,
+    'product_reviews' => env('MARKETPLACE_PRODUCT_REVIEWS', false) === true,
+    'basket_design_preview' => env('MARKETPLACE_BASKET_DESIGN_PREVIEW', false) === true,
+    'basket_alias_verified' => env('MARKETPLACE_BASKET_ALIAS_VERIFIED', false) === true,
     'google' => [
         'direct' => (bool) env('MARKETPLACE_GOOGLE_DIRECT', false),
         'client_id' => env('MARKETPLACE_GOOGLE_CLIENT_ID'),

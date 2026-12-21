@@ -83,4 +83,7 @@
 @media(max-width:430px){.mm-chat.chat-index .chat-list{padding:10px}.mm-chat .chat-person{flex-basis:7rem}.mm-chat .chat-person .chat-photo{width:34px;height:34px}.mm-chat .chat-choice{padding-inline:8px}.mm-chat .chat-title .chat-tool{padding-inline:12px}}
 .mm-chat [data-new-replies][hidden]{display:none}
 .mm-chat [data-new-replies]{margin:4px 0 8px;width:100%}
+.mm-chat .notice-video summary{cursor:pointer;font-weight:600;min-height:44px;padding:.7rem 0}
+.mm-chat .notice-video p{margin:0 0 .5rem}
+.mm-chat .notice-video[open]{margin-bottom:.8rem}
 </style>

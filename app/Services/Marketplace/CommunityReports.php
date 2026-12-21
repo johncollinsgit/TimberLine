@@ -70,6 +70,7 @@ class CommunityReports
                     'discoverable' => false, 'share_passport' => false, 'recognition' => false,
                     'profile_revision' => $profile->profile_revision + 1,
                 ]);
+                MarketReminders::hideName($report->target_id);
             }
             if ($action === 'hide_video') {
                 abort_unless($report->target_kind === 'video' && filled($note), 422);

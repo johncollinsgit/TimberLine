@@ -1,0 +1,21 @@
+/* A native popover stays above the calendar, list clipping and map controls. */
+html body .mb-attend-panel {
+    box-sizing:border-box; margin:auto; inset:0; position:fixed; width:min(405px,94vw); max-height:88dvh;
+    background:#fffefa; color:#292b26; border:1px solid #ddd9cd; border-radius:18px; padding:18px;
+    font:normal 16px/1.4 "DM Sans",Arial,sans-serif; text-align:left; overflow:auto; overflow-wrap:anywhere;
+}
+.mb-attend-panel::backdrop { background:rgba(25,39,30,.48); }
+html body .mb-attend-panel header { background:transparent; color:inherit; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:0; margin:0; position:static; }
+html body .mb-attend-panel h2 { margin:0; text-align:left; font:normal 25px/1.14 Georgia,serif; }
+html body .mb-attend-panel p { display:block; margin:6px 0 10px; font:inherit; color:#545d53; font-size:15px; }
+html body .mb-attend-panel form { display:grid; gap:7px; margin:8px 0 0; }
+html body .mb-attend-panel label { margin:0; display:flex; align-items:center; gap:12px; font:inherit; min-height:48px; border-top:1px solid #e5e0d4; cursor:pointer; }
+html body .mb-attend-panel input[type=checkbox] { appearance:auto; margin:0; width:21px; height:21px; flex:none; accent-color:#344c3b; }
+html body .mb-attend-panel :is(button,a) { display:flex; justify-content:center; align-items:center; min-height:46px; padding:6px 10px; border-radius:12px; border:1px solid #a3ac9b; background:#fffefa; color:#344c3b; text-decoration:none; font:inherit; font-weight:600; cursor:pointer; }
+html body .mb-attend-panel[popover] > header > button[popovertargetaction="hide"] {
+    width:44px; min-width:44px; height:44px; min-height:44px; padding:0; flex:none;
+}
+html body .mb-attend-panel[popover] > header > button svg { width:23px; height:23px; display:block; stroke:currentColor; fill:none; }
+html body .mb-attend-panel[popover] > header { border:0; }
+html body .mb-attend-panel .mb-attend-primary { background:#344c3b; color:white; border:0; }
+html body .mb-attend-panel .mb-paid-plan { padding:12px; background:#eaf0e5; border-radius:10px; color:#344c3b; }

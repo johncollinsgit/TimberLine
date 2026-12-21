@@ -32,6 +32,10 @@ class MarketController extends Controller
     public function index(Request $request, MarketplaceAccess $access)
     {
         $filters = $this->discoveryFilters($request);
+        $overview = app()->environment('local', 'testing') && config('marketplace.basket_design_preview') === true;
+        if ($overview && ! empty($filters['default_area'])) {
+            $filters = ['area' => 'all'];
+        }
         $extra = $request->validate([
             'day' => 'nullable|date_format:Y-m-d',
             'near' => 'nullable|required_with:distance|in:1',
@@ -41,20 +45,32 @@ class MarketController extends Controller
         $filters['day'] = $extra['day'] ?? null;
         $filters['distance'] = $extra['distance'] ?? null;
         $day = $filters['day'] ? CarbonImmutable::parse($filters['day'], 'America/New_York') : null;
-        $markets = $this->discoveryMarkets($filters)
+        $matching = $this->discoveryMarkets($filters)
             ->when($day, fn ($query) => $query->where('starts_at', '<', $day->addDay()->utc())->where('ends_at', '>', $day->utc()))
-            ->when($filters['distance'], fn ($query) => MarketLocation::withinDistance($query, $filters))
+            ->when($filters['distance'], fn ($query) => MarketLocation::withinDistance($query, $filters));
+        $markets = (clone $matching)
             ->with(['makers' => fn ($q) => $q->where('marketplace_market_makers.status', 'approved')->where('marketplace_makers.status', 'approved')])
             ->with('source')->orderBy('starts_at')->orderBy('id')->paginate(60)->withQueryString();
 
         app(MarketCovers::class)->attach($markets->getCollection());
         app(MarketNotices::class)->attach($markets->getCollection());
 
+        $extraPins = collect();
+        if ($overview && $markets->total() > $markets->count()) {
+            // Keep the list paginated. The map needs just the other matching dates with public coordinates.
+            $extraPins = $matching->whereNotIn('marketplace_markets.id', $markets->pluck('id'))
+                ->whereHas('source', fn ($source) => $source->whereNotNull('latitude')->whereNotNull('longitude'))
+                ->with('source:market_id,venue_slug,latitude,longitude')
+                ->orderBy('starts_at')->orderBy('id')
+                ->get(['id', 'slug', 'name', 'starts_at', 'ends_at', 'timezone']);
+            app(MarketNotices::class)->attach($extraPins);
+        }
+
         $planner = $access->identity($request);
         $goingIds = $planner ? DB::table('marketplace_market_rsvps')->where('identity_id', $planner->id)
             ->whereIn('market_id', $markets->pluck('id'))->pluck('market_id')->all() : [];
 
-        return response()->view('marketplace.markets', compact('markets', 'filters', 'planner', 'goingIds'))
+        return response()->view('marketplace.markets', compact('markets', 'filters', 'planner', 'goingIds', 'extraPins'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -90,7 +106,8 @@ class MarketController extends Controller
             return $this->guide($profile, $scope ?? 'market-'.$market->id, $market->newCollection([$market]), $brand, $market, $pickupOffers, $claimed);
         }
 
-        return view('marketplace.market-event', compact('market', 'venue', 'pickupOffers'));
+        return response()->view('marketplace.market-event', compact('market', 'venue', 'pickupOffers'))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function follow(Request $request, string $venue, MarketplaceAccess $access, MarketFollows $follows)

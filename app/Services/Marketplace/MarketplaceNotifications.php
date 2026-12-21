@@ -33,6 +33,14 @@ class MarketplaceNotifications
                 Order::select('id')->where('email_hash', hash('sha256', $identity->email))))
             ->where(fn ($q) => $q->where('kind', '!=', 'pickup_booth')->orWhereIn('subject_id',
                 OrderLine::select('id')->whereIn('order_id', Order::forBuyer($identity)->where('test_mode', false)->select('id'))))
+            ->where(fn ($q) => $q->whereNotIn('kind', ['video_question', 'video_reply'])
+                ->orWhereIn('subject_id', VideoComments::visible()->select('id')
+                    ->whereNotExists(fn ($edges) => $edges->from('marketplace_friendships as edge')
+                        ->where('edge.actor_kind', 'person')->where(fn ($x) => $x->where('low_blocked', true)->orWhere('high_blocked', true))
+                        ->where(fn ($x) => $x->where(fn ($left) => $left->where('edge.low_id', $identity->id)
+                            ->whereColumn('edge.high_id', 'marketplace_community_entries.identity_id'))
+                            ->orWhere(fn ($right) => $right->where('edge.high_id', $identity->id)
+                                ->whereColumn('edge.low_id', 'marketplace_community_entries.identity_id'))))))
             ->where(fn ($q) => $q->whereNotIn('kind', ['community_like', 'community_reply', 'social_recommendation'])
                 ->orWhereIn('subject_id', CommunityEntry::visible()->select('id')));
     }
@@ -75,6 +83,17 @@ class MarketplaceNotifications
             'hidden' => 'Your community contribution was taken down.',
             'rejected' => 'Your community contribution was declined.',
         });
+        if ($item->video_id) {
+            if ($item->status === 'published') {
+                if (! $item->parent_id) {
+                    $this->notifyOwners($item->video->maker, 'video_question', (string) $item->id, 'New comment on your video.', $item->identity_id, $item->id);
+                } elseif ($item->parent->identity_id !== $item->identity_id) {
+                    $this->record($item->parent->identity_id, 'video_reply', (string) $item->id, $item->id, null, 'Someone replied to your video comment.');
+                }
+            }
+
+            return;
+        }
         if ($item->status === 'published' && $item->parent_id && $item->parent->identity_id !== $item->identity_id) {
             $this->record($item->parent->identity_id, 'community_reply', (string) $item->id, $item->id, null, 'Someone commented on your post.');
         }
@@ -316,6 +335,11 @@ class MarketplaceNotifications
 
     private function record(int $recipient, string $kind, string $event, int $subject, ?int $makerId, string $message): bool
     {
+        if (in_array($kind, ['video_reply', 'video_question'], true)
+            && Identity::whereKey($recipient)->whereNotNull('video_notices_muted_at')->exists()) {
+            return false;
+        }
+
         return (bool) DB::table('marketplace_customer_notifications')->insertOrIgnore([
             'identity_id' => $recipient,
             'event_key' => $this->deliveryKey($kind, $event),

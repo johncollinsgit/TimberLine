@@ -1,46 +1,172 @@
 @extends('marketplace.layout')
 @section('title', 'Advertise with Markets & Makers')
+@push('head')
+<style>
+.ad-desk {max-width:1080px;margin-inline:auto;overflow-wrap:anywhere}
+.ad-desk :is(h1,h2,h3,p,fieldset) {margin:0}
+.ad-desk h1 {font-size:clamp(1.65rem,4vw,2.4rem);line-height:1.1}
+.ad-desk h2,.ad-desk legend {font:600 1.22rem/1.3 var(--market-display);padding:0}
+.ad-desk header {border-radius:1rem;padding:1.15rem;background:linear-gradient(90deg,#fffdf5 12%,#fffdf5e8 38%,#fffdf530 82%),url('/images/marketplace/welcome/blue-ridge.webp') center 62%/cover}
+.ad-desk header strong {display:inline-block;background:#fffdf5de;border-radius:.4rem;font-size:.9rem;padding:.1rem .25rem;margin-bottom:.25rem}
+.ad-desk .ad-row,.ad-desk .ad-actions {display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+.ad-desk .ad-row {justify-content:space-between}
+.ad-desk .button {min-height:44px;padding:.6rem .9rem;line-height:1.3;text-align:center;border-radius:.65rem;white-space:normal}
+.ad-desk .ad-bundle,.ad-desk .ad-wrap {display:grid;align-content:start;gap:1rem;min-width:0}
+.ad-desk .ad-wrap {margin-top:1rem}
+.ad-desk .ad-wrap > * {min-width:0}
+.ad-desk :is(#ad-inquiry,#ad-history) {scroll-margin-top:5rem}
+.ad-desk .ad-picks {display:grid;gap:.6rem;grid-template-columns:repeat(2,minmax(0,1fr))}
+.ad-desk fieldset {min-width:0;padding:0;border:0}
+.ad-desk legend {margin-bottom:.6rem}
+.ad-desk .ad-pick {display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:.7rem;align-items:center;line-height:1.25;min-height:76px;padding:.55rem .7rem .55rem .55rem;margin:0;background:#fff;border:1px solid #cdd8cd;border-radius:.85rem}
+.ad-desk label.ad-pick {cursor:pointer}
+.ad-desk .ad-pick:has(:checked) {background:#edf4e9;box-shadow:inset 0 0 0 2px #175140}
+.ad-desk .ad-pick:focus-within {outline:3px solid #4b735d;outline-offset:2px}
+.ad-desk .ad-pick img {width:56px;height:56px;object-fit:cover;border-radius:.6rem}
+.ad-desk .ad-pick strong {font-size:1rem}
+.ad-desk .ad-pick small {display:block;font-weight:400;font-size:.87rem;color:#4e6156;margin-top:.2rem}
+.ad-desk .ad-pick input {width:21px;height:21px;min-height:0;margin:0;accent-color:#174435}
+.ad-desk .ad-pick span b {display:inline-block;font-size:.91rem;margin-left:.25rem;color:#266044;font-variant-numeric:tabular-nums}
+.ad-desk .ad-form {display:grid;gap:.85rem;padding:1rem;align-content:start;margin:0}
+.ad-desk .ad-form :is(input,textarea) {font-size:1rem;min-width:0;width:100%;margin:0;min-height:44px}
+.ad-desk .ad-form label {display:grid;gap:.4rem;margin:0;font-size:.95rem}
+.ad-desk .ad-form small,.ad-desk p {line-height:1.45}
+.ad-desk .ad-help,.ad-desk .ad-bundle > article {margin:0;padding:1rem}
+.ad-desk summary {font-weight:650;cursor:pointer;min-height:44px;align-content:center}
+.ad-desk .ad-sample {display:grid;grid-template-columns:auto minmax(0,1fr);gap:1rem;align-items:center}
+.ad-desk .ad-sample>div:only-child {grid-column:1/-1}
+.ad-desk .ad-sample img {width:clamp(5rem,24vw,9rem);aspect-ratio:1;height:auto;object-fit:cover;border-radius:.75rem}
+.ad-desk .section-box,.ad-desk .ad-bundle > article {display:grid;gap:.75rem}
+.ad-desk .section-box {padding:0;border:0;margin:0}
+.ad-desk .ad-help {margin-top:1rem;padding-block:.4rem}
+.ad-desk .ad-help .ad-actions {margin-block:.85rem}
+.ad-desk .section-box summary,.ad-desk .ad-form summary,.ad-desk .ad-help summary {display:flex;align-items:center;justify-content:space-between;gap:.65rem;list-style:none;font-size:.92rem}
+.ad-desk summary::-webkit-details-marker {display:none}
+.ad-desk summary:after {content:"+";line-height:1;background:#e6eee0;border-radius:50%;width:1.6rem;height:1.6rem;display:grid;place-items:center;font-size:1.25rem}
+.ad-desk details[open] summary:after {content:"−"}
+.ad-desk .ad-form details,.ad-desk .section-box details {margin:0;padding:0;border:0}
+.ad-desk .section-box .check {font-size:.92rem;line-height:1.4}
+.ad-desk .ad-pricing {background:#edf4e9;border-radius:.6rem;padding:.65rem .8rem;display:grid;gap:.35rem}
+.ad-desk .ad-pricing strong {display:none}
+.ad-desk .ad-sample {padding:.65rem;border-radius:.65rem;background:#f7f6ed}
+.ad-desk .section-box .button {display:flex;justify-content:center}
+@foreach(array_keys(\App\Services\Marketplace\MarketplaceAdvertising::PLACEMENTS) as $place)
+#ad-inquiry:has(.ad-pick input[value="{{ $place }}"]:checked) .quote-{{ $place }} {display:block}
+@endforeach
+@media(min-width:940px){
+    .ad-desk .ad-wrap:has(.ad-form) {grid-template-columns:1.35fr 1fr;gap:1.5rem}
+    .ad-desk .ad-wrap:has(.ad-form) .ad-pick {grid-template-columns:1fr auto;gap:.45rem .3rem;overflow:hidden;padding:0 .8rem .65rem}
+    .ad-desk .ad-wrap:has(.ad-form) .ad-pick img {grid-column:1/-1;width:calc(100% + 1.6rem);max-width:none;height:81px;margin:0 -.8rem;border-radius:0}
+    .ad-desk .ad-wrap:has(.ad-form) .ad-pick:has(:checked) {outline:2px solid #175140;box-shadow:none}
+    .ad-desk .section-box {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1.3rem;align-items:center}
+    .ad-desk .section-box .ad-product,.ad-desk .section-box .ad-manage {display:grid;gap:.7rem;align-content:start}
+}
+.ad-desk .section-box .ad-product,.ad-desk .section-box .ad-manage {display:grid;gap:.7rem}
+@media(max-width:649px){.ad-desk .ad-picks {grid-template-columns:minmax(0,1fr);gap:.4rem}.ad-desk .ad-actions .button {flex:auto}.ad-desk .ad-pick {min-height:66px;grid-template-columns:48px minmax(0,1fr) auto;gap:.55rem;padding:.45rem .6rem}.ad-desk .ad-pick img {width:48px;height:48px}.ad-desk header {padding:.9rem}.ad-desk .ad-actions {gap:.45rem}.ad-desk .ad-bundle > article {padding:.85rem}.ad-desk .ad-form {padding:.85rem}}
+</style>
+@endpush
 @section('content')
-<div class="page-shell member-hub">
-    <header class="hub-intro"><div><p class="craft-kicker">Advertising</p><h1>Put your work in front of local shoppers.</h1><p>Tell the market team what you want to promote. We’ll review the fit and propose dates, a placement, and a fixed price for you to approve before anything runs.</p><a class="button" href="#ad-inquiry">Plan a placement</a></div><img src="/images/marketplace/categories/jewelry.jpg" width="620" height="520" alt="A close look at a handcrafted necklace"></header>
-    <h2>Where your work could appear</h2>
-    <div class="hub-cards">
-        <article><h3>Maker Feed spotlight · &#36;{{ number_format($prices['maker_feed']/100,2) }}</h3><p>Introduce your shop with a photo or short film about the work behind a collection.</p></article>
-        <article><h3>Home page spotlight · &#36;{{ number_format($prices['home']/100,2) }}</h3><p>Feature an approved product on the Markets &amp; Makers home page. Local Ad pilots require separate approval and cost $0.</p></article>
-        <article><h3>Shop category feature · &#36;{{ number_format($prices['shop']/100,2) }}</h3><p>Show a relevant product to people already browsing its category.</p></article>
-        <article><h3>Market week · &#36;{{ number_format($prices['market']/100,2) }}</h3><p>Help shoppers find your booth and eligible goods at a market you’re confirmed to attend.</p></article>
-        <article><h3>Market Mondays</h3><p>A reviewed, clearly labeled sponsorship costs &#36;{{ number_format($prices['mondays']/100,2) }}. Tell us which market you’re attending. Editorial picks are free.</p><a class="text-link" href="{{ route('marketplace.public.mondays') }}">See this week’s roundup</a></article>
-        <article><h3>Regional sponsor · &#36;{{ number_format($prices['region']/100,2) }}</h3><p>Support a month of local coverage in one region.</p></article>
-    </div>
-    <section class="panel"><h2>How the advertising pilot works</h2>
-        <ol class="hub-steps"><li>Choose a placement, describe your creative, and set your maximum budget.</li><li>Review a proposal showing where your ad will appear, its dates, price, delivery commitment and what happens if it falls short. You approve the offer before booking. Submitting an inquiry is free.</li><li>Shoppers see <strong>Local Ad</strong> alongside the advertiser’s name. Your private Stats page shows verified views, clicks, spend and sales attributed to the campaign when those figures are available.</li></ol>
-        <p>Ordinary listings, maker follows, and customers’ Top 8 picks are independent of advertising. <a class="text-link" href="{{ route('marketplace.public.fees') }}">See selling fees</a></p>
-    </section>
-    <section id="ad-inquiry"><h2>Request a placement</h2>
-    @if($hasFilms)
-        <p><a class="text-link" href="{{ route('marketplace.public.plus.films') }}">Watch the private Maker Plus films</a></p>
-    @endif
+@php
+    $picks = [
+        'maker_feed' => ['Maker Feed', 'Among public maker posts', 'categories/ceramics.jpg'],
+        'home' => ['Home page', 'A featured product on Home', 'categories/candles.jpg'],
+        'shop' => ['Shop category', 'Beside similar products', 'categories/jewelry.jpg'],
+        'market' => ['Market week', 'Your confirmed booth and dates', 'welcome/market.webp'],
+        'mondays' => ['Market Mondays', 'One sponsored roundup spot', 'categories/flowers.jpg'],
+        'region' => ['Regional sponsor', 'One region for one month', 'welcome/makers-meadow.webp'],
+    ];
+    $hasCampaigns = $maker && $campaigns->isNotEmpty();
+@endphp
+<div class="page-shell ad-desk">
+    <header>
+        <strong>{{ $maker?->name ?? 'Markets & Makers' }}</strong>
+        <h1>{{ $maker ? 'Advertising' : 'Reach local shoppers' }}</h1>
+    </header>
     @if($maker)
-        <p><a class="button secondary" href="{{ route('marketplace.public.plus.workspace',$maker->id) }}">Upcoming markets · Maker Plus</a></p>
-        <form class="stack panel" method="post" action="{{ route('marketplace.public.maker.advertising', $maker->id) }}">@csrf
-            <strong>{{ $maker->name }}</strong>
-            <input type="hidden" name="version" value="{{ $rateVersion }}"><label>Campaign name<input name="title" required maxlength="120" value="{{ old('title') }}"></label>
-            <label>Placement<select name="placement">@foreach(\App\Services\Marketplace\MarketplaceAdvertising::PLACEMENTS as $key => $label)<option value="{{ $key }}" @selected(old('placement') === $key)>{{ $label }} · &#36;{{ number_format($prices[$key]/100,2) }}</option>@endforeach</select></label>
-            <label>What would you like to promote?<textarea name="brief" required maxlength="2000">{{ old('brief') }}</textarea></label>
-            <label>Preferred start date<input type="date" name="desired_start" required value="{{ old('desired_start') }}"></label>
-            <label>Maximum budget in USD · exact price for one Monday spot<input type="number" name="budget" min="0" max="100000" step="0.01" required value="{{ old('budget') }}"></label>
-            <button class="button">Send inquiry</button>
-        </form>
-        <h2>Your inquiries</h2>
-        @forelse($campaigns as $campaign)<article class="panel"><strong>{{ $campaign->title }}</strong><p>{{ ucfirst($campaign->status) }} · {{ \App\Services\Marketplace\MarketplaceAdvertising::PLACEMENTS[$campaign->placement] }}</p>@if($campaign->response)<p>{{ $campaign->response }}</p>@endif
-        @include('marketplace.partials.ad-balance')
-        @include('marketplace.partials.local-ad-proposal')</article>@empty<p>Your first inquiry will appear here.</p>@endforelse
-        {{ $campaigns->links('marketplace.partials.pagination') }}
-        <a class="text-link" href="{{ route('marketplace.public.maker.stats', $maker->id) }}">View your Stats</a>
+        <div class="ad-actions" style="margin-top:1rem">
+            @if($hasCampaigns)<a class="button" href="#ad-inquiry">New inquiry</a>@endif
+            <a class="button secondary" href="{{ route('marketplace.public.maker.stats', $maker->id) }}">View stats</a>
+            @if($memberships->count() > 1)
+                <a class="button secondary" href="{{ route('marketplace.public.advertising') }}">Switch shop</a>
+            @endif
+        </div>
     @elseif($memberships->isNotEmpty())
-        <p>Choose your shop.</p>@foreach($memberships as $membership)<a class="button secondary" href="{{ route('marketplace.public.advertising', ['maker' => $membership->maker_id]) }}#ad-inquiry">{{ $membership->maker->name }}</a>@endforeach
+        <div class="ad-wrap"><h2>Choose a shop</h2>
+            <div class="ad-actions">@foreach($memberships as $membership)
+                <a class="button secondary" href="{{ route('marketplace.public.advertising', ['maker' => $membership->maker_id]) }}">{{ $membership->maker->name }}</a>
+            @endforeach</div>
+        </div>
     @else
-        <p>Approved makers can request a placement from their account.</p><a class="button" href="{{ route('marketplace.public.account', ['role' => 'maker']) }}">Open maker sign-in</a>
-    @endif</section>
+        <div class="ad-wrap"><p>Choose a placement. You approve the ad, dates and price before it runs.</p>
+            <div><a class="button" href="{{ route('marketplace.public.account', ['role' => 'maker']) }}">Sign in as a maker</a></div>
+        </div>
+    @endif
+    @if($hasCampaigns)
+        <section id="ad-history" class="ad-wrap ad-bundle" aria-label="Your inquiries">
+            @foreach($campaigns as $campaign)
+                <article class="panel">
+                    @php($proposal = $pilots->get($campaign->id))
+                    <div class="ad-row"><h2>{{ $campaign->title }}</h2>
+                        <strong>{{ $proposal ? \App\Services\Marketplace\MarketplaceAdvertising::PLACEMENTS[$campaign->placement].' · '.ucfirst($proposal->status) : ucfirst($campaign->status) }}</strong>
+                    </div>
+                    @unless($proposal)
+                        <p>{{ \App\Services\Marketplace\MarketplaceAdvertising::PLACEMENTS[$campaign->placement] }} · {{ \Illuminate\Support\Carbon::parse($campaign->desired_start)->format('M j, Y') }}</p>
+                    @endunless
+                    @if($campaign->response)<p>{{ $campaign->response }}</p>@endif
+                    @include('marketplace.partials.ad-balance')
+                    @include('marketplace.partials.local-ad-proposal')
+                </article>
+            @endforeach
+            {{ $campaigns->links('marketplace.partials.pagination') }}
+        </section>
+    @endif
+    <div id="ad-inquiry" class="ad-wrap">
+        <fieldset>
+            <legend>{{ $maker ? 'Choose a placement' : 'Where your work could appear' }}</legend>
+            <div class="ad-picks">
+                @foreach($picks as $key => [$name, $description, $image])
+                    @if($maker)<label class="ad-pick">@else<div class="ad-pick">@endif
+                        <img src="/images/marketplace/{{ $image }}" width="56" height="56" alt="">
+                        <span><strong>{{ $name }}</strong>
+                            <b>&#36;{{ number_format($prices[$key] / 100, $prices[$key] % 100 ? 2 : 0) }}</b>
+                            <small>{{ $description }}</small>
+                        </span>
+                        @if($maker)<input type="radio" form="placement-request" name="placement" value="{{ $key }}" required @checked(old('placement') === $key)></label>@else</div>@endif
+                @endforeach
+            </div>
+        </fieldset>
+        @if($maker)
+            <form id="placement-request" method="post" class="panel ad-form" action="{{ route('marketplace.public.maker.advertising', $maker->id) }}">
+                @csrf
+                <input type="hidden" name="version" value="{{ $rateVersion }}">
+                <input type="hidden" name="use_listed_price" value="1">
+                <label>Campaign name<input name="title" required maxlength="120" value="{{ old('title') }}" placeholder="Spring collection"></label>
+                <label>What are you promoting?<textarea name="brief" required rows="2" maxlength="2000" placeholder="A product, collection or market date">{{ old('brief') }}</textarea></label>
+                <label>Preferred start date<input type="date" name="desired_start" required value="{{ old('desired_start') }}"></label>
+                <div class="ad-pricing" aria-live="polite">
+                    @foreach($picks as $key => [$name])
+                        <strong class="quote-{{ $key }}">{{ $name }} · &#36;{{ number_format($prices[$key]/100, 2) }}</strong>
+                    @endforeach
+                    <small>One placement. You approve the price and ad before it runs.</small>
+                </div>
+                <details @if(old('budget') !== null || $errors->has('budget')) open @endif>
+                    <summary>Set a higher budget</summary>
+                    <label>Maximum in USD<input type="number" name="budget" min="0" max="100000" step="0.01" value="{{ old('budget') }}"></label>
+                    <small>Market Mondays uses the exact price for one spot.</small>
+                </details>
+                <button class="button">Send free inquiry</button>
+                <small>No payment or subscription. We’ll reply here.</small>
+            </form>
+        @endif
+    </div>
+    <details class="panel ad-help"><summary>How advertising works</summary>
+        <p>Approved shop owners can request an ad. Review the placement, dates, cost, delivery commitment and credit for missed delivery. Each $0 Local Ad pilot needs separate approval.</p>
+        <p>Stats shows available impressions, clicks, click-through rate and attributed sales. Advertising never changes ordinary listings, follows or Top 8 picks. Editorial picks are free.</p>
+        <div class="ad-actions">
+            <a class="button secondary" href="{{ route('marketplace.public.mondays') }}">See Market Mondays</a>
+            <a class="button secondary" href="{{ route('marketplace.public.fees') }}">Selling fees</a>
+            @if($hasFilms)<a class="button secondary" href="{{ route('marketplace.public.plus.films') }}">Maker Plus films</a>@endif
+        </div>
+    </details>
 </div>
 @endsection

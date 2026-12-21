@@ -572,3 +572,102 @@ test('conflicting reuse of a provider event identifier holds review without repl
         ->and(Operation::where('kind', $events::EVENT)->count())->toBe(1)
         ->and(Operation::where('kind', $events::SUPPRESSION)->count())->toBe(0);
 });
+
+test('a paid event pickup queues one timely buyer reminder with current quantities across makers', function (string $change): void {
+    config(['marketplace.market_reminders' => true, 'marketplace.basket_design_preview' => true]);
+    $this->travelTo(now()->startOfSecond());
+    $start = now()->addDay();
+    $market = \App\Models\Marketplace\Market::create(['name' => 'Saturday on Main', 'slug' => 'saturday-on-main', 'address' => 'Main Street, Greenville',
+        'starts_at' => $start, 'ends_at' => $start->copy()->addHours(4), 'status' => 'published',
+        'timezone' => 'America/New_York', 'created_by' => \App\Models\User::factory()->create()->id]);
+    $this->order->update(['group_key' => 'pickup:1']);
+    $attendance = app(\App\Services\Marketplace\PaidMarketAttendance::class);
+    foreach ([$this->line, $this->otherLine] as $line) {
+        \App\Models\Marketplace\EventPickupLine::create(['order_line_id' => $line->id, 'market_id' => $market->id,
+            'organizer_assignment_id' => 1, 'organizer_identity_id' => $this->owner->id, 'status' => 'reserved',
+            'terms' => ['market' => $market->name], 'reminder_at' => now(), 'resolve_at' => now()->addDays(3)]);
+    }
+    expect($attendance->identityIds($market->id)->all())->toBe([$this->buyer->id])
+        ->and(app(\App\Services\Marketplace\ShopperActivity::class)->plans($this->buyer)->modelKeys())->toBe([$market->id])
+        ->and(DB::table('marketplace_market_rsvps')->count())->toBe(0);
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    $queue = ($this->pending)();
+    expect($queue)->toHaveCount(1)->and($queue->first()->payload['kind'])->toBe('pickup_reminder');
+    if ($change !== 'unchanged') {
+        match ($change) {
+            'refund' => $this->order->lines()->update(['refunded_quantity' => DB::raw('quantity')]),
+            'shipping' => $this->line->eventPickup->update(['status' => 'shipping_paid']),
+            'review' => $this->order->update(['review_required' => true]),
+            'cancelled' => $market->update(['status' => 'draft']),
+            'past' => $this->travel(2)->days(),
+        };
+        expect($this->emails->run())->toBe(0)->and($this->transport->messages())->toHaveCount(0);
+        if (in_array($change, ['refund', 'review'])) {
+            expect($attendance->hasPickup($this->buyer->id, $market->id))->toBeFalse();
+        }
+
+        return;
+    }
+    expect($this->emails->run())->toBe(1)->and($this->emails->run())->toBe(0);
+    $message = $this->transport->messages()->sole()->getOriginalMessage();
+    expect($message->getTo()[0]->getAddress())->toBe($this->buyer->email)
+        ->and($message->getSubject())->toContain('Market pickup reminder')
+        ->and($message->getHtmlBody())->toContain('Powered by Everbranch', 'Saturday on Main', 'Main Street, Greenville', 'Everyday mug', 'Tall vase', 'View pickup directions')
+        ->not->toContain('Private billing address', 'unsubscribe')
+        ->and($message->getTextBody())->toContain('Maker & Basket', 'Main Street, Greenville')
+        ->and(DB::table('marketplace_alert_subscriptions')->count())->toBe(0);
+    Http::assertNothingSent();
+})->with(['unchanged', 'refund', 'shipping', 'review', 'cancelled', 'past']);
+
+test('only reconciled native wallet market pickups can use the reminder and its delivery evidence', function (string $provider, string $change) {
+    config(['marketplace.market_reminders' => true, 'marketplace.paypal_live_merchant_id' => 'PILOTMERCHANT']);
+    marketplaceSendgridMailFixture($this);
+    $this->travelTo(now()->startOfSecond());
+    $actor = \App\Models\User::factory()->create();
+    $market = \App\Models\Marketplace\Market::create(['name' => 'Saturday on Main', 'slug' => 'main', 'address' => 'Main Street',
+        'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHours(4), 'status' => 'published',
+        'timezone' => 'America/New_York', 'created_by' => $actor->id]);
+    $pickup = \App\Models\Marketplace\EventPickupLine::create(['order_line_id' => $this->line->id, 'market_id' => $market->id,
+        'organizer_assignment_id' => 1, 'organizer_identity_id' => $this->owner->id, 'status' => 'reserved',
+        'terms' => ['market' => $market->name], 'reminder_at' => now(), 'resolve_at' => now()->addDays(3)]);
+    $snapshot = $this->checkout->snapshot;
+    $connectionId = null;
+    if ($provider === 'paypal') {
+        $snapshot['paypal'] = ['environment' => 'live', 'store_id' => $this->store->id, 'tenant_id' => $this->tenant->id, 'merchant_id' => 'PILOTMERCHANT'];
+        $reference = 'PAYPALFIXTURE';
+    } else {
+        $connectionId = \App\Models\Marketplace\Connection::create(['uuid' => Str::uuid(), 'shop_domain' => 'wallet.example.test',
+            'shop_gid' => 'gid://shopify/Shop/1', 'publication_gid' => 'wallet', 'test_mode' => false, 'verified_at' => now(),
+            'created_by' => $actor->id, 'credentials' => []])->id;
+        $this->store->update(['settings' => ['wallet_connection_id' => $connectionId]]);
+        $reference = 'gid://shopify/Order/12';
+    }
+    $common = ['provider' => $provider, 'identity_id' => $this->buyer->id, 'connection_id' => $connectionId, 'group_key' => 'pickup:1'];
+    $this->checkout->update($common + ['snapshot' => $snapshot, 'provider_payment_ref' => $provider === 'paypal' ? 'CAPTUREFIXTURE' : $reference,
+        'provider_session_ref' => $provider === 'paypal' ? $reference : 'wallet-fixture', 'provider_order_gid' => $provider === 'shop_pay' ? $reference : null]);
+    $this->order->update($common + ['provider_order_gid' => $reference]);
+    $this->emails->paid($this->order);
+    expect(($this->pending)())->toBeEmpty();
+    $this->emails->marketPickup($pickup);
+    $this->emails->marketPickup($pickup);
+    $row = ($this->pending)()->sole();
+    expect($row->payload['kind'])->toBe('pickup_reminder')->and($row->payload['payment_provider'])->toBe($provider);
+    if ($change !== 'unchanged') {
+        match ($change) {
+            'account' => $provider === 'paypal' ? config(['marketplace.paypal_live_merchant_id' => 'OTHER']) : $this->store->update(['settings' => ['wallet_connection_id' => $connectionId + 1]]),
+            'payment' => $this->order->update(['provider_order_gid' => 'another-order']),
+            'test' => $this->order->update(['test_mode' => true]),
+            'buyer' => $this->checkout->update(['identity_id' => $this->owner->id]),
+            'scope' => $this->checkout->update(['snapshot' => [...$snapshot, 'merchant' => [...$snapshot['merchant'], 'tenant_id' => $this->tenant->id + 1]]]),
+        };
+        expect($this->emails->run())->toBe(0)->and($this->transport->messages())->toHaveCount(0);
+    } else {
+        expect($this->emails->run())->toBe(1)->and($this->emails->run())->toBe(0);
+        $message = $this->transport->messages()->sole()->getOriginalMessage();
+        expect($message->getTo()[0]->getAddress())->toBe($this->buyer->email)->and($message->getSubject())->toContain('Market pickup reminder');
+        app(\App\Services\Marketplace\MarketplaceOrderDeliveryEvidence::class)->receive(marketplaceMailEvent($row->fresh()));
+        expect($row->fresh()->result['delivery']['kind'])->toBe('delivered');
+    }
+    Http::assertNothingSent();
+})->with(['paypal', 'shop_pay'])->with(['unchanged', 'account', 'test', 'payment', 'buyer', 'scope']);

@@ -91,6 +91,7 @@
                                 @endif
                                 <p class="delivery-note">Bring your order code. Event changes and maker cancellations are reviewed separately.</p>
                             </details>
+                            @include('marketplace.pickup.attendance', ['eventSelected' => true])
                         @elseif(filled($option['instructions'] ?? null))
                             <p class="preserve-lines">{{ $option['instructions'] }}</p>
                         @endif
@@ -118,7 +119,7 @@
                             </form>
                         @endif
                         @if($choice)
-                            <a class="text-link" href="{{ route('marketplace.public.markets.shop',$choice['offer']->market->slug) }}">More from this market</a>
+                            <a class="{{ config('marketplace.market_reminders') ? 'button secondary' : 'text-link' }}" href="{{ route('marketplace.public.markets.shop',$choice['offer']->market->slug) }}">More from this market</a>
                         @endif
                     </div>
                 </div>
