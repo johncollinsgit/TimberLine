@@ -227,6 +227,13 @@
 .mh-main .ma-agreement .check input { flex: none; width: 21px; height: 21px; min-height: 0; margin: 0; accent-color: var(--mh-green); }
 .mh-main .ma-agreement .button { text-decoration: none; }
 .mh-main .ma-agreement .ma-next { margin-top: 12px; display: flex; justify-content: center; }
+.mh-main .ma-agreement .ma-payout-action {
+    display: grid;
+    justify-content: stretch;
+    justify-items: center;
+    gap: 8px;
+    text-align: center;
+}
 .ma-agreement .ma-link { display: inline-flex; min-height: 44px; align-items: center; }
 .ma-agreement :is(summary, .button, input) { scroll-margin-bottom: calc(84px + env(safe-area-inset-bottom)); }
 @media(max-width: 480px) {
