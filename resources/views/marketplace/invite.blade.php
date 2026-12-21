@@ -8,7 +8,7 @@
 @unless($booth)@include('marketplace.partials.share-preview', ['audience' => $organizer ? 'market' : 'maker'])@endunless
 @if(!$booth && !$label)
 <meta name="apple-mobile-web-app-title" content="{{ $organizer ? 'Market QR' : 'Maker QR' }}">
-<link rel="manifest" href="/images/marketplace/{{ $organizer ? 'invite-market' : 'invite' }}.webmanifest">
+<link rel="manifest" href="/images/marketplace/{{ ($basketPreview ?? false) ? 'basket/' : '' }}{{ $organizer ? 'invite-market' : 'invite' }}.webmanifest">
 @endif
 <link rel="apple-touch-icon" href="/images/marketplace/{{ ($basketPreview ?? false) ? 'basket/' : '' }}app-192.png">
 <style>

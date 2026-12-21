@@ -79,7 +79,12 @@ class FieldController extends Controller
 
     public function worker()
     {
-        return response()->file(resource_path('js/marketplace-worker.js'), ['Content-Type' => 'application/javascript']);
+        $brand = \App\Services\Marketplace\MarketplaceBrand::basket() ? 'true' : 'false';
+
+        return response("self.basketBrand = {$brand};\n".file_get_contents(resource_path('js/marketplace-worker.js')), 200, [
+            'Content-Type' => 'application/javascript',
+            'Cache-Control' => 'no-cache',
+        ]);
     }
 
     public function promise(Request $request, int $id, MarketplaceAccess $access, MakerPromise $promise)

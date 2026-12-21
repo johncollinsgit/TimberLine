@@ -1,6 +1,6 @@
 ## Maker & Basket · Public identity and internal trial · December 21, 2026
 
-The approved theme uses the original marketplace account and links. Install icons, social cards and emails carry the same mark. The public rollout is independent from the alternate hostname and checkout settings.
+The approved theme uses the original marketplace account and links. Install icons, social cards, emails and saved invitation QR codes carry the same mark. The offline cache keeps only the two generic invitations and public artwork, manifests and fallback page. The public rollout is independent from the alternate hostname and checkout settings.
 
 - The organizer dashboard groups date actions under Details, Invite, Roster and Pickups. Switching application modes drops inactive external links from validation.
 - The discussion view keeps photo and name actions together below a full-width reply. A market card shows the date and the next action.

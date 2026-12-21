@@ -50,7 +50,13 @@ it('serves a session-free invite, a distinct booth code and only records invitat
         file_put_contents($directory.'/organizer-invite.html', $this->get($this->site.'/join?role=market&via=invite')->assertOk()->getContent());
     }
     $this->withoutVite();
-    $this->get($this->site.'/mm-worker.js')->assertOk();
+    $this->get($this->site.'/mm-worker.js')->assertOk()->assertSee('self.basketBrand = false;', false);
+    config(['marketplace.basket_design_preview' => true]);
+    $this->get($this->site.'/mm-worker.js')->assertOk()->assertSee('self.basketBrand = true;', false);
+    $this->get($this->site.'/get-app')->assertOk()->assertSee('data-brand="Maker &amp; Basket"', false)->assertSee('basket/app.webmanifest');
+    $this->get($this->site.'/invite')->assertOk()->assertSee('basket/invite.webmanifest')->assertSee('basket/ink.svg');
+    $this->get($this->site.'/invite/market')->assertOk()->assertSee('basket/invite-market.webmanifest');
+    config(['marketplace.basket_design_preview' => false]);
     $this->get($this->site.'/invite/booth/'.$this->shop->id)->assertOk()->assertSee('/makers/meadow')->assertDontSee('role=maker');
     $this->shop->update(['status' => 'pending']);
     $this->get($this->site.'/invite/booth/'.$this->shop->id)->assertNotFound();
