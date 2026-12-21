@@ -7,6 +7,7 @@ use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\LoginLink;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Market;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -60,7 +61,32 @@ class MemberSession
             return ['return_item' => (int) $item];
         }
 
+        $clip = $intent['return_clip'] ?? null;
+        if (is_string($clip) && preg_match('/^[1-9][0-9]{0,17}-(comments|like|report|follow)$/D', $clip)) {
+            return ['return_clip' => $clip];
+        }
+
         return [];
+    }
+
+    /** A panel is a destination only. A follow still needs the existing verified maker intent. */
+    private function returnToClip(array $destination, ?Maker $followed = null): ?RedirectResponse
+    {
+        $clip = self::shopperIntent($destination)['return_clip'] ?? null;
+        if (! $clip) {
+            return null;
+        }
+        [$id, $panel] = explode('-', $clip);
+        if (($panel === 'follow') !== ($followed !== null)) {
+            return null;
+        }
+        $film = MakerVideo::published()->where('format', 'short')
+            ->when($followed, fn ($query) => $query->where('maker_id', $followed->id))->find($id);
+        if (! $film || ! $film->isPlayable()) {
+            return $followed ? null : redirect()->route('marketplace.public.watch')->with('status', 'That Short is no longer available.');
+        }
+
+        return redirect()->route('marketplace.public.watch.show', $film->id)->withFragment('resume-'.$panel);
     }
 
     public function clear(Request $request): void
@@ -147,7 +173,7 @@ class MemberSession
             return redirect()->route('marketplace.public.channel.link', $handle);
         }
         $directory = $request->session()->pull('mm_directory_return');
-        if (($directory['expires'] ?? 0) > now()->timestamp && empty($destination['follow_id']) && empty($destination['market']) && empty($destination['return_item']) && empty($destination['maker'])) {
+        if (($directory['expires'] ?? 0) > now()->timestamp && empty($destination['follow_id']) && empty($destination['market']) && empty($destination['return_item']) && empty($destination['return_clip']) && empty($destination['maker'])) {
             $id = (int) $directory['target'];
             if (! empty($directory['claim']) && $destination['role'] === 'maker') {
                 return redirect()->route('marketplace.public.tr.claim', $id);
@@ -162,7 +188,8 @@ class MemberSession
                 app(MakerFollows::class)->follow($identity, $maker);
 
                 if ($destination['role'] === 'customer') {
-                    return redirect()->route('marketplace.public.maker', $maker->slug)->with('status', 'You are following '.$maker->name.'.');
+                    return $this->returnToClip($destination, $maker)
+                        ?? redirect()->route('marketplace.public.maker', $maker->slug)->with('status', 'You are following '.$maker->name.'.');
                 }
             } elseif ($destination['role'] === 'customer') {
                 return redirect()->route('marketplace.public.makers');
@@ -222,6 +249,10 @@ class MemberSession
             }
 
             return redirect()->route('marketplace.public.product', $listing->slug)->withFragment('product-actions');
+        }
+
+        if ($destination['role'] === 'customer' && ($clip = $this->returnToClip($destination))) {
+            return $clip;
         }
 
         $venue = $venueIntent['slug'] ?? null;

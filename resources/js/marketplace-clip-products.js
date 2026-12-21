@@ -1,4 +1,4 @@
-import {leavingClip, returningFromItem} from './marketplace-product-return.js';
+import {leavingClip, watchArrival} from './marketplace-product-return.js';
 // A maker's timed tag wins over a whole-video tag. Later, overlapping
 // moments take priority. Untimed products remain available in the shop.
 export function productAt(cues, seconds, duration) {
@@ -141,7 +141,7 @@ export function rememberClipProduct(root) {
 export function takeClipProduct(frame, cached = false) {
     const {clipProduct: stored, ...state} = history.state || {};
     const back = cached || performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
-    const clipProduct = back ? stored : returningFromItem();
+    const clipProduct = back ? stored : watchArrival().product;
     if (stored) {
         try { history.replaceState(state, ''); } catch { /* Ignore unavailable history. */ }
     }

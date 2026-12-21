@@ -6,6 +6,7 @@ import {mountShare} from './marketplace-feed.js';
 import {mountFilm} from './marketplace-film.js';
 import {mountTranscript} from './marketplace-transcript.js';
 import {shortsPlayback} from './marketplace-shorts-playback.js';
+import {rememberClipLogin, watchArrival} from './marketplace-product-return.js';
 import {bindProductTag, openClipShop, rememberClipProduct, takeClipProduct} from './marketplace-clip-products.js';
 
 const icons = {
@@ -67,6 +68,7 @@ function focusProduct(sheet, hash) {
 }
 
 export function mountClips(root, recordPlay) {
+    rememberClipLogin(root);
     const list=root.querySelector('.clip-stack');
     const nav=root.querySelector('.clip-nav');
     const notice=root.querySelector('.clip-note');
@@ -218,7 +220,10 @@ export function mountClips(root, recordPlay) {
             item.classList.remove('clip-playing');
         }
         const visit = !prior && takeClipProduct(frame);
-        const player=prepare(frame,prior ? null : visit?.time ?? params.get('t'));
+        const {panel, playback:position} = !prior && !visit ? watchArrival() : {};
+        const saved = panel && position?.clip === frame.dataset.clipId && position.edition === frame.dataset.clipEdition
+            && Number.isFinite(position.time) && position.time >= 0 ? position : null;
+        const player=prepare(frame,prior ? null : visit?.time ?? saved?.time ?? params.get('t'));
         if (visit) {
             const sheet = frame.querySelector('[data-sheet="shop"]');
             sheet.showModal();
@@ -229,6 +234,45 @@ export function mountClips(root, recordPlay) {
                 sheet.removeAttribute('data-resume-tag');
                 if (visit.resume && automatic() && !document.hidden && frames[current] === frame) player?.play();
             }, {once:true});
+        } else if (panel) {
+            // Return to the requested control without posting, liking or sending a report.
+            rememberAddress(frame);
+            if (panel === 'comments') frame.querySelector('[data-sheet="comment"]')?.showModal();
+            if (panel === 'report') {
+                const details = frame.querySelector('[data-sheet="more"]');
+                details?.showModal();
+                const report = details?.querySelector('details.report-concern');
+                if (report) {
+                    details.setAttribute('data-report-return', '');
+                    report.open = true;
+                    const label = details.getAttribute('aria-label');
+                    details.setAttribute('aria-label', 'Report this video');
+                    details.addEventListener('close', () => {
+                        details.removeAttribute('data-report-return');
+                        details.setAttribute('aria-label', label);
+                        report.open = false;
+                    }, {once:true});
+                }
+            }
+            if (panel === 'like') {
+                frame.querySelector('.clip-more[aria-expanded="false"]')?.click();
+                // Fragment navigation can clear focus during page load.
+                const focusLike = () => requestAnimationFrame(() => {
+                    const like = frame.querySelector('[data-video-like]');
+                    if (document.activeElement === document.body && frame.hasAttribute('data-current')) {
+                        like?.focus({preventScroll:true});
+                    }
+                });
+                if (document.readyState === 'complete') focusLike();
+                else window.addEventListener('pageshow', focusLike, {once:true});
+            }
+            if (panel === 'follow' && frame.querySelector('.clip-quick [data-clip-choice] [aria-pressed="true"]')) {
+                announce('Following '+frame.querySelector('.clip-maker strong').textContent.trim());
+            }
+            if (automatic() && !document.hidden) {
+                if (saved?.paused || frame.querySelector('dialog[open]')) player?.loadPaused();
+                else player?.play();
+            }
         } else if (automatic() && !document.hidden) player?.play();
         if (n>=frames.length-2 && !navigator.connection?.saveData) loadPage();
     }

@@ -56,10 +56,10 @@ export function mountFilm(stage, recordPlay, clip = null) {
             video.addEventListener('loadeddata', () => {
                 if (at >= video.duration) return;
                 // WebKit can report a completed first seek but still be on frame zero.
-                // Retry once only for the original paused product drawer.
+                // Retry once only for the active Short's paused return position.
                 video.addEventListener('seeked', () => {
                     if (video.paused && video.currentTime < 0.1 && at > 0.15
-                        && detail.querySelector('[data-sheet="shop"][open]')) video.currentTime = at;
+                        && detail.hasAttribute('data-current')) video.currentTime = at;
                 }, {once:true, signal:bindings.signal});
                 video.currentTime = at;
             }, {once:true, signal:bindings.signal});

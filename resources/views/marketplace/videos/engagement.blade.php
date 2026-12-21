@@ -8,7 +8,7 @@
         aria-description="{{ number_format($stats['likes']) }} {{ Str::plural('like', $stats['likes']) }}"
         data-video-like="{{ $video->id }}" data-edition="{{ $video->revision }}" aria-pressed="{{ $stats['liked'] ? 'true' : 'false' }}"
         @if($stats['signedIn']) data-like-url="{{ route('marketplace.public.watch.like', $video->id) }}"
-        @else data-sign-in="{{ route('marketplace.public.account') }}" @endif>
+        @else @if($tray) data-clip-login @endif data-sign-in="{{ route('marketplace.public.account', $tray ? ['role' => 'customer', 'return_clip' => $video->id.'-like'] : []) }}" @endif>
         <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M20.3 5.5a5.5 5.5 0 0 0-7.8 0l-.5.6-.5-.6a5.5 5.5 0 0 0-7.8 7.8L12 21l8.3-7.7a5.5 5.5 0 0 0 0-7.8Z"/></svg>
         <span class="video-total" aria-live="polite">{{ number_format($stats['likes']) }}</span>
     </button>

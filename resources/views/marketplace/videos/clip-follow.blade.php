@@ -15,7 +15,7 @@
     </form>
 @else
     <a class="{{ $inlineFollow ? 'clip-follow' : 'button compact' }}"
-        href="{{ route('marketplace.public.join', ['maker' => $video->maker->slug, 'follow' => 1]) }}"
+        data-clip-login href="{{ route('marketplace.public.account', ['role' => 'customer', 'maker' => $video->maker->slug, 'follow' => 1, 'return_clip' => $video->id.'-follow']) }}"
         aria-label="Sign in to follow {{ $video->maker->name }}" title="Sign in to follow">
         @if($inlineFollow)
             @include('marketplace.videos.clip-follow-icon')
