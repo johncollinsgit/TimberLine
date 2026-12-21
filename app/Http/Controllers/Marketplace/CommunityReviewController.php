@@ -8,6 +8,7 @@ use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\CommunityPhoto;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
+use App\Models\Marketplace\ProductReview;
 use App\Services\Marketplace\CommunityAuthors;
 use App\Services\Marketplace\CommunityReports;
 use App\Services\Marketplace\MarketplaceNotifications;
@@ -34,7 +35,13 @@ class CommunityReviewController extends Controller
             ->whereIn('identity_id', $reports->where('target_kind', 'person')->pluck('target_id'))
             ->pluck('profile_revision', 'identity_id');
 
-        return view('marketplace.community.review', compact('profiles', 'entries', 'filter', 'reports', 'videos', 'businesses'));
+        $productReviews = config('marketplace.product_reviews') ? ProductReview::with([
+            'listing.maker', 'reports' => fn ($q) => $q->whereNull('resolved_at'),
+        ])->when($filter === 'reported', fn ($q) => $q->where('status', 'published')
+            ->whereHas('reports', fn ($reports) => $reports->whereNull('resolved_at')), fn ($q) => $q->where('status', $filter))
+            ->oldest('id')->paginate(12, ['*'], 'product_page')->withQueryString() : null;
+
+        return view('marketplace.community.review', compact('productReviews', 'profiles', 'entries', 'filter', 'reports', 'videos', 'businesses'));
     }
 
     public function resolveReport(Request $request, int $report, CommunityReports $reports)

@@ -223,8 +223,14 @@ class StorefrontController extends Controller
             }
         }
 
+        // A sold-out product can still have reviews. Only use the operator's exact catalog binding.
+        $reviewListing = config('marketplace.product_reviews')
+            ? ($studioListing ?? app(\App\Services\Marketplace\ShopifyLocationStock::class)->studioListing($maker, $item))
+            : null;
+
         return response()->view('marketplace.editorial-product', [
             'pickup' => $pickup, 'inviteOnly' => $inviteOnly,
+            'productReviews' => app(\App\Services\Marketplace\ProductReviews::class)->forProduct($reviewListing, $identity),
             'studio' => app(\App\Services\Marketplace\StudioPickup::class)->forProduct($maker, $item),
             'shopIdentity' => $identity, 'savedReferralIds' => $favorites->savedReferralIds($identity), 'referralSource' => 'product',
             'item' => $item, 'maker' => $maker, 'markets' => $profile->markets($maker),
@@ -252,6 +258,7 @@ class StorefrontController extends Controller
         $inviteOnly = $studio !== null && $canPurchase && ! app(MarketplacePilotAccess::class)->canShop($identity, $listing);
 
         return response()->view('marketplace.product', ['prepDays' => \App\Services\Marketplace\MakerShippingSetup::prepDays($listing), ...compact('listing', 'identity', 'preferences', 'eventChoices', 'people', 'canPurchase', 'canShip', 'inviteOnly'),
+            'productReviews' => app(\App\Services\Marketplace\ProductReviews::class)->forProduct($listing, $identity),
             'markets' => app(\App\Services\Marketplace\MakerProfile::class)->markets($listing->maker),
             'locations' => $canPickup ? $this->pickupLocations($listing) : collect(),
         ])->header('Cache-Control', 'private, no-store');

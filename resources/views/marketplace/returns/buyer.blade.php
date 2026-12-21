@@ -10,7 +10,7 @@
         @endforeach
         @if($line->fulfillment_status === 'fulfilled' && $line->refunded_quantity < $line->quantity && $line->returns->every(fn ($case) => $case->status === 'declined' || $case->refundConfirmed()))
             <details>
-                <summary>Request a return</summary>
+                <summary>{{ ($reviewPair ?? false) ? 'Return item' : 'Request a return' }}</summary>
                 <form class="stack" method="post" action="{{ route('marketplace.public.returns.request', [$order->id, $line->id]) }}">
                     @csrf
                     <input type="hidden" name="request_key" value="{{ Str::uuid() }}">

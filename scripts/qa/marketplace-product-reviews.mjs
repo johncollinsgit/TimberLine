@@ -1,0 +1,115 @@
+// Render ProductReviewsTest with BASKET_PREVIEW_FIXTURES=1. Route every request locally.
+// Pest exercises the actual writes and transitions. This checks the resulting pages and form payloads.
+import {chromium, webkit} from '@playwright/test';
+import assert from 'node:assert/strict';
+import {readFileSync, statSync} from 'node:fs';
+import {resolve, sep} from 'node:path';
+
+const assets = resolve('public');
+const fixture = name => readFileSync('storage/framework/testing/basket-review/review-' + name + '.html', 'utf8');
+const receipt = fixture('receipt');
+const form = fixture('form');
+const reviewUrl = new URL(receipt.match(/href="([^"]+\/lines\/\d+\/review)"/)[1]);
+const orderUrl = new URL(reviewUrl.href.split('/lines/')[0]);
+const productUrl = new URL('/products/cup', orderUrl);
+
+for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+        const page = await browser.newPage({hasTouch:true, reducedMotion:'reduce', serviceWorkers:'block'});
+        const errors = [];
+        const submissions = [];
+        let state = 'form';
+        page.setDefaultTimeout(5000);
+        page.on('pageerror', error => errors.push(error.message));
+        await page.route('**/*', route => {
+            const request = route.request();
+            const url = new URL(request.url());
+            if (request.isNavigationRequest() && url.origin === orderUrl.origin) {
+                if (request.method() === 'POST') {
+                    submissions.push([url.pathname, new URLSearchParams(request.postData())]);
+                    if (url.pathname === reviewUrl.pathname) state = 'pending';
+                }
+                const body = url.pathname === productUrl.pathname ? fixture('product') :
+                    url.pathname === orderUrl.pathname ? receipt : state === 'form' ? form : fixture(state);
+                return route.fulfill({contentType:'text/html', body});
+            }
+            if (request.method() !== 'GET') return route.abort();
+            if (['xhr','fetch'].includes(request.resourceType())) return route.fulfill({json:{}});
+            const file = resolve(assets, '.' + decodeURIComponent(url.pathname));
+            if (file.startsWith(assets + sep) && statSync(file, {throwIfNoEntry:false})?.isFile()) {
+                return route.fulfill({path:file, headers:{'Access-Control-Allow-Origin':'*'}});
+            }
+            return route.abort();
+        });
+        const fits = async () => {
+            await page.evaluate(() => document.fonts.ready);
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        };
+        for (const width of [320, 390, 768, 1440]) {
+            submissions.length = 0;
+            state = 'form';
+            await page.setViewportSize({width, height:844});
+            await page.goto(orderUrl.href);
+            await fits();
+            const actions = page.locator('.review-pair');
+            const review = actions.getByRole('link', {name:/Review item/});
+            const returns = actions.locator('summary');
+            const [left, right] = await Promise.all([review.boundingBox(), returns.boundingBox()]);
+            assert.ok(Math.abs(left.y - right.y) <= 1 && Math.abs(left.width - right.width) <= 1);
+            assert.ok(left.height >= 44 && right.height >= 44 && left.x + left.width < right.x);
+            await returns.tap();
+            await actions.getByRole('textbox').fill('Private return details');
+            await fits();
+            await returns.tap();
+            await review.tap();
+            await page.locator('.write-review').waitFor();
+            await fits();
+            assert.equal(await page.getByRole('radio').count(), 5);
+            assert.ok(await page.getByRole('radio').evaluateAll(radios => radios.every(item =>
+                !item.checked && item.offsetWidth >= 44 && item.offsetHeight >= 44)));
+            await page.getByRole('radio', {name:'5 stars'}).tap();
+            await page.getByRole('radio', {name:'1 star', exact:true}).tap();
+            assert.equal(await page.locator('.review-stars input:checked').inputValue(), '1');
+            await page.locator('#review-body').fill('The handle was too small for me.');
+            const submit = page.getByRole('button', {name:'Submit public review'});
+            await submit.tap();
+            assert.equal(submissions.length, 0);
+            await page.getByRole('checkbox').tap();
+            await submit.tap();
+            await page.getByText('Awaiting moderation').waitFor();
+            await fits();
+            const [[path, fields]] = submissions;
+            assert.equal(path, reviewUrl.pathname);
+            assert.deepEqual([...fields.keys()].sort(), ['_token','body','public_review','rating']);
+            assert.equal(fields.get('rating'), '1');
+            assert.equal(fields.get('body'), 'The handle was too small for me.');
+            state = 'published';
+            await page.goto(reviewUrl.href);
+            await page.getByText('Review stamp earned', {exact:false}).waitFor();
+            await page.locator('.review-sheet summary').tap();
+            assert.ok(await page.getByRole('button', {name:'Remove permanently'}).isVisible());
+            await page.getByRole('link', {name:'View order'}).tap();
+            await page.locator('.order-problem summary').tap();
+            assert.equal(await page.locator('.order-problem textarea').inputValue(), '');
+            await page.goto(reviewUrl.href);
+            await page.getByRole('link', {name:'See product reviews'}).tap();
+            await page.waitForURL(productUrl.href + '#product-reviews');
+            await page.getByText('The handle was too small for me.').waitFor();
+            await page.locator('.review-entry summary').tap();
+            await page.locator('.review-entry select').selectOption('privacy');
+            await fits();
+            await Promise.all([
+                page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/report')),
+                page.getByRole('button', {name:'Send report'}).tap(),
+            ]);
+            assert.equal(submissions.length, 2);
+            assert.match(submissions[1][0], /^\/product-reviews\/\d+\/report$/);
+            assert.equal(submissions[1][1].get('reason'), 'privacy');
+        }
+        assert.deepEqual(errors, []);
+        console.log(engine.name() + ' verified receipt, review, consent, moderation states and reporting at four widths');
+    } finally {
+        await browser.close();
+    }
+}

@@ -8,6 +8,7 @@ use App\Http\Controllers\Marketplace\MakerConversationController;
 use App\Http\Controllers\Marketplace\MakerVideoController;
 use App\Http\Controllers\Marketplace\MakerVideoUploadController;
 use App\Http\Controllers\Marketplace\OperatorController;
+use App\Http\Controllers\Marketplace\ProductReviewController;
 use App\Http\Controllers\Marketplace\ShopifyWebhookController;
 use App\Http\Controllers\Marketplace\SocialVideoImportController;
 use App\Http\Controllers\Marketplace\StorefrontController;
@@ -245,6 +246,12 @@ if (config('marketplace.host')) {
         }
         Route::get('/account/orders', [AccountController::class, 'orders'])->name('account.orders');
         Route::get('/account/orders/{id}', [AccountController::class, 'order'])->whereNumber('id')->name('account.order');
+        Route::prefix('/account/orders/{orderId}/lines/{lineId}/review')->whereNumber(['orderId', 'lineId'])->group(function () {
+            Route::get('/', [ProductReviewController::class, 'show'])->name('reviews.show');
+            Route::post('/', [ProductReviewController::class, 'store'])->middleware('throttle:12,1,mm-review')->name('reviews.store');
+            Route::delete('/', [ProductReviewController::class, 'withdraw'])->middleware('throttle:12,1,mm-withdraw')->name('reviews.withdraw');
+        });
+        Route::post('/product-reviews/{review}/report', [ProductReviewController::class, 'report'])->whereNumber('review')->middleware('throttle:12,1,mm-report-review')->name('reviews.report');
         Route::get('/sell', [MakerController::class, 'index'])->name('sell');
         Route::post('/sell', [MakerController::class, 'apply'])->middleware('throttle:5,60')->name('apply');
         Route::get('/maker/{id}', [MakerController::class, 'dashboard'])->whereNumber('id')->middleware(\App\Http\Middleware\RememberMakerShop::class)->name('maker.dashboard');
@@ -310,6 +317,7 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     Route::post('/event-pickup/statements/{statementId}/refresh', [\App\Http\Controllers\Marketplace\EventPickupOperations::class, 'refresh'])->whereNumber('statementId')->name('pickup.refresh');
     Route::post('/event-pickup/statements/{statementId}/paid', [\App\Http\Controllers\Marketplace\EventPickupOperations::class, 'paid'])->whereNumber('statementId')->name('pickup.paid');
     Route::get('/community', [\App\Http\Controllers\Marketplace\CommunityReviewController::class, 'index'])->name('community');
+    Route::post('/community/product-reviews/{review}', [ProductReviewController::class, 'decide'])->whereNumber('review')->name('community.product-review');
     Route::post('/community/social-reports/{report}', [\App\Http\Controllers\Marketplace\CommunityReviewController::class, 'resolveReport'])->whereNumber('report')->name('community.social-report');
     Route::get('/community/{entry}/photo', [\App\Http\Controllers\Marketplace\CommunityReviewController::class, 'photo'])->whereNumber('entry')->name('community.photo');
     Route::post('/community/{entry}', [\App\Http\Controllers\Marketplace\CommunityReviewController::class, 'decide'])->whereNumber('entry')->name('community.review');

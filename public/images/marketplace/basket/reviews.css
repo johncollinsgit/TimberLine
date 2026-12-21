@@ -1,0 +1,73 @@
+/* Product reviews are available only when explicitly enabled. */
+.review-page,.review-list,.review-actions {
+    --review-line:var(--mb-line,#d9ded6);
+    --review-green:var(--mb-olive,#214332);
+    --review-paper:var(--mb-white,#fff);
+    --review-sub:#565f55;
+    color:var(--mb-ink,#222d26);
+    overflow-wrap:anywhere;
+}
+.order-detail .review-actions { margin:12px 0 0; }
+.order-detail .review-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.order-detail .review-actions > a,.order-detail .review-pair summary,.review-page .review-help {
+    display:flex; align-items:center; justify-content:center; min-height:44px;
+    border:1px solid var(--review-line); border-radius:11px; padding:6px;
+    color:var(--review-green); text-align:center; font:600 .9rem/1.25 var(--mb-sans,var(--sans)); text-decoration:none;
+}
+.order-detail .review-actions > a { background:#eef2e9; }
+.order-detail .mb-fulfillment .review-pair :is(section,details) { margin:0; border:0; padding:0; }
+.order-detail .review-pair details summary::before { display:none; }
+.order-detail .review-pair:has(details[open]) { grid-template-columns:1fr; }
+.review-stamp { display:block; margin-top:8px; color:#36543b; font-size:.88rem; }
+.review-page { width:min(100%,566px); margin:0 auto; padding:20px 14px 32px; }
+.review-page header,.review-item,.review-entry header,.review-list nav { display:flex; align-items:center; gap:12px; }
+.review-page header,.review-entry header { justify-content:space-between; }
+.review-page header h1,.review-list h2 { font:400 clamp(1.35rem,4.4vw,1.8rem)/1.2 var(--mb-display,Georgia,serif); margin:0; }
+.review-page .button { border-radius:11px; }
+.review-page header .button { min-height:44px; padding:8px 12px; font-size:.9rem; }
+.review-sheet,.review-entry {
+    background:var(--review-paper); margin:14px 0 0; border:1px solid var(--review-line);
+    border-radius:16px; padding:clamp(14px,4vw,22px);
+}
+.review-item { padding-bottom:16px; border-bottom:1px solid var(--review-line); margin-bottom:16px; }
+.review-item .ms-photo {
+    width:56px; height:56px; display:grid; place-items:center; flex:none; border-radius:10px;
+    overflow:hidden; position:relative; background:#eee9db;
+}
+.review-item .ms-photo svg { width:24px; height:24px; }
+.review-item .ms-photo:has(img) svg { display:none; }
+.review-item .ms-photo img { width:100%; height:100%; object-fit:cover; position:absolute; inset:0; }
+.review-page small,.review-list small,.review-entry time { display:block; font-size:.88rem; line-height:1.4; color:var(--review-sub); }
+.review-page small { margin-top:5px; }
+.review-page .write-review { display:grid; gap:8px; }
+.review-page .write-review fieldset { min-width:0; border:0; padding:0; margin:0 0 8px; }
+.review-page .write-review :is(legend,label) { font-size:1rem; padding:0; margin:0; font-weight:600; }
+.review-stars { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; margin-top:10px; }
+.review-page .review-stars label {
+    position:relative; display:grid; min-height:48px; place-items:center; color:#706351;
+    border:1px solid var(--review-line); border-radius:10px; cursor:pointer;
+}
+.review-page .review-stars input { position:absolute; inset:0; margin:0; width:100%; height:100%; opacity:0; cursor:pointer; }
+.review-stars label:has(input:focus-visible) { outline:3px solid var(--review-green); outline-offset:2px; }
+.review-stars label:has(:checked),.review-stars label:has(~ label :checked) { background:#fff4df; border-color:#cdab72; }
+.review-stars label:has(:checked) svg,.review-stars label:has(~ label :checked) svg,.review-rating .rated svg { fill:#ac641a; color:#ac641a; }
+.review-page .write-review textarea { resize:vertical; min-height:105px; width:100%; font-size:16px; padding:12px; }
+.review-page .write-review .review-consent { display:flex; flex-direction:row; gap:10px; align-items:center; min-height:50px; font-size:.92rem; font-weight:500; line-height:1.4; }
+.review-page .review-consent input { width:22px; height:22px; min-height:0; flex:none; margin:0; accent-color:var(--review-green); }
+.review-page .write-review .button { width:100%; min-height:48px; }
+.review-page .review-help { margin-top:10px; }
+.review-page .review-state { margin:0 0 14px; }
+.review-page details,.review-entry details { margin:10px 0 0; padding:0; }
+.review-page summary,.review-entry summary { min-height:44px; display:flex; align-items:center; justify-content:space-between; color:var(--review-green); cursor:pointer; font-size:.91rem; }
+.review-page details>summary::before,.review-entry details>summary::before { display:none; }
+.review-page summary::after,.review-entry summary::after { content:"+"; font-size:1.35rem; }
+.review-page details[open] summary::after,.review-entry details[open] summary::after { content:"−"; }
+.review-page p,.review-entry p { margin:8px 0; line-height:1.5; }
+.review-list { margin-top:24px; max-width:720px; scroll-margin-top:6rem; }
+.review-list small { margin-top:6px; }
+.review-entry { padding:14px 16px; }
+.review-rating { display:inline-flex; gap:3px; align-items:center; color:#746b5b; }
+.review-rating svg { display:block; width:19px; height:19px; }
+.review-entry form,.review-list nav { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+.review-entry form select { flex:1 1 12rem; min-width:0; min-height:44px; font-size:1rem; }
+.review-entry form button { flex:1 1 auto; min-height:44px; }

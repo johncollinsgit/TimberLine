@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Http\Controllers\Marketplace;
+
+use App\Http\Controllers\Controller;
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\ProductReview;
+use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\ProductReviews;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+class ProductReviewController extends Controller
+{
+    public function __construct(private MarketplaceAccess $access, private ProductReviews $reviews) {}
+
+    private function member(Request $request): Identity
+    {
+        abort_unless(config('marketplace.product_reviews'), 404);
+        $member = $this->access->identity($request);
+        abort_unless($member, 403);
+
+        return $member;
+    }
+
+    public function show(Request $request, int $orderId, int $lineId)
+    {
+        $member = $this->member($request);
+        $data = $this->reviews->form($member, $orderId, $lineId);
+        $review = $data['entry']['review'] ?? null;
+        $product = $review?->status === 'published' && ProductReview::visibleTo($member)->whereKey($review->id)->exists()
+            ? $review->listing : null;
+
+        return response()->view('marketplace.reviews.form', $data + ['product' => $product])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function store(Request $request, int $orderId, int $lineId)
+    {
+        $buyer = $this->member($request);
+        $data = $request->validate(['rating' => 'required|integer|between:1,5', 'body' => 'required|string|max:1500',
+            'public_review' => 'accepted'], ['public_review.accepted' => 'Confirm you want to share a public review.']);
+        $this->reviews->submit($buyer, $orderId, $lineId, (int) $data['rating'], trim($data['body']));
+
+        return redirect()->route('marketplace.public.reviews.show', [$orderId, $lineId]);
+    }
+
+    public function withdraw(Request $request, int $orderId, int $lineId)
+    {
+        $this->reviews->withdraw($this->member($request), $orderId, $lineId);
+
+        return redirect()->route('marketplace.public.account.order', $orderId)->with('status', 'Review removed.');
+    }
+
+    public function report(Request $request, int $review)
+    {
+        $member = $this->member($request);
+        $data = $request->validate(['reason' => ['required', Rule::in(array_keys(ProductReview::REASONS))]]);
+        $this->reviews->report($member, $review, $data['reason']);
+
+        return back()->with('status', 'Report sent for review.');
+    }
+
+    public function decide(Request $request, int $review)
+    {
+        abort_unless(config('marketplace.product_reviews'), 404);
+        $data = $request->validate(['action' => 'required|in:publish,hide,reject,dismiss',
+            'reason' => ['exclude_unless:action,reject,hide', 'required', Rule::in(array_keys(ProductReview::REASONS))]]);
+        $this->reviews->moderate($request->user()->id, $review, $data['action'], $data['reason'] ?? null);
+
+        return back()->with('status', 'Review decision saved.');
+    }
+}

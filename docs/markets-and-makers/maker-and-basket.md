@@ -84,3 +84,11 @@ The four new comparison pairs add 24 screenshots across three widths to the orig
 Keep the same rounded frame and gap for adjacent studio, maker, market, product and video posts. More studio stories adds sample posts in the private preview. In the app, /stories fetches the next server page in place and keeps the current filter. A response for another session must never be appended. Keep the ordinary next-page URL available for browsers without JavaScript.
 
 Run HomeStoriesTest with BASKET_PREVIEW_FIXTURES=1 alongside the other browser fixtures. The basket preview browser check measures all four corners of each post and equal tab widths. It also rejects a stale feed, retries in Following and checks that earlier posts remain mounted and new interactions are available.
+
+## Review an item
+
+[Receipt](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/reviews) · [Write and submit](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/verified) · [Published result](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/published)
+
+Keep review and return actions level and equally wide on the collected receipt. Show the photograph, maker and product in the review form. Leave stars and public consent unselected. Keep private order help available. A shopper who left a critical review sees the same private recognition as any other reviewer. See [verified product reviews](return-visits.md#verified-product-reviews) for eligibility and rollout.
+
+The three extra screenshot pairs show the actual review flow at 390, 768 and 1440 pixels. The private study is a visual comparison. It cannot publish reviews to a shop.

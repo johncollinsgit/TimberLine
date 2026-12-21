@@ -31,6 +31,7 @@
             @include('marketplace.partials.product-links', ['maker' => $listing->maker])
         </div>
     </div>
+    @include('marketplace.reviews.product', ['signedIn' => !empty($identity)])
     @include('marketplace.partials.maker-people')
     @include('marketplace.partials.product-market-map', ['maker' => $listing->maker])
 </article>

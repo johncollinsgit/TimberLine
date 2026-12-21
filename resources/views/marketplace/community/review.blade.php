@@ -6,6 +6,7 @@
     <nav class="feed-tabs" aria-label="Community moderation">
         @foreach(['pending', 'reported', 'published'] as $tab)<a href="{{ route('marketplace.operator.community', ['filter' => $tab]) }}" @if($tab === $filter) aria-current="page" @endif>{{ ucfirst($tab) }}</a>@endforeach
     </nav>
+    @include('marketplace.reviews.moderation')
     @if($reports->total())
         <a class="text-link" href="#community-reports">{{ $reports->total() }} open video, business and community {{ Str::plural('report', $reports->total()) }}</a>
     @endif

@@ -342,6 +342,7 @@ class AccountController extends Controller
             'order' => $order,
             'feedback' => $feedback->forOrder($order, $identity),
             'progress' => $passport->receipt($identity, $order),
+            'itemReviews' => app(\App\Services\Marketplace\ProductReviews::class)->forOrder($order, $identity),
         ])
             ->header('Cache-Control', 'private, no-store');
     }

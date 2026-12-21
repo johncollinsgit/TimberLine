@@ -2,6 +2,7 @@
 @section('title', 'Order '.$order->number)
 @push('head')
     @vite('resources/js/marketplace-buyer-orders.js')
+    @if($itemReviews->isNotEmpty())<link rel="stylesheet" href="/images/marketplace/basket/reviews.css">@endif
     @if($basketPreview ?? false)
         <link rel="stylesheet" href="/images/marketplace/basket/orders.css">
     @endif
@@ -125,7 +126,16 @@
 @endif
 @include('marketplace.pickup.order', ['pickupRecord' => $line->eventPickup])
 @include('marketplace.partials.store-order-status', ['checkoutId' => $order->checkout_id,'makerId' => $line->maker_id])
-@include('marketplace.returns.buyer')</section>@endforeach
+@if($item = $itemReviews->get($line->id))
+    <div @class(['review-actions', 'review-pair' => $compactReceipt && $line->returns->isEmpty() && $line->refunded_quantity < $line->quantity])>
+        <a href="{{ route('marketplace.public.reviews.show', [$order->id, $line->id]) }}">{{ $item['review'] ? 'Your review' : 'Review item' }}<span class="sr-only"> · {{ $line->title }}</span></a>
+        @include('marketplace.returns.buyer', ['reviewPair' => $compactReceipt && $line->returns->isEmpty()])
+    </div>
+    @if($item['stamp'])<small class="review-stamp">Review stamp earned · Private</small>@endif
+@else
+    @include('marketplace.returns.buyer')
+@endif
+</section>@endforeach
 @if($compactReceipt)
 </div>
 <div class="mb-order-summary">
