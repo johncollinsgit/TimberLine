@@ -18,6 +18,7 @@ use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCashControl;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceNativeCheckout;
+use App\Services\Marketplace\MarketplacePilotReview;
 use App\Services\Marketplace\MarketplaceRates;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
@@ -2595,6 +2596,13 @@ function marketCardRecipients(array $f, Listing $other): array
     return $recipients;
 }
 
+function marketPilotReviewFixture(): void
+{
+    $settings = app(MarketplaceAccess::class)->settings();
+    $settings->update(['readiness' => [...$settings->readiness, 'guest_checkout' => false, 'shipping' => false,
+        'pilot_review' => ['scope' => MarketplacePilotReview::current()->scope, 'access' => true, 'delivery' => true]]]);
+}
+
 function marketPilotBuyer($test, array $f, Listing $other): Identity
 {
     marketCardRecipients($f, $other);
@@ -2605,9 +2613,21 @@ function marketPilotBuyer($test, array $f, Listing $other): Identity
         'marketplace.stripe_platform.pilot_gross_cap_cents' => 40000,
     ]);
     $test->withSession(['marketplace_identity' => $buyer->id]);
+    marketPilotReviewFixture();
 
     return $buyer;
 }
+
+test('an invited checkout requires the operator to review invited access instead of guest purchases', function () {
+    extract(marketCardSetup());
+    marketPilotBuyer($this, $f, $other);
+    $settings = app(MarketplaceAccess::class)->settings();
+    $settings->update(['readiness' => [...$settings->readiness, 'guest_checkout' => true, 'shipping' => true, 'pilot_review' => null]]);
+    $blockers = app(MarketplaceNativeCheckout::class)->blockers(beforeLaunch: true);
+    expect($blockers)->toContain('Verify invited shoppers and blocked guest checkout.')
+        ->and($blockers)->toContain('Approve delivery for the current pilot.');
+    Http::assertNothingSent();
+});
 
 test('dedicated live checkout always requires explicit pilot lists independently of its gross cap', function () {
     $pilot = app(\App\Services\Marketplace\MarketplacePilotAccess::class);
@@ -2667,6 +2687,8 @@ test('native card pilot stops stale form, direct-link and retry after eligibilit
     match ($case) {
         'disabled' => config(['marketplace.checkout_enabled' => false]),
         'removed' => config(['marketplace.stripe_platform.pilot_buyer_ids' => '']),
+        'expanded invitations' => config(['marketplace.stripe_platform.pilot_buyer_ids' => config('marketplace.stripe_platform.pilot_buyer_ids').',99999']),
+        'expanded delivery' => config(['marketplace.stripe_platform.event_cards' => true]),
         'reset' => config(['marketplace.stripe_platform.pilot_buyer_ids' => null, 'marketplace.stripe_platform.pilot_maker_listings' => null]),
         'revised' => $other->increment('revision'),
         'seller suspended' => $f['maker']->update(['status' => 'pending']),
@@ -2693,7 +2715,7 @@ test('native card pilot stops stale form, direct-link and retry after eligibilit
     app(MarketplaceNativeCheckout::class)->reconcile($checkout);
     expect($checkout->refresh()->status)->toBe('cancelled')->and($state->voids)->toBe(1)
         ->and($state->captures)->toBe(0)->and(Order::count())->toBe(0);
-})->with(['disabled', 'removed', 'reset', 'revised', 'seller suspended', 'shipping revoked', 'terms revoked', 'recipient paused', 'owner revoked', 'payout removed', 'item removed', 'signed out', 'different buyer']);
+})->with(['disabled', 'removed', 'expanded invitations', 'expanded delivery', 'reset', 'revised', 'seller suspended', 'shipping revoked', 'terms revoked', 'recipient paused', 'owner revoked', 'payout removed', 'item removed', 'signed out', 'different buyer']);
 
 test('the last reserved pickup unit stays locked in its group and a disabled location stops payment', function () {
     extract(marketCardSetup());
@@ -2710,6 +2732,7 @@ test('the last reserved pickup unit stays locked in its group and a disabled loc
         app(MarketplaceCatalog::class)->allocate($item->fresh(), 1, 'eb:'.$group, (string) Str::uuid(), null, $f['identity']);
         $this->post($base.'/cart/add', ['listing_id' => $item->id, 'quantity' => 1, 'group' => $item->is($other) ? 'shipping' : $group])->assertRedirect('/cart');
     }
+    marketPilotReviewFixture();
     $cart = session('marketplace_cart');
     $before = $this->get($base.'/cart')->viewData('delivery')['items'];
     $uuid = (string) Str::uuid();
@@ -2750,6 +2773,7 @@ test('an event checkout started one second before closing keeps its payment and 
     $market->makers()->attach($f['maker']->id, ['status' => 'approved']);
     $group = 'pickup:'.$pickup->id;
     $f['listing']->update(['pickup_location_ids' => [$pickup->id]]);
+    marketPilotReviewFixture();
     $offer = \App\Models\Marketplace\PickupOffer::create(['market_id' => $market->id, 'listing_id' => $f['listing']->id, 'maker_id' => $f['maker']->id,
         'kind' => 'resellable', 'accepted_by' => $f['identity']->id, 'active' => true]);
     app(MarketplaceCatalog::class)->allocate($f['listing']->fresh(), 1, 'eb:'.$group, (string) Str::uuid(), null, $f['identity']);
@@ -2797,8 +2821,9 @@ test('a card authorized at the payment deadline is voided once and the shopper k
         ->and(session('marketplace_cart'))->toBe($bag)->and($state->captures)->toBe(0)->and(Order::count())->toBe(0);
 });
 
-test('the studio pilot holds the last Shopify trimmer once through a native card checkout', function (string $outcome) {
-    $this->freezeSecond();
+function marketStudioPilot($test): array
+{
+    $test->freezeSecond();
     extract(marketCardSetup());
     $base = 'https://marketsandmakers.test';
     $tenant = Tenant::create(['name' => 'Forest Fixture', 'slug' => 'forest-fixture']);
@@ -2808,10 +2833,163 @@ test('the studio pilot holds the last Shopify trimmer once through a native card
         'price_cents' => 1200, 'shipping' => false, 'status' => 'approved', 'revision' => 1, 'published_revision' => 1]);
     $pickup = \App\Models\Marketplace\PickupLocation::create(['name' => 'Studio · Suite 8', 'address' => '100 Example Street', 'instructions' => 'Wait for pickup confirmation.',
         'active' => true, 'shopify_location_gid' => 'eb:studio', 'tax_address' => ['line1' => '100 Example Street', 'city' => 'Easley', 'state' => 'SC', 'postal_code' => '29642', 'country' => 'US']]);
-    $buyer = marketPilotBuyer($this, $f, $other);
-    config(['marketplace.stripe_platform.pilot_maker_listings' => $f['maker']->id.':'.$f['listing']->id]);
+    $buyer = marketPilotBuyer($test, $f, $other);
+    config(['marketplace.stripe_platform.pilot_maker_listings' => $f['maker']->id.':'.$f['listing']->id,
+        'marketplace.stripe_platform.pilot_payout_maker_ids' => (string) $f['maker']->id]);
     $shop = \Tests\Support\MarketplaceShopifyFixture::bind($f['maker'], $f['listing'], $pickup);
     $group = 'pickup:'.$pickup->id;
+
+    return compact('f', 'other', 'buyer', 'pickup', 'shop', 'group', 'state', 'base');
+}
+
+test('maker delivery distinguishes studio inventory and a saved prep time from event settings', function () {
+    extract(marketStudioPilot($this));
+    $this->withSession(['marketplace_identity' => $f['identity']->id]);
+    $url = $base.'/maker/'.$f['maker']->id.'/delivery';
+    $requests = Http::recorded()->count();
+    $this->get($url)->assertOk()->assertSeeText('Studio pickup')->assertSeeText($pickup->name)
+        ->assertSee('placeholder="Days" value=""', false)->assertSeeText('Market event settings');
+    $this->get($url.'?step=review')->assertOk()->assertSeeText('Prep time not set')
+        ->assertSeeText($pickup->instructions)->assertSeeText('Studio pickup · Shopify stock')
+        ->assertDontSeeText(\App\Services\Marketplace\EventPickupPolicy::options(\App\Services\Marketplace\EventPickupPolicy::forMaker($f['maker'])));
+    $this->get($url.'?step=items&listing='.$f['listing']->id)->assertOk()->assertSeeText('Studio pickup')
+        ->assertSeeText('Manage stock in Shopify')->assertDontSeeText('Manage stock in Everbranch')
+        ->assertDontSeeText('Market dates')->assertDontSee('id="stock"', false);
+    $f['maker']->update(['private_details' => ['delivery' => ['pickup' => true, 'processing_days' => 0]]]);
+    $this->get($url)->assertOk()->assertSee('placeholder="Days" value="0"', false);
+    $this->get($url.'?step=review')->assertOk()->assertSeeText('Same day');
+    $pickup->update(['active' => false]);
+    $this->get($url.'?step=items&listing='.$f['listing']->id)->assertOk()
+        ->assertDontSeeText($pickup->name)->assertDontSeeText('Studio pickup');
+    expect(Http::recorded()->count())->toBe($requests)->and($shop->deltas)->toBeEmpty();
+});
+
+test('studio pilot review needs fresh operator checks when narrowing, expanding, and leaving the pilot', function () {
+    extract(marketStudioPilot($this));
+    $review = MarketplacePilotReview::current();
+    $native = app(MarketplaceNativeCheckout::class);
+    expect($review->pickupGroup)->toBe($group)
+        ->and($native->blockers())->toContain('Verify invited shoppers and blocked guest checkout.', 'Approve studio pickup for this item.');
+
+    $hq = 'https://app.theeverbranch.test/marketplace/operations';
+    $settings = $hq.'/settings';
+    $form = [
+        'promotion_subsidy_limit' => '0.00', 'promotion_percent' => '0', 'shipping_per_maker' => '0.00',
+        'merchant_setup' => '1', 'tax' => '1', 'policies' => '1', 'shipping_policy' => 'Studio pickup only.',
+        'return_policy' => 'Bring returns to the studio.', 'privacy_policy' => 'Private.', 'support_email' => 'help@example.test',
+        'pilot_scope' => $review->scope, 'pilot_access' => '1', 'pilot_delivery' => '1',
+    ];
+    $owner = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $this->actingAs($owner)->post($settings, $form)->assertForbidden();
+    $owner->tenants()->attach($f['tenant']->id, ['role' => 'owner', 'membership_active' => true]);
+    $this->get($hq.'?tab=payments')->assertOk()->assertSee('Studio pickup only')
+        ->assertSee('name="pilot_access"', false)->assertSee('name="pilot_delivery"', false)
+        ->assertDontSee('name="guest_checkout"', false)->assertDontSee('name="shipping"', false);
+    $this->post($settings, $form + ['guest_checkout' => '1', 'shipping' => '1'])->assertConflict();
+    $this->post($settings, array_diff_key($form, ['pilot_delivery' => true]))->assertRedirect()->assertSessionHasNoErrors();
+    expect($native->blockers())->toContain('Approve studio pickup for this item.');
+    $this->post($settings, array_diff_key($form, ['pilot_access' => true, 'policies' => true]))->assertRedirect()->assertSessionHasNoErrors();
+    expect($native->blockers())->toContain('Verify invited shoppers and blocked guest checkout.', 'Complete policies setup.');
+    $this->post($settings, $form)->assertRedirect()->assertSessionHasNoErrors();
+    expect($native->blockers())->toBeEmpty();
+    $readiness = app(MarketplaceAccess::class)->settings()->readiness;
+    expect($readiness['guest_checkout'])->toBeFalse()->and($readiness['shipping'])->toBeFalse();
+
+    $this->withSession(['marketplace_identity' => $buyer->id]);
+    $this->post($base.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => $group])->assertRedirect('/cart');
+    $uuid = (string) Str::uuid();
+    $url = $base.'/checkout/'.$uuid;
+    $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
+    $this->get($url)->assertOk()->assertSee('Secure checkout');
+    config(['marketplace.stripe_platform.event_cards' => true]);
+    expect(MarketplacePilotReview::current()->pickupGroup)->toBeNull()
+        ->and($native->blockers())->toContain('Approve delivery for the current pilot.');
+    $this->get($url)->assertOk()->assertSee('Checkout paused')->assertDontSee('pi_order_secret_test');
+    $this->postJson($url.'/check-access')->assertConflict();
+    $this->postJson($base.'/checkout', compact('uuid', 'group'))->assertClientError();
+    expect($shop->deltas)->toBe([-1]);
+    $this->post($settings, $form)->assertConflict();
+
+    config(['marketplace.stripe_platform.pilot_buyer_ids' => null, 'marketplace.stripe_platform.pilot_maker_listings' => null]);
+    expect(MarketplacePilotReview::current())->toBeNull()
+        ->and($native->blockers())->toContain('Complete guest checkout setup.', 'Complete shipping setup.');
+    $this->post($settings, $form)->assertConflict();
+});
+
+test('confirming a preparation time or changing the pickup tax address requires a new studio review', function () {
+    extract(marketStudioPilot($this));
+    marketPilotReviewFixture();
+    $review = MarketplacePilotReview::current();
+    $readiness = app(MarketplaceAccess::class)->settings()->readiness;
+    expect($review->approved($readiness, 'delivery'))->toBeTrue();
+
+    $prior = $f['maker']->private_details;
+    $f['maker']->update(['private_details' => [...$prior, 'delivery' => [...$prior['delivery'], 'processing_days' => 2]]]);
+    expect(MarketplacePilotReview::current()->approved($readiness, 'delivery'))->toBeFalse();
+    $f['maker']->update(['private_details' => $prior]);
+    expect(MarketplacePilotReview::current()->approved($readiness, 'delivery'))->toBeTrue();
+    $pickup->update(['tax_address' => [...$pickup->tax_address, 'postal_code' => '29640']]);
+    expect(MarketplacePilotReview::current()->approved($readiness, 'delivery'))->toBeFalse()
+        ->and($shop->deltas)->toBeEmpty();
+});
+
+test('studio pilot review applies only to an exact active approved pickup item and payout maker', function () {
+    extract(marketStudioPilot($this));
+    $requests = Http::recorded()->count();
+    marketPilotReviewFixture();
+    $readiness = app(MarketplaceAccess::class)->settings()->readiness;
+    foreach ([
+        'marketplace.stripe_platform.pilot_maker_listings' => $f['maker']->id.':'.$f['listing']->id.','.$other->maker_id.':'.$other->id,
+        'marketplace.stripe_platform.pilot_payout_maker_ids' => $f['maker']->id.','.$other->maker_id,
+        'marketplace.shopify_stock_pilot' => null,
+    ] as $key => $value) {
+        $original = config($key);
+        config([$key => $value]);
+        $changed = MarketplacePilotReview::current();
+        expect($changed->pickupGroup)->toBeNull()->and($changed->approved($readiness, 'delivery'))->toBeFalse();
+        config([$key => $original]);
+    }
+    $pickup->update(['active' => false]);
+    expect(MarketplacePilotReview::current()->pickupGroup)->toBeNull();
+    $pickup->update(['active' => true]);
+    $f['listing']->update(['shipping' => true]);
+    expect(MarketplacePilotReview::current()->pickupGroup)->toBeNull();
+    $f['listing']->update(['shipping' => false, 'pickup_location_ids' => [$pickup->id, $pickup->id + 1]]);
+    expect(MarketplacePilotReview::current()->pickupGroup)->toBeNull();
+    $f['listing']->update(['pickup_location_ids' => [$pickup->id], 'status' => 'pending']);
+    expect(MarketplacePilotReview::current()->pickupGroup)->toBeNull();
+    Http::assertSentCount($requests);
+    expect($shop->deltas)->toBeEmpty();
+});
+
+test('renewed studio approval cannot reactivate a card form quoted for the previous tax address', function () {
+    extract(marketStudioPilot($this));
+    marketPilotReviewFixture();
+    $this->post($base.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => $group])->assertRedirect('/cart');
+    $uuid = (string) Str::uuid();
+    $url = $base.'/checkout/'.$uuid;
+    $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
+    $this->get($url)->assertOk()->assertSee('Secure checkout');
+    expect(Checkout::sole()->snapshot['pickup']['tax_address']['postal_code'])->toBe('29642');
+    $pickup->update(['tax_address' => [...$pickup->tax_address, 'postal_code' => '29640']]);
+    marketPilotReviewFixture();
+    expect(app(MarketplaceNativeCheckout::class)->blockers())->toBeEmpty();
+    $this->get($url)->assertOk()->assertSee('Checkout paused')->assertDontSee('pi_order_secret_test');
+    $this->postJson($url.'/check-access')->assertConflict();
+    $this->post($base.'/checkout', compact('uuid', 'group'))->assertSessionHasErrors('checkout');
+    // The worker examines open forms after one minute without a change.
+    $this->travel(1)->minute();
+    foreach ([1, 2] as $_) {
+        $this->artisan('marketplace:process-cards')->assertSuccessful()->run();
+        $this->artisan('marketplace:recover-shopify-stock')->assertSuccessful()->run();
+    }
+    expect(Checkout::sole()->status)->toBe('cancelled')->and(Order::count())->toBe(0)
+        ->and($state->captures)->toBe(0)->and($state->voids)->toBe(1)->and($shop->deltas)->toBe([-1, 1]);
+});
+
+test('the studio pilot holds the last Shopify trimmer once through a native card checkout', function (string $outcome) {
+    extract(marketStudioPilot($this));
+    marketPilotReviewFixture();
     $this->post($base.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => $group])->assertRedirect('/cart');
     $bag = session('marketplace_cart');
     expect($shop->available)->toBe(1)->and($shop->deltas)->toBeEmpty();

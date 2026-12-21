@@ -40,7 +40,7 @@ class MarketplaceCatalog
             throw ValidationException::withMessages(['pickup_location_ids' => 'Choose an approved pickup location.']);
         }
         foreach ($pickupIds as $pickupId) {
-            abort_unless(app(MarketplaceMarkets::class)->pickupAvailable($maker, $pickupId), 422, 'This maker is not approved for that market pickup, or its order cutoff has passed.');
+            abort_unless(app(MarketplaceMarkets::class)->pickupAvailable($maker, $pickupId, $listing?->id ?? 0), 422, 'This maker is not approved for that market pickup, or its order cutoff has passed.');
         }
         if (empty($data['shipping']) && $pickupIds === []) {
             throw ValidationException::withMessages(['shipping' => 'Offer shipping or an approved pickup location.']);

@@ -2,7 +2,10 @@
 
 namespace App\Services\Marketplace;
 
+use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Market;
+use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\Setting;
 use Carbon\CarbonImmutable;
 
@@ -14,16 +17,43 @@ final class StudioPickup
         return (array) (Setting::find(1)?->readiness['studio_pickups'] ?? []);
     }
 
-    public function permits(Maker $maker, int $location): bool
+    public function deliveryLocation(Maker $maker, ?int $listingId = null): ?PickupLocation
     {
-        foreach ($this->profiles() as $id => $profile) {
-            if ((int) ($profile['pickup_id'] ?? 0) === $location
-                && ((int) $id !== $maker->id || ! $this->matches($maker, $profile))) {
-                return false;
-            }
+        $profile = $this->profiles()[$maker->id] ?? [];
+        $id = $profile['pickup_id'] ?? null;
+        $item = $profile['listing_id'] ?? null;
+        if (! is_int($id) || ! is_int($item) || ($listingId !== null && $listingId !== $item)
+            || ! $this->permits($maker, $id, $item) || Market::where('pickup_location_id', $id)->exists()
+            || ! $maker->listings()->whereKey($item)->whereJsonContains('pickup_location_ids', $id)->exists()) {
+            return null;
         }
 
-        return true;
+        return PickupLocation::where('active', true)->where('address', $profile['address'] ?? null)->find($id);
+    }
+
+    public function permits(Maker $maker, int $location, ?int $listingId = null): bool
+    {
+        $reviewedListing = null;
+        foreach ($this->profiles() as $id => $profile) {
+            if ((int) ($profile['pickup_id'] ?? 0) !== $location) {
+                continue;
+            }
+            if ((int) $id !== $maker->id || ! $this->matches($maker, $profile)
+                || ($listingId !== null && ($profile['listing_id'] ?? null) !== $listingId)) {
+                return false;
+            }
+            $reviewedListing = $profile['listing_id'] ?? null;
+        }
+
+        // Losing or reassigning the profile must not turn a staged studio into a shared pickup.
+        $cache = request()->attributes;
+        if (! $cache->has(StudioPickupDraft::ACTION)) {
+            $cache->set(StudioPickupDraft::ACTION, Audit::where('action', StudioPickupDraft::ACTION)
+                ->get(['subject_id', 'details'])->pluck('details', 'subject_id'));
+        }
+        $stage = $cache->get(StudioPickupDraft::ACTION)->get($location);
+
+        return ! $stage || ($stage['maker'] === $maker->id && $stage['tenant'] === (int) $maker->tenant_id && $stage['listing'] === $reviewedListing);
     }
 
     public function matchesStock(Maker $maker, int $listingId, string $location, string $variant): bool

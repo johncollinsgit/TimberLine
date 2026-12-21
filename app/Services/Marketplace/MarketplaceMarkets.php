@@ -11,10 +11,10 @@ use Illuminate\Support\Facades\DB;
 
 class MarketplaceMarkets
 {
-    public function pickupAvailable(Maker $maker, int $id): bool
+    public function pickupAvailable(Maker $maker, int $id, ?int $listingId = null): bool
     {
         $pickup = PickupLocation::whereKey($id)->where('active', true)->first();
-        if (! $pickup || ! app(StudioPickup::class)->permits($maker, $id)) {
+        if (! $pickup || ! app(StudioPickup::class)->permits($maker, $id, $listingId)) {
             return false;
         }
         $market = Market::where('pickup_location_id', $id)->first();

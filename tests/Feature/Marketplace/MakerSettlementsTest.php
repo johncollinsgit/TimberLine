@@ -30,6 +30,8 @@ use Ramsey\Uuid\Uuid;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 beforeEach(function () {
+    // Create the fulfilled sale before any of the fixed December payout windows.
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-17 13:00 UTC'));
     Http::preventStrayRequests();
     config([
         'marketplace.enabled' => true, 'marketplace.host' => 'makers.test', 'marketplace.checkout_provider' => 'everbranch',

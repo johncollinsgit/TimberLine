@@ -82,7 +82,12 @@ it('uses only available Shopify units for the reviewed native product, bag and s
     app(MarketplaceCatalog::class)->approve($this->listing, User::factory()->create());
     $launch = app(SellerLaunch::class);
     $launch->save($this->maker, $launch->revision([]), $identity->id, 'choose', fn () => ['path' => 'marketplace']);
-    expect($launch->rehearsal($this->maker, 'pickup', null)['summary'])->toContain('Studio');
+    $rehearsal = $launch->rehearsal($this->maker, 'pickup', null);
+    expect($rehearsal['summary'])->toBe('Wick Trimmer · Studio · Wait for pickup confirmation.');
+    $this->pickup->update(['instructions' => 'Use the side door.']);
+    expect($launch->signature($this->maker, 'pickup'))->not->toBe($rehearsal['signature']);
+    $this->pickup->update(['instructions' => 'Wait for pickup confirmation.']);
+    expect($launch->signature($this->maker, 'pickup'))->toBe($rehearsal['signature']);
     $product = 'https://marketsandmakers.test'.route('marketplace.public.product', $this->listing->slug, false);
     $this->get('https://marketsandmakers.test/shop/goods/forest-fixture/trimmer')->assertOk()->assertSee($product, false);
     $this->get($product)->assertOk()->assertViewHas('canPurchase', true);

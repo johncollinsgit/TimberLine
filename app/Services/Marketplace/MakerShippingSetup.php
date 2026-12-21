@@ -8,12 +8,13 @@ use Illuminate\Validation\ValidationException;
 
 final class MakerShippingSetup
 {
-    public static function forMaker(Maker $maker): array
+    /** Keep existing launch signatures stable. Exclude the suggestion when editing saved settings. */
+    public static function forMaker(Maker $maker, bool $suggestPrepDays = true): array
     {
         $setup = $maker->private_details['delivery'] ?? [];
 
         return $setup + [
-            'shipping' => false, 'pickup' => false, 'processing_days' => 2,
+            'shipping' => false, 'pickup' => false, ...($suggestPrepDays ? ['processing_days' => 2] : []),
             'origin' => [], 'return' => [], 'packages' => [], 'items' => [], 'processing_days_by_listing' => [],
         ];
     }

@@ -187,7 +187,7 @@ class MarketplaceWallet
             abort_unless($locked->status === 'wallet_session' && $locked->expires_at->isFuture() && ! empty($locked->provider_cart['session']['token']) && ! empty($quote['hash']) && hash_equals($quote['hash'], $quoteHash) && $quote['expires_at'] > time(), 409, 'Update the delivery address and totals before paying.');
             if ($locked->group_key !== 'shipping') {
                 foreach ($locked->snapshot['lines'] as $line) {
-                    abort_unless(app(MarketplaceMarkets::class)->pickupAvailable(Maker::findOrFail($line['maker_id']), (int) substr($locked->group_key, 7)), 422, 'This market pickup is no longer available.');
+                    abort_unless(app(MarketplaceMarkets::class)->pickupAvailable(Maker::findOrFail($line['maker_id']), (int) substr($locked->group_key, 7), (int) ($line['listing_id'] ?? 0)), 422, 'This market pickup is no longer available.');
                 }
             }
             $input = $quote['input'];

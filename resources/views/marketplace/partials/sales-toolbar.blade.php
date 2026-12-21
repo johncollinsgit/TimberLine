@@ -7,7 +7,7 @@
     <div class="ms-tools">
         <label class="ms-search">
             <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="m12 12 5 5"/></svg>
-            <input data-mm-search type="search" maxlength="160" aria-label="Search {{ $label }}" placeholder="Search {{ $label }}" autocomplete="off">
+            <input data-mm-search type="search" maxlength="160" aria-label="Search {{ $label }}" placeholder="Search" autocomplete="off">
         </label>
         <label class="ms-sort">
             <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M6 17V3L2 7m12-4v14l4-4"/></svg>

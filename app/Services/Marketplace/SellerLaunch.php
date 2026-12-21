@@ -85,7 +85,10 @@ class SellerLaunch
         };
         if ($method === 'pickup' && ($studioId = ShopifyLocationStock::pilotListingId($maker))) {
             $listing = $maker->listings()->find($studioId);
-            $data[] = [config('marketplace.shopify_stock_pilot'), $listing?->revision, $listing ? ShopifyLocationStock::binding($listing)?->payload : null];
+            $place = app(StudioPickup::class)->deliveryLocation($maker, $studioId);
+            $data[] = [config('marketplace.shopify_stock_pilot'), $listing?->revision, $listing ? ShopifyLocationStock::binding($listing)?->payload : null,
+                $listing ? MakerShippingSetup::prepDays($listing, $maker) : null,
+                $place?->only('id', 'name', 'address', 'instructions', 'tax_address')];
         }
 
         return hash('sha256', json_encode([$maker->id, $method, $data], JSON_THROW_ON_ERROR));
@@ -211,7 +214,7 @@ class SellerLaunch
             if ($method === 'pickup') {
                 foreach ($item->pickup_location_ids ?? [] as $location) {
                     $place = PickupLocation::find($location);
-                    if (! $place || ! in_array('eb:pickup:'.$location, $levels, true) || ! app(MarketplaceMarkets::class)->pickupAvailable($maker, $location)
+                    if (! $place || ! in_array('eb:pickup:'.$location, $levels, true) || ! app(MarketplaceMarkets::class)->pickupAvailable($maker, $location, $item->id)
                         || ! collect(['line1', 'city', 'state', 'postal_code', 'country'])->every(fn ($key) => filled($place->tax_address[$key] ?? null))) {
                         continue;
                     }
@@ -220,7 +223,12 @@ class SellerLaunch
                         continue;
                     }
 
-                    return compact('signature') + ['summary' => $item->title.' · '.$place->name.' · '.EventPickupPolicy::standardTerms(EventPickupPolicy::forMaker($maker))];
+                    if ($studioId && (! filled($place->instructions) || ! app(StudioPickup::class)->deliveryLocation($maker, $studioId)?->is($place))) {
+                        continue;
+                    }
+                    $instructions = $studioId ? $place->instructions : EventPickupPolicy::standardTerms(EventPickupPolicy::forMaker($maker));
+
+                    return compact('signature') + ['summary' => $item->title.' · '.$place->name.' · '.$instructions];
                 }
             }
         }
