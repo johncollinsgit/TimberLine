@@ -260,16 +260,6 @@
 .clip-room .film-comments .button:disabled { opacity:.65 }
 .clip-room [data-public-comment] .inline-actions { padding:0; margin:0 }
 .clip-room [data-public-comment] [type=submit] { width:100% }
-.clip-room .film-comments .film-answer { padding:12px 0 0; border-color:var(--rule); font-size:15px }
-.clip-room .film-comments .film-answer:first-of-type { margin-top:14px }
-.clip-room .film-comments .film-answer strong { font-weight:600 }
-.clip-room .film-comments .film-answer small { font-size:12px; color:var(--subtle); margin-left:4px }
-.clip-room .film-comments .film-answer p { margin:4px 0 0 }
-.clip-room .film-comments .film-answer[data-focus-answer] { background:#f0efe9; border:0; padding:12px; outline-offset:-2px }
-.clip-room .film-comments blockquote { padding:4px 10px; margin:0 0 8px; font-size:14px; border-left:2px solid #b7b9af; background:none; color:var(--subtle) }
-.clip-room .film-comments .film-moderation { display:flex; align-items:center; gap:16px; flex-wrap:wrap }
-.clip-room .film-moderation details[open] { flex-basis:100% }
-.clip-room .film-moderation button[data-reply-to] { background:none; padding:0; font-size:13px; color:var(--subtle); width:auto }
 .clip-room .film-comments [data-replying]:not([hidden]) { padding:0; font-size:14px; margin-bottom:6px; background:transparent }
 .clip-room [data-comment-receipt] { display:grid; grid-template-columns:1fr 1fr; gap:8px }
 .clip-room [data-comment-receipt] [role=status] { grid-column:1/-1; background:transparent; padding:0 0 8px }

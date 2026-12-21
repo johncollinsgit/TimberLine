@@ -474,7 +474,26 @@ test('photo viewer shares visible reactions, paged public comments and the moder
     CommunityPhoto::create(['entry_id' => $first->id, 'alt' => 'A place setting', 'jpeg' => base64_encode('fixture')]);
     $child = $this->community.'/entries/'.$first->id;
     $this->getJson($child)->assertOk()->assertJsonPath('likes', 0)->assertJsonPath('reply', $discussion.'/comments');
-    $this->withSession(['marketplace_identity' => null])->getJson($url)->assertOk()->assertJsonPath('liked', false);
+    $this->postJson($child.'/like', ['liked' => true])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->other->id]);
+    foreach ([true, true, false, true] as $liked) {
+        $this->postJson($child.'/like', ['liked' => $liked])->assertExactJson([
+            'liked' => $liked, 'likes' => (int) $liked, 'top' => $liked ? $first->id : null,
+        ]);
+    }
+    $this->get($discussion)->assertOk()->assertSee('data-top-comment="'.$first->id.'" >', false)->assertSee('Unlike comment');
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $directory = storage_path('framework/testing/basket-review');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+        $this->withVite();
+        file_put_contents($directory.'/comment-thread.html', $this->get($discussion)->assertOk()->getContent());
+        file_put_contents($directory.'/comment-photo.json', $this->getJson($url)->assertOk()->getContent());
+        $this->withoutVite();
+    }
+    $this->getJson($url)->assertJsonPath('comments.0.like', $child.'/like')->assertJsonPath('comments.0.likes', 1)
+        ->assertJsonPath('comments.0.liked', true)->assertJsonPath('top', $first->id);
+    $this->withSession(['marketplace_identity' => null])->getJson($url)->assertOk()->assertJsonPath('liked', false)
+        ->assertJsonPath('comments.0.like', null)->assertJsonPath('comments.0.liked', false);
     $post->update(['status' => 'withdrawn']);
     $this->getJson($url)->assertNotFound();
     $this->getJson($child)->assertNotFound();

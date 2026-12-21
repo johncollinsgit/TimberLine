@@ -19,9 +19,13 @@
         @elseif($entry->market)
             <a class="community-author" href="{{ route('marketplace.public.markets.show', $entry->market->slug) }}">{{ $entry->public_name }}</a>
         @else<strong>{{ isset($profilePerson) ? $name : $entry->public_name }}</strong>@endif
-        <small>{{ isset($profilePerson) ? 'Public' : match($entry->actor_kind) { 'maker' => 'Maker', 'market' => 'Market organizer', default => 'Community member' } }} ·
-            <a href="{{ route('marketplace.public.community.permalink', $entry->id) }}" aria-label="Open {{ $entry->parent_id ? 'comment' : 'post' }} from {{ $entry->published_at->format('M j, Y') }}"><time datetime="{{ $entry->published_at->toIso8601String() }}">{{ $entry->published_at->format('M j, Y') }}</time></a>
-        </small>
+        @if($entry->parent_id)
+            @include('marketplace.partials.top-comment', ['candidate' => $entry->id])
+        @else
+            <small>{{ isset($profilePerson) ? 'Public' : match($entry->actor_kind) { 'maker' => 'Maker', 'market' => 'Market organizer', default => 'Community member' } }} ·
+                <a href="{{ route('marketplace.public.community.permalink', $entry->id) }}" aria-label="Open post from {{ $entry->published_at->format('M j, Y') }}"><time datetime="{{ $entry->published_at->toIso8601String() }}">{{ $entry->published_at->format('M j, Y') }}</time></a>
+            </small>
+        @endif
         </div>
         @if(!empty($profilePinned))<span class="sp-pin">Pinned</span>@endif
     </header>
@@ -51,6 +55,12 @@
         @include('marketplace.community.story-links')
     @endif
     <div class="inline-actions community-actions">
+        @if($entry->parent_id)
+            <a class="reply-date" href="{{ route('marketplace.public.community.permalink', $entry->id) }}" aria-label="Open comment from {{ $entry->published_at->format('M j, Y') }}">
+                <time datetime="{{ $entry->published_at->toIso8601String() }}">{{ $entry->published_at->format('M j') }}</time>
+            </a>
+            @include('marketplace.partials.comment-heart', ['member' => $viewer, 'note' => $entry, 'endpoint' => route('marketplace.public.community.like', $entry->id)])
+        @else
         @if($viewer)<form method="post" data-community-like action="{{ route('marketplace.public.community.like', $entry->id) }}">
             @csrf<input type="hidden" name="liked" value="{{ $entry->viewer_likes ? 0 : 1 }}">
             <button class="text-button story-like" aria-label="{{ $entry->viewer_likes ? 'Unlike post' : 'Like post' }}" aria-description="{{ $storyLikes }} {{ Str::plural('like', $storyLikes) }}" aria-pressed="{{ $entry->viewer_likes ? 'true' : 'false' }}">
@@ -59,6 +69,7 @@
             <span class="story-action-label" data-like-label>{{ $entry->viewer_likes ? 'Unlike' : 'Like' }}</span>
             <span data-like-count data-count="{{ $storyLikes }}">{{ number_format($storyLikes) }}</span>
         @if($viewer)</button></form>@else</a>@endif
+        @endif
         @unless($entry->parent_id)
             <a class="text-link story-comment" aria-label="Comments" aria-description="{{ $storyComments }} {{ Str::plural('comment', $storyComments) }}" href="{{ route('marketplace.public.community.show', $entry->id) }}#comments">
                 @include('marketplace.partials.story-action-icon', ['actionIcon' => 'comment'])

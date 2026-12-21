@@ -140,3 +140,12 @@ Reuse the existing Marketing Desk social publisher, its permission checks and pe
 - Prevent loops across platforms and duplicate imports after retries. Check revocation and deletion handling. Start with explicit review. Verify account eligibility, platform permissions and reuse terms before introducing an optional automatic sync.
 
 No automatic Facebook or Instagram feed has been enabled in Community.
+
+## Comments and recognition
+
+A heart likes one public comment or reply. It does not save the product, follow the author or like the video. Tapping again removes the like. Retries send the desired state. The original thread remains in place during the interaction.
+
+- Award one Top comment badge per story or published video edition. Count one like per active member on an approved original comment. Ignore self-votes and blocked pairs. With no qualifying votes there is no badge. Earlier publication wins a tie, then the earlier record.
+- The badge sits by the public name on that comment. It can move when the vote changes. Reported and withdrawn entries cannot win. A reply to a video question can earn hearts and stays with its question. The badge gives no money, review credit, Top Maker status or permanent profile distinction.
+- Open a video discussion with the winner first. Resolve reply notifications using the same ordering even across pages. Keep story comment links chronological and link to the winner if it falls on another page. Preserve photo discussions, reporting and withdrawal.
+- For local browser checks, build the app, run BasketWatchTest, VideoCommentsTest and CommunityTest with BASKET_PREVIEW_FIXTURES=1, then run node scripts/qa/marketplace-basket-watch.mjs. The browser uses local pages and simulated responses. Separate HTTP tests verify persistence, identity, moderation and ranking.

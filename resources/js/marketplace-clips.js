@@ -1,6 +1,7 @@
 import '../css/marketplace-clips.css';
 import {shareWatchLink} from './marketplace-share.js';
 import {shortsPager} from './marketplace-shorts-scroll.js';
+import {mountStoryActions} from './marketplace-story-actions.js';
 import {mountShare} from './marketplace-feed.js';
 import {mountFilm} from './marketplace-film.js';
 import {mountTranscript} from './marketplace-transcript.js';
@@ -222,6 +223,7 @@ export function mountClips(root, recordPlay) {
     }
 
     function register(frame) {
+        mountStoryActions(frame);
         const i=frames.length;
         ids.add(frame.dataset.clipId);
         frames.push(frame);

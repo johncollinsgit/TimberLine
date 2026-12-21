@@ -48,7 +48,10 @@ dialog.mm-gallery {
 .mg-body strong { display: block; font-weight: 600; margin: 0 0 3px; }
 .mg-metadata p { margin: 6px 0; white-space: pre-wrap; }
 .mg-metadata small { color: #c2c9c3; }
-.mm-gallery .mg-comments a { display: block; padding-block: 11px; border-top: 1px solid #ffffff20; white-space: pre-wrap; }
+.mm-gallery .mg-note { display:flex; align-items:center; gap:8px; border-top:1px solid #ffffff20 }
+.mm-gallery .mg-note a { flex:1; min-width:0; padding-block:11px; white-space:pre-wrap; overflow-wrap:anywhere }
+.mm-gallery .mg-note button { font-size:13px; color:#deded8 }
+.mm-gallery .mg-note button[aria-pressed=true] svg { color:#f2a399; fill:currentColor }
 .mm-gallery :is(.mg-thread,.mg-more,.mg-login) { display: inline-flex; align-items: center; min-height: 44px; color: #f6d5ad; margin-right: 14px; font-weight: 600; }
 .mm-gallery .mg-reply { padding-top: 10px; margin: 0; border-top: 1px solid #ffffff29; }
 .mg-reply label { display: block; font-size: 13px; color: #d2d8cf; }

@@ -1,4 +1,4 @@
-// Build Vite and run BasketWatchTest with BASKET_PREVIEW_FIXTURES=1 first.
+// Build Vite and run BasketWatchTest, VideoCommentsTest and CommunityTest with BASKET_PREVIEW_FIXTURES=1 first.
 // WebKit's native decoder requests byte ranges outside the browser route interceptor.
 // Serve only the small repository test movie on an ephemeral loopback port.
 import {chromium, webkit} from '@playwright/test';
@@ -132,6 +132,14 @@ async function checkDiscussion(page, origin) {
     assert.notEqual(await form.locator('[name=request_key]').inputValue(), key);
     await dialog.locator('.clip-close').click();
 
+    let attempts = 0;
+    await page.route(origin + '/watch/1/comments/2/like', route => {
+        const posted = route.request().postData();
+        assert.ok(posted.includes('name="video_revision"') && posted.includes('name="liked"'));
+        if (++attempts % 3 === 1) return route.fulfill({status:503});
+        const liked = attempts % 3 === 2;
+        return route.fulfill({json:{liked,likes:Number(liked),top:null}});
+    });
     // The rendered second page is selected by the server from the approved reply ID.
     await page.route(url => url.origin === origin && url.pathname === '/watch/1' && url.searchParams.get('answer') === '2', route => route.fulfill({
         contentType:'text/html; charset=UTF-8', body:html('watch-answer').replaceAll('https://community-market.test', origin),
@@ -150,8 +158,48 @@ async function checkDiscussion(page, origin) {
             return rect.top >= sheet.querySelector('.clip-discussion-head').getBoundingClientRect().bottom - 1
                 && rect.bottom <= sheet.getBoundingClientRect().bottom + 1;
         }));
+        const heart = answer.locator('[data-comment-like] button');
+        await heart.click();
+        await answer.getByText('Couldn’t save your like.', {exact:false}).waitFor();
+        assert.equal(await heart.getAttribute('aria-pressed'), 'false');
+        await heart.click();
+        await answer.getByLabel('Unlike comment').waitFor();
+        assert.equal(await heart.innerText(), '1');
+        await heart.click();
+        await answer.getByLabel('Like comment', {exact:true}).waitFor();
+        assert.ok(await dialog.evaluate(d => d.scrollWidth <= d.clientWidth + 1));
+        await answer.locator('summary').click();
+        await answer.getByText('Send report').waitFor();
+        await answer.locator('summary').click();
         await dialog.locator('.clip-close').click();
         assert.equal(await page.locator('[data-current]').getAttribute('data-clip-id'), '1');
+    }
+}
+
+async function checkCommentHearts(page, origin) {
+    const local = html => html.replaceAll('https://community-market.test', origin);
+    await page.route(origin + '/community/entries/*/photo', route => route.fulfill({path:'public/images/marketplace/categories/ceramics.jpg'}));
+    await page.route(origin + '/community/posts/1', route => route.fulfill({contentType:'text/html; charset=UTF-8',body:local(html('comment-thread'))}));
+    await page.route(origin + '/community/entries/1', route => route.fulfill({contentType:'application/json',body:local(JSON.stringify(JSON.parse(readFileSync('storage/framework/testing/basket-review/comment-photo.json','utf8'))))}));
+    await page.route(origin + '/community/entries/2/like', route => route.fulfill({json:{liked:false,likes:0,top:null}}));
+    for (const width of [320,390,1440]) {
+        await page.setViewportSize({width,height:844});
+        await page.goto(origin + '/community/posts/1');
+        const first = page.locator('#community-2');
+        await first.locator('[data-top-comment]').waitFor();
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        await page.waitForSelector('dialog.mm-gallery', {state:'attached'});
+        await page.locator('#community-1 .community-picture').click();
+        await page.locator('.mm-gallery [data-discuss]').click();
+        const row = page.locator('.mg-note').first();
+        await row.locator('.comment-award').waitFor();
+        await row.getByLabel('Unlike comment').click();
+        await row.getByLabel('Like comment',{exact:true}).waitFor();
+        assert.equal(await row.locator('.comment-award').count(), 0);
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+        await first.getByLabel('Like comment',{exact:true}).waitFor();
+        assert.equal(await first.locator('[data-top-comment]').isVisible(), false);
     }
 }
 
@@ -265,6 +313,7 @@ for (const engine of [chromium, webkit]) {
             if (mode === 'muted') {
                 await checkShortActions(page, origin);
                 await checkDiscussion(page, origin);
+                await checkCommentHearts(page, origin);
             }
             assert.deepEqual(errors, []);
             await page.close();

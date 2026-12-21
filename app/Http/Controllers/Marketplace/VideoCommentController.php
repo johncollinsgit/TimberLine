@@ -53,6 +53,17 @@ class VideoCommentController extends Controller
         ])->withFragment('answer-'.$item->id);
     }
 
+    public function like(Request $request, int $videoId, int $entry): RedirectResponse|JsonResponse
+    {
+        $viewer = $this->access->identity($request) ?? abort(403);
+        $request->validate(['liked' => 'required|boolean', 'video_revision' => 'required|integer|min:0']);
+        [$video, $result] = $this->comments->react($viewer, $videoId, $request->integer('video_revision'), $entry, $request->boolean('liked'));
+
+        return $request->expectsJson()
+            ? response()->json($result)->header('Cache-Control', 'private, no-store')
+            : redirect()->to($this->comments->returnUrl($request, $video));
+    }
+
     public function report(Request $request, int $videoId, int $entry, CommunityReports $reports): RedirectResponse
     {
         $viewer = $this->access->identity($request) ?? abort(403);

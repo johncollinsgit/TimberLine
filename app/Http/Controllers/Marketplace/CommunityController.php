@@ -19,6 +19,8 @@ use App\Services\Marketplace\MarketCovers;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\StudioStories;
+use App\Services\Marketplace\TopComment;
+use App\Services\Marketplace\VideoComments;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -65,7 +67,9 @@ class CommunityController extends Controller
         $post = CommunityEntry::forFeed($viewer)->whereNull('parent_id')->findOrFail($entry);
         $replies = CommunityEntry::forFeed($viewer)->where('parent_id', $post->id)->orderBy('published_at')->orderBy('id')->paginate(self::COMMENTS_PER_PAGE);
 
-        return view('marketplace.community.thread', [...compact('viewer', 'post', 'replies'), 'authors' => $viewer ? $this->authors->choices($viewer) : collect()]);
+        $top = TopComment::thread($post->id);
+
+        return view('marketplace.community.thread', [...compact('viewer', 'post', 'replies', 'top'), 'authors' => $viewer ? $this->authors->choices($viewer) : collect()]);
     }
 
     public function permalink(Request $request, int $entry)
@@ -79,17 +83,23 @@ class CommunityController extends Controller
         $viewer = $this->access->identity($request);
         $photo = CommunityEntry::forFeed($viewer)->whereHas('photo')->findOrFail($entry);
         $thread = $photo->parent_id ?? $photo->id;
-        $comments = CommunityEntry::visible()->with('photo')->where('parent_id', $thread)
+        $top = TopComment::thread($thread);
+        $comments = CommunityEntry::forFeed($viewer)->where('parent_id', $thread)
             ->orderBy('published_at')->orderBy('id')->paginate(self::COMMENTS_PER_PAGE);
 
         return response()->json([
             'author' => $photo->public_name, 'caption' => $photo->body, 'date' => $photo->published_at?->toDateString(),
             'likes' => $photo->likes_count, 'liked' => (bool) $photo->viewer_likes,
-            'like' => $viewer ? route('marketplace.public.community.like', $photo->id) : null,
+            'like' => $viewer && (! $photo->parent_id || $photo->identity_id !== $viewer->id || $photo->viewer_likes)
+                ? route('marketplace.public.community.like', $photo->id) : null,
+            'top' => $top, 'entry' => $photo->id,
             'reply' => $viewer ? route('marketplace.public.community.reply', $thread) : null,
             'thread' => route('marketplace.public.community.show', $thread).'#comments',
             'total' => $comments->total(), 'next' => $comments->nextPageUrl(),
             'comments' => $comments->getCollection()->map(fn (CommunityEntry $reply) => [
+                'id' => $reply->id, 'likes' => $reply->likes_count, 'liked' => (bool) $reply->viewer_likes,
+                'like' => $viewer && ($viewer->id !== $reply->identity_id || $reply->viewer_likes)
+                    ? route('marketplace.public.community.like', $reply->id) : null,
                 'name' => $reply->public_name, 'text' => $reply->body ?: $reply->photo?->alt,
                 'url' => route('marketplace.public.community.permalink', $reply->id),
             ]),
@@ -276,6 +286,9 @@ class CommunityController extends Controller
         $liked = $request->boolean('liked');
         $item = DB::transaction(function () use ($viewer, $entry, $liked, $notifications) {
             $item = CommunityEntry::visible()->lockForUpdate()->findOrFail($entry);
+            if ($liked && $item->parent_id) {
+                abort_if($viewer->id === $item->identity_id || VideoComments::blocked($viewer->id, $item->identity_id), 403);
+            }
             $pair = ['entry_id' => $item->id, 'identity_id' => $viewer->id];
             $likes = DB::table('marketplace_community_likes');
             $changed = $liked ? $likes->insertOrIgnore($pair) : $likes->where($pair)->delete();
@@ -289,7 +302,8 @@ class CommunityController extends Controller
         if ($request->wantsJson()) {
             $fresh = CommunityEntry::forFeed($viewer)->findOrFail($item->id);
 
-            return response()->json(['likes' => $fresh->likes_count, 'liked' => (bool) $fresh->viewer_likes]);
+            return response()->json(['likes' => $fresh->likes_count, 'liked' => (bool) $fresh->viewer_likes,
+                ...($item->parent_id ? ['top' => TopComment::thread($item->parent_id)] : [])]);
         }
 
         return $this->returnToEntry($item);

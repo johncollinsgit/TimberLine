@@ -44,24 +44,57 @@ class VideoComments
         }
         $page = $request->integer('comments') === $video->id ? max(1, min(10000, $request->integer('comments_page'))) : 1;
         $visible = CommunityEntry::published($video->id)->where('video_revision', $video->revision);
+        $top = TopComment::video($video->id, $video->revision);
         $focus = null;
         if ($request->integer('comments') === $video->id && $request->integer('answer') > 0) {
             $focus = (clone $visible)->find($request->integer('answer'));
-            if ($focus) {
-                $newer = (clone $visible)->where(fn ($query) => $query->where('published_at', '>', $focus->published_at)
+            if ($focus && $focus->id === $top) {
+                $page = 1;
+            } elseif ($focus) {
+                $newer = (clone $visible)->where(fn ($query) => $query->where('id', $top ?? 0)
+                    ->orWhere('published_at', '>', $focus->published_at)
                     ->orWhere(fn ($same) => $same->where('published_at', $focus->published_at)->where('id', '>', $focus->id)))->count();
                 $page = intdiv($newer, 10) + 1;
             }
         }
-        $comments = $visible->with('parent:id,public_name,body')->latest('published_at')->latest('id')
-            ->simplePaginate(10, ['id', 'parent_id', 'body', 'identity_id', 'actor_kind', 'public_name', 'published_at'], 'comments_page', $page);
+        $comments = $visible->select(['id', 'parent_id', 'body', 'identity_id', 'actor_kind', 'public_name', 'published_at', 'maker_id'])
+            ->with(['parent:id,public_name,body', 'maker:id,name,slug,image_url,status'])->withCount('likes')
+            ->withExists(['likes as viewer_likes' => fn ($likes) => $likes->where('identity_id', $viewer?->id ?? 0)])
+            ->when($top, fn ($q) => $q->orderByRaw('case when id = ? then 0 else 1 end', [$top]))
+            ->latest('published_at')->latest('id')->simplePaginate(10, ['*'], 'comments_page', $page);
+        // Group within the existing window. A reply split across pages keeps a parent link.
+        $rows = $comments->getCollection();
+        $byParent = $rows->whereNotNull('parent_id')->groupBy('parent_id');
+        $ids = $rows->pluck('id')->flip();
+        $comments->setCollection($rows->reject(fn ($row) => $ids->has($row->parent_id))
+            ->flatMap(fn ($row) => [$row, ...$byParent->get($row->id, collect())->reverse()->all()]));
         $comments->appends(['comments' => $video->id])->fragment('video-comments-'.$video->id);
         if ($origin) {
             $comments->appends(array_filter(['page' => $request->integer('page') > 1 ? $request->integer('page') : null,
                 'maker' => $request->filled('maker') ? $video->maker->slug : null]))->fragment('clip-'.$video->id);
         }
 
-        return compact('viewer', 'authors', 'comments', 'origin', 'focus');
+        return compact('viewer', 'authors', 'comments', 'origin', 'focus', 'top');
+    }
+
+    public function react(Identity $viewer, int $videoId, int $revision, int $entry, bool $liked): array
+    {
+        return DB::transaction(function () use ($viewer, $videoId, $revision, $entry, $liked) {
+            Identity::where('active', true)->lockForUpdate()->findOrFail($viewer->id);
+            $video = MakerVideo::published()->lockForUpdate()->findOrFail($videoId);
+            abort_unless($video->commentsEnabled() && $video->isPlayable(), 404);
+            abort_unless($video->revision === $revision, 409);
+            $item = CommunityEntry::published($videoId)->where('video_revision', $revision)->lockForUpdate()->findOrFail($entry);
+            abort_if($item->identity_id === $viewer->id || self::blocked($viewer->id, $item->identity_id), 403);
+            abort_if($item->parent_id && self::blocked($viewer->id, $item->parent->identity_id), 403);
+
+            $pair = ['entry_id' => $item->id, 'identity_id' => $viewer->id];
+            $likes = DB::table('marketplace_community_likes');
+            $liked ? $likes->insertOrIgnore($pair) : $likes->where($pair)->delete();
+
+            return [$video, ['liked' => $item->likes()->where('identity_id', $viewer->id)->exists(),
+                'likes' => $item->likes()->count(), 'top' => TopComment::video($videoId, $revision)]];
+        }, 3);
     }
 
     public function submit(Identity $viewer, MakerVideo $video, array $data): CommunityEntry

@@ -1,3 +1,7 @@
+## Marketplace · Community and video conversation · December 21, 2026
+
+Replies sit below their questions with public initials or shop pictures, compact hearts, a quiet date and a menu for reporting or withdrawing a comment. The [Top comment rules](../markets-and-makers/return-visits.md#comments-and-recognition) are shared across photos, posts and video. Photo likes and comment likes remain independent. Jumping to a reply preserves the discussion and video.
+
 ## Marketplace · Studio journals, market recaps and friends · December 21, 2026
 
 A maker can add a photo, open the existing Short editor when invited or write a journal with product and market links. The organizer posts for one date, introduces confirmed makers and shares a recap after closing. The review receipt keeps public gallery consent separate. Incoming friend requests appear first, with privacy and alerts in Settings. The [comparison](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/changes/studio-stories/m) includes phone and desktop views.
