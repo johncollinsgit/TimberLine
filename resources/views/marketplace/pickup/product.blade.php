@@ -55,8 +55,8 @@
             .product-delivery .delivery-policies a { display:inline-flex; align-items:center; min-height:44px; }
         </style>
     @endpush
-    <section class="product-delivery" aria-labelledby="delivery-heading">
-        <h2 id="delivery-heading">Delivery</h2>
+    <section @class(['product-delivery', 'single-method' => count($delivery) === 1]) aria-labelledby="delivery-heading">
+        <h2 id="delivery-heading" @class(['sr-only' => count($delivery) === 1])>Delivery</h2>
         @if(!isset($prepDays) && filled($listing->lead_time))
             <p><strong>Maker’s estimate</strong> · {{ $listing->lead_time }}</p>
         @elseif(isset($prepDays))
@@ -70,7 +70,7 @@
                 @endphp
                 <div class="delivery-option">
                     <label class="delivery-label">
-                        <input type="radio" name="delivery-method" id="{{ $option['key'] }}" @checked($loop->first)>
+                        <input type="radio" name="delivery-method" id="{{ $option['key'] }}" @checked($loop->first) @if(count($delivery) === 1) hidden @endif>
                         <span>
                             <strong>{{ $option['label'] }}</strong>
                             @if(filled($option['detail']))<small>{{ $option['detail'] }}</small>@endif
@@ -97,12 +97,13 @@
                         @if($choice && ! $identity)
                             <a class="button" href="{{ route('marketplace.public.account') }}">{{ $askFirst ? 'Sign in to ask the maker' : 'Sign in to reserve event pickup' }}</a>
                         @else
-                            <form action="{{ $askFirst ? route('marketplace.public.pickup.ask', $choice['offer']->id) : route('marketplace.public.cart.add') }}" method="post">
+                            <form action="{{ $askFirst ? route('marketplace.public.pickup.ask', $choice['offer']->id) : route('marketplace.public.cart.add') }}" method="post" @if(!$askFirst) data-add-to-bag @endif>
                                 @csrf
                                 @if($askFirst)
                                     <input type="hidden" name="request_key" value="{{ (string) Str::uuid() }}">
                                     <p class="delivery-note">Free request. Maker approval needed before the cutoff.</p>
                                 @else
+                                    <input type="hidden" name="addition" value="{{ (string) Str::uuid() }}">
                                     <input type="hidden" name="listing_id" value="{{ $listing->id }}">
                                     <input type="hidden" name="group" value="{{ $option['group'] }}">
                                     @if($choice)
@@ -123,12 +124,30 @@
                 </div>
             @endforeach
         </div>
-        @if($canPurchase)<p class="delivery-note">Your checkout shows applicable shipping and tax.</p>@endif
+        @if($canPurchase && ($canShip ?? $listing->shipping))<p class="delivery-note">Your checkout shows applicable shipping and tax.</p>@endif
         @if(count($delivery) > 1)
             <p class="delivery-note">Pay separately for shipping and each pickup location.</p>
         @endif
-        <div class="delivery-policies"><a class="text-link" href="/policies/shipping">Shipping &amp; pickup</a><a class="text-link" href="/policies/return">Returns</a></div>
+        <div class="delivery-policies"><a href="/policies/shipping">Shipping &amp; pickup</a><a href="/policies/return">Returns</a></div>
     </section>
+    @push('scripts')
+        <script>
+            for (const form of document.querySelectorAll('[data-add-to-bag]')) {
+                const button = form.querySelector('button[type="submit"]');
+                form.addEventListener('submit', event => {
+                    if (button.disabled) return event.preventDefault();
+                    button.disabled = true;
+                    button.textContent = 'Adding…';
+                });
+                window.addEventListener('pageshow', event => {
+                    if (!event.persisted || !button.disabled) return;
+                    if (window.crypto?.randomUUID) form.elements.addition.value = crypto.randomUUID();
+                    button.disabled = false;
+                    button.textContent = 'Add to your bag';
+                });
+            }
+        </script>
+    @endpush
     @if($eventChoices)
         @push('scripts')
             <script>

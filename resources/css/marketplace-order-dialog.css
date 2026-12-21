@@ -13,7 +13,7 @@ dialog.od-dialog:not(:has([data-with-contact])) { width:min(520px,calc(100vw - 2
 .od-contact { background:#f6f8f5; border-left:1px solid #e4eae5; }
 .od-product, .od-contact header, .od-place, .od-email, .od-chat, .od-recipient { display:flex; align-items:center; gap:12px; }
 .od-product>div, .od-contact header>div { flex:1; min-width:0; }
-.od-product .ms-photo { width:68px; height:68px; border-radius:12px; }
+.od-card .od-product .ms-photo { width:68px; height:68px; border-radius:12px; }
 .od-card .od-label { display:block; font-size:12px; font-weight:500; color:#5a6b62; line-height:1.3; }
 .od-card .od-units { font-size:14px; color:#4c6358; font-variant-numeric:tabular-nums; }
 .mm-main .ms-directory .od-card .od-product h3 { margin:3px 0; color:#122e24; font:700 20px/1.18 var(--sans); letter-spacing:-.55px; }
@@ -29,6 +29,10 @@ dialog.od-dialog:not(:has([data-with-contact])) { width:min(520px,calc(100vw - 2
 .od-card .od-compose select { grid-column:1/-1; }
 .mm-main .ms-directory .od-card :is(input,textarea,select) { width:100%; min-width:0; height:auto; padding:10px 12px; margin:0; font:400 16px/1.35 var(--sans); border:1px solid #cbd7ce; border-radius:10px; background:white; color:#1d382c; min-height:44px; }
 .od-verify input { text-align:center; }
+.ms-orders .od-dialog .record-bar:has([data-step]:disabled) :is([data-step],[data-position]) { display:none; }
+.ms-orders .od-dialog .record-bar>button { width:44px; height:44px; }
+.od-card .od-handoff-error { font-size:15px; line-height:1.35; margin:8px 0; color:#8b2615; }
+.od-card .od-verify input[aria-invalid=true] { border-color:#a92e17; }
 .mm-main .ms-directory .od-card button.button { padding:10px 16px; border-radius:10px; min-height:44px; background:#124d39; color:#fff; font:600 15px/1.3 var(--sans); border:none; }
 .mm-main .ms-directory .od-card button.button:hover { background:#0a3928; }
 .mm-main .ms-directory .od-card button:disabled { opacity:.62; }
@@ -41,8 +45,8 @@ dialog.od-dialog:not(:has([data-with-contact])) { width:min(520px,calc(100vw - 2
 .od-contact :is(.od-email,.od-chat,.od-recipient a) { font-size:14px; font-weight:600; text-decoration:none; color:#12553a; }
 .od-contact .od-email { gap:6px; padding:0 10px; min-height:40px; background:white; border:1px solid #d9e2db; border-radius:10px; }
 .od-contact :is(.od-email,.od-chat) svg { width:18px; height:18px; flex:none; }
-.od-contact .od-chat { margin:12px 0 0; min-height:44px; gap:8px; }
-.od-contact .od-chat svg:last-child { margin-left:auto; width:15px; }
+.od-contact .od-chat { margin:12px 0 0; min-height:44px; gap:8px; justify-content:center; padding:8px 10px; border:1px solid #ccd9ce; border-radius:10px; background:white; }
+.od-contact .od-chat svg:last-child { display:none; }
 .od-chat[aria-expanded=true] svg:last-child { transform:rotate(90deg); }
 .od-tabs { display:flex; gap:14px; margin:0 0 10px; border-bottom:1px solid #dce4dc; }
 .mm-main .od-card .od-tabs button { flex:1; border:0; border-radius:0; background:none; color:#53645c; padding:0 3px; min-height:40px; cursor:pointer; font:600 14px/1.2 var(--sans); }
@@ -67,7 +71,7 @@ dialog.od-dialog:not(:has([data-with-contact])) { width:min(520px,calc(100vw - 2
     .od-work:has(.section-box) { padding-bottom:2px; }
     .od-contact { border-left:0; border-top:1px solid #e4eae5; padding-bottom:10px; }
     .od-product,.od-contact header { gap:9px; }
-    .od-product .ms-photo { width:54px; height:54px; border-radius:10px; }
+    .od-card .od-product .ms-photo { width:54px; height:54px; border-radius:10px; }
     .mm-main .ms-directory .od-card .od-product h3 { font-size:18px; }
     .od-card .od-label { font-size:12px; }
     .od-place { margin:16px 0 12px; padding:10px 12px; }
@@ -80,13 +84,13 @@ dialog.od-dialog:not(:has([data-with-contact])) { width:min(520px,calc(100vw - 2
     .od-contact header strong { font-size:14px; }
 }
 @media(max-width:359px) {
-    .od-product { display:grid; grid-template-columns:1fr auto; }
-    .od-product .ms-photo { display:none; }
+    .od-product { display:grid; grid-template-columns:44px minmax(0,1fr) auto; }
+    .od-card .od-product .ms-photo { width:44px; height:44px; }
     .od-verify { grid-template-columns:minmax(0,1fr); }
     .od-contact .od-avatar { display:none; }
 }
 
-.od-name-check summary { color:#15513a; cursor:pointer; font-size:14px; font-weight:600; padding:8px 0; }
+.od-name-check summary { color:#15513a; cursor:pointer; font-size:14px; font-weight:600; padding:12px 0; min-height:44px; }
 .od-name-check summary::after { content:' +'; }
 .od-name-check[open] summary::after { content:' −'; }
 .od-check { display:flex; align-items:flex-start; gap:8px; font-size:14px; }

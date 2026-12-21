@@ -1,3 +1,10 @@
+## Markets & Makers product to pickup · December 20, 2026
+
+Invited studio shoppers can add the reviewed item directly, resume their bag
+and check an uncertain payment before retrying. Product pages have compact
+maker and market actions. The receipt shows the saved pickup location and
+ready code. Makers can correct a mistyped code in the same order window.
+
 ## Markets & Makers pickup and checkout · December 20, 2026
 
 Makers see both their final quantity deadline and the earlier time shoppers

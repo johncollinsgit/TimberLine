@@ -265,9 +265,9 @@ test('bag quantity changes keep the original delivery and recover from double cl
     $this->post($base.'/cart/quantity', [...$change, 'previous' => 2, 'quantity' => 6])->assertSessionHasErrors('quantity');
     expect(session('marketplace_cart')[$key])->toMatchArray(['group' => 'shipping', 'quantity' => 2]);
     InventoryLevel::where('listing_id', $f['listing']->id)->update(['quantity' => 1]);
-    $this->get($base.'/cart')->assertSee('Only 1 available.')->assertDontSee('Continue to secure checkout');
+    $this->get($base.'/cart')->assertSee('Only 1 available.')->assertDontSee('Secure checkout');
     $this->post($base.'/cart/quantity', [...$change, 'previous' => 2, 'quantity' => 1])->assertRedirect('/cart');
-    $this->get($base.'/cart')->assertSee('$51.00')->assertSee('Continue to secure checkout');
+    $this->get($base.'/cart')->assertSee('$51.00')->assertSee('Secure checkout');
     $this->post($base.'/cart/remove', ['key' => $key])->assertRedirect('/cart');
     $this->post($base.'/cart/quantity', $change)->assertSessionHasErrors('quantity');
     expect(session('marketplace_cart'))->toBeEmpty();
@@ -282,7 +282,7 @@ test('a guest sees discounts and can resume or close checkout without losing the
     nativeMarketFake($f, $refunds, $state);
     $item = ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => 'shipping'];
     $this->post($base.'/cart/add', $item)->assertRedirect('/cart');
-    $this->get($base.'/cart')->assertOk()->assertSeeInOrder(['$50.00', 'Market savings', '$5.00', 'Shipping', '$6.00', 'Before tax', '$51.00', 'Continue to secure checkout']);
+    $this->get($base.'/cart')->assertOk()->assertSeeInOrder(['$50.00', 'Market savings', '$5.00', 'Shipping', '$6.00', 'Before tax', '$51.00', 'Secure checkout']);
     sellerPilotExport($this, 'buyer-bag', $base.'/cart');
     $this->post($base.'/checkout', ['group' => 'shipping', 'uuid' => (string) Str::uuid()])->assertRedirect('https://checkout.stripe.com/c/pay/cs_test_nativefixture');
     Http::assertSent(fn ($r) => $r['billing_address_collection'] === 'auto'
@@ -292,7 +292,7 @@ test('a guest sees discounts and can resume or close checkout without losing the
     $checkout = Checkout::firstOrFail();
     $url = $base.'/checkout/'.$checkout->uuid;
     $this->getJson($url)->assertExactJson(['finished' => false]);
-    $this->get($base.'/cart')->assertOk()->assertSee('Resume secure checkout')->assertSee('Close checkout and edit bag')->assertDontSee('Continue to secure checkout');
+    $this->get($base.'/cart')->assertOk()->assertSee('Resume secure checkout')->assertSee('Close checkout and edit bag')->assertDontSee('Secure checkout');
     sellerPilotExport($this, 'buyer-hold', $base.'/cart');
     sellerPilotExport($this, 'buyer-pending', $url);
     $this->post($base.'/cart/add', $item)->assertRedirect('/cart')->assertSessionHasErrors('checkout');
@@ -307,7 +307,7 @@ test('a guest sees discounts and can resume or close checkout without losing the
     expect($checkout->fresh()->status)->toBe('expired')->and((string) InventoryLevel::sum('quantity'))->toBe('5')
         ->and(session('marketplace_cart')[$key]['quantity'])->toBe(1);
     $this->getJson($url)->assertExactJson(['finished' => true]);
-    $this->get($base.'/cart')->assertSee('Continue to secure checkout')->assertDontSee('Resume secure checkout');
+    $this->get($base.'/cart')->assertSee('Secure checkout')->assertDontSee('Resume secure checkout');
     $this->post($base.'/cart/remove', ['key' => $key])->assertRedirect('/cart');
     $this->get($base.'/cart')->assertSee('Your bag is empty.');
 });
@@ -2842,6 +2842,57 @@ function marketStudioPilot($test): array
     return compact('f', 'other', 'buyer', 'pickup', 'shop', 'group', 'state', 'base');
 }
 
+test('a studio shopper can add directly from the featured item once without holding stock', function () {
+    extract(marketStudioPilot($this));
+    marketPilotReviewFixture();
+    $shop->available = 5;
+    $url = $base.'/shop/goods/'.$f['maker']->slug.'/trimmer';
+    $this->withSession(['marketplace_identity' => $buyer->id]);
+    $product = $this->get($url)->assertOk()->assertSee('Pick up at Studio')
+        ->assertSee('Add to your bag')->assertSee('data-add-to-bag', false)->assertSee('Browse markets')
+        ->assertDontSee('Shop this product')->assertDontSee('data-product-markets', false)
+        ->assertDontSee('Ship to my door')->assertDontSee('Shop Pay');
+    expect($product->headers->get('Cache-Control'))->toContain('no-store');
+    expect(preg_match('/name="addition" value="([a-f0-9-]+)"/', $product->getContent(), $match))->toBe(1);
+    $data = ['listing_id' => $f['listing']->id, 'quantity' => 2, 'group' => $group, 'addition' => $match[1]];
+    $this->post($base.'/cart/add', $data)->assertRedirect('/cart');
+    $this->post($base.'/cart/add', $data)->assertRedirect('/cart');
+    $key = $f['listing']->id.':'.$group;
+    expect(session('marketplace_cart')[$key]['quantity'])->toBe(2);
+    $this->get($base.'/products/wick-trimmer')->assertOk()->assertSee('Add to your bag');
+    $data['addition'] = (string) Str::uuid();
+    $this->post($base.'/cart/add', $data)->assertRedirect('/cart');
+    expect(session('marketplace_cart')[$key]['quantity'])->toBe(4)
+        ->and($shop->deltas)->toBeEmpty()->and(Checkout::count())->toBe(0);
+    $data['addition'] = (string) Str::uuid();
+    $this->from($url)->post($base.'/cart/add', $data)->assertRedirect($url)->assertSessionHasErrors('quantity');
+    expect(session('marketplace_cart')[$key]['quantity'])->toBe(4)->and($shop->deltas)->toBeEmpty();
+});
+
+test('direct pickup is hidden for an uninvited shopper, stale stock or changed price', function () {
+    extract(marketStudioPilot($this));
+    marketPilotReviewFixture();
+    $url = $base.'/shop/goods/'.$f['maker']->slug.'/trimmer';
+    $this->withSession(['marketplace_identity' => null])->get($url)->assertOk()
+        ->assertSee('Sign in with your invitation')->assertDontSee('data-add-to-bag', false);
+    $this->withSession(['marketplace_identity' => $f['identity']->id])->get($url)->assertOk()
+        ->assertSee('invite-only')->assertDontSee('data-add-to-bag', false);
+    $this->get($base.'/products/wick-trimmer')->assertOk()->assertDontSee('data-add-to-bag', false);
+    $this->withSession(['marketplace_identity' => $buyer->id]);
+    $shop->available = 0;
+    $this->get($url)->assertOk()->assertSee('Sold out')->assertDontSee('data-add-to-bag', false);
+    $shop->available = 1;
+    $shop->override = ['product.status' => 'ARCHIVED'];
+    $this->get($url)->assertOk()->assertDontSee('data-add-to-bag', false);
+    $shop->override = [];
+    $shop->write = false;
+    $this->get($url)->assertOk()->assertDontSee('data-add-to-bag', false);
+    $shop->write = true;
+    $f['listing']->update(['price_cents' => 1300]);
+    $this->get($url)->assertOk()->assertDontSee('data-add-to-bag', false);
+    expect($shop->deltas)->toBeEmpty()->and(Checkout::count())->toBe(0);
+});
+
 test('maker delivery distinguishes studio inventory and a saved prep time from event settings', function () {
     extract(marketStudioPilot($this));
     $this->withSession(['marketplace_identity' => $f['identity']->id]);
@@ -3075,12 +3126,13 @@ test('the studio pilot holds the last Shopify trimmer once through a native card
         ->and($order->tax_cents)->toBe(84)->and($order->total_cents)->toBe(1284)
         ->and($line->listing_id)->toBe($f['listing']->id)->and($state->captures)->toBe(1)->and($state->voids)->toBe(0);
     $action = $base.'/maker/'.$f['maker']->id.'/orders/'.$line->id;
-    $this->withSession(['marketplace_identity' => $f['identity']->id])->post($action, ['uuid' => (string) Str::uuid(), 'action' => 'ready'])->assertRedirect();
-    $this->post($action, ['uuid' => (string) Str::uuid(), 'action' => 'collected', 'pickup_code' => 'WRONG'])->assertUnprocessable();
+    $this->withSession(['marketplace_identity' => $f['identity']->id])->postJson($action, ['uuid' => (string) Str::uuid(), 'action' => 'ready'])
+        ->assertOk()->assertJsonPath('status', 'ready')->assertSee('pickup_code');
+    $this->postJson($action, ['uuid' => (string) Str::uuid(), 'action' => 'collected', 'pickup_code' => 'WRONG'])->assertUnprocessable();
     expect($line->fresh()->fulfilled_at)->toBeNull();
     $handoff = ['uuid' => (string) Str::uuid(), 'action' => 'collected', 'pickup_code' => app(\App\Services\Marketplace\MarketplaceFulfillment::class)->pickupCode($line)];
     $this->post($action, $handoff)->assertRedirect();
-    $this->post($action, $handoff)->assertRedirect();
+    $this->postJson($action, $handoff)->assertOk()->assertJsonPath('status', 'fulfilled')->assertJsonPath('handoff', '');
     expect($line->fresh()->fulfillment_status)->toBe('fulfilled')->and($shop->deltas)->toBe([-1])->and($shop->available)->toBe(0)
         ->and(\App\Models\Marketplace\Audit::where('action', 'native.fulfillment.collected')->where('subject_id', $line->id)->count())->toBe(1);
 })->with([
@@ -3205,6 +3257,80 @@ test('card window reprices a two maker bag, locks competing checkouts and captur
         ->and(Order::first()->tax_cents)->toBe(392)->and(Order::first()->shipping_cents)->toBe(600)
         ->and(Order::first()->lines()->sole()->listing_id)->toBe($f['listing']->id)
         ->and(StockReservation::whereNotNull('committed_at')->count())->toBe(1);
+});
+
+test('bag recovery retries the same trimmer reservation after a lost Shopify response', function () {
+    extract(marketStudioPilot($this));
+    marketPilotReviewFixture();
+    $this->post($base.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => $group])->assertRedirect('/cart');
+    $this->get($base.'/cart')->assertOk()->assertSeeTextInOrder(['Wick Trimmer', 'Before tax', '$12.00', 'Secure checkout'])
+        ->assertDontSeeText('Items subtotal')->assertSee('Remove Wick Trimmer');
+    $uuid = (string) Str::uuid();
+    $deadline = now()->addMinutes(15);
+    $shop->loseResponse = true;
+    $this->post($base.'/checkout', compact('uuid', 'group'))->assertSessionHasErrors();
+    $this->travel(2)->minutes();
+    $this->get($base.'/cart')->assertOk()->assertSee('Retry stock check')
+        ->assertSee('name="uuid" value="'.$uuid.'"', false)->assertSee('name="group" value="'.$group.'"', false)
+        ->assertSee($deadline->toImmutable()->timezone('America/New_York')->format('g:i:s a T'))->assertDontSee('Resume checkout');
+    $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
+    $this->get($base.'/cart')->assertOk()->assertSee('Resume checkout')->assertSee($base.'/checkout/'.$uuid)
+        ->assertSee($pickup->name)->assertSee($pickup->address)->assertSeeTextInOrder(['Sales tax', '$0.84', 'Order total', '$12.84'])
+        ->assertDontSee('Retry stock check')->assertDontSee('pi_order_secret_test');
+    expect(Checkout::sole()->expires_at->timestamp)->toBe($deadline->timestamp)->and($shop->deltas)->toBe([-1]);
+    $this->travelTo($deadline);
+    $this->get($base.'/cart')->assertOk()->assertSee('Reservation ended')->assertSee('Check payment status')->assertDontSee('Resume checkout');
+    $this->post($base.'/checkout/'.$uuid.'/refresh')->assertRedirect();
+    expect(Checkout::sole()->status)->toBe('cancelled');
+});
+
+test('pickup receipt shows the purchased item and asks shoppers to wait only while it is being prepared', function () {
+    extract(marketStudioPilot($this));
+    marketPilotReviewFixture();
+    $this->post($base.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => $group])->assertRedirect('/cart');
+    $uuid = (string) Str::uuid();
+    $url = $base.'/checkout/'.$uuid;
+    $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
+    $this->postJson($url.'/check-access')->assertOk();
+    marketCardAuthorize($state);
+    replayNativePlatformEvent($this, 'payment_intent.amount_capturable_updated', $state->intent);
+    $this->travel(30)->minutes();
+    $this->artisan('marketplace:process-cards')->assertSuccessful()->run();
+    replayNativePlatformEvent($this, 'payment_intent.succeeded', $state->intent);
+    $order = Order::sole();
+    $line = $order->lines()->sole();
+    $this->get($url)->assertOk()->assertSee('https://fixture.example.test/photo.jpg')
+        ->assertSeeTextInOrder(['Order confirmed', 'Wait for your pickup notice', 'Wick Trimmer', 'Qty 1', '$12.00', 'Tax', '$0.84', 'Total paid', '$12.84', 'View order details'])
+        ->assertSee('/account/orders/'.$order->id);
+    $this->withSession(['marketplace_identity' => $f['identity']->id])->postJson($base.'/maker/'.$f['maker']->id.'/orders/'.$line->id,
+        ['uuid' => (string) Str::uuid(), 'action' => 'ready'])->assertOk();
+    $this->withSession(['marketplace_identity' => $buyer->id])->get($url)->assertOk()->assertDontSee('Wait for your pickup notice');
+});
+
+test('bag recovery shows confirmed changes and does not invite another payment while checking', function () {
+    $this->freezeSecond();
+    extract(marketCardFixture($this));
+    $cart = 'https://marketsandmakers.test/cart';
+    $this->get($cart)->assertOk()->assertSee('$98.44')->assertSee('Resume checkout');
+    app(\App\Services\Marketplace\MarketplaceCardWindow::class)->startConfirmationCheck($checkout);
+    $this->get($cart)->assertOk()->assertSee('Confirming payment')->assertSee('Check payment status')->assertSee($url.'/refresh')
+        ->assertDontSee('Resume checkout')->assertDontSee('Pay by');
+    marketCardAuthorize($state);
+    $this->post($url.'/refresh')->assertSessionHasNoErrors();
+    $this->get($cart)->assertOk()->assertSee('Review or cancel items')->assertSee('Cancel by')->assertDontSee('Resume checkout');
+    $this->post($url.'/cancel', ['action' => 'preview', 'revision' => 0, 'remove' => [$other->id => 1]])->assertSessionHasNoErrors();
+    $this->get($cart)->assertOk()->assertSee('Review changes')->assertSee('$98.44')->assertSee($other->title);
+    $this->post($url.'/cancel', ['action' => 'confirm', 'revision' => 0, 'change' => $checkout->refresh()->provider_cart['preview']['id']])->assertSessionHasNoErrors();
+    $this->get($cart)->assertOk()->assertSee('$59.92')->assertSee($f['listing']->title)->assertDontSee($other->title)->assertDontSee('$98.44');
+    $this->travel(30)->minutes();
+    $this->get($cart)->assertOk()->assertSee('Finalizing payment')->assertDontSee('Review or cancel items')->assertSee('Check payment status');
+});
+
+test('bag recovery protects checkout details from other identities', function () {
+    $this->freezeSecond();
+    extract(marketCardFixture($this, pilot: true));
+    $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/cart')->assertOk()->assertSee('Sign in with the account')
+        ->assertDontSee('$98.44')->assertDontSee($url)->assertDontSee($checkout->uuid);
 });
 
 test('card window retries an uncaptured intent with the same single capture request and key', function () {
@@ -3417,3 +3543,77 @@ test('card window sandbox checker refuses live accounts before making any reques
     $this->artisan('marketplace:check-sandbox')->assertFailed();
     Http::assertNothingSent();
 });
+
+test('card confirmation waits for verified retry evidence across reloads without extending stock or payment', function (string $result) {
+    $this->freezeSecond();
+    extract(marketCardFixture($this, pilot: true));
+    $deadline = $checkout->expires_at->timestamp;
+    $this->postJson($url.'/check-access')->assertOk();
+    if ($result === 'interrupted') {
+        app(\App\Services\Marketplace\MarketplaceCardWindow::class)->startConfirmationCheck($checkout);
+    } elseif ($result === 'background failure') {
+        $checkout->update(['failure_code' => 'card_reconciliation_required']);
+    } else {
+        if ($result === 'unverified') {
+            $state->intent['livemode'] = true;
+        } else {
+            $state->intent['status'] = $result;
+        }
+        $this->post($url.'/refresh')->assertRedirect($url);
+    }
+    $this->travel(30)->seconds();
+    foreach ([1, 2] as $_) {
+        $this->get($url)->assertOk()->assertSee('Checking payment')->assertSee('Check again')
+            ->assertDontSee('Place order')->assertDontSee('mm-wallets', false)->assertDontSee('pi_order_secret_test');
+        $this->getJson($url)->assertJsonPath('card_state', 'checking');
+        $this->postJson($url.'/check-access')->assertConflict();
+    }
+    expect(StockReservation::whereNull('released_at')->count())->toBe(2);
+    $state->intent['livemode'] = false;
+    $state->intent['status'] = 'requires_payment_method';
+    $this->post($url.'/refresh')->assertRedirect($url)->assertSessionHasNoErrors();
+    $this->get($url)->assertOk()->assertSee('Place order')->assertSee('pi_order_secret_test');
+    $this->postJson($url.'/check-access')->assertOk();
+    expect($checkout->refresh()->expires_at->timestamp)->toBe($deadline)
+        ->and($checkout->provider_cart)->not->toHaveKey('confirmation_check')
+        ->and(Checkout::count())->toBe(1)->and($state->captures)->toBe(0)->and($state->voids)->toBe(0);
+})->with(['processing', 'unverified', 'interrupted', 'background failure']);
+
+test('card confirmation cannot reopen the form from an earlier concurrent check', function () {
+    extract(marketCardFixture($this, pilot: true));
+    $window = app(\App\Services\Marketplace\MarketplaceCardWindow::class);
+    $window->startConfirmationCheck($checkout);
+    $original = $checkout->refresh()->provider_cart['confirmation_check'];
+    \Illuminate\Support\Facades\Event::listen(\Illuminate\Http\Client\Events\RequestSending::class, function ($event) use ($window, $checkout) {
+        if (str_contains($event->request->url(), '/payment_intents/pi_order')) {
+            $window->startConfirmationCheck($checkout);
+        }
+    });
+    app(MarketplaceNativeCheckout::class)->reconcile($checkout);
+    expect($checkout->refresh()->provider_cart['confirmation_check'])->not->toBe($original);
+    $this->get($url)->assertOk()->assertSee('Check again')->assertDontSee('Place order');
+    $this->postJson($url.'/check-access')->assertConflict();
+});
+
+test('card confirmation recovers an approved hold or expires the original reservation after a lost response', function (bool $authorized) {
+    $this->freezeSecond();
+    extract(marketCardFixture($this, pilot: true));
+    $this->postJson($url.'/check-access')->assertOk();
+    $state->intent['status'] = 'processing';
+    $this->post($url.'/refresh')->assertRedirect($url);
+    if ($authorized) {
+        marketCardAuthorize($state);
+        replayNativePlatformEvent($this, 'payment_intent.amount_capturable_updated', $state->intent);
+        $this->get($url)->assertOk()->assertSee('Order placed')->assertDontSee('Place order');
+        expect($checkout->refresh()->status)->toBe('card_held')->and($state->voids)->toBe(0);
+    } else {
+        $this->travelTo($checkout->expires_at);
+        $state->intent['status'] = 'requires_payment_method';
+        $this->artisan('marketplace:process-cards')->assertSuccessful()->run();
+        $this->get($url)->assertOk()->assertSee('Checkout closed')->assertDontSee('Place order');
+        expect($checkout->refresh()->status)->toBe('cancelled')->and($state->voids)->toBe(1)
+            ->and(StockReservation::whereNotNull('released_at')->count())->toBe(2);
+    }
+    expect($checkout->provider_cart)->not->toHaveKey('confirmation_check')
+        ->and($state->captures)->toBe(0)->and(Checkout::count())->toBe(1);
+})->with([true, false]);

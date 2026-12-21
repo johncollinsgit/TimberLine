@@ -1,12 +1,37 @@
 @extends('marketplace.layout')
 @section('title', $listing->title)
-@push('head') @vite('resources/js/marketplace-map.js') @endpush
 @section('content')
-<div class="page-shell"><a class="back-link" href="/shop">Back to shopping</a><div class="product-detail"><div class="product-gallery" data-product-photos>@foreach($listing->images ?? [] as $image)<img src="{{ $image }}" alt="{{ $listing->title }}{{ $loop->first ? '' : ', detail '.$loop->iteration }}" @if(!$loop->first) loading="lazy" @endif>@endforeach</div><div class="product-details"><span class="eyebrow">{{ $listing->category }}@if(filled($listing->maker->city)) · {{ $listing->maker->city }}, SC @endif</span><h1>{{ $listing->title }}</h1>@if($listing->variant_label)<p>{{ $listing->variant_label }}</p>@endif<div class="detail-price">${{ number_format($listing->price_cents/100,2) }}</div><p class="preserve-lines">{{ $listing->description }}</p><a class="maker-byline" href="/makers/{{ $listing->maker->slug }}">Made by {{ $listing->maker->name }}</a>
-@include('marketplace.partials.product-preferences')
-@include('marketplace.pickup.product')
-@include('marketplace.partials.bring-to-market', ['requestMaker'=>$listing->maker, 'requestShopper'=>$identity, 'requestItem'=>'listing:'.$listing->id])
-</div></div></div>
-@if($people->isNotEmpty())<div class="page-shell">@include('marketplace.partials.maker-people')</div>@endif
-<div class="page-shell">@include('marketplace.partials.product-market-map', ['maker' => $listing->maker])</div>
+<article class="market-shop shop-good">
+    <nav aria-label="Product navigation" class="shop-good-path">
+        <a href="{{ route('marketplace.public.shop') }}">Shop</a><span aria-hidden="true">/</span>
+        <a href="{{ route('marketplace.public.maker', $listing->maker->slug) }}">{{ $listing->maker->name }}</a>
+    </nav>
+    <div class="shop-good-intro">
+        <div class="product-gallery" data-product-photos>
+            @foreach($listing->images ?? [] as $image)
+                <img class="shop-good-photo" src="{{ $image }}" alt="{{ $listing->title }}{{ $loop->first ? '' : ', detail '.$loop->iteration }}" @if(!$loop->first) loading="lazy" @endif>
+            @endforeach
+        </div>
+        <div class="shop-good-summary">
+            <div class="shop-good-title">
+                <h1>{{ $listing->title }}</h1>
+                <p class="detail-price">${{ number_format($listing->price_cents / 100, 2) }}</p>
+            </div>
+            @if($listing->variant_label)<p>{{ $listing->variant_label }}</p>@endif
+            @if($inviteOnly)
+                @include('marketplace.partials.pickup-invitation')
+            @else
+                @include('marketplace.pickup.product')
+            @endif
+            @if(filled($listing->description) && trim($listing->description) !== $listing->title)
+                <p class="preserve-lines">{{ $listing->description }}</p>
+            @endif
+            @include('marketplace.partials.product-preferences')
+            @include('marketplace.partials.bring-to-market', ['requestMaker' => $listing->maker, 'requestShopper' => $identity, 'requestItem' => 'listing:'.$listing->id])
+            @include('marketplace.partials.product-links', ['maker' => $listing->maker])
+        </div>
+    </div>
+    @include('marketplace.partials.maker-people')
+    @include('marketplace.partials.product-market-map', ['maker' => $listing->maker])
+</article>
 @endsection

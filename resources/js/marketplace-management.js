@@ -74,9 +74,9 @@ const terms = sales ? new Map(rows.map(row => {
 })) : null;
 if (sales && rows.length) {
     sales.hidden = false;
+    countViews();
     views.forEach(button => {
         const key = button.dataset.msView;
-        button.querySelector('span').textContent = key ? rows.filter(row => row.dataset.mmStatus === key || row.dataset.msFlag === key).length : rows.length;
         button.addEventListener('click', () => {
             view = key;
             applyFilters();
@@ -86,6 +86,12 @@ if (sales && rows.length) {
     sort.addEventListener('change', () => {
         sortRows();
         urlState({ sort: sort.value }, true);
+    });
+}
+function countViews() {
+    views.forEach(button => {
+        const key = button.dataset.msView;
+        button.querySelector('span').textContent = key ? rows.filter(row => row.dataset.mmStatus === key || row.dataset.msFlag === key).length : rows.length;
     });
 }
 function sortRows() {
@@ -189,6 +195,66 @@ addEventListener('popstate', restoreState);
 restoreState();
 document.querySelectorAll('.od-card[data-with-contact]').forEach(orderThread);
 recordDialogs(document.querySelector('.ms-directory'));
+
+// Keep the current order and conversation open. Only replace the handoff controls
+// after the server has rechecked the order and the buyer's current permissions.
+document.querySelectorAll('[data-pickup-handoff]').forEach(panel => {
+    const row = panel.closest('[data-mm-detail]');
+    panel.addEventListener('submit', async event => {
+        if (!panel.closest('dialog[open]')) return;
+        event.preventDefault();
+        if (panel.ariaBusy === 'true') return;
+        const form = event.target;
+        const error = panel.querySelector('[role=alert]');
+        const code = form.elements.namedItem('pickup_code');
+        const buttons = panel.querySelectorAll('button');
+        error.hidden = true;
+        code?.removeAttribute('aria-invalid');
+        panel.ariaBusy = 'true';
+        buttons.forEach(button => button.disabled = true);
+        try {
+            const response = await fetch(form.getAttribute('action'), {
+                method:'POST', mode:'same-origin', redirect:'error', headers:{Accept:'application/json'},
+                body:new URLSearchParams(new FormData(form)),
+            });
+            const result = await response.json();
+            if (response.status === 422) {
+                if (code && result.message === 'Enter the pickup code shown on the customer’s order.') {
+                    error.textContent = 'Code didn’t match. Check the 8 characters on the buyer’s order and try again.';
+                    code.setAttribute('aria-invalid', 'true');
+                    code.focus();
+                    code.select();
+                } else {
+                    error.textContent = form.elements.namedItem('pickup_method')
+                        ? 'Check the buyer’s approved name or use their pickup code.'
+                        : 'Check the order details before trying again.';
+                }
+                error.hidden = false;
+                return;
+            }
+            if (!response.ok || !['ready','fulfilled'].includes(result.status) ||
+                (result.status === 'ready' && !result.handoff)) throw Error();
+            panel.innerHTML = result.handoff;
+            row.querySelector('[data-prep-estimate]')?.remove();
+            row.dataset.mmStatus = result.status;
+            row.querySelector('.od-product .ms-pill').textContent = result.status === 'ready' ? 'Ready' : 'Collected';
+            row.querySelector('summary .ms-pill').textContent = result.status === 'ready' ? 'Ready' : 'Fulfilled';
+            terms?.set(row, row.querySelector('summary').textContent.toLocaleLowerCase());
+            countViews();
+            const dialog = panel.closest('dialog');
+            if (dialog.open) {
+                dialog.querySelector('[data-dismiss]').focus({preventScroll:true});
+                dialog.addEventListener('close', applyFilters, {once:true});
+            } else applyFilters();
+        } catch {
+            error.textContent = 'Couldn’t confirm this update. Refresh the order before handing it over.';
+            error.hidden = false;
+        } finally {
+            panel.ariaBusy = 'false';
+            buttons.forEach(button => button.disabled = false);
+        }
+    });
+});
 
 // Old bookmarks, notifications and redirects can still point to a fragment.
 const currentSection = document.querySelector('[data-maker-section]')?.dataset.makerSection;

@@ -1,6 +1,6 @@
 @php
     $card = $attempt->provider_cart;
-    $pay = !$paused && $attempt->status === 'card_ready' && $attempt->expires_at->isFuture();
+    $pay = !$checking && !$paused && $attempt->status === 'card_ready' && $attempt->expires_at->isFuture();
     $editable = app(\App\Services\Marketplace\MarketplaceCardWindow::class)->canChange($attempt);
     $preview = $editable && !$errors->any() ? ($card['preview'] ?? null) : null;
     $snapshot = $preview['snapshot'] ?? $attempt->snapshot;
@@ -28,7 +28,8 @@
     .mm-receipt #mm-review .charge { align-items:baseline; font-size:15px; line-height:1.55 }
     .mm-receipt #mm-review .charge span:last-child { text-align:right }
     .mm-receipt #mm-review .charge:last-child { border-top:1px solid var(--line); margin-top:8px; padding-top:6px; font-size:20px }
-    .mm-receipt .card-action { display:block; margin:4px auto 0; min-height:44px; background:none; border:0; color:inherit; text-decoration:underline; text-underline-offset:4px; font-size:15px }
+    .mm-receipt .card-action { display:block; width:100%; margin:8px auto 0; min-height:44px; background:#fff; border:1px solid #cbd6ce; border-radius:9px; color:var(--leaf); font-size:15px; font-weight:600; cursor:pointer }
+    .mm-receipt .card-action:hover { background:#f4f7f3 }
     #mm-card [hidden], #mm-refresh:not(:has(button)) { display:none }
     /* The payment step has a single order summary. On a phone the shopper can fold it away. */
     .market-public-site body.mm-paying {
@@ -129,7 +130,9 @@
 @else
     <h1>{{ $paused ? 'Checkout paused' : ($editable ? ($preview ? 'Review changes' : 'Order placed') : 'Checking payment') }}</h1>
 @endif
-@if($paused)
+@if($checking)
+    <p role="status">Check your payment status before trying again. Your bag is saved.</p>
+@elseif($paused)
     <p role="status">This checkout is no longer available. Check payment status or close it to edit your bag.</p>
 @elseif($editable)
     <p class="card-time">Cancel items for <time id="card-countdown" data-left="{{ max(0,$card['cancel_until']-now()->timestamp) }}">{{ gmdate('i:s', max(0,$card['cancel_until']-now()->timestamp)) }}</time></p>
@@ -308,6 +311,8 @@
             try {
                 const response = await fetch(location.pathname,{headers:{Accept:'application/json'},cache:'no-store'});
                 const state = response.ok ? await response.json() : {};
+                // Let our own refresh finish. Other tabs should immediately lose the payment form.
+                if (submitting && state.card_state === 'checking') return;
                 if (response.status === 404 || (state.card_state && state.card_state !== 'card_ready')) {
                     clearInterval(poll);
                     location.replace(response.status === 404 ? '/cart' : location.pathname);
@@ -464,7 +469,7 @@
     </div>
 </div>
 @endif
-@unless($pay)
+@unless($pay || $checking)
     @push('scripts')
     <script>
     (() => {

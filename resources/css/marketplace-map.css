@@ -25,7 +25,8 @@
 .market-map-popup a { font-weight: 700; }
 .market-map-popup button { justify-self: start; border: 0; background: none; padding: 4px 0 8px; text-decoration: underline; }
 .product-market-section { margin-block: clamp(36px, 5vw, 70px); }
-.product-market-section > .heading-row { align-items: end; gap: 16px; flex-wrap: wrap; margin-bottom: 22px; }
+.product-market-section > .heading-row { align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.product-market-section > .heading-row .button { padding: 8px 12px; min-height: 44px; }
 .product-market-section > .heading-row h2 { margin: 0 0 5px; }
 .product-market-section > .heading-row p { margin: 0; color: var(--muted); }
 .product-market-explorer { display: grid; grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); align-items: start; gap: clamp(18px, 3vw, 36px); }
@@ -37,9 +38,10 @@
 .product-market-card .event-photo figcaption { font-size: 11px; }
 .product-market-card time { color: var(--leaf); font-size: 13px; font-weight: 700; }
 .product-market-card h3 { margin: 4px 0; font-size: clamp(18px, 2vw, 23px); line-height: 1.2; }
-.product-market-card h3 a { display: inline-flex; align-items: center; min-height: 40px; }
+.product-market-card h3 a { display: inline-flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
 .product-market-card p { margin: 2px 0; font-size: 13px; }
-.product-market-card button { min-height: 40px; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--leaf); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.product-market-card button, .product-market-card .market-open { min-height: 44px; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--white); color: var(--leaf); font: inherit; font-size: .94rem; font-weight: 600; cursor: pointer; }
+.product-market-card .market-open { display: inline-flex; align-items: center; background: var(--leaf); color: white; text-decoration: none; }
 .product-market-map { position: sticky; top: 18px; height: min(65dvh, 640px); min-height: 420px; border: 1px solid var(--line); border-radius: 13px; background: #e8ece3; isolation: isolate; }
 .product-market-map[hidden] { display: none; }
 .product-markets-without-map .product-market-explorer { grid-template-columns: minmax(0, 1fr); }
