@@ -6,6 +6,17 @@ same countdown. Current booth directions follow the order and pickup
 reminder, including “Booth pending” before assignment. The card form shows
 time left to pay, then a separate countdown for cancellations.
 
+## Markets & Makers checkout and maker Shopify settings · December 20, 2026
+
+Shoppers can expand the order summary on a phone and see it beside payment on
+desktop. Checkout shows the product photo, maker, quantity, total and pickup
+address. Stripe shows Apple Pay or Google Pay above the card form when eligible.
+All three use the same reservation, payment approval and cancellation window.
+
+Connected makers see their store once, with Choose products first. Shop Pay,
+agreement receipts and store tools expand on demand. The payment setup link
+opens Shop Pay directly. Shopify billing and eligibility rules are unchanged.
+
 ## Markets & Makers shipping controls · December 19, 2026
 
 Shipping setup fields, filters, expanders and navigation use at least 44px touch

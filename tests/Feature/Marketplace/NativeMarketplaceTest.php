@@ -3013,7 +3013,7 @@ test('two invited studio shoppers can bag the last Shopify unit but only one can
         ->and($shop->deltas)->toBe([-1])->and($shop->available)->toBe(0);
 });
 
-test('the studio pilot holds the last Shopify trimmer once through a native card checkout', function (string $outcome) {
+test('the studio pilot holds the last Shopify trimmer once through a native card checkout', function (string $outcome, ?string $wallet = null) {
     extract(marketStudioPilot($this));
     marketPilotReviewFixture();
     $this->post($base.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => $group])->assertRedirect('/cart');
@@ -3022,7 +3022,13 @@ test('the studio pilot holds the last Shopify trimmer once through a native card
     $uuid = (string) Str::uuid();
     $url = $base.'/checkout/'.$uuid;
     $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
-    $this->get($url)->assertOk()->assertSee('Wick Trimmer')->assertSee('$12.84')->assertSee('15:00');
+    $this->get($url)->assertOk()->assertSee('15:00')
+        ->assertSeeTextInOrder(['Wick Trimmer', $f['maker']->name, '$12.84', 'Receipt email', $pickup->name, $pickup->address, 'Payment', 'Place order'])
+        ->assertSee('https://fixture.example.test/photo.jpg')
+        ->assertSee('id="mm-stripe"', false)->assertDontSeeText('Shop Pay');
+    if ($outcome === 'collect' && $wallet === null) {
+        sellerPilotExport($this, 'card-studio', $url);
+    }
     $deadline = now()->addMinutes(15);
     $this->travel(6)->minutes();
     $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
@@ -3036,6 +3042,10 @@ test('the studio pilot holds the last Shopify trimmer once through a native card
     } else {
         $this->postJson($url.'/check-access')->assertOk();
         marketCardAuthorize($state);
+        if ($wallet) {
+            $state->intent['latest_charge']['payment_method_details']['card']['wallet'] = ['type' => $wallet];
+            $state->intent['latest_charge']['billing_details']['email'] = 'wallet-alias@example.test';
+        }
         replayNativePlatformEvent($this, 'payment_intent.amount_capturable_updated', $state->intent);
         expect($row->refresh()->status)->toBe('card_held')->and($row->provider_cart['cancel_until'])->toBe(now()->addMinutes(30)->timestamp);
         $this->travel(1799)->seconds();
@@ -3061,7 +3071,8 @@ test('the studio pilot holds the last Shopify trimmer once through a native card
     replayNativePlatformEvent($this, 'payment_intent.succeeded', $state->intent);
     $order = Order::sole();
     $line = $order->lines()->sole();
-    expect($order->identity_id)->toBe($buyer->id)->and($order->tax_cents)->toBe(84)->and($order->total_cents)->toBe(1284)
+    expect($order->identity_id)->toBe($buyer->id)->and($row->fresh()->provider_cart['email'])->toBe($buyer->email)
+        ->and($order->tax_cents)->toBe(84)->and($order->total_cents)->toBe(1284)
         ->and($line->listing_id)->toBe($f['listing']->id)->and($state->captures)->toBe(1)->and($state->voids)->toBe(0);
     $action = $base.'/maker/'.$f['maker']->id.'/orders/'.$line->id;
     $this->withSession(['marketplace_identity' => $f['identity']->id])->post($action, ['uuid' => (string) Str::uuid(), 'action' => 'ready'])->assertRedirect();
@@ -3072,7 +3083,11 @@ test('the studio pilot holds the last Shopify trimmer once through a native card
     $this->post($action, $handoff)->assertRedirect();
     expect($line->fresh()->fulfillment_status)->toBe('fulfilled')->and($shop->deltas)->toBe([-1])->and($shop->available)->toBe(0)
         ->and(\App\Models\Marketplace\Audit::where('action', 'native.fulfillment.collected')->where('subject_id', $line->id)->count())->toBe(1);
-})->with(['expiry', 'cancel', 'collect']);
+})->with([
+    'expiry' => ['expiry'], 'cancel' => ['cancel'], 'collect' => ['collect'],
+    'Apple Pay capture' => ['collect', 'apple_pay'], 'Apple Pay cancel' => ['cancel', 'apple_pay'],
+    'Google Pay capture' => ['collect', 'google_pay'], 'Google Pay cancel' => ['cancel', 'google_pay'],
+]);
 
 test('native card pilot voids stale or missing preflight holds before capture', function (string $case) {
     $this->freezeSecond();

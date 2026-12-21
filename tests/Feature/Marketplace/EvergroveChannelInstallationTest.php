@@ -317,12 +317,16 @@ test('a connected owner can choose Shop Pay without releasing marketplace or Sho
     $this->post($url, $data)->assertForbidden();
     $this->withSession(['marketplace_identity' => $this->signer->id]);
     if ($direct) {
-        $this->get($catalog)->assertOk()->assertSee('Check and show Shop Pay')->assertDontSee('fixture-admin-');
+        $this->get($catalog)->assertOk()
+            ->assertSeeTextInOrder(['Choose products', 'Shop Pay', 'Enable Shop Pay', 'Agreement receipts'])
+            ->assertSee('id="shop-pay"', false)
+            ->assertDontSee('fixture-admin-');
         if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
             $this->withVite();
             $directory = storage_path('framework/testing/marketplace-console');
             \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
-            file_put_contents($directory.'/shop-pay.html', $this->get($catalog)->assertOk()->getContent());
+            file_put_contents($directory.'/shop-settings.html', $this->get($catalog)->assertOk()->getContent());
+            file_put_contents($directory.'/shop-pay.html', $this->get($catalog.'?payments=1')->assertOk()->getContent());
         }
     }
     $this->state->wallets = ['APPLE_PAY'];
@@ -350,7 +354,7 @@ test('a connected owner can choose Shop Pay without releasing marketplace or Sho
     expect(\App\Services\Marketplace\MarketplaceHostedShopify::offersShopPay($row))->toBeFalse();
     $row->maker_id = $this->maker->id;
     if ($direct) {
-        $response = $this->get($catalog)->assertOk()->assertSee('Hide Shop Pay');
+        $response = $this->get($catalog.'?payments=1')->assertOk()->assertSee('Hide Shop Pay');
         if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
             file_put_contents($directory.'/shop-pay-selected.html', $response->getContent());
         }

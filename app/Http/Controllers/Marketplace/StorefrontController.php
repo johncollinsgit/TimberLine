@@ -452,7 +452,14 @@ class StorefrontController extends Controller
             }
         }
 
-        return response()->view('marketplace.checkout-status', compact('attempt', 'choices', 'remaining', 'canViewOrder', 'paused'))
+        $makerNames = [];
+        if (($attempt->snapshot['manual_card'] ?? false) && ! in_array($attempt->status, ['paid', 'cancelled', 'expired'], true)) {
+            $makerNames = Maker::where('status', 'approved')
+                ->whereIn('id', array_column($attempt->snapshot['lines'] ?? [], 'maker_id'))
+                ->pluck('name', 'id')->all();
+        }
+
+        return response()->view('marketplace.checkout-status', compact('attempt', 'choices', 'remaining', 'canViewOrder', 'paused', 'makerNames'))
             ->header('Cache-Control', 'private, no-store');
     }
 

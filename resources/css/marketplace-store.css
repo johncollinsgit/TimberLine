@@ -287,3 +287,59 @@ dialog.mm-option-modal{width:min(480px,94vw);max-width:none;max-height:86vh;max-
  .mm-option-modal .mv-heading h2{font-size:18px}
  .mm-option-modal label{font-size:15px}
 }
+
+/* Maker Shopify settings. Keep the connected store and its actions together. */
+.mh-main .ms-catalog:has(> .ms-connected) { max-width:700px; }
+.mh-main .ms-connected {
+    --store-pad:clamp(14px, 3vw, 24px);
+    background:#fffefa;
+    border:1px solid var(--mh-border);
+    border-radius:16px;
+    padding:0 var(--store-pad) 12px;
+    margin-bottom:14px;
+}
+.ms-connected::before {
+    content:"";
+    display:block;
+    height:clamp(62px, 16vw, 108px);
+    background:url('/images/marketplace/welcome/blue-ridge-email.jpg') center 52% / cover;
+    margin:0 calc(-1 * var(--store-pad)) 14px;
+    border-radius:15px 15px 0 0;
+}
+.ms-store-header,.ms-store-actions,.ms-wallet-actions {
+    display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;
+}
+.mh-main .ms-store-header h2 {
+    overflow-wrap:anywhere; font:650 clamp(16px, 2.3vw, 21px)/1.3 Barlow, sans-serif;
+}
+.ms-connected-label { display:inline-flex; align-items:center; gap:6px; color:#236448; font-size:14px; font-weight:600; }
+.ms-connected-label::before { content:""; width:8px; height:8px; border-radius:50%; background:#287555; }
+.ms-store-actions { margin-top:14px; }
+.mh-main .ms-catalog :is(.ms-setting a,.ms-store-actions a,.ms-connected a.ms-billing) {
+    display:flex; align-items:center; min-height:44px; overflow-wrap:anywhere;
+}
+.mh-main .ms-connected p.ms-billing { margin:8px 0 0; font-size:14px; color:#775523; line-height:1.35; }
+.mh-main .ms-catalog .ms-setting { padding:0; border-top:1px solid var(--mh-border); }
+.mh-main .ms-catalog .ms-setting > summary {
+    gap:10px; min-height:52px; flex-wrap:nowrap; overflow-wrap:anywhere; font-size:17px; font-weight:600;
+}
+.mh-main .ms-catalog .ms-setting > summary::after {
+    content:'+'; display:block; font:600 23px/1 system-ui,sans-serif; margin-left:auto;
+}
+.mh-main .ms-catalog .ms-setting[open] > summary::after { content:'−'; }
+.mh-main .ms-catalog .ms-setting summary span { text-decoration:none; font:inherit; }
+.mh-main .ms-catalog .ms-setting summary .ms-switch-state { font-size:15px; margin-left:auto; color:#516359; }
+.mh-main .ms-catalog .ms-wallet summary::after { margin-left:0; }
+.ms-wallet summary small { display:block; font-weight:500; }
+.mh-main .ms-connected .ms-wallet { margin:12px 0 -10px; }
+.mh-main .ms-catalog .ms-wallet p { margin:0 0 8px; }
+.ms-wallet-actions { padding-bottom:14px; }
+.ms-setting .ms-links { margin:0; gap:0 20px; }
+@media(max-width:540px) {
+    .mh-main .ms-catalog :is(.ms-store-actions,.ms-wallet-actions) { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; }
+    .mh-main .ms-catalog :is(.ms-store-actions,.ms-wallet-actions) .button { justify-content:center; padding:9px 8px; }
+}
+@media(max-width:355px) {
+    .mh-main .ms-catalog :is(.ms-store-actions,.ms-wallet-actions) { grid-template-columns:1fr; justify-items:stretch; gap:0; }
+    .ms-store-actions a { justify-content:center; }
+}

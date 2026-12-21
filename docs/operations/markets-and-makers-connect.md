@@ -259,6 +259,25 @@ Anyone on the buyer list can buy any allowed pair. A missing, empty or malformed
 3. The browser requests a fresh server check immediately before Stripe confirmation. The server verifies that a new charge was initiated within two minutes of that check and rechecks eligibility when admitting the hold. A stale Stripe form can still result in a temporary bank hold. The worker voids an ineligible hold through the original PaymentIntent's cancel endpoint and releases stock only after confirmation. A delayed webhook uses charge creation time. Keep card processing and signed callbacks running.
 4. To pause, disable marketplace checkout and refresh all processes. To narrow access, remove the corresponding IDs or pairs and refresh all processes. The payout list independently limits new weekly claims, including when sales are closed. Removing a maker prevents new pilot checkouts and new automatic claims for that maker. Resolve any unpaid earnings before removing a maker. Existing admitted holds, adjustments, captures, refunds and bank reconciliation continue. Do not remove credentials or switch to a different merchant during a pause.
 
+#### Apple Pay and Google Pay
+
+Wallets authorize the same Stripe card PaymentIntent as card entry. The saved
+pickup location or shipping quote, receipt identity, pilot checks, stock
+reservation and cancellation period still apply. Shopify-hosted Shop Pay is
+configured separately by the maker.
+
+1. On the marketplace platform, register the exact HTTPS checkout host under
+   [payment method domains](https://dashboard.stripe.com/settings/payment_method_domains).
+   Check the sandbox and live account separately. Each wallet must also be
+   enabled in the platform's [payment methods](https://dashboard.stripe.com/settings/payment_methods).
+2. In the sandbox, open checkout on an eligible wallet device. Confirm the
+   quoted total, dismiss the sheet and check that card entry still works.
+   On a device without a wallet, verify the card form appears by itself.
+3. Approve a sandbox order. Verify one authorization, the signed event, the
+   30-minute cancellation window and one final capture. Cancel a second
+   order and confirm the hold and stock reservation are released. An offline
+   browser test exercises the callbacks but cannot verify a device wallet.
+
 #### Activation
 
 - Keep the marketplace's public, store and provider checkout controls independent. Use the native everbranch checkout provider. Configure MARKETPLACE_STRIPE_PLATFORM_ENABLED, MARKETPLACE_STRIPE_PLATFORM_ACCOUNT_ID, MARKETPLACE_STRIPE_PLATFORM_SECRET, MARKETPLACE_STRIPE_PLATFORM_LIVE and MARKETPLACE_STRIPE_PLATFORM_WEBHOOK_SECRET together. The platform secret must belong to the account collecting the payment. Keep it distinct from billing. A live key is accepted only in production. Test keys for this path are confined to local and testing environments.
