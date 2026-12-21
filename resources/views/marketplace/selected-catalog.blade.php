@@ -12,28 +12,13 @@
         <h1>Shopify</h1>
         <a class="text-link" href="{{ route('marketplace.public.maker', ['slug'=>$maker->slug, 'section'=>'products', 'visitor'=>1]) }}">View my shop</a>
     </header>
+    @php
+        $wallets = collect($walletOptions)->keyBy('id');
+        $agreements = \App\Services\Marketplace\ChannelAgreement::receipts($maker->id)->get();
+    @endphp
     @if(request('payments') && ! $walletOptions)
-        <p class="ms-status" id="shop-pay">Shop Pay is optional. Connect your Shopify sales channel, then sign in as the owner who linked it to select Shop Pay.</p>
+        <p class="ms-status" id="shop-pay">To set up Shop Pay, connect Shopify and sign in as the store owner.</p>
     @endif
-    @foreach($walletOptions as $option)
-        <section class="ms-status ms-wallet" id="{{ $loop->first ? 'shop-pay' : 'shop-pay-'.$option['id'] }}">
-            <div class="ms-line">
-                <h2>Shop Pay</h2>
-                <span>{{ $option['enabled'] ? 'Selected' : 'Off' }}</span>
-            </div>
-            <p class="ms-wallet-domain">{{ $option['domain'] }}</p>
-            <p>Show an express button on eligible products. Customers pay in your Shopify checkout.</p>
-            <form class="ms-line" method="post" action="{{ route('marketplace.public.selected-catalog.shop-pay', [$maker->id, $option['id']]) }}">
-                @csrf
-                <input type="hidden" name="revision" value="{{ $option['revision'] }}">
-                <button class="button secondary" name="enabled" value="{{ $option['enabled'] ? 0 : 1 }}">{{ $option['enabled'] ? 'Hide Shop Pay' : 'Check and show Shop Pay' }}</button>
-                <a class="text-link" href="https://admin.shopify.com/store/{{ Str::before($option['domain'], '.') }}/settings/payments" target="_blank" rel="noopener noreferrer">Shopify Payments</a>
-            </form>
-        </section>
-    @endforeach
-    @foreach(\App\Services\Marketplace\ChannelAgreement::receipts($maker->id)->get() as $receipt)
-        <a class="text-link" href="{{ route('marketplace.public.channel.agreement-receipt', [$maker->id, $receipt->uuid]) }}">Download agreement receipt · {{ $receipt->payload['domain'] }} · {{ $receipt->created_at->format('M j, Y') }}</a>
-    @endforeach
     @foreach($direct as $connection)
     @if(app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->state($connection->payload['domain']) === 'agreement_required')
         <section class="ms-status">
@@ -47,18 +32,25 @@
         </section>
         @continue
     @endif
-    <section class="ms-status"><h2>Sales channel connected</h2>
-        <p>{{ $connection->payload['domain'] }}</p>
-        <p>Publish products to this channel in Shopify, then choose which options to share here.</p>
-        <div class="ms-line">
-            <a class="button" href="{{ route('marketplace.public.bring', ['id'=>$maker->id, 'store'=>$connection->id]) }}">Choose products</a>
-            <a class="text-link" href="https://admin.shopify.com/store/{{ Str::before($connection->payload['domain'], '.') }}/products">Manage products in Shopify</a>
+    @php
+        $adminUrl = 'https://admin.shopify.com/store/'.Str::before($connection->payload['domain'], '.');
+    @endphp
+    <section class="ms-connected">
+        <div class="ms-store-header">
+            <h2>{{ $connection->payload['domain'] }}</h2>
+            <span class="ms-connected-label">Connected</span>
         </div>
-
+        <div class="ms-store-actions">
+            <a class="button" href="{{ route('marketplace.public.bring', ['id'=>$maker->id, 'store'=>$connection->id]) }}">Choose products</a>
+            <a class="text-link" href="{{ $adminUrl }}/products">Edit in Shopify</a>
+        </div>
         @if(config('evergrove_channel.paid_enabled'))
-            <a class="text-link" href="https://admin.shopify.com/store/{{ Str::before($connection->payload['domain'], '.') }}/charges/{{ config('evergrove_channel.handle') }}/pricing_plans">Review marketplace billing in Shopify</a>
+            <a class="text-link ms-billing" href="{{ $adminUrl }}/charges/{{ config('evergrove_channel.handle') }}/pricing_plans">Review Shopify billing</a>
         @else
-            <p>Paid checkout is off until Shopify billing is verified.</p>
+            <p class="ms-billing">Checkout off until Shopify verifies billing.</p>
+        @endif
+        @if($wallets->has($connection->id))
+            @include('marketplace.partials.shop-pay-option', ['option' => $wallets->get($connection->id), 'showDomain' => false])
         @endif
     </section>
     @endforeach
@@ -67,17 +59,17 @@
         <section class="ms-status">
             <div class="ms-line">
                 <div><h2>{{ $domain ?: 'Link your store' }}</h2>
-                    <p>{{ $page ? 'Choose products for your maker page.' : (!$maker->tenant_id ? 'Sign in to Shopify to link your store to this maker page.' : $state) }}</p>
+                    <p>{{ $page ? 'Choose what to share.' : (!$maker->tenant_id ? 'Sign in to Shopify to link your store to this maker page.' : $state) }}</p>
                 </div>
                 @if($page)<strong class="ms-ok">Catalog connected</strong>@endif
             </div>
             @if($direct->isEmpty() || $page)
                 @if($channel === 'connected')
-                    <p class="ms-channel"><strong>Sales channel connected</strong> · Choose products below and review their commission terms.</p>
+                    <p class="ms-channel"><strong>Sales channel connected</strong></p>
                     @if(config('evergrove_channel.paid_enabled'))
                         <a class="text-link" href="https://admin.shopify.com/store/{{ Str::before($domain, '.') }}/charges/{{ config('evergrove_channel.handle') }}/pricing_plans">Review Shopify billing</a>
                     @else
-                        <p>Paid checkout is off until Shopify billing is verified.</p>
+                        <p>Checkout off until Shopify verifies billing.</p>
                     @endif
                 @elseif(app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->enabled())
                     <details class="ms-channel" @if(in_array($channel,['prepared','expired','agreement_required'], true) || !$domain || $channel === 'unlinked') open @endif>
@@ -107,7 +99,20 @@
             @endif
         </section>
     @endif
-    @if($selected->total() || !$page)
+    @foreach($wallets->except($direct->modelKeys()) as $option)
+        @include('marketplace.partials.shop-pay-option', ['showDomain' => $option['domain'] !== $domain])
+    @endforeach
+    @if($agreements->isNotEmpty())
+        <details class="ms-setting ms-agreements">
+            <summary>Agreement receipts</summary>
+            @foreach($agreements as $receipt)
+                <a class="text-link" href="{{ route('marketplace.public.channel.agreement-receipt', [$maker->id, $receipt->uuid]) }}">
+                    {{ $receipt->payload['domain'] }} · {{ $receipt->created_at->format('M j, Y') }}
+                </a>
+            @endforeach
+        </details>
+    @endif
+    @if($selected->total() || (!$page && $direct->isEmpty()))
     <details class="ms-group" @if(request()->has('selected') || (!$page && $direct->isEmpty())) open @endif>
         <summary>Shared products &amp; drafts <span>{{ $selected->total() }} {{ Str::plural('variant', $selected->total()) }}</span></summary>
         @php
@@ -259,12 +264,12 @@
             </nav>
         </section>
     @endif
-    @if($page)<details class="ms-config"><summary>Store tools</summary>@endif
+    @if($page || $direct->isNotEmpty())<details class="ms-setting"><summary>Store tools</summary>@endif
     <nav class="ms-links" aria-label="Store tools">
         <a href="{{ route('marketplace.public.maker.setup', $maker->id) }}">Seller setup</a>
         <a href="{{ route('marketplace.public.bring', $maker->id) }}">Bring your shop</a>
         <a href="{{ route('marketplace.public.channel.statement', $maker->id) }}">Shopify sales and commissions</a>
     </nav>
-    @if($page)</details>@endif
+    @if($page || $direct->isNotEmpty())</details>@endif
 </div>
 @endsection

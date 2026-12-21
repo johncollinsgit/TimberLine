@@ -1,3 +1,10 @@
+## Markets & Makers product to pickup · December 20, 2026
+
+Invited studio shoppers can add the reviewed item directly, resume their bag
+and check an uncertain payment before retrying. Product pages have compact
+maker and market actions. The receipt shows the saved pickup location and
+ready code. Makers can correct a mistyped code in the same order window.
+
 ## Markets & Makers pickup and checkout · December 20, 2026
 
 Makers see both their final quantity deadline and the earlier time shoppers
@@ -5,6 +12,17 @@ must start checkout. The event page, market shop, product and bag share the
 same countdown. Current booth directions follow the order and pickup
 reminder, including “Booth pending” before assignment. The card form shows
 time left to pay, then a separate countdown for cancellations.
+
+## Markets & Makers checkout and maker Shopify settings · December 20, 2026
+
+Shoppers can expand the order summary on a phone and see it beside payment on
+desktop. Checkout shows the product photo, maker, quantity, total and pickup
+address. Stripe shows Apple Pay or Google Pay above the card form when eligible.
+All three use the same reservation, payment approval and cancellation window.
+
+Connected makers see their store once, with Choose products first. Shop Pay,
+agreement receipts and store tools expand on demand. The payment setup link
+opens Shop Pay directly. Shopify billing and eligibility rules are unchanged.
 
 ## Markets & Makers shipping controls · December 19, 2026
 

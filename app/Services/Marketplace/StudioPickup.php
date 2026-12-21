@@ -5,6 +5,8 @@ namespace App\Services\Marketplace;
 use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
+use App\Models\Marketplace\Order;
+use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\Setting;
 use Carbon\CarbonImmutable;
@@ -101,11 +103,47 @@ final class StudioPickup
             || ! preg_match('/^variant=([0-9]+)$/D', parse_url($item['product_url'] ?? '', PHP_URL_QUERY) ?: '', $variant)
             || $profile['variant_gid'] !== 'gid://shopify/ProductVariant/'.$variant[1]
             || ! filter_var($profile['google_maps'], FILTER_VALIDATE_URL)
-            || ! str_starts_with($profile['google_maps'], 'https://www.google.com/maps/place/')
-            || ! in_array($profile['time_zone'] ?? '', timezone_identifiers_list(), true)) {
+            || ! str_starts_with($profile['google_maps'], 'https://www.google.com/maps/place/')) {
             return null;
         }
 
+        $schedule = $this->schedule($profile);
+
+        return $schedule === null ? null : ['address' => $profile['address'], 'maps' => $profile['google_maps'], ...$schedule];
+    }
+
+    /** A ready order keeps its own directions, even after the last unit sells. */
+    public function forReadyLine(Order $order, OrderLine $line): ?array
+    {
+        if (! $order->canShowPickupCode($line) || $line->eventPickup || $line->fulfilled_at || ! $line->maker
+            || ! empty($order->fulfillment_details['pickup'])) {
+            return null;
+        }
+        $snapshot = $order->checkout?->snapshot;
+        $saved = $snapshot['pickup'] ?? [];
+        $profile = $this->profiles()[$line->maker_id] ?? null;
+        if (! is_array($profile) || ! $this->matches($line->maker, $profile)
+            || ($profile['listing_id'] ?? null) !== $line->listing_id
+            || ! isset($saved['id'], $saved['address'], $saved['name'])
+            || ($profile['pickup_id'] ?? null) !== $saved['id'] || $order->group_key !== 'pickup:'.$saved['id']
+            || ($profile['address'] ?? null) !== $saved['address']
+            || ! collect($snapshot['lines'] ?? [])->contains(fn ($item) => ($item['maker_id'] ?? null) === $line->maker_id
+                && ($item['listing_id'] ?? null) === $line->listing_id && ! isset($item['pickup_terms']))) {
+            return null;
+        }
+        $location = $this->deliveryLocation($line->maker, $line->listing_id);
+        if ($location?->id !== $saved['id'] || $location->name !== $saved['name'] || $location->address !== $saved['address']) {
+            return null;
+        }
+
+        return $this->schedule($profile);
+    }
+
+    private function schedule(array $profile): ?array
+    {
+        if (! in_array($profile['time_zone'] ?? '', timezone_identifiers_list(), true)) {
+            return null;
+        }
         $today = CarbonImmutable::today($profile['time_zone']);
         $review = $profile['reviewed_on'] ?? '';
         // Holiday information and old observations must never turn into a collection promise.
@@ -116,8 +154,7 @@ final class StudioPickup
             && checkdate((int) $date[2], (int) $date[3], (int) $date[1]))->sort()->first();
 
         return [
-            'address' => $profile['address'], 'maps' => $profile['google_maps'],
-            'hours' => $recent ? ($profile['regular_hours'] ?? null) : null,
+            'hours' => $recent && is_string($profile['regular_hours'] ?? null) ? $profile['regular_hours'] : null,
             'closure' => $closed ? CarbonImmutable::parse($closed, $profile['time_zone'])->format('M j') : null,
         ];
     }

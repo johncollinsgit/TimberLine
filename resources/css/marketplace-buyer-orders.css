@@ -1,4 +1,16 @@
-.buyer-orders.mm-main { width:min(100% - 26px,1040px); padding:22px 0; }
+.buyer-orders.mm-main { width:min(100% - 26px,1040px); padding:12px 0; }
+.buyer-orders.mm-main>header { grid-template-columns:1fr auto; gap:8px; margin-bottom:10px; }
+.buyer-orders.mm-main>header h1 { grid-area:1/1; font-size:1.5rem; }
+.buyer-orders.mm-main>header>a:first-child { grid-area:1/2; }
+.buyer-orders.mm-main>header>a:last-child { grid-column:1/-1; }
+.buyer-orders.mm-main>header a, .buyer-orders .buyer-more a, .receipt-heading a, .order-detail .receipt-returns, .order-detail .order-problem>summary {
+    display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:6px 12px; background:white;
+    color:var(--leaf); font-size:.94rem; line-height:1.25; font-weight:600; border:1px solid var(--line); border-radius:10px; text-align:center;
+}
+.buyer-orders.mm-main .buyer-more { display:grid; grid-template-columns:1.3fr 1fr; gap:8px; margin:12px 0; }
+.buyer-orders.mm-main .ms-directory .mm-record>summary::after { border-width:0 3px 3px 0; }
+.buyer-orders.mm-main .ms-orders .mm-record { padding:0; }
+.buyer-orders.mm-main .ms-orders .mm-record>summary { min-height:68px; }
 .buyer-orders .mm-record>summary { list-style:none; }
 .buyer-orders .mm-record>summary::-webkit-details-marker { display:none; }
 .mm-main .ms-directory .buyer-receipt { border:0; margin:0; box-shadow:none; padding:0; }
@@ -19,8 +31,31 @@
 .od-share summary { padding:10px 0; cursor:pointer; font-weight:600; }
 .od-share form { display:grid; gap:12px; }
 .od-card [data-chat-change] button { min-height:42px; }
-#order-messages .od-contact { border:0; border-radius:12px; margin:12px 0; }
+#order-messages.mm-main { margin:0; padding:0; width:100%; }
+#order-messages .od-contact { border:0; margin:8px 0; padding:0; background:none; }
+#order-messages .od-contact>header { display:none; }
+#order-messages .od-contact .od-chat { padding:10px; border:1px solid var(--leaf); border-radius:10px; background:white; justify-content:center; font-size:1rem; }
+#order-messages .od-contact .od-chat svg:last-child { display:none; }
 #order-messages [hidden] { display:none !important; }
+.order-detail.pickup-receipt { width:min(100% - 28px,640px); padding:4px 0 28px; margin-inline:auto; overflow-wrap:anywhere; }
+.order-detail .receipt-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-top:6px; }
+.order-detail .receipt-heading h1 { margin:0; font-size:clamp(1.35rem,5vw,1.65rem); }
+.order-detail .order-problem>summary, .order-detail .receipt-returns { width:100%; }
+.order-detail .panel h2, .order-detail .panel h3 { font-size:1.25rem; }
+.pickup-receipt>p, .pickup-receipt>.panel>p { margin:5px 0 10px; }
+.pickup-receipt>.panel { padding:14px; margin:12px 0; }
+.pickup-receipt .pickup-pass { text-align:center; background:#143c30; color:#fffaf0; border-radius:12px; padding:12px; margin-bottom:14px; }
+.pickup-receipt .pickup-pass>strong { font-size:20px; }
+.pickup-receipt .buyer-token { display:flex; flex-direction:column-reverse; gap:8px; padding:0; scroll-margin-top:8rem; }
+.pickup-receipt .buyer-token p { margin:0; color:inherit; }
+.pickup-receipt .buyer-token strong { display:block; font-size:26px; }
+.pickup-receipt .buyer-token img { background:white; }
+.pickup-receipt .ms-item h2 { margin:0; font-size:20px; }
+.order-detail.pickup-receipt .ms-item .ms-photo { width:48px; height:48px; border-radius:9px; }
+.pickup-receipt .panel>.badge { margin-block:4px 8px; font-size:14px; }
+.pickup-receipt .pickup-place { padding-top:10px; border-top:1px solid #d8e1d8; }
+.pickup-receipt .pickup-place :is(small,strong) { display:block; }
+.pickup-receipt .pickup-directions { display:flex; min-height:46px; justify-content:center; align-items:center; }
 @media(max-width:760px) {
     .buyer-receipt .buyer-item { grid-template-columns:50px minmax(0,1fr); }
     .buyer-receipt .buyer-token { margin-left:-50px; }

@@ -202,12 +202,34 @@ class StorefrontController extends Controller
 
         $identity = $access->identity($request);
 
-        return view('marketplace.editorial-product', [
+        // Only the approved studio binding can replace a second product page.
+        // Hosted checkout, quotes and ordinary variants retain their own selectors.
+        $studioListing = isset($item['checkout_url']) && $item['stock_status'] === 'available'
+            ? app(\App\Services\Marketplace\ShopifyLocationStock::class)->studioListing($maker, $item) : null;
+        $pickup = null;
+        $inviteOnly = false;
+        if ($studioListing && $item['checkout_url'] === route('marketplace.public.product', $studioListing->slug)) {
+            $item['checkout_url'] = null;
+            $inviteOnly = ! app(MarketplacePilotAccess::class)->canShop($identity, $studioListing);
+            if (! $inviteOnly && $studioListing->status === 'approved' && $studioListing->price_cents === $item['price_cents']
+                && app(\App\Services\Marketplace\ExternalOrderStores::class)->available($studioListing)
+                && app(\App\Services\Marketplace\SellerLaunch::class)->allowed($studioListing, 'pickup')) {
+                $locations = $this->pickupLocations($studioListing);
+                if ($locations->count() === 1) {
+                    $pickup = ['listing' => $studioListing, 'identity' => $identity, 'locations' => $locations,
+                        'canPurchase' => true, 'canShip' => false, 'eventChoices' => [],
+                        'prepDays' => \App\Services\Marketplace\MakerShippingSetup::prepDays($studioListing)];
+                }
+            }
+        }
+
+        return response()->view('marketplace.editorial-product', [
+            'pickup' => $pickup, 'inviteOnly' => $inviteOnly,
             'studio' => app(\App\Services\Marketplace\StudioPickup::class)->forProduct($maker, $item),
             'shopIdentity' => $identity, 'savedReferralIds' => $favorites->savedReferralIds($identity), 'referralSource' => 'product',
             'item' => $item, 'maker' => $maker, 'markets' => $profile->markets($maker),
             'people' => $profile->linkedProfiles($maker), 'related' => $goods->where('slug', '!=', $productSlug)->take(4),
-        ]);
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function product(string $slug, Request $request, MarketplaceAccess $access, CustomerFavorites $favorites)
@@ -227,9 +249,20 @@ class StorefrontController extends Controller
         $eventChoices = $storeAvailable && $canPickup ? app(\App\Services\Marketplace\EventPickupOffers::class)->productChoices($listing, $identity) : [];
         $people = app(\App\Services\Marketplace\MakerProfile::class)->linkedProfiles($listing->maker);
 
-        return view('marketplace.product', ['prepDays' => \App\Services\Marketplace\MakerShippingSetup::prepDays($listing), ...compact('listing', 'identity', 'preferences', 'eventChoices', 'people', 'canPurchase', 'canShip'),
+        $inviteOnly = $studio !== null && $canPurchase && ! app(MarketplacePilotAccess::class)->canShop($identity, $listing);
+
+        return response()->view('marketplace.product', ['prepDays' => \App\Services\Marketplace\MakerShippingSetup::prepDays($listing), ...compact('listing', 'identity', 'preferences', 'eventChoices', 'people', 'canPurchase', 'canShip', 'inviteOnly'),
             'markets' => app(\App\Services\Marketplace\MakerProfile::class)->markets($listing->maker),
-            'locations' => PickupLocation::query()->whereIn('id', $canPickup ? ($listing->pickup_location_ids ?? []) : [])->whereNotIn('id', \App\Models\Marketplace\Market::select('pickup_location_id')->whereNotNull('pickup_location_id'))->where('active', true)->get()->filter(fn ($location) => app(\App\Services\Marketplace\MarketplaceMarkets::class)->pickupAvailable($listing->maker, $location->id, $listing->id))]);
+            'locations' => $canPickup ? $this->pickupLocations($listing) : collect(),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    private function pickupLocations(Listing $listing): \Illuminate\Support\Collection
+    {
+        return PickupLocation::query()->whereIn('id', $listing->pickup_location_ids ?? [])
+            ->whereNotIn('id', \App\Models\Marketplace\Market::select('pickup_location_id')->whereNotNull('pickup_location_id'))
+            ->where('active', true)->get()
+            ->filter(fn ($location) => app(\App\Services\Marketplace\MarketplaceMarkets::class)->pickupAvailable($listing->maker, $location->id, $listing->id));
     }
 
     public function maker(string $slug, Request $request, MarketplaceAccess $access, \App\Services\Marketplace\MakerProfile $profile)
@@ -345,8 +378,16 @@ class StorefrontController extends Controller
 
     public function add(Request $request, MarketplaceCheckout $checkout)
     {
-        $data = $request->validate(['listing_id' => 'required|integer', 'quantity' => 'required|integer|min:1|max:99', 'group' => 'required|string|max:80']);
+        $data = $request->validate(['listing_id' => 'required|integer', 'quantity' => 'required|integer|min:1|max:99', 'group' => 'required|string|max:80', 'addition' => 'sometimes|uuid']);
+        $key = $data['addition'] ?? null;
+        $recent = $request->session()->get('marketplace_bag_additions', []);
+        if ($key && in_array($key, $recent, true)) {
+            return redirect('/cart');
+        }
         $checkout->add($request, Listing::query()->findOrFail($data['listing_id']), $data['quantity'], $data['group']);
+        if ($key) {
+            $request->session()->put('marketplace_bag_additions', array_slice([...$recent, $key], -20));
+        }
 
         return redirect('/cart')->with('status', 'Added to your bag.');
     }
@@ -425,14 +466,15 @@ class StorefrontController extends Controller
                     ->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
             }
         }
-        $paused = $attempt->status === 'card_ready' && ! app(MarketplacePilotAccess::class)->canOffer($attempt);
+        $checking = \App\Services\Marketplace\MarketplaceCardWindow::checking($attempt);
+        $paused = ! $checking && $attempt->status === 'card_ready' && ! app(MarketplacePilotAccess::class)->canOffer($attempt);
         if ($request->wantsJson()) {
             $finished = in_array($attempt->status, ['expired', 'cancelled'], true)
                 || ($attempt->status === 'paid' && $attempt->order()->exists());
 
             $status = compact('finished');
             if ($attempt->snapshot['manual_card'] ?? false) {
-                $status['card_state'] = $paused ? 'paused' : $attempt->status;
+                $status['card_state'] = $checking ? 'checking' : ($paused ? 'paused' : $attempt->status);
             }
 
             return response()->json($status)
@@ -452,7 +494,14 @@ class StorefrontController extends Controller
             }
         }
 
-        return response()->view('marketplace.checkout-status', compact('attempt', 'choices', 'remaining', 'canViewOrder', 'paused'))
+        $makerNames = [];
+        if (($attempt->snapshot['manual_card'] ?? false) && ! in_array($attempt->status, ['paid', 'cancelled', 'expired'], true)) {
+            $makerNames = Maker::where('status', 'approved')
+                ->whereIn('id', array_column($attempt->snapshot['lines'] ?? [], 'maker_id'))
+                ->pluck('name', 'id')->all();
+        }
+
+        return response()->view('marketplace.checkout-status', compact('attempt', 'choices', 'remaining', 'canViewOrder', 'paused', 'checking', 'makerNames'))
             ->header('Cache-Control', 'private, no-store');
     }
 

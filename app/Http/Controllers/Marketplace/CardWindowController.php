@@ -33,7 +33,7 @@ class CardWindowController extends Controller
         DB::transaction(function () use ($request, $uuid, $pilot) {
             $row = $this->owned($request, $uuid);
             $locked = Checkout::lockForUpdate()->findOrFail($row->id);
-            abort_unless($locked->status === 'card_ready' && $locked->expires_at->isFuture()
+            abort_unless($locked->status === 'card_ready' && ! MarketplaceCardWindow::checking($locked) && $locked->expires_at->isFuture()
                 && isset($locked->snapshot['pilot_factor_version']) && $pilot->canOffer($locked), 409);
             $cart = $locked->provider_cart;
             $timestamp = now()->timestamp;
@@ -44,15 +44,18 @@ class CardWindowController extends Controller
         return response()->json(['approved' => true])->header('Cache-Control', 'private, no-store');
     }
 
-    public function refresh(Request $request, string $uuid, MarketplaceNativeCheckout $payments): RedirectResponse
+    public function refresh(Request $request, string $uuid, MarketplaceNativeCheckout $payments, MarketplaceCardWindow $window): RedirectResponse
     {
         $row = $this->owned($request, $uuid);
         $next = redirect()->route('marketplace.public.checkout.status', $uuid);
         if (in_array($row->status, MarketplaceCardWindow::OPEN, true)) {
             try {
+                if ($row->status === 'card_ready') {
+                    $window->startConfirmationCheck($row);
+                }
                 $payments->reconcile($row);
             } catch (Throwable) {
-                return $next->withErrors(['checkout' => 'We’re confirming the payment. Check again here before trying another card.']);
+                return $next->withErrors(['checkout' => 'Payment status unavailable. Try again shortly.']);
             }
         }
 

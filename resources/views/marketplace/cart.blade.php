@@ -4,7 +4,7 @@
 <style>
 .page-shell.bag{width:100%;max-width:1050px;padding:16px clamp(12px,3vw,32px) 24px;min-height:0;overflow-wrap:anywhere}
 .market-public-site:has(.bag.page-shell) .notice:not(.error){margin:6px auto 0;padding:6px 12px;font-size:14px;max-width:min(986px,calc(100% - 24px));line-height:1.3}
-.bag h1{font-size:clamp(28px,4vw,36px);margin:0}
+.bag h1{font-size:clamp(24px,3vw,30px);margin:0}
 .bag .panel{padding:clamp(14px,2vw,22px);margin:12px 0;border-radius:14px}
 .bag .cart-line{display:flex;gap:12px;padding:12px 0 8px;margin-top:6px;border-top:1px solid var(--line);border-bottom:0;align-items:flex-start}
 .bag .cart-line+.cart-line{margin-top:0}
@@ -13,11 +13,15 @@
 .bag .cart-line>strong,.bag .cart-line>div>a{font-size:15px;line-height:1.4}
 .bag .cart-line>strong{white-space:nowrap}
 .bag .cart-line p,.bag .subline,.bag .option p{margin:2px 0;line-height:1.35;font-size:14px}
-.bag .text-button,.bag .link,.bag .change summary,.bag .together summary{min-height:44px;display:inline-flex;align-items:center;justify-content:center;text-decoration:underline;text-underline-offset:3px;list-style:none;font-size:14px;color:#24533e}
-.bag .text-button{padding:0 1px}
+.bag .text-button,.bag .link,.bag .change summary,.bag .together summary{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;list-style:none;font-size:14px;font-weight:600;color:#24533e;background:#f7faf6;border:1px solid #ccdaca;border-radius:10px;padding:7px 12px;line-height:1.2;cursor:pointer}
+.bag .text-button:hover,.bag .link:hover,.bag .change summary:hover,.bag .together summary:hover{background:#e8f0e6}
+.bag .line-controls .text-button{padding-inline:9px;background:white}
+.bag .line-controls .text-button:hover{background:#fff6f0;color:#7e3421}
+.bag .summary :is(.link,.text-button){width:100%;margin-top:8px}
+.bag .line-controls .fixed-quantity{font-size:14px;font-weight:600}
 .bag .change,.bag .together{padding:0;border:0;flex:1}
 .bag summary::-webkit-details-marker,.bag .change summary:after,.bag .together summary:after{display:none}
-.bag .line-controls{display:flex;align-items:center;gap:0 14px;justify-content:flex-start;flex-wrap:wrap;margin-top:5px}
+.bag .line-controls{display:flex;align-items:center;gap:6px 8px;justify-content:flex-start;flex-wrap:wrap;margin-top:6px}
 .bag .line-controls>form {flex:none}
 .bag .line-controls .quantity {display:inline-flex;align-items:center;justify-content:center;gap:0;border:1px solid var(--line);border-radius:12px}
 .bag .quantity button{display:grid;place-items:center;width:44px;min-height:44px;background:transparent;border:0;color:var(--leaf);cursor:pointer}
@@ -25,8 +29,10 @@
 .bag .quantity output{min-width:22px;font-size:16px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
 .bag .change{flex-basis:100%;order:2}
 .bag .line-controls .link{order:2}
-@media (max-width:360px) {
-    .bag .cart-line>div:has(+strong) .line-controls { margin-inline-end:-34px; column-gap:10px }
+@media (max-width:430px) {
+    .bag .cart-line>div:has(+strong) .line-controls { margin-inline-end:-34px }
+    .bag .line-controls:has(.quantity) .text-button { min-width:44px }
+    .bag .line-controls:has(.quantity) .text-button span { display:none }
 }
 .bag .cart-line:has(.change[open]){flex-wrap:wrap}
 .bag .cart-line:has(.change[open])>div{order:2;flex-basis:100%}
@@ -41,12 +47,13 @@
 .bag .fine-print{margin:6px 0;line-height:1.4;font-size:13px}
 
 .bag .bag-heading, .bag .amount, .bag .group-heading { display:flex; justify-content:space-between; align-items:center; gap:12px }
-.bag .panel h2 { font-size:22px; margin:0; line-height:1.2 }
+.bag .panel h2 { font-size:20px; margin:0; line-height:1.2 }
 .bag .group-heading { justify-content:flex-start; gap:8px; margin-bottom:6px }
 .bag .group-heading svg { flex:none }
 .bag .amount { margin:0 0 6px; font-variant-numeric:tabular-nums; align-items:baseline; font-size:15px }
 .bag .amount span:last-child, .bag .amount>strong { white-space:nowrap }
 .bag .amount.total { font-size:18px; border-top:1px solid var(--line); padding-top:10px; margin-top:10px }
+.bag .summary>.amount.total:first-child { border-top:0; padding-top:0; margin-top:0 }
 .bag .amount.discount { color:var(--leaf) }
 .bag p { margin:3px 0; line-height:1.4; font-size:14px }
 .bag .checkout-actions { display:grid; gap:8px; margin-top:12px }
@@ -92,12 +99,18 @@
             $blocked = isset($delivery['blocked'][$key]);
             $price = $prices[$key] ?? null;
             $hold = $holds->get($key);
+            // The bag keeps its original quantities until payment settles. Only confirmed changes update the checkout snapshot.
+            $ownCard = ($hold?->snapshot['manual_card'] ?? false) && (!$hold->identity_id || $hold->identity_id === $delivery['viewer']?->id);
+            $retained = $ownCard ? array_column($hold->snapshot['lines'], null, 'cart_key') : [];
+            if ($ownCard && !$shipping) {
+                $first = $hold->snapshot['pickup'] ?? $first;
+            }
         @endphp
         <section class="panel group" aria-labelledby="delivery-{{ $loop->index }}">
             <div>
                 <div class="group-heading">
                     @include('marketplace.partials.maker-glyph', ['glyph' => $shipping ? 'orders' : 'pin'])
-                    <h2 id="delivery-{{ $loop->index }}">{{ $shipping ? 'Ship to you' : 'Pickup · '.($first['title'] ?? $group['label']) }}</h2>
+                    <h2 id="delivery-{{ $loop->index }}">{{ $shipping ? 'Ship to you' : 'Pickup · '.($first['title'] ?? $first['name'] ?? $group['label']) }}</h2>
                 </div>
                 @unless($hold)
                     <p>{{ $units }} {{ Str::plural('item', $units) }} @if($makers > 1) · {{ $makers }} makers @if($price) · One payment @endif @endif</p>
@@ -108,18 +121,21 @@
                     <p><a class="link" href="{{ route('marketplace.public.markets.shop', $first['market_slug']) }}">Shop more makers at {{ $first['title'] }}</a></p>
                 @endif
                 @foreach($group['lines'] as $entry)
+                    @continue($ownCard && !isset($retained[$entry['key']]))
                     @php
                         $item = $entry['listing'];
                         $row = $delivery['items'][$entry['key']];
-                        $quantity = $entry['quantity'];
+                        $saved = $retained[$entry['key']] ?? null;
+                        $quantity = $saved['quantity'] ?? $entry['quantity'];
+                        $photo = $saved['images'][0] ?? $item->images[0] ?? null;
                         $adjustable = !$hold && $row['maximum'] > 0 && (!$row['review'] || $row['maximum'] < $quantity);
                     @endphp
                     <div class="cart-line">
-                        @if($item->images)<img src="{{ $item->images[0] }}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">@endif
+                        @if($photo)<img src="{{ $photo }}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">@endif
                         <div>
-                            <a href="/products/{{ $item->slug }}"><strong>{{ $item->title }}{{ $item->variant_label ? ' · '.$item->variant_label : '' }}</strong></a>
+                            <a href="/products/{{ $item->slug }}"><strong>{{ $saved['title'] ?? $item->title }}{{ $item->variant_label ? ' · '.$item->variant_label : '' }}</strong></a>
                             <p>{{ $item->maker->name }}@if($row['current']['booth'] ?? null) · {{ $row['current']['booth'] }}@endif @unless($adjustable) · Qty {{ $quantity }} @endunless</p>
-                            @if($estimate=\App\Services\Marketplace\MakerShippingSetup::prepEstimate($item))<p>Prep · {{ $estimate }}</p>@endif
+                            @if($estimate = $saved ? ($saved['lead_time'] ?? null) : \App\Services\Marketplace\MakerShippingSetup::prepEstimate($item))<p>Prep · {{ $estimate }}</p>@endif
                             @if(!$hold && isset($row['current']['cutoff_at']))
                                 @include('marketplace.pickup.deadline', ['until' => \Illuminate\Support\Carbon::parse($row['current']['cutoff_at']), 'formatted' => $row['current']['cutoff']])
                             @endif
@@ -128,7 +144,9 @@
                             @endif
                             @unless($hold)
                                 <div class="line-controls">
-                                    @if($adjustable)
+                                    @if($adjustable && $quantity === 1 && $row['maximum'] === 1)
+                                        <span class="fixed-quantity">Qty 1</span>
+                                    @elseif($adjustable)
                                         <form class="quantity" method="post" action="{{ route('marketplace.public.cart.quantity') }}">
                                             @csrf
                                             <input type="hidden" name="key" value="{{ $entry['key'] }}">
@@ -153,11 +171,18 @@
                                     @elseif($shipping && !$delivery['viewer'] && $item->pickup_location_ids)
                                         <a class="link" href="/products/{{ $item->slug }}">Sign in for market pickup</a>
                                     @endif
-                                    <form action="/cart/remove" method="post">@csrf<input type="hidden" name="key" value="{{ $entry['key'] }}"><button class="text-button" aria-label="Remove {{ $item->title }}">Remove</button></form>
+                                    <form action="/cart/remove" method="post">
+                                        @csrf
+                                        <input type="hidden" name="key" value="{{ $entry['key'] }}">
+                                        <button class="text-button" aria-label="Remove {{ $item->title }}">
+                                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16m-11 0V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7"/></svg>
+                                            <span>Remove</span>
+                                        </button>
+                                    </form>
                                 </div>
                             @endunless
                         </div>
-                        @unless($hold)<strong>${{ number_format($item->price_cents*$entry['quantity']/100,2) }}</strong>@endunless
+                        @if(!$hold || $saved)<strong>${{ number_format(($saved['net_unit_cents'] ?? $item->price_cents) * $quantity / 100, 2) }}</strong>@endif
                     </div>
                 @endforeach
             </div>
@@ -165,7 +190,9 @@
                 @if($hold)
                     @include('marketplace.partials.bag-resume')
                 @else
-                    <div class="amount"><span>Items subtotal</span><span>${{ number_format($group['subtotal_cents'] / 100, 2) }}</span></div>
+                    @if(!$price || $shipping || !empty($price['shipping']) || !empty($price['discount']) || $blocked || isset($delivery['pilot_issue'][$key]))
+                        <div class="amount"><span>Items subtotal</span><span>${{ number_format($group['subtotal_cents'] / 100, 2) }}</span></div>
+                    @endif
                     @if(!empty($price['discount']))
                         <div class="amount discount"><span>Market savings</span><span>−${{ number_format($price['discount'] / 100, 2) }}</span></div>
                     @endif
@@ -189,7 +216,7 @@
                             @csrf
                             <input type="hidden" name="group" value="{{ $key }}">
                             <input type="hidden" name="uuid" value="{{ Str::uuid() }}">
-                            <button class="button wide" @disabled(!$checkoutReady)>{{ $checkoutReady ? 'Continue to secure checkout' : 'Checkout opens soon' }}</button>
+                            <button class="button wide" @disabled(!$checkoutReady)>{{ $checkoutReady ? 'Secure checkout' : 'Checkout opens soon' }}</button>
                             @if($checkoutReady && $shopPayReady)
                                 <button class="button wide secondary" name="payment_method" value="shop_pay">Continue with Shop Pay</button>
                             @endif

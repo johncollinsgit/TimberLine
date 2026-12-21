@@ -286,6 +286,18 @@ class MakerController extends Controller
         $data['maker_identity_id'] = $access->identity($request)?->id;
         $fulfillment->fulfill($line, $data['action'], $data, $data['uuid']);
 
+        if ($request->wantsJson() && $data['action'] !== 'shipped') {
+            $line->refresh();
+            $collected = $line->fulfillment_status === 'fulfilled' && $line->fulfilled_at;
+            abort_unless($collected || ($data['action'] === 'ready' && $line->order->canShowPickupCode($line)), 409);
+            $namePickups = $request->attributes->has('studio_maker') ? [] : app(OrderCorrespondence::class)->namePickupLines([$line]);
+
+            return response()->json([
+                'status' => $line->fulfillment_status,
+                'handoff' => $collected ? '' : view('marketplace.partials.sales-fulfill', compact('maker', 'line', 'namePickups'))->fragment('pickup-handoff'),
+            ])->header('Cache-Control', 'private, no-store');
+        }
+
         return back()->with('status', 'Fulfillment updated.');
     }
 

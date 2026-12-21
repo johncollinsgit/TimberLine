@@ -3,30 +3,104 @@
 @push('head')
     @vite('resources/js/marketplace-buyer-orders.js')
 @endpush
-@section('content')<div class="page-shell narrow order-detail"><a href="{{ route('marketplace.public.account.orders') }}" class="back-link">Your orders</a><h1>Order {{ $order->number }}</h1><p>{{ $order->created_at->format('F j, Y') }} · ${{ number_format($order->total_cents/100,2) }} {{ $order->test_mode ? '· Test order' : '' }}</p>@if($order->review_required)<div class="notice">{{ $order->heldForPickupChange() ? 'The market date, location or availability changed. Your payment is recorded and fulfillment is paused. Check your pickup arrangements below.' : 'Payment received. We’re checking your order details before fulfillment.' }}</div>@endif @php($checkoutLines = collect($order->checkout?->snapshot['lines'] ?? [])->keyBy('listing_id'))
-@php($shippingOnly = collect($order->shipping_refunds ?? [])->whereNotNull('operation_uuid'))
+@section('content')
+@php
+    $checkoutLines = collect($order->checkout?->snapshot['lines'] ?? [])->keyBy('listing_id');
+    $shippingOnly = collect($order->shipping_refunds ?? [])->whereNotNull('operation_uuid');
+    $booths = app(\App\Services\Marketplace\EventBooths::class)->forOrders(collect([$order]));
+    $isPickup = str_starts_with($order->group_key, 'pickup:');
+    $pickup = $isPickup ? $order->pickupDetails() : [];
+    $savedLocation = !empty($order->fulfillment_details['pickup']) || !empty($order->checkout?->snapshot['pickup']);
+    $lines = $isPickup ? $order->lines->sortByDesc(fn ($line) => $order->canShowPickupCode($line)) : $order->lines;
+@endphp
+<div @class(['page-shell narrow order-detail', 'pickup-receipt' => $isPickup])>
+<header class="receipt-heading">
+    <h1>Order {{ $order->number }}</h1>
+    <a href="{{ route('marketplace.public.account.orders') }}">All orders</a>
+</header>
+<p>{{ $order->created_at->copy()->timezone('America/New_York')->format('M j, Y') }} · ${{ number_format($order->total_cents/100,2) }} {{ $order->test_mode ? '· Test order' : '' }}</p>
+@if($order->review_required)
+    <div class="notice">{{ $order->heldForPickupChange() ? 'The market date, location or availability changed. Your payment is recorded and fulfillment is paused. Check your pickup arrangements below.' : 'Payment received. We’re checking your order details before fulfillment.' }}</div>
+@endif
 @if($shippingOnly->isNotEmpty())
     <p>Shipping refunded <strong>${{ number_format(($shippingOnly->sum('amount_cents') + $shippingOnly->sum('tax_cents')) / 100, 2) }}</strong> including ${{ number_format($shippingOnly->sum('tax_cents') / 100, 2) }} tax</p>
 @endif
-@php($booths = app(\App\Services\Marketplace\EventBooths::class)->forOrders(collect([$order])))
-@foreach($order->lines as $line)<section class="panel"><div class="ms-item">
+@foreach($lines as $line)
+@php
+    $leadTime = $checkoutLines->get($line->listing_id)['lead_time'] ?? null;
+    $ready = $order->canShowPickupCode($line);
+    $collected = $isPickup && $line->eventPickup?->status !== 'shipping_paid'
+        && $line->fulfillment_status === 'fulfilled' && $line->fulfilled_at;
+    $activePickup = $isPickup && !$order->review_required && $order->status === 'paid'
+        && $line->quantity > $line->refunded_quantity && !$line->fulfilled_at
+        && (!$line->eventPickup || $line->eventPickup->status === 'reserved');
+@endphp
+<section class="panel">
+@if($ready)
+    <div class="pickup-pass">
+        <strong>Ready for pickup</strong>
+        <div class="buyer-token" id="pickup-code-{{ $line->id }}">@include('marketplace.pickup.code', ['line' => $line])</div>
+    </div>
+@elseif($collected)
+    <strong class="badge">Collected</strong>
+@endif
+<div class="ms-item">
 @include('marketplace.partials.sales-image',['photo'=>$order->itemPhoto($line) ?: $line->maker?->avatarUrl()])
-<h2>{{ $line->title }}</h2></div><p>Made by @include('marketplace.partials.order-maker', ['maker' => $line->maker]) · Quantity {{ $line->quantity }} {{ $line->refunded_quantity ? '· '.$line->refunded_quantity.' refunded' : '' }}</p>@php($leadTime = $checkoutLines->get($line->listing_id)['lead_time'] ?? null)
+<h2>{{ $line->title }}</h2></div>
+<p>Made by @include('marketplace.partials.order-maker', ['maker' => $line->maker]) · Quantity {{ $line->quantity }} {{ $line->refunded_quantity ? '· '.$line->refunded_quantity.' refunded' : '' }}</p>
 @if($line->eventPickup)
     <p id="market-pickup-{{ $line->id }}" style="scroll-margin-top:7rem">Market pickup · @include('marketplace.partials.order-market', ['market' => $line->eventPickup->market, 'name' => $line->eventPickup->terms['market'] ?? null])
         @if(isset($booths[$line->id])) · <strong>{{ $booths[$line->id] }}</strong>@endif
     </p>
 @endif
-@include('marketplace.partials.order-estimate', ['leadTime' => $leadTime])
-@if(empty($order->fulfillment_details['fedex_tracking'][$line->id]))
-    <span class="badge">{{ $line->tracking_number && $line->fulfilled_at && $order->group_key === 'shipping' ? 'Handoff reported by maker' : ucfirst($line->fulfillment_status) }}</span>
+@if(!$isPickup || ($activePickup && !$ready && filled($leadTime)))
+    @include('marketplace.partials.order-estimate', ['leadTime' => $leadTime])
+@endif
+@if(empty($order->fulfillment_details['fedex_tracking'][$line->id]) && !$collected && !($isPickup && $line->fulfillment_status === 'ready'))
+    <span class="badge">{{ match (true) {
+        $activePickup && $line->fulfillment_status === 'unfulfilled' => 'Not ready yet',
+        $line->tracking_number && $line->fulfilled_at && $order->group_key === 'shipping' => 'Handoff reported by maker',
+        default => ucfirst($line->fulfillment_status),
+    } }}</span>
 @endif
 @if(!empty($order->fulfillment_details['fedex_tracking'][$line->id]))
 @foreach($order->fulfillment_details['fedex_tracking'][$line->id] as $package)
     <p><span>{{ \App\Services\Marketplace\MarketplaceLabels::trackingLabel($package['status'] ?? null) }}</span>
                             <a class="text-link" href="{{ $package['url'] }}" rel="noreferrer">Track FedEx {{ $package['number'] }}</a></p>
 @endforeach
-@elseif($line->tracking_number)<p>Tracking: @if($line->tracking_url && str_starts_with($line->tracking_url,'https://'))<a href="{{ $line->tracking_url }}" rel="noopener noreferrer">{{ $line->tracking_number }}</a>@else{{ $line->tracking_number }}@endif</p>@endif @if($order->group_key !== 'shipping')@php($pickup=$order->pickupDetails())<p>{{ $pickup['name'] }}<br>{{ $pickup['address'] ?? '' }}</p><p>{{ $pickup['instructions'] }}</p>@if($order->canShowPickupCode($line))<div class="buyer-token" id="pickup-code-{{ $line->id }}">@include('marketplace.pickup.code', ['line' => $line])</div>@endif @endif @include('marketplace.pickup.order', ['pickupRecord' => $line->eventPickup])
+@elseif($line->tracking_number)<p>Tracking: @if($line->tracking_url && str_starts_with($line->tracking_url,'https://'))<a href="{{ $line->tracking_url }}" rel="noopener noreferrer">{{ $line->tracking_number }}</a>@else{{ $line->tracking_number }}@endif</p>@endif
+@php
+    $studio = $ready && $activePickup && $savedLocation ? app(\App\Services\Marketplace\StudioPickup::class)->forReadyLine($order, $line) : null;
+@endphp
+@if($isPickup && (filled($pickup['name'] ?? null) || filled($pickup['address'] ?? null)))
+    <p class="pickup-place">
+        @unless($activePickup || $collected)<small>Original pickup</small>@endunless
+        @if(filled($pickup['name'] ?? null))<strong>{{ $pickup['name'] }}</strong>@endif
+        {{ $pickup['address'] ?? '' }}
+    </p>
+    @if($ready && $activePickup && $savedLocation && filled($pickup['address'] ?? null))
+        @if(filled($studio['hours'] ?? null) || filled($studio['closure'] ?? null))
+            <p>{{ $studio['hours'] }}@if($studio['closure']){{ $studio['hours'] ? ' · ' : '' }}<strong>Closed {{ $studio['closure'] }}</strong>@endif</p>
+        @endif
+        <a class="button pickup-directions" rel="noreferrer" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ rawurlencode($pickup['address']) }}">Directions</a>
+    @endif
+@endif
+@if($activePickup && filled($pickup['instructions'] ?? null))
+    @php
+        $instructions = $pickup['instructions'];
+        if ($ready) {
+            if ($studio) {
+                $instructions = preg_replace('/^Wait for your ready notice and bring your pickup code\./i', 'Bring your pickup code.', $instructions);
+                // The original studio template embedded the schedule. Keep custom arrival instructions.
+                $instructions = preg_replace('/ Regular pickup is (?:[^.!?\r\n]|[ap]\.m\.)+\.(?= Check [^\r\n]+ on Google Maps for holiday hours\.)/i', '', $instructions);
+            }
+            // Keep the maker's arrival instructions, omitting only pre-pickup reminders.
+            $instructions = trim(preg_replace('/(?:^|(?<=[.!?])\s+)(?:please )?wait for (?:your )?(?:ready notice|pickup confirmation|confirmation)(?: before visiting)?(?:[.!]|$)/i', ' ', $instructions));
+        }
+    @endphp
+    @if(filled($instructions))<p class="preserve-lines">{{ $instructions }}</p>@endif
+@endif
+@include('marketplace.pickup.order', ['pickupRecord' => $line->eventPickup])
 @include('marketplace.partials.store-order-status', ['checkoutId' => $order->checkout_id,'makerId' => $line->maker_id])
 @include('marketplace.returns.buyer')</section>@endforeach
 @foreach($order->lines->pluck('eventPickup.market')->filter()->unique('id') as $visit)
@@ -35,8 +109,7 @@
     @endif
 @endforeach
 @if($order->status === 'paid' && !$order->test_mode && !$order->review_required)
-    <section id="order-messages" class="panel mm-main">
-        <h2>Order messages</h2>
+    <section id="order-messages" class="mm-main" aria-label="Order messages">
         @foreach($order->lines->unique('maker_id') as $item)
             @if($item->maker?->status === 'approved')
                 <div class="od-card">
@@ -47,4 +120,4 @@
     </section>
 @endif
 @include('marketplace.partials.order-feedback')
-<p><a href="/policies/return">Marketplace return policy</a></p></div>@endsection
+<a class="receipt-returns" href="/policies/return">Return policy</a></div>@endsection

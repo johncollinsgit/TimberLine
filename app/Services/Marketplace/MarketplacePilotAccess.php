@@ -53,6 +53,11 @@ final class MarketplacePilotAccess
         return true;
     }
 
+    public function canShop(?Identity $buyer, Listing $listing): bool
+    {
+        return ! $this->active() || $this->allows($buyer, [$listing]);
+    }
+
     public function bagIssue(Request $request, string $group, array $listings): ?string
     {
         if (! $this->active()) {

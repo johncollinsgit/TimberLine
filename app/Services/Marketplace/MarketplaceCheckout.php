@@ -136,7 +136,14 @@ class MarketplaceCheckout
         $total = (int) ($cart[$key]['quantity'] ?? 0) + $quantity;
         abort_unless($quantity > 0 && $total <= 99 && count($cart) < 100, 422);
         $studio = app(ShopifyLocationStock::class)->studioLevels($listing);
-        abort_if($studio !== null && ($studio['eb:'.$group] ?? 0) < $total, 422, 'This quantity isn’t available for pickup.');
+        if ($studio !== null && ($studio['eb:'.$group] ?? 0) < $total) {
+            if ($request->filled('addition') && ! $request->expectsJson()) {
+                throw ValidationException::withMessages(['quantity' => $studio === []
+                    ? 'Pickup stock couldn’t be verified. Please try again shortly.'
+                    : 'That many aren’t available for pickup. Try a smaller quantity or check your bag.']);
+            }
+            abort(422, 'This quantity isn’t available for pickup.');
+        }
         abort_unless(app(ExternalOrderStores::class)->available($listing, $total), 423, 'This product is currently available to preview and save.');
         $selection = $request->validate(['agreement' => 'nullable|string|size:64', 'ask_id' => 'nullable|integer|min:1']);
         $policy = app(EventPickupOffers::class)->termsFor($listing, $group, $total, $this->access->identity($request), $selection);

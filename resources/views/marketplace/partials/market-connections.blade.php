@@ -1,7 +1,9 @@
 @if($choices['makers']->isNotEmpty() || $choices['markets']->isNotEmpty())
-    <section class="panel" aria-labelledby="mm-keep">
-        <h2 id="mm-keep">From your purchases</h2>
-        <p>Keep a date or follow a maker in your feed. Neither turns on email or texts.</p>
+    <section @class(['panel' => !($receiptMode ?? false), 'receipt-extras' => $receiptMode ?? false]) aria-labelledby="mm-keep">
+        <h2 id="mm-keep" @class(['sr-only' => $receiptMode ?? false])>From your purchases</h2>
+        @unless($receiptMode ?? false)
+            <p>Keep a date or follow a maker in your feed. Neither turns on email or texts.</p>
+        @endunless
         @foreach($choices['markets'] as $event)
             <form class="inline-actions" method="post" action="{{ route('marketplace.public.market-life.save', $event->id) }}">@csrf
                 <a class="text-link" href="{{ route('marketplace.public.markets.show', $event->slug) }}">{{ $event->name }} · {{ $event->dateLabel() }}</a>
@@ -22,5 +24,8 @@
                 @endif
             </form>
         @endforeach
+        @if($receiptMode ?? false)
+            <p class="fine-print">Saves and follows don’t turn on emails or texts.</p>
+        @endif
     </section>
 @endif

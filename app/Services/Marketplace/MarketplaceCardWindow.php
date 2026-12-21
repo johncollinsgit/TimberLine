@@ -37,6 +37,23 @@ class MarketplaceCardWindow
         return $row;
     }
 
+    public static function checking(Checkout $row): bool
+    {
+        return $row->status === 'card_ready' && (isset($row->provider_cart['confirmation_check'])
+            || $row->failure_code === 'card_reconciliation_required');
+    }
+
+    /** Persist uncertainty before the provider read, including a timeout or interrupted request. */
+    public function startConfirmationCheck(Checkout $checkout): void
+    {
+        DB::transaction(function () use ($checkout) {
+            $row = $this->locked($checkout);
+            if ($row->status === 'card_ready') {
+                $row->update(['provider_cart' => [...$row->provider_cart, 'confirmation_check' => (string) Str::uuid()]]);
+            }
+        });
+    }
+
     public function begin(Checkout $checkout): Checkout
     {
         if ($checkout->status !== 'card_setup') {
@@ -152,7 +169,7 @@ class MarketplaceCardWindow
     private function release(Checkout $row): void
     {
         $cart = $row->provider_cart ?? [];
-        unset($cart['client_secret'], $cart['preview'], $cart['pilot_approvals']);
+        unset($cart['client_secret'], $cart['preview'], $cart['pilot_approvals'], $cart['confirmation_check']);
         $this->stock->settle($row, false);
         $row->update(['status' => 'cancelled', 'provider_cart' => $cart, 'failure_code' => null]);
     }
@@ -290,6 +307,17 @@ class MarketplaceCardWindow
 
                 return $current;
             }
+            if ($current->status === 'card_ready') {
+                $cart = $current->provider_cart;
+                if ($intent['status'] === 'processing' && ! self::checking($current)) {
+                    $current->update(['provider_cart' => [...$cart, 'confirmation_check' => (string) Str::uuid()]]);
+                } elseif ($intent['status'] === 'requires_payment_method' && self::checking($row)
+                    && ($cart['confirmation_check'] ?? null) === ($row->provider_cart['confirmation_check'] ?? null)) {
+                    // A slower, earlier read must never reopen a newer payment attempt.
+                    unset($cart['confirmation_check']);
+                    $current->update(['provider_cart' => $cart, 'failure_code' => null]);
+                }
+            }
             if ($current->status === 'card_pricing' && now()->timestamp >= min($current->provider_cart['pricing_started'] + 180, $current->provider_cart['cancel_until'])) {
                 $current->update(['status' => 'card_cancel']);
             }
@@ -326,9 +354,9 @@ class MarketplaceCardWindow
                     return $current;
                 }
                 $cart = $current->provider_cart;
-                unset($cart['client_secret'], $cart['pilot_approvals']);
+                unset($cart['client_secret'], $cart['pilot_approvals'], $cart['confirmation_check']);
                 $until = $authorized + self::CANCEL_MINUTES * 60;
-                $current->update(['status' => 'card_held', 'expires_at' => now()->setTimestamp($until),
+                $current->update(['status' => 'card_held', 'failure_code' => null, 'expires_at' => now()->setTimestamp($until),
                     'provider_cart' => [...$cart, 'charge_id' => $charge['id'], 'email' => $email, 'authorized_at' => $authorized,
                         'cancel_until' => $until, 'capture_before' => $before]]);
             }
