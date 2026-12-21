@@ -87,11 +87,14 @@ class StorefrontController extends Controller
                 'html' => view('marketplace.partials.feed-entries', $data)->render(),
             ]);
         } else {
-            $makers = Maker::query()->where('status', 'approved')->orderBy('name')->orderBy('id')->limit(4)->get();
+            $starting = $following && $identity && $posts->onFirstPage() && $posts->total() === 0;
+            $near = $starting ? trim($request->validate(['near' => 'nullable|string|max:100'])['near'] ?? '') : '';
+            $makers = $starting ? $feed->firstFollows($identity, $near)
+                : Maker::query()->where('status', 'approved')->orderBy('name')->orderBy('id')->limit(4)->get();
             $localAd = ! $following && $posts->onFirstPage() && $posts->isNotEmpty()
                 ? app(\App\Services\Marketplace\MarketplaceLocalAds::class)->placement($request) : null;
             $authors = $identity ? app(\App\Services\Marketplace\CommunityAuthors::class)->postChoices($identity) : collect();
-            $response = response()->view('marketplace.stories', $data + compact('makers', 'localAd', 'authors'));
+            $response = response()->view('marketplace.stories', $data + compact('makers', 'localAd', 'authors', 'starting', 'near'));
         }
 
         return $response->header('Cache-Control', 'private, no-store')->header('Vary', 'Accept');
@@ -181,8 +184,7 @@ class StorefrontController extends Controller
         $term = trim($request->validate(['q' => 'nullable|string|max:100'])['q'] ?? '');
 
         return response()->view('marketplace.makers', [
-            'makers' => Maker::query()->where('status', 'approved')
-                ->when($term !== '', fn ($q) => $q->where(fn ($q) => $q->whereLike('name', "%$term%")->orWhereLike('city', "%$term%")))
+            'makers' => app(PublicDiscovery::class)->matchingMakers($term)
                 ->orderBy('name')->orderBy('id')->paginate(8)->appends(['q' => $term ?: null]),
             'identity' => $identity,
             'followedMakers' => $identity ? DB::table('marketplace_maker_follows')->where('identity_id', $identity->id)->pluck('maker_id')->flip() : collect(),

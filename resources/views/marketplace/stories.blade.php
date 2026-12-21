@@ -50,7 +50,9 @@
         <section id="feed" class="craft-feed stories-stream" aria-labelledby="feed-title" data-feed-page="{{ $posts->currentPage() }}" data-feed-scope="{{ $feedScope }}">
             @if($posts->previousPageUrl())<a class="feed-page-link" rel="prev" href="{{ $posts->previousPageUrl() }}">Newer stories</a>@endif
             @include('marketplace.partials.feed-entries')
-            @if($posts->isEmpty())
+            @if($starting ?? false)
+                @include('marketplace.partials.first-follows')
+            @elseif($posts->isEmpty())
                 <div class="craft-empty stories-start">
                     <h2>{{ $following && !$identity ? 'See who you follow' : 'Find makers near you' }}</h2>
                     @if($following && !$identity)
@@ -72,10 +74,12 @@
         </section>
     </div>
     <aside class="stories-neighbors" aria-label="Meet the makers">
+        @unless($starting ?? false)
         <div class="board-heading"><h2>Meet your makers</h2><a href="{{ route('marketplace.public.makers') }}">All makers</a></div>
         @foreach($makers as $maker)
             <a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong>@if($maker->city)<small>{{ $maker->city }}</small>@endif</span></a>
         @endforeach
+        @endunless
         <a class="stories-market-link" href="{{ route('marketplace.public.markets') }}"><img src="/images/marketplace/welcome/market.webp" width="500" height="300" alt="" loading="lazy"><strong>See you at the market.</strong><span>Find your next local stop</span></a>
     </aside>
 </div>

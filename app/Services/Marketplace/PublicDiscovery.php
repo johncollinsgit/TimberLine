@@ -7,19 +7,22 @@ use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Market;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class PublicDiscovery
 {
+    public function matchingMakers(string $term): Builder
+    {
+        return Maker::where('status', 'approved')
+            ->when($term !== '', fn ($q) => $q->where(fn ($q) => $q->whereLike('name', "%$term%")->orWhereLike('city', "%$term%")));
+    }
+
     public function makers(string $term, int $page = 1, int $limit = 24): Paginator
     {
-        $rows = Maker::where('status', 'approved')
-            ->when($term !== '', fn ($q) => $q->where(fn ($q) => $q->whereLike('name', "%$term%")->orWhereLike('city', "%$term%")))
-            ->orderBy('name')->orderBy('id')->simplePaginate($limit, page: $page);
-
-        return $rows;
+        return $this->matchingMakers($term)->orderBy('name')->orderBy('id')->simplePaginate($limit, page: $page);
     }
 
     public function markets(string $term, int $page = 1, int $limit = 36): Paginator

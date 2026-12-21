@@ -12,6 +12,7 @@ use App\Models\Marketplace\Membership;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class MarketplaceFeed
@@ -82,6 +83,20 @@ class MarketplaceFeed
         [$image, $caption] = $art[($slot + intdiv(now()->timestamp, 86400)) % count($art)];
 
         return compact('after', 'slot', 'image', 'caption');
+    }
+
+    public function firstFollows(Identity $viewer, string $term): Collection
+    {
+        // Rank by the member's town without placing it in a link or returning it to the browser.
+        $town = $term === '' ? trim((string) DB::table('marketplace_customer_profiles')
+            ->where('identity_id', $viewer->id)->value('town')) : '';
+        $excluded = app(MakerCommunity::class)->edges('person', $viewer->id)
+            ->filter(fn ($edge) => $edge->low_blocked || $edge->high_blocked)->keys()->push($viewer->id);
+
+        return app(PublicDiscovery::class)->matchingMakers($term)
+            ->whereNotIn('id', Membership::select('maker_id')->where('active', true)->whereIn('identity_id', $excluded))
+            ->when($town !== '', fn ($q) => $q->orderByRaw('case when lower(city) = lower(?) then 0 else 1 end', [$town]))
+            ->orderByDesc('approved_at')->orderByDesc('id')->limit(4)->get();
     }
 
     public function page(?Identity $identity, bool $following): LengthAwarePaginator

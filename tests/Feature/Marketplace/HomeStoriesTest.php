@@ -9,6 +9,7 @@ use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Membership;
 use App\Models\User;
 use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
@@ -34,6 +35,51 @@ beforeEach(function () {
     MarketOrganizer::create(['identity_id' => $this->owner->id, 'market_id' => $this->market->id, 'status' => 'approved', 'requested_name' => $this->market->name]);
     $this->note = CommunityEntry::create(['identity_id' => $this->owner->id, 'request_key' => Str::uuid(), 'actor_kind' => 'maker', 'maker_id' => $this->maker->id, 'public_name' => $this->maker->name, 'body' => 'Fresh from the kiln. See you at the market this weekend!', 'status' => 'published', 'published_at' => now()->subMinute()]);
     $this->update = CommunityEntry::create(['identity_id' => $this->owner->id, 'request_key' => Str::uuid(), 'actor_kind' => 'market', 'market_id' => $this->market->id, 'public_name' => $this->market->name, 'body' => 'Meet the neighbors behind your favorite local shops.', 'status' => 'published', 'published_at' => now()->subMinutes(2)]);
+});
+
+it('opens Following with makers from the shopper’s town and then shows only their choices, newest first', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    $url = $this->base.'/stories?feed=following';
+    $this->get($url)->assertOk()->assertSee('See who you follow')->assertDontSee('data-first-follow');
+    $this->withSession(['marketplace_identity' => $this->customer->id]);
+    DB::table('marketplace_customer_profiles')->insert([
+        'identity_id' => $this->customer->id, 'town' => 'greenville', 'bio' => 'Do not share this',
+    ]);
+    foreach (['candles' => ['Ember & Wick', 'Easley'], 'handwoven' => ['River Loom', 'Greenville'], 'flowers' => ['Meadow Stems', 'Pickens']] as $slug => [$name, $city]) {
+        Maker::create(['name' => $name, 'slug' => $slug, 'city' => $city, 'story' => $name, 'status' => 'approved',
+            'approved_at' => now()->subDay(), 'image_url' => '/images/marketplace/categories/'.$slug.'.jpg']);
+    }
+    $export = function ($page, $name) {
+        if (getenv('BASKET_PREVIEW_FIXTURES')) {
+            $dir = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($dir);
+            File::put($dir.'/start-'.$name.'.html', $page->getContent());
+        }
+    };
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $empty = $this->get($url)->assertOk()->assertSee('data-first-follow')->assertDontSee('Do not share this')
+        ->assertSeeInOrder(['River Loom', $this->maker->name, 'Meadow Stems'])
+        ->assertDontSee('value="greenville"', false);
+    $export($empty, 'following');
+    $export($this->get($url.'&near=Easley')->assertOk()->assertSee('Ember & Wick')
+        ->assertDontSee($this->maker->name)->assertSee('data-clear'), 'easley');
+    $this->get($url.'&near=Nowhere')->assertSee('No matches');
+    DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $this->owner->id,
+        'high_id' => $this->customer->id, 'low_blocked' => true]);
+    $this->get($url)->assertDontSee($this->maker->name);
+    DB::table('marketplace_friendships')->where('low_id', $this->owner->id)->update(['low_blocked' => false]);
+    Maker::where('slug', 'candles')->update(['status' => 'pending']);
+    $this->get($url.'&near=Easley')->assertDontSee('Ember & Wick');
+    $follow = $this->base.'/makers/example-clay/follow';
+    $this->post($follow, ['feed' => 'following', 'following' => 1])->assertRedirect($url.'#feed');
+    $stream = $this->get($url)->assertOk()->assertSeeText($this->note->body)->assertDontSee('data-first-follow');
+    $export($stream, 'stream');
+    expect($stream->viewData('posts')->pluck('kind')->all())->toBe(['community', 'maker']);
+    $this->note->replicate()->forceFill(['request_key' => Str::uuid(), 'body' => 'New mugs', 'published_at' => now()])->save();
+    $this->get($url)->assertSeeInOrder(['New mugs', $this->note->body])->assertDontSee('data-first-follow');
+    Http::assertNothingSent();
 });
 
 it('offers six destinations without a welcome gate and reserves personal shortcuts for signed-in customers', function () {

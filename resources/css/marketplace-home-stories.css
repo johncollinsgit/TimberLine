@@ -334,3 +334,18 @@
 .stories-start form {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
 .stories-start form input {min-width:0;flex:1 1 10rem;font:400 16px var(--sans);min-height:46px}
 .stories-start form button {min-height:46px;flex:1 0 auto}
+.start-follow {margin:12px 0;padding:18px;border:1px solid var(--line);background:var(--white,#fff);border-radius:16px}
+.start-follow h2 {font:600 21px/1.2 var(--market-display);margin:0 0 14px;text-wrap:balance}
+.start-follow form {display:flex;align-items:center;gap:8px;margin:0}
+.start-follow .start-search {margin-bottom:6px}
+.start-follow .start-search input {min-width:0;flex:1;font:400 16px var(--sans);min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.start-follow .button {min-height:44px;padding:8px 14px;border-radius:12px}
+.start-maker,.start-maker a {display:flex;align-items:center;gap:10px;min-width:0}
+.start-maker {padding:12px 0}
+.start-maker+.start-maker {border-top:1px solid var(--line)}
+.start-maker a {flex:1;overflow-wrap:anywhere;text-decoration:none;color:inherit}
+.start-maker .craft-avatar {flex:none;width:52px;height:52px;border-radius:14px;object-fit:cover}
+.start-maker small {display:block;font:450 14px/1.4 var(--sans);color:var(--muted)}
+.start-follow>a {display:flex;margin-top:8px}
+@media (max-width:700px){.start-follow{margin:12px;padding:14px}}
+@media (max-width:360px){.start-follow .button{padding-inline:10px}.start-maker .craft-avatar{height:42px;width:42px}}
