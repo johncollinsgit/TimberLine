@@ -114,6 +114,19 @@ The separate invited buyer, maker/listing, payout, seller approval and manual
 card checks still apply. Repeat the pickup rehearsal after changing the
 binding or listing. Only that product can prove the studio rehearsal.
 
+In **Shop setup**, the invited maker sees the reviewed item and its current
+status. A pickup-only invitation leaves the maker's saved shipping preferences
+intact. Review the selling agreement, confirm the pickup details and review
+the product before using **Test pickup**. The test reads the available units
+at the bound Shopify location. It places no hold. The owner must confirm
+media rights and accept the current community promise once per shop.
+
+Check the studio or event tax address when activating pickup. An active
+location needs a US street address, city, postal abbreviation and ZIP or
+ZIP+4. An inactive location can be saved without an address for tax.
+The same checks run during pickup testing and before a card tax quote.
+A rejected pickup tax quote releases the hold before card payment begins.
+
 In Operations → Payments, verify invited sign-in and blocked guest checkout.
 Use **Studio pickup only** after checking the named item's location, hours,
 preparation time and handoff. If the studio is missing, check the approved

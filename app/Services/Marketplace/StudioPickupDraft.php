@@ -44,8 +44,7 @@ final class StudioPickupDraft
             abort_unless(($profile['pickup_id'] ?? null) === $pickupId && ($profile['listing_id'] ?? null) === $listing->id
                 && app(StudioPickup::class)->permits($maker, $pickupId, $listing->id)
                 && ($profile['address'] ?? null) === $pickup->address && filled($pickup->instructions)
-                && ! array_diff(['line1', 'city', 'state', 'postal_code', 'country'], array_keys(array_filter($pickup->tax_address ?? [])))
-                && $pickup->tax_address['country'] === 'US' && preg_match('~^gid://shopify/Location/([1-9][0-9]*)$~D', $profile['location_gid'] ?? '', $location),
+                && $pickup->hasValidTaxAddress() && preg_match('~^gid://shopify/Location/([1-9][0-9]*)$~D', $profile['location_gid'] ?? '', $location),
                 409, 'Check the studio address, pickup instructions and approved Shopify location.');
 
             $this->assertUnused($listing, $pickupId);

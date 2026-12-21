@@ -62,7 +62,8 @@ class SellerLaunch
         }
         if (in_array($path, ['marketplace', 'both'], true)) {
             $setup = MakerShippingSetup::forMaker($maker);
-            if ($setup['shipping'] ?? false) {
+            // The invited studio item is pickup-only. Leave the maker's normal shipping settings intact.
+            if (($setup['shipping'] ?? false) && (! $setup['pickup'] || ! $this->studioItem($maker))) {
                 $methods['shipping'] = 'FedEx shipping';
             }
             if ($setup['pickup'] ?? false) {
@@ -176,6 +177,46 @@ class SellerLaunch
         return compact('plan', 'path', 'methods', 'listings', 'accepted', 'hosted', 'terms', 'native', 'promised', 'studio', 'connected', 'billingDomains', 'checked', 'revision');
     }
 
+    /** Identify the one invited studio product without polling Shopify or assuming it is approved. */
+    private function studioItem(Maker $maker): ?array
+    {
+        if (config('marketplace.checkout_provider') !== 'everbranch' || config('marketplace.stripe_platform.event_cards')) {
+            return null;
+        }
+        $pairs = MarketplacePilotParticipants::entries('pilot_maker_listings', 2);
+        if (count($pairs) !== 1 || ! str_starts_with($pairs[0], $maker->id.':')) {
+            return null;
+        }
+        $item = $maker->listings()->find((int) explode(':', $pairs[0])[1]);
+        $binding = $item ? ShopifyLocationStock::binding($item) : null;
+        if (! $binding || (int) $binding->subject_id !== $item->id
+            || ! isset($binding->payload['variant'], $binding->payload['location'])
+            || ! app(StudioPickup::class)->stockPickup($maker, $item->id, $binding->payload)) {
+            return null;
+        }
+
+        return [$item, $binding];
+    }
+
+    public function studioSetup(Maker $maker, array $summary): ?array
+    {
+        if (! isset($summary['methods']['pickup']) || ! ($pair = $this->studioItem($maker))) {
+            return null;
+        }
+        [$item, $binding] = $pair;
+        $place = app(StudioPickup::class)->deliveryLocation($maker, $item->id);
+        $waiting = match (true) {
+            ! app(MarketplaceRates::class)->accepted($item) => 'Review your maker agreement to continue.',
+            $item->status !== 'approved' => 'Pickup testing opens after product approval.',
+            ! $place || ! $place->hasValidTaxAddress() || ! filled($place->instructions) => 'Our team needs to confirm the studio pickup details.',
+            ! app(ShopifyLocationStock::class)->studioGroup($item, $binding) => 'Our team needs to connect the studio stock.',
+            default => null,
+        };
+
+        return ['title' => $item->title, 'status' => $item->status, 'waiting' => $waiting,
+            'prep' => MakerShippingSetup::prepDays($item, $maker)];
+    }
+
     public function rehearsal(Maker $maker, string $method, ?array $address): array
     {
         $s = $this->summary($maker);
@@ -195,6 +236,10 @@ class SellerLaunch
             throw ValidationException::withMessages(['shopify' => 'Connect your store, accept the fee and confirm the Shopify billing plan.']);
         }
         $studioId = $method === 'pickup' ? ShopifyLocationStock::pilotListingId($maker) : null;
+        $setup = $method === 'pickup' ? $this->studioSetup($maker, $s) : null;
+        if (isset($setup['waiting'])) {
+            throw ValidationException::withMessages(['test' => $setup['waiting']]);
+        }
         foreach ($s['accepted'] as $item) {
             if ($studioId && $item->id !== $studioId) {
                 continue;
@@ -215,7 +260,7 @@ class SellerLaunch
                 foreach ($item->pickup_location_ids ?? [] as $location) {
                     $place = PickupLocation::find($location);
                     if (! $place || ! in_array('eb:pickup:'.$location, $levels, true) || ! app(MarketplaceMarkets::class)->pickupAvailable($maker, $location, $item->id)
-                        || ! collect(['line1', 'city', 'state', 'postal_code', 'country'])->every(fn ($key) => filled($place->tax_address[$key] ?? null))) {
+                        || ! $place->hasValidTaxAddress()) {
                         continue;
                     }
                     if (\App\Models\Marketplace\Market::where('pickup_location_id', $location)->exists()
@@ -231,6 +276,10 @@ class SellerLaunch
                     return compact('signature') + ['summary' => $item->title.' · '.$place->name.' · '.$instructions];
                 }
             }
+        }
+
+        if ($setup) {
+            throw ValidationException::withMessages(['test' => 'Check that '.$setup['title'].' is available in Shopify at your studio, then try again.']);
         }
 
         throw ValidationException::withMessages(['test' => 'Check approved products, accepted terms and dedicated stock for this delivery option. Market pickup also needs an active offer and a confirmed location.']);

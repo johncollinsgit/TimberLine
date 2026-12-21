@@ -319,7 +319,7 @@ class OperatorController extends Controller
     {
         if (config('marketplace.checkout_provider') === 'everbranch') {
             $data = $request->validate(['name' => 'required|string|max:160', 'address' => 'required|string|max:3000', 'instructions' => 'required|string|max:3000']);
-            $tax = $request->validate(['tax_address' => 'nullable|array', 'tax_address.line1' => 'required_if:active,1|nullable|string|max:200', 'tax_address.city' => 'required_if:active,1|nullable|string|max:100', 'tax_address.state' => 'required_if:active,1|nullable|regex:/^[A-Z]{2}$/', 'tax_address.postal_code' => 'required_if:active,1|nullable|regex:/^[0-9]{5}(-[0-9]{4})?$/', 'tax_address.country' => 'required_if:active,1|nullable|in:US']);
+            $tax = $request->validate(PickupLocation::taxAddressRules($request->boolean('active')));
             $location = PickupLocation::create([...$data, ...$tax, 'shopify_location_gid' => 'eb:'.Str::uuid(), 'active' => $request->boolean('active')]);
             $location->forceFill(['shopify_location_gid' => 'eb:pickup:'.$location->id])->save();
 

@@ -307,9 +307,8 @@ class MarketplaceNativeCheckout
             $checkout = Checkout::create(['uuid' => $uuid, 'session_hash' => $owner, 'identity_id' => app(MarketplaceAccess::class)->identity($request)?->id, 'provider' => $provider, 'connection_id' => null, 'group_key' => $group, 'status' => 'creating', 'expires_at' => now()->addMinutes($manual ? MarketplaceCardWindow::PAY_MINUTES : 45), 'snapshot' => ['fingerprint' => $fingerprint, ...($shared ? ['shopify_stock' => true] : []), ...($carrier ? ['carrier' => $carrier] : []), 'merchant' => $merchant, 'lines' => $lines, 'shipping_by_maker' => $shippingByMaker, 'shipping_cents' => $shippingCollected, 'shipping_subsidy_cents' => $shippingSubsidy, 'shipping_subsidy_actor' => $shippingActor, 'subsidy_limit_cents' => $subsidy, 'nonce' => Str::random(40)]]);
             if ($group !== 'shipping') {
                 $pickup = \App\Models\Marketplace\PickupLocation::findOrFail((int) substr($group, 7));
-                $taxAddress = $pickup->tax_address ?? [];
-                abort_unless(collect(['line1', 'city', 'state', 'postal_code', 'country'])->every(fn ($key) => ! empty($taxAddress[$key])) && $taxAddress['country'] === 'US', 422, 'This pickup location’s tax address needs to be completed.');
-                $checkout->forceFill(['snapshot' => [...$checkout->snapshot, 'pickup' => ['id' => $pickup->id, 'name' => $pickup->name, 'address' => $pickup->address, 'instructions' => $pickup->instructions, 'tax_address' => $taxAddress]]])->save();
+                abort_unless($pickup->hasValidTaxAddress(), 422, 'This pickup location needs an updated tax address. Please contact support.');
+                $checkout->forceFill(['snapshot' => [...$checkout->snapshot, 'pickup' => ['id' => $pickup->id, 'name' => $pickup->name, 'address' => $pickup->address, 'instructions' => $pickup->instructions, 'tax_address' => $pickup->tax_address]]])->save();
             }
             if ($manual) {
                 $checkout->update(['status' => 'card_setup', 'snapshot' => [...$checkout->snapshot, 'manual_card' => true,

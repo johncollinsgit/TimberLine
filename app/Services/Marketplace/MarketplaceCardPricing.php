@@ -6,11 +6,14 @@ use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
+use App\Models\Marketplace\PickupLocation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class MarketplaceCardPricing
 {
+    public const PICKUP_TAX_ERROR = 'We couldn’t confirm tax for this pickup location. Try again later or contact support.';
+
     public function __construct(private MarketplaceFedEx $carrier, private MarketplaceStripePlatform $platform) {}
 
     public function delivery(array $snapshot): ?array
@@ -76,8 +79,12 @@ class MarketplaceCardPricing
 
     public function quote(array $snapshot, string $key): array
     {
-        $address = $this->delivery($snapshot)['address'] ?? $snapshot['pickup']['tax_address'];
-        abort_unless($address['country'] === 'US', 422);
+        $delivery = $this->delivery($snapshot);
+        $address = $delivery['address'] ?? $snapshot['pickup']['tax_address'] ?? null;
+        if (! $delivery && ! PickupLocation::validTaxAddress($address)) {
+            throw ValidationException::withMessages(['pickup_tax' => self::PICKUP_TAX_ERROR]);
+        }
+        abort_unless(($address['country'] ?? null) === 'US', 422);
         $lines = array_map(fn ($line) => [
             'amount' => $line['quantity'] * $line['net_unit_cents'], 'quantity' => $line['quantity'],
             'reference' => (string) $line['listing_id'], 'tax_behavior' => 'exclusive',
@@ -90,6 +97,9 @@ class MarketplaceCardPricing
         $response = $this->platform->forOrder($snapshot['merchant'])->withHeaders(['Idempotency-Key' => 'mm-tax-'.$key])
             ->post('https://api.stripe.com/v1/tax/calculations', $payload);
         if (! $response->successful()) {
+            if (! $delivery) {
+                throw ValidationException::withMessages(['pickup_tax' => self::PICKUP_TAX_ERROR]);
+            }
             throw ValidationException::withMessages(['checkout' => 'We couldn’t confirm the tax. Please review your delivery details.']);
         }
         $tax = $response->json();
