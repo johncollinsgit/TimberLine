@@ -86,19 +86,23 @@
                         default => 'View finances',
                     } }}</span>
                 </a>
-                <a class="step" href="/maker/{{ $maker->id }}/bring"><b>Bring your products</b><span>{{ $listings->count() }} approved</span></a>
-                <a class="step" href="/maker/{{ $maker->id }}?tab=products"><b>Products & stock</b><span>Manage</span></a>
+                @if($studioSetup)
+                    <a class="step" href="/maker/{{ $maker->id }}?tab=products"><b>{{ $studioSetup['title'] }}</b><span>{{ ucfirst($studioSetup['status']) }}</span></a>
+                @else
+                    <a class="step" href="/maker/{{ $maker->id }}/bring"><b>Bring your products</b><span>{{ $listings->count() }} approved</span></a>
+                    <a class="step" href="/maker/{{ $maker->id }}?tab=products"><b>Products & stock</b><span>Manage</span></a>
+                @endif
             @endif
             @if(isset($methods['shopify']))
                 <a class="step" href="/maker/{{ $maker->id }}/store-catalog"><b>Shopify catalog</b><span>{{ $connected ? $hosted->count().' visible' : 'Connect' }}</span></a>
             @endif
             @if($native)
-                <a class="step" href="/maker/{{ $maker->id }}/delivery"><b>Delivery</b><span>{{ implode(' + ',array_diff_key($methods,['shopify'=>true])) ?: 'Choose' }}</span></a>
+                <a class="step" href="/maker/{{ $maker->id }}/delivery"><b>Delivery</b><span>{{ $studioSetup && $studioSetup['prep'] === null ? 'Set prep time' : (implode(' + ',array_diff_key($methods,['shopify'=>true])) ?: 'Choose') }}</span></a>
             @endif
-            @if(isset($methods['pickup']) || ! $native)
+            @if(!$studioSetup && (isset($methods['pickup']) || ! $native))
                 <a class="step" href="/maker/{{ $maker->id }}/markets/plan"><b>Your market dates</b><span>Plan</span></a>
             @endif
-            @if(isset($methods['pickup']) && $maker->status==='approved')
+            @if(!$studioSetup && isset($methods['pickup']) && $maker->status==='approved')
                 <a class="step" href="{{ route('marketplace.public.pickup.maker',$maker->id) }}"><b>Pickup locations</b><span>Set offers</span></a>
             @endif
             @if(isset($methods['shopify']))
@@ -119,6 +123,16 @@
                 @if($maker->status==='approved')<a class="text-link" href="{{ route('marketplace.public.maker',$maker->slug) }}">View as visitor</a>@endif
             </details>
             @foreach($methods as $method=>$label)
+                @if($method==='pickup' && $studioSetup)
+                    @php($label = 'Studio pickup')
+                    @if($studioSetup['waiting'])
+                        <details open>
+                            <summary><b>Studio pickup</b><span>Next step</span></summary>
+                            <p>{{ $studioSetup['waiting'] }}</p>
+                        </details>
+                        @continue
+                    @endif
+                @endif
                 <details @if(!$checked[$method]['tested'] && $maker->status==='approved') open @endif>
                     <summary><b>{{ $label }}</b><span>{{ $checked[$method]['passed'] ? 'HQ verified' : ($checked[$method]['tested'] ? 'Check passed' : 'Test needed') }}</span></summary>
                     @if($checked[$method]['tested'])<p>{{ $plan['tests'][$method]['summary'] }}</p>@endif
@@ -127,19 +141,24 @@
                             <input type="hidden" name="revision" value="{{ $revision }}"><input type="hidden" name="method" value="{{ $method }}">
                             @if($method==='shipping')<p>Use a test delivery address to quote one stocked item. No postage will be bought.</p>
                                 @include('marketplace.partials.fedex-address')
+                            @elseif($method==='pickup' && $studioSetup)<p>Check Shopify stock and pickup details for {{ $studioSetup['title'] }}.</p>
                             @elseif($method==='pickup')<p>Check stock, your location and the terms your customer will see.</p>
                             @else<p>Check your billing subscription and an available variant. Your customer pays on Shopify.</p>@endif
-                            <button class="button secondary" name="action" value="test">Test {{ $label }}</button>
+                            <button class="button secondary" name="action" value="test">Test {{ $method==='pickup' ? 'pickup' : $label }}</button>
                         </form>
                     @else<p>Available after profile approval.</p>@endif
                 </details>
             @endforeach
-            @if(isset($plan['submitted']) && !collect($checked)->contains('tested',false))
+            @if(!empty($studioSetup['waiting']))
+                {{-- The reason is next to the studio step. --}}
+            @elseif(isset($plan['submitted']) && !collect($checked)->contains('tested',false))
                 <p role="status">{{ collect($checked)->contains('passed',false) ? 'With our team for review.' : 'Setup submitted. Payment availability is controlled separately.' }}</p>
             @elseif(!collect($checked)->contains('tested',false) && (!$native || isset($methods['pickup']) || isset($methods['shipping'])))
                 <form method="post" class="stack" style="margin-top:20px">@csrf
                     <input type="hidden" name="revision" value="{{ $revision }}">
-                    @include('marketplace.partials.maker-promise')
+                    @unless($myPromise)
+                        @include('marketplace.partials.maker-promise')
+                    @endunless
                     <label class="choice"><input type="checkbox" name="rights" value="1" required>I own or have permission to share the images, footage and music I post.</label>
                     <button class="button" name="action" value="submit">Submit for review</button>
                 </form>

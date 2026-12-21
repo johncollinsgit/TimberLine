@@ -35,7 +35,7 @@
                     <summary>
                         <span class="ms-item">
                             @include('marketplace.partials.sales-image', ['photo'=>$product->snapshot['photo'] ?? null])
-                            <span><strong data-ms-name>{{ $product->title }}</strong><small>Shopify · {{ $options->count() }} {{ Str::plural('variant', $options->count()) }}</small></span>
+                            <span><strong data-ms-name>{{ $product->title }}</strong><small>Shopify checkout · {{ $options->count() }} {{ Str::plural('variant', $options->count()) }}</small></span>
                         </span>
                         <span><span class="ms-pill">Shared</span></span>
                         <span>{{ $total === null ? 'See variants' : number_format($total).' '.Str::plural('unit', $total) }}</span>

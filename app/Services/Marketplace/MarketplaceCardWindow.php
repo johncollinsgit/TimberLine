@@ -54,14 +54,17 @@ class MarketplaceCardWindow
             if (($merchant['stripe_platform'] ?? false) && $merchant['livemode'] && ! isset($checkout->provider_cart['quote'])) {
                 app(MarketplaceTransferFunds::class)->assertPilotFunded($merchant);
             }
-        } catch (Throwable) {
+        } catch (Throwable $error) {
             DB::transaction(function () use ($checkout) {
                 $locked = $this->locked($checkout);
                 if ($locked->status === 'card_setup' && ! isset($locked->provider_cart['quote'])) {
                     $this->release($locked);
                 }
             });
-            throw ValidationException::withMessages(['checkout' => 'We couldn’t verify the total. Your card hasn’t been charged. Review your bag and try again.'])->redirectTo('/cart');
+            $message = $error instanceof ValidationException && isset($snapshot['pickup'], $error->errors()['pickup_tax'])
+                ? MarketplaceCardPricing::PICKUP_TAX_ERROR.' Your card hasn’t been charged.'
+                : 'We couldn’t verify the total. Your card hasn’t been charged. Review your bag and try again.';
+            throw ValidationException::withMessages(['checkout' => $message])->redirectTo('/cart');
         }
         $checkout = DB::transaction(function () use ($checkout, $quote) {
             $cap = app(MarketplacePilotCap::class);

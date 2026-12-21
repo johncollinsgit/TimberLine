@@ -259,10 +259,8 @@ class MarketController extends Controller
 
     public function save(Request $request)
     {
-        $data = $request->validate([...MarketLocation::RULES, 'market_id' => 'nullable|integer', 'name' => 'required|string|max:160', 'kind' => 'required|in:market,show,popup', 'status' => 'required|in:draft,published,cancelled,completed', 'description' => 'nullable|string|max:10000', 'address' => 'required|string|max:3000', 'image_url' => 'nullable|url:https|max:1000', 'timezone' => 'required|timezone', 'starts_at' => 'required|date', 'ends_at' => 'required|date|after:starts_at', 'pickup_cutoff_at' => 'nullable|date|before_or_equal:ends_at', 'pickup_instructions' => 'nullable|string|max:3000', 'tax_address' => 'nullable|array', 'tax_address.line1' => 'nullable|string|max:200', 'tax_address.city' => 'nullable|string|max:100', 'tax_address.state' => 'nullable|string|size:2', 'tax_address.postal_code' => 'nullable|regex:/^[0-9]{5}(-[0-9]{4})?$/', 'tax_address.country' => 'nullable|in:US']);
-        if ($request->boolean('offer_pickup') && $data['status'] === 'published') {
-            $request->validate(['tax_address.line1' => 'required|string|max:200', 'tax_address.city' => 'required|string|max:100', 'tax_address.state' => 'required|regex:/^[A-Z]{2}$/', 'tax_address.postal_code' => 'required|regex:/^[0-9]{5}(-[0-9]{4})?$/', 'tax_address.country' => 'required|in:US']);
-        }
+        $pickupActive = $request->boolean('offer_pickup') && $request->input('status') === 'published';
+        $data = $request->validate([...MarketLocation::RULES, 'market_id' => 'nullable|integer', 'name' => 'required|string|max:160', 'kind' => 'required|in:market,show,popup', 'status' => 'required|in:draft,published,cancelled,completed', 'description' => 'nullable|string|max:10000', 'address' => 'required|string|max:3000', 'image_url' => 'nullable|url:https|max:1000', 'timezone' => 'required|timezone', 'starts_at' => 'required|date', 'ends_at' => 'required|date|after:starts_at', 'pickup_cutoff_at' => 'nullable|date|before_or_equal:ends_at', 'pickup_instructions' => 'nullable|string|max:3000', ...PickupLocation::taxAddressRules($pickupActive)]);
         DB::transaction(function () use ($data, $request): void {
             $proposal = null;
             if ($request->filled('proposal_id')) {
