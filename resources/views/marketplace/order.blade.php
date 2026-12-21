@@ -56,17 +56,17 @@
 @if(!$isPickup || ($activePickup && !$ready && filled($leadTime)))
     @include('marketplace.partials.order-estimate', ['leadTime' => $leadTime])
 @endif
-@if(empty($order->fulfillment_details['fedex_tracking'][$line->id]) && !$collected && !($isPickup && $line->fulfillment_status === 'ready'))
+@if(empty($order->parcelTracking($line->id)) && !$collected && !($isPickup && $line->fulfillment_status === 'ready'))
     <span class="badge">{{ match (true) {
         $activePickup && $line->fulfillment_status === 'unfulfilled' => 'Not ready yet',
         $line->tracking_number && $line->fulfilled_at && $order->group_key === 'shipping' => 'Handoff reported by maker',
         default => ucfirst($line->fulfillment_status),
     } }}</span>
 @endif
-@if(!empty($order->fulfillment_details['fedex_tracking'][$line->id]))
-@foreach($order->fulfillment_details['fedex_tracking'][$line->id] as $package)
-    <p><span>{{ \App\Services\Marketplace\MarketplaceLabels::trackingLabel($package['status'] ?? null) }}</span>
-                            <a class="text-link" href="{{ $package['url'] }}" rel="noreferrer">Track FedEx {{ $package['number'] }}</a></p>
+@if(!empty($order->parcelTracking($line->id)))
+@foreach($order->parcelTracking($line->id) as $package)
+    <p><span>{{ \App\Services\Marketplace\MarketplaceLabels::trackingLabel($package['status'] ?? null, $package['carrier'] ?? 'FedEx') }}</span>
+                            <a class="text-link" href="{{ $package['url'] }}" rel="noreferrer">Track {{ $package['carrier'] ?? 'FedEx' }} {{ $package['number'] }}</a></p>
 @endforeach
 @elseif($line->tracking_number)<p>Tracking: @if($line->tracking_url && str_starts_with($line->tracking_url,'https://'))<a href="{{ $line->tracking_url }}" rel="noopener noreferrer">{{ $line->tracking_number }}</a>@else{{ $line->tracking_number }}@endif</p>@endif
 @php

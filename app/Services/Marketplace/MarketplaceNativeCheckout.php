@@ -190,7 +190,7 @@ class MarketplaceNativeCheckout
             $shippingEntries = [];
             $fedex = app(MarketplaceFedEx::class);
             $rated = $group === 'shipping' && $fedex->required();
-            abort_if($rated && $provider !== 'stripe', 422, 'Choose card checkout for a FedEx shipment.');
+            abort_if($rated && $provider !== 'stripe', 422, 'Choose card checkout for this shipment.');
             $settings = app(MarketplaceAccess::class)->settings();
             // The delivery choice or operator review may have changed since the bag was rendered.
             if ($review = MarketplacePilotReview::current()) {
@@ -624,7 +624,7 @@ class MarketplaceNativeCheckout
         ];
         if ($checkout->group_key === 'shipping') {
             if (isset($checkout->snapshot['carrier'])) {
-                $payload['custom_text']['submit']['message'] = 'FedEx delivery to the address confirmed in your bag. Return to your bag to change the address.';
+                $payload['custom_text']['submit']['message'] = 'Your makers will ship to the address confirmed in your bag. Return to your bag to change the address.';
             } else {
                 $payload['shipping_address_collection'] = ['allowed_countries' => ['US']];
             }
@@ -801,12 +801,9 @@ class MarketplaceNativeCheckout
     public function fulfill(OrderLine $line, string $action, array $data, string $uuid): void
     {
         abort_unless(Str::isUuid($uuid), 422);
-        if ($line->order->provider === 'paypal') {
-            app(MarketplacePayPal::class)->reconcile($line->order->checkout);
-        } else {
-            $this->reconcile($line->order->checkout);
-        }
-        DB::transaction(function () use ($line, $action, $data, $uuid): void {
+        $verified = $line->order->provider === 'paypal' ? app(MarketplacePayPal::class)->reconcile($line->order->checkout)
+            : $this->reconcile($line->order->checkout);
+        DB::transaction(function () use ($line, $action, $data, $uuid, $verified): void {
             $line = OrderLine::query()->lockForUpdate()->findOrFail($line->id);
             $order = $line->order;
             abort_unless(! $order->review_required && $line->quantity > $line->refunded_quantity, 422);
@@ -819,6 +816,10 @@ class MarketplaceNativeCheckout
                 app(MarketplaceFulfillment::class)->beginVerifiedCollection($line, $data, $uuid);
             }
             if ($action === 'shipped') {
+                if ($order->group_key === 'shipping' && isset($order->checkout?->snapshot['carrier'])) {
+                    abort_unless($verified?->is($order) && $verified->status === 'paid' && $verified->checkout_id === $order->checkout_id,
+                        422, 'Confirm the original payment before shipping.');
+                }
                 app(MarketplaceLabels::class)->assertShippable($line, $data);
                 abort_unless(! empty($data['tracking_number']), 422, 'Provide shipment tracking.');
             }

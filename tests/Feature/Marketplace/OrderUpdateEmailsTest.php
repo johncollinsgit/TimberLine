@@ -192,22 +192,29 @@ test('a changed pickup needs review instead of sending the stale ready snapshot'
         ->and(($this->pending)()->sole()->status)->toBe('held');
 })->with(['partial refund', 'withdrawn', 'shipped instead']);
 
-test('carrier delivery needs the matching handoff and confirmed carrier evidence', function (): void {
+test('carrier delivery needs the matching handoff and confirmed carrier evidence', function (string $carrier): void {
     $this->line->update(['fulfillment_status' => 'fulfilled', 'fulfilled_at' => now(), 'tracking_number' => 'TEST-PARCEL']);
     $this->emails->shipment($this->order->fresh(), $this->order->lines()->whereKey($this->line->id)->get(), 'same-handoff');
     $this->emails->shipment($this->order->fresh(), $this->order->lines()->whereKey($this->line->id)->get(), 'same-handoff');
     $label = Operation::create(['uuid' => Str::uuid(), 'kind' => MarketplaceLabels::KIND, 'subject_id' => $this->line->id,
-        'status' => 'delivered', 'payload' => [], 'result' => ['tracking' => 'TEST-PARCEL', 'status' => 'delivered']]);
-    $this->order->update(['fulfillment_details' => ['fedex_tracking' => [$this->line->id => [['number' => 'TEST-PARCEL', 'status' => 'delivered']]]]]);
+        'status' => 'delivered', 'payload' => $carrier === 'FedEx' ? [] : ['carrier' => $carrier], 'result' => ['tracking' => 'TEST-PARCEL', 'status' => 'delivered']]);
+    $parcel = ['number' => 'TEST-PARCEL', 'status' => 'delivered'];
+    $details = [strtolower($carrier).'_tracking' => [$this->line->id => [$carrier === 'FedEx' ? $parcel : $parcel + ['carrier' => $carrier]]]];
+    $this->order->update(['fulfillment_details' => $details]);
     $this->emails->delivered($this->order->fresh(), $label);
     expect(($this->pending)())->toHaveCount(1);
     Audit::create(['action' => MarketplaceLabels::DELIVERY_CONFIRMED, 'subject_id' => $label->id]);
+    $other = $carrier === 'FedEx' ? 'USPS' : 'FedEx';
+    $this->order->update(['fulfillment_details' => [strtolower($other).'_tracking' => [$this->line->id => [$parcel + ['carrier' => $other]]]]]);
+    $this->emails->delivered($this->order->fresh(), $label);
+    expect(($this->pending)())->toHaveCount(1);
+    $this->order->update(['fulfillment_details' => $details]);
     $this->emails->delivered($this->order->fresh(), $label);
     $this->emails->delivered($this->order->fresh(), $label);
     expect(($this->pending)())->toHaveCount(2)->and($this->emails->run())->toBe(2);
     $messages = $this->transport->messages()->map(fn ($sent) => $sent->getOriginalMessage());
     expect($messages->first()->getSubject())->toContain('on its way')->and($messages->last()->getSubject())->toContain('Package delivered');
-});
+})->with(['FedEx', 'USPS']);
 
 test('removed owners and changed buyer addresses are held before transport without replacing recipients', function (): void {
     $this->emails->paid($this->order);

@@ -109,13 +109,8 @@ class OrderUpdateEmails
             || ! Audit::where('action', MarketplaceLabels::DELIVERY_CONFIRMED)->where('subject_id', $label->id)->exists()) {
             return;
         }
-        $tracking = $label->result['tracking'] ?? null;
-        if (! is_string($tracking) || $tracking === '') {
-            return;
-        }
         $lines = $order->lines->filter(fn (OrderLine $line) => $line->fulfilled_at
-            && collect($order->fulfillment_details['fedex_tracking'][$line->id] ?? [])
-                ->contains(fn ($package) => ($package['number'] ?? null) === $tracking && ($package['status'] ?? null) === 'delivered'));
+            && MarketplaceLabels::deliveryMatches($order, $line, $label));
         if ($lines->isNotEmpty() && $lines->contains('id', $label->subject_id)) {
             $this->enqueue($order, 'delivered', 'delivery:'.$label->uuid, $lines->pluck('id')->all());
         }

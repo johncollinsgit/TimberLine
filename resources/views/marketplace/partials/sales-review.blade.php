@@ -10,7 +10,7 @@
 <input type="hidden" name="uuid" value="{{ \Illuminate\Support\Str::uuid() }}">
 <button class="button compact {{ $action==='approve' ? '' : 'secondary' }}">{{ $label }}</button>
 </form>@endforeach</div>@if(config('marketplace.checkout_provider')==='everbranch')@if(app(\App\Services\Marketplace\MarketplaceFedEx::class)->required())
-<p>Shipping is calculated by FedEx for each packed box.</p>@else
+<p>The carrier calculates shipping for each packed box.</p>@else
 <form action="/marketplace/operations/listings/{{ $listing->id }}" method="post" class="form-grid section-box">
 @csrf
 <input type="hidden" name="action" value="location">

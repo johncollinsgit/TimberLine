@@ -8,6 +8,7 @@ use App\Services\Marketplace\MakerAgreement;
 use App\Services\Marketplace\MakerPromise;
 use App\Services\Marketplace\MakerStripeOnboarding;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceCarrier;
 use App\Services\Marketplace\MarketplaceFedEx;
 use App\Services\Marketplace\MarketplaceLabels;
 use App\Services\Marketplace\MarketplaceLaunch;
@@ -98,7 +99,7 @@ class SellerLaunchController extends Controller
         $choices = $channels->options();
         $selected = $channels->selection(app(MarketplaceAccess::class)->settings());
         $wallet = app(MarketplaceWallet::class)->ready();
-        $shipping = $fedex->configured() && config('marketplace.fedex.labels');
+        $shipping = collect(MarketplaceCarrier::cases())->filter(fn ($carrier) => $carrier->labelsReady(! $fedex->live()))->map->value->implode(' · ');
         $attention = app(MarketplaceLabels::class)->attention();
 
         return response()->view('marketplace.seller-readiness', compact('makers', 'rows', 'choices', 'selected', 'wallet', 'shipping', 'attention'))

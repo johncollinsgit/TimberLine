@@ -88,7 +88,7 @@ Missed pickup terms allow 24 to 168 hours in daily steps, default 48. Freeze the
 | Shopify hosted | The connected store receives the order. Require a valid store, accepted fees and correct active billing meter. Reconcile attributed receipts, submitted usage, invoicing, cash and reversals separately at `/marketplace/operations/channel-commissions`. Evidence entry is manual. |
 | Markets & Makers | The marketplace receives native checkout funds. Use dedicated stock. Allocate fees and credit each maker separately, approve statements and record the actual bank transfer reference. Approval alone never transfers money. For an enrolled Stripe recipient, the owner can send the approved amount separately as described below. |
 | Booth sales and invoices | Participating makers receive their own in-person sales. The organizer receives booth fees. Keep customer checkout, organizer invoices, benefit tracking and cash closeout separate. |
-| Shop Pay and PayPal | Prove each merchant, domain, callback, tax and refund path independently. The existing wallet is separate from Shopify commission collection. The FedEx pilot uses Stripe cards. |
+| Shop Pay and PayPal | Prove each merchant, domain, callback, tax and refund path independently. The existing wallet is separate from Shopify commission collection. Carrier-quoted shipments use Stripe cards. |
 
 ### Checkout and maker payments
 
@@ -134,7 +134,9 @@ The [native iPhone project](https://github.com/johncollinsgit/TimberLine/pull/82
 
 ### Carrier and exception handling
 
-For shipping use a funded, approved FedEx account through the configured EasyPost integration. Set `MARKETPLACE_EASYPOST_KEY` and `MARKETPLACE_FEDEX_ACCOUNT` privately, with `MARKETPLACE_FEDEX_ENABLED` and `MARKETPLACE_FEDEX_LABELS` for controlled testing. Leave `MARKETPLACE_FEDEX_LIVE_VERIFIED` off until funding, permissions, label, tracking and void tests are complete. A blocked or unconfigured carrier must not silently fall back to an estimated price.
+For FedEx shipping, use a funded, approved account through the configured EasyPost integration. Set `MARKETPLACE_EASYPOST_KEY` and `MARKETPLACE_FEDEX_ACCOUNT` privately, with `MARKETPLACE_FEDEX_ENABLED` and `MARKETPLACE_FEDEX_LABELS` for controlled testing. Leave `MARKETPLACE_FEDEX_LIVE_VERIFIED` off until funding, permissions, label, tracking and void tests are complete. A blocked or unconfigured carrier must not silently fall back to an estimated price.
+
+For independent makers, the [USPS Wallet setup](../operations/markets-and-makers-shipping.md#usps-verification-on-december-18-2026) covers Ground Advantage, Priority Mail, label recovery and pending voids. Shopify-hosted orders stay in their original stores.
 
 - US shipping uses the confirmed delivery address and a maximum of 12 parcels per group. Stack compatible items conservatively by maker and box. Fragile or separate items get their own packages. Confirm physical fit and dimensions before inviting that seller.
 - The quote defaults to eligible ground service. Show a faster option when available. The 15-minute quote is bound to the cart and package configuration. Checkout has a separate payment window of up to 45 minutes. Do not infer failed payment from time alone.

@@ -9,6 +9,7 @@ use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
+use App\Services\Marketplace\MarketplaceCarrier;
 use App\Services\Marketplace\MarketplaceLabels;
 use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\MarketRoleTexts;
@@ -125,15 +126,15 @@ it('routes pickup requests to the owner and a current counteroffer to the buyer 
     Http::assertNotSent(fn ($r) => str_contains($r['Body'], 'Private'));
 });
 
-it('distinguishes shipment from delivery and checks the carrier proof against this line', function () {
+it('distinguishes shipment from delivery and checks the carrier proof against this line', function (MarketplaceCarrier $carrier) {
     $order = ($this->order)(['group_key' => 'shipping']);
     $line = ($this->item)($order, ['fulfillment_status' => 'fulfilled', 'fulfilled_at' => now()]);
     $this->texts->run();
     Http::assertSentCount(1);
     Http::assertSent(fn ($r) => str_contains($r['Body'], 'marked an item shipped'));
     $label = Operation::create(['uuid' => Str::uuid(), 'kind' => MarketplaceLabels::KIND, 'subject_id' => $line->id,
-        'payload' => [], 'status' => 'delivered', 'result' => ['tracking' => 'DIFFERENT', 'status' => 'delivered']]);
-    $order->update(['fulfillment_details' => ['fedex_tracking' => [$line->id => [MarketplaceLabels::tracking('PRIVATE', 'delivered')]]]]);
+        'payload' => ['carrier' => $carrier->value], 'status' => 'delivered', 'result' => ['tracking' => 'DIFFERENT', 'status' => 'delivered']]);
+    $order->update(['fulfillment_details' => [strtolower($carrier->value).'_tracking' => [$line->id => [MarketplaceLabels::tracking('PRIVATE', 'delivered', $carrier)]]]]);
     $this->texts->run();
     Http::assertSentCount(1);
     $label->update(['result' => ['tracking' => 'PRIVATE', 'status' => 'delivered']]);
@@ -146,7 +147,7 @@ it('distinguishes shipment from delivery and checks the carrier proof against th
     $this->texts->run();
     Http::assertSentCount(2);
     Http::assertSent(fn ($r) => $r['To'] === '+18645550110' && str_contains($r['Body'], 'package delivered') && ! str_contains($r['Body'], 'PRIVATE'));
-});
+})->with(MarketplaceCarrier::cases());
 
 it('never turns a carrier refresh into a delivery after the buyer opts in', function () {
     $order = ($this->order)(['group_key' => 'shipping']);

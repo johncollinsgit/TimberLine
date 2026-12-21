@@ -182,6 +182,108 @@ it('shows the frozen sale fees, refund and recovery entries to this maker only',
     Http::assertNothingSent();
 });
 
+it('uses the settlement hold for each order and links a missing fulfillment to its exact item', function () {
+    $this->travelTo(Carbon::parse('2026-12-21 12:00 UTC'));
+    $line = financeSale($this->maker, 'Pine bowl', now()->subDays(4));
+    $this->get($this->screen)->assertOk()->assertSeeText('Held until Dec 31, 2026')->assertDontSeeText('Eligible for transfer');
+    $line->update(['fulfilled_at' => null, 'fulfillment_status' => 'unfulfilled']);
+    LedgerEntry::where('order_line_id', $line->id)->update(['eligible_at' => null]);
+    $this->get($this->screen)->assertSeeText('Needs fulfillment')->assertSeeText('Review fulfillment')
+        ->assertSee('tab=orders&amp;detail=line-'.$line->id, false)->assertDontSeeText('Held until');
+    $line->order->update(['review_required' => true]);
+    $this->get($this->screen)->assertSeeText('Payment in review')->assertDontSeeText('Review fulfillment');
+    Http::assertNothingSent();
+});
+
+it('shows only the entries in the selected payout and exports their exact net with the original fees', function () {
+    $first = financeSale($this->maker, " \t=1+2", now()->subDays(15));
+    $first->order->update(['number' => '@example']);
+    $second = financeSale($this->maker, 'Olive mug', now()->subDays(16));
+    $rows = ['shipping' => 500, 'postage' => -425, 'postage_void' => 425, 'postage_adjustment' => -50,
+        'refund' => -2162, 'shipping_refund' => -100, 'cancellation_fee' => -80, 'transfer_reversal' => 60];
+    foreach ($rows as $kind => $amount) {
+        LedgerEntry::create(['source_key' => 'private-provider-key-'.$kind, 'maker_id' => $this->maker->id,
+            'order_line_id' => $first->id, 'kind' => $kind, 'amount_cents' => $amount, 'eligible_at' => now()]);
+    }
+    $statement = Statement::create(['status' => 'transferred', 'uuid' => (string) Str::uuid(), 'maker_id' => $this->maker->id,
+        'amount_cents' => 8650 + array_sum($rows), 'bank_reference' => 'tr_hidden']);
+    LedgerEntry::where('maker_id', $this->maker->id)->update(['statement_id' => $statement->id]);
+    LedgerEntry::create(['source_key' => 'later-debit', 'maker_id' => $this->maker->id,
+        'order_line_id' => $first->id, 'kind' => 'refund', 'amount_cents' => -2163]);
+    $url = $this->start.'/statements/'.$statement->uuid;
+    $this->get($this->screen)->assertOk()->assertSeeText('Sent to Stripe · Pending review')->assertSeeText('−$21.63')
+        ->assertSeeText('Sent to Stripe')->assertSee($url);
+    $this->get($url)->assertOk()->assertSeeText('2 orders')->assertSeeText('Bank deposit pending')
+        ->assertSeeText('Olive mug')->assertSeeText('Payment processing')->assertSeeText('−$1.75')
+        ->assertSeeText('Postage adjustments')->assertSeeText('Postage credits')->assertSeeText('−$21.62')
+        ->assertDontSeeText('−$21.63')->assertDontSee('tr_hidden')->assertDontSee('private@buyer.example.test');
+    $download = $this->get($url.'.csv')->assertOk()->assertDownload('maker-sandbox-payout-'.$statement->uuid.'.csv');
+    expect($download->headers->get('Cache-Control'))->toContain('no-store', 'private');
+    $csv = $download->streamedContent();
+    $lines = array_map(fn ($line) => str_getcsv($line, ',', '"', ''), explode("\n", trim($csv)));
+    $columns = array_shift($lines);
+    $data = collect($lines)->map(fn ($line) => array_combine($columns, $line));
+    expect($csv)->not->toContain('tr_hidden', 'private@buyer', 'acct_', 'private-provider-key', '-21.63')
+        ->and($data)->toHaveCount(10)
+        ->and($data->first())->toMatchArray(['mode' => 'sandbox', 'order_number' => "'@example", 'item' => "'=1+2", 'status' => 'On the way',
+            'deposit_confirmed_et' => '', 'merchandise_usd' => '50.00', 'marketplace_fee_usd' => '-5.00', 'processing_fee_usd' => '-1.75', 'net_usd' => '43.25'])
+        ->and($data->sum(fn ($row) => (int) str_replace('.', '', $row['net_usd'])))->toBe($statement->amount_cents);
+    Http::assertNothingSent();
+});
+
+it('labels a Stripe transfer as deposited only while the bank deposit evidence matches', function () {
+    $line = financeSale($this->maker, 'Milk jug', now()->subDays(16));
+    $statement = Statement::create(['status' => 'paid', 'uuid' => (string) Str::uuid(), 'maker_id' => $this->maker->id,
+        'amount_cents' => 4325, 'paid_at' => Carbon::parse('2026-12-21 18:00 UTC'), 'bank_reference' => 'tr_undisclosed']);
+    LedgerEntry::where('order_line_id', $line->id)->update(['statement_id' => $statement->id]);
+    $url = $this->start.'/statements/'.$statement->uuid;
+    $this->get($url)->assertOk()->assertSeeText('Bank deposit pending')->assertDontSeeText('Paid by bank')->assertDontSee('tr_undisclosed');
+    $attempt = Operation::create(['kind' => 'mm_weekly_transfer', 'subject_id' => $statement->id, 'uuid' => (string) Str::uuid(),
+        'status' => 'deposited', 'payload' => ['maker_id' => $this->maker->id, 'source' => 'acct_markets', 'live' => false,
+            'request' => ['destination' => 'acct_pottery', 'currency' => 'usd', 'amount' => 4325, 'transfer_group' => 'mm_statement_'.$statement->uuid]],
+        'result' => ['transfer_id' => 'tr_undisclosed', 'destination_payment' => 'py_hidden', 'created' => now()->timestamp, 'payout_id' => 'po_hidden']]);
+    $this->get($url)->assertOk()->assertSeeText('Bank confirmed Dec 21, 2026')->assertDontSee('po_hidden')->assertDontSee('acct_pottery');
+    $this->get($this->screen)->assertSeeText('Bank deposit confirmed')->assertSeeText('Deposited');
+    $attempt->update(['result' => [...$attempt->result, 'failed_payout_ids' => ['po_hidden']]]);
+    $this->get($url)->assertSeeText('In review')->assertDontSeeText('Bank confirmed');
+    $statement->update(['status' => 'payout_failed', 'paid_at' => null]);
+    $this->get($url)->assertSeeText('Deposit failed')->assertSeeText('Contact support');
+    Http::assertNothingSent();
+});
+
+it('protects the statement screen and CSV from mixed ledgers, invalid totals and unauthorized access', function () {
+    $line = financeSale($this->maker, 'Tea pot', now());
+    $other = Maker::create(['name' => 'Second shop', 'slug' => 'second-shop', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Test']);
+    $foreign = financeSale($other, 'Private cup', now());
+    $live = financeSale($this->maker, 'Live cup', now(), false);
+    $statement = Statement::create(['status' => 'transferred', 'uuid' => (string) Str::uuid(), 'maker_id' => $this->maker->id, 'amount_cents' => 4325]);
+    $url = $this->start.'/statements/'.$statement->uuid;
+    LedgerEntry::where('order_line_id', $line->id)->update(['statement_id' => $statement->id]);
+    foreach ([$foreign, $live] as $invalid) {
+        $row = LedgerEntry::where('order_line_id', $invalid->id)->sole();
+        $row->update(['statement_id' => $statement->id]);
+        $this->get($url)->assertNotFound();
+        $this->get($url.'.csv')->assertNotFound();
+        $row->update(['statement_id' => null]);
+    }
+    $statement->update(['amount_cents' => 4300]);
+    $this->get($url.'.csv')->assertStatus(409);
+    $statement->update(['amount_cents' => 4325, 'status' => 'released']);
+    $this->get($url)->assertNotFound();
+    $statement->update(['status' => 'transferred', 'maker_id' => $other->id]);
+    $this->get($url.'.csv')->assertNotFound();
+    $statement->update(['maker_id' => $this->maker->id]);
+    $this->membership->update(['role' => 'staff']);
+    $this->get($url)->assertForbidden();
+    $this->get($url.'.csv')->assertForbidden();
+    $this->membership->update(['role' => 'owner', 'active' => false]);
+    $this->get($url.'.csv')->assertForbidden();
+    $this->membership->update(['active' => true]);
+    $this->maker->update(['status' => 'pending']);
+    $this->get($url.'.csv')->assertForbidden();
+    Http::assertNothingSent();
+});
+
 it('shows an offline finance summary and blocks unapproved shops, revoked owners and live credentials', function () {
     $response = $this->get($this->screen)->assertOk()
         ->assertSeeText('Set up payouts')->assertSeeText('Sandbox')->assertDontSee('acct_');

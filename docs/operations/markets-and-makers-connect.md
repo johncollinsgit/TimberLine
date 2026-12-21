@@ -238,7 +238,13 @@ Verify each destination in its own account and mode. A duplicate copy of a sandb
 
 #### First live pilot
 
-Keep public sales and weekly transfers closed through deployment. The approved live settings are `MARKETPLACE_REFUND_RESERVE_CENTS=50000` and `MARKETPLACE_PILOT_GROSS_CAP_CENTS=40000`. The settings default to those values for the live platform. Editing configuration moves no money.
+Keep public sales and automatic transfers closed through deployment. The approved live settings are `MARKETPLACE_REFUND_RESERVE_CENTS=50000` and `MARKETPLACE_PILOT_GROSS_CAP_CENTS=40000`. The settings default to those values for the live platform. Editing configuration moves no money.
+
+Follow the [invited pickup checklist](../markets-and-makers/launch-checklist.md#before-the-first-charge). Keep these checks independent.
+
+1. **Callbacks.** Match a genuine signed live delivery in [Workbench](https://dashboard.stripe.com/workbench/webhooks) to the application for each route. The marketplace receives own-account events at `/webhooks/marketplace/stripe`. The separate [business route](self-service-payments.md#stripe-callbacks-and-bank-payments) receives connected-account events at `/webhooks/website-stripe`. Check account, mode, event ID and handler result. Confirm a replay leaves the original result intact. An enabled destination, an ignored event returning 200 or a sandbox receipt cannot establish live acceptance. If no matching delivery exists, keep the respective verification flag off and arrange a genuine no-charge delivery check with Stripe. Never create a buyer payment to clear these checks.
+2. **Tax.** Match the issued state registration and effective date with the dedicated account’s [Tax locations](https://dashboard.stripe.com/tax/locations). Confirm the live item calculation at the saved pickup tax address with no shipping fee. The head office setting and the fictional tax used by tests are separate from this proof.
+3. **Admission.** Match the original approval, price, stock location, recipient and invitation before enabling manual card capture. Check the same settings on the web and queue workers. Save the operator’s access and delivery checks for the current scope only. Leave other channels closed.
 
 #### Funding and verifying the $500 reserve
 

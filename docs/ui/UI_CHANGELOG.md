@@ -1,3 +1,14 @@
+## Markets & Makers launch and payouts · December 21, 2026
+
+Launch checks name who owns each blocker and link to the next step. Makers
+can open a payout or download its orders and adjustments as a CSV. The
+receipt distinguishes a Stripe transfer from a confirmed bank deposit.
+Shop Pay recovery preserves the bag, and shipment reviews show a hold
+before the maker can confirm handoff.
+
+In Studio, changing steps now puts the next panel in place immediately.
+The audience checkbox stays under the maker’s finger on a phone.
+
 ## Markets & Makers product to pickup · December 20, 2026
 
 Invited studio shoppers can add the reviewed item directly, resume their bag
@@ -37,6 +48,21 @@ ineligible selections. A paused checkout lets shoppers check payment
 status or close the checkout to edit their bag. A failed card form offers a
 reload action. After a partial cancellation, the receipt no longer prompts
 shoppers to buy the cancelled items again.
+
+## Markets & Makers USPS shipping · December 18, 2026
+
+Independent makers can rehearse Ground Advantage and Priority Mail through
+EasyPost. Pickup & shipping checks USPS box limits. Orders displays the service,
+label, tracking and void status for each package. FedEx and USPS parcels use
+the same private label and packing screens.
+
+## Markets & Makers shipping · December 17, 2026
+
+Pickup & shipping shows a live box size check and the next setup step.
+The maker's order groups photos, quantities, rates and tracking by box.
+An unresolved purchase offers a status check. A price conflict holds
+the label for review. [Shipping guidance](../operations/markets-and-makers-shipping.md)
+includes the sandbox results and open verification steps.
 
 ## Markets & Makers card cancellations · December 17, 2026
 

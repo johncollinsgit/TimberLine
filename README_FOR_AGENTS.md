@@ -9,6 +9,8 @@ require an audit of the whole repository or its release history.
 - For live questions, production SSH, GitHub and Shopify access, start with
   [the agent access runbook](docs/operations/agent-access.md). Check established
   connections before requesting another browser sign-in or new credentials.
+- For Markets & Makers, resume from the [launch checklist](docs/markets-and-makers/launch-checklist.md).
+  Keep the invited pickup, carrier acceptance and Shopify channel review separate.
 
 For event campaigns, use the existing Teams show, historical sales mappings,
 and canonical profiles. See the [show texts runbook](docs/operations/team-show-texts.md)

@@ -193,13 +193,13 @@ final class OrderUpdateTexts
 
                 return;
             }
-            $tracking = collect($order->fulfillment_details['fedex_tracking'][$line->id] ?? []);
+            $tracking = collect($order->parcelTracking($line->id));
             $delivered = $tracking->where('status', 'delivered')->pluck('number')->filter();
             if ($delivered->isNotEmpty()) {
                 $labels = Operation::where('kind', MarketplaceLabels::KIND)->where('subject_id', $line->id)
                     ->where('status', 'delivered')->get();
                 foreach ($labels as $label) {
-                    if (($label->result['status'] ?? '') === 'delivered' && $delivered->containsStrict($label->result['tracking'] ?? null)) {
+                    if (MarketplaceLabels::deliveryMatches($order, $line, $label)) {
                         $proof = Audit::where('action', MarketplaceLabels::DELIVERY_CONFIRMED)->where('subject_id', $label->id)->oldest('id')->first();
                         yield ['delivered', $proof?->created_at, null, $label->id];
                     }

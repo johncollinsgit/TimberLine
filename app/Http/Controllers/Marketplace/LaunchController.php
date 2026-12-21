@@ -5,19 +5,29 @@ namespace App\Http\Controllers\Marketplace;
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Operation;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceCashControl;
 use App\Services\Marketplace\MarketplaceLaunch;
+use App\Services\Marketplace\MarketplaceStripeSandbox;
 use App\Services\Marketplace\MarketplaceSupportSms;
 use Illuminate\Http\Request;
 
 class LaunchController extends Controller
 {
-    public function show(MarketplaceAccess $access, MarketplaceLaunch $launch)
+    public function show(MarketplaceAccess $access, MarketplaceLaunch $launch, MarketplaceCashControl $funds, MarketplaceStripeSandbox $sandbox)
     {
         $settings = $access->settings();
+        $choices = $launch->options();
+        $native = config('marketplace.checkout_provider') === 'everbranch';
+        foreach ($choices as $key => &$choice) {
+            $choice['checks'] = $launch->checklist($key, $choice);
+        }
+        unset($choice);
 
         return response()->view('marketplace.launch', [
-            'choices' => $launch->options(), 'selected' => $launch->selection($settings), 'revision' => $launch->revision($settings),
-            'merchant' => config('marketplace.checkout_provider') === 'everbranch' ? $access->store()?->tenant : null,
+            'choices' => $choices, 'selected' => $launch->selection($settings), 'revision' => $launch->revision($settings),
+            'reviewedAt' => now()->timezone(config('marketplace.timezone', 'America/New_York')),
+            'funds' => $native && $funds->required() ? $funds->status() : null,
+            'sandboxVerifiedAt' => $native ? ($sandbox->verified($access->store())?->result['verified_at'] ?? null) : null,
             'support' => Operation::where('kind', 'mm_support_alert')->latest('id')->first(),
         ])->header('Cache-Control', 'private, no-store');
     }

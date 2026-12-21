@@ -39,7 +39,7 @@
                 </div>
             @endforeach
             @if(!$makerMode && !$previewMode)
-                <div class="mm-nav-group"><a href="{{ route('marketplace.operator.labels') }}" @if($activeTab === 'labels') aria-current="page" @endif>FedEx postage</a></div>
+                <div class="mm-nav-group"><a href="{{ route('marketplace.operator.labels') }}" @if($activeTab === 'labels') aria-current="page" @endif>Shipping labels</a></div>
                 <div class="mm-nav-group"><p>Launch</p><a href="{{ route('marketplace.operator.sellers') }}" @if(request()->routeIs('marketplace.operator.sellers')) aria-current="page" @endif>Seller readiness</a><a href="{{ route('marketplace.operator.launch') }}" @if($activeTab === 'launch') aria-current="page" @endif>Launch controls</a></div>
                 <div class="mm-nav-group"><p>Referrals</p><a href="{{ route('marketplace.operator.referrals') }}" @if($activeTab === 'referrals') aria-current="page" @endif>Historical referrals</a></div>
                 <div class="mm-nav-group"><p>Customer service</p><a href="{{ route('marketplace.operator.support') }}" @if($activeTab === 'support') aria-current="page" @endif>Support inbox</a></div>

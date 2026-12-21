@@ -68,6 +68,7 @@ async function check(engine, browser, width) {
         await page.waitForLoadState();
         assert.equal(posts.length, before + 1);
         for (const [name, value] of Object.entries(expected)) assert.equal(posts.at(-1).fields[name], value);
+        if (expected.action === 'buy') assert.match(posts.at(-1).fields.parcel, /^[\da-f-]{36}$/);
     }
     const row = { engine, width, screens: [], posts: [], page_errors: [], external_requests_blocked: 0 };
     async function inspect(name, panel) {

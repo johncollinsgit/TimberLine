@@ -1,5 +1,5 @@
 @if(config('marketplace.checkout_provider') === 'everbranch')
-<section class="panel">
+<section class="panel" id="marketplace-stripe-sandbox">
     <h2>{{ config('marketplace.stripe_sandbox.own_account') ? 'Marketplace' : 'Direct checkout' }} · Stripe sandbox</h2>
     @if(\App\Models\Marketplace\Checkout::where('provider', 'stripe')->latest('id')->value('failure_code') === 'stripe_tax_setup')
         <p role="alert">Stripe blocked the last checkout. Check the head office address and default product tax code in Stripe Tax.</p>

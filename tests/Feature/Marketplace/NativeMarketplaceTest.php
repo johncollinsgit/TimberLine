@@ -2387,7 +2387,7 @@ test('pickup by confirmed name requires current grant, ready status and an owner
 });
 
 /** End-to-end app exercise, with explicit provider doubles for the two external APIs. */
-function marketCardSetup(): array
+function marketCardSetup(bool $postal = false): array
 {
     $f = nativeMarketFixture();
     config(['marketplace.stripe_platform' => [
@@ -2404,14 +2404,26 @@ function marketCardSetup(): array
     RateAcceptance::create(['maker_id' => $second->id, 'identity_id' => $f['identity']->id, 'rate_id' => $f['rate']->id]);
     app(MarketplaceCatalog::class)->allocate($other, 2, 'eb:shipping:'.$second->id, (string) Str::uuid(), null, $f['identity']);
     sellerPilotFixture(['maker' => $second, 'listing' => $other]);
+    if ($postal) {
+        config(['marketplace.usps.enabled' => true, 'marketplace.usps.labels' => true,
+            'marketplace.usps.key' => 'EZTK_postalfixture', 'marketplace.usps.account' => 'ca_postalfixture']);
+    }
     $state = (object) ['intent' => [], 'quotes' => [], 'parcels' => 0, 'captures' => 0, 'voids' => 0, 'refunds' => [], 'reversals' => 0, 'lost' => false, 'tax_failure' => false];
-    Http::fake(function ($request) use ($state) {
+    Http::fake(function ($request) use ($state, $postal) {
         if (parse_url($request->url(), PHP_URL_HOST) === 'forest-fixture.myshopify.com') {
             return \Tests\Support\MarketplaceShopifyFixture::reply($request);
         }
         $path = parse_url($request->url(), PHP_URL_PATH);
         if ($path === '/v2/shipments') {
             $n = ++$state->parcels;
+            if ($postal) {
+                expect($request['shipment']['carrier_accounts'])->toBe(['ca_postalfixture']);
+                $base = ['carrier' => 'USPS', 'currency' => 'USD', 'carrier_account_id' => 'ca_postalfixture'];
+
+                return Http::response(['mode' => 'test', 'id' => 'shp_postal'.$n, 'to_address' => ['id' => 'adr_postal'.$n],
+                    'rates' => [$base + ['rate' => '6.00', 'service' => 'GroundAdvantage', 'delivery_days' => 3, 'id' => 'rate_ground'.$n],
+                        $base + ['rate' => '9.00', 'service' => 'Priority', 'delivery_days' => 2, 'id' => 'rate_priority'.$n]]]);
+            }
 
             return Http::response(['mode' => 'test', 'id' => 'shp_box'.$n, 'rates' => [['carrier' => 'FedEx', 'currency' => 'USD',
                 'carrier_account_id' => 'ca_pilot', 'rate' => '6.00', 'service' => 'FEDEX_GROUND', 'delivery_days' => 3, 'id' => 'rate_standard'.$n]]]);
@@ -2545,7 +2557,7 @@ function marketCardSetup(): array
             return Http::response(match ($path) {
                 '/v1/balance_settings' => ['object' => 'balance_settings', 'payouts' => ['schedule' => ['interval' => 'daily'], 'status' => 'enabled']],
                 '/v1/disputes' => ['has_more' => false, 'data' => []],
-                '/v1/balance' => ['livemode' => false, 'available' => [['amount' => 20000, 'currency' => 'usd']]],
+                '/v1/balance' => $state->balance ?? ['livemode' => false, 'available' => [['amount' => 20000, 'currency' => 'usd']]],
             });
         }
         throw new RuntimeException('Unexpected API '.$path);
@@ -2554,9 +2566,9 @@ function marketCardSetup(): array
     return compact('f', 'address', 'other', 'state');
 }
 
-function marketCardFixture($test, int $count = 1, bool $pilot = false): array
+function marketCardFixture($test, int $count = 1, bool $pilot = false, bool $postal = false): array
 {
-    extract(marketCardSetup());
+    extract(marketCardSetup($postal));
     if ($pilot) {
         marketPilotBuyer($test, $f, $other);
     }
@@ -2565,7 +2577,11 @@ function marketCardFixture($test, int $count = 1, bool $pilot = false): array
         $test->post($base.'/cart/add', ['listing_id' => $listing->id, 'quantity' => $quantity, 'group' => 'shipping'])->assertRedirect('/cart');
     }
     $test->post($base.'/cart/shipping', $address)->assertRedirect('/cart#shipping');
-    $uuid = $test->get($base.'/cart')->viewData('quote')['uuid'];
+    $cart = $test->get($base.'/cart')->assertOk();
+    if ($postal) {
+        $cart->assertSeeText('Ground Advantage')->assertSeeText('Priority Mail');
+    }
+    $uuid = $cart->viewData('quote')['uuid'];
     $url = $base.'/checkout/'.$uuid;
     $test->post($base.'/checkout', ['group' => 'shipping', 'uuid' => $uuid, 'speed' => 'ground'])->assertRedirect('/checkout/'.$uuid);
     $checkout = Checkout::firstOrFail();
@@ -2603,9 +2619,12 @@ function marketPilotReviewFixture(): void
         'pilot_review' => ['scope' => MarketplacePilotReview::current()->scope, 'access' => true, 'delivery' => true]]]);
 }
 
-function marketPilotBuyer($test, array $f, Listing $other): Identity
+function marketPilotBuyer($test, array $f, Listing $other, ?object $state = null): Identity
 {
-    marketCardRecipients($f, $other);
+    $recipients = marketCardRecipients($f, $other);
+    if ($state) {
+        $state->recipients = $recipients;
+    }
     $buyer = Identity::create(['email' => 'invited@example.test', 'active' => true]);
     config([
         'marketplace.stripe_platform.pilot_buyer_ids' => (string) $buyer->id,
@@ -2833,7 +2852,7 @@ function marketStudioPilot($test): array
         'price_cents' => 1200, 'shipping' => false, 'status' => 'approved', 'revision' => 1, 'published_revision' => 1]);
     $pickup = \App\Models\Marketplace\PickupLocation::create(['name' => 'Studio · Suite 8', 'address' => '100 Example Street', 'instructions' => 'Wait for pickup confirmation.',
         'active' => true, 'shopify_location_gid' => 'eb:studio', 'tax_address' => ['line1' => '100 Example Street', 'city' => 'Easley', 'state' => 'SC', 'postal_code' => '29642', 'country' => 'US']]);
-    $buyer = marketPilotBuyer($test, $f, $other);
+    $buyer = marketPilotBuyer($test, $f, $other, $state);
     config(['marketplace.stripe_platform.pilot_maker_listings' => $f['maker']->id.':'.$f['listing']->id,
         'marketplace.stripe_platform.pilot_payout_maker_ids' => (string) $f['maker']->id]);
     $shop = \Tests\Support\MarketplaceShopifyFixture::bind($f['maker'], $f['listing'], $pickup);
@@ -3065,7 +3084,14 @@ test('two invited studio shoppers can bag the last Shopify unit but only one can
 });
 
 test('the studio pilot holds the last Shopify trimmer once through a native card checkout', function (string $outcome, ?string $wallet = null) {
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-21 14:00 UTC'));
     extract(marketStudioPilot($this));
+    // Only isolated Connect rehearsals release test earnings on fulfillment.
+    config(['marketplace.stripe_platform.automatic_payouts' => true, 'marketplace.stripe_platform.business_day_payouts' => true,
+        'marketplace.stripe_platform.refund_reserve_cents' => 50000, 'marketplace.stripe_platform.initial_hold_days' => 14]);
+    $state->balance = ['livemode' => false, 'available' => [['currency' => 'usd', 'amount' => 1019]],
+        'refund_and_dispute_prefunding' => ['available' => [['currency' => 'usd', 'amount' => 50000]]]];
+    $state->transfers = $state->batches = [];
     marketPilotReviewFixture();
     $this->post($base.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => $group])->assertRedirect('/cart');
     $bag = session('marketplace_cart');
@@ -3125,6 +3151,11 @@ test('the studio pilot holds the last Shopify trimmer once through a native card
     expect($order->identity_id)->toBe($buyer->id)->and($row->fresh()->provider_cart['email'])->toBe($buyer->email)
         ->and($order->tax_cents)->toBe(84)->and($order->total_cents)->toBe(1284)
         ->and($line->listing_id)->toBe($f['listing']->id)->and($state->captures)->toBe(1)->and($state->voids)->toBe(0);
+    $finances = app(\App\Services\Marketplace\MakerFinances::class);
+    $activity = $finances->summary($f['maker'], $f['identity'])['activity']->getCollection()->sole();
+    expect($activity['number'])->toBe($order->number)->and($activity['state'])->toBe('Needs fulfillment')
+        ->and($activity['amount'])->toBe(1019)
+        ->and($activity['rows']->sole()['sale'])->toBe(['Merchandise' => 1200, 'Marketplace fee' => -120, 'Payment processing' => -61]);
     $action = $base.'/maker/'.$f['maker']->id.'/orders/'.$line->id;
     $this->withSession(['marketplace_identity' => $f['identity']->id])->postJson($action, ['uuid' => (string) Str::uuid(), 'action' => 'ready'])
         ->assertOk()->assertJsonPath('status', 'ready')->assertSee('pickup_code');
@@ -3135,6 +3166,24 @@ test('the studio pilot holds the last Shopify trimmer once through a native card
     $this->postJson($action, $handoff)->assertOk()->assertJsonPath('status', 'fulfilled')->assertJsonPath('handoff', '');
     expect($line->fresh()->fulfillment_status)->toBe('fulfilled')->and($shop->deltas)->toBe([-1])->and($shop->available)->toBe(0)
         ->and(\App\Models\Marketplace\Audit::where('action', 'native.fulfillment.collected')->where('subject_id', $line->id)->count())->toBe(1);
+    $summary = $finances->summary($f['maker'], $f['identity']);
+    expect($summary['activity']->getCollection()->sole()['state'])->toStartWith('Held until ')
+        ->and($summary['balance']['pending'])->toBe(1019)->and($summary['balance']['eligible'])->toBe(0)
+        ->and($summary['history'])->toBeEmpty();
+    $settlements = app(\App\Services\Marketplace\MarketplaceMakerSettlements::class);
+    $release = $row->fresh()->paid_at->copy()->addDays(14);
+    expect($summary['balance']['hold_until']->equalTo($release))->toBeTrue();
+    $this->travelTo($release->copy()->subSecond());
+    expect($settlements->settle($f['maker']->id))->toBeNull()->and($state->transfers)->toBeEmpty();
+    $run = \App\Services\Marketplace\MarketplacePayoutCalendar::nextRun($release, now());
+    $this->travelTo($run->utc());
+    $statement = $settlements->settle($f['maker']->id);
+    expect($statement)->not->toBeNull()->and($settlements->settle($f['maker']->id))->toBeNull()
+        ->and($state->transfers)->toHaveCount(1)->and($state->transfers['acct_mugs']['amount'])->toBe(1019);
+    $detail = $finances->statement($f['maker'], $statement->uuid);
+    expect($detail['payout']['status'])->toBe('On the way')->and($detail['orders']->sole()['number'])->toBe($order->number);
+    $this->artisan('marketplace:reconcile-maker-payouts')->assertSuccessful();
+    expect($finances->statement($f['maker'], $statement->uuid)['payout'])->toMatchArray(['status' => 'Deposited', 'amount' => 1019]);
 })->with([
     'expiry' => ['expiry'], 'cancel' => ['cancel'], 'collect' => ['collect'],
     'Apple Pay capture' => ['collect', 'apple_pay'], 'Apple Pay cancel' => ['cancel', 'apple_pay'],
@@ -3219,6 +3268,27 @@ test('card cancellation clears just the original checkout once and preserves new
     $this->post('https://marketsandmakers.test/cart/add', ['listing_id' => $other->id, 'quantity' => 1, 'group' => 'shipping'])->assertRedirect('/cart');
     $this->get($url)->assertOk();
     expect(session('marketplace_cart'))->toHaveCount(1)->and(session('marketplace_cart')[$other->id.':shipping']['quantity'])->toBe(1);
+});
+
+test('USPS checkout keeps only the retained parcel after the card window', function () {
+    $this->freezeSecond();
+    extract(marketCardFixture($this, postal: true));
+    expect($state->intent['amount'])->toBe(9844);
+    marketCardAuthorize($state);
+    $this->post($url.'/refresh')->assertRedirect();
+    $this->post($url.'/cancel', ['action' => 'preview', 'revision' => 0, 'remove' => [$other->id => 1]])->assertSessionHasNoErrors();
+    $change = $checkout->refresh()->provider_cart['preview']['id'];
+    $this->post($url.'/cancel', ['action' => 'confirm', 'revision' => 0, 'change' => $change])->assertRedirect();
+    expect(Order::count())->toBe(0);
+    $this->travel(30)->minutes();
+    $this->artisan('marketplace:process-cards')->assertSuccessful();
+    $order = Order::sole();
+    $labels = app(\App\Services\Marketplace\MarketplaceLabels::class);
+    $boxes = $labels->boxes($order, $f['maker']->id);
+    expect($state->captures)->toBe(1)->and($order->total_cents)->toBe(5992)->and($labels->cleared($order))->toBeTrue()
+        ->and($boxes)->toHaveCount(1)->and($boxes[0])->toMatchArray(['carrier' => 'USPS', 'service' => 'GroundAdvantage', 'shipment_id' => 'shp_postal1', 'cents' => 600])
+        ->and($boxes[0]['operation'])->toBeNull()
+        ->and(fn () => $labels->boxes($order, $other->maker_id))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
 });
 
 test('card window reprices a two maker bag, locks competing checkouts and captures only retained items once', function () {

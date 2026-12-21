@@ -32,7 +32,7 @@
             <details><summary>{{ $choice['name'] }} · {{ $choice['blockers'] ? count($choice['blockers']).' issues' : (in_array($key,$selected,true) ? 'Open' : 'Paused') }}</summary>
                 <ul>@foreach($choice['blockers'] as $issue)<li>{{ $issue }}</li>@endforeach</ul><a href="{{ $choice['setup'] }}">{{ $choice['action'] }}</a></details>
         @endforeach
-        <p>Shop Pay · {{ $wallet ? 'Connected' : 'Unavailable' }} &nbsp; FedEx · {{ $shipping ? 'Configured' : 'Setup required' }}</p>
+        <p>Shop Pay · {{ $wallet ? 'Connected' : 'Unavailable' }} &nbsp; Shipping · {{ $shipping ?: 'Setup required' }}</p>
         <a class="text-link" href="{{ route('marketplace.operator.labels') }}">Postage · {{ $attention['unresolved'] }} open · {{ $attention['negative'] }} negative</a>
         </section>
     </details>

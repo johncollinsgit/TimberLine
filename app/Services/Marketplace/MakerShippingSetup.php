@@ -96,7 +96,54 @@ final class MakerShippingSetup
         return self::ounces($weight['value'] ?? null, $weight['unit'] ?? null);
     }
 
-    public static function checkFit(array $item, array $box): void
+    /** Only a measured native option with dedicated shipping stock is ready for a rate rehearsal. */
+    public static function nextStep(Maker $maker, array $setup, iterable $listings): array
+    {
+        $carrier = MarketplaceCarrier::forMaker($maker);
+        if (! FedExParcelMap::domestic($setup['origin']) || ($setup['return'] && ! FedExParcelMap::domestic($setup['return']))) {
+            return ['origin', 'Confirm shipping address'];
+        }
+        if (! $setup['packages']) {
+            return ['boxes', 'Measure your first box'];
+        }
+        if (! collect($setup['packages'])->contains(fn ($box) => self::validParcel($box, $carrier))) {
+            return ['boxes', 'Check box dimensions'];
+        }
+
+        $measured = null;
+        foreach ($listings as $listing) {
+            if ($listing->maker_id !== $maker->id || ! $listing->shipping || $listing->shopify_product_gid || $listing->status !== 'approved') {
+                continue;
+            }
+            $item = $setup['items'][$listing->id] ?? null;
+            $box = $setup['packages'][$item['package'] ?? ''] ?? null;
+            if (! $box || ! self::validParcel($box, $carrier)) {
+                continue;
+            }
+            $measured ??= $listing->id;
+            if ($listing->levels->contains(fn ($level) => $level->shopify_location_gid === 'eb:shipping:'.$maker->id && $level->quantity > 0)) {
+                return ['launch', 'Review rates in Shop setup'];
+            }
+        }
+
+        return $measured ? ['items&listing='.$measured, 'Set aside shipping stock'] : ['items', 'Choose products to ship'];
+    }
+
+    public static function validParcel(array $parcel, MarketplaceCarrier $carrier = MarketplaceCarrier::FedEx, ?string $service = null): bool
+    {
+        foreach (['length', 'width', 'height', 'weight'] as $field) {
+            if (! is_numeric($parcel[$field] ?? null) || ! is_finite((float) $parcel[$field]) || $parcel[$field] <= 0) {
+                return false;
+            }
+        }
+        // Use whole inches for the carrier limit and retain the measured dimensions for the rate.
+        $sides = array_map('ceil', [$parcel['length'], $parcel['width'], $parcel['height']]);
+
+        return $parcel['weight'] <= $carrier->maxOunces() && max($sides) <= $carrier->maxLength()
+            && 2 * array_sum($sides) - max($sides) <= $carrier->maxGirth($service);
+    }
+
+    public static function checkFit(array $item, array $box, MarketplaceCarrier $carrier = MarketplaceCarrier::FedEx): void
     {
         $size = [$item['length'], $item['width'], $item['height']];
         $space = [$box['length'], $box['width'], $box['height']];
@@ -107,8 +154,8 @@ final class MakerShippingSetup
                 throw ValidationException::withMessages(['package' => 'This option is larger than its box. Check the measurements or choose another box.']);
             }
         }
-        if ($item['weight'] + $box['weight'] > 2400) {
-            throw ValidationException::withMessages(['weight' => 'The packed item exceeds 150 lb. Use a different package or offer pickup.']);
+        if ($carrier->maxOunces() < $item['weight'] + $box['weight']) {
+            throw ValidationException::withMessages(['weight' => 'The packed item exceeds '.($carrier->maxOunces() / 16).' lb. Use a different package or offer pickup.']);
         }
     }
 }

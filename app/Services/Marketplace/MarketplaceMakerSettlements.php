@@ -132,6 +132,7 @@ class MarketplaceMakerSettlements
         $unresolved = $pending->groupBy('order_line_id')->contains(fn ($rows) => $rows->sum('amount_cents') < 0);
         $deposit = $this->confirmedDeposit($makerId, $destination);
         $until = null;
+        $holdDates = [];
         if ($entries->isNotEmpty()) {
             $groups = $entries->groupBy('order_line_id');
             $lines = OrderLine::where('maker_id', $makerId)->whereIn('id', $groups->keys())
@@ -149,6 +150,7 @@ class MarketplaceMakerSettlements
                 $date = MarketplacePayoutCalendar::eligibleAt($paid, $deposit ? 0 : $this->initialHoldDays());
                 if ($date->gt($now)) {
                     $held[$line->id] = true;
+                    $holdDates[$line->id] = $date;
                     $until = $until === null || $date->lt($until) ? $date : $until;
                 }
             }
@@ -157,7 +159,8 @@ class MarketplaceMakerSettlements
         $eligible = (int) $entries->sum('amount_cents');
 
         return ['entries' => $entries, 'deposit' => $deposit, 'eligible' => $eligible,
-            'pending' => (int) $all->sum('amount_cents') - $eligible, 'unresolved' => $unresolved, 'hold_until' => $until];
+            'pending' => (int) $all->sum('amount_cents') - $eligible, 'unresolved' => $unresolved, 'hold_until' => $until,
+            'hold_dates' => $holdDates];
     }
 
     private function assertReady(int $makerId, bool $lock = false): void
@@ -170,7 +173,7 @@ class MarketplaceMakerSettlements
     }
 
     /** The maker dashboard uses the same payment dates as the scheduler. No Stripe requests. */
-    public function balance(int $makerId, bool $test = false): array
+    public function balance(int $makerId, bool $test = false, bool $includeEntryStatus = false): array
     {
         if (! $this->platform->enabled() || $test === $this->platform->live()) {
             return [...$this->orders->unassignedEarnings($makerId, $test),
@@ -192,7 +195,9 @@ class MarketplaceMakerSettlements
         return ['pending' => $earnings['pending'], 'eligible' => $earnings['eligible'], 'paused' => $paused,
             'claimed_today' => MarketplacePayoutCalendar::businessDays() && $earnings['eligible'] > 0
                 && Operation::where('uuid', $this->claimKey($makerId))->exists(),
-            'initial_hold' => ! $earnings['deposit'], 'hold_until' => $earnings['hold_until']];
+            'initial_hold' => ! $earnings['deposit'], 'hold_until' => $earnings['hold_until']]
+            + ($includeEntryStatus ? ['eligible_ids' => array_fill_keys($earnings['entries']->modelKeys(), true),
+                'hold_dates' => $earnings['hold_dates']] : []);
     }
 
     /** Offline payment review cannot advance the first payout of a platform sale. */
