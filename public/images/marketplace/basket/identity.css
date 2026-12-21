@@ -288,7 +288,22 @@ html[data-basket-preview] .stories-main .mb-friends {
 html[data-basket-preview] .stories-main .stories-filter { display:flex; flex-wrap:wrap; gap:2px; }
 html[data-basket-preview] .stories-main .stories-filter a { padding:12px 6px; font:600 .88rem/1.3 var(--mb-sans); flex:1; text-align:center; white-space:nowrap; }
 html[data-basket-preview] .stories-main .stories-filter a[aria-current] { border-color:var(--mb-clay); color:var(--mb-clay); }
-html[data-basket-preview] .stories-main .community-entry { background:var(--mb-white); border:1px solid var(--mb-line); border-radius:16px; padding:14px; }
+/* Frame every feed type, including adjacent maker, product and video posts on phones. */
+html[data-basket-preview] .stories-main .stories-stream > :is(.community-entry,.craft-post) {
+    background:var(--mb-white);
+    border:1px solid var(--mb-line);
+    border-radius:16px;
+    margin:0 0 12px;
+    overflow:hidden;
+}
+@media(max-width:700px) {
+    html[data-basket-preview] .stories-main .stories-stream { padding-inline:12px; }
+    html[data-basket-preview] .stories-stream .craft-post > header { gap:6px; padding-right:52px; }
+    html[data-basket-preview] .stories-stream .post-share { right:5px; }
+    html[data-basket-preview] .stories-stream .post-author { gap:8px; }
+    html[data-basket-preview] .stories-stream .post-author strong { font-size:.94rem; }
+    html[data-basket-preview] .stories-stream header .follow-action { padding-inline:8px; }
+}
 html[data-basket-preview] .stories-main .community-actions { gap:6px; flex-wrap:wrap; }
 html[data-basket-preview] .stories-main .community-actions :is(.story-like,.story-comment) { min-height:44px; }
 @media(max-width:360px) {

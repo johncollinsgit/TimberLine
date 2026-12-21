@@ -78,3 +78,9 @@ The order pairs compare successive versions of the private design. The shopper n
 Keep Community in the existing marketplace. Use the established /stories URL and existing account, follow, moderation and visibility rules. Provide direct access to recent stories, chronological Following, market updates, friends, circles and the current member’s contributions. Watch stays in the main navigation. Sample follows, shared picks and comments in the private study are local examples. They do not publish to the real community or create new permission to post.
 
 The four new comparison pairs add 24 screenshots across three widths to the original 54. Use screenshots from isolated fixtures only. The application test for order history verifies the popup, focus return, receipt navigation, private support and maker link through both browser engines.
+
+## Community continuity
+
+Keep the same rounded frame and gap for adjacent studio, maker, market, product and video posts. More studio stories adds sample posts in the private preview. In the app, /stories fetches the next server page in place and keeps the current filter. A response for another session must never be appended. Keep the ordinary next-page URL available for browsers without JavaScript.
+
+Run HomeStoriesTest with BASKET_PREVIEW_FIXTURES=1 alongside the other browser fixtures. The basket preview browser check measures all four corners of each post and equal tab widths. It also rejects a stale feed, retries in Following and checks that earlier posts remain mounted and new interactions are available.

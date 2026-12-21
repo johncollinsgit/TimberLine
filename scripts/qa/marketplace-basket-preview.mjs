@@ -55,7 +55,7 @@ async function check(engine) {
             }
             return route.abort();
         });
-        for (const screen of ['home', 'maker', 'organizer', 'login', 'join', 'reset', 'shop', 'cart', 'markets']) {
+        for (const screen of ['home', 'maker', 'organizer', 'login', 'join', 'reset', 'shop', 'cart', 'markets', 'community-after']) {
             html = readFileSync(resolve(fixtures, screen + '.html'), 'utf8');
             const host = html.match(/https:\/\/([\w.-]+)\/build/)?.[1] ?? 'marketsandmakers.test';
             await page.goto('https://' + host + '/review/' + screen);
@@ -69,13 +69,29 @@ async function check(engine) {
                     return logo?.naturalWidth && !logo.currentSrc.includes('motion');
                 });
                 assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), message);
-                for (const selector of ['.mb-explore nav:first-child', '.market-tabs', '.mh-tabs']) {
+                for (const selector of ['.mb-explore nav:first-child', '.market-tabs', '.mh-tabs', '.stories-filter']) {
                     const aligned = await page.locator(selector + ' > a').evaluateAll(links => {
                         const visible = links.filter(link => link.offsetWidth);
                         return visible.every(link => Math.abs(link.offsetWidth - visible[0].offsetWidth) <= 1
                             && link.scrollWidth <= link.clientWidth + 1);
                     });
                     assert.ok(aligned, message + ' uneven tabs in ' + selector);
+                }
+                if (screen === 'community-after') {
+                    const cards = await page.locator('.stories-stream > :is(.community-entry,.craft-post)').evaluateAll(posts =>
+                        posts.map(post => {
+                            const style = getComputedStyle(post);
+                            const rect = post.getBoundingClientRect();
+                            return {top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right,
+                                corners: [style.borderTopLeftRadius, style.borderTopRightRadius,
+                                    style.borderBottomLeftRadius, style.borderBottomRightRadius]};
+                        }));
+                    assert.ok(cards.length >= 3, message + ' needs mixed post types');
+                    for (const [index, card] of cards.entries()) {
+                        assert.ok(card.corners.every(radius => radius === '16px'), message + ' square post ' + index);
+                        assert.ok(card.left >= 10 && card.right <= width - 10, message + ' missing gutter');
+                        if (index) assert.ok(card.top - cards[index - 1].bottom >= 10, message + ' posts touch');
+                    }
                 }
                 if (screen === 'home') {
                     const next = page.locator('.mb-next-slide');
@@ -93,6 +109,34 @@ async function check(engine) {
             await page.waitForFunction(() => document.querySelector('header .basket-lockup img')?.currentSrc.includes('-motion'));
             await page.emulateMedia({reducedMotion: 'reduce'});
         }
+        // Load the server's next page in place. Reject a stale session before a successful retry.
+        html = readFileSync(resolve(fixtures, 'community-following.html'), 'utf8');
+        const more = JSON.parse(readFileSync(resolve(fixtures, 'community-next.json'), 'utf8'));
+        const first = 'https://marketsandmakers.test/stories?feed=following';
+        let attempts = 0;
+        await page.route('**/stories?*', route => {
+            const request = route.request();
+            if (request.isNavigationRequest()) return route.fallback();
+            const params = new URL(request.url()).searchParams;
+            assert.equal(params.get('feed'), 'following');
+            assert.equal(params.get('posts'), '2');
+            return route.fulfill({json: ++attempts === 1 ? {...more, scope: 'expired'} : more});
+        });
+        await page.setViewportSize({width: 390, height: 844});
+        await page.goto(first);
+        await page.locator('[data-feed-next]').scrollIntoViewIfNeeded();
+        await page.getByRole('link', {name: 'Try again', exact: true}).waitFor();
+        const items = page.locator('.stories-stream > article');
+        const original = await items.count();
+        await items.first().evaluate(post => post.dataset.original = 'yes');
+        await page.locator('[data-feed-next]').tap();
+        await page.locator('.stories-stream > article[data-feed-page="2"] [data-community-like][data-mounted]').first().waitFor();
+        assert.equal(page.url(), first);
+        assert.ok(await items.count() > original);
+        assert.equal(await items.first().getAttribute('data-original'), 'yes');
+        assert.ok(await items.evaluateAll(posts => new Set(posts.map(post => post.id)).size === posts.length));
+        assert.equal(attempts, 2);
+        await page.unroute('**/stories?*');
         html = readFileSync(resolve(fixtures, 'event.html'), 'utf8');
         const host = html.match(/https:\/\/([\w.-]+)\/build/)?.[1] ?? 'marketsandmakers.test';
         await page.goto('https://' + host + '/review/event');

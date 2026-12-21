@@ -126,6 +126,25 @@ it('preserves legacy feed links and pages without sending them back to the new h
     $first = $this->getJson($this->base.'/stories')->assertOk();
     expect($first->json('next'))->toContain('/stories?posts=2#feed');
     $this->getJson($first->json('next'))->assertOk()->assertJsonPath('scope', $first->json('scope'));
+
+    config(['marketplace.basket_design_preview' => true]);
+    app(\App\Services\Marketplace\MakerFollows::class)->follow($this->customer, $this->maker);
+    $this->withSession(['marketplace_identity' => $this->customer->id]);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $following = $this->get($this->base.'/stories?feed=following')->assertOk()->assertSee('data-feed-next');
+    $next = $following->viewData('posts')->nextPageUrl();
+    expect($next)->toContain('feed=following');
+    $more = $this->getJson($next)->assertOk()->assertJsonPath('scope', $following->viewData('feedScope'))
+        ->assertJsonPath('page', 2);
+    expect($more->json('html'))->toContain('data-community-like')->not->toContain($this->update->body);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $dir = storage_path('framework/testing/basket-review');
+        File::ensureDirectoryExists($dir);
+        file_put_contents($dir.'/community-following.html', $following->getContent());
+        file_put_contents($dir.'/community-next.json', $more->getContent());
+    }
 });
 
 it('renders the six customer and business journeys for the browser without sending messages or charging', function () {
