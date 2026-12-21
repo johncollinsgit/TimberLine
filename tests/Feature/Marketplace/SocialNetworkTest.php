@@ -34,6 +34,31 @@ beforeEach(function (): void {
     Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->owner->id, 'active' => true, 'role' => 'owner']);
 });
 
+test('another shopper can find a discoverable member without seeing private profile fields', function (): void {
+    $url = $this->network.'/profiles/person/'.$this->fan->id;
+    $viewer = Identity::create(['email' => 'visitor@social.test', 'active' => true]);
+    DB::table('marketplace_social_people')->insert(['identity_id' => $viewer->id, 'public_name' => 'Alex', 'discoverable' => true]);
+    DB::table('marketplace_customer_profiles')->insert(['identity_id' => $this->fan->id, 'bio' => 'Private shopping notes', 'town' => 'Private hometown']);
+    $this->withSession(['marketplace_identity' => $viewer->id])->get($url)->assertNotFound();
+    $name = 'John Collins';
+    DB::table('marketplace_social_people')->insert(['identity_id' => $this->fan->id, 'public_name' => $name, 'discoverable' => true]);
+    $this->get($this->network.'?q=John%20Collins')->assertOk()->assertSee($url);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    foreach (['current', 'basket'] as $variant) {
+        config(['marketplace.basket_design_preview' => $variant === 'basket']);
+        $page = $this->get($url)->assertOk()->assertSeeText($name)->assertSeeText('Add friend')
+            ->assertDontSeeText('Edit my community profile')->assertDontSee('Private shopping notes')
+            ->assertDontSee('Private hometown')->assertDontSee($this->fan->email);
+        if (getenv('BASKET_PREVIEW_FIXTURES')) {
+            $directory = storage_path('framework/testing/basket-review');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+            file_put_contents($directory.'/shopper-profile-'.$variant.'.html', $page->getContent());
+        }
+    }
+});
+
 test('accepted friendships are private, blocking clears them and prohibits new requests', function (): void {
     $prefs = DB::table('marketplace_social_people');
     foreach ([$this->fan, $this->owner] as $person) {
