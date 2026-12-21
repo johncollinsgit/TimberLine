@@ -37,7 +37,7 @@ class MakerStripeRecipientV2
         ];
     }
 
-    public function status(array $account, bool $setup, bool $initialSetup): string
+    public function status(array $account, bool $setup, bool $initialSetup = false): string
     {
         $responsibilities = $account['defaults']['responsibilities'] ?? [];
         abort_unless(($account['object'] ?? null) === 'v2.core.account'
