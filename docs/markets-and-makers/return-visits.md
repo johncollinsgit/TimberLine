@@ -26,6 +26,14 @@ This is the product plan for the period between market days. Keep the [invited p
 
 Proposed Top Maker pilot uses a rolling 90 days, 10 fulfilled orders across at least five independent buyers, at least 95% on-time fulfillment and three helpful contributions in separate weeks. These thresholds need a baseline before activation. Exclude testing, self-activity, paid placement and rating sentiment. Give makers the underlying counts, correction reasons and a human appeal. Rotate a separate New nearby slot for first-time makers who cannot yet qualify.
 
+## Shorts questions and replies
+
+In a Short, Ask opens the discussion without leaving the player. The consent checkbox and Send button appear while composing. The public name is optional. Expand community rules for details. A successful submission shows its moderation status and offers My contributions or Back to video. Drafts stay in the open page only. Closing and reopening the sheet keeps unsent text. Reloading the page discards it.
+
+Keep the request key until confirmation. A retry with different text, author, parent, public name or edition cannot silently succeed. Approval, hiding, withdrawal, member blocks and alert preferences remain server decisions. A reply notification points to the specific answer even when newer comments have pushed it to another page.
+
+Build Vite and run BasketWatchTest and VideoCommentsTest with BASKET_PREVIEW_FIXTURES=1, then run `node scripts/qa/marketplace-basket-watch.mjs`. Use only disposable test data. Browser checks simulate an interrupted send and return to a server-rendered, approved answer. HTTP tests exercise the actual writes and moderation. No live alerts are sent.
+
 ## Shop rewards and marketplace sales
 
 [Try the shopper and maker examples](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/social/funding) · [M&M Advertising review](advertising-review.md)

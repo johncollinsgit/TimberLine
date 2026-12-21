@@ -64,9 +64,9 @@ class VideoComments
         return compact('viewer', 'authors', 'comments', 'origin', 'focus');
     }
 
-    public function submit(Identity $viewer, MakerVideo $video, array $data): void
+    public function submit(Identity $viewer, MakerVideo $video, array $data): CommunityEntry
     {
-        DB::transaction(function () use ($viewer, $video, $data): void {
+        return DB::transaction(function () use ($viewer, $video, $data): CommunityEntry {
             $viewer = Identity::where('active', true)->lockForUpdate()->findOrFail($viewer->id);
             $current = MakerVideo::published()->lockForUpdate()->findOrFail($video->id);
             abort_unless($current->commentsEnabled(), 403);
@@ -79,13 +79,20 @@ class VideoComments
                     ->where('video_revision', $current->revision)->lockForUpdate()->findOrFail($data['reply_to']);
                 abort_if(self::blocked($viewer->id, $parent->identity_id), 403);
             }
+            $name = $actor['kind'] === 'customer' ? ($data['public_name'] ?? 'Market member') : $actor['name'];
             $entry = CommunityEntry::firstOrCreate(['identity_id' => $viewer->id, 'request_key' => $data['request_key']], [
                 'video_id' => $current->id, 'video_revision' => $current->revision, 'parent_id' => $parent?->id,
                 'actor_kind' => $actor['kind'], 'maker_id' => $actor['maker_id'], 'market_id' => $actor['market_id'],
-                'public_name' => $actor['kind'] === 'customer' ? ($data['public_name'] ?? 'Market member') : $actor['name'],
+                'public_name' => $name,
                 'body' => $data['body'], 'status' => 'pending',
             ]);
-            abort_unless($entry->parent_id === $parent?->id && $entry->video_id === $current->id && $entry->video_revision === $current->revision, 409);
+            // A retry must represent the same message, author and public edition.
+            abort_unless($entry->parent_id === $parent?->id && $entry->video_id === $current->id && $entry->video_revision === $current->revision
+                && $entry->maker_id === $actor['maker_id'] && $entry->market_id === $actor['market_id']
+                && $entry->actor_kind === $actor['kind'] && $entry->public_name === $name && $entry->body === $data['body']
+                && in_array($entry->status, ['pending', 'published'], true), 409);
+
+            return $entry;
         }, 3);
     }
 

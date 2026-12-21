@@ -8,15 +8,17 @@ use App\Models\Marketplace\MakerVideo;
 use App\Services\Marketplace\CommunityReports;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\VideoComments;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class VideoCommentController extends Controller
 {
     public function __construct(private MarketplaceAccess $access, private VideoComments $comments) {}
 
-    public function store(Request $request, int $videoId): RedirectResponse
+    public function store(Request $request, int $videoId): RedirectResponse|JsonResponse
     {
         $viewer = $this->access->identity($request) ?? abort(403);
         $video = MakerVideo::published()->findOrFail($videoId);
@@ -31,9 +33,14 @@ class VideoCommentController extends Controller
         } catch (ValidationException $error) {
             throw $error->errorBag('videoComment'.$videoId)->redirectTo($destination);
         }
-        $this->comments->submit($viewer, $video, $data);
+        $entry = $this->comments->submit($viewer, $video, $data);
+        if ($request->expectsJson()) {
+            return response()->json(['status' => $entry->status, 'next_key' => (string) Str::uuid()])
+                ->header('Cache-Control', 'private, no-store');
+        }
 
-        return redirect()->to($destination)->with('video_comment_'.$videoId, 'Thanks. Your comment is waiting for review.');
+        return redirect()->to($destination)->with('video_comment_'.$videoId, $entry->status === 'published'
+            ? 'Your comment is already public.' : 'Thanks. Your comment is waiting for review.');
     }
 
     public function show(int $entry): RedirectResponse

@@ -243,6 +243,8 @@ export function mountClips(root, recordPlay) {
             const panel=frame.querySelector('[data-sheet="'+which+'"]');
             if(!panel)return;
             panel.showModal();
+            // Keep the active Short in place when native focus scrolls its parent.
+            if (list.scrollTop !== frame.offsetTop) list.scrollTop = frame.offsetTop;
             if (which==='shop') openClipShop(panel, productId);
             return panel;
         };
@@ -382,6 +384,11 @@ export function mountClips(root, recordPlay) {
     list.addEventListener('mm:settled',event=>activate(event.detail));
     list.addEventListener('scroll',()=>{
         clearTimeout(scrollTimer);
+        const active = frames[current];
+        if (active?.querySelector('dialog[open]')) {
+            if (Math.abs(list.scrollTop - active.offsetTop) > 1) list.scrollTop = active.offsetTop;
+            return;
+        }
         if (list.hasAttribute('data-scrolling')) return;
         scrollTimer=setTimeout(()=>{
             if (list.hasAttribute('data-scrolling')) return;

@@ -4,6 +4,7 @@
 @php
     ['viewer' => $commentViewer, 'authors' => $commentAuthors, 'comments' => $filmComments, 'origin' => $clipOrigin, 'focus' => $focusAnswer] =
         app(\App\Services\Marketplace\VideoComments::class)->panel(request(), $video);
+    $shortDiscussion = $shortDiscussion ?? false;
     $commentErrors = $errors->getBag('videoComment'.$video->id);
     $commentRetry = $commentErrors->any();
     $replyTo = $commentRetry && is_numeric(old('reply_to')) ? $filmComments->firstWhere('id', (int) old('reply_to')) : null;
@@ -33,10 +34,18 @@
         <p role="status">{{ session('video_comment_'.$video->id) }}</p>
     @endif
     @if($commentViewer)
+        @if($shortDiscussion)
+            <div data-comment-receipt hidden>
+                <strong role="status" tabindex="-1"></strong>
+                <a class="button secondary compact" href="{{ route('marketplace.public.community.mine') }}">My contributions</a>
+                <button class="button compact" type="button" data-continue-watching>Back to video</button>
+            </div>
+        @endif
         <form class="stack" data-public-comment method="post" action="{{ route('marketplace.public.watch.comments', $video->id) }}">
             @csrf
             <input type="hidden" name="request_key" value="{{ (string) Str::uuid() }}">
             <input type="hidden" name="video_revision" value="{{ $video->revision }}">
+            <input type="hidden" name="comments_page" value="{{ $filmComments->currentPage() }}">
             @if($clipOrigin)<input type="hidden" name="clip_origin" value="{{ $clipOrigin }}">@endif
             @foreach($commentErrors->all() as $error)<div role="alert">{{ $error }}</div>@endforeach
             <input type="hidden" name="reply_to" value="{{ $replyTo?->id }}" @disabled(!$replyTo)>
@@ -44,8 +53,15 @@
                 <span>Reply to <strong>{{ $replyTo?->public_name }}</strong></span>
                 <button class="button compact secondary" type="button" data-stop-reply>Cancel reply</button>
             </div>
-            <label>Leave a comment
-                <textarea name="body" rows="2" required maxlength="1500" placeholder="What caught your eye?">{{ $commentRetry && is_string(old('body')) ? old('body') : '' }}</textarea>
+            @if($shortDiscussion)
+                <div role="alert" tabindex="-1" data-comment-error hidden>
+                    <span></span>
+                    <a class="button secondary compact" data-check-comments href="{{ route('marketplace.public.community.mine') }}">My contributions</a>
+                    <a class="button secondary compact" data-comment-login href="{{ route('marketplace.public.account') }}">Sign in</a>
+                </div>
+            @endif
+            <label class="film-text"><span @if($shortDiscussion) class="sr-only" @endif>Leave a comment</span>
+                <textarea name="body" rows="2" required maxlength="1500" placeholder="{{ $shortDiscussion ? 'Ask or comment…' : 'What caught your eye?' }}">{{ $commentRetry && is_string(old('body')) ? old('body') : '' }}</textarea>
             </label>
             @if($commentAuthors->count() > 1)
                 <label>Comment as
@@ -58,23 +74,34 @@
             @else
                 <input type="hidden" name="actor" value="customer">
             @endif
-            <details @if($commentRetry && old('public_name')) open @endif>
-                <summary>Personal comments appear as Market member</summary>
-                <label>Use a public name instead (optional)
+            <details class="film-name" @if($commentRetry && old('public_name')) open @endif>
+                <summary>@if($shortDiscussion)<span data-public-label>{{ $commentRetry && is_string(old('public_name')) && old('public_name') ? old('public_name') : 'Market member' }}</span>@else Personal comments appear as Market member @endif</summary>
+                <label>Public name (optional)
                     <input type="text" name="public_name" maxlength="100" autocomplete="off" value="{{ $commentRetry && is_string(old('public_name')) ? old('public_name') : '' }}">
                 </label>
             </details>
-            <label class="film-agree"><input name="promise" type="checkbox" value="1" required>
-                <span>I’ll keep this conversation welcoming and focused on creative work. No campaigning, harassment or spam.</span>
-            </label>
-            <small>Approved comments are public. Leave out contact details and order numbers.</small>
+            @if($shortDiscussion)
+                <small class="film-visibility">Public after review</small>
+                <div class="film-consent">
+                    <label class="film-agree"><input name="promise" type="checkbox" value="1" required aria-label="I agree to the community rules"> I agree to the</label>
+                    <details class="film-rules">
+                        <summary>community rules</summary>
+                        <p>Be kind and stay on topic. No campaigning, harassment or spam. Keep order numbers and contact details private.</p>
+                    </details>
+                </div>
+            @else
+                <label class="film-agree"><input name="promise" type="checkbox" value="1" required>
+                    <span>I’ll keep this conversation welcoming and focused on creative work. No campaigning, harassment or spam.</span>
+                </label>
+                <small>Approved comments are public. Leave out contact details and order numbers.</small>
+            @endif
             <div class="inline-actions">
-                <button class="button compact">Submit comment</button>
-                <a class="button compact secondary" href="{{ route('marketplace.public.community.mine') }}">My contributions</a>
+                <button class="button compact" type="submit">{{ $shortDiscussion ? 'Send' : 'Submit comment' }}</button>
+                @unless($shortDiscussion)<a class="button compact secondary" href="{{ route('marketplace.public.community.mine') }}">My contributions</a>@endunless
             </div>
         </form>
     @else
-        <p><a class="text-link" href="{{ route('marketplace.public.account') }}">Sign in to comment</a> or report a concern.</p>
+        <p><a class="button secondary compact" href="{{ route('marketplace.public.account') }}">Sign in to comment</a> or report a concern.</p>
     @endif
     @forelse($filmComments as $comment)
         <article class="film-answer" id="answer-{{ $comment->id }}" tabindex="-1" @if($focusAnswer?->is($comment)) data-focus-answer @endif>
@@ -94,12 +121,13 @@
                     </form>
                 </details>
             @elseif($commentViewer)
+                <div class="film-moderation">
                 @unless($comment->parent_id)
                     <button class="button compact secondary" type="button" data-reply-to="{{ $comment->id }}" data-reply-name="{{ $comment->public_name }}">Reply</button>
                 @endunless
                 @php($reportErrors = $errors->getBag('videoReport'.$comment->id))
                 <details @if($reportErrors->any()) open @endif>
-                    <summary>Report this comment</summary>
+                    <summary>{{ $shortDiscussion ? 'Report' : 'Report this comment' }}</summary>
                     <form class="stack" method="post" action="{{ route('marketplace.public.watch.comments.report', [$video->id, $comment->id]) }}">
                         @csrf
                         <input type="hidden" name="comments_page" value="{{ $filmComments->currentPage() }}">
@@ -120,10 +148,11 @@
                         <button class="button secondary compact">Send report</button>
                     </form>
                 </details>
+                </div>
             @endif
         </article>
     @empty
-        <p>No comments yet. What would you like to know about this maker’s work?</p>
+        @unless($shortDiscussion && $commentViewer)<p>No comments yet. What would you like to know about this maker’s work?</p>@endunless
     @endforelse
     @if($filmComments->hasPages())
         <nav class="inline-actions" aria-label="Video comments">

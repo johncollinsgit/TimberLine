@@ -260,7 +260,17 @@ it('routes an approved question to the maker and returns the shopper to the exac
         'request_key' => (string) Str::uuid(), 'reply_to' => $answer->id])->assertNotFound();
     $link = $this->get($jump)->assertRedirect()->headers->get('Location');
     expect($link)->toEndWith('#answer-'.$answer->id);
-    $this->get($link)->assertOk()->assertSee('data-focus-answer', false)->assertSeeText($reply['body'])->assertDontSeeText('Next visitor 10');
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        config(['marketplace.basket_design_preview' => true]);
+        $this->withVite();
+    }
+    $opened = $this->get($link)->assertOk()->assertSee('data-focus-answer', false)->assertSeeText($reply['body'])->assertDontSeeText('Next visitor 10');
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $directory = storage_path('framework/testing/basket-review');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+        file_put_contents($directory.'/watch-answer.html', $opened->getContent());
+        $this->withoutVite();
+    }
     $this->assertDatabaseMissing('marketplace_product_preferences', ['identity_id' => $this->shopper->id]);
     $this->film->update(['studio_options' => ['comments' => false]]);
     $this->get($jump)->assertNotFound();
@@ -309,4 +319,32 @@ it('lets a member mute new video alerts without affecting other members or repla
     $this->post($this->review.'/'.CommunityEntry::latest('id')->first()->id, ['action' => 'approve'])->assertRedirect();
     ($this->asMember)($this->other)->get($this->host.'/account/notifications')->assertOk()->assertSeeText('Open question');
     Http::assertNothingSent();
+});
+
+it('acknowledges the exact submitted question once and accepts a new question on a re-edited Short', function () {
+    ($this->asMember)($this->shopper);
+    $this->postJson($this->postUrl, ['promise' => 0] + $this->question)->assertUnprocessable()->assertJsonValidationErrors('promise');
+    $receipt = $this->postJson($this->postUrl, $this->question)->assertOk()->assertJsonPath('status', 'pending');
+    $key = $receipt->json('next_key');
+    expect(Str::isUuid($key))->toBeTrue()->and($key)->not->toBe($this->question['request_key']);
+    $this->postJson($this->postUrl, $this->question)->assertOk()->assertJsonPath('status', 'pending');
+    $this->postJson($this->postUrl, ['body' => 'A different question'] + $this->question)->assertConflict();
+    $this->postJson($this->postUrl, ['public_name' => 'A different name'] + $this->question)->assertConflict();
+    Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->shopper->id, 'role' => 'owner', 'active' => true]);
+    $this->postJson($this->postUrl, ['actor' => 'maker:'.$this->maker->id] + $this->question)->assertConflict();
+    $original = CommunityEntry::sole();
+    expect($original->body)->toBe($this->question['body']);
+    $this->actingAs($this->operator)->post($this->review.'/'.$original->id, ['action' => 'approve'])->assertRedirect();
+    $this->postJson($this->postUrl, $this->question)->assertOk()->assertJsonPath('status', 'published');
+    $this->film->update(['revision' => 3]);
+    $this->postJson($this->postUrl, $this->question)->assertConflict();
+    $this->get($this->host.'/watch/discussion/'.$original->id)->assertNotFound();
+    $next = ['request_key' => $key, 'video_revision' => 3, 'body' => 'Is the new glaze matte?'] + $this->question;
+    $this->postJson($this->postUrl, $next)->assertOk()->assertJsonPath('status', 'pending');
+    $item = CommunityEntry::where('video_revision', 3)->sole();
+    $this->post($this->review.'/'.$item->id, ['action' => 'approve'])->assertRedirect();
+    $this->get($this->page)->assertSeeText($next['body'])->assertDontSeeText($original->body);
+    $this->post($this->postUrl.'/'.$item->id.'/withdraw')->assertRedirect();
+    $this->postJson($this->postUrl, $next)->assertConflict();
+    expect(CommunityEntry::count())->toBe(2);
 });

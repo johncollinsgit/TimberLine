@@ -72,8 +72,11 @@
                     </div>
                 </div>
                 <dialog class="clip-sheet" data-sheet="comment" aria-label="Comments">
-                    <form method="dialog"><button class="clip-close" aria-label="Close">×</button></form>
-                    @include('marketplace.videos.comments', ['video' => $video])
+                    <form class="clip-discussion-head" method="dialog">
+                        <h2>Comments <span>{{ $video->maker->name }}</span></h2>
+                        <button class="clip-close" aria-label="Close comments">×</button>
+                    </form>
+                    @include('marketplace.videos.comments', ['video' => $video, 'shortDiscussion' => true])
                 </dialog>
                 <dialog class="clip-sheet" data-sheet="shop" aria-label="Shop and market dates">
                     <form method="dialog"><button class="clip-close" aria-label="Close">×</button></form>

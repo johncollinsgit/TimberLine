@@ -75,6 +75,86 @@ async function checkShortActions(page, origin) {
     assert.equal(await clip.locator('.clip-quick [data-ask-clip]').count(), 0);
 }
 
+async function checkDiscussion(page, origin) {
+    const dialog = page.locator('[data-current] [data-sheet=comment][open]');
+    const form = dialog.locator('[data-public-comment]');
+    const messages = [];
+    await page.route(origin + '/watch/2/comments', route => {
+        messages.push(route.request().postDataBuffer().toString());
+        if (messages.length === 1) return route.abort();
+        return route.fulfill({json:{status:'pending', next_key:'2d3fe7d2-4107-4cf1-92f8-3772559adcef'}});
+    });
+    await page.goto(origin + '/watch/2');
+    await playing(page);
+    const clip = page.locator('[data-current][data-clip-id="2"]');
+    const video = await clip.locator('video').elementHandle();
+    await page.evaluate(() => document.fonts.ready);
+    for (const [width, height] of [[320,680],[390,844],[768,1024],[1440,940]]) {
+        await page.setViewportSize({width,height});
+        await clip.locator('.clip-quick [data-ask-clip]').click();
+        await dialog.waitFor();
+        assert.equal(await form.locator('.film-consent').isVisible(), false);
+        assert.ok((await dialog.boundingBox()).height < 205);
+        await form.locator('textarea').fill('Which clay did you use?');
+        const submit = form.locator('[type=submit]');
+        const box = await submit.boundingBox();
+        assert.ok(box.height >= 44 && box.y + box.height <= height, JSON.stringify(box));
+        await form.locator('.film-rules summary').click();
+        assert.ok(await form.getByText('Be kind', {exact:false}).isVisible());
+        assert.ok(await dialog.evaluate(d => d.scrollWidth <= d.clientWidth + 1));
+        await form.locator('.film-rules summary').click();
+        await submit.click();
+        assert.equal(messages.length, 0);
+        await dialog.locator('.clip-close').click();
+        await clip.locator('.clip-quick [data-ask-clip]').click();
+        assert.equal(await form.locator('textarea').inputValue(), 'Which clay did you use?');
+        if (width !== 1440) {
+            await form.locator('textarea').fill('');
+            await dialog.locator('.clip-close').click();
+        }
+    }
+    const key = await form.locator('[name=request_key]').inputValue();
+    await form.locator('[name=promise]').check();
+    await form.locator('[type=submit]').click();
+    await dialog.locator('[data-comment-error]').waitFor();
+    assert.equal(await form.locator('textarea').inputValue(), 'Which clay did you use?');
+    await form.locator('[type=submit]').click();
+    await dialog.getByText('Sent for review').waitFor();
+    assert.equal(messages.length, 2);
+    assert.ok(messages.every(message => message.includes(key) && message.includes('Which clay did you use?')));
+    await dialog.locator('[data-continue-watching]').click();
+    await playing(page);
+    assert.ok(await video.evaluate(el => el.isConnected && !el.paused));
+    assert.equal(page.url(), origin+'/watch/2');
+    await clip.locator('.clip-quick [data-ask-clip]').click();
+    assert.equal(await form.locator('textarea').inputValue(), '');
+    assert.equal(await form.locator('[name=promise]').isChecked(), false);
+    assert.notEqual(await form.locator('[name=request_key]').inputValue(), key);
+    await dialog.locator('.clip-close').click();
+
+    // The rendered second page is selected by the server from the approved reply ID.
+    await page.route(url => url.origin === origin && url.pathname === '/watch/1' && url.searchParams.get('answer') === '2', route => route.fulfill({
+        contentType:'text/html; charset=UTF-8', body:html('watch-answer').replaceAll('https://community-market.test', origin),
+    }));
+    for (const width of [390,1440]) {
+        await page.setViewportSize({width,height:width === 390 ? 844 : 940});
+        await page.goto(origin + '/stories');
+        await page.goto(origin + '/watch/1?comments=1&answer=2#answer-2');
+        const answer = dialog.locator('#answer-2[data-focus-answer]');
+        await answer.waitFor();
+        assert.ok((await answer.innerText()).includes('Carolina red clay.'));
+        await page.waitForFunction(() => document.activeElement.id === 'answer-2');
+        assert.ok(await answer.evaluate(el => {
+            const sheet = el.closest('dialog');
+            const rect = el.getBoundingClientRect();
+            return rect.top >= sheet.querySelector('.clip-discussion-head').getBoundingClientRect().bottom - 1
+                && rect.bottom <= sheet.getBoundingClientRect().bottom + 1;
+        }));
+        await dialog.locator('.clip-close').click();
+        assert.equal(await page.locator('[data-current]').getAttribute('data-clip-id'), '1');
+    }
+}
+
 for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     const ext = engine === webkit && process.platform === 'linux' ? 'webm' : 'mp4';
@@ -182,7 +262,10 @@ for (const engine of [chromium, webkit]) {
                     if (source === '/watch') assert.equal(await lead.count(), 0);
                 }
             }
-            if (mode === 'muted') await checkShortActions(page, origin);
+            if (mode === 'muted') {
+                await checkShortActions(page, origin);
+                await checkDiscussion(page, origin);
+            }
             assert.deepEqual(errors, []);
             await page.close();
             console.log(engine.name(), mode, 'passed');

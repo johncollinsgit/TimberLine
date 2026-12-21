@@ -219,10 +219,65 @@
 .clip-room [data-clip-product] .clip-choice {padding:0 0 8px 76px}
 .clip-room .clip-shop .clip-shop-row small {font-size:14px}
 
-.clip-room [data-sheet="comment"]>form[method="dialog"] {position:sticky;top:0;z-index:1;height:0;margin:0}
-.clip-room [data-sheet="comment"] .clip-close {box-shadow:0 0 0 3px #fffefa}
-.clip-room [data-sheet="comment"] .film-comments {padding-top:2.9rem}
-.clip-room [data-sheet="comment"] .film-answer {scroll-margin-top:48px}
+.clip-room [data-sheet="comment"] {
+    --paper:#fcfbf8; --text:#30332f; --subtle:#626660; --rule:#e2e1da;
+    color:var(--text); background:var(--paper); padding:0 16px max(12px,env(safe-area-inset-bottom));
+    scroll-padding-top:56px;
+}
+.clip-room .clip-discussion-head {
+    display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0;
+    position:sticky; top:0; z-index:1; background:var(--paper); padding-block:6px;
+}
+.clip-room .clip-discussion-head h2 { display:flex; align-items:baseline; gap:10px; min-width:0; margin:0; font:650 17px/1.35 var(--sans); color:var(--text) }
+.clip-room .clip-discussion-head h2 span { color:var(--subtle); font-size:13px; font-weight:450; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.clip-room .clip-discussion-head .clip-close { flex:none; margin-right:-9px; background:none; color:var(--subtle) }
+.clip-room .film-comments { padding:0; color:var(--text); font:400 15px/1.4 var(--sans); background:none }
+.clip-room .film-comments [data-public-comment] { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 8px; margin:0 }
+.clip-room [data-public-comment] > * { grid-column:1/-1; min-width:0 }
+.clip-room .film-comments .film-text textarea {
+    resize:vertical; margin:0; width:100%; height:64px; min-height:48px; max-height:25dvh;
+    border:1px solid var(--rule); padding:11px 12px; background:#fff; color:var(--text); border-radius:12px; font:400 16px/1.4 var(--sans)
+}
+.clip-room .film-comments .film-text textarea::placeholder { color:#73766f }
+.clip-room .film-comments details { padding:0; border:0; background:none; margin:0 }
+.clip-room .film-comments summary { color:var(--subtle); list-style:none; font-size:13px; display:flex; align-items:center; gap:7px; min-height:44px; padding:0 }
+.clip-room .film-comments summary::-webkit-details-marker { display:none }
+.clip-room .film-name:not([open]) { grid-column:1 }
+.clip-room .film-name summary span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.clip-room .film-name summary:after { content:""; flex:none; width:7px; height:7px; border:solid currentColor; border-width:0 1.7px 1.7px 0; transform:translateY(-2px) rotate(45deg) }
+.clip-room .film-name[open] summary:after { transform:translateY(2px) rotate(225deg) }
+.clip-room .film-comments .film-visibility { grid-column:2; display:flex; align-items:center; justify-content:flex-end; gap:5px; font-size:12px; color:var(--subtle) }
+.clip-room [data-public-comment]:has(.film-text textarea:placeholder-shown):not(:focus-within):not(:has([data-replying]:not([hidden]))) :is(.film-consent,.inline-actions) { display:none }
+.clip-room [data-public-comment]:has(.film-text textarea:placeholder-shown):not(:focus-within) .film-text textarea { height:48px }
+.clip-room .film-consent { display:flex; align-items:flex-start; flex-wrap:wrap; column-gap:4px; border-top:1px solid var(--rule); margin-bottom:4px }
+.clip-room .film-comments .film-agree { align-items:center; gap:7px; font:400 14px/1.4 var(--sans); color:var(--text); min-height:44px; cursor:pointer; margin:0; padding:0 }
+.clip-room .film-comments .film-agree input { width:18px; height:18px; margin:0; accent-color:#465d4d }
+.clip-room .film-comments .film-rules summary { text-decoration:underline; text-underline-offset:3px; font:400 14px/1.4 var(--sans); color:var(--text) }
+.clip-room .film-rules[open] { flex:1; min-width:130px }
+.clip-room .film-rules p { color:var(--subtle); font-size:14px; margin:0 0 8px }
+.clip-room .film-comments .button { min-height:44px; font:600 14px/1.3 var(--sans); background:#43594c; border:0; color:white; border-radius:11px }
+.clip-room .film-comments .button.secondary { background:#efeee9; color:var(--text) }
+.clip-room .film-comments .button:disabled { opacity:.65 }
+.clip-room [data-public-comment] .inline-actions { padding:0; margin:0 }
+.clip-room [data-public-comment] [type=submit] { width:100% }
+.clip-room .film-comments .film-answer { padding:12px 0 0; border-color:var(--rule); font-size:15px }
+.clip-room .film-comments .film-answer:first-of-type { margin-top:14px }
+.clip-room .film-comments .film-answer strong { font-weight:600 }
+.clip-room .film-comments .film-answer small { font-size:12px; color:var(--subtle); margin-left:4px }
+.clip-room .film-comments .film-answer p { margin:4px 0 0 }
+.clip-room .film-comments .film-answer[data-focus-answer] { background:#f0efe9; border:0; padding:12px; outline-offset:-2px }
+.clip-room .film-comments blockquote { padding:4px 10px; margin:0 0 8px; font-size:14px; border-left:2px solid #b7b9af; background:none; color:var(--subtle) }
+.clip-room .film-comments .film-moderation { display:flex; align-items:center; gap:16px; flex-wrap:wrap }
+.clip-room .film-moderation details[open] { flex-basis:100% }
+.clip-room .film-moderation button[data-reply-to] { background:none; padding:0; font-size:13px; color:var(--subtle); width:auto }
+.clip-room .film-comments [data-replying]:not([hidden]) { padding:0; font-size:14px; margin-bottom:6px; background:transparent }
+.clip-room [data-comment-receipt] { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+.clip-room [data-comment-receipt] [role=status] { grid-column:1/-1; background:transparent; padding:0 0 8px }
+.clip-room .film-comments [data-comment-error] { padding:6px 0 12px; font-size:14px; color:#803b2f }
+.clip-room [data-comment-error] span { display:block; margin-bottom:4px }
+@media(max-width:1120px) {
+    .clip-room [data-sheet="comment"] { max-height:72dvh }
+}
 
 @media (min-width:721px) and (min-height:561px) {
     html[data-basket-preview] .clip-room [data-watch-back] {
