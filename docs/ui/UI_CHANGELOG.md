@@ -1,3 +1,7 @@
+## Marketplace · Following · December 21, 2026
+
+Shoppers can follow several local makers without losing their place. See posts opens the newest updates first. Find makers reopens search. The desktop sidebar shows the shops the member follows and links to account management.
+
 ## Marketplace · Top comment across pages · December 21, 2026
 
 The Top comment link follows the current winner when a reader adds or removes a heart in a long discussion or a photo. When the winner is visible, the badge beside the name replaces the extra link.

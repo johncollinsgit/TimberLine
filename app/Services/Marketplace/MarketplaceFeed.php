@@ -93,7 +93,9 @@ class MarketplaceFeed
         $excluded = app(MakerCommunity::class)->edges('person', $viewer->id)
             ->filter(fn ($edge) => $edge->low_blocked || $edge->high_blocked)->keys()->push($viewer->id);
 
+        $following = DB::table('marketplace_maker_follows')->select('maker_id')->where('identity_id', $viewer->id);
         $makers = app(PublicDiscovery::class)->matchingMakers($term)
+            ->when($term === '', fn ($query) => $query->whereNotIn('id', $following))
             ->whereNotIn('id', Membership::select('maker_id')->where('active', true)->whereIn('identity_id', $excluded));
 
         // A stable daily place for a newly opened local shop, independent of ads and reviews.
@@ -114,6 +116,11 @@ class MarketplaceFeed
         if ($new) {
             $new->setAttribute('new_nearby', true);
             $selection->prepend($new);
+        }
+
+        if ($term !== '' && $selection->isNotEmpty()) {
+            $matches = $following->whereIn('maker_id', $selection->modelKeys())->pluck('maker_id')->flip();
+            $selection->each(fn ($maker) => $maker->setAttribute('already_followed', $matches->has($maker->id)));
         }
 
         return $selection;

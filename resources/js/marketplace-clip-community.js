@@ -28,7 +28,7 @@ requestAnimationFrame(() => {
 
 document.addEventListener('submit', async event => {
     const form = event.target;
-    if (!form.matches('[data-clip-choice]')) return;
+    if (!form.matches('[data-clip-choice]') || !window.fetch || !window.AbortController) return;
     event.preventDefault();
     // The same maker can appear in the action row, shop drawer and later Shorts.
     const matching = () => [...document.querySelectorAll('[data-clip-choice]')].filter(other => other.action === form.action);
@@ -38,9 +38,12 @@ document.addEventListener('submit', async event => {
         other.querySelector('[role=status]').textContent = '';
         other.querySelector('button').disabled = true;
     }
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
     try {
         const response = await fetch(form.action, {
             method:'POST', mode:'same-origin', body:new FormData(form), headers:{Accept:'application/json'},
+            signal:controller.signal, redirect:'error',
         });
         if (!response.ok) {
             status.textContent = [401,403,419].includes(response.status) ? 'Sign in again to continue.'
@@ -61,9 +64,17 @@ document.addEventListener('submit', async event => {
             }
             choice.setAttribute('aria-pressed', String(selected));
         }
+        const picker = form.closest('[data-first-follow]');
+        if (picker) {
+            const see = picker.querySelector('[data-open-following]');
+            const explore = picker.querySelector('[data-explore]');
+            see.hidden = !see.hasAttribute('data-existing') && !picker.querySelector('[aria-pressed=true]');
+            if (explore) explore.hidden = !see.hidden;
+        }
     } catch {
         status.textContent = 'Couldn’t confirm. Try again.';
     } finally {
+        clearTimeout(timeout);
         for (const other of matching()) other.querySelector('button').disabled = false;
     }
 });

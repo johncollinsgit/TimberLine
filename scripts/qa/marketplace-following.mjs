@@ -1,0 +1,123 @@
+// Use BASKET_PREVIEW_FIXTURES=1 with HomeStoriesTest. Browser writes stay on local fixtures.
+import {chromium, webkit} from '@playwright/test';
+import {readFileSync, statSync} from 'node:fs';
+import {resolve, sep} from 'node:path';
+import assert from 'node:assert/strict';
+
+const origin = 'https://marketsandmakers.test';
+const base = origin + '/stories?feed=following';
+const assets = resolve('public');
+const pageHtml = name => readFileSync('storage/framework/testing/basket-review/start-' + name + '.html','utf8');
+for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+        const page = await browser.newPage({hasTouch:true, serviceWorkers:'block', reducedMotion:'reduce'});
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        page.setDefaultTimeout(5000);
+        let requests, choices;
+        await page.route('**/*', async route => {
+            const request = route.request();
+            const url = new URL(request.url());
+            if (url.origin !== origin) return route.abort();
+            if (request.method() === 'POST' && /^\/makers\/(example-clay|handwoven)\/follow$/.test(url.pathname)) {
+                const fields = await new Response(request.postDataBuffer(), {
+                    headers:{'content-type':request.headers()['content-type']},
+                }).formData();
+                assert.deepEqual([...fields.keys()].sort(), ['_token','feed','following']);
+                assert.equal(fields.get('feed'), 'following');
+                const selected = fields.get('following') === '1';
+                requests.push([url.pathname, selected]);
+                if (selected) choices.add(url.pathname);
+                else choices.delete(url.pathname);
+                if (requests.length === 1) return route.abort(); // Lost confirmation after the save.
+                return route.fulfill({json:{selected}});
+            }
+            if (request.method() !== 'GET') return route.abort();
+            if (url.pathname === '/stories' && url.searchParams.get('feed') === 'following') {
+                const near = url.searchParams.get('near');
+                const find = url.searchParams.get('find') === '1';
+                const name = near === 'Easley' ? 'easley' : near === 'River' && find ? 'existing' :
+                    choices.size === 2 ? (find ? 'more' : 'two') : choices.size ? 'stream' : 'following';
+                return route.fulfill({contentType:'text/html; charset=utf-8', body:pageHtml(name)});
+            }
+            const path = resolve(assets, '.' + decodeURIComponent(url.pathname));
+            if (path.startsWith(assets + sep) && statSync(path,{throwIfNoEntry:false})?.isFile()) return route.fulfill({path});
+            return route.abort();
+        });
+        for (const width of [320,390,768,1440]) {
+            requests = [];
+            choices = new Set();
+            await page.setViewportSize({width, height:844});
+            const check = async stage => {
+                await page.evaluate(() => document.fonts.ready);
+                assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+                assert.ok(await page.locator('.start-maker button, .start-next a:visible, .following-tools a').evaluateAll(nodes =>
+                    nodes.every(node => node.offsetHeight >= 44 && node.getBoundingClientRect().right <= innerWidth + 1)));
+                if (engine === chromium && process.env.FOLLOW_OUTPUT) {
+                    await page.screenshot({path:process.env.FOLLOW_OUTPUT+'-'+stage+'-'+width+'.png', animations:'disabled'});
+                }
+            };
+            await page.goto(base);
+            const see = page.getByRole('link',{name:'See posts', exact:true});
+            const field = page.getByRole('searchbox',{name:'City or maker name'});
+            const search = async term => {
+                await field.fill(term);
+                await page.locator('.start-search button').tap();
+                await page.waitForURL(url => url.searchParams.get('near') === term && url.searchParams.get('find') === '1');
+            };
+            await search('Easley');
+            await page.getByText('Ember & Wick',{exact:true}).waitFor();
+            await page.locator('[data-clear]').tap();
+            const maker = page.getByRole('button',{name:'Follow Example Clay Studio',exact:true});
+            const river = page.getByRole('button',{name:'Follow River Loom',exact:true});
+            await maker.waitFor();
+            assert.ok(await see.isHidden());
+            const where = page.url();
+            await check('start');
+            await maker.tap();
+            await page.getByText(/Couldn’t confirm/).waitFor();
+            assert.ok(await see.isHidden());
+            await maker.tap();
+            await see.waitFor();
+            assert.deepEqual(requests[0],requests[1]);
+            assert.equal(await maker.getAttribute('aria-pressed'),'true');
+            await maker.tap();
+            await see.waitFor({state:'hidden'});
+            await maker.tap();
+            await see.waitFor();
+            await river.tap();
+            await page.waitForFunction(() => document.querySelectorAll('.start-maker [aria-pressed=true]').length === 2);
+            const contrasts = await page.locator('.start-maker [aria-pressed=true]').evaluateAll(nodes => nodes.map(node => {
+                const style = getComputedStyle(node);
+                return [style.color,style.backgroundColor];
+            }));
+            for (const [ink, paper] of contrasts) {
+                const light = color => color.match(/\d+/g).slice(0,3).map(x => Number(x)/255)
+                    .map(x => x <= .04045 ? x/12.92 : ((x+.055)/1.055)**2.4)
+                    .reduce((sum, v, i) => sum + v*[.2126,.7152,.0722][i],0);
+                assert.ok((light(paper)+.05)/(light(ink)+.05) >= 4.5, ink+' on '+paper);
+            }
+            assert.equal(page.url(),where);
+            assert.equal(choices.size,2);
+            await check('selected');
+            await see.tap();
+            await page.waitForURL(base);
+            await page.getByText('New mugs',{exact:true}).first().waitFor();
+            await check('feed');
+            await page.locator('.following-tools a').tap();
+            await page.getByText('Meadow Stems',{exact:true}).waitFor();
+            await search('River');
+            await page.locator('.start-added').waitFor();
+            assert.equal(await page.locator('.start-maker button').count(),0);
+            await check('existing');
+            await see.tap();
+            await page.waitForURL(base);
+            assert.equal(requests.length,5);
+            assert.deepEqual(errors,[]);
+            console.log(engine.name(),width,'follow, retry, undo, find more and return passed');
+        }
+    } finally {
+        await browser.close();
+    }
+}
