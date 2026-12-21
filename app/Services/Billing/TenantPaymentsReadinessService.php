@@ -14,9 +14,9 @@ use App\Models\TenantPaymentAccount;
 class TenantPaymentsReadinessService
 {
     /** @return array{ready:bool, blockers:array<int,string>, account:?TenantPaymentAccount} */
-    public function readinessFor(Tenant $tenant, bool $requireConnectedAccount = true, bool $requireVerifiedLiveWebhooks = true): array
+    public function readinessFor(Tenant $tenant, bool $requireConnectedAccount = true, bool $requireVerifiedLiveWebhooks = true, bool $requireVerifiedDirectWebhooks = true): array
     {
-        return $this->readiness($tenant, $requireConnectedAccount, $requireVerifiedLiveWebhooks, false);
+        return $this->readiness($tenant, $requireConnectedAccount, $requireVerifiedLiveWebhooks, false, requireVerifiedDirectWebhooks: $requireVerifiedDirectWebhooks);
     }
 
     /** Only the native Website storefront may use the separately gated paid cohort. */
@@ -25,7 +25,7 @@ class TenantPaymentsReadinessService
         return $this->readiness($tenant, true, true, false, true);
     }
 
-    private function readiness(Tenant $tenant, bool $requireConnectedAccount, bool $requireVerifiedLiveWebhooks, bool $setupOnly, bool $websiteCollection = false): array
+    private function readiness(Tenant $tenant, bool $requireConnectedAccount, bool $requireVerifiedLiveWebhooks, bool $setupOnly, bool $websiteCollection = false, bool $requireVerifiedDirectWebhooks = true): array
     {
         $blockers = [];
         if (app(\App\Services\Onboarding\SelfServiceTrialService::class)->unpaidTrialForTenant($tenant)) {
@@ -58,7 +58,7 @@ class TenantPaymentsReadinessService
         // Do not rely on a relationship cached before hosted onboarding or a
         // webhook update; collection readiness must see the current database row.
         $account = $tenant->paymentAccount()->first();
-        if ($requireVerifiedLiveWebhooks && str_starts_with($secret, 'sk_live_') && $account?->routingMode() === 'direct'
+        if ($requireVerifiedLiveWebhooks && $requireVerifiedDirectWebhooks && str_starts_with($secret, 'sk_live_') && $account?->routingMode() === 'direct'
             && ! config('tenant_payments.stripe_direct_webhooks_verified')) {
             $blockers[] = 'Business-account payment callbacks have not been verified.';
         }

@@ -1856,6 +1856,46 @@ test('a platform test delivery of an operator check is ignored without verifying
     Http::assertNothingSent();
 })->with(['checkout.session.completed', 'checkout.session.expired', 'payment_intent.succeeded', 'payment_intent.canceled']);
 
+test('dedicated live marketplace checkout uses its own callback gate without enabling direct business checkout', function (): void {
+    $f = nativeMarketFixture();
+    config([
+        'services.stripe.secret' => 'sk_live_fixture',
+        'services.stripe.account_id' => 'acct_billingfixture',
+        'commercial.billing_readiness.tenant_payments.connect_webhooks_verified' => true,
+        'tenant_payments.stripe_direct_webhooks_verified' => false,
+        'marketplace.checkout_enabled' => false,
+        'marketplace.stripe_platform.enabled' => true,
+        'marketplace.stripe_platform.live' => true,
+        'marketplace.stripe_platform.account_id' => $f['account']->provider_account_id,
+        'marketplace.stripe_platform.secret' => 'rk_live_fixture',
+        'marketplace.stripe_platform.webhook_secret' => 'whsec_marketplacefixture',
+        'marketplace.stripe_live_verified' => false,
+    ]);
+    $environment = app()->environment();
+    app()->instance('env', 'production');
+    try {
+        $checks = app(MarketplaceNativeCheckout::class);
+        $tenantPayments = app(\App\Services\Billing\TenantPaymentsReadinessService::class);
+        $direct = 'Business-account payment callbacks have not been verified.';
+        $own = 'Verify live Stripe payment callbacks before launch.';
+        expect($checks->blockers(true))->not->toContain($direct)
+            ->and($checks->blockers(true))->toContain($own, 'Verify a signed test payment on the marketplace platform before opening checkout.',
+                'Checkout is not enabled for the launch yet.')
+            ->and($tenantPayments->readinessFor($f['tenant'])['blockers'])->toContain($direct)
+            ->and($tenantPayments->readinessForWebsite($f['tenant'])['blockers'])->toContain($direct);
+
+        config(['commercial.billing_readiness.tenant_payments.connect_webhooks_verified' => false]);
+        expect($checks->blockers(true))->toContain('Stripe Connect webhooks have not been verified.');
+        config(['marketplace.stripe_platform.account_id' => 'acct_otherfixture']);
+        expect($checks->blockers(true))->toContain($direct, 'Verify the dedicated marketplace account and payment callbacks.');
+        config(['marketplace.stripe_platform.enabled' => false]);
+        expect($checks->blockers(true))->toContain($direct, $own);
+        Http::assertNothingSent();
+    } finally {
+        app()->instance('env', $environment);
+    }
+});
+
 test('only own-account sandbox proof can unlock the dedicated Stripe platform for this store', function (): void {
     $f = nativeMarketFixture();
     config(['marketplace.checkout_enabled' => false, 'services.stripe.secret' => 'sk_live_fixture',

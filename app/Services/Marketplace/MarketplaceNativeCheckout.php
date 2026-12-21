@@ -27,6 +27,8 @@ class MarketplaceNativeCheckout
     {
         $settings = app(MarketplaceAccess::class)->settings();
         $store = app(MarketplaceAccess::class)->store();
+        $platform = app(MarketplaceStripePlatform::class);
+        $pilot = app(MarketplacePilotAccess::class);
         $reasons = [];
         if (! config('marketplace.enabled') || ! config('marketplace.checkout_enabled') || (! $beforeLaunch && ! $settings->checkout_enabled)) {
             $reasons[] = 'Checkout is not enabled for the launch yet.';
@@ -39,7 +41,10 @@ class MarketplaceNativeCheckout
             $reasons[] = 'Verify the dedicated marketplace funds account and card checkout.';
         }
         if ($store) {
-            $ready = app(TenantPaymentsReadinessService::class)->readinessFor($store->tenant);
+            // The live card pilot uses the marketplace's own Stripe event destination.
+            $dedicatedPilot = $pilot->active() && $platform->live() && $platform->enabled();
+            $ready = app(TenantPaymentsReadinessService::class)->readinessFor($store->tenant,
+                requireVerifiedDirectWebhooks: ! $dedicatedPilot);
             $reasons = [...$reasons, ...$ready['blockers']];
             if ($ready['account']?->routingMode() !== 'direct') {
                 $reasons[] = 'Markets and Makers needs its own direct merchant payment account.';
@@ -61,8 +66,6 @@ class MarketplaceNativeCheckout
         if (! $settings->shipping_policy || ! $settings->return_policy || ! $settings->privacy_policy || ! filter_var($settings->support_email, FILTER_VALIDATE_EMAIL)) {
             $reasons[] = 'Publish shipping, returns, privacy, and support information.';
         }
-        $platform = app(MarketplaceStripePlatform::class);
-        $pilot = app(MarketplacePilotAccess::class);
         if ($pilot->active() && ! $pilot->configured()) {
             $reasons[] = 'Approve pilot buyers, listings and payout recipients, then enable manual card checkout.';
         }
