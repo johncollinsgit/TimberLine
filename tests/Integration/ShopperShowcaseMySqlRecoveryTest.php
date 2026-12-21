@@ -13,12 +13,13 @@ it('preserves profile opt-ins when retrying the showcase migration', function ()
     DB::table($table)->insert(['identity_id' => 93178, 'discoverable' => true]);
     try {
         $migration->up();
-        expect(Schema::hasColumn($table, 'showcase'))->toBeTrue()->and($row->value('showcase'))->toBeNull();
-        $row->update(['showcase' => json_encode(['posts' => [5, 9]])]);
+        expect(Schema::hasColumn($table, 'showcase'))->toBeTrue()->and((clone $row)->value('showcase'))->toBeNull();
+        (clone $row)->update(['showcase' => json_encode(['posts' => [5, 9]])]);
         $migration->up();
         $migration->down();
-        expect(json_decode($row->value('showcase'), true))->toBe(['posts' => [5, 9]])
-            ->and((bool) $row->value('discoverable'))->toBeTrue();
+        $saved = (clone $row)->first();
+        expect(json_decode($saved->showcase, true))->toBe(['posts' => [5, 9]])
+            ->and((bool) $saved->discoverable)->toBeTrue();
     } finally {
         $row->delete();
     }
