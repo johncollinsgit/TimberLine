@@ -25,8 +25,9 @@
                     </div>
                 @endforeach
             </dl>
-            <div class="mf-row">
+            <div class="mf-row mf-actions">
                 <a href="{{ route('marketplace.public.maker.dashboard', ['id' => $maker->id, 'tab' => 'orders', 'detail' => 'line-'.$lineId]) }}">
+                    @include('marketplace.partials.maker-glyph', ['glyph' => 'orders'])
                     {{ $entries->contains('state', 'Needs fulfillment') ? 'Review fulfillment' : 'View order' }}
                 </a>
                 @if($maker->status === 'approved')

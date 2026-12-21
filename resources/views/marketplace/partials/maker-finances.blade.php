@@ -16,20 +16,20 @@
         default => 'Under review',
     };
     [$tone, $heading, $copy, $action, $button] = match ($setup) {
-        'new' => ['action', 'Connect your bank', 'Stripe will ask for your identity and bank details. Return to Finances to see your status.', 'start', 'Set up payouts'],
-        'reserved' => ['action', 'Resume payout setup', 'Continue your existing setup request with Stripe.', 'start', 'Continue setup'],
-        'incomplete' => ['action', 'Finish payout setup', 'Stripe needs more information. Already submitted it? Check status here.', 'start', 'Continue setup'],
-        'platform_blocked' => ['attention', 'Payout setup paused', 'Markets & Makers needs to finish its Stripe setup. You can resume here once it’s resolved.', 'start', 'Retry setup'],
-        'verifying' => ['waiting', 'Verification in progress', 'Stripe is reviewing your details. Check here for an update.', 'check', 'Check status'],
-        'bank_schedule' => ['action', 'Finish bank setup', 'Stripe verified your details. Finish setup to turn on automatic bank deposits.', 'start', 'Enable bank deposits'],
+        'new' => ['action', 'Connect your bank', 'Stripe verifies your identity and bank details.', 'start', 'Set up payouts'],
+        'reserved' => ['action', 'Resume payout setup', 'Pick up where you left off in Stripe.', 'start', 'Continue setup'],
+        'incomplete' => ['action', 'Finish payout setup', 'Stripe needs a few more details.', 'start', 'Continue setup'],
+        'platform_blocked' => ['attention', 'Payout setup paused', 'Markets & Makers is still setting up Stripe.', 'start', 'Retry setup'],
+        'verifying' => ['waiting', 'Verification in progress', 'Stripe is reviewing your details.', 'check', 'Check status'],
+        'bank_schedule' => ['action', 'Finish bank setup', 'Turn on automatic deposits in Stripe.', 'start', 'Enable bank deposits'],
         'ready' => ['success', 'Bank connected', $automatic
-            ? ($businessDays ? 'Transfers start at 8 a.m. ET on US banking days.' : 'Transfers run Mondays at 8 a.m. ET. Bank delivery follows.')
-            : 'Your payout details are verified. Payments still require review.', 'manage', 'Manage in Stripe'],
-        'expired' => ['attention', 'Setup needs review', 'Your original setup request expired. Contact support to review it.', null, null],
-        'support' => ['attention', 'Setup needs review', 'Contact support for help. If you recently updated your Stripe details, check your status again.', 'check', 'Check status'],
-        'managed' => ['waiting', 'Payouts managed separately', 'Ask the account owner to review or update payout details.', null, null],
-        'unapproved' => ['waiting', 'Waiting for shop approval', 'Payout setup opens after your shop is approved.', null, null],
-        default => ['waiting', 'Payout setup unavailable', 'Contact support to check whether your shop can take direct payments.', null, null],
+            ? ($businessDays ? 'Transfers start at 8 a.m. ET on US banking days.' : 'Transfers run Mondays at 8 a.m. ET.')
+            : 'Payments still require review.', 'manage', 'Manage in Stripe'],
+        'expired' => ['attention', 'Setup needs review', 'Your Stripe setup request expired.', null, null],
+        'support' => ['attention', 'Setup needs review', 'Check for updates or ask support for help.', 'check', 'Check status'],
+        'managed' => ['waiting', 'Payouts managed separately', 'Ask the account owner about payouts.', null, null],
+        'unapproved' => ['waiting', 'Waiting for shop approval', 'Once approved, you can connect your bank.', null, null],
+        default => ['waiting', 'Payout setup unavailable', 'Ask support about direct payments.', null, null],
     };
     $feedback = session('maker_payout_feedback');
     if (($feedback['maker_id'] ?? null) !== $maker->id) {
@@ -38,9 +38,9 @@
     $feedbackKind = $feedback['kind'] ?? ($errors->has('payouts') ? 'unavailable' : null);
     [$feedbackTitle, $feedbackCopy] = match ($feedbackKind) {
         'checked' => ['Status checked with Stripe', null],
-        'expired' => ['Stripe link expired', $action ? 'Use the action below to continue or check your status.' : 'Contact support if you need help resuming setup.'],
-        'unavailable' => ['Couldn’t reach Stripe or confirm its response', 'Try the action below again in a moment. Contact support if it keeps happening.'],
-        'busy' => ['A payout check is already running', 'Wait a moment, then try again to see the latest status.'],
+        'expired' => ['Stripe link expired', $action ? 'Try again to get a new link.' : 'Ask support to help you resume setup.'],
+        'unavailable' => ['Couldn’t reach Stripe or confirm its response', 'Try again shortly. If this continues, contact support.'],
+        'busy' => ['A payout check is already running', 'Check again in a moment.'],
         'blocked' => $setup === 'platform_blocked' ? [null, null] : ['Marketplace setup needs attention', 'Contact support for help connecting payouts.'],
         default => [null, null],
     };
@@ -52,58 +52,14 @@
     $canRecheck = in_array($setup, ['incomplete', 'ready', 'bank_schedule'], true);
 @endphp
 
-<section id="earnings" class="mf-finances" aria-labelledby="mf-title">
+<section id="earnings" class="mf-finances mf-dashboard" aria-labelledby="mf-title">
     <div class="mf-row">
         <h1 id="mf-title">Finances</h1>
-        <a href="?tab=agreements">Maker agreement</a>
+        <a href="?tab=agreements">@include('marketplace.partials.maker-glyph', ['glyph' => 'fees']) Maker agreement</a>
     </div>
     @if($sandbox)
         <p class="mf-sandbox" role="status">Sandbox · Use Stripe test details only.</p>
     @endif
-    <section id="payout-setup" class="mf-card mf-setup" data-tone="{{ $tone }}" aria-labelledby="mf-payout-title">
-        <div class="mf-setup-intro">
-            <div class="mf-setup-icon" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    @if($setup === 'ready')
-                        <path d="m5 12 4 4L19 6"/>
-                    @elseif(in_array($setup, ['verifying', 'unapproved'], true))
-                        <circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>
-                    @elseif($tone === 'attention')
-                        <circle cx="12" cy="12" r="8"/><path d="M12 8v4m0 4h.01"/>
-                    @else
-                        <path d="m3 9 9-5 9 5M4 20h16M6 11v6m6-6v6m6-6v6"/>
-                    @endif
-                </svg>
-            </div>
-            <div>
-                <p class="mf-setup-label">Payout setup</p>
-                <h2 id="mf-payout-title">{{ $heading }}</h2>
-                <p>{{ $copy }}</p>
-            </div>
-        </div>
-        @if($feedbackTitle || $reference)
-            <div class="mf-feedback" role="{{ in_array($feedbackKind, ['unavailable', 'blocked'], true) ? 'alert' : 'status' }}">
-                @if($feedbackTitle)<strong>{{ $feedbackTitle }}</strong>@endif
-                @if($feedbackCopy)<p>{{ $feedbackCopy }}</p>@endif
-                @if($reference)<p class="mf-reference">Support reference <code>{{ $reference }}</code></p>@endif
-            </div>
-        @endif
-        @if($action || $needsHelp)
-            <div class="mf-setup-actions">
-                @if($helpFirst)<a class="button mf-help-button" href="{{ $supportUrl }}">Contact support</a>@endif
-                @if($action)
-                    <form action="{{ route('marketplace.public.maker.payouts.open', $maker->id) }}" method="post">
-                        @csrf
-                        <button type="submit" name="action" value="{{ $action }}" @class(['button', 'mf-button-secondary' => $helpFirst])>{{ $button }}</button>
-                        @if($canRecheck)
-                            <button type="submit" name="action" value="check" class="button mf-button-secondary">Check status</button>
-                        @endif
-                    </form>
-                @endif
-                @if($needsHelp && !$helpFirst)<a href="{{ $supportUrl }}">Contact support</a>@endif
-            </div>
-        @endif
-    </section>
     <section class="mf-card" aria-label="Earnings">
         <dl class="mf-balances">
             <div>
@@ -138,38 +94,81 @@
                 <p class="mf-note">The earliest hold ends {{ $balance['hold_until']->copy()->timezone('America/New_York')->format('M j, Y') }}.</p>
             @endif
         @endif
+        <section id="payout-setup" class="mf-setup" data-tone="{{ $tone }}" aria-labelledby="mf-payout-title">
+            <div class="mf-setup-intro">
+                <div class="mf-setup-icon" aria-hidden="true">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        @if($setup === 'ready')
+                            <path d="m5 12 4 4L19 6"/>
+                        @elseif(in_array($setup, ['verifying', 'unapproved'], true))
+                            <circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>
+                        @elseif($tone === 'attention')
+                            <circle cx="12" cy="12" r="8"/><path d="M12 8v4m0 4h.01"/>
+                        @else
+                            <path d="m3 9 9-5 9 5M4 20h16M6 11v6m6-6v6m6-6v6"/>
+                        @endif
+                    </svg>
+                </div>
+                <div>
+                    <h2 id="mf-payout-title">{{ $heading }}</h2>
+                    <p>{{ $copy }}</p>
+                </div>
+            </div>
+            @if($feedbackTitle || $reference)
+                <div class="mf-feedback" role="{{ in_array($feedbackKind, ['unavailable', 'blocked'], true) ? 'alert' : 'status' }}">
+                    @if($feedbackTitle)<strong>{{ $feedbackTitle }}</strong>@endif
+                    @if($feedbackCopy)<p>{{ $feedbackCopy }}</p>@endif
+                    @if($reference)<p class="mf-reference">Support reference <code>{{ $reference }}</code></p>@endif
+                </div>
+            @endif
+            @if($action || $needsHelp)
+                <div class="mf-setup-actions">
+                    @if($helpFirst)<a class="button mf-help-button" href="{{ $supportUrl }}">@include('marketplace.partials.maker-glyph', ['glyph' => 'audience']) Contact support</a>@endif
+                    @if($action)
+                        <form action="{{ route('marketplace.public.maker.payouts.open', $maker->id) }}" method="post">
+                            @csrf
+                            <button type="submit" name="action" value="{{ $action }}" @class(['button', 'mf-button-secondary' => $helpFirst])>{{ $button }}</button>
+                            @if($canRecheck)
+                                <button type="submit" name="action" value="check" class="button mf-button-secondary">Check status</button>
+                            @endif
+                        </form>
+                    @endif
+                    @if($needsHelp && !$helpFirst)<a href="{{ $supportUrl }}">@include('marketplace.partials.maker-glyph', ['glyph' => 'audience']) Contact support</a>@endif
+                </div>
+            @endif
+        </section>
     </section>
-    <div class="mf-row">
+    <div class="mf-guide">
         @if($canPlanMarkets)
-            <a href="{{ route('marketplace.public.maker.setup', $maker->id) }}">Shop setup</a>
+            <a href="{{ route('marketplace.public.maker.setup', $maker->id) }}">@include('marketplace.partials.maker-glyph', ['glyph' => 'markets']) Shop setup</a>
         @endif
         <details class="mf-explainer">
-        <summary>How payouts work</summary>
-        <p>Open an order to see fees and holds. Payout history shows bank confirmations.</p>
-        @if($automatic)
-            @if($holdDays > 0 && $balance['initial_hold'])
-                <p>Until your first confirmed bank deposit, we hold each sale for {{ $holdDays }} days from payment.</p>
+            <summary>How payouts work</summary>
+            <p>Open an order for fees and holds. Check payout history for bank deposits.</p>
+            @if($automatic)
+                @if($holdDays > 0 && $balance['initial_hold'])
+                    <p>Until your first confirmed bank deposit, we hold each sale for {{ $holdDays }} days from payment.</p>
+                @endif
+                @if($businessDays)
+                    <p>Sales qualify on the third US banking day after payment or when fulfilled, whichever comes later. Holds still apply. Bank delivery can take longer.</p>
+                @else
+                    <p>We send eligible earnings to Stripe on Mondays. Your bank may take a few days to post the deposit.</p>
+                @endif
             @endif
-            @if($businessDays)
-                <p>Sales qualify on the third US banking day after payment or when fulfilled, whichever comes later. Holds still apply. Bank delivery can take longer.</p>
-            @else
-                <p>We send eligible earnings to Stripe on Mondays. Your bank may take a few days to post the deposit.</p>
-            @endif
-        @endif
-        <p>Refunds, postage and agreed fees can reduce your balance.</p>
+            <p>Refunds, postage and agreed fees can reduce your balance.</p>
         </details>
     </div>
 
     @if($activity->isNotEmpty() || !$activity->onFirstPage())
         <div class="mf-row" id="finance-activity">
             <h2>Activity</h2>
-            <a href="?tab=orders">See orders</a>
+            <a href="?tab=orders">@include('marketplace.partials.maker-glyph', ['glyph' => 'orders']) See orders</a>
         </div>
         @foreach($activity as $item)
             @include('marketplace.partials.maker-finance-order', ['expanded' => false])
         @endforeach
         @if($activity->hasPages())
-            <nav class="mf-row" aria-label="Activity pages">
+            <nav class="mf-row mf-actions" aria-label="Activity pages">
                 @if($activity->previousPageUrl())<a href="{{ $activity->previousPageUrl() }}">Newer activity</a>@endif
                 @if($activity->nextPageUrl())<a href="{{ $activity->nextPageUrl() }}">Older activity</a>@endif
             </nav>
@@ -177,7 +176,7 @@
     @endif
     <div class="mf-row" id="payout-history">
         <h2>Payout history</h2>
-        <a href="{{ route('marketplace.public.help') }}">Get help</a>
+        <a href="{{ route('marketplace.public.help') }}">@include('marketplace.partials.maker-glyph', ['glyph' => 'audience']) Get help</a>
     </div>
     @forelse($history as $payout)
         <details class="mf-payout">
@@ -195,7 +194,7 @@
             </dl>
             <p class="mf-confirmation">{{ $payout['confirmed'] ? 'Bank confirmed '.$payout['confirmed'] : $payout['note'] }}</p>
             @if($maker->status === 'approved' && $payout['complete'])
-                <div class="mf-row">
+                <div class="mf-row mf-actions">
                     <a href="{{ route('marketplace.public.maker.payouts.statement', [$maker->id, $payout['uuid']]) }}">View payout</a>
                     <a href="{{ route('marketplace.public.maker.payouts.csv', [$maker->id, $payout['uuid']]) }}" download>Download CSV</a>
                 </div>
@@ -205,7 +204,7 @@
         <p class="mf-empty">Transfers and confirmed bank deposits will appear here.</p>
     @endforelse
     @if($statements->hasPages())
-        <nav class="mf-row" aria-label="Statement pages">
+        <nav class="mf-row mf-actions" aria-label="Statement pages">
             @if($statements->previousPageUrl())<a href="{{ $statements->previousPageUrl() }}">Newer statements</a>@endif
             @if($statements->nextPageUrl())<a href="{{ $statements->nextPageUrl() }}">Older statements</a>@endif
         </nav>

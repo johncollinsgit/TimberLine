@@ -154,6 +154,13 @@ test('maker opens their sales trend, changes periods and reaches advertising', a
 test('maker payout setup and statements stay readable on phones and desktop', async ({ page }, info) => {
     const { errors, writes } = await fixture(page, 'maker');
     await expect(page.getByRole('link', { name: 'Finances', exact: true })).toHaveAttribute('href', /tab=earnings$/);
+    const expectControl = async (name: string) => {
+        const link = page.locator('.mf-finances').getByRole('link', { name, exact: true });
+        await expect(link).toBeVisible();
+        await expect(link).toHaveCSS('text-decoration-line', 'none');
+        await expect(link).toHaveCSS('border-top-style', 'solid');
+        expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    };
     for (const width of [320, 390, 1280]) {
         await page.setViewportSize({ width, height: 844 });
         await page.goto('/maker/1?tab=finance-setup');
@@ -164,12 +171,21 @@ test('maker payout setup and statements stay readable on phones and desktop', as
         const transfer = page.locator('.mf-next');
         await expect(transfer.getByText('Next transfer', { exact: true })).toBeInViewport();
         await expect(transfer.getByText('After setup', { exact: true })).toBeVisible();
+        for (const label of ['Maker agreement', 'Shop setup', 'See orders', 'Get help']) await expectControl(label);
+        const guide = page.locator('.mf-explainer summary');
+        await expect(guide).toHaveText('How payouts work');
+        expect((await guide.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+        await guide.click();
+        await expect(page.getByText(/third US banking day/)).toBeVisible();
+        await noOverflow(page);
+        await guide.click();
         const sale = page.locator('summary').filter({ hasText: 'Test market mug' });
         await sale.click();
         await expect(page.getByText('Agreed seller fees')).toBeVisible();
         await expect(page.getByText('−$15.00')).toBeVisible();
         await expect(page.getByText('Sent to Stripe', { exact: true })).toBeVisible();
         await expect(page.locator('.mf-line a').first()).toHaveAttribute('href', /tab=orders&detail=line-\d+/);
+        await expectControl('View order');
         await noOverflow(page);
         await sale.click();
         await page.getByText('On the way').click();
@@ -181,11 +197,13 @@ test('maker payout setup and statements stay readable on phones and desktop', as
         await noOverflow(page);
         await page.screenshot({ path: 'storage/framework/testing/marketplace-console/finances-' + width + '-' + info.project.name + '.png' });
         await page.getByText('On the way').click();
+        await expectControl('View payout');
+        await expectControl('Download CSV');
         await page.getByRole('link', { name: 'View payout', exact: true }).click();
         await expect(page.getByText('Sent to Stripe. Bank deposit pending.')).toBeVisible();
         const download = page.getByRole('link', { name: 'Download CSV' });
         await expect(download).toHaveAttribute('href', /\/payouts\/statements\/[\da-f-]+\.csv$/);
-        expect((await download.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+        for (const label of ['All payouts', 'Download CSV', 'View order']) await expectControl(label);
         await expect(page.getByText('Agreed seller fees')).toBeVisible();
         await noOverflow(page);
         await page.screenshot({ path: 'storage/framework/testing/marketplace-console/statement-' + width + '-' + info.project.name + '.png' });
