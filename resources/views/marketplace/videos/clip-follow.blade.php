@@ -4,11 +4,23 @@
         @csrf
         <input type="hidden" name="following" value="{{ $isFollowed ? 0 : 1 }}">
         <button type="submit" aria-pressed="{{ $isFollowed ? 'true' : 'false' }}" data-off="Follow" data-on="Following"
-            @if($inlineFollow) aria-describedby="clip-maker-{{ $video->id }}" @endif>{{ $isFollowed ? 'Following' : 'Follow' }}</button>
+            @if($inlineFollow) aria-describedby="clip-maker-{{ $video->id }}" aria-label="{{ $isFollowed ? 'Following' : 'Follow' }}" title="{{ $isFollowed ? 'Following' : 'Follow' }}" @endif>
+            @if($inlineFollow)
+                @include('marketplace.videos.clip-follow-icon')
+            @else
+                {{ $isFollowed ? 'Following' : 'Follow' }}
+            @endif
+        </button>
         <small role="status"></small>
     </form>
 @else
     <a class="{{ $inlineFollow ? 'clip-follow' : 'button compact' }}"
         href="{{ route('marketplace.public.join', ['maker' => $video->maker->slug, 'follow' => 1]) }}"
-        aria-label="Sign in to follow {{ $video->maker->name }}">{{ $inlineFollow ? 'Follow' : 'Sign in to follow' }}</a>
+        aria-label="Sign in to follow {{ $video->maker->name }}" title="Sign in to follow">
+        @if($inlineFollow)
+            @include('marketplace.videos.clip-follow-icon')
+        @else
+            Sign in to follow
+        @endif
+    </a>
 @endif

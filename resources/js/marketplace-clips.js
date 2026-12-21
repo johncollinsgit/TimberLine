@@ -270,7 +270,7 @@ export function mountClips(root, recordPlay) {
             toggle.setAttribute('aria-label',toggle.title);
             // Keep the buttons stationary while the playback controls auto-hide.
             const screen = frame.querySelector('.clip-screen');
-            screen.style.setProperty('--clip-bottom', expanded ? getComputedStyle(card).bottom : '');
+            screen.style.setProperty('--clip-bottom', expanded ? getComputedStyle(card.closest('.clip-label')).paddingBottom : '');
             actions.inert=!expanded;
             collapseActions=expanded?()=>setExpanded(false):undefined;
         }

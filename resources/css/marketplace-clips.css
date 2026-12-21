@@ -35,10 +35,16 @@
 .clip-room .clip-screen :is(.mm-portrait-film,.is-vertical):not(:fullscreen) :is(video[data-watch-player],.film-cover img){object-fit:cover}
 .clip-screen .mm-ready.mm-sleep:not(:fullscreen):after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(to right,#f6af54 var(--played,0%),#ffffff30 var(--played,0%));pointer-events:none;z-index:6}
 .clip-screen .market-film-stage.mm-ready:not(:fullscreen,.mm-docked) video[data-watch-player]{touch-action:pan-y}
-.clip-screen .mm-ready:not(:fullscreen) .mm-captions{bottom:max(26%,calc(var(--clip-bottom) + 152px))}
+.clip-screen .mm-ready:not(:fullscreen) .mm-captions{bottom:max(26%,calc(var(--clip-bottom) + 64px))}
 .clip-screen .mm-controls .mm-more-options [data-mm-action=theater],.clip-screen .mm-controls .mm-more-options [data-mm-action=mini]{display:none}
-.clip-room .clip-label{position:absolute;pointer-events:none;z-index:1;bottom:0;left:0;width:100%;padding:60px 82px calc(var(--clip-bottom) + 50px) 20px;background:linear-gradient(transparent,#080a0850 33%,#0007);border-radius:inherit;color:white;transition:padding .24s}
-.clip-room .clip-label>*{pointer-events:auto}
+.clip-room .clip-label {
+    position:absolute;pointer-events:none;z-index:1;bottom:0;left:0;width:100%;
+    display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;
+    padding:64px 10px var(--clip-bottom) 16px;background:linear-gradient(transparent,#080a0850 33%,#0009);
+    border-radius:inherit;color:white
+}
+.clip-label>:is(.studio-disclosure,.clip-tag) {grid-column:1/-1;max-width:calc(100% - 56px);margin-bottom:6px}
+.clip-label .clip-tag {pointer-events:auto}
 .clip-room .clip-tag{display:flex;align-items:center;gap:8px;width:fit-content;max-width:min(100%,255px);min-height:44px;margin:0 0 10px;padding:5px 12px 5px 6px;border-radius:14px;border:1px solid #ffffff36;box-shadow:0 2px 10px #0003;background:#101513e0;color:white;font:600 13px/1.25 system-ui,sans-serif;transition:opacity .2s,translate .2s,visibility .2s}
 .clip-room .clip-tag[inert],.clip-frame:not([data-current]) .clip-tag{opacity:0;visibility:hidden;pointer-events:none;translate:0 6px}
 .clip-room .clip-tag img{width:32px;height:32px;flex:none;border-radius:9px;object-fit:cover}
@@ -51,18 +57,34 @@
 .clip-room .clip-spotlight [data-clip-product]+[data-clip-product]{border-top:1px solid var(--line)}
 .clip-room .clip-spotlight .clip-shop-row:focus:not(:focus-visible){outline:none}
 .clip-room .clip-spotlight .clip-shop .clip-shop-row:after{display:none}
-.clip-screen:has(.clip-tag:not([inert])) .mm-ready:not(:fullscreen) .mm-captions{bottom:max(33%,calc(var(--clip-bottom) + 206px))}
+.clip-screen:has(.clip-tag:not([inert])) .mm-ready:not(:fullscreen) .mm-captions{bottom:max(33%,calc(var(--clip-bottom) + 118px))}
 @media(prefers-reduced-motion:reduce){.clip-room .clip-tag{transition:none}}
 @media(max-height:475px){.clip-room .clip-tag{display:none}}
 .clip-room .clip-screen:has(.mm-sleep){--clip-bottom:max(16px,env(safe-area-inset-bottom))}
-.clip-room .clip-label .clip-maker{display:inline-flex;align-items:center;gap:9px;line-height:1.2;color:white;text-decoration:none;max-width:100%;font-size:15px;font-weight:650;text-shadow:0 1px 5px #0008}
+.clip-credit {
+    display:flex;align-items:center;flex-wrap:wrap;column-gap:7px;min-width:0;
+    position:relative;padding-left:44px;min-height:44px;align-content:center;container-type:inline-size
+}
+.clip-credit .clip-maker,.clip-room .clip-credit button.clip-name {
+    min-width:0;max-width:100%;color:white;pointer-events:auto;text-decoration:none;
+    font:650 14px/1.3 var(--sans);text-shadow:0 1px 4px #000c;white-space:nowrap
+}
+.clip-credit .clip-maker {display:flex;align-items:center}
+.clip-credit .clip-maker .craft-avatar {position:absolute;left:0;top:50%;transform:translateY(-50%)}
+.clip-credit strong,.clip-room button.clip-name {overflow:hidden;text-overflow:ellipsis}
+.clip-room .clip-credit button.clip-name {
+    display:block;text-align:left;font-weight:500;margin:0;padding:0;border:none;background:none;min-height:0
+}
+@container (min-width:210px) {
+    .clip-credit .clip-maker {max-width:50%;min-height:44px}
+    .clip-room .clip-credit button.clip-name {flex:1 1 0;min-height:44px}
+    .clip-credit button.clip-name::before {content:'·';padding-right:7px}
+}
 .clip-top{position:absolute;top:max(14px,env(safe-area-inset-top));right:10px;display:grid;gap:10px;z-index:2}
 .clip-top .clip-share svg{fill:currentColor;stroke-width:1.3}
 .clip-top button:is(:hover,:focus-visible){outline:2px solid white;outline-offset:2px}
 .clip-top button:active{transform:scale(.92)}
-.clip-maker strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.clip-room button.clip-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:auto;max-width:100%;text-align:left;overflow:hidden;font:500 15px/1.35 "Segoe UI",system-ui,sans-serif;color:white;margin:5px 0 0;background:none;border:none;min-height:auto;padding:0;text-shadow:0 1px 5px #000b;overflow-wrap:anywhere}
-.clip-tools{--gap:10px;position:absolute;right:10px;bottom:var(--clip-bottom);z-index:2;display:flex;align-items:center;gap:var(--gap);pointer-events:none}
+.clip-tools{--gap:8px;position:relative;display:flex;align-items:center;gap:var(--gap);pointer-events:none}
 .clip-tools>button,.clip-tools .clip-actions:not([inert]){pointer-events:auto}
 .clip-actions{position:absolute;right:0;bottom:calc(100% + var(--gap));display:grid;gap:var(--gap)}
 .clip-actions[inert]{visibility:hidden;pointer-events:none}
@@ -111,8 +133,9 @@
     .clip-room .clip-screen{height:100dvh;border-radius:0}
     .clip-nav{display:none}
     .clip-room .clip-back{left:12px;top:max(4px,env(safe-area-inset-top));width:110px}
-    .clip-room .clip-tools,.clip-top{--gap:5px;gap:5px;right:6px}
-    .clip-room .clip-label{padding-left:14px;padding-right:60px}
+    .clip-room .clip-tools {--gap:3px}
+    .clip-top{right:6px}
+    .clip-room .clip-label{padding-left:10px;padding-right:6px}
     .clip-tools svg{height:22px}
     .clip-room .clip-screen .mm-bottom{padding-bottom:max(4px,env(safe-area-inset-bottom))}
 }
@@ -124,20 +147,23 @@
 }
 @media (max-height:760px) and (orientation:portrait) {
     .clip-room .clip-screen {--clip-bottom:max(74px,calc(66px + env(safe-area-inset-bottom)))}
-    .clip-room .clip-label .clip-maker {display:flex;width:fit-content;padding-left:44px;position:relative}
-    .clip-room .clip-maker .craft-avatar {position:absolute;left:0;top:2px}
-    .clip-room button.clip-name {margin:2px 0 0 44px;max-width:calc(100% - 44px)}
+}
+@media (max-width:360px) {
+    .clip-room .clip-label {column-gap:4px;padding-left:6px;padding-right:4px}
+    .clip-room .clip-tools {--gap:0px}
+    .clip-credit {padding-left:36px}
+    .clip-room .clip-maker .craft-avatar {width:31px;height:31px}
+    .clip-credit .clip-maker,.clip-room .clip-credit button.clip-name {font-size:13px}
 }
 @media(orientation:landscape) and (max-height:560px) and (min-width:520px){
     .clip-room{--frame:56.25dvh}
-    .clip-top,.clip-room .clip-tools{right:-56px}
-    .clip-room .clip-screen .clip-label{left:auto;right:100%;padding:0 12px 22px;width:min(220px,calc((100vw - var(--frame))/2));background:none}
-    .clip-room .clip-screen .clip-maker{font-size:14px}
-    .clip-room .clip-screen .clip-tools {
-        --gap:4px;bottom:max(16px,env(safe-area-inset-bottom));
-        right:calc((var(--frame) - 100vw)/2 + max(6px,env(safe-area-inset-right)))
+    .clip-top{right:-56px}
+    .clip-room .clip-screen .clip-label{
+        left:calc((var(--frame) - 100vw)/2);width:100vw;background:none;
+        padding:0 max(6px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))
     }
-    .clip-room .clip-screen .clip-tools .clip-quick :is(.clip-follow,button) {padding:0 6px;font-size:13px}
+    .clip-room .clip-screen .clip-credit {width:min(250px,calc((100vw - var(--frame))/2 - 16px))}
+    .clip-room .clip-screen .clip-tools {--gap:3px}
     .clip-room .clip-screen .mm-ready:not(:fullscreen) .mm-captions {bottom:26%}
 }
 @media(max-height:475px){
@@ -146,10 +172,10 @@
 }
 @media(max-height:340px){
     .clip-actions{grid-template-columns:repeat(4,44px)}
-    .clip-screen:has(.clip-actions:not([inert])) .clip-label{visibility:hidden}
+    .clip-screen:has(.clip-actions:not([inert])) .clip-credit{visibility:hidden}
 }
 @media(prefers-reduced-motion:no-preference){
-    .clip-tools{transition:bottom .2s}
+    .clip-label{transition:padding-bottom .2s}
     .clip-more svg{transition:transform .23s ease}
     .clip-tools .clip-actions>*{
         transition:translate .27s cubic-bezier(.18,.85,.24,1),opacity .15s ease,scale .23s ease;
@@ -176,11 +202,15 @@
 .clip-tools .clip-quick {display:flex;align-items:center;gap:var(--gap);pointer-events:auto}
 .clip-quick .clip-choice {margin:0;padding:0}
 .clip-room .clip-tools .clip-quick :is(.clip-follow,button) {
-    display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;
-    padding:0 clamp(10px,3.5vw,16px);margin:0;border:1px solid #ffffff52;border-radius:24px;
-    color:white;background:#101211a8;text-decoration:none;font:650 14px/1.2 var(--sans)
+    display:grid;place-items:center;width:44px;height:44px;min-height:44px;
+    padding:0;margin:0;border:none;border-radius:50%;color:white;background:#10121199
 }
-.clip-room .clip-tools .clip-quick :is(.clip-follow,button[aria-pressed=false]) {background:#fffcf3;color:#163d2d}
+.clip-room .clip-tools .clip-quick svg {
+    width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round
+}
+.clip-quick :not([aria-pressed=true])>svg>.clip-check,.clip-quick [aria-pressed=true] .clip-plus {display:none}
+.clip-room .clip-tools .clip-quick button[aria-pressed=true] {background:#fff8e8;color:#193c2b}
+.clip-room .clip-quick :is(button,.clip-follow):hover {background:#101211cf}
 .clip-quick .clip-follow:focus-visible {outline:2px solid white;outline-offset:2px}
 .clip-quick [role=status] {position:absolute;right:0;bottom:100%;background:#121914ed;color:white;padding:6px 10px;border-radius:8px}
 .clip-room .clip-spotlight .clip-context {margin-right:38px}

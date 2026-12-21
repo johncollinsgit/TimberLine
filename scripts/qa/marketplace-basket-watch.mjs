@@ -30,22 +30,30 @@ async function checkShortActions(page, origin) {
     await playing(page);
     const clip = page.locator('[data-current][data-clip]');
     const follow = clip.locator('.clip-quick [data-clip-choice] button');
+    assert.equal(await follow.getAttribute('aria-label'), 'Follow');
+    assert.equal(await follow.locator('.clip-plus').isVisible(), true);
+    assert.equal(await clip.locator('.clip-quick [data-open-shop]').getAttribute('aria-label'), 'Shop');
+    assert.equal(await clip.locator('.clip-quick [data-ask-clip]').getAttribute('aria-label'), 'Ask a question');
     await follow.click();
     await clip.locator('.clip-quick [role=status]').filter({hasText:'Try again.'}).waitFor();
     assert.equal(await follow.getAttribute('aria-pressed'), 'false');
     await follow.click();
     await clip.locator('.clip-quick [aria-pressed=true]').waitFor();
+    assert.equal(await follow.getAttribute('aria-label'), 'Following');
+    assert.equal(await follow.locator('.clip-check').isVisible(), true);
+    assert.equal(await follow.locator('.clip-plus').isVisible(), false);
+    assert.equal((await clip.locator('.clip-quick').innerText()).trim(), '');
     assert.equal(attempts, 2);
     assert.equal(await page.locator('[data-clip-choice] button[aria-pressed=true]').count(), 4);
     assert.equal(await clip.locator('video').evaluate(v => v.paused), false);
     await page.evaluate(() => document.fonts.ready);
     for (const [width,height] of [[320,680],[390,844],[640,360],[768,1024],[1440,940]]) {
         await page.setViewportSize({width,height});
-        const boxes = await clip.locator('.clip-quick button, button.clip-more').evaluateAll(nodes => nodes.map(node => {
+        const boxes = await clip.locator('.clip-credit, .clip-quick button, button.clip-more').evaluateAll(nodes => nodes.map(node => {
             const {x,y,width,height,right,bottom} = node.getBoundingClientRect();
             return {x,y,width,height,right,bottom};
         }));
-        assert.equal(boxes.length, 4);
+        assert.equal(boxes.length, 5);
         boxes.forEach((box,i) => {
             assert.ok(box.width >= 44 && box.height >= 44 && box.bottom <= height && box.y >= 0, JSON.stringify(box));
             assert.ok(box.x >= (boxes[i-1]?.right ?? 0) && box.right <= width && Math.abs(box.y - boxes[0].y) < 1, JSON.stringify(boxes));
@@ -63,7 +71,7 @@ async function checkShortActions(page, origin) {
     await clip.locator('button.clip-more').click();
     await page.locator('.clip-stack').press('ArrowDown');
     await page.locator('[data-current][data-clip-id="3"]').waitFor();
-    assert.equal(await follow.innerText(), 'Following');
+    assert.equal(await follow.getAttribute('aria-label'), 'Following');
     assert.equal(await clip.locator('.clip-quick [data-ask-clip]').count(), 0);
 }
 

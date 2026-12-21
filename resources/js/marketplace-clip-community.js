@@ -46,7 +46,13 @@ document.addEventListener('submit', async event => {
         for (const other of matching()) {
             const choice = other.querySelector('button');
             (other.elements.selected || other.elements.following).value = selected ? '0' : '1';
-            choice.textContent = selected ? choice.dataset.on : choice.dataset.off;
+            const label = selected ? choice.dataset.on : choice.dataset.off;
+            if (choice.closest('.clip-quick')) {
+                choice.setAttribute('aria-label', label);
+                choice.title = label;
+            } else {
+                choice.textContent = label;
+            }
             choice.setAttribute('aria-pressed', String(selected));
         }
     } catch {
