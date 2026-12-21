@@ -54,7 +54,15 @@
             </article>
         @endforeach
         @if($pending->isEmpty() && config('marketplace.checkout_provider') === 'everbranch')
-            <a class="button ma-next" href="?tab=earnings">Continue to Finances</a>
+            @if($payoutSetupAction ?? null)
+                <form class="ma-next ma-payout-action" method="post" action="{{ route('marketplace.public.maker.payouts.open', $maker->id) }}">
+                    @csrf
+                    <p id="ma-payout-note">Stripe handles identity verification and bank details.</p>
+                    <button class="button" type="submit" name="action" value="{{ $payoutSetupAction['action'] }}" aria-describedby="ma-payout-note">{{ $payoutSetupAction['label'] }}</button>
+                </form>
+            @else
+                <a class="button ma-next" href="?tab=earnings#payout-setup">Continue to Finances</a>
+            @endif
         @endif
         @include('marketplace.partials.cancellation-terms')
     @elseif($path !== 'shopify')

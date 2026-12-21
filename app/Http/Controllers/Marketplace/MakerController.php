@@ -16,6 +16,7 @@ use App\Services\Marketplace\MakerHome;
 use App\Services\Marketplace\MakerPlusDashboard;
 use App\Services\Marketplace\MakerPromise;
 use App\Services\Marketplace\MakerSalesDirectory;
+use App\Services\Marketplace\MakerStripeOnboarding;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceFulfillment;
@@ -181,6 +182,10 @@ class MakerController extends Controller
 
         if (isset($data['listings'])) {
             $data['shopifyBoundIds'] = ShopifyLocationStock::boundIds($data['listings']);
+        }
+        if ($tab === 'agreements' && $data['marketplace'] && $data['agreements']->isNotEmpty()
+            && $data['agreements']->every(fn ($offer) => $offer['acceptance'])) {
+            $data['payoutSetupAction'] = app(MakerStripeOnboarding::class)->setupAction($maker, $access->identity($request));
         }
         if (isset($data['lines'])) {
             $data['packingTotals'] = $request->integer('pack') > 0 && $data['lines']->onFirstPage()

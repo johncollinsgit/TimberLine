@@ -9,6 +9,9 @@
     ];
     $noticeCounts = app(\App\Services\Marketplace\MarketplaceNotifications::class)->badges(request(), $maker->id);
     $section = isset($links[$activeTab]) ? $activeTab : 'more';
+    $makerErrors = $activeTab === 'earnings'
+        ? collect($errors->getMessages())->except('payouts')->flatten()->all()
+        : $errors->all();
 @endphp
 <header class="mh-head">
     <div class="mh-bar">
@@ -34,9 +37,9 @@
 </header>
 <main class="mm-main mh-main {{ $activeTab === 'home' && isset($home) ? 'mh-daily' : '' }}" id="mm-main" tabindex="-1">
     @if(session('status'))<div class="notice" role="status">{{ session('status') }}</div>@endif
-    @if($errors->any())
+    @if($makerErrors)
         <div class="notice error" role="alert"><strong>Please check these details.</strong>
-            <ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
+            <ul>@foreach($makerErrors as $error)<li>{{ $error }}</li>@endforeach</ul>
         </div>
     @endif
     @if($section === 'more' && !in_array($activeTab, ['more','catalog','products','customers','pickups','booth-fees','earnings','agreements','launch'],true))

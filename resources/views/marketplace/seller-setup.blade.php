@@ -74,13 +74,14 @@
                     <b>Maker agreement</b>
                     <span>{{ $pendingAgreements ? 'Review'.($pendingAgreements > 1 ? ' ('.$pendingAgreements.')' : '') : 'Accepted' }}</span>
                 </a>
-                <a class="step" href="/maker/{{ $maker->id }}?tab=earnings">
+                <a class="step" href="/maker/{{ $maker->id }}?tab=earnings#payout-setup">
                     <b>Finances &amp; payouts</b>
                     <span>{{ match ($payoutStatus) {
                         'ready' => 'Bank connected',
                         'new' => 'Set up payouts',
                         'reserved', 'incomplete' => 'Continue setup',
                         'verifying' => 'Check status',
+                        'bank_schedule' => 'Finish bank setup',
                         'unapproved' => 'After approval',
                         'platform_blocked', 'support', 'expired' => 'Get help',
                         default => 'View finances',

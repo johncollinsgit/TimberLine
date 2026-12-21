@@ -63,6 +63,7 @@ class MakerFinances
             'openStatement' => $balance['paused'] ? $statementsForMode->where('status', '!=', 'paid')->latest('id')->value('status') : null,
             'nextPayout' => $automatic && $setup === 'ready' ? $this->nextPayout($balance) : null,
             'setup' => $setup,
+            'payoutSupportReference' => $setup === 'platform_blocked' ? $this->onboarding->supportReference($maker, $owner) : null,
             'sandbox' => $test,
             'automatic' => $automatic,
             'holdDays' => $this->settlements->initialHoldDays(),
