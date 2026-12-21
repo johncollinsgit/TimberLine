@@ -48,9 +48,7 @@ class VideoCommentController extends Controller
         $item = VideoComments::visible()->with('video')->findOrFail($entry);
         abort_unless($item->video->commentsEnabled() && $item->video->isPlayable(), 404);
 
-        return redirect()->route('marketplace.public.watch.show', [
-            'videoId' => $item->video_id, 'comments' => $item->video_id, 'answer' => $item->id,
-        ])->withFragment('answer-'.$item->id);
+        return redirect()->to(VideoComments::discussionUrl($item));
     }
 
     public function like(Request $request, int $videoId, int $entry): RedirectResponse|JsonResponse

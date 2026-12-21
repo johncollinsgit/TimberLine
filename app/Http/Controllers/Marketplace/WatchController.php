@@ -145,7 +145,9 @@ class WatchController extends Controller
         $followedMakers = $clipViewer ? DB::table('marketplace_maker_follows')->where('identity_id', $clipViewer->id)
             ->whereIn('maker_id', $items->pluck('maker_id'))->pluck('maker_id')->all() : [];
 
-        return response()->view('marketplace.videos.clips', compact('clipViewer', 'followedMakers', 'videos', 'cardsByVideo', 'marketsByVideo', 'filters', 'maker', 'scope', 'reactions'))
+        $noticeBack = $first ? $this->noticeBack($request, $first->id) : null;
+
+        return response()->view('marketplace.videos.clips', compact('noticeBack', 'clipViewer', 'followedMakers', 'videos', 'cardsByVideo', 'marketsByVideo', 'filters', 'maker', 'scope', 'reactions'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -197,13 +199,25 @@ class WatchController extends Controller
             ->orderByDesc('publish_at')->orderByDesc('id')->limit(18)->get()
             ->filter(fn ($item) => $item->isPlayable())->take(4)->values();
         [$scope, $reactions] = $this->audience($request, collect([$video])->concat($next));
-        $response = response()->view('marketplace.videos.player', compact('video', 'cards', 'next', 'scope', 'reactions', 'available', 'featuredMarkets'))
+        $noticeBack = $this->noticeBack($request, $video->id);
+        $response = response()->view('marketplace.videos.player', compact('noticeBack', 'video', 'cards', 'next', 'scope', 'reactions', 'available', 'featuredMarkets'))
             ->header('Cache-Control', 'private, no-store');
         if ($video->source_type === MakerVideo::YOUTUBE) {
             $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         }
 
         return $response;
+    }
+
+    private function noticeBack(Request $request, int $video): ?string
+    {
+        $opened = $request->session()->get('opened_video_notice');
+        if (! $opened || $opened['video'] !== $video || $request->integer('answer') !== $opened['entry']) {
+            return null;
+        }
+
+        return route('marketplace.public.account.notifications', $opened['page'] > 1 ? ['page' => $opened['page']] : [])
+            .'#video-notice-'.$opened['entry'];
     }
 
     public function file(Request $request, int $videoId)

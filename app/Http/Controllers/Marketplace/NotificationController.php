@@ -10,6 +10,7 @@ use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\OrderEmailItem;
 use App\Services\Marketplace\ReturnStudy;
+use App\Services\Marketplace\VideoComments;
 use Illuminate\Http\Request;
 
 class NotificationController extends Controller
@@ -36,6 +37,8 @@ class NotificationController extends Controller
         $items = $notifications->inbox($identity)
             ->when($messages, fn ($q) => $q->whereIn('kind', MarketplaceNotifications::MESSAGES))
             ->orderByDesc('created_at')->orderByDesc('event_key')->paginate(20)->withQueryString();
+
+        $videoAlerts = $notifications->videoDiscussions($identity, $items->getCollection());
 
         $chatShops = $items->getCollection()->map(fn ($item) => match ($item->kind) {
             'shopper_chat' => $item->subject_id,
@@ -79,7 +82,7 @@ class NotificationController extends Controller
 
         $study = app(ReturnStudy::class)->choice($identity);
 
-        return response()->view('marketplace.notifications', compact('study', 'identity', 'items', 'messages', 'shops', 'products', 'boothOrders'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.notifications', compact('study', 'identity', 'videoAlerts', 'items', 'messages', 'shops', 'products', 'boothOrders'))->header('Cache-Control', 'private, no-store');
     }
 
     public function study(Request $request, MarketplaceAccess $access, ReturnStudy $study)
@@ -101,6 +104,26 @@ class NotificationController extends Controller
 
         return redirect()->route('marketplace.public.account.notifications')
             ->with('video_alerts_result', $enabled ? 'Video alerts are on.' : 'Video alerts are off.');
+    }
+
+    public function openDiscussion(Request $request, MarketplaceAccess $access, MarketplaceNotifications $notifications, string $key)
+    {
+        $identity = $access->identity($request) ?? abort(403);
+        $page = $request->validate(['page' => 'nullable|integer|min:1|max:10000'])['page'] ?? 1;
+
+        // The event belongs to the recipient. Resolve it again after moderation, blocks or a change of owner.
+        $query = $notifications->inbox($identity)->where('event_key', $key);
+        $entry = $notifications->videoDiscussions($identity, (clone $query)->get())->get($key);
+        if (! $entry) {
+            return redirect()->route('marketplace.public.account.notifications', [], 303)
+                ->with('status', 'This discussion is no longer available.');
+        }
+
+        $query->whereNull('read_at')->update(['read_at' => now()]);
+
+        return redirect()->to(VideoComments::discussionUrl($entry), 303)->with('opened_video_notice', [
+            'video' => $entry->video_id, 'entry' => $entry->id, 'page' => (int) $page,
+        ]);
     }
 
     public function read(Request $request, MarketplaceAccess $access, MarketplaceNotifications $notifications, ?string $key = null)
