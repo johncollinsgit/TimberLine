@@ -1,5 +1,5 @@
-@extends('marketplace.management-layout',['consoleRole'=>'operator','consoleTitle'=>'FedEx postage','consoleTab'=>'labels','consoleBase'=>'/marketplace/operations','consoleContext'=>'Markets & Makers'])
-@section('title','FedEx postage')
+@extends('marketplace.management-layout',['consoleRole'=>'operator','consoleTitle'=>'Shipping labels','consoleTab'=>'labels','consoleBase'=>'/marketplace/operations','consoleContext'=>'Markets & Makers'])
+@section('title','Shipping labels')
 @push('head')
 <style>
 details[name="fedex-review"]>summary {list-style:none;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
@@ -7,7 +7,7 @@ details[name="fedex-review"]>summary::-webkit-details-marker {display:none}
 </style>
 @endpush
 @section('content')
-<div class="heading-row"><h1>FedEx postage</h1><a class="text-link" href="{{ route('marketplace.operator.labels',['holds'=>1]) }}">Review {{ $pending['unresolved'] }} pending</a> <a class="text-link" href="{{ route('marketplace.operator.labels') }}">All shipments</a></div>
+<div class="heading-row"><h1>Shipping labels</h1><a class="text-link" href="{{ route('marketplace.operator.labels',['holds'=>1]) }}">Review {{ $pending['unresolved'] }} pending</a> <a class="text-link" href="{{ route('marketplace.operator.labels') }}">All shipments</a></div>
 @if($negative->isNotEmpty())
 <section class="panel">
     <h2>Labels paused</h2>
@@ -23,6 +23,9 @@ details[name="fedex-review"]>summary::-webkit-details-marker {display:none}
     <section class="panel">
         <h2>{{ $line->maker->name }} &middot; {{ $line->order->number }} @if($line->order->test_mode) &middot; TEST @endif</h2>
         <p>{{ $op->payload['shipment'] }} &middot; {{ str_replace('_',' ',$op->status) }}</p>
+        @if($op->status==='review')
+            <p role="status">The postage amounts disagree. Check the original shipment and invoice with EasyPost. Do not retry the purchase.</p>
+        @endif
         @if($op->result)
             <p>{{ $op->result['tracking'] }} &middot; &#36;{{ number_format($op->result['cents']/100,2) }} &middot; {{ str_replace('_',' ',$op->result['status']) }}</p>
         @endif

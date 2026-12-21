@@ -11,8 +11,10 @@ use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\StockReservation;
 use App\Models\WebsiteProductVariant;
 use App\Services\Marketplace\EventPickupPolicy;
+use App\Services\Marketplace\FedExParcelMap;
 use App\Services\Marketplace\MakerShippingSetup;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceCarrier;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceMarkets;
 use App\Services\Marketplace\ShopifyLocationStock;
@@ -82,9 +84,10 @@ class MakerDeliveryController extends Controller
 
         $sourceGroups = $item ? [] : $this->sourceGroups($maker, $listings);
         $shopifyBoundIds = ShopifyLocationStock::boundIds($item ? [$item] : $listings);
+        $carrier = MarketplaceCarrier::forMaker($maker);
         $studio = $setup['pickup'] ? app(StudioPickup::class)->deliveryLocation($maker, $item?->id) : null;
 
-        return response()->view('marketplace.maker-delivery', compact('sourceGroups', 'maker', 'setup', 'steps', 'step', 'revision', 'policy', 'item', 'listings', 'values', 'locations', 'connected', 'shopifyBoundIds', 'studio'))
+        return response()->view('marketplace.maker-delivery', compact('sourceGroups', 'maker', 'setup', 'steps', 'step', 'revision', 'policy', 'item', 'listings', 'values', 'locations', 'connected', 'shopifyBoundIds', 'studio', 'carrier'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -152,10 +155,14 @@ class MakerDeliveryController extends Controller
                         }
                         unset($setup['packages'][$key]);
                     } else {
-                        $box = $this->measure($request, true);
+                        $carrier = MarketplaceCarrier::forMaker($maker);
+                        $box = $this->measure($request, true, $carrier);
+                        if (! MakerShippingSetup::validParcel($box, $carrier)) {
+                            throw ValidationException::withMessages(['length' => 'Check the box size and weight. '.$carrier->value.' allows '.$carrier->maxGirth().' inches for length plus girth.']);
+                        }
                         foreach ($setup['items'] as $used) {
                             if ($used['package'] === $key) {
-                                MakerShippingSetup::checkFit($used, $box);
+                                MakerShippingSetup::checkFit($used, $box, $carrier);
                             }
                         }
                         $setup['packages'][$key ?: (string) Str::uuid()] = $box;
@@ -294,7 +301,7 @@ class MakerDeliveryController extends Controller
             throw ValidationException::withMessages(['targets' => 'An option changed. Refresh and check your selection.']);
         }
         foreach ($ids as $id) {
-            MakerShippingSetup::checkFit($setup['items'][$id], $setup['packages'][$data['package']]);
+            MakerShippingSetup::checkFit($setup['items'][$id], $setup['packages'][$data['package']], MarketplaceCarrier::forMaker($maker));
             $setup['items'][$id]['package'] = $data['package'];
         }
 
@@ -333,8 +340,9 @@ class MakerDeliveryController extends Controller
             if (! isset($setup['packages'][$box])) {
                 throw ValidationException::withMessages(['package' => 'Choose a measured box from your shop.']);
             }
-            $measure = $this->measure($request, false);
-            MakerShippingSetup::checkFit($measure, $setup['packages'][$box]);
+            $carrier = MarketplaceCarrier::forMaker($maker);
+            $measure = $this->measure($request, false, $carrier);
+            MakerShippingSetup::checkFit($measure, $setup['packages'][$box], $carrier);
             $setup['items'][$item->id] = [...$measure, 'package' => $box, 'fragile' => $request->boolean('fragile'),
                 'separate' => $request->boolean('separate') || $request->boolean('fragile')];
         } else {
@@ -363,11 +371,12 @@ class MakerDeliveryController extends Controller
     {
         $data = $request->validate([
             "$key.name" => 'required|string|min:3|max:80', "$key.company" => 'nullable|string|max:80',
-            "$key.street1" => 'required|string|max:100', "$key.street2" => 'nullable|string|max:60',
+            "$key.street1" => ['required', 'string', 'max:100', 'not_regex:'.FedExParcelMap::PO_BOX],
+            "$key.street2" => ['nullable', 'string', 'max:60', 'not_regex:'.FedExParcelMap::PO_BOX],
             "$key.city" => 'required|string|max:70', "$key.state" => 'required|string|size:2|alpha:ascii',
             "$key.zip" => ['required', 'string', 'regex:/^[0-9]{5}(-[0-9]{4})?$/D'],
             "$key.phone" => ['required', 'string', 'max:24', 'regex:/^[+0-9 ().-]+$/D'],
-        ])[$key];
+        ], ["$key.*.not_regex" => 'Enter a physical US street address for your shop.'])[$key];
         $states = explode(' ', 'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY');
         if (! in_array(strtoupper($data['state']), $states, true)) {
             throw ValidationException::withMessages([$key.'.state' => 'Enter a two-letter US state abbreviation, such as SC.']);
@@ -383,11 +392,11 @@ class MakerDeliveryController extends Controller
         return [...$data, 'street2' => $data['street2'] ?? '', 'company' => $data['company'] ?? '', 'phone' => $phone, 'state' => strtoupper($data['state']), 'country' => 'US'];
     }
 
-    private function measure(Request $request, bool $box): array
+    private function measure(Request $request, bool $box, MarketplaceCarrier $carrier): array
     {
-        $rules = ['weight' => 'required|numeric|min:0.001|max:2400'];
+        $rules = ['weight' => 'required|numeric|min:0.001|max:'.$carrier->maxOunces()];
         foreach (['length', 'width', 'height'] as $axis) {
-            $rules[$axis] = 'required|numeric|min:0.01|max:108';
+            $rules[$axis] = 'required|numeric|min:0.01|max:'.$carrier->maxLength();
         }
         if ($box) {
             $rules += ['name' => 'required|string|max:60', 'capacity' => 'required|integer|between:1,100'];

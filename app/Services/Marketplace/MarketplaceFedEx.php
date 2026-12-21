@@ -7,10 +7,10 @@ use App\Services\ManagedWebsite\WebsiteStripeService;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
+/** The shared checkout shipping service keeps its existing container and method names. */
 class MarketplaceFedEx
 {
     private const SESSION = 'marketplace_fedex_quote';
@@ -19,43 +19,53 @@ class MarketplaceFedEx
     public function required(): bool
     {
         return config('marketplace.checkout_provider') === 'everbranch'
-            && (app()->isProduction() || (! app()->environment('testing') && app(WebsiteStripeService::class)->live()) || config('marketplace.fedex.enabled'));
+            && (app()->isProduction() || (! app()->environment('testing') && $this->live())
+                || MarketplaceCarrier::FedEx->config('enabled') || MarketplaceCarrier::Usps->config('enabled'));
     }
 
-    public function configured(): bool
+    public function live(): bool
     {
-        return filled(config('marketplace.fedex.key'))
-            && preg_match('/^ca_[a-zA-Z0-9]+$/D', (string) config('marketplace.fedex.account'))
-            && config('marketplace.fedex.enabled')
-            && (! app(WebsiteStripeService::class)->live() || config('marketplace.fedex.live_verified'));
+        return config('marketplace.stripe_platform.enabled')
+            ? app(MarketplaceStripePlatform::class)->live()
+            : app(WebsiteStripeService::class)->live();
+    }
+
+    public function configured(?MarketplaceCarrier $carrier = null): bool
+    {
+        $live = $this->live();
+
+        return $carrier ? $carrier->configured($live)
+            : MarketplaceCarrier::FedEx->configured($live) || MarketplaceCarrier::Usps->configured($live);
     }
 
     public function account(): string
     {
-        return hash('sha256', config('marketplace.fedex.account').'|'.config('marketplace.fedex.key'));
+        $fedex = MarketplaceCarrier::FedEx->account();
+
+        return MarketplaceCarrier::Usps->config('enabled')
+            ? hash('sha256', $fedex.'|'.MarketplaceCarrier::Usps->account())
+            : $fedex;
     }
 
     public function client(): PendingRequest
     {
-        abort_unless(filled(config('marketplace.fedex.key')) && filled(config('marketplace.fedex.account')), 423);
-
-        return Http::baseUrl('https://api.easypost.com/v2')->withBasicAuth(config('marketplace.fedex.key'), '')
-            ->withoutRedirecting()->asJson()->acceptJson()->timeout(8)->connectTimeout(3);
+        return MarketplaceCarrier::FedEx->client();
     }
 
     public function address(Request $request): array
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:60'],
-            'street1' => ['required', 'string', 'max:80', 'not_regex:/\bP\.?\s*O\.?\s*Box\b/i'],
+            'street1' => ['required', 'string', 'max:80'],
             'street2' => ['nullable', 'string', 'max:50'],
             'city' => ['required', 'string', 'max:50'],
             'state' => ['required', 'regex:/^[A-Za-z]{2}$/D'],
             'zip' => ['required', 'regex:/^\d{5}(-\d{4})?$/D'],
             'phone' => ['required', 'string', 'regex:/^\+?[0-9 .()-]{10,22}$/D'],
-        ], ['street1.not_regex' => 'Enter a street address where FedEx can deliver.']);
+        ]);
         $data['state'] = strtoupper($data['state']);
         $data['phone'] = preg_replace('/\D/', '', $data['phone']);
+        $this->ensure(FedExParcelMap::domestic($data + ['country' => 'US'], allowPoBox: true), 'Enter a US address and a valid state or DC.');
         $this->ensure(preg_match('/^1?\d{10}$/D', $data['phone']), 'Enter a US phone number for delivery.');
 
         return [...array_filter($data, 'filled'), 'country' => 'US'];
@@ -69,14 +79,19 @@ class MarketplaceFedEx
     }
 
     /** A stack must fit inside the box in all three axes. Never mix makers or box presets. */
-    public function pack(array $entries): array
+    public function pack(array $entries, ?MarketplaceCarrier $originalCarrier = null): array
     {
-        $boxes = $setups = $open = [];
+        $boxes = $setups = $open = $carriers = [];
         foreach ($entries as $entry) {
             /** @var Listing $listing */
             $listing = $entry['listing'];
             $id = $listing->maker_id;
+            $this->ensure($listing->maker && $listing->maker->id === $id && ! $listing->shopify_product_gid
+                && is_int($entry['quantity'] ?? null) && $entry['quantity'] > 0
+                && ($entry['group'] ?? 'shipping') === 'shipping', 'Choose a native shipping item and a positive quantity.');
             $setup = $setups[$id] ??= MakerShippingSetup::forMaker($listing->maker);
+            $carrier = $carriers[$id] ??= $originalCarrier ?? MarketplaceCarrier::forMaker($listing->maker);
+            $limit = $carrier->maxOunces();
             $item = $setup['items'][$listing->id] ?? [];
             $key = $item['package'] ?? '';
             $preset = $setup['packages'][$key] ?? [];
@@ -93,13 +108,16 @@ class MarketplaceFedEx
                 && ($item['weight'] ?? 0) > 0 && ($item['length'] ?? 0) > 0 && ($item['width'] ?? 0) > 0 && ($item['height'] ?? 0) > 0
                 && max($item['length'], $item['width']) <= max($preset['length'], $preset['width'])
                 && min($item['length'], $item['width']) <= min($preset['length'], $preset['width'])
-                && $item['height'] <= $preset['height'] && $item['weight'] + $preset['weight'] <= 2400,
+                && $item['height'] <= $preset['height'] && $limit >= $item['weight'] + $preset['weight'],
                 'The maker needs to confirm the packaging for '.$listing->title.'.');
+            $this->ensure(FedExParcelMap::domestic($setup['origin'])
+                && (empty($setup['return']) || FedExParcelMap::domestic($setup['return'])),
+                'Confirm the maker’s US shipping and return addresses.');
             $separate = ! empty($item['separate']) || ! empty($item['fragile']);
             for ($n = 0; $n < $entry['quantity']; $n++) {
                 $slot = $open[$id][$key] ?? null;
                 if ($separate || $slot === null || $boxes[$slot]['height_used'] + $item['height'] > $preset['height']
-                    || array_sum($boxes[$slot]['items']) >= $preset['capacity'] || $boxes[$slot]['parcel']['weight'] + $item['weight'] > 2400) {
+                    || array_sum($boxes[$slot]['items']) >= $preset['capacity'] || $boxes[$slot]['parcel']['weight'] + $item['weight'] > $limit) {
                     $slot = count($boxes);
                     $this->ensure($slot < 12, 'This delivery needs more than 12 boxes. Split it into smaller orders.');
                     $boxes[] = [
@@ -107,6 +125,9 @@ class MarketplaceFedEx
                         'parcel' => array_intersect_key($preset, array_flip(['length', 'width', 'height', 'weight'])),
                         'height_used' => 0, 'items' => [],
                     ];
+                    if ($carrier === MarketplaceCarrier::Usps || MarketplaceCarrier::Usps->config('enabled')) {
+                        $boxes[$slot] += ['carrier' => $carrier->value, 'account' => $carrier->account()];
+                    }
                     if (! $separate) {
                         $open[$id][$key] = $slot;
                     }
@@ -118,51 +139,59 @@ class MarketplaceFedEx
         }
         foreach ($boxes as &$box) {
             unset($box['height_used']);
-            $box['parcel']['weight'] = ceil($box['parcel']['weight'] * 100) / 100;
+            $box['parcel']['weight'] = ceil(round($box['parcel']['weight'] * 100, 8)) / 100;
+            $this->ensure(MakerShippingSetup::validParcel($box['parcel'], $carriers[$box['maker_id']]), 'Choose a smaller box or split the shipment.');
         }
         $this->ensure(count($boxes) > 0, 'Choose a product to ship.');
 
         return $boxes;
     }
 
-    private function rates(array $shipment): array
+    private function rates(MarketplaceCarrier $carrier, array $shipment, array $parcel): array
     {
         $rates = [];
         foreach ($shipment['rates'] ?? [] as $rate) {
-            if (($rate['carrier_account_id'] ?? '') !== config('marketplace.fedex.account')
-                || ($rate['carrier'] ?? '') !== 'FedEx' || ($rate['currency'] ?? '') !== 'USD'
-                || ! preg_match('/^rate_[A-Za-z0-9]+$/D', $rate['id'] ?? '')
-                || ! preg_match('/^(\d{1,5})(?:\.(\d{1,2}))?$/D', $rate['rate'] ?? '', $parts)) {
+            if (($rate['carrier_account_id'] ?? '') !== $carrier->config('account')
+                || ! $carrier->matches($rate['carrier'] ?? null) || ($rate['currency'] ?? '') !== 'USD'
+                || ($rate['mode'] ?? $shipment['mode']) !== $shipment['mode']
+                || ($rate['shipment_id'] ?? $shipment['id']) !== $shipment['id']
+                || ! preg_match('/^rate_[A-Za-z0-9]+$/D', $rate['id'] ?? '')) {
                 continue;
             }
             $service = $rate['service'] ?? '';
-            $kind = match (strtoupper(str_replace('_', '', $service))) {
-                'FEDEXGROUND','GROUND','GROUNDHOMEDELIVERY','FEDEXHOMEDELIVERY','HOMEDELIVERY' => 'ground',
-                'FEDEX2DAY','FEDEX2DAYAM','FEDEXEXPRESSSAVER','STANDARDOVERNIGHT','PRIORITYOVERNIGHT','FIRSTOVERNIGHT' => 'express',
-                default => null,
-            };
-            $cents = (int) $parts[1] * 100 + (int) str_pad($parts[2] ?? '', 2, '0');
-            if ($kind && $cents > 0) {
+            $kind = $carrier->speed($service);
+            $cents = FedExParcelMap::cents($rate['rate'] ?? null);
+            if ($kind && $cents > 0 && MakerShippingSetup::validParcel($parcel, $carrier, $service)) {
                 $rates[$kind][] = ['rate_id' => $rate['id'], 'service' => $service, 'cents' => $cents, 'days' => (int) ($rate['delivery_days'] ?? 0)];
             }
         }
         $ground = collect($rates['ground'] ?? [])->sortBy('cents')->first();
-        $this->ensure((bool) $ground, 'FedEx Ground is unavailable for this address. Check the address or choose an available pickup.');
-        $fast = collect($rates['express'] ?? [])->filter(fn ($r) => $r['days'] > 0 && $r['days'] < $ground['days'])->sortBy('cents')->first();
+        $this->ensure((bool) $ground, $carrier->value.' ground shipping is unavailable for this address. Check the address or choose an available pickup.');
+        $fast = collect($rates['express'] ?? [])->filter(fn ($r) => $carrier === MarketplaceCarrier::Usps
+            || ($r['days'] > 0 && $r['days'] < $ground['days']))->sortBy('cents')->first();
 
         return array_filter(['ground' => $ground, 'express' => $fast]);
     }
 
     public function rate(array $boxes, array $destination): array
     {
-        $this->ensure($this->configured(), 'FedEx rates are temporarily unavailable. Pickup orders can still be placed separately.');
+        $this->ensure(count($boxes) >= 1 && count($boxes) <= 12 && FedExParcelMap::domestic($destination, allowPoBox: true),
+            'Confirm the packages and US destination before checking rates.');
         $choices = [];
         $seen = [];
-        $failure = 'We couldn’t confirm FedEx rates. Please try again shortly.';
+        $live = $this->live();
         foreach ($boxes as $box) {
+            $carrier = MarketplaceCarrier::forBox($box);
+            $this->ensure($carrier->configured($live) && ($box['account'] ?? $carrier->account()) === $carrier->account(),
+                $carrier->value.' rates are temporarily unavailable. Pickup orders can still be placed separately.');
+            $this->ensure(FedExParcelMap::domestic($destination, allowPoBox: $carrier === MarketplaceCarrier::Usps),
+                'Enter a US street address for a delivery that includes FedEx.');
+            $this->ensure(MakerShippingSetup::validParcel($box['parcel'] ?? [], $carrier) && FedExParcelMap::domestic($box['origin'] ?? [])
+                && FedExParcelMap::domestic($box['return'] ?? []), 'Check each package and its shipping addresses.');
+            $failure = 'We couldn’t confirm '.$carrier->value.' rates. Please try again shortly.';
             try {
-                $response = $this->client()->post('shipments', ['shipment' => [
-                    'carrier_accounts' => [config('marketplace.fedex.account')],
+                $response = $carrier->client()->post('shipments', ['shipment' => [
+                    'carrier_accounts' => [$carrier->config('account')],
                     'from_address' => $box['origin'], 'to_address' => $destination, 'return_address' => $box['return'],
                     'parcel' => $box['parcel'], 'options' => ['label_format' => 'PDF', 'label_size' => '4x6'],
                 ]]);
@@ -171,9 +200,15 @@ class MarketplaceFedEx
             }
             $id = $response->json('id');
             $this->ensure($response->successful() && is_string($id) && preg_match('/^shp_[a-zA-Z0-9]+$/D', $id)
-                && ! isset($seen[$id]) && $response->json('mode') === (app(WebsiteStripeService::class)->live() ? 'production' : 'test'), $failure);
+                && ! $response->json('postage_label') && ! $response->json('selected_rate') && ! $response->json('tracking_code')
+                && ! isset($seen[$id]) && $response->json('mode') === ($live ? 'production' : 'test'), $failure);
             $seen[$id] = true;
-            foreach ($this->rates($response->json()) as $kind => $rate) {
+            if ($carrier === MarketplaceCarrier::Usps) {
+                $addressId = $response->json('to_address.id');
+                $this->ensure(is_string($addressId) && preg_match('/^adr_[A-Za-z0-9_]+$/D', $addressId), $failure);
+                $box['address_hash'] = hash('sha256', $addressId);
+            }
+            foreach ($this->rates($carrier, $response->json(), $box['parcel']) as $kind => $rate) {
                 $choices[$kind][] = [...$box, 'shipment_id' => $id, ...$rate];
             }
         }
@@ -187,7 +222,7 @@ class MarketplaceFedEx
         $settings = app(MarketplaceAccess::class)->settings()->readiness;
 
         return hash('sha256', json_encode([app(MarketplaceCheckout::class)->owner($request), $this->account(), $boxes, $lines,
-            $settings['promotion_bps'] ?? 0, $settings['free_shipping_promotion'] ?? false, $settings['free_shipping_credit_per_maker_cents'] ?? null, app(WebsiteStripeService::class)->live()], JSON_THROW_ON_ERROR));
+            $settings['promotion_bps'] ?? 0, $settings['free_shipping_promotion'] ?? false, $settings['free_shipping_credit_per_maker_cents'] ?? null, $this->live()], JSON_THROW_ON_ERROR));
     }
 
     public function quote(Request $request, array $entries): void
@@ -263,8 +298,10 @@ class MarketplaceFedEx
             return null;
         }
         try {
+            $boxes = $this->pack($entries);
             if (($quote['expires'] ?? 0) > now()->timestamp
-                && hash_equals($quote['terms'], $this->terms($request, $entries, $this->pack($entries)))) {
+                && collect($boxes)->every(fn ($box) => $this->configured(MarketplaceCarrier::forBox($box)))
+                && hash_equals($quote['terms'], $this->terms($request, $entries, $boxes))) {
                 return $quote;
             }
         } catch (ValidationException) {

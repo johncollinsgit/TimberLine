@@ -66,8 +66,8 @@
                                                 @if(filled($item['option'] ?? null) && $item['option'] !== 'Default Title')<span>{{ $item['option'] }}</span>@endif
                                                 <div class="buyer-maker">@include('marketplace.partials.order-maker', ['maker' => $maker])</div>
                                                 @foreach($item['tracking'] ?? [] as $package)
-                                                    <span>{{ \App\Services\Marketplace\MarketplaceLabels::trackingLabel($package['status'] ?? null) }}</span>
-                                                    <a class="text-link" href="{{ $package['url'] }}" rel="noreferrer">Track FedEx {{ $package['number'] }}</a>
+                                                    <span>{{ \App\Services\Marketplace\MarketplaceLabels::trackingLabel($package['status'] ?? null, $package['carrier'] ?? 'FedEx') }}</span>
+                                                    <a class="text-link" href="{{ $package['url'] }}" rel="noreferrer">Track {{ $package['carrier'] ?? 'FedEx' }} {{ $package['number'] }}</a>
                                                 @endforeach
                                                 @if($market || !empty($item['market_name']) || !empty($item['location']))
                                                     <div class="buyer-place">

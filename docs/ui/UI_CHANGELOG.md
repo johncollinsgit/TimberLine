@@ -49,6 +49,21 @@ status or close the checkout to edit their bag. A failed card form offers a
 reload action. After a partial cancellation, the receipt no longer prompts
 shoppers to buy the cancelled items again.
 
+## Markets & Makers USPS shipping · December 18, 2026
+
+Independent makers can rehearse Ground Advantage and Priority Mail through
+EasyPost. Pickup & shipping checks USPS box limits. Orders displays the service,
+label, tracking and void status for each package. FedEx and USPS parcels use
+the same private label and packing screens.
+
+## Markets & Makers shipping · December 17, 2026
+
+Pickup & shipping shows a live box size check and the next setup step.
+The maker's order groups photos, quantities, rates and tracking by box.
+An unresolved purchase offers a status check. A price conflict holds
+the label for review. [Shipping guidance](../operations/markets-and-makers-shipping.md)
+includes the sandbox results and open verification steps.
+
 ## Markets & Makers card cancellations · December 17, 2026
 
 The card pilot shows a 30-minute countdown for eligible orders. Buyers can

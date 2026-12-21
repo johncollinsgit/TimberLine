@@ -61,6 +61,7 @@ class MarketplaceCardPricing
                 abort_unless($new, 409);
                 $parcels = [...$parcels, ...$new];
             }
+            FedExParcelMap::validateReduction($quote, [...$quote, 'parcels' => $parcels]);
             $byMaker = collect($parcels)->groupBy('maker_id')->map(fn ($group) => $group->sum('cents'))->all();
             abort_unless($byMaker && count($byMaker) === count(array_unique(array_column($kept, 'maker_id'))), 409);
             $free = $snapshot['shipping_allowance'] > 0;

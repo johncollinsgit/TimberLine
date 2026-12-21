@@ -39,19 +39,23 @@
             <div class="address-grid">
                 @include('marketplace.partials.fedex-address')
             </div>
-            <button class="button wide">Check FedEx rates</button>
+            <button class="button wide">{{ config('marketplace.usps.enabled') ? 'Check shipping rates' : 'Check FedEx rates' }}</button>
         </form>
     </details>
     @if($quote)
+        @php
+            $carriers = collect($quote['choices']['ground'])->map(fn ($box) => \App\Services\Marketplace\MarketplaceCarrier::forBox($box)->value)->unique();
+            $postal = $carriers->all() === ['USPS'];
+        @endphp
         <form action="/checkout" method="post" class="stack">@csrf
             <input type="hidden" name="group" value="shipping">
             <input type="hidden" name="uuid" value="{{ $quote['uuid'] }}">
             <fieldset class="stack">
-                <legend>FedEx delivery · {{ count($quote['choices']['ground']) }} {{ Str::plural('box', count($quote['choices']['ground'])) }}</legend>
+                <legend>{{ $carriers->implode(' & ') }} delivery · {{ count($quote['choices']['ground']) }} {{ Str::plural('box', count($quote['choices']['ground'])) }}</legend>
                 @foreach($quote['choices'] as $speed => $boxes)
                     <label class="delivery-rate">
                         <input type="radio" name="speed" value="{{ $speed }}" @checked($speed==='ground') required style="width:1.2rem;height:1.2rem">
-                        <span style="flex:1">{{ $speed==='ground' ? 'Ground' : 'Faster delivery' }}
+                        <span style="flex:1">{{ $speed==='ground' ? ($postal ? 'Ground Advantage' : 'Ground') : ($postal ? 'Priority Mail' : 'Faster delivery') }}
                             @if(min(array_column($boxes,'days')) > 0)<small>Up to {{ max(array_column($boxes,'days')) }} business days</small>@endif
                         </span>
                         <strong>{{ $freeShipping ? 'Free' : '$'.number_format(array_sum(array_column($boxes,'cents'))/100,2) }}</strong>
@@ -61,7 +65,7 @@
             @if(count($quote['choices']['ground'])>1)
                 <details class="parcel-info"><summary>Shipping by maker</summary>
                     @foreach(collect($quote['choices']['ground'])->groupBy('maker_id') as $makerId=>$parcels)
-                        <strong>{{ collect($group['lines'])->firstWhere('listing.maker_id',$makerId)['listing']->maker->name }}</strong> · {{ $parcels->count() }} {{ Str::plural('box', $parcels->count()) }}
+                        <strong>{{ collect($group['lines'])->firstWhere('listing.maker_id',$makerId)['listing']->maker->name }}</strong> · {{ \App\Services\Marketplace\MarketplaceCarrier::forBox($parcels->first())->value }} · {{ $parcels->count() }} {{ Str::plural('box', $parcels->count()) }}
                         @unless($freeShipping)
                             <small>@foreach($quote['choices'] as $speed=>$shipment){{ $loop->first ? '' : ' · ' }}{{ $speed==='ground' ? 'Ground' : 'Faster' }} {{ '$'.number_format(collect($shipment)->where('maker_id',$makerId)->sum('cents')/100,2) }}@endforeach</small>
                         @else<br>
