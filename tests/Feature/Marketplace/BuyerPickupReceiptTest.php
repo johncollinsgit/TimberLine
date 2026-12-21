@@ -23,9 +23,12 @@ function buyerPickupReceiptFixture(): array
     config(['marketplace.enabled' => true, 'marketplace.host' => 'pickup.test', 'app.url' => 'https://app.pickup.test', 'marketplace.checkout_provider' => 'everbranch']);
     $tenant = Tenant::create(['name' => 'Test marketplace', 'slug' => 'test-marketplace']);
     Store::create(['tenant_id' => $tenant->id, 'name' => 'Test marketplace', 'host' => 'pickup.test', 'verified_at' => now()]);
-    Route::setRoutes(new RouteCollection);
     Route::middleware('web')->group(base_path('routes/marketplace.php'));
-    Route::getRoutes()->refreshNameLookups();
+    $routes = new RouteCollection;
+    foreach (collect(Route::getRoutes()->getRoutes())->sortBy(fn ($route) => str_starts_with((string) $route->getName(), 'marketplace.public.') ? 0 : 1) as $route) {
+        $routes->add($route);
+    }
+    Route::setRoutes($routes);
     $buyer = Identity::create(['email' => 'buyer@example.test', 'active' => true]);
     $maker = Maker::create(['slug' => 'test-studio', 'name' => 'Test studio', 'city' => 'Easley', 'story' => 'Candles', 'status' => 'approved']);
     $location = PickupLocation::create(['name' => 'Studio', 'address' => 'New location', 'instructions' => 'New instructions', 'shopify_location_gid' => 'eb:studio:1', 'active' => true]);

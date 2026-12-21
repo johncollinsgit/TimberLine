@@ -285,7 +285,10 @@ test('an existing checkout opens directly to its order confirmation', async ({ p
     await page.goto(receipt);
     await expect(page.getByRole('heading', { name: /confirmed/i })).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.getByRole('link', { name: /Your orders/ }).first()).toBeVisible();
+    const orders = page.getByRole('link', { name: 'Sign in for orders', exact: true });
+    await expect(orders).toBeVisible();
+    await expect(orders).toHaveAttribute('href', /\/account\/orders$/);
+    await expect(page.getByRole('link', { name: 'View order details', exact: true })).toHaveCount(0);
 });
 
 test('visitors can navigate every public destination and return to Home', async ({ page }) => {

@@ -149,7 +149,9 @@ it('uses only available Shopify units for the reviewed native product, bag and s
     $this->pickup->update(['instructions' => 'Wait for pickup confirmation.']);
     expect($launch->signature($this->maker, 'pickup'))->toBe($rehearsal['signature']);
     $product = 'https://marketsandmakers.test'.route('marketplace.public.product', $this->listing->slug, false);
-    $this->get('https://marketsandmakers.test/shop/goods/forest-fixture/trimmer')->assertOk()->assertSee($product, false);
+    $this->get('https://marketsandmakers.test/shop/goods/forest-fixture/trimmer')->assertOk()
+        ->assertSee('Sign in with your invitation')->assertSee(route('marketplace.public.account'), false)
+        ->assertDontSee('Shop this product')->assertDontSee('data-add-to-bag', false);
     $this->get($product)->assertOk()->assertViewHas('canPurchase', true);
     request()->setLaravelSession(app('session')->driver());
     $checkout = app(MarketplaceCheckout::class);
