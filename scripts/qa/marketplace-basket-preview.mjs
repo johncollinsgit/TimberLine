@@ -142,10 +142,28 @@ async function check(engine) {
         await page.goto('https://' + host + '/review/event');
         const full = page.locator('[data-event-full]');
         const level = z => full.locator('.leaflet-tile[src*=".org/' + z + '/"]').first().waitFor({state:'attached'});
-        for (const width of [320, 390, 1440]) {
+        const checkGooglePlace = async (link, expectedPoint) => {
+            assert.equal(await link.count(), 1);
+            const url = new URL(await link.getAttribute('href'));
+            assert.equal(url.origin + url.pathname, 'https://www.google.com/maps/search/');
+            assert.equal(url.searchParams.get('api'), '1');
+            assert.deepEqual(url.searchParams.get('query').split(',').map(Number), expectedPoint);
+            assert.equal(await link.getAttribute('target'), '_blank');
+            assert.match(await link.getAttribute('rel'), /\bnoopener\b/);
+            assert.ok(await link.evaluate(el => el.offsetWidth >= 108 && el.offsetHeight >= 44 &&
+                el.offsetHeight <= 64 && el.scrollWidth <= el.clientWidth + 1), 'Google Maps stays a legible touch target');
+            await link.tap({trial: true}); // Check the touch target without leaving the isolated fixture.
+        };
+        for (const width of [320, 390, 768, 1440]) {
             await page.setViewportSize({width, height: 844});
             await page.locator('[data-event-expand]').tap();
             await level(16);
+            await checkGooglePlace(page.locator('.mb-map-actions [data-google-place]'), [28.016458, -82.145239]);
+            const directions = page.locator('.mb-map-actions [data-event-directions]');
+            const destination = new URL(await directions.getAttribute('href'));
+            assert.equal(destination.origin + destination.pathname, 'https://www.google.com/maps/dir/');
+            assert.equal(destination.searchParams.get('destination'), await page.locator('.mb-dialog-directions p').innerText());
+            await directions.tap({trial: true});
             await full.locator('[data-map-step="-1"]').tap();
             await level(15);
             await full.locator('[data-map-step="1"]').tap();
@@ -159,18 +177,72 @@ async function check(engine) {
             await page.locator('[data-event-frame] .leaflet-marker-icon').waitFor();
         }
         html = readFileSync(resolve(fixtures, 'atlas.html'), 'utf8');
-        await page.setViewportSize({width: 390, height: 844});
-        await page.goto('https://' + host + '/markets');
-        const pins = page.locator('[data-market-map] .market-pin');
-        await pins.first().waitFor();
-        assert.equal(await pins.count(), 2);
-        await page.locator('[data-market-map] [title*="Fair 60"]').tap();
-        await page.locator('.market-map-popup a', {hasText:'Fair 61'}).waitFor();
-        assert.equal(await page.locator('.market-map-popup a').count(), 2);
-        await page.locator('[data-list-view]').tap();
-        assert.ok(await page.locator('.market-map-panel').isHidden());
-        await page.locator('[data-map-view]').tap();
-        await pins.first().waitFor();
+        for (const width of [320, 390, 768, 1440]) {
+            await page.setViewportSize({width, height: 844});
+            await page.goto('https://' + host + '/markets');
+            const pins = page.locator('[data-market-map] .market-pin');
+            await pins.first().waitFor();
+            assert.equal(await pins.count(), 2);
+            const list = page.locator('[data-market-list]');
+            const panel = page.locator('.market-map-panel');
+            const card = list.locator('[data-market-card]').first();
+            const festival = page.locator('[data-market-map] [title*="Florida Strawberry Festival"]');
+            await page.evaluate(() => document.fonts.ready);
+            const mapBox = await panel.boundingBox();
+            const listBox = await list.boundingBox();
+            const toolbar = await panel.locator('.market-map-tools').boundingBox();
+            const canvas = await panel.locator('[data-market-map]').boundingBox();
+            assert.ok(toolbar.y + toolbar.height <= canvas.y + 1, 'Map controls leave pins and popups unobstructed');
+            if (width > 760) {
+                assert.ok(listBox.x + listBox.width <= mapBox.x && Math.abs(mapBox.y - listBox.y) < 2, 'Cards and map stay side by side');
+                const point = await festival.boundingBox();
+                await card.hover();
+                assert.ok(await festival.evaluate(el => el.classList.contains('market-pin-active')), 'Hover highlights the pin');
+                await page.locator('[data-list-view]').hover();
+                await card.locator('[data-event-link]').focus();
+                assert.ok(await festival.evaluate(el => el.classList.contains('market-pin-active')), 'Focus highlights the pin');
+                assert.deepEqual(await festival.boundingBox(), point, 'Hover and focus do not pan the map');
+                assert.equal(await page.locator('.market-map-popup').count(), 0);
+                await page.locator('[data-list-view]').focus();
+                assert.ok(!await festival.evaluate(el => el.classList.contains('market-pin-active')));
+                await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
+                assert.ok(await list.evaluate(el => el.scrollTop > 0));
+                await festival.tap();
+                assert.ok(await card.evaluate(el => el.classList.contains('is-selected')));
+                assert.ok(await card.evaluate(el => {
+                    const row = el.getBoundingClientRect();
+                    const bounds = el.closest('[data-market-list]').getBoundingClientRect();
+                    return row.top >= bounds.top - 1 && row.bottom <= bounds.bottom + 1;
+                }), 'Pin selection reveals the matching card');
+                assert.ok(Math.abs((await panel.boundingBox()).y - mapBox.y) < 2, 'The map stays in place');
+                await checkGooglePlace(page.locator('.market-map-popup [data-google-place]'), [28.016458, -82.145239]);
+                await page.locator('[data-fit-events]').tap();
+                await page.locator('.market-map-popup').waitFor({state:'hidden'});
+            } else {
+                assert.ok(mapBox.y + mapBox.height <= listBox.y + 1, 'The map and results stack on phones');
+                await festival.tap();
+                await checkGooglePlace(page.locator('.market-map-popup [data-google-place]'), [28.016458, -82.145239]);
+                const show = page.locator('.market-map-popup [data-popup-event] + button').first();
+                assert.ok(await show.evaluate(el => el.offsetHeight >= 44));
+                await show.tap();
+                assert.ok(await panel.isHidden());
+                assert.ok(await card.evaluate(el => el.classList.contains('is-selected') && el.contains(document.activeElement)));
+                await page.locator('[data-map-view]').tap();
+                await page.locator('[data-fit-events]').tap();
+                await page.locator('.market-map-popup').waitFor({state:'hidden'});
+            }
+            await page.locator('[data-market-map] [title*="Fair 60"]').tap();
+            await page.locator('.market-map-popup a', {hasText:'Fair 61'}).waitFor();
+            assert.equal(await page.locator('.market-map-popup a[href*="/markets/fair-"]').count(), 2);
+            const event = page.locator('.market-map-popup [data-popup-event][href$="/markets/fair-60"]');
+            assert.match(await event.innerText(), /View market/);
+            await event.tap({trial: true});
+            await checkGooglePlace(page.locator('.market-map-popup [data-google-place]'), [34.83, -82.6]);
+            await page.locator('[data-list-view]').tap();
+            assert.ok(await page.locator('.market-map-panel').isHidden());
+            await page.locator('[data-map-view]').tap();
+            await pins.first().waitFor();
+        }
         assert.deepEqual(errors, []);
         console.log(engine.name() + ' passed across ' + widths.length + ' widths');
     } finally {

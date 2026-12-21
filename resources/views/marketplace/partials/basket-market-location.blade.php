@@ -37,7 +37,11 @@
             </div>
             <div class="mb-dialog-directions">
                 @if($address !== '')<p>{{ $address }}</p>@endif
-                <a href="{{ $directions }}">Get directions</a>
+                <div class="mb-map-actions">
+                    <a data-google-place href="https://www.google.com/maps/search/?api=1&amp;query={{ rawurlencode($lat.','.$lng) }}"
+                       target="_blank" rel="noopener noreferrer" aria-label="Open in Google Maps">Google Maps</a>
+                    <a data-event-directions href="{{ $directions }}">Get directions</a>
+                </div>
             </div>
         </dialog>
     </div>

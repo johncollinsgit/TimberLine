@@ -277,6 +277,74 @@ html[data-basket-preview] :is([data-market-map],[data-event-canvas]) .market-pin
 html[data-basket-preview] :is([data-market-map],[data-event-canvas]) .market-pin:is(:focus-visible,.market-pin-active) {
     outline:3px solid var(--mb-olive);
 }
+html[data-basket-preview] [data-market-map] .market-pin.market-pin-active {
+    border-radius:50%;
+    outline-offset:2px;
+}
+html[data-basket-preview] [data-market-map] .market-pin.market-pin-active:not(.market-cluster) {
+    background-color:var(--mb-sage);
+    outline:3px solid var(--mb-olive);
+    filter:drop-shadow(0 2px 5px #243b2c6b);
+}
+/* Keep map tools out of the popup's way, even at the edge of a phone screen. */
+html[data-basket-preview] .market-finder.show-map .market-map-panel:not([hidden]) {
+    display:flex;
+    flex-direction:column;
+}
+html[data-basket-preview] .market-finder.show-map .market-map-tools {
+    position:static;
+    order:-1;
+    flex-flow:row nowrap;
+    align-items:center;
+    gap:8px;
+    margin-bottom:8px;
+}
+html[data-basket-preview] .market-finder.show-map .market-map-tools .button {
+    flex:1 1 auto;
+    min-width:0;
+    padding:5px 8px;
+    border-radius:99px;
+    box-shadow:none;
+}
+html[data-basket-preview] .market-finder.show-map .market-map-tools .button.secondary { border:1px solid #9ea697; }
+html[data-basket-preview] .market-finder [data-market-map] .leaflet-popup-content { min-width:min(15rem, 100vw - 7rem); }
+html[data-basket-preview] .market-finder [data-market-map] .gm-style .market-map-popup { min-width:min(11.5rem, 100vw - 8rem); }
+html[data-basket-preview] .market-finder [data-market-map]:has(.leaflet-popup) .leaflet-top.leaflet-left { z-index:380; }
+html[data-basket-preview] .market-finder [data-market-map] .market-map-popup > [data-popup-event] + button {
+    justify-self:stretch;
+    min-height:44px;
+    padding:5px 10px;
+    border:1px solid var(--mb-olive);
+    border-radius:99px;
+    text-decoration:none;
+    text-align:center;
+    font:600 .875rem/1.25 var(--mb-sans);
+}
+html[data-basket-preview] .market-finder.show-map .market-results .market-day .market-result { align-self:stretch; }
+html[data-basket-preview] .page-shell.market-finder.show-map .market-map-panel [data-market-map] {
+    height:calc(var(--map-pane-height) - 88px);
+}
+@media (max-width:760px) {
+    html[data-basket-preview] .page-shell.market-finder.show-map .market-map-panel [data-market-map] {
+        height:clamp(320px, 46dvh - 52px, 510px);
+    }
+}
+html[data-basket-preview] .mb-event-dialog .mb-map-actions {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:8px;
+    flex:1 1 18rem;
+}
+html[data-basket-preview] .mb-event-dialog .mb-dialog-directions .mb-map-actions a {
+    min-height:44px;
+    padding-inline:6px;
+    font-size:.875rem;
+}
+html[data-basket-preview] .mb-event-dialog .mb-dialog-directions .mb-map-actions a[data-google-place] {
+    color:var(--mb-olive);
+    background:var(--mb-white);
+    border-color:var(--mb-olive);
+}
 
 html[data-basket-preview] :is(h1,h2,h3) { text-wrap:balance; }
 html[data-basket-preview] .stories-main .stories-heading h1 { font:400 clamp(1.55rem,3vw,2rem)/1.1 var(--mb-display); }

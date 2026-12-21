@@ -9,7 +9,7 @@
 @endpush
 @section('content')
 @php
-    $compactReceipt = ($basketPreview ?? false) && !empty($progress);
+    $compactReceipt = ($basketPreview ?? false) && (!empty($progress) || $shopAgain);
     $checkoutLines = collect($order->checkout?->snapshot['lines'] ?? [])->keyBy('listing_id');
     $shippingOnly = collect($order->shipping_refunds ?? [])->whereNotNull('operation_uuid');
     $booths = app(\App\Services\Marketplace\EventBooths::class)->forOrders(collect([$order]));
@@ -76,7 +76,7 @@
         @if(isset($booths[$line->id])) · <strong>{{ $booths[$line->id] }}</strong>@endif
     </p>
 @endif
-@if(!$isPickup || ($activePickup && !$ready && filled($leadTime)))
+@if((!$isPickup && (!$compactReceipt || filled($leadTime))) || ($activePickup && !$ready && filled($leadTime)))
     @include('marketplace.partials.order-estimate', ['leadTime' => $leadTime])
 @endif
 @if(empty($order->fulfillment_details['fedex_tracking'][$line->id]) && !$collected && !($isPickup && $line->fulfillment_status === 'ready'))
@@ -151,11 +151,17 @@
         <div><span>Tax</span><span>${{ number_format($order->tax_cents/100, 2) }}</span></div>
         <div><strong>{{ $order->lines->sum('refunded_quantity') || $shippingOnly->isNotEmpty() ? 'Original total' : 'Total paid' }}</strong><strong>${{ number_format($order->total_cents/100, 2) }}</strong></div>
     </section>
-    @include('marketplace.partials.pickup-progress')
+    @if(!empty($progress))
+        @include('marketplace.partials.pickup-progress')
+    @elseif($shopAgain)
+        <a class="button wide" href="{{ route('marketplace.public.account.shop-again', $order->id) }}">Shop again</a>
+    @endif
 </div>
 <div class="mb-order-care">
 @elseif(!empty($progress))
     @include('marketplace.partials.pickup-progress')
+@elseif($shopAgain)
+    <a class="button" href="{{ route('marketplace.public.account.shop-again', $order->id) }}">Shop again</a>
 @endif
 @foreach($order->lines->pluck('eventPickup.market')->filter()->unique('id') as $visit)
     @if($visit->status === 'published' && !$visit->superseded_by_market_id && $visit->ends_at->isFuture())

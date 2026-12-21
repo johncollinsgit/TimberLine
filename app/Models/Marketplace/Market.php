@@ -36,6 +36,14 @@ class Market extends Model
         return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'pickup_cutoff_at' => 'datetime', 'cover_photo' => 'array'];
     }
 
+    public function pickupWindow(): string
+    {
+        $start = $this->starts_at->copy()->timezone($this->timezone);
+        $end = $this->ends_at->copy()->timezone($this->timezone);
+
+        return $start->format('D, M j, Y · g:i a').' – '.$end->format($start->isSameDay($end) ? 'g:i a T' : 'D, M j, Y · g:i a T');
+    }
+
     public function dateLabel(): string
     {
         $start = $this->starts_at->timezone($this->timezone);

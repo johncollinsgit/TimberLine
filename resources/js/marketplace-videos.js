@@ -12,9 +12,14 @@ import {mountVideoStudio} from './marketplace-video-studio.js';
 import '../css/marketplace-video-studio.css';
 
 import {recordPlay} from './marketplace-video-engagement.js';
+import {mountWatchReturn} from './marketplace-watch-return.js';
 
+mountWatchReturn();
+
+let lead;
 function mountStage(stage) {
-    mountFilm(stage, () => recordPlay(stage));
+    const film = mountFilm(stage, () => recordPlay(stage));
+    if (film?.startMuted) lead = film;
 }
 
 for (const stage of document.querySelectorAll('[data-film-stage]')) {
@@ -30,7 +35,12 @@ for (const detail of document.querySelectorAll('[data-film-detail]')) mountTrans
 
 const watchLibrary = document.querySelector('[data-watch-library]');
 if (watchLibrary) {
-    import('./marketplace-watch.js').then(({mountWatch}) => mountWatch(watchLibrary));
+    import('./marketplace-watch.js').then(({mountWatch}) => {
+        // Install consent-aware playback position listeners before metadata arrives.
+        const ready = mountWatch(watchLibrary);
+        lead?.startMuted();
+        return ready;
+    });
 }
 
 const theater = document.querySelector('.cinema');

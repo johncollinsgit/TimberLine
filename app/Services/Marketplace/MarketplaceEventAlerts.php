@@ -23,6 +23,8 @@ class MarketplaceEventAlerts
         }
 
         app(MarketChangeAlerts::class)->run();
+        app(MarketReminders::class)->emails($this);
+        app(MarketApplicationAlerts::class)->run();
         $local = now(config('marketplace.timezone'));
         if (config('marketplace_alerts.email_enabled') && $local->isMonday() && $local->hour >= 9 && $local->hour < 18) {
             DB::table('marketplace_alert_subscriptions')->select('identity_id')->distinct()->chunkById(100, function ($members) use ($local) {
@@ -35,8 +37,7 @@ class MarketplaceEventAlerts
             Market::where('status', 'published')->whereNull('superseded_by_market_id')
                 ->whereBetween('starts_at', [now(), now()->addDays(3)])->whereIn('id', DB::table('marketplace_saved_events')->select('market_id')->where('text_reminder', true))
                 ->eachById(function (Market $event) {
-                    $local = now($event->timezone);
-                    if ($local->hour < 10 || $local->hour >= 18 || ! $local->copy()->addDay()->isSameDay($event->starts_at->copy()->timezone($event->timezone))) {
+                    if (! app(MarketReminders::class)->due($event)) {
                         return;
                     }
                     DB::table('marketplace_saved_events')->where('market_id', $event->id)->where('text_reminder', true)->chunkById(100, function ($saves) use ($event) {
@@ -74,7 +75,7 @@ class MarketplaceEventAlerts
     private function remind(int $member, int $id): void
     {
         $event = Market::where('status', 'published')->whereNull('superseded_by_market_id')->find($id);
-        if (! $event || ! now($event->timezone)->addDay()->isSameDay($event->starts_at->copy()->timezone($event->timezone))) {
+        if (! $event || ! app(MarketReminders::class)->due($event)) {
             return;
         }
         $save = DB::table('marketplace_saved_events')->where(['identity_id' => $member, 'market_id' => $id, 'text_reminder' => true])->first();
@@ -89,7 +90,7 @@ class MarketplaceEventAlerts
             return;
         }
         $start = $event->starts_at->copy()->timezone($event->timezone);
-        $body = 'Markets & Makers: '.$event->name.' is tomorrow at '.$start->format('g:i a T').'. '.route('marketplace.public.markets.show', $event->slug).' Reply STOP to unsubscribe.';
+        $body = MarketplaceMailBrand::name().': '.$event->name.' is tomorrow at '.$start->format('g:i a T').'. '.route('marketplace.public.markets.show', $event->slug).' Reply STOP to unsubscribe.';
         $this->dispatch($member, 'event-'.$id.'-'.$start->toDateString(), 'sms', $rows->pluck('maker_id'), function (string $ref) use ($phone, $body) {
             return $this->transport->sms(Crypt::decryptString($phone), $body, $ref);
         });
@@ -98,6 +99,11 @@ class MarketplaceEventAlerts
     public function memberText(int $member, string $key, string $phone, string $body): void
     {
         $this->dispatch($member, $key, 'sms', collect(), fn (string $ref) => $this->transport->sms($phone, $body, $ref));
+    }
+
+    public function memberEmail(int $member, string $key, string $email, string $subject, string $plain, string $html): void
+    {
+        $this->dispatch($member, $key, 'email', collect(), fn (string $ref) => $this->transport->email($email, $subject, $plain, $html, $ref));
     }
 
     public function mondayRoundup(int $member, string $week, string $email, string $plain, string $html): void

@@ -16,6 +16,8 @@ use App\Services\Marketplace\MarketMondays;
 use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\MarketPerks;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketReminders;
+use App\Services\Marketplace\PaidMarketAttendance;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
@@ -93,7 +95,10 @@ class MarketLifeController extends Controller
     public function going(Request $request, int $marketId)
     {
         $member = $this->member($request);
-        $request->validate(['going' => 'required|boolean']);
+        $data = $request->validate([
+            'going' => 'required|boolean', 'email_reminder' => 'sometimes|boolean', 'text_reminder' => 'sometimes|boolean',
+            'share_name' => 'sometimes|boolean', 'revision' => 'nullable|string|size:64',
+        ]);
         $key = ['identity_id' => $member->id, 'market_id' => $marketId];
         if ($request->boolean('going')) {
             $market = Market::where('status', 'published')->whereNull('superseded_by_market_id')
@@ -102,9 +107,12 @@ class MarketLifeController extends Controller
             if ($market->hasCancellationNotice) {
                 return back()->with('status', 'This date is cancelled. Choose another market date.');
             }
-            DB::table('marketplace_market_rsvps')->insertOrIgnore([...$key, 'going_at' => now()]);
+            app(MarketReminders::class)->attend($member, $marketId, $data);
         } else {
             DB::table('marketplace_market_rsvps')->where($key)->delete();
+            if (config('marketplace.market_reminders') && app(PaidMarketAttendance::class)->hasPickup($member->id, $marketId)) {
+                return back()->with('status', 'Your RSVP was removed. Your paid pickup is still in My Markets.');
+            }
         }
 
         return back()->with('status', $request->boolean('going') ? 'Added to My Markets.' : 'Removed from your plans.');

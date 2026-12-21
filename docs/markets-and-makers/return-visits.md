@@ -94,3 +94,31 @@ The private walkthrough uses a one-star example. It shows actual screens rendere
 The additive migration creates marketplace_product_reviews and marketplace_product_review_reports. Apply it before enabling MARKETPLACE_PRODUCT_REVIEWS. The flag defaults to false, independently of the brand preview. Keep it off in production pending review. Turning it off retains data. The marketplace checkout, financial settings and production DNS are unchanged.
 
 Run ProductReviewsTest, OrderFeedbackTest and CommunityTest in the isolated test environment. With a current asset build, set BASKET_PREVIEW_FIXTURES=1 for the tests, then run node scripts/qa/marketplace-product-reviews.mjs and node scripts/qa/marketplace-pickup-passport.mjs. The HTTP tests perform the writes. The browser checks use the resulting local HTML and capture form submissions without sending them to a provider. Keep fixture HTML local.
+
+## Attendance and repeat purchases
+
+[Walk through the private pickup example](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/site-map.html#pickup).
+
+- Distinguish saving a date, choosing to attend and paying for pickup. Only the latter two count. Tell shoppers before payment that a paid market pickup includes attendance and an email reminder. Do not require a separate RSVP. Store pickup and shipping do not count. Count a shopper once per event, even across maker lines, orders and voluntary plans. A full reversal removes that reason for attending. Keep an independent RSVP or another eligible order intact.
+- A shopper can withdraw permission to show a name independently of attendance. Recheck the visible community name and organizer assignment. Never include shopper email addresses or phone numbers in the roster. Vendor check-in and expected shopper count are separate.
+- Use the event pickup schedule for paid orders. Queue one buyer reminder per order and market starting 24 hours before opening, including a later payment before the end of the market. Recheck the current date, market status, remaining quantities, identity, sender, merchant scope and delivery suppression. Skip collected, refunded, canceled or rerouted items. Avoid sending a second voluntary reminder for the paid visit. Keep optional text messages subject to verified consent and current event preferences.
+- Applications use one market per submission. Restore the intended event after sign-in and show existing drafts or decisions. Save alert choices per member, maker and market. The application alert preview is limited to local and testing environments with MARKETPLACE_BASKET_DESIGN_PREVIEW enabled.
+- [Shop again](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/again) is a fresh basket. Recheck ownership, variant, availability, current pricing and pickup terms. Do not silently add suggested products, charge the shopper or change an old receipt. Keep hosted checkout separate.
+
+Apply the RSVP choices and application alert migrations before enabling these paths. MARKETPLACE_MARKET_REMINDERS and MARKETPLACE_SHOP_AGAIN default to off. Required transactional pickup reminders also depend on the existing order mail configuration and scheduler. Verify mail and callback delivery in an authorized environment before enabling the pickup rollout. Private screenshots and in-memory delivery tests do not establish live readiness.
+
+### Pickup email verification
+
+The order email queue retains the Stripe scope for ordinary receipts. For pickup reminders only, native Shop Pay and PayPal orders must also match the active merchant or wallet, recorded checkout, provider, capture, identity, pickup group, live environment and store. Recheck at dispatch and check provider identity again when processing delivery evidence. Keep external hosted orders out of this path. Cover changed account, test mode, mismatched order, changed buyer and changed tenant. No new live capability is enabled by the local tests.
+
+## Post once proposal
+
+Let makers and organizers create one original post in Community and optionally publish it to their own connected Instagram professional account or Facebook Page. The maker chooses each destination. The canonical post, product, replies, saves and checkout stay within Maker & Basket. Keep the audience and interactions on each external account independent.
+
+Reuse the existing Marketing Desk social publisher, its permission checks and per-destination delivery tracking. For makers who post elsewhere first, offer a private import queue for their authorized content. Start with the existing manual Instagram snapshot and invited maker video picker. A connected account alone never implies permission to publish.
+
+- Preview each import, verify ownership and music rights, and let the author tag the correct product or event. Apply normal visibility, moderation and reporting rules. Exclude comments, likes and other people's posts.
+- Where platform terms require a backlink or a media license prevents reuse, skip the import and let the maker upload their original. Keep source IDs private for deduplication and removal handling. No third-party embeds or traffic redirects in the shopping flow.
+- Prevent loops across platforms and duplicate imports after retries. Check revocation and deletion handling. Start with explicit review. Verify account eligibility, platform permissions and reuse terms before introducing an optional automatic sync.
+
+No automatic Facebook or Instagram feed has been enabled in Community.

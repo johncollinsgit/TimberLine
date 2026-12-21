@@ -11,13 +11,17 @@ use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\Setting;
+use App\Services\Marketplace\MakerCommunity;
 use App\Services\Marketplace\MakerPlusDashboard;
 use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketClaimSeries;
 use App\Services\Marketplace\MarketLayout;
+use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceMarkets;
 use App\Services\Marketplace\MarketplaceNotifications;
+use App\Services\Marketplace\MarketReminders;
+use App\Services\Marketplace\PaidMarketAttendance;
 use App\Services\Marketplace\TravelersRestManagers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -184,7 +188,46 @@ class OrganizerController extends Controller
 
         $plusFeature = $plus->organizer($identity);
 
-        return view('marketplace.organizer-dashboard', compact('identity', 'statements', 'unsettled', 'markets', 'selected', 'attendance', 'submitted', 'past', 'rosters', 'pickups', 'pickupIds', 'search', 'candidates', 'support', 'plusFeature'));
+        $shopperRsvps = $selected && $selected->status === 'published' && config('marketplace.market_reminders')
+            ? $this->shopperRsvps($selected, $past) : null;
+
+        return response()->view('marketplace.organizer-dashboard', compact('identity', 'statements', 'unsettled', 'markets', 'selected', 'attendance', 'shopperRsvps', 'submitted', 'past', 'rosters', 'pickups', 'pickupIds', 'search', 'candidates', 'support', 'plusFeature'))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    /** The approved date is the entire scope. A plan is neither a vendor check-in nor proof of a visit. */
+    private function shopperRsvps(Market $date, bool $past): ?array
+    {
+        app(MarketNotices::class)->attach($date->newCollection([$date]));
+        if ($date->hasCancellationNotice) {
+            return null;
+        }
+
+        // Count people once, even when they have a plan and multiple paid pickups.
+        $paid = app(PaidMarketAttendance::class)->identityIds($date->id);
+        $plans = DB::table('marketplace_market_rsvps')->where('market_id', $date->id)->select('identity_id');
+        $count = Identity::where('active', true)->where(fn ($q) => $q->whereIn('id', $plans)
+            ->orWhereIntegerInRaw('id', $paid))->count();
+        $summary = ['count' => $count, 'names' => collect(), 'previous' => null, 'next' => null];
+        if (! $count || $past || $date->ends_at->isPast()) {
+            return $summary;
+        }
+
+        // Recheck both permissions on every visit. Never select the shopper's account name or email.
+        $guests = app(MakerCommunity::class)->people()
+            ->join('marketplace_market_rsvps as r', 'r.identity_id', '=', 'p.identity_id')
+            ->where('r.market_id', $date->id)->where('r.share_name', true)
+            ->where('p.discoverable', true)->whereNotNull('p.public_name')
+            ->orderBy('p.public_name')->orderBy('p.identity_id')
+            ->simplePaginate(30, ['p.public_name'], 'shoppers')
+            ->appends(['date' => $date->id])->fragment('shopper-rsvps');
+        // A community name can itself contain a contact address or phone number.
+        $summary['names'] = $guests->getCollection()->pluck('public_name')
+            ->map(fn ($name) => MarketReminders::shareableName($name))->filter(fn ($name) => $name !== null)->values();
+        $summary['previous'] = $guests->previousPageUrl();
+        $summary['next'] = $guests->nextPageUrl();
+
+        return $summary;
     }
 
     public function participant(Request $request, int $marketId, MarketplaceAccess $access, MarketplaceMarkets $service)

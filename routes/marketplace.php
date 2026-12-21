@@ -246,6 +246,8 @@ if (config('marketplace.host')) {
         }
         Route::get('/account/orders', [AccountController::class, 'orders'])->name('account.orders');
         Route::get('/account/orders/{id}', [AccountController::class, 'order'])->whereNumber('id')->name('account.order');
+        Route::match(['get', 'post'], '/account/orders/{id}/shop-again', \App\Http\Controllers\Marketplace\ShopAgainController::class)
+            ->whereNumber('id')->middleware('throttle:30,1,mm-shop-again')->name('account.shop-again');
         Route::prefix('/account/orders/{orderId}/lines/{lineId}/review')->whereNumber(['orderId', 'lineId'])->group(function () {
             Route::get('/', [ProductReviewController::class, 'show'])->name('reviews.show');
             Route::post('/', [ProductReviewController::class, 'store'])->middleware('throttle:12,1,mm-review')->name('reviews.store');

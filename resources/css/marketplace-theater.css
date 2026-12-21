@@ -185,3 +185,34 @@ body.cinema-page, .stories-stream > .craft-post.story-video {
     .cinema-bar .cinema-library > summary span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .market-public-site .cinema-bar .market-phone-nav .market-phone-menu-links a.menu-start-maker { background: #e6eddb; color: #172d23; }
 }
+
+/* The active film and the Shorts shelf share the first screen. */
+html[data-basket-preview] .cinema {
+    --leaf:#e8c991; --cream:#282e28; --paper:#121713;
+    font-family:var(--mb-sans);
+}
+html[data-basket-preview] .cinema [data-watch-back] { min-width:44px; min-height:44px; }
+html[data-basket-preview] .cinema [data-watch-back] svg { width:25px; height:25px; stroke-width:2.3; }
+html[data-basket-preview] .cinema .cinema-lead { display:grid; grid-template-columns:minmax(0,1fr) auto; }
+html[data-basket-preview] .cinema-lead > :is(.cinema-screen,.cinema-playing,.studio-disclosure) { grid-column:1/-1; }
+html[data-basket-preview] .cinema-lead > .cinema-meta { margin-right:10px; }
+html[data-basket-preview] .cinema-lead > .watch-open,
+html[data-basket-preview] .cinema .cinema-row > a {
+    display:inline-flex; align-items:center; justify-content:center; padding:8px 16px; min-height:44px;
+    border:1px solid #687565; border-radius:30px; color:#fffdf8; font:600 .94rem/1.2 var(--mb-sans);
+}
+html[data-basket-preview] .cinema-lead > .watch-open { grid-area:2/2; align-self:center; margin:10px 0 0; background:#f9f5ea; color:#243826; }
+html[data-basket-preview] .cinema .cinema-row > a svg { display:none; }
+html[data-basket-preview] .cinema .cinema-row h2 { font:400 clamp(1.5rem,2.2vw,2rem)/1.15 var(--mb-display); letter-spacing:-.035em; }
+html[data-basket-preview] .cinema .cinema-row a:hover,
+html[data-basket-preview] .cinema .watch-open:hover { background:#dde5d7; color:#243826; }
+html[data-basket-preview] .cinema .cinema-clip h2 { font-size:1rem; }
+html[data-basket-preview] .cinema .cinema-clip .cinema-maker { font-size:.875rem; }
+html[data-basket-preview] .cinema .cinema-meta .cinema-maker > span { text-overflow:ellipsis; }
+html[data-basket-preview] .cinema .cinema-meta .cinema-maker > .craft-avatar { color:#fff; }
+html[data-basket-preview] .cinema [data-watch-card] { scroll-margin-top:14px; }
+@media (max-width:900px) {
+    html[data-basket-preview] .cinema-lead > .watch-open { margin-right:14px; }
+    html[data-basket-preview] .cinema .cinema-row > a,html[data-basket-preview] .cinema-lead > .watch-open { font-size:.875rem; padding-inline:12px; }
+    html[data-basket-preview] .cinema .cinema-clip { flex-basis:clamp(139px,39vw,192px); }
+}

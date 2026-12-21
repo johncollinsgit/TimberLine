@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Services\Marketplace\MarketplaceMailBrand;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
@@ -17,9 +18,9 @@ class MarketplaceSignInMail extends Mailable
         $marketplaceAddress = config('marketplace-mail.signin_from_address');
 
         return new Envelope(
-            from: new Address($marketplaceAddress ?: config('mail.from.address'), 'Markets & Makers'),
-            replyTo: $marketplaceAddress ? [new Address($marketplaceAddress, 'Markets & Makers')] : [],
-            subject: $this->passwordSetup ? 'Set your Markets & Makers password' : 'Your Markets & Makers sign-in link',
+            from: new Address($marketplaceAddress ?: config('mail.from.address'), MarketplaceMailBrand::name()),
+            replyTo: $marketplaceAddress ? [new Address($marketplaceAddress, MarketplaceMailBrand::name())] : [],
+            subject: $this->passwordSetup ? 'Set your '.MarketplaceMailBrand::name().' password' : 'Your '.MarketplaceMailBrand::name().' sign-in link',
         );
     }
 
@@ -33,6 +34,6 @@ class MarketplaceSignInMail extends Mailable
 
     public function content(): Content
     {
-        return new Content(view: 'emails.marketplace-sign-in', text: 'emails.marketplace-sign-in-text');
+        return new Content(view: MarketplaceMailBrand::preview() ? 'emails.basket-sign-in' : 'emails.marketplace-sign-in', text: 'emails.marketplace-sign-in-text');
     }
 }

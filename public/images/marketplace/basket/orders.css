@@ -1,6 +1,6 @@
 /* Keep fulfillment, totals and support in the same reading order across widths. */
-.order-detail.pickup-receipt.mb-receipt {
-    width:min(100% - 28px,1000px); padding-block:20px; font:400 .93rem/1.4 var(--mb-sans);
+html[data-basket-preview] .order-detail.mb-receipt {
+    width:min(100% - 28px,1000px); padding:20px 0; font:400 .93rem/1.4 var(--mb-sans);
     font-variant-numeric:tabular-nums; color:var(--mb-ink);
 }
 .mb-receipt .receipt-heading { margin:0 0 14px; align-items:center; }
@@ -93,3 +93,5 @@ html[data-basket-preview] .buyer-orders .record-dialog .buyer-receipt .od-contac
     html[data-basket-preview] .buyer-orders .record-dialog.od-dialog { margin:auto 0 0; inset: auto 0 0; width:100%; max-width:100%; height:auto; max-height:92dvh; border-radius:19px 19px 0 0; }
     .buyer-orders.mm-main .ms-directory .mm-record>summary>span:nth-child(3) { width:auto; max-width:none; justify-self:start; padding:0; margin-left:54px; overflow:visible; white-space:normal; }
 }
+
+.mb-order-summary > a.button.wide { width:100%; display:flex; justify-content:center; align-items:center; border-radius:12px; min-height:46px; font:600 1rem/1.2 var(--mb-sans); }

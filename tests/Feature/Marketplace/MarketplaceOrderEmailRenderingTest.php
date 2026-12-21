@@ -125,3 +125,23 @@ test('a linked product inquiry keeps the from price and photo without inventing 
             ->not->toContain('Qty ', ' × ', 'each', '$24.00', 'Total paid');
     }
 });
+
+test('the local Basket mail preview keeps transactional links, photographs, pricing and identity intact', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    $message = ($this->renderUpdate)();
+    expect($message->getFrom()[0]->getName())->toBe('Maker & Basket')
+        ->and($message->getFrom()[0]->getAddress())->toBe($this->receipt['from'])
+        ->and($message->getHtmlBody())->toContain('Maker &amp; Basket', 'Powered by Everbranch', 'Wick Trimmer',
+            $this->product['image_url'], '2 × $12.00', '$24.00', 'Total paid', '$27.65 USD',
+            'mailto:help@marketsandmakers.test', 'clicktracking="off"', 'width=device-width', $this->receipt['url'])
+        ->not->toContain('private-address', 'hidden-code', 'Markets &amp; Makers')
+        ->and($message->getTextBody())->toContain('Maker & Basket', '2 × Wick Trimmer', '$27.65 USD');
+    expect(collect($message->getAttachments())->map(fn ($asset) => $asset->getFilename())->all())->toBe(['basket-mail.png']);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $directory = storage_path('framework/testing/basket-review');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+        \Illuminate\Support\Facades\File::put($directory.'/mail-order.html', preg_replace('~src="cid:[^"]+"~',
+            'src="/images/marketplace/basket/basket-mail.png"', $message->getHtmlBody()));
+    }
+    Http::assertNothingSent();
+});

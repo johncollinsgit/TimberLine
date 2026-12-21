@@ -53,6 +53,8 @@ it('offers one expandable summary, the published pin and address directions alon
     $page = $this->get($this->url)->assertOk()->assertViewIs('marketplace.market-event')
         ->assertSee('data-basket-preview')->assertSee('basket/event.css')->assertSee('data-event-location')
         ->assertSee('data-lat="28.016458" data-lng="-82.145239"', false)
+        ->assertSee('data-google-place href="https://www.google.com/maps/search/?api=1&amp;query=28.016458%2C-82.145239"', false)
+        ->assertSee('data-event-directions')->assertSee('Open in Google Maps')
         ->assertSee('destination='.rawurlencode($this->market->address))->assertSee('Larger map')
         ->assertSee('florida-strawberry-festival.webp')->assertSee('Attend')->assertSee('Add to Google Calendar')
         ->assertSee('Organizer posts &amp; photos', false)->assertSee('Official event information')
@@ -66,7 +68,7 @@ it('offers one expandable summary, the published pin and address directions alon
     $this->market->makers()->attach($maker->id, ['status' => 'approved']);
     $this->get($this->url)->assertOk()->assertSee('Shop this market')->assertSee('Fixture studio');
     config(['marketplace.basket_design_preview' => false]);
-    $this->get($this->url)->assertOk()->assertDontSee('data-event-location')->assertDontSee('basket/event.css')
+    $this->get($this->url)->assertOk()->assertDontSee('data-event-location')->assertDontSee('data-google-place')->assertDontSee('basket/event.css')
         ->assertSee('class="preserve-lines"', false)->assertSee($this->market->description);
     Http::assertNothingSent();
 });
@@ -80,6 +82,8 @@ it('uses the same published point for a claimed date and leaves the regular orga
     }
     $guide = $this->get($this->url)->assertOk()->assertViewIs('marketplace.tr.directory')
         ->assertSee('data-basket-preview')->assertSee('data-event-location')->assertSee('mb-market-blurb')
+        ->assertSee('data-google-place')->assertSee('query=28.016458%2C-82.145239')
+        ->assertSee('destination='.rawurlencode($this->market->address))
         ->assertDontSee('<p class="market-about">', false)->assertSee('Add to Google Calendar');
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
         File::ensureDirectoryExists(storage_path('framework/testing/basket-review'));
@@ -94,7 +98,7 @@ it('keeps useful address directions when the event has no valid pin and omits em
     $this->market->update(['description' => 'Meet the makers.']);
     foreach ([[null, null], [34, null], [0, 0], [95, 181]] as [$lat, $lng]) {
         $this->pin->update(['latitude' => $lat, 'longitude' => $lng]);
-        $this->get($this->url)->assertOk()->assertSee('No pin yet')->assertDontSee('data-event-location')
+        $this->get($this->url)->assertOk()->assertSee('No pin yet')->assertDontSee('data-event-location')->assertDontSee('data-google-place')
             ->assertDontSee('data-event-canvas')->assertSee('destination='.rawurlencode($this->market->address))
             ->assertSee('Meet the makers.')->assertDontSee('Read more');
     }

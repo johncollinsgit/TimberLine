@@ -2762,6 +2762,7 @@ test('native card pilot stops stale form, direct-link and retry after eligibilit
 
 test('the last reserved pickup unit stays locked in its group and a disabled location stops payment', function () {
     extract(marketCardSetup());
+    config(['marketplace.market_reminders' => true]);
     $base = 'https://marketsandmakers.test';
     marketPilotBuyer($this, $f, $other);
     $pickup = \App\Models\Marketplace\PickupLocation::create([
@@ -2777,11 +2778,11 @@ test('the last reserved pickup unit stays locked in its group and a disabled loc
     }
     marketPilotReviewFixture();
     $cart = session('marketplace_cart');
-    $before = $this->get($base.'/cart')->viewData('delivery')['items'];
+    $before = $this->get($base.'/cart')->assertDontSee('data-pickup-attendance')->viewData('delivery')['items'];
     $uuid = (string) Str::uuid();
     $url = $base.'/checkout/'.$uuid;
     $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
-    $this->get($url)->assertOk()->assertSee('Secure checkout');
+    $this->get($url)->assertOk()->assertSee('Secure checkout')->assertDontSee('data-pickup-attendance');
     $this->postJson($url.'/check-access')->assertOk();
     $after = $this->get($base.'/cart')->assertOk()->assertDontSee('selection changed or sold out')->viewData('delivery')['items'];
     foreach (array_keys($cart) as $key) {
@@ -2795,6 +2796,29 @@ test('the last reserved pickup unit stays locked in its group and a disabled loc
     $this->post($url.'/refresh')->assertSessionHasNoErrors();
     expect(Checkout::sole()->status)->toBe('cancelled')->and($state->voids)->toBe(1)
         ->and($state->captures)->toBe(0)->and(Order::count())->toBe(0);
+});
+
+test('Shop Pay and PayPal show the signed event pickup window before approval only for market pickup', function () {
+    config(['marketplace.market_reminders' => true, 'marketplace.basket_design_preview' => true]);
+    request()->setLaravelSession(app('session.store'));
+    $pickup = ['name' => 'Spring market', 'address' => '100 Example Street', 'instructions' => 'Ask at the tent.'];
+    $terms = ['market_id' => 11, 'market' => $pickup['name'], 'address' => $pickup['address'],
+        'starts_at' => '2027-04-10T14:00:00+00:00', 'ends_at' => '2027-04-11T20:00:00+00:00', 'timezone' => 'America/New_York'];
+    $line = ['title' => 'Trimmer', 'quantity' => 1, 'net_unit_cents' => 1200, 'pickup_terms' => $terms];
+    $checkout = new Checkout(['uuid' => Str::uuid(), 'group_key' => 'pickup:8', 'status' => 'paypal_ready',
+        'snapshot' => ['pickup' => $pickup, 'lines' => [$line, $line]]]);
+    $wallet = ['checkout' => $checkout, 'shopId' => 'fixture', 'clientId' => 'fixture', 'testMode' => true,
+        'initial' => [], 'errors' => new Illuminate\Support\ViewErrorBag];
+    foreach (['marketplace.wallet', 'marketplace.paypal'] as $view) {
+        $checkout->group_key = 'pickup:8';
+        $page = $this->view($view, $wallet)->assertSee('Spring market')->assertSee('100 Example Street')
+            ->assertSeeInOrder(['Sat, Apr 10 · 10:00 am', 'Sun, Apr 11 · 4:00 pm EDT', 'email reminder'])
+            ->assertDontSee('MARKETS AND MAKERS')->assertDontSee('name="share_name"', false);
+        expect(substr_count((string) $page, 'data-pickup-attendance'))->toBe(1);
+        $checkout->group_key = 'shipping';
+        $this->view($view, $wallet)->assertDontSee('data-pickup-attendance');
+    }
+    Http::assertNothingSent();
 });
 
 test('an event checkout started one second before closing keeps its payment and cancellation windows', function () {
@@ -2820,12 +2844,35 @@ test('an event checkout started one second before closing keeps its payment and 
     $offer = \App\Models\Marketplace\PickupOffer::create(['market_id' => $market->id, 'listing_id' => $f['listing']->id, 'maker_id' => $f['maker']->id,
         'kind' => 'resellable', 'accepted_by' => $f['identity']->id, 'active' => true]);
     app(MarketplaceCatalog::class)->allocate($f['listing']->fresh(), 1, 'eb:'.$group, (string) Str::uuid(), null, $f['identity']);
+    $product = $base.'/products/'.$f['listing']->slug;
+    $this->get($product)->assertOk()->assertDontSee('data-pickup-attendance');
+    config(['marketplace.market_reminders' => true, 'marketplace.basket_design_preview' => true]);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $agreement = app(\App\Services\Marketplace\EventPickupOffers::class)->agreement($offer);
+    $itemPage = $this->get($product)->assertOk()->assertSeeInOrder(['Spring market', 'email reminder', $agreement, 'I agree to these pickup terms.']);
     $this->post($base.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => $group,
         'agreement' => app(\App\Services\Marketplace\EventPickupOffers::class)->agreement($offer)])->assertRedirect('/cart');
+    $bagPage = $this->get($base.'/cart')->assertOk()->assertSeeInOrder(['Spring market', 'email reminder', 'Secure checkout']);
     $uuid = (string) Str::uuid();
     $url = $base.'/checkout/'.$uuid;
     $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
     $row = Checkout::sole();
+    $paymentPage = $this->get($url)->assertOk()->assertSee('basket-lockup')
+        ->assertSeeInOrder([$pickup->address, $market->starts_at->copy()->timezone($market->timezone)->format('D, M j · g:i a'),
+            'email reminder', 'Sharing your name is optional.', 'Place order'])
+        ->assertDontSee('name="share_name"', false);
+    $this->get($base.'/cart')->assertOk()->assertSee('email reminder');
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $dir = storage_path('framework/testing/basket-review');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($dir);
+        foreach (['product' => $itemPage, 'bag' => $bagPage, 'checkout' => $paymentPage] as $label => $page) {
+            \Illuminate\Support\Facades\File::put($dir.'/pickup-'.$label.'.html', $page->getContent());
+        }
+    }
+    config(['marketplace.market_reminders' => false, 'marketplace.basket_design_preview' => false]);
+    $this->get($url)->assertOk()->assertDontSee('data-pickup-attendance');
     expect($row->expires_at->timestamp)->toBe(now()->addMinutes(15)->timestamp)
         ->and($row->snapshot['lines'][0]['pickup_terms'])->toHaveKey('booth_at_selection', 'Booth pending');
     $originalDeadline = $row->expires_at->timestamp;

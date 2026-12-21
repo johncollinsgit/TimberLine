@@ -196,6 +196,8 @@ class MakerPlusController
             DB::transaction(function () use ($member) {
                 DB::table('marketplace_alert_subscriptions')->where('identity_id', $member)->delete();
                 DB::table('marketplace_saved_events')->where('identity_id', $member)->update(['email_change_watch' => null]);
+                DB::table('marketplace_market_rsvps')->where('identity_id', $member)->update(['email_reminder' => false, 'email_reminder_hash' => null]);
+                DB::table('marketplace_application_alerts')->where('identity_id', $member)->update(['email_at' => null, 'email_hash' => null]);
             });
         }
 

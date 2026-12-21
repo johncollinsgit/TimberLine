@@ -47,6 +47,6 @@ class MarketplaceMemberTexts
         if (! preg_match('/^\+[1-9]\d{7,14}$/D', $number) || $number === config('marketplace.support_phone')) {
             return;
         }
-        $this->alerts->memberText($identityId, $key, $number, 'Markets & Makers: '.trim($body).' Reply STOP to unsubscribe.');
+        $this->alerts->memberText($identityId, $key, $number, MarketplaceMailBrand::name().': '.trim($body).' Reply STOP to unsubscribe.');
     }
 }

@@ -23,7 +23,9 @@
     @if($progress['next'])
         <progress aria-label="Verified pickups toward your next stamp" value="{{ $progress['count'] }}" max="{{ $progress['next'] }}"></progress>
     @endif
-    @if($shop = $progress['maker'])
+    @if(!empty($shopAgain))
+        <a class="button" href="{{ route('marketplace.public.account.shop-again', $order->id) }}">Shop again</a>
+    @elseif($shop = $progress['maker'])
         <a class="button" href="{{ route('marketplace.public.maker', $shop->slug) }}">Shop {{ $shop->name }} again</a>
     @else
         <a class="button" href="{{ route('marketplace.public.account') }}#market-passport">View my Passport</a>

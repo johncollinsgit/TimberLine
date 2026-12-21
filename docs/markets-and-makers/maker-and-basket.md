@@ -92,3 +92,24 @@ Run HomeStoriesTest with BASKET_PREVIEW_FIXTURES=1 alongside the other browser f
 Keep review and return actions level and equally wide on the collected receipt. Show the photograph, maker and product in the review form. Leave stars and public consent unselected. Keep private order help available. A shopper who left a critical review sees the same private recognition as any other reviewer. See [verified product reviews](return-visits.md#verified-product-reviews) for eligibility and rollout.
 
 The three extra screenshot pairs show the actual review flow at 390, 768 and 1440 pixels. The private study is a visual comparison. It cannot publish reviews to a shop.
+
+## Explore the market day
+
+[Interactive site map](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/site-map.html) · [Pickup path](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/site-map.html#pickup) · [Five-page PDF](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/site-map.pdf) · [Find us between Saturdays](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/elevator-pitch.png)
+
+The private map covers shopper, maker and organizer journeys. Select a step for its purpose and a link into the example or the screen comparison. Solid lines show a next step. Dashed lines show related activity. The pitch uses an illustrative AI-generated market photograph. The private study stores example choices in the current tab. It sends no messages or payments.
+
+- Open [Spring Market](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/market/0) to attend or apply. Try the [cup](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/product/0), add it to the basket and simulate a paid pickup. In that tab, switch to Organizer and open Attending. Check that the total counts the shopper once and names appear by permission. View the [pickup reminder](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/email/reminder) and [application update](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/email/application).
+- The [market finder](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/markets) links results and pins. Select a venue for directions and a larger Google map. The private overview uses Leaflet and OpenStreetMap. The app retains its existing Google Maps integration. No provider credentials belong in the study.
+- [Watch](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/watch) opens on video. Shorts stay together. Back returns to the prior rail or [Community](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/community) position. Respect reduced motion, data saving and autoplay refusal. Keep controls available.
+- The local and testing design flag controls the branded previews of sign-in, invitations, messages, receipts, events and digests. Keep addresses, plain text, opt-outs and signed links intact. Check the email HTML on both engines at 320, 390, 768 and 1440 pixels. Real mail clients and provider delivery require separate verification.
+
+For browser checks use the fixture export with BASKET_PREVIEW_FIXTURES=1 in the isolated test environment. Run scripts/qa/marketplace-basket-{preview,watch,attendance,application,emails}.mjs and scripts/qa/marketplace-shop-again.mjs. See [attendance and repeat purchases](return-visits.md#attendance-and-repeat-purchases) for acceptance rules.
+
+## Organizer decisions and shipping
+
+[Review an application](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/reviews/first) · [Try shipping](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/product/0)
+
+An offer holds a space for this date. Open View as maker to confirm or release it. Only confirmation adds a vendor to the roster. A waitlisted maker can receive an offer later. Ask for changes with a message, or decline for this date without changing shop approval. The maker can read the decision and feedback. Scores and private notes stay with reviewers.
+
+In the private example, add a cup and choose Ship to me. The $6 per maker rate and delivery estimate are illustrative. The preview keeps pickup-only goods in the basket, creates no shipment and leaves attendance unchanged. Actual prices and service availability come from the applicable shop and shipping configuration. Keep the invited trimmer order on studio pickup.

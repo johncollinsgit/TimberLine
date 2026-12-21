@@ -70,6 +70,7 @@
             @else
             <header class="desk-line"><h2>{{ $market->name }}</h2><span class="badge">{{ ucfirst($market->status) }}</span></header>
             <p><time datetime="{{ $start->toIso8601String() }}">{{ $start->format('D, M j, Y · g:i a') }}</time>–<time datetime="{{ $end->toIso8601String() }}">{{ $end->format($start->isSameDay($end) ? 'g:i a T' : 'D, M j, Y · g:i a T') }}</time><br>{{ $market->address }}</p>
+            @includeWhen($shopperRsvps !== null, 'marketplace.partials.organizer-shopper-rsvps')
             @if($market->status === 'published' && !$market->superseded_by_market_id)
                 <a class="button secondary" href="{{ route('marketplace.public.organizer.story', $market->id) }}">{{ $past ? 'Write a recap' : 'Share a market story' }}</a>
             @endif

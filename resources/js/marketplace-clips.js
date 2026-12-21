@@ -80,7 +80,7 @@ export function mountClips(root, recordPlay) {
         clearTimeout(timer); notice.textContent=text;
         timer=setTimeout(()=>notice.textContent='',2500);
     };
-    bindBack(root.querySelector('.clip-back'));
+    bindBack(root.querySelector('.clip-back:not([data-watch-back])'));
     const previous=button('prev','Previous clip'), next=button('next','Next clip');
     const more=list.querySelector(':scope > .clip-more');
     let nextUrl=more?.querySelector('a[href]')?.href;

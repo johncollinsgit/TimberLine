@@ -1,0 +1,139 @@
+@extends('marketplace.layout')
+@section('title', 'Shop again')
+@push('head')
+    @vite('resources/js/marketplace-shop-again.js')
+@endpush
+@section('content')
+@php
+    $selectable = $items->filter(fn ($item) => !empty($item['options']));
+@endphp
+<div class="shop-again">
+    <header>
+        <div><h1>Shop again</h1><small>From order {{ $order->number }}</small></div>
+        <a href="{{ route('marketplace.public.account.order', $order->id) }}" class="button secondary">View order</a>
+    </header>
+    @unless($ready)<p class="notice">Checkout is paused. You can still visit the shops below.</p>@endunless
+    <form action="{{ route('marketplace.public.account.shop-again', $order->id) }}" method="post" data-shop-again>
+        @csrf
+        <input type="hidden" name="attempt" value="{{ $attempt }}">
+        <div class="repeat-items">
+            @forelse($items as $id => $item)
+                @php
+                    $line = $item['line'];
+                    $product = $item['listing'];
+                    $choices = $item['options'];
+                    $name = "items[$id]";
+                    $title = $product?->title ?? $line->title;
+                    $photo = $product?->images[0] ?? $order->itemPhoto($line);
+                    $original = $item['units'];
+                    $limit = $choices[$item['preferred']]['limit'] ?? 0;
+                @endphp
+                <article class="repeat-card" @if($choices) data-repeat-item="{{ $item['price'] }}" @endif>
+                    <div class="repeat-product">
+                        @if($photo)<img src="{{ $photo }}" alt="" width="76" height="76" referrerpolicy="no-referrer">
+                        @else<span class="repeat-placeholder">@include('marketplace.partials.maker-glyph', ['glyph' => 'bag'])</span>@endif
+                        <div>
+                            <h2>{{ $title }}</h2>
+                            @if($product?->variant_label)<small>{{ $product->variant_label }}</small>@endif
+                            @include('marketplace.partials.order-maker', ['maker' => $line->maker])
+                            @if($choices)
+                                <div class="repeat-price">
+                                    <strong>${{ number_format($item['price'] / 100, 2) }} each</strong>
+                                    @if($item['previous'] !== $item['price'])
+                                        <small>Last time ${{ number_format($item['previous'] / 100, 2) }}</small>
+                                    @endif
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+                    @if($choices)
+                        <div class="repeat-controls">
+                            @if($selectable->count() > 1)
+                                <label><input type="checkbox" data-include name="{{ $name }}[include]" value="1" checked>
+                                    Include<span class="sr-only"> {{ $title }}</span></label>
+                            @else
+                                <input type="hidden" name="{{ $name }}[include]" value="1">
+                            @endif
+                            <label>Quantity<span class="sr-only"> of {{ $title }}</span>
+                                <input data-quantity type="number" inputmode="numeric" min="1" max="99" name="{{ $name }}[quantity]" value="{{ min($limit, $original) }}" required>
+                            </label>
+                        </div>
+                        @if($original > $limit)<small>You ordered {{ $original }} last time. {{ $limit }} available for this option.</small>@endif
+                        <small data-available role="status"></small>
+                        <fieldset>
+                            <legend class="sr-only">Delivery for {{ $title }}</legend>
+                            @foreach($choices as $group => $option)
+                                <div class="repeat-choice">
+                                    <input type="hidden" name="{{ $name }}[offers][{{ $group }}]" value="{{ $option['token'] }}">
+                                    <label>
+                                        <input type="radio" name="{{ $name }}[group]" value="{{ $group }}" data-limit="{{ $option['limit'] }}" @checked($group === $item['preferred']) required>
+                                        <span>
+                                            <strong>{{ $group === 'shipping' ? $option['title'] : 'Pickup · '.$option['title'] }}</strong>
+                                            @if(!empty($option['address']))<small>{{ $option['address'] }}</small>@endif
+                                            @if(isset($option['window']))
+                                                <small>{{ $option['window'] }}{{ !empty($option['booth']) ? ' · '.$option['booth'] : '' }}</small>
+                                                @include('marketplace.pickup.deadline', ['until' => \Carbon\Carbon::parse($option['cutoff_at']), 'formatted' => $option['cutoff']])
+                                            @endif
+                                        </span>
+                                    </label>
+                                    @if(isset($option['agreement']))
+                                        <div class="repeat-terms">
+                                            <details>
+                                                <summary>Pickup terms</summary>
+                                                <p class="preserve-lines">{{ $option['terms'] }}</p>
+                                                @if(!empty($option['custom']))
+                                                    <p>{{ $option['custom'] }}</p>
+                                                @endif
+                                            </details>
+                                            @include('marketplace.pickup.attendance', ['eventSelected' => true])
+                                            <label><input type="checkbox" name="{{ $name }}[accepted][{{ $group }}]" value="1" data-agree="{{ $group }}">I agree to these pickup terms</label>
+                                        </div>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </fieldset>
+                    @elseif($item['already'])
+                        <p>Already in your bag.</p>
+                    @elseif($line->maker?->status === 'approved')
+                        <div class="repeat-missing">
+                            <span>{{ $product && $ready ? 'No delivery available' : 'Unavailable' }}</span>
+                            @if($product && $ready)
+                                <a class="button secondary" href="{{ route('marketplace.public.product', $product->slug) }}">View item</a>
+                            @else
+                                <a class="button secondary" href="{{ route('marketplace.public.maker', $line->maker->slug) }}">Visit shop</a>
+                            @endif
+                        </div>
+                    @else
+                        <p>This item is no longer available.</p>
+                    @endif
+                </article>
+            @empty
+                <p>No items from this order are available.</p>
+            @endforelse
+        </div>
+        <aside>
+            @if($selectable->isNotEmpty())
+                <div class="repeat-summary">
+                    <div aria-live="polite" aria-atomic="true"><span data-units>Selected items</span><strong data-subtotal></strong></div>
+                    <small>Delivery and tax are calculated at checkout.</small>
+                    <button class="button" data-add-again>Add to bag</button>
+                </div>
+            @endif
+            @if($hasBag)<a class="button secondary" href="{{ route('marketplace.public.cart') }}">View bag</a>@endif
+            @if($suggestion)
+                @php($gift = $suggestion['listing'])
+                <section class="repeat-gift">
+                    <h2>Pair it with a candle</h2>
+                    <div class="repeat-product">
+                        @if($gift->images)<img src="{{ $gift->images[0] }}" alt="" width="76" height="76">@endif
+                        <div><strong>{{ $gift->title }}</strong><small>{{ $gift->maker->name }} · ${{ number_format($suggestion['price'] / 100, 2) }}</small></div>
+                    </div>
+                    <a class="button secondary" href="{{ route('marketplace.public.product', $gift->slug) }}">View candle</a>
+                </section>
+            @elseif($selectable->isEmpty() && !$hasBag)
+                <a class="button" href="{{ route('marketplace.public.shop') }}">Explore the shop</a>
+            @endif
+        </aside>
+    </form>
+</div>
+@endsection

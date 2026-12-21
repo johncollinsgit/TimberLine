@@ -187,3 +187,14 @@ html[data-basket-preview] .mb-pin-tools button {
     font: 600 26px/1 var(--mb-sans);
     cursor: pointer;
 }
+
+html[data-basket-preview] body .market-tools {
+    display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 165px),1fr)); gap:9px;
+}
+html[data-basket-preview] body .market-tools > a,
+html[data-basket-preview] body .market-tools > form button {
+    display:flex; align-items:center; justify-content:center; min-height:44px; padding:9px 12px;
+    width:100%; font-size:.93rem; line-height:1.25; border:1px solid #a3ac9b; border-radius:12px;
+    color:#344c3b; background:#fffefa; text-decoration:none; font-weight:600; text-align:center; text-wrap:balance;
+}
+html[data-basket-preview] body .market-tools > a:hover { background:#edf2e8; }

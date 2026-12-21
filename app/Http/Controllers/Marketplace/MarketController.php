@@ -106,7 +106,8 @@ class MarketController extends Controller
             return $this->guide($profile, $scope ?? 'market-'.$market->id, $market->newCollection([$market]), $brand, $market, $pickupOffers, $claimed);
         }
 
-        return view('marketplace.market-event', compact('market', 'venue', 'pickupOffers'));
+        return response()->view('marketplace.market-event', compact('market', 'venue', 'pickupOffers'))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function follow(Request $request, string $venue, MarketplaceAccess $access, MarketFollows $follows)

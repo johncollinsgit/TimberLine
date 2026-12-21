@@ -44,6 +44,7 @@
         Change date
     </button>
 </header>
+@includeWhen($shopperRsvps !== null, 'marketplace.partials.organizer-shopper-rsvps')
 <div class="desk-line mb-desk-heading">
     <h2>{{ $past ? 'Market records' : 'Run this market' }}</h2>
     <button type="button" class="button compact secondary" popovertarget="mb-date-tools">

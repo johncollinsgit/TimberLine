@@ -75,7 +75,7 @@ final class MarketplaceOrderDeliveryEvidence
                 || strcasecmp($p['to'], $email) !== 0
                 || ($smtpId !== null && (! is_string($smtpId) || trim($smtpId, '<>') !== $row->uuid.'@'.$p['host']))
                 || ! $store || (int) $store->tenant_id !== $p['tenant'] || ! $order || $order->test_mode
-                || (int) $order->id !== $p['order'] || $order->provider !== 'stripe'
+                || (int) $order->id !== $p['order'] || ! OrderEmailPayment::matches($order, $store, $p['kind'], $p['payment_provider'] ?? 'stripe')
                 || (int) data_get($order->checkout?->snapshot, 'merchant.store_id') !== $p['store']
                 || (int) data_get($order->checkout?->snapshot, 'merchant.tenant_id') !== $p['tenant']
                 || data_get($order->checkout?->snapshot, 'merchant.livemode') !== true) {

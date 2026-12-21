@@ -216,6 +216,9 @@
                             @endif
                             <div class="amount total"><span>Before tax</span><strong>${{ number_format(($group['subtotal_cents'] - $price['discount'] + $price['shipping']) / 100, 2) }}</strong></div>
                         @endif
+                        @if(!$shipping && !empty($first['agreement']) && !empty($first['market_slug']))
+                            @include('marketplace.pickup.attendance', ['eventSelected' => true])
+                        @endif
                         <form class="checkout-actions" action="/checkout" method="post">
                             @csrf
                             <input type="hidden" name="group" value="{{ $key }}">

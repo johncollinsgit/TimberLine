@@ -3,12 +3,23 @@
 @section('body-mode', 'cinema-page')
 @push('head') @vite('resources/js/marketplace-videos.js') @endpush
 @section('content')
-<div class="watch-channel cinema" data-watch-library>
+<div class="watch-channel cinema" data-watch-library @if($basketPreview ?? false) data-watch-index @endif>
     @include('marketplace.videos.theater-header')
     @php
         $searching = isset($filters['q']);
         $lead = !$searching && $videos->onFirstPage() ? $videos->first() : null;
+        $rail = $shorts;
+        if (($basketPreview ?? false) && !$searching && $videos->onFirstPage()) {
+            // Never embed or auto-start an external video. Keep every film on one shelf only.
+            $native = fn ($item) => !$item->youtubeFilm();
+            $lead = $videos->getCollection()->first($native) ?? $shorts->first($native) ?? $lead ?? $shorts->first();
+            $rail = $shorts->reject(fn ($item) => $lead?->is($item))->values();
+        }
         $more = $videos->getCollection()->reject(fn ($item) => $lead && $lead->is($item));
+        if (($basketPreview ?? false) && $rail->count() > 6) {
+            $more = $more->concat($rail->slice(6))->sortByDesc('publish_at');
+            $rail = $rail->take(6);
+        }
     @endphp
     <div class="cinema-body">
         <h1 class="sr-only">{{ $maker ? 'Watch '.$maker->name : 'Watch the makers' }}</h1>
@@ -18,8 +29,8 @@
         @if($lead || $shorts->isNotEmpty())
             <div class="cinema-top">
                 @if($lead) @include('marketplace.videos.theater-card', ['video'=>$lead, 'spotlight'=>true]) @endif
-                @if($shorts->isNotEmpty())
-                    @include('marketplace.videos.theater-rail', ['items'=>$shorts])
+                @if($rail->isNotEmpty())
+                    @include('marketplace.videos.theater-rail', ['items'=>$rail])
                 @endif
             </div>
         @endif

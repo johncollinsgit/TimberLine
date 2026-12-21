@@ -20,6 +20,11 @@ class MarketApplications
 {
     public function __construct(private MarketplaceNotifications $notifications) {}
 
+    public static function previewEnabled(): bool
+    {
+        return app()->environment('local', 'testing') && config('marketplace.enabled') && config('marketplace.basket_design_preview') === true;
+    }
+
     public function managed(int $marketId, Identity $identity, bool $writing = false): Market
     {
         MarketOrganizer::where('identity_id', $identity->id)->where('market_id', $marketId)->where('status', 'approved')
@@ -136,6 +141,9 @@ class MarketApplications
             }
             $entry->revision++;
             $entry->save();
+            if ($action === 'submit' && isset($data['alert_revision']) && self::previewEnabled()) {
+                app(MarketApplicationAlerts::class)->save($identity, $entry, $data);
+            }
             $audit = $this->audit($entry, $identity, $action);
             if ($entry->submitted_at) {
                 $this->notifications->applicationChanged($market, $entry->status, $audit->id);
@@ -263,7 +271,12 @@ class MarketApplications
 
     private function audit(MakerApplication $entry, Identity $identity, string $action): Audit
     {
-        return Audit::create(['identity_id' => $identity->id, 'action' => 'market.application_'.$action, 'subject_id' => $entry->market_id,
+        $audit = Audit::create(['identity_id' => $identity->id, 'action' => 'market.application_'.$action, 'subject_id' => $entry->market_id,
             'details' => ['maker_id' => $entry->maker_id, 'revision' => $entry->revision, 'status' => $entry->status]]);
+        if ($action !== 'score' && $entry->submitted_at && self::previewEnabled()) {
+            app(MarketApplicationAlerts::class)->changed($entry, $audit);
+        }
+
+        return $audit;
     }
 }

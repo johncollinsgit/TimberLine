@@ -45,6 +45,9 @@
                 @php($planner = app(\App\Services\Marketplace\MarketplaceAccess::class)->identity(request()))
                 @include('marketplace.partials.going', ['going'=>$planner && DB::table('marketplace_market_rsvps')->where(['identity_id'=>$planner->id,'market_id'=>$market->id])->exists()])
             @endif
+            @if($basketPreview ?? false)
+                @include('marketplace.applications.event-action', ['market' => $market])
+            @endif
             @include('marketplace.plus.save')
             @if($market->ends_at->isFuture())
                 <a class="text-link" rel="external" href="https://calendar.google.com/calendar/render?{{ $calendar }}">Add to Google Calendar</a>
@@ -67,7 +70,7 @@
                 @if(str_starts_with($market->source?->source_key ?? '', 'pendleton:christkindlmarkt-'))<a class="text-link" href="https://www.townofpendleton.org/Community-Life/Public-Events/Christkindlmarkt">Browse the town’s market photo gallery</a>@endif
                 @if($venue)<a class="text-link" href="{{ route('marketplace.public.markets.venue', $market->source->venue_slug) }}">{{ $venue['name'] }}</a>@endif
             </div>
-            @unless($market->hasCancellationNotice)
+            @unless(($basketPreview ?? false) || $market->hasCancellationNotice)
                 @include('marketplace.applications.invitation', ['market' => $market])
             @endunless
             <section class="panel"><h2>Meet the makers</h2>

@@ -104,6 +104,9 @@
     </div>
 @endif
 @include('marketplace.tr.schedule')
+@if($basketEvent)
+    @include('marketplace.applications.event-action', ['market' => $event])
+@endif
 <div class="guide-actions">
     @if($visitNotes)
         <button type="button" class="guide-action" data-plan aria-haspopup="dialog"><svg aria-hidden="true"><use href="#pin"/></svg>Plan your visit</button>
@@ -115,7 +118,9 @@
             <a href="{{ route('marketplace.public.tr.connect',0) }}" aria-label="Notify me when an organizer joins">Organizer alerts</a>
         </div>
     @endif
-    @include('marketplace.tr.applications')
+    @unless($basketEvent)
+        @include('marketplace.tr.applications')
+    @endunless
 </div>
 @if(!$isTr && !$basketEvent && ($brand['about'] || $profile['about']))<p class="market-about">{{ $brand['about'] ?: $profile['about'] }}</p>@endif
 @if($event) @include('marketplace.tr.date-tools') @endif

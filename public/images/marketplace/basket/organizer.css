@@ -77,6 +77,44 @@ html[data-basket-preview] .mb-organizer .mb-market-info p { margin: 0; color: va
 html[data-basket-preview] .mb-market-hours { display: flex; flex-wrap: wrap; column-gap: .75rem; }
 html[data-basket-preview] .mb-market-hours time { white-space: nowrap; }
 html[data-basket-preview] .mb-organizer .mb-market-info small { color: var(--desk-muted); }
+html[data-basket-preview] .mb-organizer .mb-shopper-rsvps {
+    margin-top: .625rem;
+    padding: .44rem clamp(.75rem, 2vw, 1.25rem);
+    border-radius: 1rem;
+    background: var(--mb-sage);
+    color: var(--mb-olive);
+    font-size: .95rem;
+}
+html[data-basket-preview] .mb-organizer :is(div.mb-shopper-rsvps, .mb-shopper-rsvps summary) {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: .5rem;
+    min-height: 44px;
+}
+html[data-basket-preview] .mb-organizer .mb-shopper-rsvps summary { padding: 0; font: inherit; -webkit-tap-highlight-color: transparent; }
+html[data-basket-preview] .mb-organizer .mb-shopper-rsvps strong { font: 650 1rem/1.35 var(--mb-sans); }
+html[data-basket-preview] .mb-organizer .mb-shopper-rsvps summary::after { content: none; }
+html[data-basket-preview] .mb-organizer .mb-shopper-rsvps[open] summary .button { color: var(--mb-white); background: var(--mb-olive); }
+html[data-basket-preview] .mb-organizer .mb-shopper-rsvps[open] .when-closed,
+html[data-basket-preview] .mb-organizer .mb-shopper-rsvps:not([open]) .when-open { display:none; }
+html[data-basket-preview] .mb-organizer .mb-shopper-rsvps p { margin: .25rem 0; }
+html[data-basket-preview] .mb-organizer .mb-shopper-rsvps ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+    gap: .5rem;
+    margin: .5rem 0;
+    padding: 0;
+    list-style: none;
+}
+html[data-basket-preview] .mb-organizer .mb-shopper-rsvps li {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    padding: .625rem .875rem;
+    border-radius: .625rem;
+    color: var(--mb-ink);
+    background: var(--mb-white);
+}
 html[data-basket-preview] .mb-organizer .mb-date-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .875rem; }
 html[data-basket-preview] .mb-organizer :is(.mb-date-actions a, .mb-next-task) {
     display: flex;

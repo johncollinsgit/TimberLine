@@ -565,3 +565,19 @@ test('mixed tender credits stay proportional to the cent regardless of query ord
         }
     }
 });
+
+test('declining a dated application shares only the decision and feedback and grants no booth', function () {
+    $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->post($this->submit, $this->form)->assertSessionHasNoErrors();
+    $this->withSession($this->org)->get($this->manage)->assertOk()->assertSee('Offer a space')->assertSee('Decline');
+    $this->post($this->review, ['action' => 'score', 'revision' => 1, 'score' => 4, 'note' => 'Private jury note'])->assertSessionHasNoErrors();
+    $decision = ['action' => 'decline', 'revision' => 2, 'feedback' => 'Our stationery section is full for this date.'];
+    $this->post($this->review, $decision)->assertSessionHasNoErrors();
+    $this->post($this->review, $decision)->assertConflict();
+    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSee('Declined')->assertSee($decision['feedback'])
+        ->assertDontSee('Private jury note')->assertDontSee('Confirm my attendance');
+    $this->post($this->submit, ['action' => 'confirm', 'revision' => 3])->assertConflict();
+    expect(MakerApplication::sole()->status)->toBe('declined')
+        ->and($this->shop->fresh()->status)->toBe('approved')
+        ->and($this->market->makers()->count())->toBe(0);
+});

@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Http\Controllers\Marketplace;
+
+use App\Http\Controllers\Controller;
+use App\Models\Marketplace\Order;
+use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\ShopAgain;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+
+final class ShopAgainController extends Controller
+{
+    public function __invoke(Request $request, int $id, MarketplaceAccess $access, ShopAgain $again)
+    {
+        abort_unless(config('marketplace.shop_again'), 404);
+        $buyer = $access->identity($request);
+        abort_unless($buyer, 403);
+        $order = Order::forBuyer($buyer)->where('identity_id', $buyer->id)
+            ->with('checkout', 'lines.maker', 'lines.eventPickup', 'lines.returns')->findOrFail($id);
+        if (! $again->available($order, $buyer)) {
+            return redirect()->route('marketplace.public.account.order', $order->id)
+                ->with('status', 'These items are no longer available to order again.');
+        }
+        if ($request->isMethod('GET')) {
+            return response()->view('marketplace.shop-again', $again->page($request, $order, $buyer)
+                + ['attempt' => (string) Str::uuid()])->header('Cache-Control', 'private, no-store');
+        }
+
+        $data = $request->validate([
+            'attempt' => 'required|uuid',
+            'items' => 'required|array|min:1|max:90',
+            'items.*' => 'array:include,quantity,group,offers,accepted',
+            'items.*.include' => 'sometimes|accepted',
+            'items.*.quantity' => 'nullable|integer|min:1|max:99',
+            'items.*.group' => 'nullable|string|max:80',
+            'items.*.offers' => 'sometimes|array',
+            'items.*.offers.*' => 'required|string|size:64',
+            'items.*.accepted' => 'sometimes|array',
+            'items.*.accepted.*' => 'accepted',
+        ]);
+        $seen = $request->session()->get('marketplace_repeat_additions', []);
+        $key = $buyer->id.':'.$id.':'.$data['attempt'];
+        if (in_array($key, $seen, true)) {
+            return redirect()->route('marketplace.public.cart');
+        }
+        $page = $again->page($request, $order, $buyer);
+        $again->add($request, $page['items'], $data['items']);
+        $request->session()->put('marketplace_repeat_additions', array_slice([...$seen, $key], -40));
+
+        return redirect()->route('marketplace.public.cart')->with('status', 'Added to your bag.');
+    }
+}

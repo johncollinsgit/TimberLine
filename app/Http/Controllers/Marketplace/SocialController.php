@@ -124,6 +124,9 @@ class SocialController extends Controller
         DB::transaction(function () use ($viewer, $values): void {
             Identity::where('active', true)->lockForUpdate()->findOrFail($viewer->id);
             $prefs = DB::table('marketplace_social_people')->where('identity_id', $viewer->id)->lockForUpdate()->first();
+            if (! $values['discoverable'] || ! $prefs?->discoverable || $prefs->public_name !== $values['public_name']) {
+                \App\Services\Marketplace\MarketReminders::hideName($viewer->id);
+            }
             $values['profile_revision'] = ($prefs?->profile_revision ?? 0) + 1;
             DB::table('marketplace_social_people')->updateOrInsert(['identity_id' => $viewer->id], $values);
         });

@@ -3,6 +3,7 @@
 namespace App\Mail;
 
 use App\Services\Marketplace\MarketCloseout;
+use App\Services\Marketplace\MarketplaceMailBrand;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
@@ -20,6 +21,7 @@ class MarketplaceOrderUpdateMail extends Mailable
             'paid' => $this->receipt['maker'] ? 'New order to prepare' : 'Order confirmed',
             'refunded' => 'Refund confirmed',
             'ready' => 'Ready for pickup',
+            'pickup_reminder' => 'Market pickup reminder',
             'booth' => 'Pickup booth update',
             'collected' => 'Pickup collected',
             'shipped' => 'Your order is on its way',
@@ -32,6 +34,7 @@ class MarketplaceOrderUpdateMail extends Mailable
         return match ($this->receipt['kind']) {
             'paid' => $this->receipt['maker'] ? 'Payment received. Check the order before packing.' : 'Thank you for supporting local makers.',
             'refunded' => $this->receipt['maker'] ? 'Check the refund before packing this order.' : 'Your bank determines when the refund appears.',
+            'pickup_reminder' => $this->receipt['pickup']['name'].' · '.$this->receipt['pickup']['when'].' · '.$this->receipt['pickup']['address'],
             'ready' => 'Open your order for the location, time and pickup code.',
             'booth' => 'The organizer updated your maker’s booth. Check your order for current directions.',
             'collected' => 'Your maker marked this pickup collected.',
@@ -93,8 +96,8 @@ class MarketplaceOrderUpdateMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            from: new Address($this->receipt['from'], 'Markets & Makers'),
-            replyTo: [new Address($this->receipt['reply_to'], 'Markets & Makers')],
+            from: new Address($this->receipt['from'], MarketplaceMailBrand::name()),
+            replyTo: [new Address($this->receipt['reply_to'], MarketplaceMailBrand::name())],
             subject: $this->heading().' · '.$this->receipt['number'],
         );
     }
@@ -115,11 +118,11 @@ class MarketplaceOrderUpdateMail extends Mailable
         $maker = (bool) $this->receipt['maker'];
         $amount = $this->receipt['amount_cents'] ?? null;
 
-        return new Content(view: 'emails.marketplace-order-update', text: 'emails.marketplace-order-update-text',
+        return new Content(view: MarketplaceMailBrand::preview() ? 'emails.basket-order-update' : 'emails.marketplace-order-update', text: 'emails.marketplace-order-update-text',
             with: [
                 'heading' => $this->heading(),
                 'summary' => $this->summary(),
-                'action' => $maker ? 'Open Maker orders' : ($this->receipt['kind'] === 'booth' ? 'View pickup directions' : 'View your order'),
+                'action' => $maker ? 'Open Maker orders' : (in_array($this->receipt['kind'], ['booth', 'pickup_reminder'], true) ? 'View pickup directions' : 'View your order'),
                 'charges' => $this->charges(),
                 'amountLabel' => $this->receipt['kind'] === 'refunded' ? 'Refund' : 'Total paid',
                 'amount' => ! $maker && is_int($amount) ? MarketCloseout::money($amount).' '.$this->receipt['currency'] : null,

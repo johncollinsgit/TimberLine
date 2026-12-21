@@ -10,6 +10,7 @@ use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketCall;
 use App\Models\Marketplace\VendorAccount;
 use App\Services\Marketplace\ApplicationDetails;
+use App\Services\Marketplace\MarketApplicationAlerts;
 use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\MarketplaceAccess;
@@ -62,6 +63,21 @@ class ApplicationsController extends Controller
             ->with('status', 'Details saved for new applications.');
     }
 
+    public function signIn(Request $request, int $marketId)
+    {
+        abort_unless(MarketApplications::previewEnabled(), 404);
+        $market = Market::where('status', 'published')->whereNull('superseded_by_market_id')
+            ->where('starts_at', '>', now())->findOrFail($marketId);
+        if ($this->access->identity($request)) {
+            return redirect()->route('marketplace.public.applications.apply', $marketId);
+        }
+        app(MarketNotices::class)->attach($market->newCollection([$market]));
+        abort_if($market->hasCancellationNotice, 409);
+        $request->session()->put('mm_application_return', ['market' => $marketId, 'expires' => now()->addMinutes(20)->timestamp]);
+
+        return redirect()->route('marketplace.public.account', ['role' => 'maker', 'market' => $marketId]);
+    }
+
     public function apply(Request $request, int $marketId, ApplicationDetails $details)
     {
         $market = Market::where('status', 'published')->whereNull('superseded_by_market_id')->findOrFail($marketId);
@@ -84,7 +100,10 @@ class ApplicationsController extends Controller
         $reuse = $defaults['answers'] ?? [];
 
         $saved = $popup && $entry && $request->session()->get('application_saved') === [$identity->id, $entry->id, $entry->revision];
-        $response = response()->view('marketplace.applications.apply', compact('vendor', 'defaults', 'reuse', 'market', 'call', 'identity', 'shops', 'maker', 'entry', 'participation', 'editable', 'popup', 'saved'))
+        $alerts = MarketApplications::previewEnabled() && $maker?->status === 'approved' && ! $saved
+            && ! $market->hasCancellationNotice && $market->starts_at->isFuture()
+            ? app(MarketApplicationAlerts::class)->settings($identity, $marketId, $maker->id) : null;
+        $response = response()->view('marketplace.applications.apply', compact('vendor', 'defaults', 'reuse', 'market', 'call', 'identity', 'shops', 'maker', 'entry', 'participation', 'editable', 'popup', 'saved', 'alerts'))
             ->header('Cache-Control', 'private, no-store');
 
         return $popup ? $response->withHeaders([
@@ -124,6 +143,25 @@ class ApplicationsController extends Controller
         });
     }
 
+    public function alerts(Request $request, int $marketId, int $makerId, MarketApplicationAlerts $alerts)
+    {
+        abort_unless(MarketApplications::previewEnabled(), 404);
+        $identity = $this->identity($request);
+        $data = $request->validate(['alert_revision' => 'required|string|size:64', 'alert_email' => 'sometimes|boolean', 'alert_text' => 'sometimes|boolean']);
+        DB::transaction(function () use ($identity, $marketId, $makerId, $alerts, $data) {
+            $market = Market::where('status', 'published')->whereNull('superseded_by_market_id')->lockForUpdate()->findOrFail($marketId);
+            abort_unless($identity->memberships()->where('active', true)->where('role', 'owner')->where('maker_id', $makerId)
+                ->whereHas('maker', fn ($q) => $q->where('status', 'approved'))->lockForUpdate()->first(), 403);
+            $entry = MakerApplication::findOrFail(MakerApplication::keyFor($marketId, $makerId));
+            app(MarketNotices::class)->attach($market->newCollection([$market]));
+            abort_if(! $entry->submitted_at || $market->hasCancellationNotice || ! $market->starts_at->isFuture(), 409);
+            $alerts->save($identity, $entry, $data);
+        }, 3);
+
+        return redirect()->route('marketplace.public.applications.apply', ['marketId' => $marketId, 'maker' => $makerId])
+            ->with('status', 'Application alerts saved.');
+    }
+
     private function applicationData(Request $request): array
     {
         return $request->validate([
@@ -140,6 +178,7 @@ class ApplicationsController extends Controller
             'jury_photos' => 'nullable|array:'.implode(',', MarketQuestions::SLOTS),
             'jury_photos.*' => 'nullable|uuid',
             'agree' => 'accepted_if:action,submit',
+            'alert_revision' => 'sometimes|string|size:64', 'alert_email' => 'sometimes|boolean', 'alert_text' => 'sometimes|boolean',
         ]);
     }
 

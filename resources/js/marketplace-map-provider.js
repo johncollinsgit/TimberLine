@@ -25,6 +25,15 @@ function fallback(canvas, status, cluster) {
             iconSize:pointed ? [44,44] : [88,40], iconAnchor:pointed ? [22,22] : [44,20]}),
     }).addTo(map) : map;
     const stops = L.layerGroup().addTo(map);
+    let highlighted, highlightedIcon;
+    function refreshHighlight() {
+        const icon = highlighted && locations.getVisibleParent(highlighted)?.getElement();
+        if (icon === highlightedIcon) return;
+        highlightedIcon?.classList.remove('market-pin-active');
+        icon?.classList.add('market-pin-active');
+        highlightedIcon = icon;
+    }
+    if (pointed && cluster) map.on('zoomend moveend', refreshHighlight);
     const icon = (label, stop=false) => {
         if (pointed && !stop) return L.divIcon({className:'market-pin', html:'', iconSize:[44,44], iconAnchor:[22,43],popupAnchor:[0,-40]});
         const width = stop ? 36 : label.length > 9 ? 122 : 74;
@@ -54,7 +63,14 @@ function fallback(canvas, status, cluster) {
                 marker.getElement()?.focus({preventScroll:true});
             };
             return {
-                highlight: active => (cluster ? locations.getVisibleParent(marker) : marker)?.getElement()?.classList.toggle('market-pin-active',active),
+                highlight(active) {
+                    if (pointed && cluster) {
+                        highlighted = active ? marker : null;
+                        refreshHighlight();
+                    } else {
+                        (cluster ? locations.getVisibleParent(marker) : marker)?.getElement()?.classList.toggle('market-pin-active',active);
+                    }
+                },
                 open: () => cluster ? locations.zoomToShowLayer(marker,reveal) : reveal(),
             };
         },
@@ -179,6 +195,7 @@ async function googleMap(canvas, maps, mapId, cluster) {
                 button.type = 'button';
                 button.dataset.marketPin = first.id;
                 button.className = 'google-market-pin ' + (first.stop ? 'market-stop-pin' : multi ? 'market-pin market-cluster' : 'market-pin');
+                if (items.some(item => item.highlighted)) button.classList.add('market-pin-active');
                 button.style.left = pixel.x+'px';
                 button.style.top = pixel.y+'px';
                 button.textContent = pointed && !first.stop ? (multi ? String(items.length) : '') : multi ? items.length+' locations' : first.label;
@@ -214,7 +231,10 @@ async function googleMap(canvas, maps, mapId, cluster) {
             layer.draw();
             return {
                 open() { map.setCenter(coords(point));map.setZoom(Math.max(14,map.getZoom()));show(item); },
-                highlight: active => item.button?.classList.toggle('market-pin-active',active),
+                highlight(active) {
+                    item.highlighted = active;
+                    item.button?.classList.toggle('market-pin-active', active);
+                },
             };
         },
         clearStops() { stops.length=0;layer.draw(); },

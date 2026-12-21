@@ -12,6 +12,7 @@ use App\Services\Marketplace\MarketplaceFulfillment;
 use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\MarketplacePayPal;
 use App\Services\Marketplace\MarketplaceWallet;
+use App\Services\Marketplace\OrderUpdateEmails;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -65,6 +66,9 @@ class MarketplaceEventPickups extends Command
                         }
                         if (in_array($line->status, EventPickupLine::HANDOFF_STATUSES, true)) {
                             $notifications->makerPackingReminder($line, $label);
+                        }
+                        if (config('marketplace.market_reminders')) {
+                            app(OrderUpdateEmails::class)->marketPickup($line);
                         }
                         $message = 'Pickup reminder for '.\Illuminate\Support\Str::limit($line->line->title, 70).' at '.$label.'.';
                         if ($notifications->pickupOrderNotice($line->line, 'pickup_reminder', $line->order_line_id.':'.$line->reminder_at->getTimestamp(), \Illuminate\Support\Str::limit($message, 250))) {

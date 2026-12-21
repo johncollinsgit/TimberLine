@@ -6742,6 +6742,28 @@ CREATE TABLE `marketplace_alert_subscriptions` (
   CONSTRAINT `marketplace_alert_subscriptions_maker_id_fk` FOREIGN KEY (`maker_id`) REFERENCES `marketplace_makers` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_application_alerts`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_application_alerts` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `identity_id` bigint unsigned NOT NULL,
+  `market_id` bigint unsigned NOT NULL,
+  `maker_id` bigint unsigned NOT NULL,
+  `email_at` timestamp NULL DEFAULT NULL,
+  `email_hash` char(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `text_at` timestamp NULL DEFAULT NULL,
+  `text_hash` char(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `audit_id` bigint unsigned DEFAULT NULL,
+  `changed_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `mm_application_alert_owner` (`identity_id`,`market_id`,`maker_id`),
+  KEY `mm_application_alert_shop` (`market_id`,`maker_id`),
+  KEY `mm_application_alert_sweep` (`changed_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_audits`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -7410,7 +7432,12 @@ CREATE TABLE `marketplace_market_rsvps` (
   `identity_id` bigint unsigned NOT NULL,
   `market_id` bigint unsigned NOT NULL,
   `going_at` timestamp NOT NULL,
-  PRIMARY KEY (`identity_id`,`market_id`)
+  `share_name` tinyint(1) NOT NULL DEFAULT '0',
+  `email_reminder` tinyint(1) NOT NULL DEFAULT '0',
+  `text_reminder` tinyint(1) DEFAULT NULL,
+  `email_reminder_hash` char(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  PRIMARY KEY (`identity_id`,`market_id`),
+  KEY `mm_rsvp_market_reminder` (`market_id`,`email_reminder`,`identity_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_market_sources`;
@@ -7725,6 +7752,43 @@ CREATE TABLE `marketplace_product_preferences` (
   `listing_id` bigint unsigned NOT NULL,
   `created_at` timestamp NOT NULL,
   PRIMARY KEY (`identity_id`,`kind`,`listing_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_product_review_reports`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_product_review_reports` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `review_id` bigint unsigned NOT NULL,
+  `identity_id` bigint unsigned NOT NULL,
+  `reason` varchar(24) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created_at` timestamp NOT NULL,
+  `resolved_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `mm_review_report_once` (`review_id`,`identity_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_product_reviews`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_product_reviews` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `order_line_id` bigint unsigned NOT NULL,
+  `identity_id` bigint unsigned NOT NULL,
+  `maker_id` bigint unsigned NOT NULL,
+  `listing_id` bigint unsigned NOT NULL,
+  `rating` tinyint unsigned DEFAULT NULL,
+  `body` text COLLATE utf8mb4_unicode_ci,
+  `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending',
+  `reason` varchar(24) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `published_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `marketplace_product_reviews_order_line_id_unique` (`order_line_id`),
+  KEY `marketplace_product_reviews_status_id_index` (`status`,`id`),
+  KEY `mm_product_reviews_public` (`listing_id`,`maker_id`,`status`,`published_at`),
+  KEY `marketplace_product_reviews_identity_id_index` (`identity_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_rate_acceptances`;
@@ -16241,3 +16305,6 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (401,'2026_12_16_19
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (402,'2026_12_16_010000_add_marketplace_text_choices',93);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (403,'2026_12_21_010000_add_marketplace_video_notice_choice',94);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (404,'2026_12_21_020000_add_marketplace_story_context',95);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (405,'2026_12_21_030000_create_marketplace_product_reviews',96);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (406,'2026_12_21_040000_add_marketplace_rsvp_choices',96);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (407,'2026_12_21_050000_create_marketplace_application_alerts',97);

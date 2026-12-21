@@ -120,7 +120,7 @@
 }
 @media(max-width:720px),(orientation:landscape) and (max-height:560px) and (max-width:960px){
     .clip-room .clip-back{left:6px;top:max(14px,env(safe-area-inset-top));width:44px;height:44px;place-items:center;border-radius:50%}
-    .clip-back .watch-tent{display:none}
+    .clip-back .watch-tent,html[data-basket-preview] .clip-back picture.watch-tent{display:none}
     .clip-room .clip-back,.clip-room .clip-screen button.clip-share{background-color:#10121199;color:#fff;backdrop-filter:none}
     .clip-room .clip-back>svg{display:block;width:24px;height:24px;stroke-width:2.5}
 }
@@ -175,3 +175,13 @@
 .clip-room [data-sheet="comment"] .clip-close {box-shadow:0 0 0 3px #fffefa}
 .clip-room [data-sheet="comment"] .film-comments {padding-top:2.9rem}
 .clip-room [data-sheet="comment"] .film-answer {scroll-margin-top:48px}
+
+@media (min-width:721px) and (min-height:561px) {
+    html[data-basket-preview] .clip-room [data-watch-back] {
+        display:grid; grid-template-columns:23px minmax(0,1fr); gap:12px 6px;
+        width:clamp(112px,15vw,180px); text-decoration:none;
+    }
+    html[data-basket-preview] .clip-room [data-watch-back] .watch-tent {grid-column:1/-1}
+    html[data-basket-preview] .clip-room [data-watch-back] > svg {display:block;width:23px;height:23px;stroke-width:2.3}
+    html[data-basket-preview] .clip-room [data-watch-back]::after {content:attr(aria-label);font:600 .9rem/1.2 var(--mb-sans)}
+}

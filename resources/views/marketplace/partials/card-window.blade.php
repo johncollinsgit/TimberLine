@@ -45,6 +45,8 @@
     .mm-paying .card-head a { display:grid; place-items:center; min-width:44px; min-height:44px }
     .mm-paying .card-head img { height:42px; width:auto }
     .mm-paying .card-head .mh-icon { width:26px; height:26px; stroke-width:2 }
+    html[data-basket-preview] .mm-paying .card-head { background:var(--mb-white); color:var(--mb-olive); border-bottom:1px solid var(--mb-line) }
+    html[data-basket-preview] .mm-paying .card-head .basket-lockup .market-wordmark { height:42px; width:auto }
     .mm-paying .card-body { max-width:var(--checkout-width); margin:auto }
     .mm-paying .card-main { min-width:0; padding:22px var(--inset) 10px }
     .mm-paying .mm-receipt #mm-review { margin:0; min-width:0 }
@@ -120,7 +122,11 @@
     <header class="card-head">
         <div>
             <a href="{{ route('marketplace.public.home') }}">
-                <img src="/images/marketplace/markets-makers-wordmark.png?v=tent" alt="Markets &amp; Makers" width="800" height="270">
+                @if($basketPreview ?? false)
+                    @include('marketplace.partials.basket-wordmark')
+                @else
+                    <img src="/images/marketplace/markets-makers-wordmark.png?v=tent" alt="Markets &amp; Makers" width="800" height="270">
+                @endif
             </a>
             <a href="/cart" aria-label="Shopping bag">@include('marketplace.partials.maker-glyph', ['glyph'=>'bag'])</a>
         </div>
@@ -224,6 +230,7 @@
                         @endif
                     </div>
                 </div>
+                @include('marketplace.pickup.attendance', ['attendanceOrder' => $attempt])
             @endif
         </div>
         <div class="card-title">

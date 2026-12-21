@@ -1,6 +1,6 @@
 @if($line->fulfillment_status === 'fulfilled' || $line->returns->isNotEmpty())
-    <section @class(['section-box stack' => $line->returns->isNotEmpty() || empty($progress)])>
-        @if($line->returns->isNotEmpty() || empty($progress))
+    <section @class(['section-box stack' => $line->returns->isNotEmpty() || (empty($progress) && empty($compactReceipt))])>
+        @if($line->returns->isNotEmpty() || (empty($progress) && empty($compactReceipt)))
             <h3>Returns with {{ $line->maker->name }}</h3>
         @endif
         @foreach($line->returns as $case)
