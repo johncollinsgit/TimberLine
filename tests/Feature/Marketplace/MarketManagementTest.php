@@ -323,12 +323,16 @@ test('the maker finance screen separates sandbox statements from live deposits a
     $page = $this->get($screen)->assertOk()->assertSeeText('Sandbox')->assertSeeText('On the way')
         ->assertSeeText('Product earnings')->assertSeeText('$12.00')->assertDontSeeText('$6.00')
         ->assertDontSeeText('Bank-deposit-example')->assertDontSee('tr_test');
+    $detail = $this->get("https://marketsandmakers.test/maker/$makerId/payouts/statements/$statement->uuid")
+        ->assertOk()->assertSeeText('Bank deposit pending')->assertSeeText('Test market mug')
+        ->assertSeeText('Download CSV')->assertSeeText('$85.00')->assertDontSeeText('$12.00')->assertDontSee('tr_test');
     if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
         $directory = storage_path('framework/testing/marketplace-console');
         if (! is_dir($directory)) {
             mkdir($directory, 0755, true);
         }
         file_put_contents($directory.'/maker-finance-setup.html', $page->getContent());
+        file_put_contents($directory.'/maker-finance-statement.html', $detail->getContent());
     }
 });
 

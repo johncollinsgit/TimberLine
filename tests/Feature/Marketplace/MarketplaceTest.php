@@ -1137,6 +1137,42 @@ test('an operator rehearses launch and pause with one click, guarded by current 
     expect($settings->fresh()->checkout_enabled)->toBeFalse();
 });
 
+test('the operator launch checklist links each current blocker and keeps funds evidence read only', function (): void {
+    $this->travelTo('2026-12-21 13:31:00 UTC');
+    $operator = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    config(['marketplace.checkout_provider' => 'everbranch']);
+    $tenant = Tenant::create(['name' => 'Fixture Marketplace', 'slug' => 'fixture-marketplace']);
+    \App\Models\Marketplace\Store::create(['tenant_id' => $tenant->id, 'name' => 'Fixture Marketplace', 'host' => 'marketsandmakers.test', 'verified_at' => now()]);
+    $operator->tenants()->attach($tenant->id, ['role' => 'owner', 'membership_active' => true]);
+    $settings = app(MarketplaceAccess::class)->settings();
+    $this->mock(\App\Services\Marketplace\MarketplaceNativeCheckout::class)->shouldReceive('blockers')->andReturn([
+        'Approve studio pickup for this item.',
+        'Complete tax setup.',
+        'Verify live Stripe payment callbacks before launch.',
+    ]);
+    $funds = $this->mock(\App\Services\Marketplace\MarketplaceCashControl::class);
+    $funds->shouldReceive('required')->once()->andReturnTrue();
+    $funds->shouldReceive('status')->once()->andReturn([
+        'state' => 'stale', 'message' => 'Run a new funds check before resuming sales and payouts.', 'checked_at' => '2026-12-21T11:00:00+00:00',
+    ]);
+    $h = 'https://app.theeverbranch.test';
+    $launch = $h.'/marketplace/operations/launch';
+    $page = $this->actingAs($operator)->get($launch)->assertOk();
+    expect($page->headers->hasCacheControlDirective('no-store'))->toBeTrue();
+    $page->assertSeeText('Settings checked')->assertSeeText('Dec 21, 8:31 am EST')->assertSeeText('3 checks open')
+        ->assertSeeInOrder(['Operator', 'Approve studio pickup for this item.', 'Review pickup approval', 'Complete tax setup.', 'Review tax approval', 'Platform', 'Verify live Stripe payment callbacks before launch.', 'View callback checks'])
+        ->assertSee('#launch-pilot-delivery', false)->assertSee('#launch-tax', false)->assertSee('markets-and-makers-connect.md#first-live-pilot', false)
+        ->assertSeeText('Last funds check')->assertSeeText('Dec 21, 6:00 am EST')->assertSeeText('Check needed')
+        ->assertDontSee('name="channels[]"', false)->assertDontSeeText('Finish Stripe onboarding')->assertDontSeeText('Rehearse launch');
+    $this->get($h.'/marketplace/operations?tab=payments&launch_review=1')->assertOk()
+        ->assertSee('id="marketplace-checkout-settings"  open', false)->assertSee('id="launch-tax"', false);
+    expect($settings->fresh()->checkout_enabled)->toBeFalse();
+    $this->post($launch, ['revision' => app(\App\Services\Marketplace\MarketplaceLaunch::class)->revision($settings), 'channels' => ['marketplace']])
+        ->assertSessionHasErrors('channels');
+    expect($settings->fresh()->checkout_enabled)->toBeFalse();
+    Http::assertNothingSent();
+});
+
 test('ordinary terms require fresh consent only for native economic changes and preserve the original checkout', function () {
     $legacy = \App\Models\Marketplace\RateAgreement::create(['scope_key' => 'global', 'version' => 1, 'kind' => MarketplaceRates::US_STANDARD, 'value' => 650, 'terms' => 'Prior per-item fee']);
     $fixture = marketsFixture();

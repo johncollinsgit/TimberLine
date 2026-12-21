@@ -1,16 +1,44 @@
 # Markets & Makers launch checklist
 
-December 13, 2026 · [Project guide](README.md) · [Live discovery release](https://github.com/johncollinsgit/TimberLine/pull/820)
+December 21, 2026 · [Project guide](README.md) · [Daily review](https://app.theeverbranch.com/marketplace/operations/hq/pilot-checks) · [Launch controls](https://app.theeverbranch.com/marketplace/operations/launch)
 
-**Invite a small group to try profiles, posts and video under supervision. Keep paid checkout closed.** The next financial milestone is a fulfilled order that ties the buyer’s payment to the maker’s earnings, the marketplace’s cash and any shipping cost.
+**Next sale** · One invited shopper, one [$12 Modern Forestry wick trimmer](https://marketsandmakers.com/shop/goods/modern-forestry-nmeiji/candle-wick-trimmer), native card checkout and studio pickup at Suite 8. Discovery stays public. Keep checkout, automatic transfers and postage closed pending their own approvals.
 
-**What was live at inspection** — four approved makers with Studio invitations, 52 public Shorts, 11 long videos and 59 geolocated market dates. The inspection found no approved native listings, connected Shopify installations, pickup locations or paid marketplace orders. Payment acceptance and payouts were unavailable. Recheck these counts and account states after deployment.
+### Before the first charge
 
-**How to read this list** — Done means implemented in the reviewed code, including pilot changes awaiting their own release. The last column names the remaining test, operating process or missing feature. Verification depends on the maker’s channel. A pickup seller doesn’t need a shipping test. A profile-only maker doesn’t need a payment account. The sequence is a recommendation, not a new requirement for sellers.
+| Owner and action | Evidence that clears the check |
+|---|---|
+| State and owner · [MyDORWAY](https://mydorway.dor.sc.gov/) | Issued retail registration for the correct business and effective date. Only the application receipt is on file. |
+| Platform · [Stripe Tax](https://dashboard.stripe.com/tax/locations) | On the dedicated marketplace account, match the registration and effective date, then verify a live quote for the trimmer at the saved Suite 8 address with zero shipping. SC head office is configured. No active registration was returned. |
+| Bank and platform · [Existing funding](https://dashboard.stripe.com/balance/overview) | After settlement notice, verify $500 available USD in the dedicated refunds balance and run the [funds check](../operations/markets-and-makers-funds.md). Preserve the $400 gross cap. Never duplicate the transfer or pay makers from refund funds. |
+| Platform and Stripe · [Both callback routes](../operations/markets-and-makers-connect.md#first-live-pilot) | Record signed live delivery and safe replay on the marketplace and direct business endpoints. The marketplace destination is enabled. No matching live event was available. Keep both flags off until independently verified. |
+| Platform · [Release](https://github.com/johncollinsgit/TimberLine/pull/874) and [private card settings](../operations/markets-and-makers-connect.md#private-card-pilot) | Require protected CI and automatic exact-revision deployment confirmation. Match web and worker settings. Enable manual capture only for the approved pilot with public admission closed. Confirm the shopper, maker, item, recipient, price and current stock. |
+| Operator · [Seller review](https://app.theeverbranch.com/marketplace/operations/sellers?q=Modern%20Forestry#shop-1) and [Payments](https://app.theeverbranch.com/marketplace/operations?tab=payments&launch_review=1#launch-pilot-access) | Approve the saved pickup proof, merchant, tax, signed-in access and delivery for this exact scope. Reject guests, other buyers, other goods, event dates and shipping. Confirm the invitation before admitting the single pickup. |
 
-**First sale** — pick one route. For an existing Shopify store, prove Shopify collected and disbursed the fee. For marketplace checkout, prove a card payment, one maker statement and the corresponding bank transfers. In either case, rehearse a refund. Expand to shared carts and shipping only after confirming those paths separately.
+### Evidence to reuse
 
-## Current release evidence
+- **Store and seller.** [#873 deployed](https://github.com/johncollinsgit/TimberLine/actions/runs/50734919888). Maker agreement, rights, approved listing, invited shopper and saved Test pickup verified. The dedicated US platform supports cards and transfers with manual platform payouts. The only approved maker matches its active Stripe recipient. Leave Evergrove and Everbranch billing separate.
+- **Inventory.** Use the reviewed Shopify retail installation and location for inventory only. Last read was 15 units. Exclude the six mirrored units. Recheck availability at checkout. [Reservation tests](../../tests/Feature/Marketplace/ShopifyStudioReservationsTest.php) cover one hold, lost responses, release and competing buyers.
+- **Checkout and collection.** The [studio test](../../tests/Feature/Marketplace/NativeMarketplaceTest.php) follows the last unit through a 15-minute stock hold, a 30-minute card cancellation window, capture, rejected pickup code, one collection, one statement and simulated bank reconciliation. The $0.84 fixture tax is fictional. Separate Stripe sandbox authorizations covered cancellation with zero capture and a full refund.
+- **Maker earnings.** The accepted standard terms on this item give $12 less $1.20 commission and $0.61 processing, or **$10.19**. Honor the signed order snapshot. The [settlement tests](../../tests/Feature/Marketplace/MakerSettlementsTest.php) cover per-sale holds and deposit attribution. The dedicated sandbox separately matched one $217.25 transfer on a $250 example to a recipient credit and statement. Bank arrival remains unconfirmed.
+- **Messages.** The branded receipt preview and reply reached the intended inboxes. [Order email tests](../../tests/Feature/Marketplace/OrderUpdateEmailsTest.php) cover retries, stale ready notices and delivery events. Automatic delivery for a paid order still needs proof.
+
+### The invited order
+
+1. **Shopper and operator** · Match a single deduction, card authorization and capture, tax, [private receipt](https://marketsandmakers.com/account/orders) and automatic email. Confirm the reply lands in the original conversation. Keep refunds and recovery available during a pause.
+2. **Maker** · Use [Orders](https://marketsandmakers.com/maker/1?tab=orders) to mark ready. Check the notice and directions, then confirm the code once. Match the order to [Earnings](https://marketsandmakers.com/maker/1?tab=earnings).
+3. **Finance** · Reconcile cash, fees, tax and maker credit. Transfers require separate approval and fulfillment. Before the first confirmed deposit, hold each sale for 14 days from payment. Thereafter release on banking day three after payment or upon fulfillment, whichever is later. Match the destination payment to a paid automatic bank batch before calling it deposited.
+
+### Independent work
+
+- **Shipping** · Preserve [draft #854](https://github.com/johncollinsgit/TimberLine/pull/854), which includes #852. Integrate once after #874. Keep the original shipment, rate, account and review holds. [Provider evidence](https://github.com/johncollinsgit/TimberLine/blob/742c8387637c88a9e5e1095393b843df71bbec3c/docs/operations/markets-and-makers-shipping.md) includes two USPS purchases. Confirm original void credits. Keep FedEx on hold under [EasyPost 655094](https://support.easypost.com/hc/en-us/requests/655094).
+- **Shopify** · [Submitted for review](../operations/Markets-and-Makers-submission-checklist.md). Await app and protected data decisions. Prove the production channel install, commission and reversal separately. Shop Pay needs an eligible development store. Apple Pay and Google Pay still need real devices.
+- **Markets** · Preserve Travelers Rest claims, saved maker details and event-specific application questions. Require confirmed attendance and pickup before preorders. The maker deadline is when final quantities are needed. Test Square booth invoices and reminder delivery separately.
+- **Later** · Keep SMS off pending A2P approval, number transfer and delivery proof. Retain iPhone signing and TestFlight, trademark filing, boosts and other paid programs in separate queues.
+
+Keep the watercolor landscape, compact two-column phone discovery and clear touch actions. Record redacted references in [pilot review](pilot-review.md). Keep private data, credentials and raw provider evidence outside Git.
+
+## Earlier discovery and pilot evidence
 
 | Work | Evidence | Before expansion |
 |---|---|---|
@@ -23,7 +51,7 @@ December 13, 2026 · [Project guide](README.md) · [Live discovery release](http
 | Promotion and membership | **Implemented** for inquiry pricing, trial terms and cost estimates. | Delivery guarantees, credits, billing and sponsored consent need independent validation. |
 | iPhone | **Implemented** guest API and SwiftUI source. | Build in Xcode, verify actual devices and Universal Links before distributing. |
 
-No program in this change is financially verified. Automatic supplier orders, card charges, commission activation, label purchasing and ad buying remain outside this release. Advanced global shipping, moderation, discovery and notification settings still need implementation. Keep podcast work and the vendor guide on the separate media checklist.
+The table above records the December 13 discovery review. Use the current pickup controls above for payment decisions. Keep podcast work and vendor materials on the media checklist.
 
 ## Accounts & trust
 
@@ -65,7 +93,7 @@ No program in this change is financially verified. Automatic supplier orders, ca
 | **Guided onboarding** · Creative pilot | Profile only, Shopify, Markets & Makers or both fit in one compact picker. A soap shop demo and a setup checklist are linked. | Test signup to approval without staff help. Saved steps persist. Unsubmitted measurements resume in the same tab only. Cross-device draft recovery remains open. |
 | **Product import** · All paid orders | Selective Shopify catalog and CSV import, site-assisted import and Everbranch connections exist. Product and variant identifiers, images, pricing and available measurements can be carried in. | Connect a test store and compare every selected SKU, weight, image, price and stock count. Missing box dimensions require maker confirmation. Public pages alone cannot establish stock or shipping rules. |
 | **Variants and availability** · All paid orders | Makers can select, edit and exclude options, assign packages in bulk and maintain dedicated inventory. | Test a live resync, delete and restore, sold-out sizes, stale changes and simultaneous last-item purchases. Review duplicate-looking product names and size/scent grouping on real catalogs. |
-| **Sales channel separation** · All paid orders | Shopify is the default for connected stores. The marketplace path uses dedicated stock. Both can be offered with separate checkout groups. | Verify no unit is promised by both systems. Test two hosted shops, a mixed bag, returns to the bag and two receipts without duplicate attempts. |
+| **Sales channel separation** · All paid orders | Native studio pickup uses Shopify inventory only. Hosted Shopify checkout stays in a separate group. | Test two hosted shops, a mixed bag, returns to the bag and two receipts without duplicate attempts. |
 | **Other stores** · Later | Wix and Squarespace have controlled order handoff paths with test fixtures. | Verify each actual provider connection and its inventory, tracking, cancellation, tax and refund behavior before advertising full synchronization. |
 | **Maker launch controls** · All paid orders | Per-method checks, versioned submissions and independent HQ verification are implemented. Changing relevant configuration invalidates proof. | Verify the correct method is enabled and that unready products remain discoverable without a working purchase action. Test pausing one maker independently. |
 
@@ -85,8 +113,8 @@ No program in this change is financially verified. Automatic supplier orders, ca
 | Area | Done in code | Not done or still to prove |
 |---|---|---|
 | **Hosted Shopify fees** · Shopify | The storefront can send a buyer to the maker’s Shopify checkout. Accepted commission terms, metered billing checks and an HQ receipt trail are implemented. | Complete installation, billing consent and a paid order. Match the usage charge to the merchant invoice and actual Partner payout. Prove a reversal. A cart, approval or submitted fee is insufficient. |
-| **Marketplace payments** · Native checkout | Native checkout has reservation, payment and order records, tax handling and separate provider controls. | Complete merchant verification and tax setup. Prove an authorized end-to-end capture, refund and bank payout. The inspection found payments and payouts unavailable. |
-| **Maker earnings** · Native checkout | Per-line fee snapshots, negotiated rates, maker balances, statement review and recorded payment references exist. | Match one shared order to each maker, processor fee, shipping credit, payment and bank transfer. Settle manually until a separate automated payout process is proven. |
+| **Marketplace payments** · Native checkout | Native checkout reserves stock, verifies payment and records tax and order history. | Complete the invited order checks above. Prove live capture, any required refund and bank reconciliation before expanding. |
+| **Maker earnings** · Native checkout | Per-line terms, statement detail, CSV export and automatic transfer controls are implemented. | Match each maker’s sales, fees, adjustments, payment and bank transfer. Preserve the first-deposit hold. |
 | **Financial failures** · All paid orders | Duplicate callback protection, review holds, reservation checks and dispute paths exist. | Test timeouts before and after payment, ambiguous sessions, a lost dispute, an out-of-order webhook and a refund after settlement. Reconcile both inventory and money. |
 | **Wallet choices** · Later | Shop Pay and PayPal have their own gated paths. Shop Pay is not the same as Shopify channel billing. | Confirm the exact merchant and domain and test authorizations, capture, tax, refund and settlement for each. Keep unverified wallets off. |
 | **HQ reporting** · All paid orders | Sales, seller balances, commissions, postage review, unresolved items and estimated contribution have views. | Reconcile cash to bank and provider statements. Separate tax, shipping, maker liabilities, sponsor funding, reversals and unpaid fees from earned income. Full profit after overhead remains open. |
@@ -99,10 +127,10 @@ No program in this change is financially verified. Automatic supplier orders, ca
 | **Market pickup** · Pickup | The bag supports shipping, separate markets and one shared pickup. Variant prep time limits dates. Terms, reminders and handoff codes are built. | Run one attended pickup and one missed pickup through expiry. Test no-show terms, maker absence, weather cancellation, alternative offers, refund and inspected restock separately. |
 | **Organizer earnings** · Pickup | A confirmed pickup can earn a capped organizer share. Reversal and statement paths exist. | Verify one handoff and its reversal against marketplace margin. A duplicate scan must never create another payment. |
 | **Packing** · Shipping | Ship-from, return address, processing time, weight, dimensions, package presets, capacity, fragile and separate-packing settings exist. | Physically pack a candle, a fragile order and mixed sizes. Confirm carrier weight and dimensions with packaging included. Oversized carts must split safely. |
-| **Carrier rates** · Shipping | Server-side FedEx quotes use packed parcels and destination. Ground, faster options, expiry and changed-cart rejection were tested locally. | Use the funded account to compare actual rates at several ZIP codes and verify stale quotes, bad addresses and outages. Ensure pickup still works when shipping fails. |
-| **Labels and tracking** · Shipping | Marketplace-funded postage, private slips, PDF labels, reprint, void, replacement and tracking paths exist. | Buy an authorized test label and print both thermal and standard paper. Confirm scan, tracking, notification, delivery, approved void and a duplicate buy attempt with the carrier. |
+| **Carrier rates** · Shipping | In the shipping draft, USPS Ground Advantage ($6.83) and Priority Mail ($9.96) matched the quoted price and postage fee in sandbox. | Compare rates across ZIP codes and verify stale quotes, bad addresses and outages. Keep pickup available independently. |
+| **Labels and tracking** · Shipping | Both USPS tests returned PDFs and tracking, with one purchase per shipment across two attempts. Both FedEx selected rates exceeded their quotes. Voids were submitted. | Confirm credits on the original cases and resolve the FedEx discrepancy. Verify printing, scans, tracking notifications and delivery before live use. |
 | **Postage accounting** · Shipping | Shipping credits, actual costs, adjustments and negative-balance holds exist. | Match a carrier invoice, surcharge and void refund exactly once. Prove that a deficit pauses new labels until the balance is recovered. |
-| **Returns and refunds** · All paid orders | Requests, item refunds, statement adjustments and inspected restocking are separate paths. | Rehearse partial cancellation after label purchase and confirm the label is handled separately. Define and test a shipping-only refund process before relying on one. |
+| **Returns and refunds** · All paid orders | Item and shipping-only refunds, statement adjustments and inspected restocking have separate paths. | Verify a partial cancellation with a label, the independent label void and shipping-only refund against provider records. |
 
 ## Growth & operations
 

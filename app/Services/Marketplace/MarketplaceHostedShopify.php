@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class MarketplaceHostedShopify
 {
@@ -158,7 +159,14 @@ class MarketplaceHostedShopify
         $rows = ChannelVariant::publiclyVisible()->with('maker')->whereIntegerInRaw('id', array_keys($items))->get()->keyBy('id');
         abort_unless($rows->count() === count($items), 409, 'An item has changed. Please review your bag.');
         $row = $rows->get(array_key_first($items));
-        abort_if($shopPay && ! self::offersShopPay($row), 422, 'Shop Pay is unavailable for this shop. Use regular checkout.');
+        if ($shopPay && ! self::offersShopPay($row)) {
+            $returnTo = $group === null
+                ? route('marketplace.public.selected-catalog.visit', $row->id)
+                : route('marketplace.public.cart');
+
+            throw ValidationException::withMessages(['wallet' => 'Shop Pay is unavailable. Review your checkout options.'])
+                ->redirectTo($returnTo);
+        }
         $owner = app(MarketplaceCheckout::class)->owner($request);
         $policy = PilotPolicy::current();
         $terms = StoreOrderChannels::terms($policy);

@@ -1,8 +1,8 @@
 # Markets & Makers · Shopify submission checklist
 
-[Back to the Mac handoff](../../START-HERE.md) · **Updated December 17, 2026**
+[Pilot checklist](../markets-and-makers/launch-checklist.md) · [Mac handoff](../../START-HERE.md) · **December 21, 2026**
 
-**Draft.** The Partner app now has one published public plan. Shopify confirmed the English listing and the automated common-error checks. The protected data draft and final requirements review still gate submission. A plan going live does not authorize paid checkout for a store.
+**Submitted.** Shopify acknowledged the App Store submission. Keep the review and protected customer data decision open until Shopify confirms each one. Preserve the existing submission and review environment. The retail inventory connection for studio pickup is independent.
 
 In Chrome open [Shopify Partners](https://partners.shopify.com/) with the Evergrove Software organization. Choose **Markets & Makers** (public Partner app, handle `markets-makers-1`) and open **Distribution → App Store**. Use the same app in the [Dev Dashboard](https://dev.shopify.com/dashboard) for versions, logs and protected customer data. Version 3 targeted the isolated review environment. Keep the separate QA registration and retail storefront intact.
 
@@ -72,9 +72,11 @@ The earlier local self-review covered 45 checks, with 37 likely passes and eight
 
 - [x] Reinstalled the QA store with third-party cookies blocked and tested disconnect. Repeat the connection after the owner accepts the current data agreement.
 - [x] Verified a full scheduled refresh on the development shop with unselected products private.
-- [ ] Test Shop Pay handoff and ordinary checkout independently. Repeat the development purchase, refund, inventory restoration and commission checks on the combined build.
+- [x] Development billing, ordinary purchase and refund were rehearsed. A separate two-unit cart reached ordinary checkout at $40. No supported wallet was returned.
+- [ ] On the [Partner development shop](https://admin.shopify.com/store/evergrove-makers-partner-qa/settings/payments), finish Shopify Payments setup, verify test mode and Shop Pay eligibility, then check the express handoff and return to the original bag. Leave the retail shop in its existing mode.
 - [ ] Verify signed privacy callbacks and complete the manual follow-up workflow. Resolve pricing and all applicable privacy questions before confirming the final requirements.
 - [ ] Rehearse the entire reviewer journey against the listing, test account and current version. Confirm that the intended registration, callback URLs and webhook destinations match the environment.
-- [ ] Record the actual submission status and any outstanding Shopify decision. Track approval, retail installation, subscription proof and seller checkout activation separately.
+- [x] Record Shopify’s submission acknowledgment.
+- [ ] After review and data approval, verify the production channel install, billing consent, inventory restoration, commission on the invoice, actual Partner payout and fee reversal before enabling hosted sales.
 
 The [review changes in #841](https://github.com/johncollinsgit/TimberLine/pull/841) are already in the handoff branch. Follow the repository's protected release process for the public site.

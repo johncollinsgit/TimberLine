@@ -10,7 +10,9 @@
 .fedex-desk h2,.fedex-desk .panel>h2 {margin:0}
 .fedex-desk p {margin:4px 0;line-height:1.5}
 .fedex-desk .bar strong {font-size:13px}
-.fedex-desk .bar .text-link {margin:0}
+.fedex-desk .bar .orders-link {width:auto;margin:0}
+.fedex-desk .shipping-issue {display:grid;width:100%;gap:4px}
+.fedex-desk .shipping-issue .button {width:max-content;max-width:100%;margin-top:4px}
 .fedex-desk .stamp {display:inline-block;font-size:12px;color:#795527;background:#fcf0d4;padding:5px 10px;border-radius:6px}
 .fedex-desk .summary {display:flex;gap:10px 28px;flex-wrap:wrap;align-items:center;justify-content:space-between}
 .fedex-desk .summary p {margin:0}
@@ -45,12 +47,11 @@
     $update = route('marketplace.public.maker.labels.update',[$maker->id,$order->id]);
     $destination = $order->checkout->snapshot['carrier']['destination'];
     $next = $buy ? $boxes->filter(fn ($box) => ! $box['operation'] || in_array($box['operation']->status, ['voided', 'unused'], true))->keys()->first() : null;
-    $ready = $matches && $boxes->every(fn ($box) => $box['operation']?->status === 'purchased');
     $count = $boxes->filter(fn ($box) => in_array($box['operation']?->status,['purchased','shipped','delivered'],true))->count();
 @endphp
 <div class="fedex-desk">
 <div class="bar wide">
-    <a class="text-link" href="/maker/{{ $maker->id }}?tab=orders">Back to orders</a>
+    <a class="button secondary orders-link" href="/maker/{{ $maker->id }}?tab=orders">Back to orders</a>
     <strong>{{ $order->number }}</strong>
 </div>
 <section class="panel summary wide">
@@ -64,9 +65,18 @@
     </div>
     @if($order->test_mode)
         <span class="stamp">Test only. Do not ship.</span>
-    @elseif($blocked)
-        <div class="notice">New labels are paused. Check your shipment reviews and earnings balance.</div>
-    @elseif($buy && $boxes->contains(fn ($box) => ! $box['operation']))
+    @endif
+    @if($handoffIssue || $blocked)
+        <div class="shipping-issue" role="status">
+            <strong>{{ $handoffIssue ? 'Handoff on hold' : 'New labels paused' }}</strong>
+            <p>{{ $handoffIssue ?: 'Check shipment reviews and your balance.' }}</p>
+            @if($handoffIssue)
+                <a class="button secondary" href="{{ route('marketplace.public.help') }}">Contact support</a>
+            @else
+                <a class="button secondary" href="/maker/{{ $maker->id }}?tab=earnings">Open Finances</a>
+            @endif
+        </div>
+    @elseif(!$order->test_mode && $buy && $boxes->contains(fn ($box) => ! $box['operation']))
         <p>We deduct postage and any FedEx adjustments from your earnings.</p>
     @endif
     @foreach($history->where('status','voided') as $retired)
@@ -182,7 +192,7 @@
         @endif
     </section>
 @endforeach
-@if($ready)
+@if($labelsReady && !$handoffIssue)
     <form class="panel wide" action="{{ $update }}" method="post">@csrf
         <input type="hidden" name="handoff" value="{{ \App\Services\Marketplace\MarketplaceLabels::handoff($boxes) }}">
         <h2>FedEx handoff</h2>

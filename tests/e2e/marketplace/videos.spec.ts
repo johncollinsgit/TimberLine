@@ -74,11 +74,39 @@ test('the maker can set a cover, chapters, captions and release settings without
     await expect(page.getByRole('button', {name:'Submit for review'})).toBeInViewport();
     await page.getByRole('combobox', {name:'Release'}).selectOption('schedule');
     await expect(page.locator('[name="publish_at"]')).toBeVisible();
+    await step(/Checks/);
+    await expect(page.getByLabel('Made for children')).toBeChecked();
     await step(/Details/);
     await expect(page.getByLabel('Title', {exact:true})).toHaveValue('A new mug');
     await expect(page.locator('textarea[name="description"]')).toHaveValue('0:00 Start throwing');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     expect(errors).toEqual([]);
+});
+
+test('the audience setting stays under the first tap when Checks opens on a phone', async ({page, isMobile}) => {
+    await page.setViewportSize({width:390, height:664});
+    await loadVideoFixture(page, 'editor');
+    const audience = page.getByLabel('Made for children');
+    // Tap where the control first appears. Locator actionability would wait out a moving target.
+    const position = await audience.evaluate(async input => {
+        await document.fonts.ready;
+        window.scrollTo({top:0, behavior:'instant'});
+        document.querySelector<HTMLButtonElement>('[data-step="2"]')!.click();
+        const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        await frame();
+        const box = input.getBoundingClientRect();
+        await frame();
+        await frame();
+        return {x: box.left + box.width / 2, y: box.top + box.height / 2, drift: Math.abs(input.getBoundingClientRect().top - box.top)};
+    });
+    expect(position.drift).toBeLessThanOrEqual(1);
+    if (isMobile) await page.touchscreen.tap(position.x, position.y);
+    else await page.mouse.click(position.x, position.y);
+    await expect(audience).toBeChecked();
+    const comments = page.getByRole('combobox', {name:'Comments'});
+    await expect(comments).toBeDisabled();
+    await audience.uncheck();
+    await expect(comments).toBeEnabled();
 });
 
 test('shopper can find a timed product and see when its variant is unavailable', async ({page, isMobile}) => {
