@@ -33,6 +33,10 @@ async function initializeEventLocation(root) {
         const map = await createMarketMap(root, frame.querySelector('[data-event-canvas]'));
         const canvas = map.canvas;
         const full = dialog.querySelector('[data-event-full]');
+        full.querySelectorAll('[data-map-step]').forEach(button => {
+            button.addEventListener('click', () => map.step(Number(button.dataset.mapStep)));
+        });
+        full.querySelector('[data-map-center]').addEventListener('click', () => map.fit([point], 16));
         const popup = document.createElement('div');
         popup.className = 'market-map-popup';
         popup.textContent = title;
@@ -128,6 +132,8 @@ function initializeDirectory(root) {
     const mapButton = root.querySelector('[data-map-view]');
     const mobile = matchMedia('(max-width: 760px)');
     const cards = [...root.querySelectorAll('[data-market-card][data-lat][data-lng]')];
+    const overview = document.documentElement.hasAttribute('data-basket-preview');
+    if (overview) cards.push(...root.querySelectorAll('[data-extra-pin]'));
     const markers = new Map();
     const planner = attachMarketStops(root, () => changeView(true));
     const tools = root.querySelector('.market-map-tools');
@@ -145,6 +151,7 @@ function initializeDirectory(root) {
     window.addEventListener('hashchange', () => changeView(location.hash === '#map'));
     for (const card of cards) {
         const locate = card.querySelector('[data-locate]');
+        if (!locate) continue;
         locate.hidden = false;
         locate.addEventListener('click', async () => {
             if (!await changeView(true)) return;
@@ -153,12 +160,13 @@ function initializeDirectory(root) {
         });
     }
     if (location.hash === '#map') changeView(true);
+    else if (overview && cards.length) changeView(true, true);
 
     function selectCard(card) {
         root.querySelector('.is-selected')?.classList.remove('is-selected');
         card.classList.add('is-selected');
     }
-    async function changeView(showMap) {
+    async function changeView(showMap, initial = false) {
         root.classList.toggle('show-map', showMap);
         listButton.setAttribute('aria-pressed', String(!showMap));
         mapButton.setAttribute('aria-pressed', String(showMap));
@@ -167,7 +175,7 @@ function initializeDirectory(root) {
         action.hash = showMap ? 'map' : '';
         form.action = action.href;
         const url = new URL(location.href);
-        if (showMap || url.hash === '#map') {
+        if (!initial && (showMap || url.hash === '#map')) {
             url.hash = action.hash;
             history.replaceState(history.state, '', url);
         }
@@ -176,7 +184,7 @@ function initializeDirectory(root) {
 
         // Google defers tiles for offscreen canvases. Expose and position the
         // panel first, including when a visitor picked a card far down the list.
-        panel.scrollIntoView({block: 'nearest'});
+        if (!initial) panel.scrollIntoView({block: 'nearest'});
         pending ??= loadDirectoryMap();
         const map = await pending;
         if (request !== selection) return null;
@@ -192,7 +200,7 @@ function initializeDirectory(root) {
         const params = new URLSearchParams(location.search);
         if (params.has('south')) {
             map.fit([[Number(params.get('south')), Number(params.get('west'))], [Number(params.get('north')), Number(params.get('east'))]]);
-        } else if ((params.has('q') || params.get('area') === 'all' || params.has('maker') || params.has('market')) && cards.length) {
+        } else if ((overview || params.has('q') || params.get('area') === 'all' || params.has('maker') || params.has('market')) && cards.length) {
             map.fit(cards.map(card => [Number(card.dataset.lat), Number(card.dataset.lng)]), 11);
         } else {
             const bounds = JSON.parse(root.dataset.defaultBounds);
@@ -207,7 +215,7 @@ function initializeDirectory(root) {
         fit.hidden = !cards.length;
         fit.addEventListener('click', () => {
             map.fit(cards.map(card => [Number(card.dataset.lat), Number(card.dataset.lng)]), 13);
-            status.textContent = groups.size + (groups.size === 1 ? ' location' : ' locations') + ' on this page. Select a pin to see its dates.';
+            status.textContent = groups.size + (groups.size === 1 ? ' location' : ' locations') + (overview ? '. Select a pin for dates.' : ' on this page. Select a pin to see its dates.');
         });
         for (const items of groups.values()) {
             const first = items[0];
@@ -226,6 +234,7 @@ function initializeDirectory(root) {
                 link.href = source.href;
                 link.textContent = source.textContent + ' · ' + card.querySelector('[data-date]').textContent;
                 popup.append(link);
+                if (card.hasAttribute('data-extra-pin')) continue;
                 markers.set(card, marker);
                 const showCard = document.createElement('button');
                 showCard.type = 'button';

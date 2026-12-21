@@ -88,11 +88,19 @@
             @endforelse
             {{ $markets->links('marketplace.partials.pagination') }}
         </section>
+        @if($basketPreview ?? false)
+            @foreach($extraPins ?? [] as $pin)
+                <div hidden data-extra-pin data-lat="{{ $pin->source->latitude }}" data-lng="{{ $pin->source->longitude }}">
+                    <a data-event-link href="{{ route('marketplace.public.markets.show', $pin->slug) }}">@if($pin->hasCancellationNotice)Cancelled · @endif{{ $pin->name }}</a>
+                    <span data-date>{{ $pin->dateLabel() }}</span>
+                </div>
+            @endforeach
+        @endif
         <aside class="market-map-panel" aria-label="Market locations" hidden>
             <div class="market-map-canvas" data-market-map aria-label="Map of upcoming market locations"></div>
             <div class="market-map-tools"><button type="button" class="button compact" data-search-area>Search this map area</button>
                 <button type="button" class="button compact secondary" data-fit-events>Fit all pins</button></div>
-            <p class="fine-print" data-map-status role="status">Pins show dates on this page. Move the map and select “Search this map area” to find more.</p>
+            <p class="fine-print" data-map-status role="status">@if($basketPreview ?? false)Select a pin for market dates.@else Pins show dates on this page. Move the map and select “Search this map area” to find more.@endif</p>
         </aside>
     </div>
     @unless($markets->getCollection()->contains('source.venue_slug', \App\Services\Marketplace\TravelersRest::VENUE))

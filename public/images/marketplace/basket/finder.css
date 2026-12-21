@@ -302,3 +302,15 @@ html[data-basket-preview] .market-finder .inline-actions { justify-content: cent
     html[data-basket-preview] .market-finder .market-banner h1 { font-size: 1.5rem; }
     html[data-basket-preview] .market-finder .market-results .market-result .market-caption time { font-size: .815rem; }
 }
+
+html[data-basket-preview] .market-finder.show-map .market-explorer { display:flex; flex-direction:column; gap:16px; }
+html[data-basket-preview] .market-finder.show-map .market-map-panel { order:-1; }
+html[data-basket-preview] .market-finder.show-map .market-results { display:grid; }
+html[data-basket-preview] .market-finder .market-map-canvas { height:clamp(320px,46dvh,510px); min-height:320px; }
+html[data-basket-preview] .market-finder .market-cluster {
+    width:44px; height:44px; display:grid; place-items:center; border-radius:50%; padding:0;
+    font:700 16px var(--mb-sans); background:var(--mb-olive);
+}
+html[data-basket-preview] .market-finder .market-map-popup { max-height:185px; overflow:auto; }
+html[data-basket-preview] .market-finder .market-map-popup a { padding:10px; background:var(--mb-sage); border-radius:8px; text-decoration:none; }
+html[data-basket-preview] .market-finder .leaflet-control-zoom a { width:44px; height:44px; line-height:44px; }

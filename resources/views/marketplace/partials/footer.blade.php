@@ -4,7 +4,7 @@
         <img src="/images/marketplace/basket/basket.svg" alt="" width="30" height="30" loading="lazy">
         <span>Maker &amp; Basket</span>
     </a>
-    <span class="basket-endorsement">Powered by Everbranch</span>
+    <span class="basket-endorsement"><img src="/brand/everbranch-mark.png" alt="" width="24" height="24"> Powered by Everbranch</span>
     @else
     <a class="footer-home" href="{{ $marketRoot }}/" aria-label="Markets & Makers home">
         <img src="/images/marketplace/markets-makers-mark.png" alt="" width="26" height="26" loading="lazy">

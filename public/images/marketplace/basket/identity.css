@@ -266,3 +266,14 @@ html[data-basket-preview] .bag>.empty-state .button {border-radius:28px;backgrou
     html[data-basket-preview] .account-entry .account-entry-links { grid-template-columns:1fr; }
     html[data-basket-preview] .market-guest-account #main .account-entry { padding:18px 15px; }
 }
+
+html[data-basket-preview] .market-footer .basket-endorsement { display:inline-flex; align-items:center; gap:6px; }
+
+html[data-basket-preview] :is([data-market-map],[data-event-canvas]) .market-pin:not(.market-cluster) {
+    background:transparent url("pin.svg") no-repeat center bottom / 32px 40px;
+    border:none; box-shadow:none; width:44px; height:44px; padding:0;
+    filter:drop-shadow(0 2px 2px #45251550);
+}
+html[data-basket-preview] :is([data-market-map],[data-event-canvas]) .market-pin:is(:focus-visible,.market-pin-active) {
+    outline:3px solid var(--mb-olive);
+}

@@ -46,6 +46,9 @@ async function check(engine) {
             if (req.method() !== 'GET') return route.abort();
             if (req.isNavigationRequest()) return route.fulfill({contentType: 'text/html', body: html});
             if (['xhr', 'fetch'].includes(req.resourceType())) return route.fulfill({json: {}});
+            if (url.hostname === 'tile.openstreetmap.org') {
+                return route.fulfill({contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"/>'});
+            }
             const file = resolve(assets, '.' + decodeURIComponent(url.pathname));
             if (file.startsWith(assets + sep) && statSync(file, {throwIfNoEntry: false})?.isFile()) {
                 return route.fulfill({path: file, headers: {'Access-Control-Allow-Origin': '*'}});
@@ -82,6 +85,40 @@ async function check(engine) {
             await page.waitForFunction(() => document.querySelector('header .basket-lockup img')?.currentSrc.includes('-motion'));
             await page.emulateMedia({reducedMotion: 'reduce'});
         }
+        html = readFileSync(resolve(fixtures, 'event.html'), 'utf8');
+        const host = html.match(/https:\/\/([\w.-]+)\/build/)?.[1] ?? 'marketsandmakers.test';
+        await page.goto('https://' + host + '/review/event');
+        const full = page.locator('[data-event-full]');
+        const level = z => full.locator('.leaflet-tile[src*=".org/' + z + '/"]').first().waitFor({state:'attached'});
+        for (const width of [320, 390, 1440]) {
+            await page.setViewportSize({width, height: 844});
+            await page.locator('[data-event-expand]').tap();
+            await level(16);
+            await full.locator('[data-map-step="-1"]').tap();
+            await level(15);
+            await full.locator('[data-map-step="1"]').tap();
+            await level(16);
+            await full.locator('[data-map-step="1"]').tap();
+            await level(17);
+            await full.locator('[data-map-center]').tap();
+            await level(16);
+            assert.ok(await full.evaluate(el => el.closest('dialog').scrollWidth <= el.closest('dialog').clientWidth + 1));
+            await page.keyboard.press('Escape');
+            await page.locator('[data-event-frame] .leaflet-marker-icon').waitFor();
+        }
+        html = readFileSync(resolve(fixtures, 'atlas.html'), 'utf8');
+        await page.setViewportSize({width: 390, height: 844});
+        await page.goto('https://' + host + '/markets');
+        const pins = page.locator('[data-market-map] .market-pin');
+        await pins.first().waitFor();
+        assert.equal(await pins.count(), 2);
+        await page.locator('[data-market-map] [title*="Fair 60"]').tap();
+        await page.locator('.market-map-popup a', {hasText:'Fair 61'}).waitFor();
+        assert.equal(await page.locator('.market-map-popup a').count(), 2);
+        await page.locator('[data-list-view]').tap();
+        assert.ok(await page.locator('.market-map-panel').isHidden());
+        await page.locator('[data-map-view]').tap();
+        await pins.first().waitFor();
         assert.deepEqual(errors, []);
         console.log(engine.name() + ' passed across ' + widths.length + ' widths');
     } finally {

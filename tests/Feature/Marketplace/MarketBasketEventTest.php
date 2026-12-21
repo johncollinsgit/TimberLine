@@ -103,3 +103,29 @@ it('keeps useful address directions when the event has no valid pin and omits em
     $this->get($this->url)->assertOk()->assertSee('Location to be announced.')->assertDontSee('mb-market-blurb')
         ->assertDontSee('maps/dir/')->assertDontSee('data-event-location');
 });
+
+it('maps all matching venues across list pages without exposing unpublished dates', function () {
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    foreach (range(1, 62) as $n) {
+        $market = $this->market->replicate()->fill([
+            'name' => 'Fair '.$n, 'slug' => 'fair-'.$n, 'status' => $n === 62 ? 'draft' : 'published',
+        ]);
+        $market->save();
+        $this->pin->replicate()->fill(['market_id' => $market->id, 'source_key' => 'fair:'.$n,
+            'latitude' => $n >= 60 ? 34.83 : 28.016458, 'longitude' => $n >= 60 ? -82.60 : -82.145239])->save();
+    }
+    $url = route('marketplace.public.markets');
+    $page = $this->get($url)->assertOk()->assertSee('data-extra-pin')->assertSee('Fair 61')
+        ->assertDontSee('Fair 62')->assertSee('/brand/everbranch-mark.png');
+    expect($page->viewData('extraPins'))->toHaveCount(2);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        File::ensureDirectoryExists(storage_path('framework/testing/basket-review'));
+        File::put(storage_path('framework/testing/basket-review/atlas.html'), $page->getContent());
+    }
+    $this->get($url.'?q=Fair+61')->assertOk()->assertSee('Fair 61')->assertDontSee('Fair 60')->assertDontSee('data-extra-pin');
+    $this->get($url.'?page=2')->assertOk()->assertSee('Florida Strawberry Festival')->assertSee('Fair 61');
+    config(['marketplace.basket_design_preview' => false]);
+    $this->get($url.'?area=all')->assertOk()->assertDontSee('data-extra-pin')->assertDontSee('Fair 61');
+});

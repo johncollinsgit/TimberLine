@@ -54,3 +54,13 @@ The review run passed 118 focused application tests and 2,116 assertions, includ
 ### Still gated
 
 The public name, host, DNS, session scope, email sender, installed apps, paid checkout and provider registrations remain unchanged. The private email example and installation icons show the design direction. Complete the application-wide email, PWA, social sharing, remaining customer screens, native client and integration review before proposing a switch. Validate ownership, TLS, consent and legacy URLs independently. Use the inventory to distinguish presentation strings from payment identifiers, stored agreements and historical records.
+
+### Directory, market controls and studio preview
+
+[Market map](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/markets) · [Stories](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/stories) · [Watch](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/watch)
+
+The private study uses the original Everbranch mark and three Modern Forestry films. The sample Watch page lets visitors follow the studio and privately save a candle. These actions stay in that browser. Discussion and moderation remain in the existing marketplace. The three sample pins open their market pages. The street and regional illustrations use TIGERweb geometry and support zoom and recentering.
+
+In the application review, the directory starts with all published upcoming dates and keeps explicit search, date and area filters. List pages still contain 60 dates. Matching dates on other pages contribute links and coordinates to the map. Dates without coordinates stay in the list. Nearby venues cluster and dates at one location share a popup. The pointed mark has a 44 pixel hit area. The enlarged market map includes zoom and recenter buttons.
+
+The updated six-suite run passed 18 tests with 693 assertions. The Chromium and WebKit check loads a 62-date fixture and checks both dates on the second page through their shared pin. A separate phone-width check rendered public OpenStreetMap tiles. Google Maps and physical devices still need verification.

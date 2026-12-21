@@ -7,7 +7,7 @@ const position = p => [p.lat(), p.lng()];
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function fallback(canvas, status, cluster) {
-    const map = L.map(canvas, {scrollWheelZoom:false, minZoom:3, maxZoom:19,
+    const map = L.map(canvas, {scrollWheelZoom:false, zoomControl:!canvas.hasAttribute('data-event-canvas'), minZoom:3, maxZoom:19,
         maxBounds:[[-85,-180],[85,180]], maxBoundsViscosity:1}).setView(center, 9);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom:19, referrerPolicy:'origin',
@@ -17,13 +17,16 @@ function fallback(canvas, status, cluster) {
             ? 'Map unavailable. You can enter the address and coordinates directly.'
             : 'Some map tiles could not load. Event addresses are available in the list.';
     });
+    const pointed = canvas.matches('html[data-basket-preview] [data-market-map], html[data-basket-preview] [data-event-canvas]');
     const locations = cluster ? new MarkerClusterGroup({
-        maxClusterRadius:90, showCoverageOnHover:false, animate:false,
+        maxClusterRadius:pointed ? 46 : 90, showCoverageOnHover:false, animate:false,
         iconCreateFunction: group => L.divIcon({className:'market-pin market-cluster',
-            html:group.getChildCount() + ' locations', iconSize:[88,40], iconAnchor:[44,20]}),
+            html:pointed ? String(group.getChildCount()) : group.getChildCount() + ' locations',
+            iconSize:pointed ? [44,44] : [88,40], iconAnchor:pointed ? [22,22] : [44,20]}),
     }).addTo(map) : map;
     const stops = L.layerGroup().addTo(map);
     const icon = (label, stop=false) => {
+        if (pointed && !stop) return L.divIcon({className:'market-pin', html:'', iconSize:[44,44], iconAnchor:[22,43],popupAnchor:[0,-40]});
         const width = stop ? 36 : label.length > 9 ? 122 : 74;
         const text = document.createElement('span');
         text.textContent = label;
@@ -32,6 +35,7 @@ function fallback(canvas, status, cluster) {
     };
     return {
         canvas,
+        step: delta => map.setZoom(map.getZoom()+delta, {animate:false}),
         fit(points,maxZoom=19) {
             map.closePopup();
             map.fitBounds(L.latLngBounds(points), {paddingTopLeft:[36,cluster ? 90 : 36],paddingBottomRight:[36,36],maxZoom,animate:false});
@@ -114,7 +118,9 @@ function googleSearch(getMaps) {
 }
 
 async function googleMap(canvas, maps, mapId, cluster) {
+    const pointed = canvas.matches('html[data-basket-preview] [data-market-map], html[data-basket-preview] [data-event-canvas]');
     const map = new maps.Map(canvas, {center:coords(center),zoom:9,minZoom:3,maxZoom:19,
+        ...(canvas.hasAttribute('data-event-canvas') ? {zoomControl:false, cameraControl:false} : {}),
         gestureHandling:'cooperative',streetViewControl:false,mapTypeControl:false,fullscreenControl:false,
         ...(mapId ? {mapId} : {})});
     // A loaded script does not establish authorization to render the map.
@@ -162,7 +168,7 @@ async function googleMap(canvas, maps, mapId, cluster) {
                 const pixel = this.getProjection().fromLatLngToDivPixel(new maps.LatLng(...item.point));
                 if (!pixel) continue;
                 const cell = cluster && !item.stop && map.getZoom() < 19
-                    ? Math.round(pixel.x/85)+':'+Math.round(pixel.y/50) : item;
+                    ? Math.round(pixel.x/(pointed?46:85))+':'+Math.round(pixel.y/(pointed?46:50)) : item;
                 if (!groups.has(cell)) groups.set(cell,{pixel,items:[]});
                 groups.get(cell).items.push(item);
             }
@@ -175,7 +181,7 @@ async function googleMap(canvas, maps, mapId, cluster) {
                 button.className = 'google-market-pin ' + (first.stop ? 'market-stop-pin' : multi ? 'market-pin market-cluster' : 'market-pin');
                 button.style.left = pixel.x+'px';
                 button.style.top = pixel.y+'px';
-                button.textContent = multi ? items.length+' locations' : first.label;
+                button.textContent = pointed && !first.stop ? (multi ? String(items.length) : '') : multi ? items.length+' locations' : first.label;
                 button.setAttribute('aria-label',multi ? 'Zoom into '+items.length+' market locations' : first.title);
                 button.addEventListener('click',() => {
                     if (!multi) return show(first);
@@ -193,6 +199,7 @@ async function googleMap(canvas, maps, mapId, cluster) {
     layer.setMap(map);
     return {
         canvas,fit,
+        step: delta => map.setZoom(Math.max(3, Math.min(19, map.getZoom()+delta))),
         ...googleSearch(() => maps),
         resize: () => maps.event.trigger(map,'resize'),
         bounds() {

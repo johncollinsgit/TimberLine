@@ -24,7 +24,17 @@
                 <h2 id="mb-map-title">{{ $market->name }}</h2>
                 <form method="dialog"><button type="submit" autofocus>Close</button></form>
             </div>
-            <div data-event-full></div>
+            <div data-event-full>
+                <div class="mb-pin-tools">
+                    <button type="button" data-map-step="1" aria-label="Zoom in">+</button>
+                    <button type="button" data-map-step="-1" aria-label="Zoom out">−</button>
+                    <button type="button" data-map-center aria-label="Center on market" title="Center on market">
+                        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
             <div class="mb-dialog-directions">
                 @if($address !== '')<p>{{ $address }}</p>@endif
                 <a href="{{ $directions }}">Get directions</a>

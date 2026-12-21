@@ -120,20 +120,6 @@ html[data-basket-preview] .mb-event-location .mb-event-expand {
     font-size: .85rem;
     box-shadow: 0 1px 5px #25282026;
 }
-html[data-basket-preview] .mb-event-location .market-pin {
-    border: 2px solid white;
-    background: var(--mb-olive) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.2'%3E%3Cpath d='M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z'/%3E%3Ccircle cx='12' cy='10' r='2.7'/%3E%3C/svg%3E") no-repeat 3px center / 15px 15px;
-    padding-left: 17px;
-    min-width: 74px;
-    border-radius: 999px;
-    font: 650 13px/28px var(--mb-sans);
-    color: white;
-    text-align: center;
-}
-html[data-basket-preview] .mb-event-location .mb-event-dialog .market-pin {
-    font-size: 14px;
-    box-shadow: 0 0 0 5px var(--mb-olive), 0 3px 12px 6px #182e2444;
-}
 html[data-basket-preview] .mb-event-location .mb-event-dialog {
     width: min(52rem, 100% - 1.5rem);
     max-width: none;
@@ -176,4 +162,28 @@ html[data-basket-preview] :is(.event-guide, .mb-guide-overview) :focus-visible {
     html[data-basket-preview] .mb-guide-overview { grid-template-columns: minmax(0, 1fr); gap: .85rem; }
     html[data-basket-preview] .mb-guide-overview .mb-market-blurb { margin-bottom: 0; }
     html[data-basket-preview] .mb-event-location .mb-dialog-directions a { width: 100%; }
+}
+
+html[data-basket-preview] .mb-event-dialog [data-event-full] { position: relative; isolation: isolate; }
+html[data-basket-preview] .mb-event-dialog [data-event-canvas] { isolation: isolate; }
+html[data-basket-preview] .mb-pin-tools {
+    position: absolute;
+    inset: 9px 9px auto auto;
+    z-index: 1;
+    display: grid;
+    gap: 4px;
+}
+html[data-basket-preview] .mb-pin-tools button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 12px;
+    background: var(--mb-white);
+    color: var(--mb-olive);
+    border: 1px solid var(--mb-line);
+    box-shadow: 0 2px 4px #27271b24;
+    font: 600 26px/1 var(--mb-sans);
+    cursor: pointer;
 }
