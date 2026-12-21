@@ -2,7 +2,9 @@
 <div class="inforow"><svg><use href="#pin"/></svg><div>
     @if($profile['place'] !== $profile['address'])<strong>{{ $profile['place'] }}</strong>@endif
     <p>{{ $profile['address'] }}</p>
-    <a target="_blank" rel="noopener" href="{{ $directions }}">Get directions</a>
+    @if(!($basketEvent ?? false) || filled($profile['address']))
+        <a target="_blank" rel="noopener" href="{{ $directions }}">Get directions</a>
+    @endif
 </div></div>
 @if($isTr)
     <div class="inforow"><svg><use href="#tenticon"/></svg><div><strong>At the market</strong>

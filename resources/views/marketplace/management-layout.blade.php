@@ -1,12 +1,21 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}"@if($basketPreview ?? false) data-basket-preview @endif>
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
-    @if(($consoleRole ?? '') === 'maker')<meta name="theme-color" content="#13392c">@endif
-    <title>@yield('title', 'Markets & Makers')</title>
-    <link rel="icon" type="image/png" href="/images/marketplace/markets-makers-mark.png?v=tent">
+    @if(($consoleRole ?? '') === 'maker')<meta name="theme-color" content="{{ ($basketPreview ?? false) ? '#faf7ef' : '#13392c' }}">@endif
+    @if($basketPreview ?? false)
+        <title>@yield('title', 'Workspace') — Maker &amp; Basket</title>
+    @else
+        <title>@yield('title', 'Markets & Makers')</title>
+    @endif
+    @unless($basketPreview ?? false)
+        <link rel="icon" type="image/png" href="/images/marketplace/markets-makers-mark.png?v=tent">
+    @endunless
     @vite(['resources/css/marketplace.css', 'resources/js/marketplace-management.js'])
     @stack('head')
+    @if($basketPreview ?? false)
+        @include('marketplace.partials.basket-head')
+    @endif
 </head>
 @php
     // Every caller supplies its already-authorized role/context. No tenant shell.
@@ -23,13 +32,19 @@
     @include('marketplace.partials.maker-shell')
 @else
 <div class="mm-shell">
-    <aside class="mm-sidebar" id="mm-navigation" aria-label="Markets & Makers navigation" tabindex="-1">
-        <a class="mm-brand" href="{{ $consoleBase }}?tab=overview"><img class="market-wordmark" src="/images/marketplace/markets-makers-wordmark.png?v=tent" width="800" height="270" alt="Markets &amp; Makers"></a>
+    <aside class="mm-sidebar" id="mm-navigation" aria-label="{{ ($basketPreview ?? false) ? 'Maker and Basket navigation' : 'Markets and Makers navigation' }}" tabindex="-1">
+        <a class="mm-brand" href="{{ $consoleBase }}?tab=overview">
+            @if($basketPreview ?? false)
+                @include('marketplace.partials.basket-wordmark', ['onDark' => true])
+            @else
+                <img class="market-wordmark" src="/images/marketplace/markets-makers-wordmark.png?v=tent" width="800" height="270" alt="Markets &amp; Makers">
+            @endif
+        </a>
         <div class="mm-context"><span class="mm-context-dot" aria-hidden="true"></span><div>{{ $consoleContext }}<small>{{ ($previewMode ? 'Example workspace' : 'Merchant workspace') }}@if($consoleContextHint ?? null) · {{ $consoleContextHint }}@endif</small></div></div>
         <button type="button" class="mm-drawer-close" data-mm-close-nav aria-label="Close navigation ×">Close</button>
         <nav aria-label="Marketplace operations">
             @if(!$previewMode)
-                <div class="mm-nav-group"><a href="{{ route('marketplace.operator.hq') }}" @if($activeTab === 'hq') aria-current="page" @endif>Markets &amp; Makers HQ</a></div>
+                <div class="mm-nav-group"><a href="{{ route('marketplace.operator.hq') }}" @if($activeTab === 'hq') aria-current="page" @endif>{{ ($basketPreview ?? false) ? 'Maker & Basket' : 'Markets & Makers' }} HQ</a></div>
             @endif
             @foreach($groups as $group => $items)
                 <div class="mm-nav-group"><p>{{ $group }}</p>
@@ -62,7 +77,7 @@
     <div class="mm-workspace" data-mm-workspace>
         <header class="mm-topbar">
             <button type="button" class="mm-menu" data-mm-menu aria-label="Navigation" aria-controls="mm-navigation" aria-expanded="false">☰</button>
-            <div><span class="mm-breadcrumb">Markets &amp; Makers</span><strong data-mm-page-title>{{ $activeLabel }}</strong></div>
+            <div><span class="mm-breadcrumb">{{ ($basketPreview ?? false) ? 'Maker & Basket' : 'Markets & Makers' }}</span><strong data-mm-page-title>{{ $activeLabel }}</strong></div>
             <span class="mm-role-badge">{{ $previewMode ? 'Read-only preview' : 'Operator' }}</span>
         </header>
         @if($previewMode)

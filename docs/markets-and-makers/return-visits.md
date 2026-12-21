@@ -1,5 +1,7 @@
 # Markets & Makers return visits
 
+**Current design brief** · [Maker & Basket](maker-and-basket.md). Review the redesign first. Keep both domains and the existing launch controls.
+
 This is the product plan for the period between market days. Keep the [invited pickup](launch-checklist.md), public marketplace sales and this work independently gated. The private role walkthrough covers 146 baseline views at 390 × 844 and 1440 × 900. Rehearsals, estimates, staging screenshots and private concepts are not evidence of a production transaction.
 
 ## What can already be reused

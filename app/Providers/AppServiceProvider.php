@@ -78,6 +78,13 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+
+        // Keep the design review local. The additional public hostname has its own gate.
+        if ($this->app->environment('local', 'testing')) {
+            \Illuminate\Support\Facades\View::composer('marketplace.*', static function (\Illuminate\View\View $view): void {
+                $view->with('basketPreview', app()->environment('local', 'testing') && config('marketplace.basket_design_preview') === true);
+            });
+        }
     }
 
     protected function configureDefaults(): void

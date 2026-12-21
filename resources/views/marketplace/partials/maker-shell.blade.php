@@ -16,7 +16,11 @@
 <header class="mh-head">
     <div class="mh-bar">
         <a class="mh-brand" href="{{ $base }}">
-            <img src="/images/marketplace/markets-makers-wordmark.png?v=tent" width="800" height="270" alt="Markets &amp; Makers">
+            @if($basketPreview ?? false)
+                @include('marketplace.partials.basket-wordmark')
+            @else
+                <img src="/images/marketplace/markets-makers-wordmark.png?v=tent" width="800" height="270" alt="Markets &amp; Makers">
+            @endif
         </a>
         <a class="mh-switch" href="{{ route('marketplace.public.maker.switch') }}" aria-label="Switch shop, {{ $maker->name }}">
             @include('marketplace.partials.craft-avatar')

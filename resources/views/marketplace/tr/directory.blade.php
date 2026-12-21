@@ -3,12 +3,19 @@
     $photos = $brand['banners'] ?: ($brand['fallback_banners'] ?? []);
     $visitNotes = array_filter(array_replace($brand['fallback_visit'] ?? [], array_filter($brand['visit'], 'strlen')));
     $announcements = app(\App\Services\Marketplace\MarketNotices::class)->guide($venue, $dates, $event);
+    $basketEvent = ($basketPreview ?? false) && $event && ! $isTr;
 @endphp
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en"@if($basketEvent) data-basket-preview @endif>
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+@if($basketEvent)
+    <title>{{ $pageName }} · Maker &amp; Basket</title>
+    @include('marketplace.partials.basket-head')
+    <link rel="stylesheet" href="/images/marketplace/basket/event.css">
+@else
 <title>{{ $pageName }} · Markets & Makers</title>
+@endif
 
 @if($brand['logo'])<link rel="icon" href="{{ $brand['logo'] }}">@endif
 <link rel="stylesheet" href="/images/marketplace/tr/market.css?v=market-guide-6"><link rel="stylesheet" href="/images/marketplace/tr/chat.css?v=1">
@@ -30,7 +37,7 @@
 <symbol id="tenticon" viewBox="0 0 24 24"><path d="M2 10l10-7 10 7H2Zm3 0v11m14-11v11M3 16h18v5H3Z"/></symbol><symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></symbol>
 <symbol id="fold" viewBox="0 0 24 24"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17m6-14v17"/></symbol>
 </svg>
-<header><nav class="wrap"><a href="{{ route('marketplace.public.home') }}"><img src="/images/marketplace/markets-makers-wordmark.png?v=tent" alt="Markets & Makers"></a>
+<header><nav class="wrap"><a href="{{ route('marketplace.public.home') }}">@if($basketEvent)@include('marketplace.partials.basket-wordmark')@else<img src="/images/marketplace/markets-makers-wordmark.png?v=tent" alt="Markets & Makers">@endif</a>
 <span class="tagline">Find us between Saturdays</span>
 <a class="mediaLink" href="{{ $media }}">Media</a><button id="marketInfo" aria-haspopup="dialog">Market info</button>
 <button id="saved" aria-label="Saved makers"><svg><use href="#heart"/></svg><span>Saved</span></button>
@@ -85,11 +92,17 @@
     @if($canFollow) @include('marketplace.partials.follow-market') @endif
     @if($isTr)
         <button type="button" class="outline" data-map aria-haspopup="dialog"><svg aria-hidden="true"><use href="#fold"/></svg>Market map</button>
-    @else
+    @elseif(!$basketEvent || filled($profile['address']))
         <a class="outline" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ rawurlencode($profile['address']) }}"><svg aria-hidden="true"><use href="#pin"/></svg>Directions</a>
     @endif
 </div>
 </section>
+@if($basketEvent)
+    <div class="mb-guide-overview">
+        @include('marketplace.partials.basket-market-blurb', ['about' => $brand['about'] ?: $profile['about']])
+        @include('marketplace.partials.basket-market-location', ['market' => $event, 'showDirections' => false])
+    </div>
+@endif
 @include('marketplace.tr.schedule')
 <div class="guide-actions">
     @if($visitNotes)
@@ -104,7 +117,7 @@
     @endif
     @include('marketplace.tr.applications')
 </div>
-@if(!$isTr && ($brand['about'] || $profile['about']))<p class="market-about">{{ $brand['about'] ?: $profile['about'] }}</p>@endif
+@if(!$isTr && !$basketEvent && ($brand['about'] || $profile['about']))<p class="market-about">{{ $brand['about'] ?: $profile['about'] }}</p>@endif
 @if($event) @include('marketplace.tr.date-tools') @endif
 @if($isTr && $brand['about'])<p class="market-about tr-mobile">{{ $brand['about'] }}</p>@endif
 @if(session('status'))<p role="status">{{ session('status') }}</p>@endif

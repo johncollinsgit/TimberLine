@@ -13,15 +13,30 @@
     <div class="market-photo-link">
         <img class="market-cover" src="{{ $image }}" alt="{{ $art ? '' : $cover['alt'] }}" width="680" height="425" loading="{{ ($loop->index ?? 2) < 2 ? 'eager' : 'lazy' }}">
         <div class="market-caption">
-            <time datetime="{{ $start->toIso8601String() }}">{{ $dateText }}@if($directoryTile ?? false) · {{ $start->format($start->minute ? 'g:i a' : 'g a') }}@endif</time>
+            @if(($basketPreview ?? false) && ($directoryTile ?? false))
+                <time datetime="{{ $start->toIso8601String() }}">{{ $dateText }}@if($start->isSameDay($end)) · <span>{{ $start->format($start->minute ? 'g:i a' : 'g a') }}–{{ $end->format($end->minute ? 'g:i a' : 'g a') }}</span>@endif</time>
+            @else
+                <time datetime="{{ $start->toIso8601String() }}">{{ $dateText }}@if($directoryTile ?? false) · {{ $start->format($start->minute ? 'g:i a' : 'g a') }}@endif</time>
+            @endif
             <h3><a data-event-link href="{{ route('marketplace.public.markets.show', $market->slug) }}">@if($market->hasCancellationNotice)<span class="sr-only">Cancelled · </span>@endif{{ $market->name }}</a></h3>
             @if($venueLink)
                 <a class="market-venue-link" href="{{ $venueLink['url'] }}">{{ $venueLink['name'] }}</a>
             @elseif($directoryTile ?? false)
                 <span class="finder-place">{{ $market->address }}</span>
             @endif
+            @if(($basketPreview ?? false) && ($directoryTile ?? false))
+                @if($venueLink && $market->address && $market->address !== $venueLink['name'])
+                    <span class="finder-place">{{ $market->address }}</span>
+                @endif
+                @if(!$market->hasCancellationNotice && filled($market->description))
+                    <span class="mb-finder-blurb">{{ Str::limit(Str::squish(strip_tags($market->description)), 130, '…', preserveWords: true) }}</span>
+                @endif
+            @endif
         </div>
     </div>
+    @if(($basketPreview ?? false) && ($directoryTile ?? false))
+        <a class="mb-view-market" href="{{ route('marketplace.public.markets.show', $market->slug) }}" aria-label="View market · {{ $market->name }}">View market</a>
+    @endif
     @if($market->hasCancellationNotice)
         <span class="market-cancelled">Cancelled</span>
     @elseif(($directoryTile ?? false) && isset($goingIds) && $market->ends_at->isFuture())

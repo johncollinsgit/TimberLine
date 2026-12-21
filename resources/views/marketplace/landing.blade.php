@@ -1,8 +1,16 @@
 @extends('marketplace.layout')
-@section('title', 'Find us between Saturdays')
+@section('title', ($basketPreview ?? false) ? 'Find markets. Discover makers. Shop small.' : 'Find us between Saturdays')
 @section('page-class', 'home-entry-page')
+@unless($basketPreview ?? false)
 @section('hide-footer', true)
+@endunless
 @push('head')
+    @if($basketPreview ?? false)
+        <link rel="stylesheet" href="/images/marketplace/basket/landing.css">
+        @if($term === '')
+            <script src="/images/marketplace/basket/landing.js" defer></script>
+        @endif
+    @endif
     <script>
         // Bookmarked posts predate the separate Stories page. Keep their destination.
         if (/^#(?:feed|post-|community-)/.test(location.hash)) {
@@ -11,10 +19,17 @@
     </script>
 @endpush
 @section('home-search')
-    @include('marketplace.partials.home-search')
+    @if($basketPreview ?? false)
+        @include('marketplace.partials.basket-landing-search', ['prompt' => 'Search all'])
+    @else
+        @include('marketplace.partials.home-search')
+    @endif
 @endsection
 @section('content')
 <div class="home-choices" data-home-choices>
+    @if($basketPreview ?? false)
+        @include('marketplace.partials.basket-landing')
+    @else
     @if($term === '')
         <header class="home-watercolor">
             <div class="home-frame">
@@ -64,5 +79,6 @@
         @endif
         @include('marketplace.partials.home-shelves')
     </div>
+    @endif
 </div>
 @endsection

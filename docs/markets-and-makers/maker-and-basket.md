@@ -1,0 +1,56 @@
+# Maker & Basket
+
+**Find markets. Discover makers. Shop small.**
+
+Evergrove Software LLC owns the marketplace. Use **Powered by Everbranch** as a quiet endorsement. Maker & Basket is the new name for the existing Markets & Makers application. Preserve the [return-visit goals](return-visits.md), current permissions, accounts, stores, integrations, data, financial controls and protected release process.
+
+## Review before rollout
+
+John requested a working design review before any production switch. Keep production DNS, brand assets, sender identities, checkout gates and canonical links intact. Prepare `makerandbasket.com` as an additional domain and retain `marketsandmakers.com`. Domain ownership, binding, certificates and traffic changes need independent verification and John's approval. Keep the verified store tied to the same tenant.
+
+## Design direction
+
+- Use the approved visual direction from the basket logo example. Start with an artisan market tent. Curve its canopy into the handle, weave the counter into a basket and reveal a pottery vessel, candle, folded cloth and leafy sprig. Animate once, allow a deliberate replay in the review and use a finished still for reduced motion, email, install icons and limited clients.
+- Use a refined Baskervville heading and DM Sans interface. Use charcoal #292B26 on warm ivory #FAF7EF, olive #344C3B for action buttons, terracotta #A24F36 for the ampersand and emphasis, sage #DDE5D7 for soft surfaces and woven gold #C99555 for the mark. Check contrast at actual sizes.
+- Favor maker-supplied product photographs, understated watercolor landscape accents, compact navigation, real controls and one primary next action. Avoid dense paragraphs, decorative arrows, misleading availability or an overwhelming setup guide.
+- Shoppers find local markets, meet makers, save discoveries and buy. Makers sell products and find events. Organizers create markets and manage applications, booths and event days. Leave room for Shorts, journals and future livestream shopping without offering unavailable features.
+
+## Release scope
+
+Inventory shared and role navigation, dashboards, marketing, authentication, account recovery, order communications, transactional email and plain text, browser titles, descriptions, social cards, icons, offline states, PWA manifests, native clients, deep links and third-party surfaces. Keep historic agreements, invoices, signed links, customer content and original payment identities intact. Audit both hostnames for sessions, email verification, invitations, domain-bound callbacks, checkout and wallets, media and application links. Do not redirect sensitive callbacks blindly.
+
+Review the shopper, maker and organizer flows on mobile, tablet and desktop. Capture real baseline screens beside the proposed views. Check the tent, transition, final basket and reduced motion. Acceptance requires current functional regression tests, a separate check of both real hosts after approval and a report of legacy references. A private review does not establish a production migration.
+
+## Private review, December 21, 2026
+
+[Open the design review](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/design) · [Compare screens](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/home) · [Brand inventory](basket-inventory.md) · [Additional address](basket-domains.md)
+
+The interactive review has sample products, prices, dates and accounts. Its buttons never submit an order, send a message or sign into the real marketplace. Sample market locations use public venue addresses. The smaller street maps in the review use U.S. Census Bureau TIGERweb transportation data. The application uses its existing map provider and the event's own coordinates.
+
+The comparison includes paired application screenshots from nine screens at 390, 768 and 1440 pixels wide. The additional maker event finder entry compares the earlier flow with a design concept. The role ribbon and review controls appear only in the interactive study.
+
+| Area | Local implementation |
+| --- | --- |
+| Discovery | Two manually controlled slides feature the full tagline and “Find us between Saturdays.” Swipe, tap or use the arrow keys. Search, saved items and the existing market, shop, story, video and enrollment links retain their destinations. |
+| Market details | Put a short description below the heading. Let people open the rest, expand the venue pin and get directions. Use the written address when coordinates are missing. Keep cancellation notices, cover attribution and registration controls. |
+| Maker workspace | Prioritize real work, pickup counts, orders, replies and upcoming markets. Keep the shop switcher and booth QR. Reserve space for the phone navigation and safe area. Keep the last task reachable after scrolling. |
+| Organizer | Keep the selected market's date and current counts visible. Use two columns for six event tools on phones and three on larger screens. Keep switch-date and additional tools compact. |
+| Account and shop | Simplify sign-in, preserve recovery and join paths, label categories, retain maker links and show clear product prices. |
+| Logo | Use independent SVGs for dark and light surfaces, a single-line mark when space permits and a stacked mark on narrow headers. Keep the two text lines separated across both letter pairs. Load the still unless the browser allows motion. |
+
+### Reproduce the review
+
+In a local development or isolated test environment, use `MARKETPLACE_BASKET_DESIGN_PREVIEW=true` to select the new views. The default is off. The view composer also checks the Laravel environment, so a query string or a production flag alone cannot activate these pages. Keep `MARKETPLACE_BASKET_ALIAS_VERIFIED=false` during design work. No new host is needed for this review.
+
+In a disposable test database with the normal development dependencies and Playwright browsers, build the frontend with `npm run build`. Set `BASKET_PREVIEW_FIXTURES=1` for the following Pest run. The flag exports only test fixture responses into `storage/framework/testing/basket-review`. Do not publish the raw HTML, which contains test forms and session fields.
+
+```sh
+php vendor/bin/pest tests/Feature/Marketplace/BasketIdentityTest.php tests/Feature/Marketplace/BasketLandingTest.php tests/Feature/Marketplace/MakerBasketDashboardTest.php tests/Feature/Marketplace/OrganizerBasketDashboardTest.php tests/Feature/Marketplace/MarketBasketEventTest.php tests/Feature/Marketplace/MarketplaceBasketAliasTest.php
+node scripts/qa/marketplace-basket-preview.mjs
+```
+
+The review run passed 118 focused application tests and 2,116 assertions, including the six preview suites above and existing coverage for home stories, maker home, market discovery, market media, editorial catalog and core marketplace actions. The nine application screens fit at 16 widths from 320 to 1440 pixels. The committed browser check uses Chromium and WebKit, tests the navigation at two heights and verifies that the browser switches to the static mark on reduced motion. Event tests used local tiles for deterministic behavior and provider failure. A separate Chromium check confirmed that public OpenStreetMap imagery displayed under both pin sizes. Configured Google Maps credentials and physical phones remain unverified.
+
+### Still gated
+
+The public name, host, DNS, session scope, email sender, installed apps, paid checkout and provider registrations remain unchanged. The private email example and installation icons show the design direction. Complete the application-wide email, PWA, social sharing, remaining customer screens, native client and integration review before proposing a switch. Validate ownership, TLS, consent and legacy URLs independently. Use the inventory to distinguish presentation strings from payment identifiers, stored agreements and historical records.

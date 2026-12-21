@@ -234,12 +234,12 @@
         </section>
     @endforeach
     @if($groups)
-        <p class="fine-print legal">Markets &amp; Makers by Evergrove Software LLC collects payment. Each maker fulfills their items and handles <a href="/policies/return">returns</a>.</p>
+        <p class="fine-print legal">{{ ($basketPreview ?? false) ? 'Maker & Basket' : 'Markets & Makers' }} by Evergrove Software LLC collects payment. Each maker fulfills their items and handles <a href="/policies/return">returns</a>.</p>
     @endif
     @include('marketplace.partials.hosted-shop-bag')
     @unless($checkoutCount)
         <div class="empty-state">
-            <img src="/images/marketplace/markets-makers-mark.png?v=tent" width="56" height="56" alt="">
+            <img src="{{ (($basketPreview ?? false) ? '/images/marketplace/basket/basket.svg' : '/images/marketplace/markets-makers-mark.png?v=tent') }}" width="56" height="56" alt="">
             <h2>Your bag is empty.</h2>
             <a class="button" href="/shop">Explore the goods</a>
         </div>

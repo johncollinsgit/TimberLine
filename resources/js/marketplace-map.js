@@ -9,6 +9,68 @@ if (directory) initializeDirectory(directory);
 document.querySelectorAll('[data-product-markets]').forEach(initializeProductMarkets);
 document.querySelectorAll('[data-location-editor]').forEach(venueEditor);
 
+const eventMap = document.querySelector('html[data-basket-preview] [data-event-location]');
+if (eventMap) initializeEventLocation(eventMap);
+
+async function initializeEventLocation(root) {
+    const point = [root.dataset.lat, root.dataset.lng].map(value => value?.trim() ? Number(value) : NaN);
+    if (!point.every(Number.isFinite) || Math.abs(point[0]) > 85 || Math.abs(point[1]) > 180 || !point.some(Boolean)) return;
+
+    const frame = root.querySelector('[data-event-frame]');
+    const dialog = root.querySelector('dialog');
+    const expand = root.querySelector('[data-event-expand]');
+    const status = root.querySelector('[data-event-status]');
+    const title = dialog.querySelector('h2').textContent;
+    function unavailable() {
+        if (dialog.open) dialog.close();
+        frame.hidden = true;
+        status.hidden = false;
+    }
+
+    // Use the same provider and one canvas at both sizes. Directions work without JavaScript or tiles.
+    frame.hidden = false;
+    try {
+        const map = await createMarketMap(root, frame.querySelector('[data-event-canvas]'));
+        const canvas = map.canvas;
+        const full = dialog.querySelector('[data-event-full]');
+        const popup = document.createElement('div');
+        popup.className = 'market-map-popup';
+        popup.textContent = title;
+        popup.append(dialog.querySelector('a').cloneNode(true));
+
+        function sizeMap(large) {
+            (large ? full : frame).prepend(canvas);
+            map.resize();
+            map.fit([point], large ? 16 : 14);
+        }
+        function enlarge() {
+            if (dialog.open || !dialog.showModal) return;
+            dialog.showModal();
+            sizeMap(true);
+        }
+        expand.addEventListener('click', enlarge);
+        dialog.addEventListener('close', () => {
+            sizeMap(false);
+            if (!frame.hidden) expand.focus({preventScroll: true});
+        });
+        map.fit([point], 14);
+        map.pin(point, title, 'Market', popup, enlarge);
+        frame.removeAttribute('aria-busy');
+        expand.hidden = !dialog.showModal;
+        let checkTiles;
+        canvas.addEventListener('error', event => {
+            if (!event.target.classList?.contains('leaflet-tile')) return;
+            // A single missing tile should not hide an otherwise usable map.
+            clearTimeout(checkTiles);
+            checkTiles = setTimeout(() => {
+                if (!canvas.querySelector('.leaflet-tile-loaded')) unavailable();
+            }, 1500);
+        }, true);
+    } catch {
+        unavailable();
+    }
+}
+
 async function initializeProductMarkets(root) {
     const canvas = root.querySelector('[data-product-market-map]');
     if (!canvas) return;
