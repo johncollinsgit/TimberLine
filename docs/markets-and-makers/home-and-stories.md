@@ -1,6 +1,10 @@
 # Home and Real Local Stories
 
-Source change, December 14, 2026. Deployment must be verified separately.
+See [Return visits](return-visits.md) and [M&M Advertising](advertising-review.md) for the current work. Verify deployments separately.
+
+Shorts keep playback and the product drawer in place for private product saves and maker follows. Asking a question creates a moderated public comment. The maker and shopper can open the approved thread from their in-app alerts and turn those notices off. A withdrawn thread, blocked participant or superseded video revision must stop appearing. Following stays chronological. Paid placements stay outside Following.
+
+The discovery pages use Georgia for headings and DM Sans for interface text. Keep the watercolor art, photo previews and compact layouts. Check both platform and shop routes when editing labels.
 
 Home is a decision page, with the approved watercolor welcome and six destinations:
 

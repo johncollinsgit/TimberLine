@@ -66,13 +66,15 @@
         </dl>
     </section>
     <section class="panel">
-        <div class="heading-row"><h2>Advertising</h2><a class="text-link" href="{{ route('marketplace.public.advertising', ['maker' => $maker->id]) }}">Manage advertising</a></div>
+        <div class="heading-row"><h2>Advertising</h2><a class="button secondary" href="{{ route('marketplace.public.advertising', ['maker' => $maker->id]) }}">Manage advertising</a></div>
         <p>{{ $ads['campaigns'] === 1 ? '1 campaign request' : number_format($ads['campaigns']).' campaign requests' }} through {{ $report['as_of']->format('M j, Y') }}. @if($ads['reported_days'] === 0)Delivery reporting is unavailable for this period.@else Metrics cover the submitted delivery reports for this period.@endif</p>
         <dl class="stats-list">
             @foreach(['impressions' => 'Impressions', 'clicks' => 'Ad clicks', 'spend_cents' => 'Ad spend', 'attributed_sales_cents' => 'Ad-attributed sales'] as $key => $label)
                 <div><dt>{{ $label }}</dt><dd>{{ $ads[$key] === null ? 'Unavailable' : (str_ends_with($key, '_cents') ? $money($ads[$key]) : number_format($ads[$key])) }}</dd></div>
             @endforeach
+            <div><dt>Click-through rate (CTR)</dt><dd>{{ $ads['ctr'] === null ? 'Unavailable' : number_format($ads['ctr'], 2).'%' }}</dd></div>
         </dl>
+        <small>Ad clicks divided by reported impressions. Local Ad pilot counts appear separately under Manage advertising.</small>
     </section>
 </div>
 @endsection

@@ -1,6 +1,7 @@
 import { orderThread } from './marketplace-order-thread.js';
 import { recordDialogs } from './marketplace-record-dialog.js';
 import './marketplace-notice-counts.js';
+import './marketplace-reward-guide.js';
 import './marketplace-application-dialog.js';
 import './marketplace-pickup-clock.js';
 import './marketplace-variants.js';

@@ -29,6 +29,7 @@ async function fixture(page: Page, role = 'preview', tab = 'overview', simulated
             if (fs.existsSync(file)) return route.fulfill({contentType:'text/html',body:fs.readFileSync(file,'utf8')});
             return route.abort();
         }
+        if (url.pathname === '/advertising' && url.searchParams.get('maker')==='1') name='maker-advertising';
         if (url.pathname === '/qa/shopper') name='shopper';
         if (!name) return route.continue();
         const html=fs.readFileSync('storage/framework/testing/marketplace-console/'+name+'.html','utf8')
@@ -145,8 +146,32 @@ test('maker opens their sales trend, changes periods and reaches advertising', a
     await expect(page.getByRole('link', {name:'7 days'})).toHaveAttribute('aria-current', 'page');
     await page.getByText('Sales by day', {exact:true}).click();
     await expect(page.locator('.stats-values tbody tr')).toHaveCount(7);
-    await expect(page.getByRole('link', {name:'Manage advertising'})).toHaveAttribute('href', /\/advertising\?maker=1$/);
+    await expect(page.getByText('Click-through rate (CTR)', {exact:true})).toBeVisible();
+    const manage = page.getByRole('link', {name:'Manage advertising'});
+    await expect(manage).toHaveAttribute('href', /\/advertising\?maker=1$/);
     await noOverflow(page);
+    await manage.click();
+    const form = page.locator('#placement-request');
+    await expect(form.getByRole('button',{name:'Send free inquiry'})).toBeVisible();
+    await expect(page.locator('.ad-pick input')).toHaveCount(6);
+    await form.locator('[name="title"]').fill('Spring ceramics');
+    await form.locator('[name="brief"]').fill('Hand-painted bowls');
+    await form.locator('[name="desired_start"]').fill('2027-02-01');
+    for (const width of [320,390,1280]) {
+        await page.setViewportSize({width,height:844});
+        for (const place of ['maker_feed','home','shop','market','mondays','region']) {
+            const card=page.locator('.ad-pick').filter({has:page.locator('input[value="'+place+'"]')});
+            await card.click();
+            await expect(form.locator('.quote-'+place)).toBeVisible();
+            await expect(form.locator('.ad-pricing strong:visible')).toHaveCount(1);
+            expect(await form.evaluate(element=>{
+                const f=element as HTMLFormElement;
+                const data=new FormData(f);
+                return [f.checkValidity(),data.get('placement'),data.get('use_listed_price'),data.get('budget')];
+            })).toEqual([true,place,'1','']);
+        }
+        await noOverflow(page);
+    }
     expect(errors).toEqual([]);
     expect(writes).toEqual([]);
 });
@@ -171,12 +196,28 @@ test('maker payout setup and statements stay readable on phones and desktop', as
         const transfer = page.locator('.mf-next');
         await expect(transfer.getByText('Next transfer', { exact: true })).toBeInViewport();
         await expect(transfer.getByText('After setup', { exact: true })).toBeVisible();
-        for (const label of ['Maker agreement', 'Shop setup', 'See orders', 'Get help']) await expectControl(label);
+        for (const label of ['Maker agreement', 'Shop setup', 'Learn about rewards', 'See orders', 'Get help']) await expectControl(label);
         const guide = page.locator('.mf-explainer summary');
         await expect(guide).toHaveText('How payouts work');
+        const controls = page.locator('.mf-guide > a, .mf-guide > details > summary');
+        const expectSeparateControls = async () => {
+            await expect(controls).toHaveCount(3);
+            const rects = await controls.evaluateAll(links => links.map(link => link.getBoundingClientRect().toJSON()));
+            for (const [i, rect] of rects.entries()) {
+                expect(rect.left).toBeGreaterThanOrEqual(0);
+                expect(rect.right).toBeLessThanOrEqual(width);
+                expect(rect.height).toBeGreaterThanOrEqual(44);
+                for (const other of rects.slice(i + 1)) {
+                    expect(rect.right <= other.left || other.right <= rect.left
+                        || rect.bottom <= other.top || other.bottom <= rect.top).toBe(true);
+                }
+            }
+        };
+        await expectSeparateControls();
         expect((await guide.boundingBox())?.height).toBeGreaterThanOrEqual(44);
         await guide.click();
         await expect(page.getByText(/third US banking day/)).toBeVisible();
+        await expectSeparateControls();
         await noOverflow(page);
         await guide.click();
         const sale = page.locator('summary').filter({ hasText: 'Test market mug' });
@@ -453,4 +494,42 @@ test('shoppers read each maker’s own conversation, and organizers open dated v
     await noOverflow(page);
     expect(errors).toEqual([]);
     expect(writes).toEqual([]);
+});
+
+test('a maker can preview rewards without enrolling or changing payouts', async ({page}) => {
+    const {errors, writes} = await fixture(page, 'maker');
+    for (const width of [320, 390, 1280]) {
+        await page.setViewportSize({width, height:844});
+        await page.goto('/maker/1?tab=finance-setup');
+        await page.getByRole('link', {name:'Learn about rewards'}).click();
+        const guide = page.getByRole('dialog', {name:'Shop rewards'});
+        await expect(guide).toBeVisible();
+        await expect(guide.getByText('Preview only · Rewards are off')).toBeVisible();
+        await expect(guide.locator('[data-sale]')).toBeHidden();
+        await guide.getByText('Try the rewards calculator').click();
+        await expect(guide.locator('[data-paid]')).toHaveText('$19.00');
+        await expect(guide.locator('[data-payout]')).toHaveText('$16.28');
+        await expect(guide.locator('[data-month-field]')).toBeHidden();
+        await guide.getByRole('radio', {name:'Store credit'}).check();
+        await expect(guide.locator('[data-payout]')).toHaveText('$9.59');
+        const rates = guide.locator('[data-rate]');
+        await expect(rates).toHaveCount(4);
+        await guide.getByRole('radio', {name:'Off',exact:true}).check();
+        await expect(guide.locator('[data-payout]')).toHaveText('$10.19');
+        await guide.getByRole('radio', {name:'5%'}).check();
+        await guide.locator('[data-limit]').check();
+        await guide.locator('[data-near]').check();
+        await expect(guide.locator('[data-earned]')).toHaveText('$0.25');
+        await expect(guide.locator('[data-payout]')).toHaveText('$9.94');
+        await guide.locator('[data-cap]').fill('-1');
+        await expect(guide.locator('[data-issue]')).toBeVisible();
+        await expect(guide.locator('[data-payout]')).toBeHidden();
+        await guide.getByRole('radio', {name:'% off next order'}).check();
+        await expect(guide.locator('[data-payout]')).toHaveText('$16.28');
+        await noOverflow(page);
+        await guide.getByRole('button', {name:'Close'}).click();
+        await expect(guide).toBeHidden();
+    }
+    expect(writes).toEqual([]);
+    expect(errors).toEqual([]);
 });

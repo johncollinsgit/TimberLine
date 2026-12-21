@@ -6,7 +6,7 @@
 .shorts-empty a{padding:.7rem}
 .shorts-viewer .clip-sheet .video-views{display:block;color:#46554c;font-size:13px;margin:-12px 0 14px}
 .shorts-viewer .clip-sheet .preserve-lines{font-size:14px;overflow-wrap:anywhere}
-.clip-room{--frame:min(calc((100dvh - 32px)*.5625),100vw);--ink:#182c22;--line:#d6d9d2;--leaf:#254932;--white:white;background:#101110;color:white;font:500 15px/1.35 "Segoe UI",system-ui,sans-serif}
+.clip-room{--frame:min(calc((100dvh - 32px)*.5625),100vw);--ink:#182c22;--line:#d6d9d2;--leaf:#254932;--white:white;background:#101110;color:white;font:500 15px/1.35 var(--sans)}
 .clip-room.clip-enhanced{position:fixed;inset:0;z-index:1000;isolation:isolate;overflow:clip;height:100dvh;max-width:none;padding:0;margin:0}
 .clip-enhanced:before{content:"";background:linear-gradient(#0c100ebf,#111511dd),var(--clip-art) center/cover;inset:-56px;filter:blur(46px);position:absolute;z-index:-1}
 .clip-room *{box-sizing:border-box}
@@ -46,7 +46,7 @@
 .clip-room .clip-tag svg{margin-left:5px;flex:none}
 .clip-room .clip-tag span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .clip-room .clip-tag strong{font-weight:600;color:#f6dfaa;white-space:nowrap}
-.clip-room .clip-spotlight .clip-shop>:not([data-clip-shop-items]),.clip-room .clip-spotlight [data-clip-shop-items]>:not([data-clip-product]){display:none}
+.clip-room .clip-spotlight .clip-shop>:not([data-clip-shop-items],.clip-context),.clip-room .clip-spotlight [data-clip-shop-items]>:not([data-clip-product]){display:none}
 .clip-room .clip-spotlight [data-clip-shop-items]{margin-right:35px}
 .clip-room .clip-spotlight [data-clip-product]+[data-clip-product]{border-top:1px solid var(--line)}
 .clip-room .clip-spotlight .clip-shop-row:focus:not(:focus-visible){outline:none}
@@ -92,7 +92,7 @@
 .clip-room .clip-sheet{box-sizing:border-box;position:fixed;top:50%;left:calc(50% + var(--frame)*.5 + 22px);transform:translateY(-50%);right:auto;bottom:auto;margin:0;background:#fffefa;color:var(--ink);width:min(410px,calc((100vw - var(--frame))/2 - 38px));max-width:100%;max-height:86dvh;overflow:auto;overscroll-behavior:contain;box-shadow:0 8px 40px #0003;border:0;border-radius:18px;padding:20px;line-height:1.5}
 .clip-sheet::backdrop{background:rgba(0,0,0,.15)}
 .clip-room .clip-sheet h2{font:700 18px/1.25 "Segoe UI",system-ui,sans-serif;letter-spacing:-.025em;margin:3px 38px 20px 0;color:var(--ink)}
-.clip-room .clip-sheet .clip-close{background:#ebede8;border:none;float:right;border-radius:50%;color:var(--ink);font:400 24px/1 system-ui;display:grid;place-items:center;padding:0 0 3px;width:34px;height:34px;min-height:0}
+.clip-room .clip-sheet .clip-close{background:#ebede8;border:none;float:right;border-radius:50%;color:var(--ink);font:400 24px/1 system-ui;display:grid;place-items:center;padding:0 0 3px;width:44px;height:44px;min-height:44px}
 .clip-room .clip-option{display:flex;align-items:center;font:600 15px/1.35 system-ui,sans-serif;text-decoration:none;min-height:48px;width:100%;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);padding:8px 0}
 .clip-sheet .watch-guide{clear:both}
 .clip-sheet input[type=search]{width:100%;min-width:0;border-radius:8px;border:1px solid var(--line);padding:9px;background:#fff}
@@ -157,3 +157,21 @@
     .clip-sheet[open]{animation:clip-rise .2s ease-out}
     @keyframes clip-rise {from{opacity:0;translate:0 12px}to{opacity:1;translate:0 0}}
 }
+
+.clip-room .clip-quick,.clip-room .clip-context {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 8px}
+.clip-room .clip-quick {width:fit-content}
+.clip-room .clip-quick button,.clip-room .clip-choice button,.clip-room .clip-context>[data-ask-clip] {
+    display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:6px 16px;
+    font:650 14px/1.2 var(--sans);color:#163d2d;background:#fffcf3;border:1px solid #c2cfc3;border-radius:24px;cursor:pointer
+}
+.clip-room .clip-quick [data-ask-clip] {background:#10261fbb;color:white;border:1px solid #fff9}
+.clip-room .clip-spotlight .clip-context {margin-right:38px}
+.clip-room .clip-choice button[aria-pressed=true] {background:#174734;color:white}
+.clip-room .clip-choice small:empty {display:none}
+.clip-room [data-clip-product] .clip-choice {padding:0 0 8px 76px}
+.clip-room .clip-shop .clip-shop-row small {font-size:14px}
+
+.clip-room [data-sheet="comment"]>form[method="dialog"] {position:sticky;top:0;z-index:1;height:0;margin:0}
+.clip-room [data-sheet="comment"] .clip-close {box-shadow:0 0 0 3px #fffefa}
+.clip-room [data-sheet="comment"] .film-comments {padding-top:2.9rem}
+.clip-room [data-sheet="comment"] .film-answer {scroll-margin-top:48px}

@@ -16,6 +16,19 @@
         <a href="{{ route('marketplace.public.plus.preferences') }}">Text alerts</a>
         <a href="{{ route('marketplace.public.account.messages',['new'=>1]) }}">New message</a>
     </nav>
+    @unless($messages)
+        @if(session('video_alerts_result'))<p role="status">{{ session('video_alerts_result') }}</p>@endif
+        <details class="notice-video">
+            <summary>Video alerts · {{ $identity->video_notices_muted_at ? 'Off' : 'On' }}</summary>
+            <p>Get a notice here when someone comments on your shop’s video or replies to your comment.</p>
+            <form method="post" action="{{ route('marketplace.public.account.notifications.video-alerts') }}">
+                @csrf
+                <button class="button compact secondary" name="enabled" value="{{ $identity->video_notices_muted_at ? 1 : 0 }}">
+                    {{ $identity->video_notices_muted_at ? 'Turn on video alerts' : 'Turn off video alerts' }}
+                </button>
+            </form>
+        </details>
+    @endunless
     <ul class="market-notices">
         @forelse($items as $item)
             @if(in_array($item->kind, ['maker_chat', 'shopper_chat'], true))
@@ -114,6 +127,8 @@
                         <a class="text-link" href="{{ route('marketplace.public.pickup.maker', $item->maker_id) }}#arrangements">Review pickup arrangements</a>
                     @elseif($item->kind === 'pickup_ask')
                         <a class="text-link" href="{{ route('marketplace.public.pickup.asks') }}">View pickup requests</a>
+                    @elseif(in_array($item->kind, ['video_question', 'video_reply'], true))
+                        <a class="button compact" href="{{ route('marketplace.public.watch.discussion', $item->subject_id) }}">{{ $item->kind === 'video_reply' ? 'Read reply' : 'Open question' }}</a>
                     @elseif(in_array($item->kind, ['community_like', 'community_reply'], true))
                         <a class="text-link" href="{{ route('marketplace.public.community.permalink', $item->subject_id) }}">View conversation</a>
                     @elseif($item->kind === 'community_review')

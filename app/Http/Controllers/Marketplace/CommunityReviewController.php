@@ -80,7 +80,13 @@ class CommunityReviewController extends Controller
                             abort_unless(app(\App\Services\Marketplace\MakerCommunity::class)->names('person', [$item->identity_id])->isNotEmpty(), 409, 'The community profile is no longer public.');
                         }
                     }
-                    abort_if($item->parent_id && ! CommunityEntry::visible()->whereKey($item->parent_id)->exists(), 409, 'The original post is unavailable.');
+                    if ($item->parent_id && $item->video_id) {
+                        $parent = CommunityEntry::published($item->video_id)->whereNull('parent_id')->find($item->parent_id);
+                        abort_if(! $parent || ! $item->video->commentsEnabled() ||
+                            \App\Services\Marketplace\VideoComments::blocked($item->identity_id, $parent->identity_id), 409);
+                    } else {
+                        abort_if($item->parent_id && ! CommunityEntry::visible()->whereKey($item->parent_id)->exists(), 409, 'The original post is unavailable.');
+                    }
                 }
                 $item->update(['status' => $action === 'approve' ? 'published' : 'rejected', 'published_at' => $action === 'approve' ? now() : null, 'reviewed_by' => $request->user()->id]);
             } elseif ($action === 'hide' || $action === 'dismiss') {

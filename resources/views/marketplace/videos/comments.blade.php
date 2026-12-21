@@ -2,16 +2,20 @@
     <p>Comments are off for this video.</p>
 @else
 @php
-    ['viewer' => $commentViewer, 'authors' => $commentAuthors, 'comments' => $filmComments, 'origin' => $clipOrigin] =
+    ['viewer' => $commentViewer, 'authors' => $commentAuthors, 'comments' => $filmComments, 'origin' => $clipOrigin, 'focus' => $focusAnswer] =
         app(\App\Services\Marketplace\VideoComments::class)->panel(request(), $video);
     $commentErrors = $errors->getBag('videoComment'.$video->id);
     $commentRetry = $commentErrors->any();
+    $replyTo = $commentRetry && is_numeric(old('reply_to')) ? $filmComments->firstWhere('id', (int) old('reply_to')) : null;
 @endphp
 @once
     @push('head')
         <style>
             .film-comments{color:#173b2e;background:#fffef9;padding:clamp(.75rem,2vw,1.2rem);border-radius:.75rem;overflow-wrap:anywhere;text-align:left;min-width:0;font-size:1rem;line-height:1.5}
             .film-comments .film-answer{padding:1rem 0;border-top:1px solid #ded9c9}
+            .film-comments .film-answer[data-focus-answer]{background:#f5edd8;padding:.8rem;border-radius:.65rem}
+            .film-comments blockquote{margin:.4rem 0 .75rem;padding:.55rem .75rem;border-left:4px solid #86a590;color:#43594c;background:#f0f4e9}
+            .film-comments [data-replying]:not([hidden]){display:flex;gap:.6rem;justify-content:space-between;align-items:center;padding:.5rem;background:#edf3e9}
             .film-comments .film-answer p{white-space:pre-wrap;margin:.4rem 0}
             .film-comments .film-answer small,.film-comments small{color:#516557;line-height:1.45;font-size:.87rem}
             .film-comments form.stack{display:grid;gap:.65rem;min-width:0;margin:.65rem 0}
@@ -29,12 +33,17 @@
         <p role="status">{{ session('video_comment_'.$video->id) }}</p>
     @endif
     @if($commentViewer)
-        <form class="stack" method="post" action="{{ route('marketplace.public.watch.comments', $video->id) }}">
+        <form class="stack" data-public-comment method="post" action="{{ route('marketplace.public.watch.comments', $video->id) }}">
             @csrf
             <input type="hidden" name="request_key" value="{{ (string) Str::uuid() }}">
             <input type="hidden" name="video_revision" value="{{ $video->revision }}">
             @if($clipOrigin)<input type="hidden" name="clip_origin" value="{{ $clipOrigin }}">@endif
             @foreach($commentErrors->all() as $error)<div role="alert">{{ $error }}</div>@endforeach
+            <input type="hidden" name="reply_to" value="{{ $replyTo?->id }}" @disabled(!$replyTo)>
+            <div data-replying @if(!$replyTo) hidden @endif>
+                <span>Reply to <strong>{{ $replyTo?->public_name }}</strong></span>
+                <button class="button compact secondary" type="button" data-stop-reply>Cancel reply</button>
+            </div>
             <label>Leave a comment
                 <textarea name="body" rows="2" required maxlength="1500" placeholder="What caught your eye?">{{ $commentRetry && is_string(old('body')) ? old('body') : '' }}</textarea>
             </label>
@@ -61,14 +70,17 @@
             <small>Approved comments are public. Leave out contact details and order numbers.</small>
             <div class="inline-actions">
                 <button class="button compact">Submit comment</button>
-                <a class="text-link" href="{{ route('marketplace.public.community.mine') }}">My contributions</a>
+                <a class="button compact secondary" href="{{ route('marketplace.public.community.mine') }}">My contributions</a>
             </div>
         </form>
     @else
         <p><a class="text-link" href="{{ route('marketplace.public.account') }}">Sign in to comment</a> or report a concern.</p>
     @endif
     @forelse($filmComments as $comment)
-        <article class="film-answer">
+        <article class="film-answer" id="answer-{{ $comment->id }}" tabindex="-1" @if($focusAnswer?->is($comment)) data-focus-answer @endif>
+            @if($comment->parent)
+                <blockquote>{{ Str::limit($comment->parent->body, 120) }}</blockquote>
+            @endif
             <strong>{{ $comment->public_name }}</strong>
             <small>{{ match ($comment->actor_kind) { 'maker' => 'Maker', 'market' => 'Organizer', default => 'Member' } }} · <time datetime="{{ $comment->published_at->toIso8601String() }}">{{ $comment->published_at->format('M j, Y') }}</time></small>
             <p>{{ $comment->body }}</p>
@@ -82,6 +94,9 @@
                     </form>
                 </details>
             @elseif($commentViewer)
+                @unless($comment->parent_id)
+                    <button class="button compact secondary" type="button" data-reply-to="{{ $comment->id }}" data-reply-name="{{ $comment->public_name }}">Reply</button>
+                @endunless
                 @php($reportErrors = $errors->getBag('videoReport'.$comment->id))
                 <details @if($reportErrors->any()) open @endif>
                     <summary>Report this comment</summary>

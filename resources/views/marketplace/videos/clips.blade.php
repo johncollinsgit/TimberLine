@@ -50,6 +50,10 @@
                                 <span></span><strong></strong>
                             </button>
                         @endif
+                        <div class="clip-quick">
+                            <button type="button" data-open-shop aria-haspopup="dialog">Shop</button>
+                            @if($video->commentsEnabled())<button type="button" data-ask-clip aria-haspopup="dialog">Ask</button>@endif
+                        </div>
                         <a class="clip-maker" href="{{ $makerUrl }}">@include('marketplace.partials.craft-avatar', ['maker' => $video->maker])<strong>{{ $video->maker->name }}</strong></a>
                         <button class="clip-name" data-clip-open>{{ $video->title }}</button>
                     </div>

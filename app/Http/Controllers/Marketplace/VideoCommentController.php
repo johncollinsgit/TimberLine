@@ -23,6 +23,7 @@ class VideoCommentController extends Controller
         $destination = $this->comments->returnUrl($request, $video);
         try {
             $data = $request->validate([
+                'reply_to' => 'nullable|integer|min:1',
                 'request_key' => 'required|uuid', 'video_revision' => 'required|integer|min:0',
                 'actor' => 'required|string|max:40', 'public_name' => 'nullable|string|max:100',
                 'body' => 'required|string|max:1500', 'promise' => 'required|accepted',
@@ -33,6 +34,16 @@ class VideoCommentController extends Controller
         $this->comments->submit($viewer, $video, $data);
 
         return redirect()->to($destination)->with('video_comment_'.$videoId, 'Thanks. Your comment is waiting for review.');
+    }
+
+    public function show(int $entry): RedirectResponse
+    {
+        $item = VideoComments::visible()->with('video')->findOrFail($entry);
+        abort_unless($item->video->commentsEnabled() && $item->video->isPlayable(), 404);
+
+        return redirect()->route('marketplace.public.watch.show', [
+            'videoId' => $item->video_id, 'comments' => $item->video_id, 'answer' => $item->id,
+        ])->withFragment('answer-'.$item->id);
     }
 
     public function report(Request $request, int $videoId, int $entry, CommunityReports $reports): RedirectResponse

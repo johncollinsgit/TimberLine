@@ -323,3 +323,14 @@
     .stories-stream .community-photo { max-height: 420px; }
     .stories-stream .craft-empty { padding: 18px; }
 }
+
+.stories-stream .story-video .follow-action, .stories-stream header .follow-action {
+    font: 600 14px/1.1 var(--sans); width: auto; min-height: 44px; padding-inline: 11px;
+    border: 1px solid #afc8b5; border-radius: 12px; color: #193a2e; background: #edf5ec;
+    display: inline-flex; align-items: center; justify-content: center;
+}
+.stories-stream header .post-author { min-width: 0; overflow-wrap: anywhere; }
+
+.stories-start form {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.stories-start form input {min-width:0;flex:1 1 10rem;font:400 16px var(--sans);min-height:46px}
+.stories-start form button {min-height:46px;flex:1 0 auto}

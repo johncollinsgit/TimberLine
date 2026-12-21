@@ -184,7 +184,7 @@ export function mountClips(root, recordPlay) {
             url.pathname=canonical.pathname;
             url.searchParams.delete('cursor');
         }
-        for (const key of ['t','comments','comments_page','first']) url.searchParams.delete(key);
+        for (const key of ['t','comments','comments_page','answer','first']) url.searchParams.delete(key);
         url.hash=frame.id;
         try { history.replaceState(history.state,'',url); } catch { /* A rapid swipe may hit a browser limit. */ }
     }
@@ -247,6 +247,11 @@ export function mountClips(root, recordPlay) {
             return panel;
         };
         bindProductTag(frame,open);
+        frame.querySelector('[data-open-shop]')?.addEventListener('click', () => open('shop'));
+        frame.querySelectorAll('[data-ask-clip]').forEach(button => button.addEventListener('click', () => {
+            button.closest('dialog')?.close();
+            open('comment');
+        }));
         const actions=document.createElement('div');
         actions.id='clip-actions-'+frame.dataset.clipId;
         actions.className='clip-actions';

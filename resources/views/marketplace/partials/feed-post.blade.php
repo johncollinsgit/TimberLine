@@ -56,8 +56,8 @@
         @if($identity)<form action="{{ route('marketplace.public.maker.follow', $maker->slug) }}" method="post">@csrf
             <input type="hidden" name="following" value="{{ $followedMakers->has($maker->id) ? '0' : '1' }}">
             <input type="hidden" name="feed" value="{{ $following ? 'following' : 'all' }}"><input type="hidden" name="posts" value="{{ $posts->currentPage() }}"><input type="hidden" name="post_anchor" value="{{ $anchor }}">
-            <button class="follow-action" aria-label="{{ $followedMakers->has($maker->id) ? 'Unfollow' : 'Follow' }} {{ $maker->name }}">{{ $followedMakers->has($maker->id) ? '✓' : '+' }}</button>
-        </form>@else<a class="follow-action" href="{{ route('marketplace.public.join', ['maker' => $maker->slug, 'follow' => 1]) }}" aria-label="Sign in to follow {{ $maker->name }}">+</a>@endif
+            <button class="follow-action" aria-label="{{ $followedMakers->has($maker->id) ? 'Unfollow' : 'Follow' }} {{ $maker->name }}">{{ $followedMakers->has($maker->id) ? 'Following' : 'Follow' }}</button>
+        </form>@else<a class="follow-action" href="{{ route('marketplace.public.join', ['maker' => $maker->slug, 'follow' => 1]) }}" aria-label="Sign in to follow {{ $maker->name }}">Follow</a>@endif
     </header>
     <details data-share-post class="post-share">
         <summary aria-label="Share {{ $kind === 'video' ? 'video' : 'post' }}"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5M5 12v8h14v-8"/></svg></summary>

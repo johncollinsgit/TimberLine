@@ -1,3 +1,11 @@
+## Markets & Makers · Shorts, maker tools and ads · December 21, 2026
+
+Shoppers can save a featured product and follow the maker from a Short. A public question goes through moderation. An approved reply opens at the right thread. Following has a local starting point and comment alerts have a mute control.
+
+The marketplace uses Georgia headings and DM Sans for controls. Maker tools separate catalog, billing and payout setup. Finances has separate controls for shop setup, payout questions and the optional rewards preview. Organizers see private review details on demand. Booth confirmation comes before saved answers.
+
+Approved makers can reach **Advertise** from shop tools. The free inquiry leads to review. Maker Stats shows click-through rate for reported results and each Local Ad displays its own measured rate. See the [subscription concept](../markets-and-makers/advertising-review.md) and [sale terms and rewards](../markets-and-makers/return-visits.md) for the separate approval steps.
+
 ## Markets & Makers launch and payouts · December 21, 2026
 
 Launch checks name who owns each blocker and link to the next step. Makers

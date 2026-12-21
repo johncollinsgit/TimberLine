@@ -76,7 +76,18 @@ class NotificationController extends Controller
         $boothOrders = $boothLines->isEmpty() ? [] : OrderLine::whereKey($boothLines)
             ->whereIn('order_id', Order::forBuyer($identity)->where('test_mode', false)->select('id'))->pluck('order_id', 'id');
 
-        return response()->view('marketplace.notifications', compact('items', 'messages', 'shops', 'products', 'boothOrders'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.notifications', compact('identity', 'items', 'messages', 'shops', 'products', 'boothOrders'))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function videoAlerts(Request $request, MarketplaceAccess $access)
+    {
+        $identity = $access->identity($request) ?? abort(403);
+        $request->validate(['enabled' => 'required|boolean']);
+        $enabled = $request->boolean('enabled');
+        $identity->update(['video_notices_muted_at' => $enabled ? null : now()]);
+
+        return redirect()->route('marketplace.public.account.notifications')
+            ->with('video_alerts_result', $enabled ? 'Video alerts are on.' : 'Video alerts are off.');
     }
 
     public function read(Request $request, MarketplaceAccess $access, MarketplaceNotifications $notifications, ?string $key = null)

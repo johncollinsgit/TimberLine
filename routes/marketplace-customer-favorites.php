@@ -9,6 +9,8 @@ Route::post('/maker/{id}/selected-catalog/{selection}/fulfillment', [\App\Http\C
 Route::get('/account/favorites', [CustomerFavoritesController::class, 'index'])->name('account.favorites');
 Route::get('/account/notifications', [NotificationController::class, 'index'])->name('account.notifications');
 Route::get('/account/notifications/counts', [NotificationController::class, 'counts'])->middleware('throttle:60,1,mm-inbox-counts')->name('account.notifications.counts');
+Route::post('/account/notifications/video-alerts', [NotificationController::class, 'videoAlerts'])
+    ->middleware('throttle:30,1')->name('account.notifications.video-alerts');
 Route::post('/account/notifications/read', [NotificationController::class, 'read'])->name('account.notifications.read-all');
 Route::post('/account/notifications/{key}/read', [NotificationController::class, 'read'])
     ->where('key', '[a-f0-9]{64}')->name('account.notifications.read');

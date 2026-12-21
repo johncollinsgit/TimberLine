@@ -244,7 +244,10 @@ it('opens an event packing list, a private composer and a guest storefront from 
     if ($fixtures) {
         file_put_contents($directory.'/maker-today.html', $page->getContent());
     }
-    $this->get($url.'?tab=more')->assertOk()->assertSee('Find a tool')->assertSee('Shopify')->assertSee('Profile &amp; markets', false);
+    $this->get($url.'?tab=more')->assertOk()->assertSee('Find a tool')->assertSee('Shopify')->assertSee('Profile &amp; markets', false)
+        ->assertSeeText('Learn about rewards')->assertSeeText('Preview only · Rewards are off')
+        ->assertSeeText('$9.59')->assertSeeText('$10.19')->assertSeeText('Try the rewards calculator')
+        ->assertDontSeeText('Budget left this month');
     $this->get($url.'?tab=orders&pack='.$this->market->id)->assertOk()->assertSee('Pine candle 3')
         ->assertSee('Pine candle 1')->assertSee('2 units')->assertDontSee('4 units')->assertDontSee('Test item')->assertDontSee('Can you bring a pine candle?');
     $this->get($url.'?tab=orders&open=1')->assertOk()->assertSee('Pine candle 2')->assertDontSee('Test item');

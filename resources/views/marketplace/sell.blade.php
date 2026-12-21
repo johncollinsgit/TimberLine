@@ -89,7 +89,7 @@
                 </details>
                 <button type="submit" class="guide-primary" formaction="{{ route('marketplace.public.sell.website') }}" formnovalidate name="permission" value="1">Fill from my website</button>
                 <small>Use only a shop or file you have permission to copy.</small>
-                <button type="button" class="guide-link" data-guide-go="profile" data-skip-website>Enter details by hand</button>
+                <button type="button" class="button secondary" data-guide-go="profile" data-skip-website>Enter details by hand</button>
             </section>
             <section data-guide-step="profile">
                 @include('marketplace.partials.guide-progress', ['number' => 3, 'back' => 'website'])

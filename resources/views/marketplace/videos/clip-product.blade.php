@@ -33,6 +33,15 @@
                 </button>
             </form>
         @endif
+        @if(isset($saveActions[$tag->id]))
+            @php($saveAction = $saveActions[$tag->id])
+            <form method="post" action="{{ $saveAction['url'] }}" class="clip-choice" data-clip-choice>
+                @csrf
+                <input type="hidden" name="selected" value="{{ $saveAction['active'] ? 0 : 1 }}">
+                <button type="submit" aria-pressed="{{ $saveAction['active'] ? 'true' : 'false' }}" data-off="Save privately" data-on="Saved privately">{{ $saveAction['active'] ? 'Saved privately' : 'Save privately' }}</button>
+                <small role="status"></small>
+            </form>
+        @endif
         @if($card['affiliate'] ?? false)
             <small>Markets &amp; Makers may earn a commission. Check for “markets-and-makers” in the referral field on your quote.</small>
         @endif

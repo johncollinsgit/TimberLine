@@ -1,4 +1,5 @@
 import './marketplace-feed.js';
+import './marketplace-clip-community.js';
 import {mountClips} from './marketplace-clips.js';
 import {mountFilm} from './marketplace-film.js';
 import {mountTranscript} from './marketplace-transcript.js';

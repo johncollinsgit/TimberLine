@@ -212,6 +212,16 @@ class OperatorController extends Controller
                     $readiness['shipping_per_maker_cents'] = MarketplaceShopify::cents($native['shipping_per_maker']);
                 }
                 $readiness['promotion_bps'] = MarketplaceShopify::cents((string) $native['promotion_percent']);
+                if ($request->has('maker_sale_percent')) {
+                    abort_unless(config('marketplace.maker_sale_terms'), 403);
+                    $sale = $request->validate(['maker_sale_percent' => 'required|integer|min:0|max:10']);
+                    $readiness['maker_sale_bps'] = (int) $sale['maker_sale_percent'] * 100;
+                }
+                if ($readiness['promotion_bps'] && ! empty($readiness['maker_sale_bps'])) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'maker_sale_percent' => 'Choose a maker sale or a marketplace-funded discount. Only one may run at a time.',
+                    ]);
+                }
                 $readiness['free_shipping_promotion'] = $request->boolean('free_shipping_promotion');
                 if ($readiness['free_shipping_promotion']) {
                     $request->validate(['free_shipping_credit' => ['required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'], 'free_shipping_approved' => 'required|accepted']);

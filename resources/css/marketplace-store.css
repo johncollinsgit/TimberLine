@@ -310,7 +310,7 @@ dialog.mm-option-modal{width:min(480px,94vw);max-width:none;max-height:86vh;max-
     display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;
 }
 .mh-main .ms-store-header h2 {
-    overflow-wrap:anywhere; font:650 clamp(16px, 2.3vw, 21px)/1.3 Barlow, sans-serif;
+    overflow-wrap:anywhere; font:650 clamp(16px, 2.3vw, 21px)/1.3 var(--sans);
 }
 .ms-connected-label { display:inline-flex; align-items:center; gap:6px; color:#236448; font-size:14px; font-weight:600; }
 .ms-connected-label::before { content:""; width:8px; height:8px; border-radius:50%; background:#287555; }

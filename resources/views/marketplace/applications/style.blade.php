@@ -28,5 +28,19 @@
 .mm-call .floor-grid button,.mm-call .call-options label{transition:background-color .16s ease,transform .16s ease}
 .mm-call .floor-grid button:enabled:hover{transform:translateY(-2px);background:#f8dec0}
 }
+ .mm-call.call-response {max-width:45rem;padding-block:1rem}
+.mm-call.call-response :is(h1,h2) {font-size:clamp(1.32rem,4vw,1.8rem);letter-spacing:-.02em;line-height:1.18;margin-block:.75rem .4rem}
+.mm-call.call-response h2 {font-size:clamp(1.2rem,3vw,1.55rem);margin-top:0}
+.mm-call.call-response :is(p,.inline-actions) {margin-block:.6rem;line-height:1.4}
+.mm-call.call-response .call-note {padding:.25rem .65rem}
+.mm-call.call-response .button {min-height:44px;border-radius:.6rem}
+.mm-call.call-response :is(details,summary) {min-width:0}
+.mm-call.call-response summary {min-height:44px;display:flex;align-items:center;gap:.5rem;justify-content:space-between;list-style:none}
+.mm-call.call-response summary::-webkit-details-marker {display:none}
+.mm-call.call-response summary::after {content:'+';font:600 1.25rem var(--sans)}
+.mm-call.call-response details[open]>summary::after {content:'−'}
+.mm-call.call-response form.inline-actions {display:grid;grid-template-columns:1fr;gap:.25rem}
+.mm-call.call-response form.inline-actions>button {width:100%;font-size:1rem}
+.mm-call.call-response .paper {margin-block:.75rem}
 </style>
 @endpush

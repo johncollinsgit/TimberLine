@@ -7036,6 +7036,7 @@ CREATE TABLE `marketplace_identities` (
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `preferred_workspace` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `video_notices_muted_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `mm_identity_email` (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -16237,3 +16238,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (399,'2026_12_14_01
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (400,'2026_12_16_190001_create_website_wishlist_items',92);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (401,'2026_12_16_190002_create_website_product_reviews_table',92);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (402,'2026_12_16_010000_add_marketplace_text_choices',93);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (403,'2026_12_21_010000_add_marketplace_video_notice_choice',94);

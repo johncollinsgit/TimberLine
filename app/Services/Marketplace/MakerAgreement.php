@@ -21,6 +21,12 @@ final class MakerAgreement
 
     public const ACTION = 'maker.agreement_accepted';
 
+    public const SALE_VERSION = 1;
+
+    public const SALE_MAX_BPS = 1000;
+
+    private const SALE_CLAUSE = 'Markets & Makers may discount your eligible items by up to 10% for a marketplace sale. You cover the discount. We calculate commission on the discounted merchandise price, excluding tax and shipping. Discounts do not stack. Larger discounts and paid ads each need separate approval.';
+
     public function __construct(private MarketplaceRates $rates, private SellerLaunch $launch) {}
 
     /** Include the effective default even before the first listing, plus any item overrides. */
@@ -91,6 +97,26 @@ final class MakerAgreement
         return [$signed, $receipts];
     }
 
+    /** A prior rate signature alone never permits participation in a shop-funded sale. */
+    public static function saleReceipt(int $makerId, int $rateId): ?int
+    {
+        if (config('marketplace.checkout_provider') !== 'everbranch') {
+            return null;
+        }
+        [$signed] = self::signatures($makerId, $rateId);
+        $receipt = $signed->get($rateId);
+        if (! $receipt instanceof Audit) {
+            return null;
+        }
+        $terms = $receipt->details['agreement'] ?? [];
+
+        return ($terms['provider'] ?? null) === 'everbranch'
+            && ($terms['sale_version'] ?? null) === self::SALE_VERSION
+            && ($terms['sale_max_bps'] ?? null) === self::SALE_MAX_BPS
+            && ($terms['clauses']['Marketplace sales'] ?? null) === self::SALE_CLAUSE
+            ? $receipt->id : null;
+    }
+
     private function pricing(Maker $maker, RateAgreement $rate): array
     {
         if ($rate->kind !== MarketplaceRates::STANDARD || config('marketplace.checkout_provider') === 'shopify') {
@@ -125,8 +151,16 @@ final class MakerAgreement
             $cancellations .= ' Only under separately accepted cancellation terms may we recover your share of nonrefundable card fees after review if you cannot fulfill an order or send the wrong item.';
         }
 
+        $sales = [];
+        if (config('marketplace.maker_sale_terms') && $rate->kind === MarketplaceRates::STANDARD && config('marketplace.checkout_provider') === 'everbranch') {
+            $base['sale_version'] = self::SALE_VERSION;
+            $base['sale_max_bps'] = self::SALE_MAX_BPS;
+            $sales['Marketplace sales'] = self::SALE_CLAUSE;
+        }
+
         return $base + [
             'clauses' => [
+                ...$sales,
                 'Your shop' => 'Keep listings, stock and delivery times accurate. Honor orders and published returns. Use buyer details only to fulfill orders and resolve issues.',
                 'Payment and tax' => 'We collect payment and applicable sales tax at checkout. Keep your own business and tax records. Shopify checkout has separate terms.',
                 'Payouts' => "Until your first confirmed bank deposit, each sale must be fulfilled and held for at least {$days} days from payment. {$timing} Bank arrival can take longer.",

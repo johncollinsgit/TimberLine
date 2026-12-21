@@ -39,7 +39,7 @@ async function drawStory() {
     const { maker, market, date, time, booth } = canvas.dataset;
     const logo = kit.querySelector('.booth-logo');
     const art = kit.querySelector('.booth-art img');
-    await Promise.all([art.decode(), logo.decode(), document.fonts.load('700 80px Barlow')]);
+    await Promise.all([art.decode(), logo.decode(), document.fonts.load('700 80px "DM Sans"')]);
 
     ctx.fillStyle = '#fcf6e8';
     ctx.fillRect(0, 0, 1080, 1920);
@@ -58,7 +58,7 @@ async function drawStory() {
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const bold = '700 SIZE Barlow, sans-serif';
+    const bold = '700 SIZE "DM Sans", sans-serif';
     title(ctx, maker, 518, 224, 102, 'SIZE Georgia, serif');
     title(ctx, 'WILL BE AT', 685, 58, 40, bold, '#954d24');
     title(ctx, market, 862, 252, 94, bold);

@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
+use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\MakerVideo;
 use App\Services\Marketplace\MakerProfile;
 use App\Services\Marketplace\MakerVideoCatalog;
+use App\Services\Marketplace\MarketplaceAccess;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class ClipShopController extends Controller
@@ -29,8 +32,33 @@ class ClipShopController extends Controller
                 return ['tag' => $tag, 'card' => $card];
             })->filter();
 
+        $viewer = app(MarketplaceAccess::class)->identity(request());
+        $saveActions = [];
+        if ($viewer) {
+            $slugs = Listing::publiclyVisible()->where('maker_id', $video->maker_id)
+                ->whereIn('id', $products->pluck('card.listing_id')->filter())->pluck('slug', 'id');
+            $saved = DB::table('marketplace_product_preferences')->where('identity_id', $viewer->id)
+                ->whereIn('listing_id', $slugs->keys()->concat($products->pluck('tag.id')))
+                ->whereIn('kind', ['saved', 'video_tag'])->get(['kind', 'listing_id'])->groupBy('kind');
+            foreach ($products as ['tag' => $tag, 'card' => $card]) {
+                // A public, in-stock preview can be bookmarked while checkout is disabled.
+                if ($card['lane'] === 'marketplace' && $slugs->has($card['listing_id'])) {
+                    $key = $card['listing_id'];
+                    $kind = 'saved';
+                    $url = route('marketplace.public.product.preference', [$slugs[$key], $kind]);
+                } elseif ($card['lane'] === 'maker_store' && $card['available']) {
+                    $key = $tag->id;
+                    $kind = 'video_tag';
+                    $url = route('marketplace.public.watch.preview-save', [$video->id, $key]);
+                } else {
+                    continue;
+                }
+                $saveActions[$tag->id] = ['url' => $url, 'active' => $saved->get($kind, collect())->contains('listing_id', $key)];
+            }
+        }
+
         return response()->json([
-            'html' => view('marketplace.videos.clip-shop-items', compact('video', 'products', 'markets'))->render(),
+            'html' => view('marketplace.videos.clip-shop-items', compact('video', 'products', 'markets', 'saveActions'))->render(),
         ])->header('Cache-Control', 'private, no-store');
     }
 }

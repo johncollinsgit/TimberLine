@@ -39,10 +39,18 @@
             @if($posts->previousPageUrl())<a class="feed-page-link" rel="prev" href="{{ $posts->previousPageUrl() }}">Newer stories</a>@endif
             @include('marketplace.partials.feed-entries')
             @if($posts->isEmpty())
-                <div class="craft-empty"><h2>{{ $following ? 'Find your people.' : 'No stories yet.' }}</h2>
-                    <p>{{ $following ? 'Follow makers to keep up with their latest work.' : 'Meet the makers and find a market near you.' }}</p>
-                    <a class="button" href="{{ route('marketplace.public.makers') }}">Meet the makers</a>
-                    @if($following && !$identity)<a class="text-link" href="{{ route('marketplace.public.account') }}">Sign in to see who you follow</a>@endif
+                <div class="craft-empty stories-start">
+                    <h2>{{ $following && !$identity ? 'See who you follow' : 'Find makers near you' }}</h2>
+                    @if($following && !$identity)
+                        <a class="button" href="{{ route('marketplace.public.account') }}">Sign in</a>
+                    @else
+                        <p>Follow a maker to see their newest posts here.</p>
+                    @endif
+                    <form action="{{ route('marketplace.public.makers') }}" method="get" role="search">
+                        <input type="search" name="q" maxlength="100" placeholder="City or maker name" aria-label="City or maker name">
+                        <button class="button compact">Find makers</button>
+                    </form>
+                    <a class="button secondary" href="{{ route('marketplace.public.markets') }}">Explore market dates</a>
                 </div>
             @endif
             @if($posts->nextPageUrl())

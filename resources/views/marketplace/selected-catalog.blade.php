@@ -10,7 +10,7 @@
     @endif
     <header class="ms-heading">
         <h1>Shopify</h1>
-        <a class="text-link" href="{{ route('marketplace.public.maker', ['slug'=>$maker->slug, 'section'=>'products', 'visitor'=>1]) }}">View my shop</a>
+        <a class="button compact secondary" href="{{ route('marketplace.public.maker', ['slug'=>$maker->slug, 'section'=>'products', 'visitor'=>1]) }}">View my shop</a>
     </header>
     @php
         $wallets = collect($walletOptions)->keyBy('id');
@@ -38,16 +38,16 @@
     <section class="ms-connected">
         <div class="ms-store-header">
             <h2>{{ $connection->payload['domain'] }}</h2>
-            <span class="ms-connected-label">Connected</span>
+            <span class="ms-connected-label">Catalog connected</span>
         </div>
         <div class="ms-store-actions">
             <a class="button" href="{{ route('marketplace.public.bring', ['id'=>$maker->id, 'store'=>$connection->id]) }}">Choose products</a>
-            <a class="text-link" href="{{ $adminUrl }}/products">Edit in Shopify</a>
+            <a class="button compact secondary" href="{{ $adminUrl }}/products">Edit in Shopify</a>
         </div>
         @if(config('evergrove_channel.paid_enabled'))
-            <a class="text-link ms-billing" href="{{ $adminUrl }}/charges/{{ config('evergrove_channel.handle') }}/pricing_plans">Review Shopify billing</a>
+            <a class="button compact secondary ms-billing" href="{{ $adminUrl }}/charges/{{ config('evergrove_channel.handle') }}/pricing_plans">Review Shopify billing</a>
         @else
-            <p class="ms-billing">Checkout off until Shopify verifies billing.</p>
+            <p class="ms-billing">Choose products now. Paid checkout is off for this channel.</p>
         @endif
         @if($wallets->has($connection->id))
             @include('marketplace.partials.shop-pay-option', ['option' => $wallets->get($connection->id), 'showDomain' => false])
@@ -67,9 +67,9 @@
                 @if($channel === 'connected')
                     <p class="ms-channel"><strong>Sales channel connected</strong></p>
                     @if(config('evergrove_channel.paid_enabled'))
-                        <a class="text-link" href="https://admin.shopify.com/store/{{ Str::before($domain, '.') }}/charges/{{ config('evergrove_channel.handle') }}/pricing_plans">Review Shopify billing</a>
+                        <a class="button compact secondary" href="https://admin.shopify.com/store/{{ Str::before($domain, '.') }}/charges/{{ config('evergrove_channel.handle') }}/pricing_plans">Review Shopify billing</a>
                     @else
-                        <p>Checkout off until Shopify verifies billing.</p>
+                        <p>Choose products now. Paid checkout is off for this channel.</p>
                     @endif
                 @elseif(app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->enabled())
                     <details class="ms-channel" @if(in_array($channel,['prepared','expired','agreement_required'], true) || !$domain || $channel === 'unlinked') open @endif>

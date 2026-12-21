@@ -313,6 +313,10 @@ class StorefrontController extends Controller
             app(MakerFollows::class)->unfollow($identity, $maker);
         }
 
+        if ($request->expectsJson()) {
+            return response()->json(['selected' => $request->boolean('following')])->header('Cache-Control', 'private, no-store');
+        }
+
         if (isset($context['feed'])) {
             $params = array_filter(['feed' => $context['feed'] === 'following' ? 'following' : null, 'posts' => $context['posts'] ?? null]);
             $fragment = $context['feed'] === 'following' && ! $request->boolean('following') ? 'feed' : ($context['post_anchor'] ?? 'feed');

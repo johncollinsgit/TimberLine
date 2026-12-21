@@ -140,7 +140,11 @@ class WatchController extends Controller
         $marketsByVideo = WatchMarkets::forVideos($items);
         [$scope, $reactions] = $this->audience($request, $items);
 
-        return response()->view('marketplace.videos.clips', compact('videos', 'cardsByVideo', 'marketsByVideo', 'filters', 'maker', 'scope', 'reactions'))
+        $clipViewer = app(MarketplaceAccess::class)->identity($request);
+        $followedMakers = $clipViewer ? DB::table('marketplace_maker_follows')->where('identity_id', $clipViewer->id)
+            ->whereIn('maker_id', $items->pluck('maker_id'))->pluck('maker_id')->all() : [];
+
+        return response()->view('marketplace.videos.clips', compact('clipViewer', 'followedMakers', 'videos', 'cardsByVideo', 'marketsByVideo', 'filters', 'maker', 'scope', 'reactions'))
             ->header('Cache-Control', 'private, no-store');
     }
 

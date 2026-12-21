@@ -14,6 +14,22 @@ class VideoComments
 {
     public function __construct(private MarketplaceAccess $access, private CommunityAuthors $authors) {}
 
+    public static function visible(): \Illuminate\Database\Eloquent\Builder
+    {
+        $films = MakerVideo::published()->select('id')
+            ->where(fn ($q) => $q->whereNull('studio_options->comments')->orWhere('studio_options->comments', true))
+            ->where(fn ($q) => $q->whereNull('studio_options->children')->orWhere('studio_options->children', false));
+
+        return CommunityEntry::published($films);
+    }
+
+    public static function blocked(int $one, int $two): bool
+    {
+        return DB::table('marketplace_friendships')->where([
+            'actor_kind' => 'person', 'low_id' => min($one, $two), 'high_id' => max($one, $two),
+        ])->where(fn ($q) => $q->where('low_blocked', true)->orWhere('high_blocked', true))->exists();
+    }
+
     public function panel(Request $request, MakerVideo $video): array
     {
         // A clip shelf can render several comment panels in the same request.
@@ -27,15 +43,25 @@ class VideoComments
             $origin = Crypt::encryptString(json_encode([$video->id, max(1, $request->integer('page', 1)), $request->filled('maker')], JSON_THROW_ON_ERROR));
         }
         $page = $request->integer('comments') === $video->id ? max(1, min(10000, $request->integer('comments_page'))) : 1;
-        $comments = CommunityEntry::published($video->id)->where('video_revision', $video->revision)
-            ->latest('published_at')->latest('id')->simplePaginate(10, ['id', 'body', 'identity_id', 'actor_kind', 'public_name', 'published_at'], 'comments_page', $page);
+        $visible = CommunityEntry::published($video->id)->where('video_revision', $video->revision);
+        $focus = null;
+        if ($request->integer('comments') === $video->id && $request->integer('answer') > 0) {
+            $focus = (clone $visible)->find($request->integer('answer'));
+            if ($focus) {
+                $newer = (clone $visible)->where(fn ($query) => $query->where('published_at', '>', $focus->published_at)
+                    ->orWhere(fn ($same) => $same->where('published_at', $focus->published_at)->where('id', '>', $focus->id)))->count();
+                $page = intdiv($newer, 10) + 1;
+            }
+        }
+        $comments = $visible->with('parent:id,public_name,body')->latest('published_at')->latest('id')
+            ->simplePaginate(10, ['id', 'parent_id', 'body', 'identity_id', 'actor_kind', 'public_name', 'published_at'], 'comments_page', $page);
         $comments->appends(['comments' => $video->id])->fragment('video-comments-'.$video->id);
         if ($origin) {
             $comments->appends(array_filter(['page' => $request->integer('page') > 1 ? $request->integer('page') : null,
                 'maker' => $request->filled('maker') ? $video->maker->slug : null]))->fragment('clip-'.$video->id);
         }
 
-        return compact('viewer', 'authors', 'comments', 'origin');
+        return compact('viewer', 'authors', 'comments', 'origin', 'focus');
     }
 
     public function submit(Identity $viewer, MakerVideo $video, array $data): void
@@ -47,13 +73,19 @@ class VideoComments
             abort_unless($current->revision === (int) $data['video_revision'], 409, 'The video has changed. Review the new edition before commenting.');
             $actor = $this->authors->choices($viewer)->get($data['actor']);
             abort_unless($actor, 403);
+            $parent = null;
+            if (! empty($data['reply_to'])) {
+                $parent = CommunityEntry::published($current->id)->whereNull('parent_id')
+                    ->where('video_revision', $current->revision)->lockForUpdate()->findOrFail($data['reply_to']);
+                abort_if(self::blocked($viewer->id, $parent->identity_id), 403);
+            }
             $entry = CommunityEntry::firstOrCreate(['identity_id' => $viewer->id, 'request_key' => $data['request_key']], [
-                'video_id' => $current->id, 'video_revision' => $current->revision,
+                'video_id' => $current->id, 'video_revision' => $current->revision, 'parent_id' => $parent?->id,
                 'actor_kind' => $actor['kind'], 'maker_id' => $actor['maker_id'], 'market_id' => $actor['market_id'],
                 'public_name' => $actor['kind'] === 'customer' ? ($data['public_name'] ?? 'Market member') : $actor['name'],
                 'body' => $data['body'], 'status' => 'pending',
             ]);
-            abort_unless($entry->video_id === $current->id && $entry->video_revision === $current->revision, 409);
+            abort_unless($entry->parent_id === $parent?->id && $entry->video_id === $current->id && $entry->video_revision === $current->revision, 409);
         }, 3);
     }
 

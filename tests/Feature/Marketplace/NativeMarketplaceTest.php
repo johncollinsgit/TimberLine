@@ -3690,3 +3690,38 @@ test('card confirmation recovers an approved hold or expires the original reserv
     expect($checkout->provider_cart)->not->toHaveKey('confirmation_check')
         ->and($state->captures)->toBe(0)->and(Checkout::count())->toBe(1);
 })->with([true, false]);
+
+test('a signed maker sale keeps the same sale price from the bag to the frozen payment and refund', function (): void {
+    $f = nativeMarketFixture();
+    config(['marketplace.maker_sale_terms' => true]);
+    $settings = app(MarketplaceAccess::class)->settings();
+    $settings->update(['readiness' => [...$settings->readiness, 'promotion_bps' => 0, 'maker_sale_bps' => 1000, 'promotion_subsidy_limit_cents' => 0]]);
+    $base = 'https://marketsandmakers.test';
+    $this->post($base.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => 'shipping'])->assertRedirect('/cart');
+    $this->get($base.'/cart')->assertOk()->assertDontSee('Save $5.00')->assertSee('$56.00');
+    RateAcceptance::where('maker_id', $f['maker']->id)->delete();
+    $agreements = app(\App\Services\Marketplace\MakerAgreement::class);
+    $offer = $agreements->review($f['maker'], $f['identity'])['agreements']->first();
+    $agreements->accept($f['maker'], $f['identity'], $f['rate']->id, $offer['digest']);
+    $this->get($base.'/cart')->assertOk()->assertSee('Save $5.00 from Native Maker')->assertSee('$51.00');
+    $refunds = [];
+    $state = 'complete';
+    nativeMarketFake($f, $refunds, $state);
+    $this->post($base.'/checkout', ['group' => 'shipping', 'uuid' => (string) Str::uuid()])->assertRedirect('https://checkout.stripe.com/c/pay/cs_test_nativefixture');
+    $checkout = Checkout::sole();
+    $line = $checkout->snapshot['lines'][0];
+    expect($line['maker_sale']['regular_unit_cents'])->toBe(5000)->and($line['maker_sale']['discount_unit_cents'])->toBe(500)
+        ->and($line['price_cents'])->toBe(4500)->and($line['net_unit_cents'])->toBe(4500)->and($line['fees']['marketplace_cents'])->toBe(450)
+        ->and($line['maker_total_cents'])->toBe(3890)->and($line['discount_unit_cents'])->toBe(0);
+    $settings->update(['readiness' => [...$settings->readiness, 'maker_sale_bps' => 0]]);
+    $native = app(MarketplaceNativeCheckout::class);
+    $order = $native->reconcile($checkout);
+    $native->reconcile($checkout->fresh());
+    expect(Order::count())->toBe(1)->and($order->merchandise_cents)->toBe(4500)->and($order->discount_cents)->toBe(0)
+        ->and($order->lines()->sole()->maker_unit_cents)->toBe(3890);
+    $uuid = (string) Str::uuid();
+    foreach ([1, 2] as $try) {
+        $native->refund($order->lines()->sole(), 1, 600, 5457, $uuid, null);
+    }
+    expect(count($refunds))->toBe(1);
+});

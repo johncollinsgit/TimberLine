@@ -150,17 +150,26 @@ class MarketplaceNativeCheckout
     public function bagPrices(array $group, array $settings, bool $rated): array
     {
         $discount = 0;
+        $makerSavings = [];
         $shipping = [];
         $ships = $group['key'] === 'shipping';
         foreach ($group['lines'] as $entry) {
             $item = $entry['listing'];
-            $discount += MarketplaceRates::percentage($item->price_cents, (int) ($settings['promotion_bps'] ?? 0)) * $entry['quantity'];
+            if (! empty($settings['maker_sale_bps'])
+                && ($sale = MakerSale::quote($item, app(MarketplaceRates::class)->resolve($item), $settings))) {
+                $saved = $sale['maker_sale']['discount_unit_cents'] * $entry['quantity'];
+                $makerSavings[$item->id] = $saved;
+                $discount += $saved;
+            } else {
+                $discount += MarketplaceRates::percentage($item->price_cents, (int) ($settings['promotion_bps'] ?? 0)) * $entry['quantity'];
+            }
             if ($ships && ! $rated && empty($settings['free_shipping_promotion'])) {
                 $shipping[$item->maker_id] = max($shipping[$item->maker_id] ?? 0, $this->flatShipping($item, $settings));
             }
         }
 
-        return ['discount' => $discount, 'shipping' => $rated && $ships ? null : array_sum($shipping)];
+        return ['discount' => $discount, 'shipping' => $rated && $ships ? null : array_sum($shipping)]
+            + ($makerSavings ? ['maker_savings' => $makerSavings] : []);
     }
 
     public function prepare(Request $request, string $group, string $uuid, string $provider = 'stripe'): Checkout
@@ -232,10 +241,12 @@ class MarketplaceNativeCheckout
                     $policy = app(EventPickupOffers::class)->termsFor($listing, $group, $entry['quantity'], $viewer, $entry);
                 }
                 $amounts = $rates->checkoutAmounts($listing, $rate);
-                $discount = MarketplaceRates::percentage($listing->price_cents, $promotion);
-                abort_unless($listing->price_cents - $discount >= 50, 422, 'The discounted item must be at least $0.50.');
+                // Recheck the exact shop, rate and receipt under the existing checkout locks.
+                $amounts = (MakerSale::quote($listing, $rate, $settings->readiness ?? []) ?? []) + $amounts;
+                $discount = MarketplaceRates::percentage($amounts['price_cents'], $promotion);
+                abort_unless($amounts['price_cents'] - $discount >= 50, 422, 'The discounted item must be at least $0.50.');
                 $destination = app(ExternalOrderStores::class)->destination($listing, $entry['quantity'], $merchant['livemode']);
-                $lines[] = [...$destination, ...$policy, ...array_intersect_key($entry, ['video_tag_id' => true]), 'cart_key' => $entry['key'], 'listing_id' => $listing->id, 'maker_id' => $listing->maker_id, 'title' => $listing->title, 'lead_time' => MakerShippingSetup::prepEstimate($listing), 'quantity' => $entry['quantity'], 'images' => $listing->images, ...$amounts, 'discount_unit_cents' => $discount, 'net_unit_cents' => $listing->price_cents - $discount, 'revision' => $listing->revision, 'location_gid' => app(MarketplaceStock::class)->location($listing, $group)];
+                $lines[] = [...$destination, ...$policy, ...array_intersect_key($entry, ['video_tag_id' => true]), 'cart_key' => $entry['key'], 'listing_id' => $listing->id, 'maker_id' => $listing->maker_id, 'title' => $listing->title, 'lead_time' => MakerShippingSetup::prepEstimate($listing), 'quantity' => $entry['quantity'], 'images' => $listing->images, ...$amounts, 'discount_unit_cents' => $discount, 'net_unit_cents' => $amounts['price_cents'] - $discount, 'revision' => $listing->revision, 'location_gid' => app(MarketplaceStock::class)->location($listing, $group)];
                 if ($rated) {
                     $shippingEntries[] = ['listing' => $listing, 'quantity' => $entry['quantity']];
                 } elseif ($group === 'shipping') {

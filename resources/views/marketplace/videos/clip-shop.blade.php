@@ -3,6 +3,20 @@
         @include('marketplace.partials.craft-avatar', ['maker' => $video->maker])
         <span><strong>{{ $video->maker->name }}</strong><small>Visit shop</small></span>
     </a>
+    <div class="clip-context">
+        @if($clipViewer ?? null)
+            @php($isFollowed = in_array($video->maker_id, $followedMakers, true))
+            <form class="clip-choice" data-clip-choice method="post" action="{{ route('marketplace.public.maker.follow', $video->maker->slug) }}">
+                @csrf
+                <input type="hidden" name="following" value="{{ $isFollowed ? 0 : 1 }}">
+                <button type="submit" aria-pressed="{{ $isFollowed ? 'true' : 'false' }}" data-off="Follow" data-on="Following">{{ $isFollowed ? 'Following' : 'Follow' }}</button>
+                <small role="status"></small>
+            </form>
+        @else
+            <a class="button compact" href="{{ route('marketplace.public.join', ['maker' => $video->maker->slug, 'follow' => 1]) }}">Sign in to follow</a>
+        @endif
+        @if($video->commentsEnabled())<button type="button" data-ask-clip>Ask a question</button>@endif
+    </div>
     @foreach($markets ?? [] as $market)
         <a class="clip-shop-row" href="{{ $market['href'] }}">{{ $market['label'] }}</a>
     @endforeach
@@ -15,10 +29,10 @@
 
 @pushOnce('head', 'clip-shop-styles')
     <style>
-        .clip-shop{font:500 14px/1.35 system-ui,sans-serif;text-align:left;color:inherit}
+        .clip-shop{font:500 14px/1.35 var(--sans);text-align:left;color:inherit}
         .clip-shop .clip-shop-row{display:flex;align-items:center;gap:12px;text-align:left;min-height:52px;width:100%;box-sizing:border-box;padding:8px;border:0;border-radius:12px;background:transparent;color:inherit;text-decoration:none;font:inherit;cursor:pointer}
         .clip-shop .clip-shop-row:is(:hover,:focus-visible){background:color-mix(in srgb,currentColor 7%,transparent)}
-        .clip-shop .clip-shop-row:after{content:"";width:7px;height:7px;flex:none;margin:0 6px 0 auto;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(45deg);opacity:.63}
+
         .clip-shop .clip-shop-maker{width:calc(100% - 38px);padding-left:4px}
         .clip-shop .clip-shop-row img,.clip-shop .craft-avatar,.clip-shop time{flex:none;width:56px;height:56px;object-fit:cover;border-radius:10px}
         .clip-shop .clip-shop-maker .craft-avatar{display:grid;place-items:center;border-radius:50%}

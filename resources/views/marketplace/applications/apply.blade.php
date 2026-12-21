@@ -9,9 +9,9 @@
         <button type="button" class="button compact" data-application-done>Done</button>
     </section>
 @else
-<div class="page-shell mm-call">
+<div @class(['page-shell mm-call', 'call-response' => !$popup && $entry])>
     @unless($popup)
-        <a class="text-link" href="{{ route('marketplace.public.markets.show', $market->slug) }}">Back to the event</a>
+        <a class="button compact secondary" href="{{ route('marketplace.public.markets.show', $market->slug) }}">Back to the event</a>
     @endunless
     <h1>{{ $market->name }}</h1>
     <p>{{ $market->dateLabel() }} · {{ $market->address }}</p>
@@ -20,7 +20,7 @@
     @endif
     @if($maker && ! $popup)
         <div class="inline-actions">
-            <a class="text-link" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}?tab=markets">{{ $maker->name }} · All market dates</a>
+            <a class="button compact secondary" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}?tab=markets">{{ $maker->name }} · All market dates</a>
             @if($shops->count() > 1)<a class="text-link" href="{{ route('marketplace.public.applications.apply', $market->id) }}">Change shop</a>@endif
         </div>
     @endif
@@ -33,7 +33,13 @@
     @elseif($entry)
         <section class="paper">
             <h2>{{ \App\Models\Marketplace\MakerApplication::STATES[$entry->status] }}</h2>
-            @if($entry->feedback)<p class="call-note">{{ $entry->feedback }}</p>@endif
+            @if($entry->feedback)
+                @if($entry->status === 'confirmed')
+                    <details><summary>Earlier message from the organizer</summary><p class="call-note">{{ $entry->feedback }}</p></details>
+                @else
+                    <p class="call-note">{{ $entry->feedback }}</p>
+                @endif
+            @endif
             @if($vendor?->status === 'confirmed' && $market->status === 'published' && $maker?->status === 'approved')
                 <a class="text-link" href="{{ route('marketplace.public.organizer.messages', ['marketId' => $market->id, 'channel' => 'vendors']) }}">Vendor messages</a>
             @endif
@@ -41,19 +47,15 @@
                 @if($vendor)
                     <a class="button compact" href="{{ $vendor->privateUrl() }}">Review booth offer &amp; forms · {{ $vendor->rosterStatus() }}</a>
                 @elseif($entry->status === 'offered')
-                    <p>Confirm only if you can attend this date and agree to the terms below. Your shop will then appear on the public roster.</p>
+                    @if($entry->submission['fee'] ?? null)<p><strong>Booth fee · {{ $entry->submission['fee'] }}</strong></p>@endif
+                    @if($entry->submission['terms'] ?? null)<p class="call-note">{{ $entry->submission['terms'] }}</p>@endif
+                    <p>Confirm to accept the terms and add your shop to the public roster for this date.</p>
                 @elseif($entry->status === 'confirmed')
                     <p>You’re on the roster. {{ $participation?->booth ? 'Find your space at booth '.$participation->booth.'.' : 'Your booth assignment will appear here.' }}</p>
                 @elseif($entry->status === 'waitlisted')
                     <p>We’ll leave a note in your inbox if the organizer offers you a space.</p>
                 @endif
             @endunless
-            @if($entry->submitted_at)
-                <details @if($entry->status === 'offered') open @endif>
-                    <summary>What you submitted · {{ $entry->submitted_at->timezone($market->timezone)->format('M j, Y') }}</summary>
-                    @include('marketplace.applications.submission', ['response' => $entry->submission, 'shop' => $maker])
-                </details>
-            @endif
             @if($market->starts_at->isFuture() && in_array($entry->status, ['draft','submitted','revision','waitlisted','offered'], true))
                 @unless($vendor && $entry->status === 'offered')
                 <form class="inline-actions" method="post" action="{{ route('marketplace.public.applications.submit', [$market->id, $maker->id]) }}">
@@ -67,6 +69,12 @@
                     </details>
                 </form>
                 @endunless
+            @endif
+            @if($entry->submitted_at)
+                <details>
+                    <summary>What you submitted · {{ $entry->submitted_at->timezone($market->timezone)->format('M j, Y') }}</summary>
+                    @include('marketplace.applications.submission', ['response' => $entry->submission, 'shop' => $maker])
+                </details>
             @endif
         </section>
     @endif

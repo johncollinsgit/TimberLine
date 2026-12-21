@@ -52,6 +52,9 @@ class TaggedProductController extends Controller
         $card = $catalog->resolve($video->maker, $tag->product_key);
         abort_unless($card && $card['available'] && $card['lane'] === 'maker_store', 410);
         app(CustomerFavorites::class)->saveTag($viewer, $tag->id, $request->boolean('selected'));
+        if ($request->expectsJson()) {
+            return response()->json(['selected' => $request->boolean('selected')])->header('Cache-Control', 'private, no-store');
+        }
 
         return redirect()->route('marketplace.public.watch.preview', [$videoId, $tagId]);
     }

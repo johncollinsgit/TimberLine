@@ -34,6 +34,10 @@
                         @isset($terms['clauses']['Payouts'])
                             <p><strong>Payouts.</strong> {{ $terms['clauses']['Payouts'] }}</p>
                         @endisset
+                        @isset($terms['clauses']['Marketplace sales'])
+                            <p><strong>Marketplace sales.</strong> {{ $terms['clauses']['Marketplace sales'] }}</p>
+                            <p>At 10% off, a $20 item sells for $18. Your commission is calculated on $18.</p>
+                        @endisset
                         <details @if(!$terms['processing']) open @endif>
                             <summary>{{ $terms['clauses'] ? 'Fees, refunds and responsibilities' : 'Rate terms' }}</summary>
                             @include('marketplace.partials.maker-clauses', ['preview' => true])

@@ -58,6 +58,7 @@ return [
         fn (string $id): bool => ctype_digit($id) && (int) $id > 0,
     ))),
     'checkout_enabled' => (bool) env('MARKETPLACE_CHECKOUT_ENABLED', false),
+    'maker_sale_terms' => env('MARKETPLACE_MAKER_SALE_TERMS', false),
     'checkout_provider' => env('MARKETPLACE_CHECKOUT_PROVIDER', 'everbranch'),
     // Exactly one reviewed maker:listing:studio. Blank permits reads only.
     'shopify_stock_pilot' => env('MARKETPLACE_SHOPIFY_STOCK_PILOT'),

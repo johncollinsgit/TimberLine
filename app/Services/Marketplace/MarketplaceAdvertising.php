@@ -68,6 +68,15 @@ class MarketplaceAdvertising
             ->get()->keyBy('request_id');
     }
 
+    public static function clickThroughRate(?int $clicks, ?int $impressions): ?float
+    {
+        if ($clicks === null || $impressions === null || $impressions <= 0 || $clicks < 0) {
+            return null;
+        }
+
+        return round($clicks * 100 / $impressions, 2);
+    }
+
     public function summary(int $makerId, CarbonImmutable $from, CarbonImmutable $until): array
     {
         $campaigns = DB::table('marketplace_ad_requests')->where('maker_id', $makerId);
@@ -84,6 +93,9 @@ class MarketplaceAdvertising
         foreach ($fields as $field) {
             $summary[$field] = $row->$field === null ? null : (int) $row->$field;
         }
+
+        // Both totals must cover the same reported days. Never mix in browser pilot counts.
+        $summary['ctr'] = self::clickThroughRate($summary['clicks'], $summary['impressions']);
 
         return $summary;
     }

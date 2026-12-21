@@ -136,6 +136,10 @@
                             <a href="/products/{{ $item->slug }}"><strong>{{ $saved['title'] ?? $item->title }}{{ $item->variant_label ? ' · '.$item->variant_label : '' }}</strong></a>
                             <p>{{ $item->maker->name }}@if($row['current']['booth'] ?? null) · {{ $row['current']['booth'] }}@endif @unless($adjustable) · Qty {{ $quantity }} @endunless</p>
                             @if($estimate = $saved ? ($saved['lead_time'] ?? null) : \App\Services\Marketplace\MakerShippingSetup::prepEstimate($item))<p>Prep · {{ $estimate }}</p>@endif
+                            @php($makerSaving = $hold ? (($saved['maker_sale']['discount_unit_cents'] ?? 0) * $quantity) : ($price['maker_savings'][$item->id] ?? 0))
+                            @if($makerSaving)
+                                <p class="maker-saving">Save {{ '$'.number_format($makerSaving / 100, 2) }} from {{ $item->maker->name }}</p>
+                            @endif
                             @if(!$hold && isset($row['current']['cutoff_at']))
                                 @include('marketplace.pickup.deadline', ['until' => \Illuminate\Support\Carbon::parse($row['current']['cutoff_at']), 'formatted' => $row['current']['cutoff']])
                             @endif

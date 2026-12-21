@@ -1,0 +1,64 @@
+# Markets & Makers return visits
+
+This is the product plan for the period between market days. Keep the [invited pickup](launch-checklist.md), public marketplace sales and this work independently gated. The private role walkthrough covers 146 baseline views at 390 × 844 and 1440 × 900. Rehearsals, estimates, staging screenshots and private concepts are not evidence of a production transaction.
+
+## What can already be reused
+
+- The discovery feed mixes creators. Following is chronological. Native clips support playback, comments, sharing, product moments and market links. Watch later, a saved product, a public comment and a maker follow are distinct actions.
+- Community posts, photos and replies have moderation. Approved maker and organizer identities, friends, circles, sharing controls, private alerts and revocable Top 8 shares already exist. A contribution can stay pending or be removed.
+- Market Passport counts personal milestones for verified pickups, Top 8 makers and saved finds. MarketPerks checks separate event eligibility, funding evidence, commitments and redemption. A regular studio purchase cannot automatically redeem an event benefit.
+- The order-level buy-again question is private. Never republish that answer as a review. The existing card checkout uses Stripe Elements, eligible wallets and a separate eligible merchant Shopify checkout.
+
+## Delivery plan
+
+1. From a Short, open the featured product, save it privately, follow the maker, ask a public question and reopen the right approved reply. Keep the clip, scroll location and moderation context. Make an empty Following screen useful. Verify both the original upload and an approved re-edit.
+2. Make posting easy on phones. Offer camera, photo, short note and a longer studio journal. Reuse moderated attribution and image permission. Let an approved organizer introduce confirmed vendors, link to the correct date and booth and recap the show. Keep products and pickup promises current. Make circles, friends, Top 8, report, block, visibility and alert controls easy to find.
+3. On a collected receipt, show private progress and one useful next step. For a durable purchase like a wick trimmer, prefer a new candle or a gift from that shop. Recheck stock, current prices, taxes, cutoff and fulfillment before placing a fresh order.
+4. Accept a voluntary public product review only for an eligible, retained, fulfilled order line and its verified shopper. Keep concerns and return requests private. One recognition per member and eligible line, regardless of sentiment. Disclose the incentive before submission and on the review. Exclude duplicates, self-awards and test activity. A refund can reverse an award without silencing criticism. [FTC guidance](https://www.ftc.gov/business-guidance/resources/consumer-reviews-testimonials-rule-questions-answers).
+5. For returning buyers, evaluate [Stripe saved payment methods](https://docs.stripe.com/payments/save-customer-payment-methods) with a platform-scoped Customer and CustomerSession, an unchecked opt-in, signed-in customer selection and removal. Card details stay at Stripe. Preserve eligible wallets, verification, manual capture and explicit purchase confirmation. Never use maker bank accounts, login email matching, a different platform’s customer IDs or off-session charging.
+6. Improve mobile setup. Prioritize a camera, manual entry and a website. Keep CSV a secondary desktop import. Separate Shopify catalog health from checkout status, put booth decisions before submitted answers and separate internal scoring from applicant feedback.
+
+Proposed Top Maker pilot uses a rolling 90 days, 10 fulfilled orders across at least five independent buyers, at least 95% on-time fulfillment and three helpful contributions in separate weeks. These thresholds need a baseline before activation. Exclude testing, self-activity, paid placement and rating sentiment. Give makers the underlying counts, correction reasons and a human appeal. Rotate a separate New nearby slot for first-time makers who cannot yet qualify.
+
+## Shop rewards and marketplace sales
+
+[Try the shopper and maker examples](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/social/funding) · [M&M Advertising review](advertising-review.md)
+
+The calculator is an optional preview in **Shop tools** and **Finances**. It cannot enroll a shop, issue credit, change a sale or deduct a fee. The default preview is **% off next order**. The second choice is **Store credit**. Both are limited to the issuing maker. Rewards remain off until the owner explicitly enrolls. Never show an aggregate shopper wallet across unrelated makers.
+
+| Maker choice | What the shopper sees | Standard example |
+| --- | --- | --- |
+| Off | No reward | On a $12 order the maker keeps $10.19 |
+| 5% off next order | “5% off your next Modern Forestry order” | The original $12 sale still pays $10.19. A later $20 candle sells for $19. The maker keeps $16.28 after $1.90 commission and $0.82 processing |
+| 5% store credit | “You earned 60¢ at Modern Forestry” | The $12 sale sets aside 60¢. The maker keeps $9.59. Applying the funded 60¢ to a later $20 candle leaves $19.40 before tax |
+
+For coupons, present terms, eligibility, expiry and the saving at checkout. Apply once, never stack with another discount on the same item and restore unused eligibility after a cancelled purchase. No deduction until used. In a mixed bag, never reduce another shop’s proceeds. Confirm the final price, pickup date, eligibility and stock again when a shopper returns.
+
+For store credit, a monthly maximum is optional. Show the most the maker wants to give. Read the amount shoppers already earned from posted records. Never require the maker to key it in. If shoppers already earned $49.75 of a $50 maximum, the next eligible $12 order can earn 25¢, leaving $9.94 for the maker. In the preview, a clearly labeled example simulates that month. Issuance, redemption and real balances still require implementation and approval.
+
+### Separate agreement for a marketplace sale
+
+New, standard native agreements may include the separately versioned sale allowance below. Preserve original receipts and agreements, including legacy rate acceptance. Omission never supplies permission. Shopify checkout and negotiated pricing stay separate. The source control setting is `MARKETPLACE_MAKER_SALE_TERMS`, disabled by default. Do not switch on terms or an operator discount during a walkthrough or release.
+
+> Markets & Makers may discount your eligible items by up to 10% for a marketplace sale. You cover the discount. We calculate commission on the discounted merchandise price, excluding tax and shipping. Discounts do not stack. Larger discounts and paid ads each need separate approval.
+
+A 10% sale takes a $20 item to $18. At standard rates, $1.80 commission plus $0.79 processing leaves $15.41. For two participating shops selling a $20 candle and a $15 mug the shopper pays $31.50 before tax. If only the candle qualifies, the shopper pays $33. The standard processing fee is 3% plus 25¢ once per paid order, allocated by discounted merchandise value. Preserve existing negotiated and retail rates. A separate marketplace-funded subsidy follows its own original fee basis.
+
+When available, operator control starts at zero and accepts 0–10%. Recheck the exact shop, signed clause and applicable rate when creating checkout. Round item savings down to a cent to stay within the signed maximum. Freeze the original price, markdown, payment price and receipt reference. Test stale offers and existing holds, one eligible shop beside one excluded shop, refund retries, shipping, tax, and account statements before activation. Larger discounts, paid ad invoices and recurring placements must stay off until the owner separately approves the quote, scope and dates.
+
+### Acceptance before any reward enrollment
+
+- Record shop, actor, policy version, selected method and rate, effective date, timezone and optional maximum. Keep historical agreements, pending commitments and reserves intact. Agree on closure, refunds, accounting and outstanding obligations before issuing real rewards.
+- Reserve any budget atomically across concurrent orders. Expire abandoned reservations. Issue once after eligible paid fulfillment. Reverse unused credit on refunds, send spent-credit cases to review and preserve earned amounts when future issuance pauses.
+- Use integer cents and immutable policy and order references. Reconcile reserved, issued, redeemed, reversed and outstanding amounts per shop. Never deduct prepaid credit twice or combine it with platform income, sponsorships, other makers’ funds or the refund reserve.
+- Test opt-out, concurrent claims, order retries, month boundaries and cross-shop rejection. Keep private issue resolution, critical reviews, recognition and paid advertising independent.
+
+## Advertising and repeat sales
+
+Use the [advertising review](advertising-review.md) to compare the shopper card, owner signup and approval, one-time placement versus a monthly subscription, and renewal and cancellation controls. Review impressions, CTR, fulfillment, refunded sales and incremental contribution after spend. The existing managed flow takes a free inquiry. The [interactive walkthrough](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/social/ads) uses sample numbers. It cannot book a campaign.
+
+## Evidence and success measures
+
+The baseline ran ten local feature suites covering social, video, follows, feedback, favorites, discovery and perks. 98 tests passed initially. The three not run initially passed in separate fixture and encoder runs after enabling browser fixtures and supplying a compatible local FFmpeg/FFprobe. No production provider calls were used to validate social behavior. Demo orders, comments and submitted photos are isolated fixtures.
+
+For the first eligible cohort, compare 7-day and 28-day return visits, questions receiving a meaningful reply within 48 hours, opens of the correct reply, repeat fulfilled purchases by 60 days and on-time handoffs. Report each numerator, denominator, window and cohort size. Exclude test accounts, self-interactions, unfulfilled orders and fully refunded purchases. Track blocks, muted alerts, missing replies, refund and complaint rates alongside discovery share for new makers. Insufficient data is unknown. Avoid storing private message content, payment data or public purchase histories for analytics.

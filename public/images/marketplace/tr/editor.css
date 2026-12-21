@@ -49,7 +49,7 @@
 .example{color:#38463f;box-shadow:0 8px 34px #102f1f08}
 .preview-top,.sample-actions{display:flex;align-items:center;gap:16px}
 .preview-top .logo{flex:none;width:72px;height:72px;margin:0}
-.example h3{text-wrap:balance;font:580 clamp(24px,2.7vw,35px)/1.05 Fraunces,Georgia,serif;letter-spacing:-.03em;color:var(--ink)}
+.example h3{text-wrap:balance;font:580 clamp(24px,2.7vw,35px)/1.05 Georgia,Cambria,serif;letter-spacing:-.03em;color:var(--ink)}
 .preview-top p{margin-top:7px;color:#526459;font-size:14px}
 .sample-photo{margin:15px 0 12px;width:100%;object-fit:cover;aspect-ratio:2.75;border-radius:14px;object-position:center 52%}
 .sample-actions span{flex:1;text-align:center;color:var(--ink);border:1px solid var(--ink);border-radius:10px;font-size:15px;font-weight:600;padding:10px 4px}

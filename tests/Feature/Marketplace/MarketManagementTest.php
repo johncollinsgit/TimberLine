@@ -413,6 +413,8 @@ test('export marketplace management browser fixtures', function (): void {
         $response = $this->get('https://marketsandmakers.test/maker/'.$f['maker']->id.'/stats?days='.$days)->assertOk();
         file_put_contents($directory.'/maker-stats-'.$days.'.html', $response->getContent());
     }
+    $advertising = $this->get('https://marketsandmakers.test/advertising?maker='.$f['maker']->id)->assertOk();
+    file_put_contents($directory.'/maker-advertising.html', $advertising->getContent());
     // The fulfillment and participation forms use real customer-facing markup.
     foreach (['shipped', 'ready', 'collected'] as $action) {
         $sale = marketTestSale($f);
