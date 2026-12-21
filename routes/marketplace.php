@@ -191,6 +191,8 @@ if (config('marketplace.host')) {
         require __DIR__.'/marketplace-delivery.php';
         Route::post('/cart/delivery', [StorefrontController::class, 'delivery'])->middleware('throttle:30,1,mm-delivery')->name('cart.delivery');
         Route::post('/cart/shipping', [StorefrontController::class, 'shipping'])->middleware('throttle:6,1,mm-quote')->name('cart.shipping');
+        Route::get('/maker/{id}/quality', [\App\Http\Controllers\Marketplace\MakerQualityController::class, 'show'])->whereNumber('id')->name('maker.quality');
+        Route::post('/maker/{id}/quality', [\App\Http\Controllers\Marketplace\MakerQualityController::class, 'appeal'])->whereNumber('id')->middleware('throttle:6,1,mm-quality')->name('maker.quality.appeal');
         Route::get('/maker/{id}/launch', [\App\Http\Controllers\Marketplace\SellerLaunchController::class, 'show'])->whereNumber('id')->name('maker.setup');
         Route::post('/maker/{id}/launch', [\App\Http\Controllers\Marketplace\SellerLaunchController::class, 'update'])->whereNumber('id')->middleware('throttle:12,1,mm-launch')->name('maker.setup.save');
         Route::get('/cart', [StorefrontController::class, 'cart'])->name('cart');
@@ -319,6 +321,8 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     Route::post('/event-pickup/statements', [\App\Http\Controllers\Marketplace\EventPickupOperations::class, 'approve'])->name('pickup.statements');
     Route::post('/event-pickup/statements/{statementId}/refresh', [\App\Http\Controllers\Marketplace\EventPickupOperations::class, 'refresh'])->whereNumber('statementId')->name('pickup.refresh');
     Route::post('/event-pickup/statements/{statementId}/paid', [\App\Http\Controllers\Marketplace\EventPickupOperations::class, 'paid'])->whereNumber('statementId')->name('pickup.paid');
+    Route::get('/quality', [\App\Http\Controllers\Marketplace\MakerQualityController::class, 'index'])->name('quality');
+    Route::post('/quality/{appeal}', [\App\Http\Controllers\Marketplace\MakerQualityController::class, 'answer'])->whereNumber('appeal')->middleware('throttle:30,1,mm-quality-answer')->name('quality.answer');
     Route::get('/community', [\App\Http\Controllers\Marketplace\CommunityReviewController::class, 'index'])->name('community');
     Route::post('/community/product-reviews/{review}', [ProductReviewController::class, 'decide'])->whereNumber('review')->name('community.product-review');
     Route::post('/community/social-reports/{report}', [\App\Http\Controllers\Marketplace\CommunityReviewController::class, 'resolveReport'])->whereNumber('report')->name('community.social-report');

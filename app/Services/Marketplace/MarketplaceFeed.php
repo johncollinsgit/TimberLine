@@ -93,10 +93,30 @@ class MarketplaceFeed
         $excluded = app(MakerCommunity::class)->edges('person', $viewer->id)
             ->filter(fn ($edge) => $edge->low_blocked || $edge->high_blocked)->keys()->push($viewer->id);
 
-        return app(PublicDiscovery::class)->matchingMakers($term)
-            ->whereNotIn('id', Membership::select('maker_id')->where('active', true)->whereIn('identity_id', $excluded))
+        $makers = app(PublicDiscovery::class)->matchingMakers($term)
+            ->whereNotIn('id', Membership::select('maker_id')->where('active', true)->whereIn('identity_id', $excluded));
+
+        // A stable daily place for a newly opened local shop, independent of ads and reviews.
+        $new = null;
+        if ($town !== '') {
+            $window = [now()->subDays(30), now()];
+            $local = (clone $makers)->whereRaw('lower(city) = lower(?)', [$town])
+                ->whereBetween('approved_at', $window)->whereBetween('created_at', $window);
+            $count = $local->count();
+            if ($count) {
+                $offset = (intdiv(now()->timestamp, 86400) + $viewer->id) % $count;
+                $new = $local->orderBy('id')->offset($offset)->first();
+            }
+        }
+        $selection = $makers->when($new, fn ($q) => $q->whereKeyNot($new->id))
             ->when($town !== '', fn ($q) => $q->orderByRaw('case when lower(city) = lower(?) then 0 else 1 end', [$town]))
-            ->orderByDesc('approved_at')->orderByDesc('id')->limit(4)->get();
+            ->orderByDesc('approved_at')->orderByDesc('id')->limit($new ? 3 : 4)->get();
+        if ($new) {
+            $new->setAttribute('new_nearby', true);
+            $selection->prepend($new);
+        }
+
+        return $selection;
     }
 
     public function page(?Identity $identity, bool $following): LengthAwarePaginator

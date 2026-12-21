@@ -9,7 +9,7 @@
         <div class="start-maker">
             <a href="{{ route('marketplace.public.maker', $maker->slug) }}">
                 @include('marketplace.partials.craft-avatar')
-                <span><strong>{{ $maker->name }}</strong>@if($maker->city)<small>{{ $maker->city }}</small>@endif</span>
+                <span><strong>{{ $maker->name }}</strong>@if($maker->city)<small>@if($maker->new_nearby)New nearby · @endif{{ $maker->city }}</small>@endif</span>
             </a>
             <form method="post" action="{{ route('marketplace.public.maker.follow', $maker->slug) }}">
                 @csrf

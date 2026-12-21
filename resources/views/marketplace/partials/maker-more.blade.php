@@ -21,6 +21,7 @@
             'Pickups' => $base.'?tab=pickups',
             'Maker desk & booth fees' => $approved ? $base.'?tab=booth-fees' : null,
             'Customers' => $base.'?tab=customers',
+            'Top Maker' => $approved && config('marketplace.top_maker_preview') && ! request()->attributes->has('studio_maker') ? route('marketplace.public.maker.quality', $maker->id) : null,
             'Maker stats' => route('marketplace.public.maker.stats', $maker->id),
             'Finances & payouts' => $base.'?tab=earnings',
             'Cash box & SNAP closeout' => $approved ? route('marketplace.public.maker.closeout', $maker->id) : null,

@@ -3,6 +3,9 @@
 @section('content')
 <section class="panel community-page">
     <h1>Review community posts</h1>
+    @if(config('marketplace.top_maker_preview'))
+        <a class="button" href="{{ route('marketplace.operator.quality') }}">Top Maker reviews</a>
+    @endif
     <nav class="feed-tabs" aria-label="Community moderation">
         @foreach(['pending', 'reported', 'published'] as $tab)<a href="{{ route('marketplace.operator.community', ['filter' => $tab]) }}" @if($tab === $filter) aria-current="page" @endif>{{ ucfirst($tab) }}</a>@endforeach
     </nav>

@@ -1,3 +1,7 @@
+## Marketplace · Maker progress and discovery · December 21, 2026
+
+The [private Top Maker preview](../markets-and-makers/return-visits.md#top-maker-private-pilot) shows four targets and a human review option. Timing gaps are explicit. A separate New nearby spot rotates through recently opened local shops for shoppers starting their Following feed.
+
 ## Marketplace · Shopify settings · December 21, 2026
 
 The [Shopify settings](../markets-and-makers/return-visits.md#shopify-settings) screen separates catalog access, checkout eligibility and Shop Pay. Store and billing links stay tied to the current shop. Test stores do not prompt makers for live billing.

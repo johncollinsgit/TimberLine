@@ -39,6 +39,7 @@ beforeEach(function () {
 
 it('opens Following with makers from the shopper’s town and then shows only their choices, newest first', function () {
     config(['marketplace.basket_design_preview' => true]);
+    $this->maker->update(['approved_at' => now()->subDays(40)]);
     $url = $this->base.'/stories?feed=following';
     $this->get($url)->assertOk()->assertSee('See who you follow')->assertDontSee('data-first-follow');
     $this->withSession(['marketplace_identity' => $this->customer->id]);
@@ -62,6 +63,7 @@ it('opens Following with makers from the shopper’s town and then shows only th
     $empty = $this->get($url)->assertOk()->assertSee('data-first-follow')->assertDontSee('Do not share this')
         ->assertSeeInOrder(['River Loom', $this->maker->name, 'Meadow Stems'])
         ->assertDontSee('value="greenville"', false);
+    $empty->assertSee('New nearby');
     $export($empty, 'following');
     $export($this->get($url.'&near=Easley')->assertOk()->assertSee('Ember & Wick')
         ->assertDontSee($this->maker->name)->assertSee('data-clear'), 'easley');
@@ -351,4 +353,33 @@ it('keeps discovery and chronological follows in the Community tab in the privat
     $feed->assertSeeText('Community')->assertSeeText('Friends & circles')->assertDontSeeText('Only good news.');
     $this->get($this->base.'/stories?feed=following')->assertOk()->assertSeeText($this->note->body)
         ->assertDontSeeText($this->update->body);
+});
+
+it('rotates one new nearby maker daily without displacing search or revealing private profile data', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    $feed = app(\App\Services\Marketplace\MarketplaceFeed::class);
+    $this->withSession(['marketplace_identity' => $this->customer->id]);
+    $url = $this->base.'/stories?feed=following';
+    $this->get($url)->assertDontSee('New nearby');
+    DB::table('marketplace_customer_profiles')->insert(['identity_id' => $this->customer->id, 'town' => 'GREENVILLE', 'bio' => 'Private note']);
+    foreach (range(1, 5) as $n) {
+        Maker::create(['name' => "Studio $n", 'slug' => "studio-$n", 'city' => 'Greenville', 'story' => 'Woodwork',
+            'status' => 'approved', 'approved_at' => now()->subDay()]);
+    }
+    $days = [];
+    foreach (range(1, 6) as $day) {
+        $items = $feed->firstFollows($this->customer, '');
+        expect($items->pluck('id')->unique())->toHaveCount(4)
+            ->and($items->where('new_nearby', true))->toHaveCount(1)
+            ->and($items->first()->new_nearby)->toBeTrue()
+            ->and($feed->firstFollows($this->customer, '')->first()->id)->toBe($items->first()->id);
+        $days[] = $items->first()->id;
+        $this->travel(1)->day();
+    }
+    expect(array_unique($days))->toHaveCount(6);
+    $this->get($url)->assertSee('New nearby')->assertDontSee('Private note')->assertDontSee('GREENVILLE');
+    $this->get($url.'&near=Studio')->assertDontSee('New nearby');
+    Maker::where('id', '<>', $this->maker->id)->update(['status' => 'pending']);
+    $this->maker->update(['created_at' => now()->subDays(60)]);
+    $this->get($url)->assertDontSee('New nearby');
 });
