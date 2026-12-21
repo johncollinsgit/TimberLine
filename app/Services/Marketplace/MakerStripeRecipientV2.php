@@ -37,7 +37,7 @@ class MakerStripeRecipientV2
         ];
     }
 
-    public function status(array $account, bool $setup): string
+    public function status(array $account, bool $setup, bool $initialSetup = false): string
     {
         $responsibilities = $account['defaults']['responsibilities'] ?? [];
         abort_unless(($account['object'] ?? null) === 'v2.core.account'
@@ -67,20 +67,32 @@ class MakerStripeRecipientV2
             return 'verifying';
         }
 
-        return $this->schedule($account['id'], $setup);
+        return $this->schedule($account['id'], $setup, $initialSetup);
     }
 
-    private function schedule(string $id, bool $setup): string
+    private function schedule(string $id, bool $setup, bool $initialSetup): string
     {
         // The platform's v1 client uses Basil, whose Balance Settings object has top-level payouts.
         $client = $this->platform->client($id);
         $endpoint = MarketplaceSupplierTransfers::API.'balance_settings';
         $settings = $client->get($endpoint);
-        abort_unless($settings->successful() && $settings->json('object') === 'balance_settings', 502);
-        if ($setup && in_array($settings->json('payouts.schedule.interval'), ['manual', 'weekly', 'monthly'], true)) {
+        if (! $settings->successful()) {
+            throw new MakerPayoutProviderFailure('retrieve_payout_schedule', $settings);
+        }
+        abort_unless($settings->json('object') === 'balance_settings', 502);
+        $canSetDaily = in_array($settings->json('payouts.schedule.interval'), ['manual', 'weekly', 'monthly'], true)
+            && $settings->json('payouts.status') === 'enabled';
+        if ($initialSetup && $canSetDaily && ! $setup) {
+            // Stripe can finish review after the owner closes the onboarding window.
+            return 'bank_schedule';
+        }
+        if ($setup && $canSetDaily) {
             $settings = $client->withHeaders(['Idempotency-Key' => 'mm-daily-'.$id])
                 ->post($endpoint, ['payouts' => ['schedule' => ['interval' => 'daily']]]);
-            abort_unless($settings->successful() && $settings->json('object') === 'balance_settings', 502);
+            if (! $settings->successful()) {
+                throw new MakerPayoutProviderFailure('save_payout_schedule', $settings);
+            }
+            abort_unless($settings->json('object') === 'balance_settings', 502);
         }
 
         return $settings->json('payouts.schedule.interval') === 'daily' && $settings->json('payouts.status') === 'enabled'
@@ -101,9 +113,12 @@ class MakerStripeRecipientV2
             'account' => $id,
             'use_case' => ['type' => $type, $type => $details],
         ]);
+        if (! $link->successful()) {
+            throw new MakerPayoutProviderFailure('create_account_link', $link);
+        }
         $url = $link->json('url');
         $path = $dashboard ? 'express' : 'setup';
-        abort_unless($link->successful() && $link->json('object') === 'v2.core.account_link'
+        abort_unless($link->json('object') === 'v2.core.account_link'
             && $link->json('account') === $id && $link->json('livemode') === $this->platform->live()
             && $link->json('use_case.type') === $type && is_string($url)
             && preg_match('~\Ahttps://(?:accounts\.stripe\.com/r/'.$id.'#|connect\.stripe\.com/'.$path.'/)[^\s\\\\]+\z~D', $url), 502);

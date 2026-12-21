@@ -101,6 +101,28 @@ it('never substitutes a weekly schedule while the live calendar is unavailable',
     Http::assertNothingSent();
 });
 
+it('offers direct Stripe setup after consent without starting a provider request on its own', function () {
+    config([
+        'marketplace.stripe_platform.enabled' => true,
+        'marketplace.stripe_platform.live' => false,
+        'marketplace.stripe_platform.secret' => 'sk_test_market',
+        'marketplace.stripe_platform.account_id' => 'acct_market',
+    ]);
+    TenantPaymentAccount::create([
+        'tenant_id' => Store::sole()->tenant_id, 'provider' => 'stripe_connect', 'provider_account_id' => 'acct_market',
+        'status' => 'ready', 'charges_enabled' => true, 'payouts_enabled' => true, 'details_submitted' => true,
+        'metadata' => ['routing_mode' => 'direct'],
+    ]);
+
+    $this->get($this->screen)->assertDontSeeText('Set up payouts');
+    $this->post($this->base.'/rates', ($this->review)())->assertRedirect($this->screen);
+    $this->get($this->screen)->assertOk()->assertSeeText('Set up payouts')
+        ->assertSee('action="'.$this->base.'/payouts"', false)
+        ->assertDontSeeText('Continue to Finances');
+    Http::assertNothingSent();
+    expect(Operation::where('kind', 'mm_maker_recipient')->exists())->toBeFalse();
+});
+
 it('rejects a stale offer, a different signing owner, changed approval and revoked access', function () {
     $data = ($this->review)();
     $url = $this->base.'/rates';

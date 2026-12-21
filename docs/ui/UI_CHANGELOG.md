@@ -38,6 +38,13 @@ review revised shipping, tax and totals before removing items, or cancel the
 whole payment. The bag links back to the active checkout. Operators can
 review maker-caused costs and completed transfer reversals on Orders.
 
+## Markets & Makers payout setup · December 20, 2026
+
+Finances shows the bank setup status and next action above earnings. Owners can
+resume Stripe setup, check an existing connection, and see instructions and a
+reference when support is needed. Activity distinguishes net sale earnings
+from transfers and confirmed deposits in Payout history.
+
 ## Markets & Makers transfer estimates · December 19, 2026
 
 Shops on the business-day schedule see the next estimated transfer in Eastern time.

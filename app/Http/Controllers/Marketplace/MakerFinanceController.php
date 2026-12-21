@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
+use App\Services\Marketplace\MakerPayoutProviderFailure;
 use App\Services\Marketplace\MakerStripeOnboarding;
 use App\Services\Marketplace\MarketplaceAccess;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
@@ -32,12 +34,12 @@ class MakerFinanceController extends Controller
         abort_if($request->attributes->has('studio_maker'), 403);
         $maker = $this->access->maker($request, $id);
         $owner = $this->access->identity($request);
-        $back = route('marketplace.public.maker.dashboard', ['id' => $id, 'tab' => 'earnings']);
+        $back = route('marketplace.public.maker.dashboard', ['id' => $id, 'tab' => 'earnings']).'#payout-setup';
         $key = "marketplace.payouts.$id.$owner->id";
         if ($state !== null) {
             $handoff = $request->session()->get($key);
             if (! $handoff || $handoff['expires'] < now()->timestamp || ! hash_equals($handoff['state'], $state)) {
-                return redirect($back)->with('status', 'That link has expired. Check your payout setup here.');
+                return redirect($back, 303)->with('maker_payout_feedback', ['kind' => 'expired', 'maker_id' => $id]);
             }
             $request->session()->forget($key);
             if ($action === 'refresh' && ($handoff['action'] ?? null) === 'manage') {
@@ -53,15 +55,31 @@ class MakerFinanceController extends Controller
             if ($failure instanceof HttpExceptionInterface && $failure->getStatusCode() === 403) {
                 throw $failure;
             }
-            if ($action === 'start' && $this->onboarding->status($maker, $owner) === 'platform_blocked') {
-                return redirect($back, 303);
+            $httpStatus = $failure instanceof HttpExceptionInterface ? $failure->getStatusCode() : null;
+            $setup = $this->onboarding->status($maker, $owner);
+            $kind = match (true) {
+                $setup === 'platform_blocked', $httpStatus === 423 => 'blocked',
+                $setup === 'expired' => 'expired',
+                $httpStatus === 409 && $failure->getMessage() === 'payout_setup_in_progress' => 'busy',
+                default => 'unavailable',
+            };
+            $feedback = ['kind' => $kind, 'maker_id' => $id];
+            if (in_array($kind, ['blocked', 'unavailable'], true)) {
+                $feedback['reference'] = $this->onboarding->supportReference($maker, $owner) ?? 'MM-'.Str::upper(Str::random(10));
+                Log::warning('Marketplace maker payout setup could not be confirmed.', [
+                    'reference' => $feedback['reference'],
+                    'maker_id' => $maker->id,
+                    'action' => $action,
+                    'setup' => $setup,
+                    'status' => $httpStatus,
+                ] + ($failure instanceof MakerPayoutProviderFailure ? $failure->diagnostic : []));
             }
 
-            return redirect($back, 303)->withErrors(['payouts' => 'We couldn’t confirm your payout setup. Please try again.']);
+            return redirect($back, 303)->with('maker_payout_feedback', $feedback);
         }
 
         if (! $url) {
-            return redirect($back, 303)->with('status', 'Payout status checked with Stripe.');
+            return redirect($back, 303)->with('maker_payout_feedback', ['kind' => 'checked', 'maker_id' => $id]);
         }
         $request->session()->put($key, ['state' => $nonce, 'action' => $action, 'expires' => now()->addHours(2)->timestamp]);
 

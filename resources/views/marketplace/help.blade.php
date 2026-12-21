@@ -41,14 +41,14 @@
                 <label>Topic
                     <select name="topic">
                         @foreach(['Orders', 'Pickup', 'Shopify', 'Account', 'Other'] as $topic)
-                            <option @selected(old('topic') === $topic)>{{ $topic }}</option>
+                            <option @selected(old('topic', $payoutReference ? 'Account' : null) === $topic)>{{ $topic }}</option>
                         @endforeach
                     </select>
                 </label>
                 <label>How can we help?
-                    <textarea name="message" required minlength="5" maxlength="3000" aria-describedby="order-help">{{ old('message') }}</textarea>
+                    <textarea name="message" required minlength="5" maxlength="3000" aria-describedby="order-help">{{ old('message', $payoutReference ? "Payout setup reference: ".$payoutReference."\n\n" : '') }}</textarea>
                 </label>
-                <p id="order-help">For order questions, include the order number and maker’s name.</p>
+                <p id="order-help">{{ $payoutReference ? 'The reference helps us find the Stripe error. Keep bank and identity details in Stripe.' : 'For order questions, include the order number and maker’s name.' }}</p>
                 <button class="button">Send support request</button>
             </form>
         @else

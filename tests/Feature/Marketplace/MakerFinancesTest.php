@@ -19,7 +19,9 @@ use App\Services\Marketplace\MarketplaceStripePlatform;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Ramsey\Uuid\Uuid;
@@ -54,6 +56,7 @@ beforeEach(function () {
     $this->maker = Maker::create(['name' => 'Fern Pottery', 'slug' => 'fern-pottery', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Test pottery']);
     $this->membership = Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->owner->id, 'role' => 'owner', 'active' => true]);
     $this->screen = "https://marketsandmakers.test/maker/{$this->maker->id}?tab=earnings";
+    $this->payoutSetup = $this->screen.'#payout-setup';
     $this->start = "https://marketsandmakers.test/maker/{$this->maker->id}/payouts";
     $this->withSession(['marketplace_identity' => $this->owner->id]);
     $this->recipient = [
@@ -216,7 +219,8 @@ it('checks the live invite again before retrying an unconfirmed recipient', func
     $this->partialMock(MarketplaceStripePlatform::class)->shouldReceive('enabled')->andReturnTrue();
     Http::fake(['https://api.stripe.com/v1/account' => Http::response($this->platform),
         'https://api.stripe.com/v2/core/accounts' => Http::response([], 503)]);
-    $this->post($this->start, ['action' => 'start'])->assertSessionHasErrors('payouts');
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->payoutSetup)
+        ->assertSessionHas('maker_payout_feedback.kind', 'unavailable')->assertSessionHasNoErrors();
     $original = Operation::where('kind', 'mm_maker_recipient')->sole();
     config([$key => null]);
     $this->get($this->screen)->assertOk()->assertDontSeeText('Continue setup');
@@ -248,7 +252,7 @@ it('keeps an existing owner’s return and account management open after their l
         ->sole()[0]['use_case']['account_onboarding']['return_url'];
     config([$key => '']);
     $this->get($this->screen)->assertOk()->assertSeeText('Continue setup');
-    $this->get($callback)->assertRedirect($this->screen);
+    $this->get($callback)->assertRedirect($this->payoutSetup);
     $this->get($this->screen)->assertOk()->assertSeeText('Manage in Stripe');
     $this->post($this->start, ['action' => 'manage'])->assertRedirect($dashboard);
     expect(Http::recorded(fn ($r) => $r->url() === 'https://api.stripe.com/v2/core/accounts'))->toHaveCount(1);
@@ -315,9 +319,10 @@ it('resumes an expired Stripe link with the original recipient and verifies its 
     $this->get($links[0]['refresh_url'])->assertRedirect($this->url);
     $this->withSession(['marketplace_identity' => null])->get($links[1]['return_url'])->assertForbidden();
     $this->withSession(['marketplace_identity' => $this->owner->id]);
-    $this->get($links[0]['return_url'])->assertRedirect($this->screen);
+    $this->get($links[0]['return_url'])->assertRedirect($this->payoutSetup);
     expect($operation->fresh()->status)->toBe('incomplete');
-    $this->get($links[1]['return_url'])->assertRedirect($this->screen);
+    $this->get($links[1]['return_url'])->assertRedirect($this->payoutSetup)
+        ->assertSessionHas('maker_payout_feedback.kind', 'checked');
     $this->get($this->screen)->assertSeeText('Bank connected')->assertSeeText('US banking days')->assertDontSee('acct_maker');
     $this->post($this->start, ['action' => 'manage'])->assertRedirect('https://accounts.stripe.com/r/acct_maker#alu_test_dashboard');
     $this->get($links[2]['refresh_url'])->assertRedirect('https://accounts.stripe.com/r/acct_maker#alu_test_dashboard');
@@ -327,6 +332,84 @@ it('resumes an expired Stripe link with the original recipient and verifies its 
         ->and(Http::recorded(fn ($r) => $r->url() === 'https://api.stripe.com/v2/core/accounts'))->toHaveCount(1);
     $this->membership->update(['active' => false]);
     expect(app(MakerStripeOnboarding::class)->destination($this->maker->id))->toBeNull();
+});
+
+it('returns an expired Stripe callback to payout setup without making new provider requests', function () {
+    Http::fake([
+        'https://api.stripe.com/v1/account' => Http::response($this->platform),
+        'https://api.stripe.com/v2/core/accounts' => Http::response($this->incomplete),
+        'https://api.stripe.com/v2/core/account_links' => Http::response($this->link),
+    ]);
+
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->url);
+    $callback = Http::recorded(fn ($request) => $request->url() === 'https://api.stripe.com/v2/core/account_links')
+        ->sole()[0]['use_case']['account_onboarding']['return_url'];
+    $this->travel(3)->hours();
+
+    $this->get($callback)->assertRedirect($this->payoutSetup)
+        ->assertSessionHas('maker_payout_feedback.kind', 'expired')->assertSessionHasNoErrors();
+    $this->get($this->screen)->assertOk()->assertSeeText('Continue setup')->assertDontSee($callback);
+    Http::assertSentCount(3);
+});
+
+it('keeps the original Stripe account when the setup link fails and gives the maker a recovery path', function () {
+    Log::spy();
+    $privateProviderMessage = 'bank_1234 private Stripe setup diagnostic';
+    Http::fake([
+        'https://api.stripe.com/v1/account' => Http::response($this->platform),
+        'https://api.stripe.com/v2/core/accounts' => Http::response($this->incomplete),
+        'https://api.stripe.com/v2/core/accounts/acct_maker?*' => Http::response($this->incomplete),
+        'https://api.stripe.com/v2/core/account_links' => Http::sequence()
+            ->push(['error' => ['code' => 'api_error', 'message' => $privateProviderMessage]], 503, ['Request-Id' => 'req_Finance503'])
+            ->push($this->link),
+    ]);
+
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->payoutSetup)
+        ->assertSessionHas('maker_payout_feedback.kind', 'unavailable')->assertSessionHasNoErrors();
+    $reference = session('maker_payout_feedback.reference');
+    $this->get($this->screen)->assertOk()->assertSee('id="payout-setup"', false)
+        ->assertSeeText('Continue setup')->assertDontSee('req_Finance503')
+        ->assertDontSee($privateProviderMessage)->assertDontSee('acct_maker');
+    Log::shouldHaveReceived('warning')->withArgs(fn ($message, $context) => $context['reference'] === $reference
+        && $context['step'] === 'create_account_link' && $context['stripe_status'] === 503
+        && $context['stripe_request_id'] === 'req_Finance503' && $context['stripe_error_code'] === 'api_error'
+        && ! str_contains(json_encode($context), $privateProviderMessage))->once();
+    $operation = Operation::where('kind', 'mm_maker_recipient')->sole();
+    expect($operation->status)->toBe('incomplete')->and($operation->result['account'])->toBe('acct_maker');
+
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->url);
+    expect(Http::recorded(fn ($request) => $request->url() === 'https://api.stripe.com/v2/core/accounts'))->toHaveCount(1);
+    expect($operation->fresh()->result['account'])->toBe('acct_maker');
+});
+
+it('returns a neutral in-progress state if payout setup is already running', function () {
+    $makerId = $this->maker->id;
+    $key = Uuid::uuid5(Uuid::NAMESPACE_URL, "mm:recipient:test:acct_markets:{$makerId}")->toString();
+    $lock = Cache::lock('mm-payouts-'.$key, 150);
+    expect($lock->get())->toBeTrue();
+
+    try {
+        $this->post($this->start, ['action' => 'start'])->assertRedirect($this->payoutSetup)
+            ->assertSessionHas('maker_payout_feedback.kind', 'busy')->assertSessionHasNoErrors();
+        expect(Operation::where('kind', 'mm_maker_recipient')->exists())->toBeFalse();
+        Http::assertNothingSent();
+    } finally {
+        $lock->release();
+    }
+});
+
+it('distinguishes a marketplace Stripe verification failure from a maker problem', function () {
+    Http::fake(['https://api.stripe.com/v1/account' => Http::response([
+        'error' => ['message' => 'Private account configuration'],
+    ], 403)]);
+
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->payoutSetup)
+        ->assertSessionHas('maker_payout_feedback.kind', 'blocked')
+        ->assertSessionHas('maker_payout_feedback.maker_id', $this->maker->id)->assertSessionHasNoErrors();
+    $reference = session('maker_payout_feedback.reference');
+    expect($reference)->toMatch('/^MM-[A-Z0-9]{10}$/');
+    $this->get($this->screen)->assertOk()->assertSeeText($reference)->assertDontSee('Private account configuration');
+    Http::assertNotSent(fn ($request) => $request->method() === 'POST');
 });
 
 it('does not open another account for a manually assigned shop or a mismatched platform', function () {
@@ -356,7 +439,7 @@ it('resumes the original v1 Express account without creating another recipient',
         'https://api.stripe.com/v1/accounts/acct_legacy/login_links' => Http::response(['object' => 'login_link', 'url' => 'https://connect.stripe.com/express/acct_legacy/token']),
     ]);
     $this->post($this->start, ['action' => 'start'])->assertRedirect('https://connect.stripe.com/setup/c/acct_legacy/token');
-    $this->post($this->start, ['action' => 'check'])->assertRedirect($this->screen);
+    $this->post($this->start, ['action' => 'check'])->assertRedirect($this->payoutSetup);
     $this->post($this->start, ['action' => 'manage'])->assertRedirect('https://connect.stripe.com/express/acct_legacy/token');
     expect(app(MakerStripeOnboarding::class)->destination($makerId))->toBe('acct_legacy');
 });
@@ -369,7 +452,7 @@ it('authorizes automatic bank deposits during setup but pauses transfers on a la
         'https://api.stripe.com/v2/core/accounts/acct_maker?*' => Http::response($this->recipient),
         'https://api.stripe.com/v1/balance_settings' => Http::sequence()->push($manual)->push($this->daily)->push($manual),
     ]);
-    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->screen);
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->payoutSetup);
     $service = app(MakerStripeOnboarding::class);
     expect($service->destination($this->maker->id))->toBe('acct_maker');
     $client = app(MarketplaceStripePlatform::class)->client();
@@ -380,6 +463,30 @@ it('authorizes automatic bank deposits during setup but pauses transfers on a la
         && $r->hasHeader('Stripe-Account', 'acct_maker') && $r->data() === ['payouts' => ['schedule' => ['interval' => 'daily']]]);
 });
 
+it('offers an owner action if Stripe verifies the bank after the maker leaves onboarding', function () {
+    $manual = ['object' => 'balance_settings', 'payouts' => ['schedule' => ['interval' => 'manual'], 'status' => 'enabled']];
+    Http::fake([
+        'https://api.stripe.com/v1/account' => Http::response($this->platform),
+        'https://api.stripe.com/v2/core/accounts' => Http::response($this->incomplete),
+        'https://api.stripe.com/v2/core/account_links' => Http::response($this->link),
+        'https://api.stripe.com/v2/core/accounts/acct_maker?*' => Http::response($this->recipient),
+        'https://api.stripe.com/v1/balance_settings' => Http::sequence()->push($manual)->push($manual)->push($this->daily),
+    ]);
+
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->url);
+    $onboarding = app(MakerStripeOnboarding::class);
+    expect($onboarding->refreshPending())->toBe(1)
+        ->and($onboarding->status($this->maker, $this->owner))->toBe('bank_schedule')
+        ->and($onboarding->destination($this->maker->id))->toBeNull();
+    Http::assertNotSent(fn ($request) => $request->url() === 'https://api.stripe.com/v1/balance_settings' && $request->method() === 'POST');
+    $this->get($this->screen)->assertOk()->assertSeeText('Enable bank deposits')->assertSeeText('Check status');
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->payoutSetup);
+    expect($onboarding->destination($this->maker->id))->toBe('acct_maker');
+    $this->get($this->screen)->assertSeeText('Bank connected');
+    expect(Http::recorded(fn ($r) => $r->url() === 'https://api.stripe.com/v2/core/accounts'))->toHaveCount(1)
+        ->and(Http::recorded(fn ($r) => $r->url() === 'https://api.stripe.com/v1/balance_settings' && $r->method() === 'POST'))->toHaveCount(1);
+});
+
 it('refuses v2 recipients outside the agreed account, geography, capabilities and liability', function (string $path, mixed $invalid) {
     $recipient = $this->incomplete;
     data_set($recipient, $path, $invalid);
@@ -387,7 +494,8 @@ it('refuses v2 recipients outside the agreed account, geography, capabilities an
         'https://api.stripe.com/v1/account' => Http::response($this->platform),
         'https://api.stripe.com/v2/core/accounts' => Http::response($recipient),
     ]);
-    $this->post($this->start, ['action' => 'start'])->assertSessionHasErrors('payouts');
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->payoutSetup)
+        ->assertSessionHas('maker_payout_feedback.kind', 'unavailable')->assertSessionHasNoErrors();
     expect(app(MakerStripeOnboarding::class)->destination($this->maker->id))->toBeNull();
 })->with([
     ['livemode', true],
@@ -425,7 +533,7 @@ it('requires verified transfers and automatic bank deposits before releasing the
         'https://api.stripe.com/v2/core/accounts' => Http::response(array_replace_recursive($this->recipient, $changes)),
         'https://api.stripe.com/v1/balance_settings' => Http::response(['object' => 'balance_settings', 'payouts' => ['status' => 'disabled']]),
     ]);
-    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->screen);
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->payoutSetup);
     $this->get($this->screen)->assertSeeText($label)->assertDontSeeText('Bank connected');
     expect(app(MakerStripeOnboarding::class)->destination($this->maker->id))->toBeNull();
 })->with([
@@ -435,21 +543,31 @@ it('requires verified transfers and automatic bank deposits before releasing the
     'rejected account' => [['configuration' => ['recipient' => ['capabilities' => ['stripe_balance' => ['payouts' => ['status' => 'rejected']]]]]], 'Setup needs review'],
 ]);
 
-it('explains a platform profile denial and lets only the original owner resume the frozen setup', function () {
+it('explains a platform profile denial and lets only the original owner resume the frozen setup', function (string $stripeError, string $blockedReason) {
     Http::fake([
         'https://api.stripe.com/v1/account' => Http::response($this->platform),
         'https://api.stripe.com/v2/core/accounts' => Http::sequence()
-            ->push(['error' => ['code' => 'account_creation_losses_collector_unavailable', 'message' => 'Private Stripe diagnostic']], 400)
+            ->push(['error' => ['code' => $stripeError, 'message' => 'Private Stripe diagnostic']], 400)
             ->push($this->incomplete),
         'https://api.stripe.com/v2/core/account_links' => Http::response($this->link),
     ]);
 
-    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->screen)->assertSessionHasNoErrors();
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->payoutSetup)
+        ->assertSessionHas('maker_payout_feedback.kind', 'blocked')
+        ->assertSessionHas('maker_payout_feedback.maker_id', $this->maker->id)->assertSessionHasNoErrors();
+    $supportReference = session('maker_payout_feedback.reference');
+    expect($supportReference)->toMatch('/^MM-[A-Z0-9]{10}$/');
+    $supportUrl = route('marketplace.public.help', ['payout_reference' => $supportReference]);
     $this->get($this->screen)->assertOk()->assertSeeText('Payout setup paused')
-        ->assertSeeText('Retry setup')->assertDontSeeText('Continue setup')->assertDontSee('Private Stripe diagnostic');
-    $this->get($this->screen)->assertSeeText('Payout setup paused');
+        ->assertSeeText('Retry setup')->assertDontSeeText('Continue setup')
+        ->assertDontSee('Private Stripe diagnostic')->assertDontSee($stripeError);
+    $this->get($this->screen)->assertSeeText('Payout setup paused')
+        ->assertSeeText($supportReference)->assertSee($supportUrl);
+    $this->get($supportUrl)->assertOk()->assertSeeText('Payout setup reference: '.$supportReference)
+        ->assertSeeText('Keep bank and identity details in Stripe.');
     $operation = Operation::where('kind', 'mm_maker_recipient')->sole();
-    expect($operation->status)->toBe('reserved')->and($operation->result)->toBe(['blocked' => 'platform_profile'])
+    expect($operation->status)->toBe('reserved')
+        ->and($operation->result)->toBe(['blocked' => $blockedReason, 'support_reference' => $supportReference])
         ->and(app(MakerStripeOnboarding::class)->destination($this->maker->id))->toBeNull();
     Http::assertNotSent(fn ($r) => $r->url() === 'https://api.stripe.com/v2/core/account_links');
     $other = Identity::create(['email' => 'other@studio.example.test', 'active' => true]);
@@ -465,14 +583,17 @@ it('explains a platform profile denial and lets only the original owner resume t
         ->and($requests[1][0]->data())->toBe($requests[0][0]->data())
         ->and($operation->fresh()->result)->toBe(['account' => 'acct_maker']);
     $this->get($this->screen)->assertSeeText('Continue setup')->assertDontSeeText('Payout setup paused');
-});
+})->with([
+    'marketplace loss responsibility not accepted' => ['account_creation_losses_collector_unavailable', 'platform_profile'],
+    'marketplace registration required' => ['platform_registration_required', 'connect_registration'],
+]);
 
 it('requires review when a platform profile denial outlives the original retry window', function () {
     Http::fake([
         'https://api.stripe.com/v1/account' => Http::response($this->platform),
         'https://api.stripe.com/v2/core/accounts' => Http::response(['error' => ['code' => 'account_creation_losses_collector_unavailable']], 400),
     ]);
-    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->screen);
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->payoutSetup);
     $this->travel(29)->days();
     $this->get($this->screen)->assertSeeText('Setup needs review')->assertDontSeeText('Retry setup');
     $this->post($this->start, ['action' => 'start'])->assertForbidden();
@@ -482,10 +603,12 @@ it('requires review when a platform profile denial outlives the original retry w
 it('replays one frozen account request after an ambiguous result and stops before idempotency expires', function () {
     Http::fake(['https://api.stripe.com/v1/account' => Http::response($this->platform),
         'https://api.stripe.com/v2/core/accounts' => Http::response([], 503)]);
-    $this->post($this->start, ['action' => 'start'])->assertSessionHasErrors('payouts');
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->payoutSetup)
+        ->assertSessionHas('maker_payout_feedback.kind', 'unavailable')->assertSessionHasNoErrors();
     $this->owner->update(['email' => 'changed@studio.example.test']);
     $this->travel(2)->days();
-    $this->post($this->start, ['action' => 'start'])->assertSessionHasErrors('payouts');
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->payoutSetup)
+        ->assertSessionHas('maker_payout_feedback.kind', 'unavailable')->assertSessionHasNoErrors();
     $this->travel(28)->days();
     $this->post($this->start, ['action' => 'start'])->assertForbidden();
     $requests = Http::recorded(fn ($r) => $r->url() === 'https://api.stripe.com/v2/core/accounts')->values();
@@ -507,7 +630,8 @@ it('fails closed on a foreign recipient or an unsafe hosted onboarding link', fu
         'https://api.stripe.com/v2/core/accounts' => Http::response($recipient),
         'https://api.stripe.com/v2/core/account_links' => Http::response([...$this->link, 'url' => 'https://accounts.stripe.com.example.test/r/acct_maker#test']),
     ]);
-    $this->post($this->start, ['action' => 'start'])->assertSessionHasErrors('payouts');
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->payoutSetup)
+        ->assertSessionHas('maker_payout_feedback.kind', 'unavailable')->assertSessionHasNoErrors();
     expect(app(MakerStripeOnboarding::class)->destination($this->maker->id))->toBeNull();
     if ($issue !== 'unsafe link') {
         Http::assertNotSent(fn ($r) => str_contains($r->url(), 'account_links'));
