@@ -37,7 +37,7 @@ class MakerStripeRecipientV2
         ];
     }
 
-    public function status(array $account, bool $setup): string
+    public function status(array $account, bool $setup, bool $initialSetup): string
     {
         $responsibilities = $account['defaults']['responsibilities'] ?? [];
         abort_unless(($account['object'] ?? null) === 'v2.core.account'
@@ -67,10 +67,10 @@ class MakerStripeRecipientV2
             return 'verifying';
         }
 
-        return $this->schedule($account['id'], $setup);
+        return $this->schedule($account['id'], $setup, $initialSetup);
     }
 
-    private function schedule(string $id, bool $setup): string
+    private function schedule(string $id, bool $setup, bool $initialSetup): string
     {
         // The platform's v1 client uses Basil, whose Balance Settings object has top-level payouts.
         $client = $this->platform->client($id);
@@ -80,7 +80,13 @@ class MakerStripeRecipientV2
             throw new MakerPayoutProviderFailure('retrieve_payout_schedule', $settings);
         }
         abort_unless($settings->json('object') === 'balance_settings', 502);
-        if ($setup && in_array($settings->json('payouts.schedule.interval'), ['manual', 'weekly', 'monthly'], true)) {
+        $canSetDaily = in_array($settings->json('payouts.schedule.interval'), ['manual', 'weekly', 'monthly'], true)
+            && $settings->json('payouts.status') === 'enabled';
+        if ($initialSetup && $canSetDaily && ! $setup) {
+            // Stripe can finish review after the owner closes the onboarding window.
+            return 'bank_schedule';
+        }
+        if ($setup && $canSetDaily) {
             $settings = $client->withHeaders(['Idempotency-Key' => 'mm-daily-'.$id])
                 ->post($endpoint, ['payouts' => ['schedule' => ['interval' => 'daily']]]);
             if (! $settings->successful()) {

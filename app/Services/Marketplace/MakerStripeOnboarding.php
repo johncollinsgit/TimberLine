@@ -20,6 +20,8 @@ class MakerStripeOnboarding
 {
     private const KIND = 'mm_maker_recipient';
 
+    private const INITIAL_SETUP = ['reserved', 'incomplete', 'verifying', 'bank_schedule'];
+
     public function __construct(private MarketplaceStripePlatform $platform, private MakerStripeRecipientV2 $recipient) {}
 
     // The operation stores the original request, never the one-time link, KYC or bank details.
@@ -185,6 +187,20 @@ class MakerStripeOnboarding
         return $operation->result['support_reference'] ?? null;
     }
 
+    public function setupAction(Maker $maker, Identity $owner): ?array
+    {
+        if (! $owner->active || ! $maker->memberships()->where('identity_id', $owner->id)
+            ->where('role', 'owner')->where('active', true)->exists()) {
+            return null;
+        }
+
+        return match ($this->status($maker, $owner)) {
+            'new' => ['action' => 'start', 'label' => 'Set up payouts'],
+            'reserved', 'incomplete' => ['action' => 'start', 'label' => 'Continue in Stripe'],
+            default => null,
+        };
+    }
+
     private function reserve(Maker $maker, Identity $owner): Operation
     {
         return DB::transaction(function () use ($maker, $owner) {
@@ -249,7 +265,9 @@ class MakerStripeOnboarding
             abort_unless(($account['metadata'][$field] ?? null) === $value, 502);
         }
 
-        $status = $v2 ? $this->recipient->status($account, $setup) : $this->legacyStatus($account);
+        $status = $v2
+            ? $this->recipient->status($account, $setup, in_array($operation->status, self::INITIAL_SETUP, true))
+            : $this->legacyStatus($account);
         $operation->update(['status' => $status, 'result' => ['account' => $accountId]]);
 
         return $accountId;
@@ -292,7 +310,7 @@ class MakerStripeOnboarding
             abort_if($operation->status === 'reserved' && $action !== 'start', 409);
 
             $client = $this->client($operation);
-            $setup = in_array($action, ['start', 'return'], true) && in_array($operation->status, ['reserved', 'incomplete', 'verifying'], true);
+            $setup = in_array($action, ['start', 'return'], true) && in_array($operation->status, self::INITIAL_SETUP, true);
             $id = $this->account($client, $operation, $setup);
             if ($action === 'return' || $action === 'check') {
                 return null;

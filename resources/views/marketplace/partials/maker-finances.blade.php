@@ -20,7 +20,7 @@
         $canSchedule && $balance['pending'] > 0 => 'After fulfillment and review',
         $canSchedule => 'No payout due',
         $setup === 'verifying' => 'After verification',
-        in_array($setup, ['new', 'reserved', 'incomplete'], true) => 'After setup',
+        in_array($setup, ['new', 'reserved', 'incomplete', 'bank_schedule'], true) => 'After setup',
         default => 'Under review',
     };
     [$tone, $heading, $copy, $action, $button] = match ($setup) {
@@ -29,6 +29,7 @@
         'incomplete' => ['action', 'Finish payout setup', 'Stripe needs more information. Already submitted it? Check status here.', 'start', 'Continue setup'],
         'platform_blocked' => ['attention', 'Payout setup paused', 'Markets & Makers needs to finish its Stripe setup. You can resume here once it’s resolved.', 'start', 'Retry setup'],
         'verifying' => ['waiting', 'Verification in progress', 'Stripe is reviewing your details. Check here for an update.', 'check', 'Check status'],
+        'bank_schedule' => ['action', 'Finish bank setup', 'Stripe verified your details. Finish setup to turn on automatic bank deposits.', 'start', 'Enable bank deposits'],
         'ready' => ['success', 'Bank connected', $automatic
             ? ($businessDays ? 'Transfers start at 8 a.m. ET on US banking days.' : 'Transfers run Mondays at 8 a.m. ET. Bank delivery follows.')
             : 'Your payout details are verified. Payments still require review.', 'manage', 'Manage in Stripe'],
@@ -56,7 +57,7 @@
     $helpFirst = in_array($setup, ['platform_blocked', 'expired'], true) || $feedbackKind === 'blocked';
     $needsHelp = in_array($setup, ['platform_blocked', 'expired', 'support', 'offline'], true)
         || in_array($feedbackKind, ['blocked', 'unavailable'], true);
-    $canRecheck = in_array($setup, ['incomplete', 'ready'], true);
+    $canRecheck = in_array($setup, ['incomplete', 'ready', 'bank_schedule'], true);
 @endphp
 
 <section id="earnings" class="mf-finances" aria-labelledby="mf-title">

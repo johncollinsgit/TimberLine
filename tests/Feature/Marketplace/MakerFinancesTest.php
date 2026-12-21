@@ -463,6 +463,30 @@ it('authorizes automatic bank deposits during setup but pauses transfers on a la
         && $r->hasHeader('Stripe-Account', 'acct_maker') && $r->data() === ['payouts' => ['schedule' => ['interval' => 'daily']]]);
 });
 
+it('offers an owner action if Stripe verifies the bank after the maker leaves onboarding', function () {
+    $manual = ['object' => 'balance_settings', 'payouts' => ['schedule' => ['interval' => 'manual'], 'status' => 'enabled']];
+    Http::fake([
+        'https://api.stripe.com/v1/account' => Http::response($this->platform),
+        'https://api.stripe.com/v2/core/accounts' => Http::response($this->incomplete),
+        'https://api.stripe.com/v2/core/account_links' => Http::response($this->link),
+        'https://api.stripe.com/v2/core/accounts/acct_maker?*' => Http::response($this->recipient),
+        'https://api.stripe.com/v1/balance_settings' => Http::sequence()->push($manual)->push($manual)->push($this->daily),
+    ]);
+
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->url);
+    $onboarding = app(MakerStripeOnboarding::class);
+    expect($onboarding->refreshPending())->toBe(1)
+        ->and($onboarding->status($this->maker, $this->owner))->toBe('bank_schedule')
+        ->and($onboarding->destination($this->maker->id))->toBeNull();
+    Http::assertNotSent(fn ($request) => $request->url() === 'https://api.stripe.com/v1/balance_settings' && $request->method() === 'POST');
+    $this->get($this->screen)->assertOk()->assertSeeText('Enable bank deposits')->assertSeeText('Check status');
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->payoutSetup);
+    expect($onboarding->destination($this->maker->id))->toBe('acct_maker');
+    $this->get($this->screen)->assertSeeText('Bank connected');
+    expect(Http::recorded(fn ($r) => $r->url() === 'https://api.stripe.com/v2/core/accounts'))->toHaveCount(1)
+        ->and(Http::recorded(fn ($r) => $r->url() === 'https://api.stripe.com/v1/balance_settings' && $r->method() === 'POST'))->toHaveCount(1);
+});
+
 it('refuses v2 recipients outside the agreed account, geography, capabilities and liability', function (string $path, mixed $invalid) {
     $recipient = $this->incomplete;
     data_set($recipient, $path, $invalid);
