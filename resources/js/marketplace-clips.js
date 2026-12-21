@@ -258,7 +258,7 @@ export function mountClips(root, recordPlay) {
         actions.setAttribute('role','group');
         actions.setAttribute('aria-label','Clip actions');
         actions.inert=true;
-        actions.append(...card.children);
+        actions.append(...card.querySelectorAll(':scope > :not(.clip-quick)'));
         const toggle=button('more','Show actions');
         toggle.setAttribute('aria-expanded','false');
         toggle.setAttribute('aria-controls',actions.id);
@@ -269,7 +269,8 @@ export function mountClips(root, recordPlay) {
             toggle.title=expanded?'Hide actions':'Show actions';
             toggle.setAttribute('aria-label',toggle.title);
             // Keep the buttons stationary while the playback controls auto-hide.
-            card.style.bottom=expanded?getComputedStyle(card).bottom:'';
+            const screen = frame.querySelector('.clip-screen');
+            screen.style.setProperty('--clip-bottom', expanded ? getComputedStyle(card).bottom : '');
             actions.inert=!expanded;
             collapseActions=expanded?()=>setExpanded(false):undefined;
         }

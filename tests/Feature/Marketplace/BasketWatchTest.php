@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use Illuminate\Routing\RouteCollection;
@@ -68,6 +69,43 @@ it('opens a player before the Shorts shelf and links the same films from Communi
     $this->get($this->origin.'/watch?format=long')->assertOk()->assertDontSee('cinema-shorts')->assertDontSee($short->title);
     $this->get($this->origin.'/watch?format=short')->assertOk()->assertSee('data-clips')->assertDontSee($long->title);
     expect((int) MakerVideo::sum('views'))->toBe(0);
+    Http::assertNothingSent();
+});
+
+it('keeps the Shorts action row and shop drawer in sync for the current shopper only', function () {
+    ($this->film)('First film', ['format' => 'long']);
+    $clip = ($this->film)('Along the stalls');
+    ($this->film)('Main Street makers', ['studio_options' => ['comments' => false]]);
+    $path = $this->origin.'/watch/'.$clip->id;
+    $follow = $this->origin.'/makers/field-notes/follow';
+    $this->get($path)->assertOk()->assertSee('Sign in to follow Field Notes')
+        ->assertSee('maker=field-notes&amp;follow=1', false)->assertDontSee('data-clip-choice');
+    $this->postJson($follow, ['following' => true])->assertForbidden();
+    $shopper = Identity::create(['email' => 'watcher@example.test', 'active' => true]);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $member = $this->withSession(['marketplace_identity' => $shopper->id])->get($path)->assertOk()
+        ->assertSeeInOrder(['clip-maker-', 'clip-tools', 'clip-quick', 'data-clip-choice', 'data-open-shop', 'data-ask-clip'], false);
+    expect(substr_count($member->getContent(), 'data-open-shop'))->toBe(2)
+        ->and(substr_count($member->getContent(), 'data-ask-clip'))->toBe(2);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $directory = storage_path('framework/testing/basket-review');
+        File::ensureDirectoryExists($directory);
+        File::put($directory.'/watch-member.html', $member->getContent());
+    }
+    foreach ([true, true, false] as $following) {
+        $this->postJson($follow, ['following' => $following])->assertOk()->assertExactJson(['selected' => $following]);
+        $this->assertDatabaseCount('marketplace_maker_follows', (int) $following);
+        $html = $this->get($path)->assertOk()->getContent();
+        expect(substr_count($html, 'name="following" value="'.(int) ! $following.'"'))->toBe(4);
+        if ($following) {
+            $other = Identity::firstOrCreate(['email' => 'other@example.test'], ['active' => true]);
+            $this->withSession(['marketplace_identity' => $other->id])->get($path)
+                ->assertDontSee('name="following" value="0"', false);
+            $this->withSession(['marketplace_identity' => $shopper->id]);
+        }
+    }
     Http::assertNothingSent();
 });
 

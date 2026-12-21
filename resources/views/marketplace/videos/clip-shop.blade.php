@@ -4,17 +4,7 @@
         <span><strong>{{ $video->maker->name }}</strong><small>Visit shop</small></span>
     </a>
     <div class="clip-context">
-        @if($clipViewer ?? null)
-            @php($isFollowed = in_array($video->maker_id, $followedMakers, true))
-            <form class="clip-choice" data-clip-choice method="post" action="{{ route('marketplace.public.maker.follow', $video->maker->slug) }}">
-                @csrf
-                <input type="hidden" name="following" value="{{ $isFollowed ? 0 : 1 }}">
-                <button type="submit" aria-pressed="{{ $isFollowed ? 'true' : 'false' }}" data-off="Follow" data-on="Following">{{ $isFollowed ? 'Following' : 'Follow' }}</button>
-                <small role="status"></small>
-            </form>
-        @else
-            <a class="button compact" href="{{ route('marketplace.public.join', ['maker' => $video->maker->slug, 'follow' => 1]) }}">Sign in to follow</a>
-        @endif
+        @include('marketplace.videos.clip-follow', ['inlineFollow' => false])
         @if($video->commentsEnabled())<button type="button" data-ask-clip>Ask a question</button>@endif
     </div>
     @foreach($markets ?? [] as $market)

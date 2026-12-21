@@ -16,6 +16,57 @@ const routes = new Map([
 const playing = page => page.waitForFunction(() => [...document.querySelectorAll('video[data-watch-player]')]
     .some(video => !video.paused && video.currentTime > 0));
 
+async function checkShortActions(page, origin) {
+    let attempts = 0;
+    await page.route(origin + '/watch/2', route => route.fulfill({
+        contentType:'text/html; charset=UTF-8', body:html('watch-member').replaceAll('https://marketsandmakers.test', origin),
+    }));
+    await page.route(origin + '/makers/field-notes/follow', route => {
+        assert.equal(route.request().method(), 'POST');
+        return ++attempts === 1 ? route.fulfill({status:503}) : route.fulfill({json:{selected:true}});
+    });
+    await page.route(origin + '/watch/2/shop', route => route.fulfill({json:{html:''}}));
+    await page.goto(origin + '/watch/2');
+    await playing(page);
+    const clip = page.locator('[data-current][data-clip]');
+    const follow = clip.locator('.clip-quick [data-clip-choice] button');
+    await follow.click();
+    await clip.locator('.clip-quick [role=status]').filter({hasText:'Try again.'}).waitFor();
+    assert.equal(await follow.getAttribute('aria-pressed'), 'false');
+    await follow.click();
+    await clip.locator('.clip-quick [aria-pressed=true]').waitFor();
+    assert.equal(attempts, 2);
+    assert.equal(await page.locator('[data-clip-choice] button[aria-pressed=true]').count(), 4);
+    assert.equal(await clip.locator('video').evaluate(v => v.paused), false);
+    await page.evaluate(() => document.fonts.ready);
+    for (const [width,height] of [[320,680],[390,844],[640,360],[768,1024],[1440,940]]) {
+        await page.setViewportSize({width,height});
+        const boxes = await clip.locator('.clip-quick button, button.clip-more').evaluateAll(nodes => nodes.map(node => {
+            const {x,y,width,height,right,bottom} = node.getBoundingClientRect();
+            return {x,y,width,height,right,bottom};
+        }));
+        assert.equal(boxes.length, 4);
+        boxes.forEach((box,i) => {
+            assert.ok(box.width >= 44 && box.height >= 44 && box.bottom <= height && box.y >= 0, JSON.stringify(box));
+            assert.ok(box.x >= (boxes[i-1]?.right ?? 0) && box.right <= width && Math.abs(box.y - boxes[0].y) < 1, JSON.stringify(boxes));
+        });
+    }
+    await clip.locator('[data-open-shop]').click();
+    const drawer = clip.locator('[data-sheet=shop][open]');
+    assert.equal(await drawer.locator('[data-clip-choice] button').innerText(), 'Following');
+    await drawer.locator('[data-ask-clip]').click();
+    await clip.locator('[data-sheet=comment][open] .clip-close').click();
+    await clip.locator('.clip-quick [data-ask-clip]').click();
+    await clip.locator('[data-sheet=comment][open] .clip-close').click();
+    await clip.locator('button.clip-more').click();
+    await clip.locator('.clip-actions [data-watch-save]').waitFor();
+    await clip.locator('button.clip-more').click();
+    await page.locator('.clip-stack').press('ArrowDown');
+    await page.locator('[data-current][data-clip-id="3"]').waitFor();
+    assert.equal(await follow.innerText(), 'Following');
+    assert.equal(await clip.locator('.clip-quick [data-ask-clip]').count(), 0);
+}
+
 for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     const ext = engine === webkit && process.platform === 'linux' ? 'webm' : 'mp4';
@@ -123,6 +174,7 @@ for (const engine of [chromium, webkit]) {
                     if (source === '/watch') assert.equal(await lead.count(), 0);
                 }
             }
+            if (mode === 'muted') await checkShortActions(page, origin);
             assert.deepEqual(errors, []);
             await page.close();
             console.log(engine.name(), mode, 'passed');

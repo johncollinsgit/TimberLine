@@ -50,14 +50,15 @@
                                 <span></span><strong></strong>
                             </button>
                         @endif
-                        <div class="clip-quick">
-                            <button type="button" data-open-shop aria-haspopup="dialog">Shop</button>
-                            @if($video->commentsEnabled())<button type="button" data-ask-clip aria-haspopup="dialog">Ask</button>@endif
-                        </div>
-                        <a class="clip-maker" href="{{ $makerUrl }}">@include('marketplace.partials.craft-avatar', ['maker' => $video->maker])<strong>{{ $video->maker->name }}</strong></a>
+                        <a class="clip-maker" href="{{ $makerUrl }}">@include('marketplace.partials.craft-avatar', ['maker' => $video->maker])<strong id="clip-maker-{{ $video->id }}">{{ $video->maker->name }}</strong></a>
                         <button class="clip-name" data-clip-open>{{ $video->title }}</button>
                     </div>
                     <div class="clip-tools">
+                        <div class="clip-quick">
+                            @include('marketplace.videos.clip-follow', ['inlineFollow' => true])
+                            <button type="button" data-open-shop aria-haspopup="dialog">Shop</button>
+                            @if($video->commentsEnabled())<button type="button" data-ask-clip aria-haspopup="dialog">Ask</button>@endif
+                        </div>
                         @include('marketplace.videos.engagement', ['clipTray'=>true])
                         @include('marketplace.videos.save')
                     </div>

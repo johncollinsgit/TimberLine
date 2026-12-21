@@ -24,11 +24,14 @@ document.addEventListener('submit', async event => {
     const form = event.target;
     if (!form.matches('[data-clip-choice]')) return;
     event.preventDefault();
-    const button = form.querySelector('button');
-    if (button.disabled) return;
+    // The same maker can appear in the action row, shop drawer and later Shorts.
+    const matching = () => [...document.querySelectorAll('[data-clip-choice]')].filter(other => other.action === form.action);
+    if (matching().some(other => other.querySelector('button').disabled)) return;
     const status = form.querySelector('[role=status]');
-    status.textContent = '';
-    button.disabled = true;
+    for (const other of matching()) {
+        other.querySelector('[role=status]').textContent = '';
+        other.querySelector('button').disabled = true;
+    }
     try {
         const response = await fetch(form.action, {
             method:'POST', mode:'same-origin', body:new FormData(form), headers:{Accept:'application/json'},
@@ -40,8 +43,7 @@ document.addEventListener('submit', async event => {
         }
         const {selected} = await response.json();
         if (typeof selected !== 'boolean') throw new Error();
-        for (const other of document.querySelectorAll('[data-clip-choice]')) {
-            if (other.action !== form.action) continue;
+        for (const other of matching()) {
             const choice = other.querySelector('button');
             (other.elements.selected || other.elements.following).value = selected ? '0' : '1';
             choice.textContent = selected ? choice.dataset.on : choice.dataset.off;
@@ -50,6 +52,6 @@ document.addEventListener('submit', async event => {
     } catch {
         status.textContent = 'Couldn’t confirm. Try again.';
     } finally {
-        button.disabled = false;
+        for (const other of matching()) other.querySelector('button').disabled = false;
     }
 });
