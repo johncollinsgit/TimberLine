@@ -6,10 +6,6 @@
         <h1>My posts</h1><a class="button compact secondary" href="{{ route('marketplace.public.stories') }}">Browse stories</a>
     </header>
     @if(session('story_receipt'))
-        @php($receipt = $entries->getCollection()->find(session('story_receipt')))
-        @if($receipt && $receipt->status === 'pending')
-            <div class="studio-receipt" role="status"><strong>Pending review · {{ $receipt->public_name }}</strong><span>Your post will be public once approved.</span></div>
-        @endif
         @push('scripts')
             <script>
                 try {
@@ -24,18 +20,27 @@
     @forelse($entries as $entry)
         <article class="community-entry">
             <header><strong>{{ $entry->video_id ? 'Video comment' : ($entry->parent_id ? 'Comment' : 'Post') }} by {{ $entry->public_name }}</strong>
-                <small>{{ ucfirst($entry->status) }}</small>
+                @if($entry->status === 'pending')
+                    <small @if(session('story_receipt') === $entry->id) role="status" @endif>Pending review</small>
+                @else
+                    <small>{{ ucfirst($entry->status) }}</small>
+                @endif
             </header>
-            @if($entry->story_context && $entry->status === 'published')
-                <a class="button compact secondary" href="{{ route('marketplace.public.community.show', $entry->id) }}">Open story</a>
-            @endif
-            @if($entry->video_id && $entry->status === 'published')
-                <a class="text-link" href="{{ route('marketplace.public.watch.show', ['videoId' => $entry->video_id, 'comments' => $entry->video_id]) }}#video-comments-{{ $entry->video_id }}">Open video</a>
-            @endif
             @if($entry->story_context)
-                @include('marketplace.community.story-links', ['fullStory' => true])
+                @php([$destinations, $issue] = app(\App\Services\Marketplace\StudioStories::class)->review($entry))
+                @include('marketplace.community.story-links', ['fullStory' => true, 'resolvedLinks' => $destinations])
+                @if($issue)<p><strong>{{ $issue }}</strong></p>@endif
             @elseif($entry->body)
                 <p class="preserve-lines">{{ $entry->body }}</p>
+            @endif
+            @if($discussions->has($entry->id))
+                <a class="button compact secondary" href="{{ route('marketplace.public.watch.discussion', $entry->id) }}">{{ $entry->parent_id ? 'View reply' : 'View comment' }}</a>
+            @elseif($posts->has($entry->id))
+                <a class="button compact secondary" href="{{ route('marketplace.public.community.permalink', $entry->id) }}">{{ $entry->parent_id ? 'View comment' : 'Open story' }}</a>
+            @endif
+            @if($entry->story_context && $entry->status === 'pending' && $actors->has($entry->actor_kind.':'.($entry->maker_id ?? $entry->market_id)))
+                @php($editor = $entry->maker_id ? 'marketplace.public.maker.update' : 'marketplace.public.organizer.story')
+                <a class="button compact" href="{{ route($editor, ['id' => $entry->maker_id ?? $entry->market_id, 'revise' => $entry->id]) }}">{{ $issue ? 'Fix post' : 'Edit post' }}</a>
             @endif
             @if($entry->photo)
                 <img class="community-photo" src="{{ route('marketplace.public.community.photo', $entry->id) }}" alt="{{ $entry->photo->alt }}" loading="lazy">

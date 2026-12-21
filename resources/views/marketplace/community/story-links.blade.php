@@ -3,7 +3,7 @@
     $formatLabel = match ($story['format']) {
         'journal' => 'Studio journal', 'introduction' => 'Meet a maker', 'recap' => 'Market recap', default => null,
     };
-    $destinations = app(\App\Services\Marketplace\StudioStories::class)->links($entry);
+    $destinations = $resolvedLinks ?? app(\App\Services\Marketplace\StudioStories::class)->links($entry);
     $excerpt = $story['format'] === 'journal' && !($fullStory ?? false) && mb_strlen($entry->body) > 260;
 @endphp
 @if($formatLabel)<span class="studio-format">{{ $formatLabel }}</span>@endif

@@ -21,7 +21,9 @@
             @endif
             @if($entry->parent_id)<p>Reply to post #{{ $entry->parent_id }}</p>@endif
             @if($entry->story_context)
-                @include('marketplace.community.story-links', ['fullStory' => true])
+                @php([$destinations, $issue] = app(\App\Services\Marketplace\StudioStories::class)->review($entry))
+                @include('marketplace.community.story-links', ['fullStory' => true, 'resolvedLinks' => $destinations])
+                @if($issue)<p><strong>{{ $issue }}</strong></p>@endif
             @elseif($entry->body)
                 <p class="preserve-lines">{{ $entry->body }}</p>
             @endif
@@ -30,7 +32,12 @@
             <form method="post" class="inline-actions" action="{{ route('marketplace.operator.community.review', $entry->id) }}">
                 @csrf
                 @if($entry->status === 'pending')
-                    <button name="action" value="approve" class="button">Publish</button>
+                    @if($entry->story_context)
+                        <input type="hidden" name="story_version" value="{{ $entry->story_context['version'] ?? 0 }}">
+                    @endif
+                    @if(!$entry->story_context || !$issue)
+                        <button name="action" value="approve" class="button">Publish</button>
+                    @endif
                     <button name="action" value="reject" class="button secondary">Reject</button>
                 @else
                     <button name="action" value="hide" class="button secondary">Hide</button>

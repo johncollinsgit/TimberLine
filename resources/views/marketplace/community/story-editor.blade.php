@@ -10,10 +10,19 @@
         $formats = ['introduction' => 'Meet a maker'] + $formats;
     }
     $scope = $viewer->id.'-'.($writingForShop ? 'shop-'.$maker->id : 'event-'.$event->id).($thanks ? '-thanks-'.$neighbor->id : '');
+    $saved = $revision?->story_context ?? [];
+    $version = $saved['version'] ?? 0;
+    if ($revision) $scope .= '-edit-'.$revision->id.'-'.$version;
+    $defaults = [
+        'request_key' => $revision?->request_key, 'body' => $revision?->body, 'heading' => $saved['title'] ?? null,
+        'product' => $saved['product'] ?? null, 'market' => $saved['event'] ?? null,
+        'vendor' => $saved['vendor'] ?? null, 'story_format' => $saved['format'] ?? null,
+    ];
     $retry = old('draft_scope') === $scope;
-    $prior = fn ($key, $fallback = '') => $retry && is_string(old($key)) ? old($key) : $fallback;
+    $prior = fn ($key, $fallback = '') => $retry ? (is_string(old($key)) ? old($key) : '') : ($defaults[$key] ?? $fallback);
     $format = $prior('story_format', array_key_first($formats));
-    $selectedMarket = $retry ? (int) $prior('market') : (int) ($market ?? 0);
+    if (!isset($formats[$format])) $format = array_key_first($formats);
+    $selectedMarket = (int) $prior('market', $market ?? 0);
     $key = $prior('request_key');
     $name = $writingForShop ? $maker->name : $event->name;
     $back = $writingForShop ? route('marketplace.public.maker.dashboard', $maker->id) : route('marketplace.public.organizer.dashboard', ['date' => $event->id, 'when' => $past ? 'past' : null]);
@@ -21,11 +30,20 @@
 @endphp
 <section class="studio-post">
     <header>
-        <h1>{{ $thanks ? 'Thank a neighbor' : ($writingForShop ? 'New post' : ($past ? 'Market recap' : 'Market story')) }}</h1>
-        <a class="studio-btn" href="{{ $back }}">{{ $writingForShop ? 'Home' : 'Dashboard' }}</a>
+        @if($revision)
+            <h1>Edit post</h1>
+            <a class="studio-btn" href="{{ route('marketplace.public.community.mine') }}">My posts</a>
+        @else
+            <h1>{{ $thanks ? 'Thank a neighbor' : ($writingForShop ? 'New post' : ($past ? 'Market recap' : 'Market story')) }}</h1>
+            <a class="studio-btn" href="{{ $back }}">{{ $writingForShop ? 'Home' : 'Dashboard' }}</a>
+        @endif
     </header>
     <form method="post" action="{{ $target }}" enctype="multipart/form-data" data-studio-post @if($retry) data-retry @endif>
         @csrf
+        @if($revision)
+            <input type="hidden" name="edit_entry" value="{{ $revision->id }}">
+            <input type="hidden" name="story_version" value="{{ $version }}">
+        @endif
         <input type="hidden" name="request_key" value="{{ Str::isUuid($key) ? $key : (string) Str::uuid() }}">
         <input type="hidden" name="draft_scope" value="{{ $scope }}">
         <div class="studio-paper">
@@ -46,26 +64,32 @@
             @else
                 <input type="hidden" name="story_format" value="{{ array_key_first($formats) }}">
             @endif
-            <div class="studio-tools">
-                <label class="studio-btn studio-choose">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><circle cx="8" cy="10" r="2"/><path d="m3 18 5-4 3 2 5-5 6 6"/></svg>
-                    <span data-pick-label>Add photo</span>
-                    <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-rules">
-                </label>
-                @if($writingForShop && $studio && !$thanks)
-                    <a class="studio-btn" href="{{ route('marketplace.public.maker.videos.new', $maker->id) }}">
-                        <svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="3"/><path d="m16 10 6-3v10l-6-3"/></svg>
-                        <span>Create a Short</span>
-                    </a>
-                @endif
-                <span class="sr-only" id="photo-rules">JPEG, PNG or WebP up to 4 MB</span>
-            </div>
             <p data-resume role="status" hidden></p>
-            <div class="studio-photo" data-photo-fields>
-                <img data-photo-preview hidden alt="Selected photo">
-                <label>Describe your photo<input name="alt" maxlength="200" value="{{ $prior('alt') }}" placeholder="What’s in the picture?"></label>
-                <button type="button" class="studio-btn" data-remove-photo hidden>Remove photo</button>
-            </div>
+            @if($revision)
+                @if($revision->photo)
+                    <div class="studio-photo"><img src="{{ route('marketplace.public.community.photo', $revision->id) }}" alt="{{ $revision->photo->alt }}" data-kept-photo></div>
+                @endif
+            @else
+                <div class="studio-tools">
+                    <label class="studio-btn studio-choose">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><circle cx="8" cy="10" r="2"/><path d="m3 18 5-4 3 2 5-5 6 6"/></svg>
+                        <span data-pick-label>Add photo</span>
+                        <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-rules">
+                    </label>
+                    @if($writingForShop && $studio && !$thanks)
+                        <a class="studio-btn" href="{{ route('marketplace.public.maker.videos.new', $maker->id) }}">
+                            <svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="3"/><path d="m16 10 6-3v10l-6-3"/></svg>
+                            <span>Create a Short</span>
+                        </a>
+                    @endif
+                    <span class="sr-only" id="photo-rules">JPEG, PNG or WebP up to 4 MB</span>
+                </div>
+                <div class="studio-photo" data-photo-fields>
+                    <img data-photo-preview hidden alt="Selected photo">
+                    <label>Describe your photo<input name="alt" maxlength="200" value="{{ $prior('alt') }}" placeholder="What’s in the picture?"></label>
+                    <button type="button" class="studio-btn" data-remove-photo hidden>Remove photo</button>
+                </div>
+            @endif
             @if(!$writingForShop && $vendors->isNotEmpty())
                 <label>Maker<select name="vendor">
                     <option value="">Choose a maker</option>
@@ -102,7 +126,7 @@
                     @endif
                 </div>
             @endif
-            <button class="button" type="submit">Submit for review</button>
+            <button class="button" type="submit">{{ $revision ? 'Save for review' : 'Submit for review' }}</button>
             <small class="studio-help">Public once approved</small>
         </div>
     </form>

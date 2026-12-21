@@ -127,7 +127,16 @@ class CommunityController extends Controller
         }
         $entries = CommunityEntry::where('identity_id', $viewer->id)->with('photo')->latest('id')->paginate(15);
 
-        return view('marketplace.community.mine', compact('entries'));
+        $actors = $this->authors->choices($viewer);
+
+        $published = $entries->getCollection()->where('status', 'published');
+        $videoIds = $published->whereNotNull('video_id')->modelKeys();
+        $discussions = $videoIds ? VideoComments::visible()->whereKey($videoIds)->with('video')->get()
+            ->filter(fn ($entry) => $entry->video->isPlayable())->keyBy('id') : collect();
+        $postIds = $published->whereNull('video_id')->modelKeys();
+        $posts = $postIds ? CommunityEntry::visible()->whereKey($postIds)->pluck('id')->flip() : collect();
+
+        return view('marketplace.community.mine', compact('entries', 'actors', 'discussions', 'posts'));
     }
 
     public function makerUpdate(Request $request, int $id, MakerUpdates $updates)
@@ -139,6 +148,7 @@ class CommunityController extends Controller
         abort_unless($viewer && $this->authors->choices($viewer)->has('maker:'.$id), 403);
 
         return view('marketplace.maker-update', [
+            'revision' => $this->stories->editor($request, $viewer, 'maker', $id),
             'maker' => $maker, 'viewer' => $viewer, 'studio' => MakerVideo::invited($id), 'products' => $this->stories->products($maker),
             ...$updates->context($request, $maker),
         ]);
@@ -169,6 +179,7 @@ class CommunityController extends Controller
         $event = $this->stories->organizer($viewer, $id);
 
         return view('marketplace.community.organizer-story', [
+            'revision' => $this->stories->editor($request, $viewer, 'market', $id),
             'viewer' => $viewer, 'event' => $event, 'vendors' => $this->stories->vendors($event),
         ]);
     }
@@ -205,11 +216,15 @@ class CommunityController extends Controller
     {
         $viewer = $this->access->identity($request);
         abort_unless($viewer, 403);
+        $editing = $request->filled('edit_entry');
+        abort_if($editing && ! $story, 422);
         $data = $request->validate([
+            'edit_entry' => 'sometimes|required|integer|min:1',
+            'story_version' => $editing ? 'required|integer|min:0|max:2147483646' : 'prohibited',
             'circle_id' => 'nullable|integer|min:1', 'recommended_maker_id' => 'nullable|integer|min:1',
             'request_key' => 'required|uuid', 'actor' => 'required|string|max:40',
-            'public_name' => 'nullable|string|max:100', 'body' => ($story['format'] ?? null) === 'journal' ? 'required|string|max:12000' : 'nullable|required_without:photo|string|max:3000',
-            'photo' => 'nullable|file|mimes:jpeg,jpg,png,webp|max:4096|dimensions:max_width=6000,max_height=6000',
+            'public_name' => 'nullable|string|max:100', 'body' => ($story['format'] ?? null) === 'journal' ? 'required|string|max:12000' : ($editing ? 'nullable|string|max:3000' : 'nullable|required_without:photo|string|max:3000'),
+            'photo' => $editing ? 'prohibited' : 'nullable|file|mimes:jpeg,jpg,png,webp|max:4096|dimensions:max_width=6000,max_height=6000',
             'alt' => 'nullable|required_with:photo|string|max:200', 'feature_consent' => 'sometimes|boolean',
         ]);
         if ($footer) {
@@ -224,6 +239,9 @@ class CommunityController extends Controller
             $identity = Identity::where('active', true)->lockForUpdate()->findOrFail($viewer->id);
             $actor = $this->authors->choices($identity)->get($data['actor']);
             abort_unless($actor, 403);
+            if (isset($data['edit_entry'])) {
+                return $this->stories->revise($identity, $actor, $data, $story);
+            }
             $circle = null;
             if (! empty($data['circle_id'])) {
                 abort_if($entry !== null || $actor['kind'] === 'market', 422);

@@ -250,6 +250,7 @@ it('routes an approved question to the maker and returns the shopper to the exac
     $jump = $this->host.'/watch/discussion/'.$answer->id;
     $this->get($jump)->assertNotFound();
     $this->post($this->review.'/'.$answer->id, ['action' => 'approve'])->assertRedirect();
+    ($this->asMember)($this->other)->get($this->host.'/community/mine')->assertOk()->assertSee($jump)->assertSeeText('View reply');
     expect($notices->inbox($this->shopper)->where('kind', 'video_reply')->sole()->subject_id)->toBe($answer->id);
     expect($notices->inbox($this->other)->where('kind', 'video_reply')->exists())->toBeFalse();
     for ($i = 0; $i < 11; $i++) {
@@ -344,6 +345,7 @@ it('acknowledges the exact submitted question once and accepts a new question on
     $this->film->update(['revision' => 3]);
     $this->postJson($this->postUrl, $this->question)->assertConflict();
     $this->get($this->host.'/watch/discussion/'.$original->id)->assertNotFound();
+    $this->get($this->host.'/community/mine')->assertOk()->assertDontSee('/watch/discussion/'.$original->id);
     $next = ['request_key' => $key, 'video_revision' => 3, 'body' => 'Is the new glaze matte?'] + $this->question;
     $this->postJson($this->postUrl, $next)->assertOk()->assertJsonPath('status', 'pending');
     $item = CommunityEntry::where('video_revision', 3)->sole();

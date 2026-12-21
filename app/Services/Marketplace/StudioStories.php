@@ -167,18 +167,79 @@ final class StudioStories
         return $links;
     }
 
-    public function check(CommunityEntry $entry): void
+    public function review(CommunityEntry $entry): array
+    {
+        $links = $this->links($entry);
+
+        return [$links, $entry->status === 'pending' ? $this->issue($entry, $links) : null];
+    }
+
+    private function issue(CommunityEntry $entry, ?array $links = null): ?string
     {
         if (! $entry->story_context) {
-            return;
+            return null;
         }
-        $links = $this->links($entry);
-        foreach (['product', 'vendor', 'event'] as $key) {
-            abort_if(isset($entry->story_context[$key]) && ! isset($links[$key]), 409,
-                'The linked '.$key.' is unavailable. The author needs to update the post.');
+        $links ??= $this->links($entry);
+        if (isset($entry->story_context['product']) && ! isset($links['product'])) {
+            return 'This product is unavailable. Change or remove the link.';
         }
-        if (isset($links['event']) && $entry->story_context['format'] !== 'recap') {
-            abort_if($links['event']['ended'], 409, 'This market ended. Share a recap instead.');
+        if (isset($entry->story_context['vendor']) && ! isset($links['vendor'])) {
+            return 'This maker is no longer confirmed.';
         }
+        if (isset($entry->story_context['event']) && ! isset($links['event'])) {
+            return 'This market link is unavailable.';
+        }
+        if (($links['event']['ended'] ?? false) && $entry->story_context['format'] !== 'recap') {
+            return $entry->actor_kind === 'market' ? 'This market ended. Share a recap instead.' : 'This market ended. Change or remove the link.';
+        }
+
+        return null;
+    }
+
+    public function check(CommunityEntry $entry): void
+    {
+        if ($message = $this->issue($entry)) {
+            abort(409, $message);
+        }
+    }
+
+    private function pending(Identity $viewer, string $kind, int $id): \Illuminate\Database\Eloquent\Builder
+    {
+        return CommunityEntry::where('identity_id', $viewer->id)->where('status', 'pending')
+            ->where('actor_kind', $kind)->where($kind === 'maker' ? 'maker_id' : 'market_id', $id)
+            ->whereNotNull('story_context')->whereNull('parent_id')->whereNull('video_id');
+    }
+
+    public function editor(Request $request, Identity $viewer, string $kind, int $id): ?CommunityEntry
+    {
+        if (! $request->filled('revise')) {
+            return null;
+        }
+        $request->validate(['revise' => 'integer|min:1', 'neighbor' => 'prohibited']);
+
+        return $this->pending($viewer, $kind, $id)->with('photo')->findOrFail($request->integer('revise'));
+    }
+
+    /** The caller locks the active author. Serialize text and link changes with moderation and withdrawal. */
+    public function revise(Identity $viewer, array $actor, array $data, array $story): CommunityEntry
+    {
+        $item = $this->pending($viewer, $actor['kind'], $actor['maker_id'] ?? $actor['market_id'])
+            ->where('request_key', $data['request_key'])->lockForUpdate()->findOrFail($data['edit_entry']);
+        $version = (int) $data['story_version'];
+        $current = $item->story_context['version'] ?? 0;
+        $next = [...$story, 'version' => $version + 1];
+        $body = $data['body'] ?? null;
+        if ($current === $version + 1 && $item->story_context == $next && $item->body === $body) {
+            return $item;
+        }
+        abort_unless($current === $version, 409, 'This post changed. Reopen it from My posts.');
+        if (blank($body) && ! $item->photo()->exists()) {
+            throw ValidationException::withMessages(['body' => 'Write a message before saving.']);
+        }
+        $item->fill(['body' => $body, 'public_name' => $actor['name'], 'story_context' => $next]);
+        $this->check($item);
+        $item->save();
+
+        return $item;
     }
 }

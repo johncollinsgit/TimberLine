@@ -5,6 +5,7 @@
     const fields = form.elements;
     const input = name => fields.namedItem(name);
     const {body, photo, alt} = fields;
+    const keptPhoto = form.querySelector('[data-kept-photo]');
     const remove = form.querySelector('[data-remove-photo]');
     const image = form.querySelector('[data-photo-preview]');
     const resume = form.querySelector('[data-resume]');
@@ -25,13 +26,14 @@
         if (input('vendor')) input('vendor').required = kind === 'introduction';
         body.rows = journal ? 7 : 3;
         body.maxLength = journal ? 12000 : 3000;
-        body.required = journal || !photo.files.length;
+        body.required = journal || (!keptPhoto && !photo?.files.length);
         body.setCustomValidity(body.value.length > body.maxLength ? 'Shorten your post to 3,000 characters or choose Studio journal.' : '');
         const label = form.querySelector('[data-market-label]');
         if (label) label.textContent = input('market').selectedOptions[0]?.dataset.label || '';
     }
 
     function preview() {
+        if (!photo) return format();
         const file = photo.files[0];
         if (image.src) URL.revokeObjectURL(image.src);
         image.removeAttribute('src');
@@ -49,19 +51,19 @@
         if (!input('story_format')) return;
         try {
             const values = Object.fromEntries(names.filter(input).map(name => [name, input(name).value]));
-            if (!Object.values(values).some(v => v && v !== values.story_format) && !photo.files.length) {
+            if (!Object.values(values).some(v => v && v !== values.story_format) && !photo?.files.length) {
                 sessionStorage.removeItem(storageKey);
                 return;
             }
             sessionStorage.setItem(storageKey, JSON.stringify({
-                values, key: input('request_key').value, hadPhoto: !!photo.files.length, time: Date.now(),
+                values, key: input('request_key').value, hadPhoto: !!photo?.files.length, time: Date.now(),
             }));
         } catch {}
     }
 
     function restore() {
         if (!input('story_format') || form.hasAttribute('data-retry')) {
-            if (alt.value) notice('Choose your photo again before sending.');
+            if (alt?.value) notice('Choose your photo again before sending.');
             return;
         }
         try {
@@ -74,7 +76,7 @@
             let missing = false;
             for (const name of names) {
                 const value = draft.values[name];
-                if (!value) continue;
+                if (typeof value !== 'string') continue;
                 const field = input(name);
                 if (!field || (field.type === 'hidden' && field.value !== value) ||
                     (field.options && !Array.from(field.options).some(o => o.value === value))) {
@@ -93,8 +95,8 @@
     preview();
     form.addEventListener('input', () => { format(); save(); });
     form.addEventListener('change', () => { format(); save(); });
-    photo.addEventListener('change', () => { preview(); notice(''); });
-    remove.addEventListener('click', () => {
+    photo?.addEventListener('change', () => { preview(); notice(''); });
+    remove?.addEventListener('click', () => {
         photo.value = alt.value = '';
         preview();
         save();

@@ -172,6 +172,14 @@ Reuse the existing Marketing Desk social publisher, its permission checks and pe
 
 No automatic Facebook or Instagram feed has been enabled in Community.
 
+## Correcting a pending post
+
+My posts checks the current product, confirmed maker and event date before offering **Edit post** or **Fix post**. A maker can unlink an unavailable listing. An organizer can replace a withdrawn vendor, post an update or turn a past event into a recap. The original post, photo and gallery permission stay together. Withdraw and create a new post to replace the photo.
+
+Only the original author with current access to the same shop or event can change the pending text and links. Each edit gets its own draft in the current tab. Publishing or rejecting a stale version requires reopening the review queue. Retrying the same save keeps one post. After publication, My posts links directly to the comment or video reply on its current page. A superseded video edition loses that shortcut.
+
+Build Vite, run CommunityTest with STORY_REPAIR_FIXTURES=1, then run node scripts/qa/marketplace-story-repair.mjs. The browser check loads test HTML, edits, reloads and inspects the request. HTTP tests exercise real database writes, owner changes, retries and competing moderation.
+
 ## Comments and recognition
 
 A heart likes one public comment or reply. It does not save the product, follow the author or like the video. Tapping again removes the like. Retries send the desired state. The original thread remains in place during the interaction.

@@ -68,6 +68,8 @@ class CommunityReviewController extends Controller
         DB::transaction(function () use ($request, $entry, $action, $authors, $notifications): void {
             $item = CommunityEntry::lockForUpdate()->findOrFail($entry);
             if (in_array($action, ['approve', 'reject'], true)) {
+                abort_unless($request->integer('story_version') === ($item->story_context['version'] ?? 0), 409,
+                    'The author edited this post. Refresh to review the latest version.');
                 abort_unless($item->status === 'pending', 409);
                 if ($action === 'approve') {
                     app(\App\Services\Marketplace\StudioStories::class)->check($item);

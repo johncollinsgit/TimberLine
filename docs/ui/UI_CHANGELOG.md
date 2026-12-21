@@ -1,3 +1,7 @@
+## Marketplace · My posts · December 21, 2026
+
+[Fix a pending post](../markets-and-makers/return-visits.md#correcting-a-pending-post) lets a maker or organizer correct an outdated link without starting over. One status replaces the repeated submission banner. View comment and View reply take members to their own part of a discussion.
+
 ## Marketplace · Repeat order review · December 21, 2026
 
 [Shop again](../markets-and-makers/return-visits.md#reviewing-a-repeat-purchase) preserves the shopper’s selection on an offer change. Expired pickup leaves delivery open for a new choice. The page shows a short message near the order, a fresh subtotal and a link to review any changed variant. Refill suggestions remain optional.
