@@ -58,6 +58,12 @@ A local rendering of the signed-in card window used real Stripe.js, sandbox Paym
 
 The wallet element rejected a row limit combined with disabled overflow. Keep overflow automatic with a row limit. Keep the card form expanded and Link out of both elements. Require a matching sandbox publishable key for the same platform that creates the intent. Only accept sessions that confirm saving for on-session use, removal and explicit redisplay. Otherwise fall back to one-time entry. These checks do not verify a real device wallet, a full deployed sign-in cycle, live money or production availability.
 
+## Opening video notifications
+
+Show only the public display name and an excerpt of the current approved comment. Use the video's maker image if available. The notification list and its open action both check the recipient's inbox, current membership, blocks, edition, publication, playable media and comment settings. Messages stay separate. The open action is a CSRF-protected POST. The server chooses the target from the notice, clears that single unread flag and redirects to the existing public discussion URL. No notification key or account information goes into the shared URL. If the discussion disappears while the list is open, return to notifications with a short explanation. The public discussion permalink retains its existing behavior.
+
+Build Vite, then run VideoCommentsTest with BASKET_PREVIEW_FIXTURES=1. Run node scripts/qa/marketplace-video-alerts.mjs for shopper and maker trips at four widths in Chromium and WebKit. VIDEO_ALERT_OUTPUT sets the local capture prefix. Browser fixtures use a loopback redirect. The feature tests cover the real permission checks, read state, replay, moderation and selection of older answers.
+
 ## Signing in from a Short
 
 A guest who chooses Follow sees the maker and an explicit **Sign in and follow** action. After sign-in the server rechecks the published Short, playable file and maker. The player reads the follow state from the signed-in response. A missing film can still lead to the followed maker's page. A return destination alone can never follow a maker.

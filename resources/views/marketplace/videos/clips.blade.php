@@ -13,7 +13,7 @@
 @endphp
 @if($videos->isNotEmpty())
 <div class="watch-channel clip-room" data-clips data-watch-library>
-    <a class="clip-back" href="{{ $back }}" aria-label="Back to Watch" title="Back to Watch" @if($basketPreview ?? false) data-watch-back @endif>
+    <a class="clip-back" href="{{ $noticeBack ?? $back }}" aria-label="{{ $noticeBack ? 'Back to notifications' : 'Back to Watch' }}" title="{{ $noticeBack ? 'Back to notifications' : 'Back to Watch' }}" @if($basketPreview ?? false) data-watch-back @endif>
         @include('marketplace.videos.viewer-logo')
     </a>
     <dialog class="clip-sheet" aria-label="Video library" data-clip-library>

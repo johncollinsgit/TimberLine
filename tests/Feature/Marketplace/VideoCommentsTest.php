@@ -270,6 +270,16 @@ it('routes an approved question to the maker and returns the shopper to the exac
         $directory = storage_path('framework/testing/basket-review');
         \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
         file_put_contents($directory.'/watch-answer.html', $opened->getContent());
+        $this->maker->update(['image_url' => '/images/marketplace/categories/ceramics.jpg']);
+        foreach (['maker' => $this->other, 'shopper' => $this->shopper] as $role => $member) {
+            $alerts = ($this->asMember)($member)->get($this->host.'/account/notifications')->assertOk();
+            file_put_contents($directory.'/video-alert-'.$role.'.html', $alerts->getContent());
+            $event = $notices->inbox($member)->where('kind', $role === 'maker' ? 'video_question' : 'video_reply')->sole();
+            $destination = $this->post($this->host.'/account/notifications/'.$event->event_key.'/discussion')
+                ->assertRedirect()->headers->get('Location');
+            $panel = $this->get($destination)->assertOk()->assertSee('Back to notifications');
+            file_put_contents($directory.'/video-alert-open-'.$role.'.html', $panel->getContent());
+        }
         CommunityEntry::where('body', 'like', 'Next visitor %')->where('body', '!=', 'Next visitor 0')->delete();
         $example = CommunityEntry::where('body', 'Next visitor 0')->sole();
         $example->update(['public_name' => 'June', 'body' => 'That glaze looks like river stone.', 'identity_id' => $this->other->id]);
@@ -408,3 +418,70 @@ test('pinning a much older comment preserves a direct link on either side of a p
             ->assertSee('id="answer-'.$items[$i]->id.'" tabindex="-1"  data-focus-answer', false);
     }
 });
+
+it('opens only the signed-in recipient’s video notice, keeps other notices unread and returns to the same page', function (string $format) {
+    $this->film->update(['format' => $format]);
+    Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->other->id, 'role' => 'owner', 'active' => true]);
+    $notices = app(\App\Services\Marketplace\MarketplaceNotifications::class);
+    $alerts = $this->host.'/account/notifications';
+    ($this->asMember)($this->shopper)->post($this->postUrl, $this->question)->assertRedirect();
+    $question = CommunityEntry::sole();
+    $this->actingAs($this->operator)->post($this->review.'/'.$question->id, ['action' => 'approve'])->assertRedirect();
+    $event = $notices->inbox($this->other)->where('kind', 'video_question')->sole();
+    $open = $alerts.'/'.$event->event_key.'/discussion';
+    $this->post($open)->assertRedirect($alerts)->assertSessionHas('status', 'This discussion is no longer available.');
+    ($this->asMember)($this->other)->get($alerts)->assertOk()->assertSeeText('Pottery demo')->assertSeeText($question->body)
+        ->assertDontSeeText('Private personal name')->assertDontSee('nonpublic@example.test')->assertSee($open);
+    $this->get($alerts.'?messages=1')->assertDontSee($open)->assertDontSeeText($question->body);
+    expect($notices->inbox($this->other)->where('event_key', $event->event_key)->sole()->read_at)->toBeNull();
+    $location = $this->post($open, ['page' => 3])->assertStatus(303)->headers->get('Location');
+    $this->get($location)->assertOk()->assertSee($alerts.'?page=3#video-notice-'.$question->id, false)
+        ->assertSee('data-focus-answer', false)->assertSee('Back to notifications')->assertDontSee($event->event_key);
+    expect($notices->inbox($this->other)->where('event_key', $event->event_key)->sole()->read_at)->not->toBeNull();
+    $this->post($this->postUrl, [...$this->question, 'reply_to' => $question->id, 'actor' => 'maker:'.$this->maker->id,
+        'request_key' => (string) Str::uuid(), 'body' => 'Carolina red clay.'])->assertRedirect();
+    $answer = CommunityEntry::where('parent_id', $question->id)->sole();
+    $this->post($this->review.'/'.$answer->id, ['action' => 'approve'])->assertRedirect();
+    $reply = $notices->inbox($this->shopper)->where('kind', 'video_reply')->sole();
+    $read = $alerts.'/'.$reply->event_key.'/discussion';
+    $inbox = ($this->asMember)($this->shopper)->get($alerts)->assertOk();
+    $inbox->assertSeeText('Your comment is live')->assertSeeText('View comment');
+    $inbox->assertSeeText('Clay studio replied')->assertSeeText('Carolina red clay.')->assertSee($read)->assertDontSee($open);
+    $untouched = $notices->inbox($this->shopper)->whereNull('read_at')->count();
+    expect($untouched)->toBeGreaterThan(1);
+    $url = $this->post($read, ['entry' => $question->id])->assertStatus(303)->headers->get('Location');
+    expect($url)->toEndWith('#answer-'.$answer->id);
+    $this->get($url)->assertSee('Back to notifications')->assertSeeText('Carolina red clay.');
+    $this->post($read)->assertRedirect($url);
+    expect($notices->inbox($this->shopper)->whereNull('read_at')->count())->toBe($untouched - 1);
+    $published = $notices->inbox($this->shopper)->where('kind', 'community_review')->sole();
+    $viewMine = $this->post($alerts.'/'.$published->event_key.'/discussion')->assertStatus(303);
+    expect($viewMine->headers->get('Location'))->toEndWith('#answer-'.$question->id);
+    $this->post($this->postUrl.'/'.$question->id.'/withdraw')->assertRedirect();
+    $this->post($read)->assertRedirect($alerts)->assertSessionHas('status', 'This discussion is no longer available.');
+    $this->get($alerts)->assertDontSeeText('Carolina red clay.')->assertDontSee($read);
+    Http::assertNothingSent();
+})->with(['short', 'long']);
+
+it('keeps a stale or inaccessible question out of the player and never clears unrelated alerts', function (string $scenario) {
+    $membership = Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->other->id, 'role' => 'owner', 'active' => true]);
+    ($this->asMember)($this->shopper)->post($this->postUrl, $this->question)->assertRedirect();
+    $question = CommunityEntry::sole();
+    $this->actingAs($this->operator)->post($this->review.'/'.$question->id, ['action' => 'approve'])->assertRedirect();
+    $event = app(\App\Services\Marketplace\MarketplaceNotifications::class)->inbox($this->other)->where('kind', 'video_question')->sole();
+    $alerts = $this->host.'/account/notifications';
+    $open = $alerts.'/'.$event->event_key.'/discussion';
+    ($this->asMember)($this->other)->get($alerts)->assertSee($open);
+    match ($scenario) {
+        'membership' => $membership->update(['active' => false]),
+        'blocked' => \Illuminate\Support\Facades\DB::table('marketplace_friendships')->insert([
+            'actor_kind' => 'person', 'low_id' => $this->shopper->id, 'high_id' => $this->other->id, 'low_blocked' => true,
+        ]),
+        'file' => Storage::disk('marketplace_video')->delete($this->film->render_path),
+        'comments off' => $this->film->update(['studio_options' => ['comments' => false]]),
+        'edition' => $this->film->increment('revision'),
+    };
+    $this->post($open)->assertRedirect($alerts)->assertSessionHas('status', 'This discussion is no longer available.');
+    $this->assertDatabaseHas('marketplace_customer_notifications', ['identity_id' => $this->other->id, 'event_key' => $event->event_key, 'read_at' => null]);
+    $this->get($alerts)->assertDontSee($open)->assertDontSeeText($question->body);
+})->with(['membership', 'blocked', 'file', 'comments off', 'edition']);

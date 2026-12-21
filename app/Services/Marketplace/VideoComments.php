@@ -23,6 +23,13 @@ class VideoComments
         return CommunityEntry::published($films);
     }
 
+    public static function discussionUrl(CommunityEntry $item): string
+    {
+        return route('marketplace.public.watch.show', [
+            'videoId' => $item->video_id, 'comments' => $item->video_id, 'answer' => $item->id,
+        ]).'#answer-'.$item->id;
+    }
+
     public static function blocked(int $one, int $two): bool
     {
         return DB::table('marketplace_friendships')->where([

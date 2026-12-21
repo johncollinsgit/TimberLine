@@ -72,3 +72,29 @@
 .mm-notifications .notice-read{margin:8px 0;text-align:right}
 .mm-notifications .notice-read button,.mm-notifications .market-notices .inline-actions .text-button{min-height:44px;font-size:.95rem;color:#305b45}
 @media(max-width:365px){.mm-notifications .notice-tabs{gap:6px}.mm-notifications .notice-tabs a{font-size:.93rem}.mm-notifications .market-notices{padding:0 10px}}
+
+.mm-chat.mm-notifications .notice-video{margin:0;padding:0;border:0;background:none}
+.mm-chat.mm-notifications .notice-video>summary{display:flex;justify-content:space-between;align-items:center;list-style:none;padding:8px 4px;min-height:48px;font-size:.96rem}
+.mm-chat.mm-notifications .notice-video>summary::after{content:"";width:10px;height:10px;border:solid currentColor;border-width:0 2.5px 2.5px 0;transform:rotate(45deg);margin:-4px 5px 0 0}
+.mm-chat.mm-notifications .notice-video[open]>summary::after{transform:rotate(225deg);margin-top:5px}
+.mm-chat.mm-notifications .notice-video[open]{padding-bottom:12px}
+.mm-notifications .notice-tabs{margin-bottom:0}
+.mm-notifications .notice-discussion{scroll-margin-block:90px;display:grid;gap:10px}
+.mm-notifications .notice-film{display:flex;align-items:center;gap:12px;line-height:1.36}
+.mm-notifications .notice-film img,.mm-notifications .notice-camera{flex:none;width:54px;height:54px;object-fit:cover;border-radius:12px}
+.mm-notifications .notice-camera{display:grid;place-items:center;background:#e6efe3;color:#23513c}
+.mm-notifications .notice-film strong{display:block;font-size:1.03rem;color:#153829}
+.mm-notifications .notice-film div>span{font-size:.92rem;color:var(--muted)}
+.mm-notifications .notice-dot{display:inline-block;width:9px;height:9px;margin:0 7px 1px 0;background:#1c7049;border-radius:50%}
+.mm-notifications .notice-discussion p{color:var(--ink);margin:0;line-height:1.45}
+.mm-notifications .notice-discussion form{margin:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.mm-notifications .notice-discussion form .button{min-height:44px;width:auto;max-width:100%;padding:8px 18px;border-radius:10px;font-size:.94rem}
+.mm-notifications .market-notices .inline-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.mm-notifications .market-notices .inline-actions form{margin:0}
+.mm-notifications .market-notices .inline-actions .text-link,.mm-notifications .notice-read button,.mm-notifications .market-notices .inline-actions .text-button{display:inline-flex;align-items:center;justify-content:center;border:1px solid #cbd4c7;border-radius:10px;min-height:44px;padding:7px 10px;text-decoration:none;line-height:1.25;font-size:.92rem;text-align:center;font-weight:600;background:#fffefa}
+.mm-notifications .market-notices .inline-actions .text-link{background:#edf3e9;border-color:transparent}
+.mm-notifications .market-notices .inline-actions :is(.text-link,.text-button):hover,.mm-notifications .notice-read button:hover{border-color:#325436}
+@media(max-width:540px){
+    .mm-notifications .market-notices .inline-actions>*{flex:1 1 104px}
+    .mm-notifications .market-notices .inline-actions .text-button{width:100%}
+}
