@@ -219,3 +219,51 @@ test('a later refund leaves the decision on an already submitted review independ
     $this->get($this->shop)->assertOk()->assertSee($this->payload['body']);
     $this->withSession($this->asBuyer)->get($this->url)->assertOk()->assertDontSee('stamp earned');
 });
+
+test('private reports reject unowned orders, unrelated items and missing fields', function (): void {
+    $help = $this->base.'/help';
+    $report = ['request_id' => (string) Str::uuid(), 'order_id' => $this->order->id,
+        'order_line_id' => $this->line->id, 'topic' => 'Orders', 'message' => 'A private broken handle report.'];
+    $this->withSession(['marketplace_identity' => $this->vendor->id])->postJson($help, $report)->assertNotFound();
+    $this->withSession($this->asBuyer)->get($this->url)->assertOk()->assertSee('Report a problem privately')
+        ->assertSee('name="order_line_id"', false)->assertDontSee('#order-messages');
+    $this->postJson($help, ['order_line_id' => 999999] + $report)->assertNotFound();
+    $this->postJson($help, ['order_id' => null] + $report)->assertUnprocessable();
+    $this->postJson($help, ['message' => '  '] + $report)->assertUnprocessable();
+    expect(\App\Models\Marketplace\SupportMessage::count())->toBe(0);
+});
+
+test('a private line report and a one-star review have separate recipients and independent retries', function (): void {
+    $tenant = \App\Models\Tenant::create(['name' => 'Support', 'slug' => 'support-review']);
+    \App\Models\Marketplace\Store::create(['tenant_id' => $tenant->id, 'host' => 'feedback.market.test', 'name' => 'Markets', 'verified_at' => now()]);
+    $help = $this->base.'/help';
+    $report = ['request_id' => (string) Str::uuid(), 'order_id' => $this->order->id,
+        'order_line_id' => $this->line->id, 'topic' => 'Orders', 'message' => 'A private broken handle report.'];
+    $this->withSession($this->asBuyer);
+    $this->postJson($help, $report + $this->payload)->assertCreated()->assertDontSee($report['message']);
+    $ticket = \App\Models\Marketplace\SupportMessage::sole();
+    expect($ticket->body)->toContain('Order MB-1042', 'Item '.$this->line->id.' · Speckled stoneware cup', $report['message'])
+        ->not->toContain($this->payload['body']);
+    $this->postJson($help, $report)->assertOk()->assertExactJson(['reference' => 'MM-'.$ticket->id]);
+    $this->postJson($help, ['message' => 'Different private report'] + $report)->assertConflict();
+    $this->from($this->url)->post($help, ['message' => 'Revised report'] + $report)->assertSessionHasErrors('message');
+    $this->get($this->url)->assertSee('Revised report')->assertDontSee($report['request_id']);
+    expect(\App\Models\Marketplace\SupportMessage::count())->toBe(1)
+        ->and(Operation::where('kind', 'mm_support_alert')->count())->toBe(1)
+        ->and(ProductReview::count())->toBe(0);
+    $this->post($this->url, $this->payload + $report)->assertRedirect($this->url);
+    $this->get($this->url)->assertSeeText('Awaiting moderation')->assertSeeText('Report a problem privately')->assertDontSee($report['message']);
+    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
+    $this->get($this->shop)->assertOk()->assertSeeText($this->payload['body'])->assertDontSee($report['message'])->assertDontSee('MB-1042');
+    $this->get($this->url)->assertSee('Review stamp earned')->assertDontSee($report['message']);
+    Http::assertNothingSent();
+});
+
+test('only a failed review for this purchase restores its text and publication always needs consent', function (): void {
+    $this->withSession($this->asBuyer + ['_old_input' => ['body' => 'Private note from a different form', 'rating' => 5]])
+        ->get($this->url)->assertOk()->assertDontSeeText('Private note from a different form');
+    $this->from($this->url)->post($this->url, ['public_review' => '0'] + $this->payload)->assertSessionHasErrors('public_review');
+    $this->get($this->url)->assertOk()->assertSeeText($this->payload['body'])
+        ->assertSee('value="1" required checked', false)->assertDontSee('name="public_review" value="1" checked', false);
+    expect(ProductReview::count())->toBe(0);
+});

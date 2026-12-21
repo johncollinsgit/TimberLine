@@ -28,7 +28,7 @@
                     <div class="review-stars">
                         @foreach(range(1, 5) as $rating)
                             <label>
-                                <input type="radio" name="rating" value="{{ $rating }}" required @checked(old('rating') == $rating)>
+                                <input type="radio" name="rating" value="{{ $rating }}" required @checked($restoreDraft && old('rating') == $rating)>
                                 <span class="sr-only">{{ $rating }} {{ Str::plural('star', $rating) }}</span>
                                 @include('marketplace.reviews.star')
                             </label>
@@ -36,14 +36,13 @@
                     </div>
                 </fieldset>
                 <label for="review-body">Your review</label>
-                <textarea id="review-body" name="body" rows="4" maxlength="1500" required placeholder="What worked? What could be better?">{{ is_string(old('body')) ? old('body') : '' }}</textarea>
+                <textarea id="review-body" name="body" rows="4" maxlength="1500" required placeholder="What worked? What could be better?">{{ $restoreDraft && is_string(old('body')) ? old('body') : '' }}</textarea>
                 <small>Any rating earns one private stamp on publication. No cash value. Full refunds remove the stamp.</small>
                 <label class="review-consent"><input type="checkbox" required name="public_review" value="1">
                     <span>Publish without my name after moderation.</span>
                 </label>
                 <button class="button">Submit public review</button>
             </form>
-            <a class="review-help" href="{{ route('marketplace.public.account.order', $order->id) }}#order-messages">Get private order help</a>
         @else
             <div class="review-state">
                 <strong>{{ match($review->status) {
@@ -67,5 +66,6 @@
             </details>
         @endif
     </section>
+    @include('marketplace.partials.private-order-help', ['helpLine' => $line])
 </div>
 @endsection

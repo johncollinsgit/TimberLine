@@ -9,6 +9,7 @@ use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\ProductReviews;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ProductReviewController extends Controller
 {
@@ -31,16 +32,25 @@ class ProductReviewController extends Controller
         $product = $review?->status === 'published' && ProductReview::visibleTo($member)->whereKey($review->id)->exists()
             ? $review->listing : null;
 
-        return response()->view('marketplace.reviews.form', $data + ['product' => $product])
+        return response()->view('marketplace.reviews.form', $data + ['product' => $product, 'restoreDraft' => $request->session()->get('review_attempt') === [$member->id, $orderId, $lineId]])
             ->header('Cache-Control', 'private, no-store');
     }
 
     public function store(Request $request, int $orderId, int $lineId)
     {
         $buyer = $this->member($request);
-        $data = $request->validate(['rating' => 'required|integer|between:1,5', 'body' => 'required|string|max:1500',
-            'public_review' => 'accepted'], ['public_review.accepted' => 'Confirm you want to share a public review.']);
-        $this->reviews->submit($buyer, $orderId, $lineId, (int) $data['rating'], trim($data['body']));
+        try {
+            $data = $request->validate(['rating' => 'required|integer|between:1,5', 'body' => 'required|string|max:1500',
+                'public_review' => 'accepted'], ['public_review.accepted' => 'Confirm you want to share a public review.']);
+            $this->reviews->submit($buyer, $orderId, $lineId, (int) $data['rating'], trim($data['body']));
+        } catch (ValidationException $exception) {
+            if ($request->expectsJson()) {
+                throw $exception;
+            }
+
+            return back()->withErrors($exception->errors())->withInput($request->only('rating', 'body'))
+                ->with('review_attempt', [$buyer->id, $orderId, $lineId]);
+        }
 
         return redirect()->route('marketplace.public.reviews.show', [$orderId, $lineId]);
     }

@@ -65,15 +65,16 @@ final class ReturnStudy
     {
         $members = $this->invited();
         $id = (int) $request->session()->get('marketplace_identity');
+        $order = $request->attributes->get('study_support_order');
+        $inlineReport = $order && $request->expectsJson() && $response->getStatusCode() === 201;
         if (! in_array($id, $members, true) || $request->headers->get('DNT') === '1' || $request->headers->get('Sec-GPC') === '1'
-            || $request->attributes->has('studio_maker') || $request->prefetch() || $request->expectsJson()) {
+            || $request->attributes->has('studio_maker') || $request->prefetch() || ($request->expectsJson() && ! $inlineReport)) {
             return;
         }
 
-        $order = $request->attributes->get('study_support_order');
         $visit = $request->isMethod('GET') && $response->isOk() && str_starts_with((string) $response->headers->get('content-type'), 'text/html')
             && in_array(Str::after((string) $request->route()?->getName(), 'marketplace.public.'), self::PAGES, true);
-        if (! $visit && ! ($order && $response->isRedirection())) {
+        if (! $visit && ! $inlineReport && ! ($order && $response->isRedirection())) {
             return;
         }
 

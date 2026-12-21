@@ -157,7 +157,7 @@ it('shows a private HQ report without customer data and excludes reversed and te
             'quantity' => 2, 'unit_price_cents' => 1000, 'maker_unit_cents' => 925, 'rate_id' => 1, 'fulfillment_status' => 'fulfilled', 'fulfilled_at' => now(), 'refunded_quantity' => $n === 3 ? 2 : 0]);
         if ($n === 1) {
             $args = ['order_id' => $order->id, 'request_id' => Str::uuid()->toString(), 'topic' => 'Orders', 'message' => 'Private damaged parcel'];
-            $this->post($this->base.'/help', $args)->assertRedirect();
+            $this->postJson($this->base.'/help', $args)->assertCreated();
             $this->post($this->base.'/help', $args)->assertRedirect();
             EventPickupLine::create(['order_line_id' => $line->id, 'market_id' => 1, 'organizer_assignment_id' => 1, 'organizer_identity_id' => 8,
                 'status' => 'collected', 'terms' => ['starts_at' => now()->subHours(1)->toIso8601String()], 'collected_at' => now(),

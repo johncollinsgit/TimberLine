@@ -1,3 +1,7 @@
+## Marketplace · Private support from a review · December 21, 2026
+
+Shoppers can report a problem to marketplace support directly from a receipt or review. The private form keeps the public review in place, confirms delivery with a reference and allows a retry after an interruption.
+
 ## Marketplace · Featured items and maker controls · December 21, 2026
 
 The [featured product drawer](../markets-and-makers/return-visits.md#returning-from-a-featured-item) pairs the photo, option and price with separate View product and Save privately actions. Browser Back restores the exact option and rechecks availability. A product opened from Watch offers Back to video.

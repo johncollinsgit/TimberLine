@@ -19,12 +19,21 @@ for (const engine of [chromium, webkit]) {
         const page = await browser.newPage({hasTouch:true, reducedMotion:'reduce', serviceWorkers:'block'});
         const errors = [];
         const submissions = [];
+        const reports = [];
         let state = 'form';
         page.setDefaultTimeout(5000);
         page.on('pageerror', error => errors.push(error.message));
-        await page.route('**/*', route => {
+        await page.route('**/*', async route => {
             const request = route.request();
             const url = new URL(request.url());
+            if (request.method() === 'POST' && url.href === orderUrl.origin + '/help') {
+                const data = await new Response(request.postDataBuffer(), {
+                    headers:{'content-type':request.headers()['content-type']},
+                }).formData();
+                reports.push(data);
+                if (reports.length === 1) return route.abort();
+                return route.fulfill({status:reports.length === 2 ? 200 : 201, json:{reference:'MM-810'}});
+            }
             if (request.isNavigationRequest() && url.origin === orderUrl.origin) {
                 if (request.method() === 'POST') {
                     submissions.push([url.pathname, new URLSearchParams(request.postData())]);
@@ -47,7 +56,14 @@ for (const engine of [chromium, webkit]) {
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
         };
         for (const width of [320, 390, 768, 1440]) {
+            reports.length = 0;
             submissions.length = 0;
+            const capture = async stage => {
+                if (engine === chromium && process.env.REVIEW_OUTPUT) {
+                    await page.waitForTimeout(250); // Let the browser's transient tap highlight fade.
+                    await page.screenshot({path:process.env.REVIEW_OUTPUT + '-' + stage + '-' + width + '.png', fullPage:true});
+                }
+            };
             state = 'form';
             await page.setViewportSize({width, height:844});
             await page.goto(orderUrl.href);
@@ -72,6 +88,29 @@ for (const engine of [chromium, webkit]) {
             await page.getByRole('radio', {name:'1 star', exact:true}).tap();
             assert.equal(await page.locator('.review-stars input:checked').inputValue(), '1');
             await page.locator('#review-body').fill('The handle was too small for me.');
+            const panel = page.locator('.order-problem');
+            const message = panel.locator('textarea');
+            await capture('ready');
+            await panel.locator('summary').tap();
+            await message.fill('The handle broke in transit. Please help.');
+            await fits();
+            await capture('open');
+            await panel.getByRole('button', {name:'Send to support'}).tap();
+            await panel.getByText(/confirm delivery/).waitFor();
+            assert.equal(await message.inputValue(), 'The handle broke in transit. Please help.');
+            await panel.getByRole('button', {name:'Try again'}).tap();
+            await panel.getByText(/Reference MM-810/).waitFor();
+            assert.ok(await message.isHidden());
+            assert.equal(await message.inputValue(), '');
+            assert.equal(reports.length, 2);
+            assert.deepEqual([...reports[0]], [...reports[1]]);
+            assert.deepEqual([...reports[1].keys()].sort(), ['_token','message','order_id','order_line_id','request_id','topic']);
+            assert.equal(reports[1].get('order_line_id'), reviewUrl.pathname.split('/').at(-2));
+            assert.equal(reports[1].get('message'), 'The handle broke in transit. Please help.');
+            assert.equal(await page.locator('#review-body').inputValue(), 'The handle was too small for me.');
+            assert.equal(await page.getByRole('checkbox').isChecked(), false);
+            await fits();
+            await capture('sent');
             const submit = page.getByRole('button', {name:'Submit public review'});
             await submit.tap();
             assert.equal(submissions.length, 0);
@@ -91,7 +130,15 @@ for (const engine of [chromium, webkit]) {
             assert.ok(await page.getByRole('button', {name:'Remove permanently'}).isVisible());
             await page.getByRole('link', {name:'View order'}).tap();
             await page.locator('.order-problem summary').tap();
-            assert.equal(await page.locator('.order-problem textarea').inputValue(), '');
+            assert.equal(await message.inputValue(), '');
+            await message.fill('Private receipt problem');
+            await panel.getByRole('button', {name:'Send to support'}).tap();
+            await panel.getByText(/Reference MM-810/).waitFor();
+            assert.equal(reports.length, 3);
+            assert.equal(reports[2].has('order_line_id'), false);
+            assert.equal(reports[2].get('order_id'), reports[1].get('order_id'));
+            assert.notEqual(reports[2].get('request_id'), reports[1].get('request_id'));
+            assert.ok(await message.isHidden());
             await page.goto(reviewUrl.href);
             await page.getByRole('link', {name:'See product reviews'}).tap();
             await page.waitForURL(productUrl.href + '#product-reviews');
@@ -108,7 +155,7 @@ for (const engine of [chromium, webkit]) {
             assert.equal(submissions[1][1].get('reason'), 'privacy');
         }
         assert.deepEqual(errors, []);
-        console.log(engine.name() + ' verified receipt, review, consent, moderation states and reporting at four widths');
+        console.log(engine.name() + ' verified receipt, private report, retry, review, consent, moderation states and reporting at four widths');
     } finally {
         await browser.close();
     }

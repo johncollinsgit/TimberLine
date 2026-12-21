@@ -71,3 +71,14 @@
 .review-entry form,.review-list nav { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
 .review-entry form select { flex:1 1 12rem; min-width:0; min-height:44px; font-size:1rem; }
 .review-entry form button { flex:1 1 auto; min-height:44px; }
+
+.review-page .order-problem {
+    padding:0 14px; background:var(--review-paper); border:1px solid var(--review-line); border-radius:14px;
+}
+.review-page .order-problem summary { min-height:48px; font-weight:600; }
+.review-page .order-problem form { gap:10px; padding-bottom:14px; }
+.review-page .order-problem label { font-size:1rem; font-weight:600; }
+.review-page .order-problem textarea { display:block; font:400 16px/1.45 var(--mb-sans,var(--sans)); width:100%; padding:10px; margin-top:6px; resize:vertical; }
+.review-page .order-problem small { margin:0; }
+.review-page .order-problem .button { min-height:46px; width:100%; }
+.review-page .order-problem [role=status] { font-size:.94rem; line-height:1.45; margin:0 0 12px; }

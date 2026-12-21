@@ -19,6 +19,8 @@
 .order-detail details[open]>summary::before {content:'−'}
 .order-detail details {padding-block:8px}
 .order-problem .stack {margin-top:12px;gap:12px}
+.order-problem textarea {font-size:16px}
+.order-problem [role=status] {margin:6px 0 12px;overflow-wrap:anywhere}
 </style>
 @endpush
 @foreach($feedback as $makerId => $entry)
@@ -57,17 +59,4 @@
     <p id="feedback-{{ session('feedback_updated') }}" role="status">Answer removed</p>
 @endif
 
-<details class="order-problem" @if((int) old('order_id') === $order->id) open @endif>
-    <summary>{{ ($compactReceipt ?? false) ? 'Report a problem' : 'Report a problem privately' }}</summary>
-    <form class="stack" method="post" action="{{ route('marketplace.public.help.send') }}">
-        @csrf
-        <input type="hidden" name="request_id" value="{{ (string) Str::uuid() }}">
-        <input type="hidden" name="order_id" value="{{ $order->id }}">
-        <input type="hidden" name="topic" value="Orders">
-        @if($compactReceipt ?? false)<small>Private to the support team</small>@endif
-        <label>What happened with order {{ $order->number }}?
-            <textarea name="message" required minlength="5" maxlength="3000">{{ (int) old('order_id') === $order->id ? old('message') : '' }}</textarea>
-        </label>
-        <button class="button compact">Send to {{ ($basketPreview ?? false) ? 'Maker & Basket' : 'Markets & Makers' }} support</button>
-    </form>
-</details>
+@include('marketplace.partials.private-order-help', ['helpLine' => null])
