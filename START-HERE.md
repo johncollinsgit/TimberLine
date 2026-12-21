@@ -1,5 +1,11 @@
 # Markets & Makers · Mac handoff
 
+**December 21, 2026** · [Resume the invited pickup here](docs/markets-and-makers/launch-checklist.md).
+Shopify received the channel submission. Keep the existing retail stock connection.
+The December 17 notes below are historical and do not authorize activation.
+
+## December 17 handoff
+
 **December 17, 2026** · [Modern Forestry maker sign-in](docs/operations/modern-forestry-maker-sign-in.md) · [Shopify submission checklist](docs/operations/Markets-and-Makers-submission-checklist.md) · [Shopify channel guide](apps/markets-and-makers-channel/README.md)
 
 **Shopify pricing and privacy.** The public plan is enabled at $0 per month plus commission. The listing pricing issue cleared. Modern Forestry remains browse-only at the standard 10% rate. Use the [agreement](https://marketsandmakers.com/policies/merchant-data) and [privacy workflow](docs/operations/Markets-and-Makers-submission-checklist.md#privacy-operations) before connecting a seller. Check the actual privacy draft and storage evidence before submission. Never enable paid checkout, wallets or transfers as part of a pricing review.

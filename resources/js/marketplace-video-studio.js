@@ -36,11 +36,12 @@ export function mountVideoStudio(form) {
         previous.hidden = current === 0;
         next.hidden = current === steps.length - 1;
         find('[data-release]').hidden = !next.hidden;
+        refresh();
         if (move) {
             steps[index].focus({preventScroll: true});
-            find('.studio-steps').scrollIntoView({block: 'start'});
+            // Keep the new panel still while the maker taps its first control.
+            find('.studio-steps').scrollIntoView({block: 'start', behavior: 'instant'});
         }
-        refresh();
     }
     function refresh() {
         const selected = source.files[0];
