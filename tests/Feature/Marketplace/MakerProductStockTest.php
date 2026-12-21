@@ -42,7 +42,7 @@ beforeEach(function () {
 
 it('shows the Shopify source instead of a zero or local allocation controls on a bound product', function () {
     $this->get($this->url)->assertOk()
-        ->assertSeeText('Wick trimmer')->assertSeeText('Shopify stock')->assertSeeText('Manage stock in Shopify')
+        ->assertSeeText('Wick trimmer')->assertSeeText('Marketplace checkout')->assertSeeText('Shopify stock')->assertSeeText('Manage stock in Shopify')
         ->assertSee(route('marketplace.public.maker.delivery', ['id' => $this->maker->id, 'step' => 'items', 'listing' => $this->trimmer->id]))
         ->assertSee('data-ms-flag="shared"', false)->assertDontSee('data-ms-count="0"', false)->assertDontSeeText('0 units')
         ->assertDontSeeText('Manage allocated stock')->assertDontSeeText('Allocate native stock')

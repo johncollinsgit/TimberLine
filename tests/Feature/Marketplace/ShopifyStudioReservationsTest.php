@@ -14,6 +14,7 @@ use App\Models\Marketplace\Store;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Marketplace\BagDelivery;
+use App\Services\Marketplace\MakerPromise;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceCheckout;
 use App\Services\Marketplace\MarketplaceNativeCheckout;
@@ -65,17 +66,76 @@ beforeEach(function () {
     $this->recover = fn () => $this->artisan('marketplace:recover-shopify-stock')->assertSuccessful()->run();
 });
 
-it('uses only available Shopify units for the reviewed native product, bag and studio rehearsal', function () {
+function studioOwnerFixture(Maker $maker): Identity
+{
     Route::middleware('web')->group(base_path('routes/marketplace.php'));
     $routes = new RouteCollection;
     foreach (collect(Route::getRoutes()->getRoutes())->sortBy(fn ($r) => str_starts_with((string) $r->getName(), 'marketplace.public.') ? 0 : 1) as $r) {
         $routes->add($r);
     }
     Route::setRoutes($routes);
-    $this->withoutVite();
-    $this->mock(MarketplaceNativeCheckout::class)->shouldReceive('blockers')->andReturn([]);
     $identity = Identity::create(['email' => 'creator@example.test', 'active' => true]);
-    Membership::create(['identity_id' => $identity->id, 'maker_id' => $this->maker->id, 'role' => 'owner', 'active' => true]);
+    Membership::create(['identity_id' => $identity->id, 'maker_id' => $maker->id, 'role' => 'owner', 'active' => true]);
+
+    return $identity;
+}
+
+it('keeps studio setup focused on the pending item without offering an impossible pickup test', function () {
+    $this->withoutVite();
+    $owner = studioOwnerFixture($this->maker);
+    $this->maker->update(['private_details' => ['delivery' => ['pickup' => true, 'shipping' => true]]]);
+    $this->withSession(['marketplace_identity' => $owner->id]);
+    $url = 'https://marketsandmakers.test/maker/'.$this->maker->id.'/launch';
+    $launch = app(SellerLaunch::class);
+    $launch->save($this->maker, $launch->revision([]), $owner->id, 'choose', fn () => ['path' => 'marketplace']);
+    $revision = fn () => $launch->revision($launch->plan($this->maker));
+    $test = fn () => $this->post($url, ['revision' => $revision(), 'action' => 'test', 'method' => 'pickup']);
+    $submit = fn (array $data) => $this->post($url, $data + ['revision' => $revision(), 'action' => 'submit']);
+    $initial = config('marketplace.shopify_stock_pilot');
+    config(['marketplace.shopify_stock_pilot' => null]);
+    $this->listing->update(['status' => 'pending']);
+    $before = Http::recorded()->count();
+    $this->get($url)->assertOk()->assertSeeText('Wick Trimmer')->assertSeeText('Pending')
+        ->assertSeeText('Review your maker agreement')->assertSeeText('Set prep time')
+        ->assertDontSeeText('Set offers')->assertDontSeeText('Your market dates')
+        ->assertDontSeeText('Bring your products')->assertDontSeeText('Test pickup')->assertDontSeeText('Test FedEx shipping');
+    $test()->assertSessionHasErrors(['test' => 'Review your maker agreement to continue.']);
+    $rates = app(MarketplaceRates::class);
+    $rates->accept($this->maker, $owner, $rates->resolve($this->listing));
+    $this->get($url)->assertOk()->assertSeeText('Pickup testing opens after product approval.')->assertDontSeeText('Test pickup');
+    $test()->assertSessionHasErrors('test');
+    config(['marketplace.shopify_stock_pilot' => $initial]);
+    app(MarketplaceCatalog::class)->approve($this->listing, User::factory()->create());
+    $address = $this->pickup->tax_address;
+    $this->pickup->update(['tax_address' => [...$address, 'country' => 'CA']]);
+    $this->get($url)->assertOk()->assertSeeText('confirm the studio pickup details')->assertDontSeeText('Test pickup');
+    $test()->assertSessionHasErrors('test');
+    $this->pickup->update(['tax_address' => $address]);
+    $this->get($url)->assertOk()->assertSeeText('Test pickup');
+    expect(Http::recorded()->count())->toBe($before);
+    $this->shop->available = 0;
+    $test()->assertSessionHasErrors(['test' => 'Check that Wick Trimmer is available in Shopify at your studio, then try again.']);
+    $this->shop->available = 1;
+    $test()->assertSessionHasNoErrors();
+    $this->get($url)->assertOk()->assertSeeText('Check passed')->assertSee('name="maker_promise"', false);
+    $other = Identity::create(['email' => 'coowner@example.test', 'active' => true]);
+    Membership::create(['identity_id' => $other->id, 'maker_id' => $this->maker->id, 'role' => 'owner', 'active' => true]);
+    app(MakerPromise::class)->sign($other, $this->maker);
+    $submit(['rights' => 1])->assertSessionHasErrors('maker_promise');
+    app(MakerPromise::class)->sign($owner, $this->maker);
+    $this->get($url)->assertOk()->assertDontSee('name="maker_promise"', false)->assertSee('name="rights"', false);
+    $submit([])->assertSessionHasErrors('rights');
+    $submit(['rights' => 1])->assertSessionHasNoErrors();
+    expect($launch->plan($this->maker)['rights']['identity'])->toBe($owner->id)
+        ->and($this->shop->deltas)->toBeEmpty()->and(Checkout::count())->toBe(0);
+    config(['marketplace.stripe_platform.pilot_maker_listings' => null, 'marketplace.shopify_stock_pilot' => null]);
+    $this->get($url)->assertOk()->assertSeeText('Your market dates')->assertSeeText('Set offers')->assertSeeText('Test FedEx shipping');
+});
+
+it('uses only available Shopify units for the reviewed native product, bag and studio rehearsal', function () {
+    $this->withoutVite();
+    $identity = studioOwnerFixture($this->maker);
+    $this->mock(MarketplaceNativeCheckout::class)->shouldReceive('blockers')->andReturn([]);
     $rates = app(MarketplaceRates::class);
     $rates->accept($this->maker, $identity, $rates->resolve($this->listing));
     $this->listing->update(['status' => 'pending']);

@@ -172,6 +172,28 @@ test('merchant management offers sales customers discounts maker drill downs mar
     $outsider = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
     $this->actingAs($outsider)->get('https://app.theeverbranch.test/marketplace/operations/makers/'.$f['maker']->id)->assertForbidden();
 });
+test('active studio and event pickup use the same US address rules before publication', function (): void {
+    config(['marketplace.checkout_provider' => 'everbranch']);
+    $f = marketAdminFixture();
+    $this->actingAs($f['owner']);
+    $hq = 'https://app.theeverbranch.test/marketplace/operations';
+    $place = ['name' => 'Local pickup', 'address' => '100 Example Street', 'instructions' => 'Ask at the desk.'];
+    $tax = ['line1' => $place['address'], 'line2' => 'Suite 8', 'city' => 'Easley', 'state' => 'SC', 'postal_code' => '29642', 'country' => 'US'];
+    $this->postJson($hq.'/pickup', $place + ['active' => 'on'])->assertUnprocessable()->assertJsonValidationErrors('tax_address');
+    $invalid = $place + ['tax_address' => [...$tax, 'state' => 'ZZ']];
+    $this->postJson($hq.'/pickup', $invalid + ['active' => true])->assertUnprocessable()->assertJsonValidationErrors('tax_address.state');
+    $this->postJson($hq.'/markets', $invalid + [
+        'kind' => 'market', 'status' => 'published', 'offer_pickup' => '1', 'timezone' => 'America/New_York',
+        'starts_at' => now()->addWeek()->format('Y-m-d').'T09:00', 'ends_at' => now()->addWeek()->format('Y-m-d').'T13:00',
+    ])->assertUnprocessable()->assertJsonValidationErrors('tax_address.state');
+    expect(PickupLocation::count())->toBe(0)->and(Market::count())->toBe(0);
+    $this->post($hq.'/pickup', $place)->assertRedirect()->assertSessionHasNoErrors();
+    expect(PickupLocation::sole()->active)->toBeFalse();
+    $this->post($hq.'/pickup', $place + ['active' => 'on', 'tax_address' => $tax])->assertRedirect()->assertSessionHasNoErrors();
+    $saved = PickupLocation::where('active', true)->sole();
+    expect($saved->hasValidTaxAddress())->toBeTrue()->and($saved->tax_address['line2'])->toBe('Suite 8');
+});
+
 test('market participation controls maker pickup eligibility and publication exposes only approved makers', function (): void {
     $f = marketAdminFixture();
     $this->actingAs($f['owner'])->post('https://app.theeverbranch.test/marketplace/operations/markets', ['name' => 'Saturday Gathering', 'kind' => 'market', 'status' => 'published', 'description' => 'Local goods and makers', 'address' => 'Example market address', 'timezone' => 'America/New_York', 'starts_at' => now()->addWeek()->format('Y-m-d').'T09:00', 'ends_at' => now()->addWeek()->format('Y-m-d').'T13:00', 'offer_pickup' => '1', 'tax_address' => ['line1' => '100 Example Street', 'city' => 'Easley', 'state' => 'SC', 'postal_code' => '29640', 'country' => 'US'], 'pickup_instructions' => 'Find the collection tent'])->assertRedirect();

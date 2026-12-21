@@ -2987,6 +2987,32 @@ test('renewed studio approval cannot reactivate a card form quoted for the previ
         ->and($state->captures)->toBe(0)->and($state->voids)->toBe(1)->and($shop->deltas)->toBe([-1, 1]);
 });
 
+test('two invited studio shoppers can bag the last Shopify unit but only one can start payment', function () {
+    extract(marketStudioPilot($this));
+    $second = Identity::create(['email' => 'second@example.test', 'active' => true]);
+    config(['marketplace.stripe_platform.pilot_buyer_ids' => $buyer->id.','.$second->id]);
+    marketPilotReviewFixture();
+
+    $item = ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => $group];
+    $this->post($base.'/cart/add', $item)->assertRedirect('/cart');
+    $waiting = session()->all();
+    $this->flushSession();
+    $this->withSession(['marketplace_identity' => $second->id])->post($base.'/cart/add', $item)->assertRedirect('/cart');
+    expect($shop->deltas)->toBeEmpty();
+
+    $uuid = (string) Str::uuid();
+    $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
+    $this->flushSession();
+    $this->withSession($waiting)->get($base.'/checkout/'.$uuid)->assertNotFound();
+    $this->post($base.'/checkout', ['uuid' => (string) Str::uuid(), 'group' => $group])
+        ->assertRedirect('/cart')->assertSessionHasErrors('checkout')->assertSessionHas('marketplace_cart', $waiting['marketplace_cart']);
+    $this->artisan('marketplace:recover-shopify-stock')->assertSuccessful()->run();
+    expect(Checkout::where('identity_id', $second->id)->sole()->status)->toBe('card_ready')
+        ->and(Checkout::where('identity_id', $buyer->id)->sole()->status)->toBe('cancelled')
+        ->and(Http::recorded(fn ($request) => str_ends_with($request->url(), '/payment_intents')))->toHaveCount(1)
+        ->and($shop->deltas)->toBe([-1])->and($shop->available)->toBe(0);
+});
+
 test('the studio pilot holds the last Shopify trimmer once through a native card checkout', function (string $outcome) {
     extract(marketStudioPilot($this));
     marketPilotReviewFixture();
@@ -3014,6 +3040,7 @@ test('the studio pilot holds the last Shopify trimmer once through a native card
         expect($row->refresh()->status)->toBe('card_held')->and($row->provider_cart['cancel_until'])->toBe(now()->addMinutes(30)->timestamp);
         $this->travel(1799)->seconds();
         if ($outcome === 'cancel') {
+            $this->post($url.'/cancel', ['action' => 'all', 'revision' => 0])->assertRedirect();
             $this->post($url.'/cancel', ['action' => 'all', 'revision' => 0])->assertRedirect();
         } else {
             $this->travel(1)->second();

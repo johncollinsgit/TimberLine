@@ -25,6 +25,8 @@ class SellerLaunchController extends Controller
         abort_unless($access->canPlanMarketDates($request, $maker), 403);
 
         $data = $launch->summary($maker);
+        $data['studioSetup'] = $launch->studioSetup($maker, $data);
+        $data['myPromise'] = app(MakerPromise::class)->signed($access->identity($request), $maker);
         if ($data['native']) {
             $data['pendingAgreements'] = app(MakerAgreement::class)->pending($maker);
             $onboarding = app(MakerStripeOnboarding::class);
@@ -41,10 +43,11 @@ class SellerLaunchController extends Controller
         $maker = $access->maker($request, $id);
         abort_unless($access->canPlanMarketDates($request, $maker), 403);
         $owner = $access->identity($request);
+        $needsPromise = $request->input('action') === 'submit' && ! app(MakerPromise::class)->signed($owner, $maker);
         $data = $request->validate(['revision' => 'required|string|size:64', 'action' => 'required|in:path,test,submit',
             'path' => ['required_if:action,path', Rule::in(array_keys(SellerLaunch::PATHS))],
             'method' => 'required_if:action,test|in:shipping,pickup,shopify',
-            'rights' => 'accepted_if:action,submit', 'maker_promise' => 'accepted_if:action,submit']);
+            'rights' => 'accepted_if:action,submit', 'maker_promise' => $needsPromise ? 'accepted' : 'sometimes|accepted']);
         $action = $data['action'];
         $test = $action === 'test' ? $launch->rehearsal($maker, $data['method'], $data['method'] === 'shipping' ? $fedex->address($request) : null) : null;
         $launch->save($maker, $data['revision'], $owner->id, $action, function ($plan, $shop) use ($data, $action, $test, $launch, $owner) {
