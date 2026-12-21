@@ -346,6 +346,24 @@
 .start-maker a {flex:1;overflow-wrap:anywhere;text-decoration:none;color:inherit}
 .start-maker .craft-avatar {flex:none;width:52px;height:52px;border-radius:14px;object-fit:cover}
 .start-maker small {display:block;font:450 14px/1.4 var(--sans);color:var(--muted)}
-.start-follow>a {display:flex;margin-top:8px}
+.following-tools {display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;margin:8px 0}
+.following-tools h2 {font:600 1rem/1.2 var(--sans);margin:0}
+.following-tools .button,.stories-neighbors .board-heading .button {
+    display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 12px;border-radius:12px;text-decoration:none
+}
+.stories-neighbors .board-heading:has(.button) {align-items:center}
+.following-tools svg,.start-added svg {width:17px;height:17px;stroke-width:2}
+.start-maker form {flex:0 0 94px;flex-direction:column;gap:4px}
+.start-maker form .button {width:100%;padding-inline:6px;transition:none;-webkit-tap-highlight-color:transparent}
+.start-maker form .button:active {transform:scale(.97)}
+.start-maker form small:empty {display:none}
+.start-maker form small {font-size:.825rem;color:var(--ink);overflow-wrap:anywhere}
+.start-maker form .button[aria-pressed=true],.start-added {background:#edf5ec;color:#193a2e;border-color:#afc8b5}
+.start-added {display:flex;align-items:center;gap:4px;font:600 .84rem/1.2 var(--sans);border-radius:10px;padding:10px 7px}
+.start-next {display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.start-next .button {flex:1 1 auto}
+.start-next [hidden] {display:none}
+@media (max-width:700px){.following-tools{padding-inline:12px}html[data-basket-preview] .stories-stream .start-follow{margin-inline:0}}
+@media (max-width:360px){.start-maker form {flex-basis:84px}.start-maker form .button {font-size:.86rem}}
 @media (max-width:700px){.start-follow{margin:12px;padding:14px}}
 @media (max-width:360px){.start-follow .button{padding-inline:10px}.start-maker .craft-avatar{height:42px;width:42px}}

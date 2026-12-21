@@ -36,6 +36,12 @@ The optional `MARKETPLACE_TOP_MAKER_PREVIEW` flag defaults to false. Approved ow
 
 For isolated UI checks, build the Vite assets, run MakerQualityTest with `MAKER_QUALITY_FIXTURES=1` and run `node scripts/qa/marketplace-maker-quality.mjs`. HTTP tests verify storage and authorization. Chromium and WebKit use isolated rendered pages with simulated responses.
 
+## Following local makers
+
+Following opens local suggestions when empty. A shopper can follow several makers, undo a selection or retry an interrupted request. See posts and the Following tab open the chronological feed. Find makers returns to the picker. Default suggestions skip existing follows. A direct search shows existing follows as checked. No private town is added to the URL. The desktop sidebar links to the member’s followed shops. Without JavaScript each follow opens Following immediately.
+
+Run HomeStoriesTest with BASKET_PREVIEW_FIXTURES=1 after building Vite, then run node scripts/qa/marketplace-following.mjs. The HTTP suite verifies persistence and visibility across sessions. Chromium and WebKit exercise the generated pages with local responses, including a lost confirmation and a retry.
+
 ## Saved cards in native checkout
 
 The optional `MARKETPLACE_SAVED_CARDS` flag defaults to false. Keep it off until an isolated Stripe account verifies the provider form and the owner authorizes launch. Preserve the current platform API version for existing PaymentIntents. Guest, hosted Shopify, and maker payout flows stay independent.

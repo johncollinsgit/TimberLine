@@ -85,7 +85,7 @@ Keep the same rounded frame and gap for adjacent studio, maker, market, product 
 
 Run HomeStoriesTest with BASKET_PREVIEW_FIXTURES=1 alongside the other browser fixtures. The basket preview browser check measures all four corners of each post and equal tab widths. It also rejects a stale feed, retries in Following and checks that earlier posts remain mounted and new interactions are available.
 
-When Following is empty, signed-in shoppers can find a maker by city or name and follow directly. Show up to four approved shops, prioritizing an exact match with the member’s optional town, then recent approvals. Omit the member’s own shops and shops associated with blocked members. Keep the stored town out of search fields and URLs. Once a maker is followed, replace suggestions with their newest posts first.
+When Following is empty, signed-in shoppers can find a maker by city or name and follow directly. Show up to four approved shops, prioritizing an exact match with the member’s optional town, then recent approvals. Omit the member’s own shops and shops associated with blocked members. Keep the stored town out of search fields and URLs. Keep suggestions in place while the shopper selects makers. After a confirmed follow, show See posts. Open the chronological feed on the next visit. Find makers returns to search, where existing follows have a check mark.
 
 ### Shopper profile in the local design preview
 

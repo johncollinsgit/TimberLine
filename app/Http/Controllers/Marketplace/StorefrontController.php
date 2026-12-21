@@ -87,11 +87,15 @@ class StorefrontController extends Controller
                 'html' => view('marketplace.partials.feed-entries', $data)->render(),
             ]);
         } else {
-            $starting = $following && $identity && $posts->onFirstPage() && $posts->total() === 0;
+            $starting = $following && $identity && $posts->onFirstPage()
+                && ($posts->total() === 0 || $request->query('find') === '1');
             $near = $starting ? trim($request->validate(['near' => 'nullable|string|max:100'])['near'] ?? '') : '';
             $makers = $starting ? $feed->firstFollows($identity, $near)
-                : Maker::query()->where('status', 'approved')->orderBy('name')->orderBy('id')->limit(4)->get();
-            if (config('marketplace.return_study_members') && $starting && $near === '' && $makers->isNotEmpty()) {
+                : Maker::query()->where('status', 'approved')
+                    ->when($following, fn ($query) => $query->whereIn('id', DB::table('marketplace_maker_follows')
+                        ->where('identity_id', $identity?->id ?? 0)->select('maker_id')))
+                    ->orderBy('name')->orderBy('id')->limit(4)->get();
+            if (config('marketplace.return_study_members') && $posts->total() === 0 && $starting && $near === '' && $makers->isNotEmpty()) {
                 $request->attributes->set('study_suggestions', ['slots' => $makers->count(), 'new' => $makers->where('new_nearby', true)->count()]);
             }
             $localAd = ! $following && $posts->onFirstPage() && $posts->isNotEmpty()
