@@ -33,7 +33,7 @@ class MemberPasswordController extends Controller
 
         return $authenticator->locked($identity->id, $factor->version, fn (Identity $member) => $sessions->afterPrimary($request, $member, null, [
             'role' => $input['role'] ?? $member->returningRole(), 'maker' => $maker?->slug, 'claim_market' => $input['claim_market'] ?? null,
-            ...MemberSession::shopperIntent($request->only('market', 'return_item')),
+            ...MemberSession::shopperIntent($request->only('market', 'return_item', 'return_clip')),
             'action' => $request->input('action') === 'propose' ? 'propose' : null,
             'follow_id' => ! empty($input['follow']) ? $maker?->id : null, 'security' => $request->boolean('security'),
         ]));

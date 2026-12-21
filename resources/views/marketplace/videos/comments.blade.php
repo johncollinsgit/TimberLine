@@ -5,6 +5,7 @@
     ['viewer' => $commentViewer, 'authors' => $commentAuthors, 'comments' => $filmComments, 'origin' => $clipOrigin, 'focus' => $focusAnswer, 'top' => $top] =
         app(\App\Services\Marketplace\VideoComments::class)->panel(request(), $video);
     $shortDiscussion = $shortDiscussion ?? false;
+    $commentLogin = route('marketplace.public.account', $shortDiscussion ? ['role' => 'customer', 'return_clip' => $video->id.'-comments'] : []);
     $commentErrors = $errors->getBag('videoComment'.$video->id);
     $commentRetry = $commentErrors->any();
     $replyTo = $commentRetry && is_numeric(old('reply_to')) ? $filmComments->firstWhere('id', (int) old('reply_to')) : null;
@@ -54,7 +55,7 @@
                 <div role="alert" tabindex="-1" data-comment-error hidden>
                     <span></span>
                     <a class="button secondary compact" data-check-comments href="{{ route('marketplace.public.community.mine') }}">My contributions</a>
-                    <a class="button secondary compact" data-comment-login href="{{ route('marketplace.public.account') }}">Sign in</a>
+                    <a class="button secondary compact" data-comment-login @if($shortDiscussion) data-clip-login @endif href="{{ $commentLogin }}">Sign in</a>
                 </div>
             @endif
             <label class="film-text"><span @if($shortDiscussion) class="sr-only" @endif>Leave a comment</span>
@@ -98,7 +99,11 @@
             </div>
         </form>
     @else
-        <p><a class="button secondary compact" href="{{ route('marketplace.public.account') }}">Sign in to comment</a> or report a concern.</p>
+        @if($shortDiscussion)
+            <a class="button compact" data-clip-login href="{{ $commentLogin }}">Sign in to comment</a>
+        @else
+            <p><a class="button secondary compact" href="{{ $commentLogin }}">Sign in to comment</a> or report a concern.</p>
+        @endif
     @endif
     @forelse($filmComments as $comment)
         <article class="film-answer" @if($comment->parent_id) data-response @endif id="answer-{{ $comment->id }}" tabindex="-1" @if($focusAnswer?->is($comment)) data-focus-answer @endif>
@@ -165,7 +170,7 @@
             @endif
         </article>
     @empty
-        @unless($shortDiscussion && $commentViewer)<p>No comments yet. What would you like to know about this maker’s work?</p>@endunless
+        @unless($shortDiscussion)<p>No comments yet. What would you like to know about this maker’s work?</p>@endunless
     @endforelse
     @if($filmComments->hasPages())
         <nav class="inline-actions" aria-label="Video comments">

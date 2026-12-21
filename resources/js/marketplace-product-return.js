@@ -17,10 +17,21 @@ function take(step) {
     } catch { /* Ignore expired or unavailable browser state. */ }
 }
 
+// Only retain public feed filters and the card's position across the account step.
+function watchOrigin() {
+    const origin = history.state?.watchOrigin;
+    if (!origin?.path || !/^\/(?:stories|watch)(?:[?#]|$)/.test(origin.path)) return;
+    const url = new URL(origin.path, location.href);
+    for (const name of [...url.searchParams.keys()]) {
+        if (!['posts','page','format','theme','playlist','maker','q','feed','tab','sort'].includes(name)) url.searchParams.delete(name);
+    }
+    return {path:url.pathname + url.search + url.hash, place:origin.place};
+}
+
 export function leavingClip(anchor, playback) {
     const item = new URL(anchor.href);
     if (item.origin === location.origin && /^\/products\/[^/]+$/.test(item.pathname)) {
-        put({step:'product', path:item.pathname, playback});
+        put({step:'product', path:item.pathname, playback:{...playback, origin:watchOrigin()}});
     }
 }
 
@@ -63,9 +74,41 @@ export function productReturn(link) {
     });
 }
 
-export function returningFromItem() {
+function itemVisit() {
     const visit = take('watch');
     if (!visit || !document.referrer) return;
     const ref = new URL(document.referrer);
     if (ref.origin === location.origin && ref.pathname === visit.path) return visit.playback;
+}
+
+// Keep video time out of email links. Never keep a comment draft or account information.
+export function rememberClipLogin(root) {
+    root.addEventListener('click', event => {
+        const trigger = event.target.closest('[data-clip-login]');
+        const frame = trigger?.closest('[data-clip][data-current]');
+        if (!frame || !sameTab(event) || trigger.target) return;
+        const video = frame.querySelector('video[data-watch-player]');
+        const panel = new URL(trigger.href || trigger.dataset.signIn, location.href).searchParams.get('return_clip');
+        put({step:'clip-login', panel, playback:{
+            clip:frame.dataset.clipId, edition:frame.dataset.clipEdition, time:video?.currentTime || 0,
+            paused:!video || video.paused, origin:watchOrigin(),
+        }}, 1200);
+    });
+}
+
+// The return link and player share one read of the one-time handoff.
+let arrival;
+export function watchArrival() {
+    if (arrival) return arrival;
+    const id = location.pathname.match(/^\/watch\/([1-9]\d*)$/)?.[1];
+    const panel = id && location.hash.match(/^#resume-(comments|report|like|follow)$/)?.[1];
+    if (panel) {
+        const visit = take('clip-login');
+        const playback = visit?.panel === id+'-'+panel && visit.playback.clip === id ? visit.playback : null;
+        arrival = {panel, playback};
+    } else {
+        const playback = itemVisit();
+        arrival = {product:playback, playback};
+    }
+    return arrival;
 }

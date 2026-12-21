@@ -1,3 +1,7 @@
+## Maker & Basket · Sign in from Shorts · December 21, 2026
+
+Guests can return to their Short after signing in to follow a maker, ask a question, like a video or report it. The Follow confirmation names the maker. Ask opens the comment box. Like opens the action menu with the heart focused. Report opens the private form. Back to Community keeps the originating post in view for same-tab visits.
+
 ## Maker & Basket · Return to a featured item · December 21, 2026
 
 The sign-in button on a product keeps its selected option. The account page names the item and finish. After sign-in the shopper sees Like and Save, with Back to video for a same-tab visit from a Short. Login alone creates no favorite. If the maker withdraws the product, the shopper returns to Shop.

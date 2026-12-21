@@ -287,3 +287,16 @@
     html[data-basket-preview] .clip-room [data-watch-back] > svg {display:block;width:23px;height:23px;stroke-width:2.3}
     html[data-basket-preview] .clip-room [data-watch-back]::after {content:attr(aria-label);font:600 .9rem/1.2 var(--mb-sans)}
 }
+.clip-sheet .film-comments>a[data-clip-login]{display:flex;align-items:center;justify-content:center;width:100%;min-height:46px}
+.clip-sheet:not([data-report-return]) [data-report-heading]{display:none}
+.clip-room .clip-sheet[data-report-return]{max-height:90dvh}
+.clip-sheet[data-report-return]>:not(form, h2, .report-concern),
+.clip-sheet[data-report-return] .report-concern>summary{display:none}
+.clip-room .clip-sheet[data-report-return] h2{margin:0 54px 14px 0;overflow-wrap:anywhere}
+.clip-sheet[data-report-return] h2 span+span{display:block;font:400 14px/1.35 system-ui,sans-serif;color:var(--muted);margin-top:3px}
+.clip-sheet[data-report-return] .report-concern{clear:both;border:0;padding:0;margin:0;background:none}
+.clip-sheet[data-report-return] .report-concern form{margin:0;gap:12px}
+.clip-sheet[data-report-return] .report-concern textarea{min-height:80px}
+.clip-sheet[data-report-return] .report-concern button{background:#1e412f;color:white;border:0;border-radius:10px;min-height:46px}
+.clip-sheet[data-report-return] .report-concern button:hover{background:#132c1e}
+.clip-room [data-video-like]:focus{outline:2px solid white;outline-offset:2px}
