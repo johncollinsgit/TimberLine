@@ -1,6 +1,18 @@
 @push('head')
 <style>
-.order-feedback {display:grid;gap:14px;padding:20px;overflow-wrap:anywhere}
+.order-detail .order-feedback {display:grid;gap:10px;padding:16px;overflow-wrap:anywhere}
+.order-feedback .question-label {display:grid;gap:4px;align-content:center}
+.order-feedback .question-label strong {font:600 .88rem/1.25 var(--sans);color:var(--leaf)}
+.order-feedback .question-label h3 {font-size:1.25rem;line-height:1.25;text-wrap:balance}
+.order-feedback small {font-size:.84rem;text-wrap:pretty}
+.order-feedback form.answer-row {flex:1 1 150px;gap:8px}
+.order-feedback form.answer-row .button {flex:1;border-radius:10px;font-size:.94rem;padding:8px 12px}
+.order-feedback .text-button {text-decoration:underline}
+@media (min-width:580px) {
+    .order-detail .order-feedback {grid-template-columns:1fr minmax(155px,auto);align-items:center;column-gap:20px}
+    .order-feedback small,.order-feedback [role=status] {grid-column:1/-1}
+    .order-feedback>.answer-row {max-width:250px;justify-content:flex-end}
+}
 .order-feedback h3,.order-feedback p {margin:0}
 .order-feedback .answer-row {display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .order-feedback .answer-row button {min-height:44px;min-width:68px;gap:7px}
@@ -19,8 +31,10 @@
 @endpush
 @foreach($feedback as $makerId => $entry)
     <section class="panel order-feedback" id="feedback-{{ $makerId }}" aria-labelledby="maker-{{ $makerId }} question-{{ $makerId }}">
-        <strong id="maker-{{ $makerId }}">{{ $entry['maker'] }}</strong>
-        <h3 id="question-{{ $makerId }}">{{ $entry['canAnswer'] ? 'Would you buy from this maker again?' : 'Your previous answer' }}</h3>
+        <div class="question-label">
+            <strong id="maker-{{ $makerId }}">{{ $entry['maker'] }}</strong>
+            <h3 id="question-{{ $makerId }}">{{ $entry['canAnswer'] ? 'Would you buy again?' : 'Your previous answer' }}</h3>
+        </div>
         <div class="answer-row">
             @if($entry['canAnswer'])
                 <form action="{{ route('marketplace.public.order.feedback', [$order->id, $makerId]) }}" method="post" class="answer-row">
@@ -41,7 +55,7 @@
                 </form>
             @endif
         </div>
-        <small>Only you and Markets &amp; Makers can see your answer.</small>
+        <small>Private to you and {{ ($basketPreview ?? false) ? 'Maker & Basket' : 'Markets & Makers' }}.</small>
         @if(session('feedback_updated') === $makerId)
             <strong role="status">{{ $entry['answer'] ? 'Answer saved' : 'Answer removed' }}</strong>
         @endif
@@ -52,7 +66,7 @@
 @endif
 
 <details class="order-problem" @if((int) old('order_id') === $order->id) open @endif>
-    <summary>Report a problem</summary>
+    <summary>Report a problem privately</summary>
     <form class="stack" method="post" action="{{ route('marketplace.public.help.send') }}">
         @csrf
         <input type="hidden" name="request_id" value="{{ (string) Str::uuid() }}">
@@ -61,6 +75,6 @@
         <label>What happened with order {{ $order->number }}?
             <textarea name="message" required minlength="5" maxlength="3000">{{ (int) old('order_id') === $order->id ? old('message') : '' }}</textarea>
         </label>
-        <button class="button compact">Send to Markets &amp; Makers support</button>
+        <button class="button compact">Send to {{ ($basketPreview ?? false) ? 'Maker & Basket' : 'Markets & Makers' }} support</button>
     </form>
 </details>

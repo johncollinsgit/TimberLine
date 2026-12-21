@@ -11,6 +11,7 @@ use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Order;
 use App\Services\Marketplace\CustomerOrders;
 use App\Services\Marketplace\MakerWorkspaces;
+use App\Services\Marketplace\MarketPassport;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MemberSession;
 use App\Services\Marketplace\OrderFeedback;
@@ -88,7 +89,7 @@ class AccountController extends Controller
         $activity = $identity ? app(\App\Services\Marketplace\ShopperActivity::class)->forMember($identity) : null;
         $categories = $identity ? app(\App\Services\Marketplace\MarketplaceShopCategories::class)->all()->pluck('name', 'slug') : collect();
         $interests = $categories->only(json_decode($profile?->interests ?? '[]', true));
-        $passport = $identity ? app(\App\Services\Marketplace\MarketPassport::class)->forMember($identity) : null;
+        $passport = $identity ? app(MarketPassport::class)->forMember($identity) : null;
 
         return response()->view('marketplace.account', compact('identity', 'activity', 'categories', 'interests', 'joining', 'role', 'joinPath', 'shops', 'makerHome', 'organizes', 'profile', 'followed', 'followedVenues', 'followMaker', 'pendingProvider', 'passport'))->header('Cache-Control', 'private, no-store');
     }
@@ -327,7 +328,7 @@ class AccountController extends Controller
         return view('marketplace.orders', $orders->forBuyer($buyer));
     }
 
-    public function order(Request $request, int $id, MarketplaceAccess $access, OrderFeedback $feedback)
+    public function order(Request $request, int $id, MarketplaceAccess $access, OrderFeedback $feedback, MarketPassport $passport)
     {
         $identity = $access->identity($request);
         abort_unless($identity, 403);
@@ -337,7 +338,11 @@ class AccountController extends Controller
             $line->eventPickup?->setRelation('line', $line);
         }
 
-        return response()->view('marketplace.order', ['order' => $order, 'feedback' => $feedback->forOrder($order, $identity)])
+        return response()->view('marketplace.order', [
+            'order' => $order,
+            'feedback' => $feedback->forOrder($order, $identity),
+            'progress' => $passport->receipt($identity, $order),
+        ])
             ->header('Cache-Control', 'private, no-store');
     }
 }

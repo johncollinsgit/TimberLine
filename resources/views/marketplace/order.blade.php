@@ -29,8 +29,8 @@
 @php
     $leadTime = $checkoutLines->get($line->listing_id)['lead_time'] ?? null;
     $ready = $order->canShowPickupCode($line);
-    $collected = $isPickup && $line->eventPickup?->status !== 'shipping_paid'
-        && $line->fulfillment_status === 'fulfilled' && $line->fulfilled_at;
+    $collected = $isPickup && $line->fulfillment_status === 'fulfilled' && $line->fulfilled_at?->lte(now())
+        && (!$line->eventPickup || ($line->eventPickup->status === 'collected' && $line->eventPickup->collected_at?->lte(now())));
     $activePickup = $isPickup && !$order->review_required && $order->status === 'paid'
         && $line->quantity > $line->refunded_quantity && !$line->fulfilled_at
         && (!$line->eventPickup || $line->eventPickup->status === 'reserved');
@@ -103,6 +103,9 @@
 @include('marketplace.pickup.order', ['pickupRecord' => $line->eventPickup])
 @include('marketplace.partials.store-order-status', ['checkoutId' => $order->checkout_id,'makerId' => $line->maker_id])
 @include('marketplace.returns.buyer')</section>@endforeach
+@if(!empty($progress))
+    @include('marketplace.partials.pickup-progress')
+@endif
 @foreach($order->lines->pluck('eventPickup.market')->filter()->unique('id') as $visit)
     @if($visit->status === 'published' && !$visit->superseded_by_market_id && $visit->ends_at->isFuture())
         <p><a class="button secondary" href="{{ route('marketplace.public.markets.shop',$visit->slug) }}">Shop more makers at {{ $visit->name }}</a></p>

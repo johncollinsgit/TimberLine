@@ -1,6 +1,8 @@
 @if($line->fulfillment_status === 'fulfilled' || $line->returns->isNotEmpty())
-    <section class="section-box stack">
-        <h3>Returns with {{ $line->maker->name }}</h3>
+    <section @class(['section-box stack' => $line->returns->isNotEmpty() || empty($progress)])>
+        @if($line->returns->isNotEmpty() || empty($progress))
+            <h3>Returns with {{ $line->maker->name }}</h3>
+        @endif
         @foreach($line->returns as $case)
             <p><strong>{{ $case->label() }}</strong> · {{ $case->quantity }} {{ Str::plural('item', $case->quantity) }}</p>
             <p class="preserve-lines">{{ $case->buyer_message }}</p>

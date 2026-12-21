@@ -68,3 +68,11 @@ Use the [advertising review](advertising-review.md) to compare the shopper card,
 The baseline ran ten local feature suites covering social, video, follows, feedback, favorites, discovery and perks. 98 tests passed initially. The three not run initially passed in separate fixture and encoder runs after enabling browser fixtures and supplying a compatible local FFmpeg/FFprobe. No production provider calls were used to validate social behavior. Demo orders, comments and submitted photos are isolated fixtures.
 
 For the first eligible cohort, compare 7-day and 28-day return visits, questions receiving a meaningful reply within 48 hours, opens of the correct reply, repeat fulfilled purchases by 60 days and on-time handoffs. Report each numerator, denominator, window and cohort size. Exclude test accounts, self-interactions, unfulfilled orders and fully refunded purchases. Track blocks, muted alerts, missing replies, refund and complaint rates alongside discovery share for new makers. Insufficient data is unknown. Avoid storing private message content, payment data or public purchase histories for analytics.
+
+## Pickup receipt review
+
+[Compare a collected receipt](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/pickup) at phone, tablet and desktop sizes. The two captures use the same synthetic pottery order and review branding.
+
+MarketPassport counts each member's qualifying order once, even after repeated visits and partial refunds. Shipped alternatives, missing or future handoffs, test orders, staff purchases, guest email matches, held sales and fully refunded lines do not earn pickup progress. A historical shop membership also excludes that maker from the member's count. A stamp is personal progress. It never issues credit or redeems a perk. The buyer can reopen the approved maker or view their Passport if the maker is unavailable.
+
+“Would you buy again?” stays private. The separate support form retains the order reference. Public verified reviews and recognition are separate work. Run OrderFeedbackTest with BASKET_PREVIEW_FIXTURES=1 and a current asset build, then node scripts/qa/marketplace-pickup-passport.mjs. Keep generated HTML local.

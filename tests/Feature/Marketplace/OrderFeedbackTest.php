@@ -39,7 +39,7 @@ beforeEach(function (): void {
     $this->base = 'https://feedback.market.test';
     $this->receipt = $this->base.'/account/orders/'.$this->order->id;
     $this->answer = $this->receipt.'/feedback/'.$this->maker->id;
-    $this->question = 'Would you buy from this maker again?';
+    $this->question = 'Would you buy again?';
     $this->asBuyer = ['marketplace_identity' => $this->buyer->id];
 });
 
@@ -144,12 +144,15 @@ test('event pickup must be collected or shipped and free from pending refund cla
     $this->post($this->answer, ['answer' => 'no'])->assertConflict();
     $pickup->update(['collected_at' => now()->addHour()]);
     $this->post($this->answer, ['answer' => 'no'])->assertConflict();
+    $this->get($this->receipt)->assertDontSee('pickup-progress');
     $pickup->update(['collected_at' => now()]);
-    $this->get($this->receipt)->assertSee($this->question);
+    $this->get($this->receipt)->assertSee($this->question)->assertSee('1 pickup');
     $this->post($this->answer, ['answer' => 'no'])->assertRedirect();
     $pickup->update(['refund_key' => (string) Str::uuid()]);
     $this->post($this->answer, ['answer' => 'yes'])->assertConflict();
+    $this->get($this->receipt)->assertDontSee('pickup-progress');
     $pickup->update(['status' => 'shipped', 'refund_key' => null, 'collected_at' => null]);
+    $this->get($this->receipt)->assertDontSee('pickup-progress')->assertDontSee('>Collected</strong>', false);
     $this->post($this->answer, ['answer' => 'yes'])->assertRedirect();
 });
 
@@ -164,4 +167,77 @@ test('the buyer can report an issue privately without answering or disclosing fe
     $this->withSession($this->asBuyer)->post($this->base.'/help', $report)->assertRedirect();
     expect(SupportMessage::sole()->body)->toBe("Orders\n\nOrder MM-PRIVATE\n\nWhere is my package?")
         ->and(Operation::where('kind', 'mm_order_feedback')->count())->toBe(0);
+});
+
+test('a signed-in shopper can reopen a collected pottery order', function (): void {
+    config(['marketplace.basket_design_preview' => true]);
+    $this->order->update(['group_key' => 'pickup:4', 'number' => 'MB-1042', 'fulfillment_details' => ['pickup' => ['name' => 'Spring Market', 'address' => 'Downtown Easley']]]);
+    $this->line->update(['title' => 'Speckled stoneware cup']);
+    $checkout = \App\Models\Marketplace\Checkout::create([
+        'uuid' => (string) Str::uuid(), 'session_hash' => hash('sha256', Str::random()), 'provider' => 'stripe',
+        'group_key' => 'pickup:4', 'status' => 'paid', 'snapshot' => ['lines' => [[
+            'listing_id' => 1, 'maker_id' => $this->maker->id, 'images' => ['/images/marketplace/categories/ceramics.jpg'],
+        ]]], 'expires_at' => now()->addDay(),
+    ]);
+    $this->order->update(['checkout_id' => $checkout->id]);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $page = $this->withSession($this->asBuyer)->get($this->receipt)->assertOk()
+        ->assertSee('Collected')->assertSee('Speckled stoneware cup')->assertSee('Report a problem');
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $dir = storage_path('framework/testing/basket-review');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($dir);
+        file_put_contents($dir.'/pickup.html', $page->getContent());
+    }
+    $page->assertSee('Shop Sage Studio again')->assertSee('1 pickup');
+    $shop = $this->get($this->base.'/makers/sage-studio')->assertOk()->assertSee('Sage Studio');
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        file_put_contents($dir.'/pickup-shop.html', $shop->getContent());
+    }
+});
+
+test('one retained pickup earns one personal stamp across retries and resets after the last refund', function (): void {
+    $this->order->update(['group_key' => 'pickup:4']);
+    $second = $this->line->replicate()->fill(['provider_line_gid' => 'fixture-2']);
+    $second->save();
+    $this->withSession($this->asBuyer);
+    foreach (range(1, 2) as $_) {
+        $page = $this->get($this->receipt)->assertOk()->assertSee('1 pickup')->assertSee('Next stamp at 3')
+            ->assertSee('Shop Sage Studio again')->assertDontSee('MarketPerks')->assertSee('Report a problem privately');
+        expect(substr_count($page->getContent(), 'class="pickup-progress"'))->toBe(1);
+    }
+    $second->update(['refunded_quantity' => 2]);
+    $this->line->update(['refunded_quantity' => 1]);
+    $this->get($this->receipt)->assertSee('1 pickup');
+    $this->maker->update(['status' => 'pending']);
+    $this->get($this->receipt)->assertDontSee('Shop Sage Studio again')->assertSee('View my Passport');
+    $this->line->update(['refunded_quantity' => 2]);
+    $this->get($this->receipt)->assertDontSee('pickup-progress');
+});
+
+test('no pickup stamps for shipping, guest matches, self-purchases, tests or unconfirmed handoffs', function (): void {
+    $this->withSession($this->asBuyer);
+    $reject = function (): void {
+        $this->get($this->receipt)->assertOk()->assertDontSee('pickup-progress');
+        $passport = app(\App\Services\Marketplace\MarketPassport::class)->forMember($this->buyer);
+        expect($passport['stamps']->firstWhere('icon', 'pickup')['count'])->toBe(0);
+    };
+    $reject();
+    $this->order->update(['group_key' => 'pickup:4']);
+    $this->order->refresh();
+    foreach (['identity_id' => null, 'test_mode' => true, 'review_required' => true, 'status' => 'cancelled', 'total_cents' => 0] as $key => $value) {
+        $original = $this->order->$key;
+        $this->order->update([$key => $value]);
+        $reject();
+        $this->order->update([$key => $original]);
+    }
+    foreach ([null, now()->addHour()] as $time) {
+        $this->line->update(['fulfilled_at' => $time]);
+        $reject();
+    }
+    $this->line->update(['fulfilled_at' => now()]);
+    $this->get($this->receipt)->assertSee('1 pickup');
+    Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->buyer->id, 'role' => 'owner', 'active' => true]);
+    $reject();
 });

@@ -70,7 +70,8 @@ function marketTestSale(array $f, bool $testMode = false): Order
 
 test('a private Market Passport counts real collections once and shares only opted-in milestones', function (): void {
     $f = marketAdminFixture();
-    $member = $f['identity'];
+    // The maker's own pickup must never earn a stamp.
+    $member = Identity::create(['email' => 'buyer@market.example.test', 'active' => true]);
     $account = 'https://marketsandmakers.test/account';
     $social = 'https://marketsandmakers.test/community/network';
     $profile = $social.'/profiles/person/'.$member->id;
