@@ -185,6 +185,8 @@ it('shows a private HQ report without customer data and excludes reversed and te
 });
 
 it('measures one invited cohort across different first visits, questions, mutes and orders', function () {
+    // Fixture timestamps are shared across eight enrollments. Keep the clock still through those requests.
+    $this->freezeSecond();
     $people = collect(range(1, 8))->map(fn ($id) => Identity::create(['email' => "study-$id@example.test", 'active' => true]));
     config(['marketplace.return_study_members' => $people->pluck('id')->implode(',')]);
     $this->maker->update(['approved_at' => now()]);
