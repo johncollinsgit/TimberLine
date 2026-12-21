@@ -294,3 +294,71 @@ test('friend choices survive a new session without revealing a private list or s
         ->and((bool) $profile->share_passport)->toBeFalse()->and((bool) $profile->recognition)->toBeFalse()
         ->and(DB::table('marketplace_customer_notifications')->where('kind', 'social_friend')->count())->toBe(0);
 });
+
+test('shoppers choose their public timeline and can revoke posts, photos, tags and Top 8', function (): void {
+    config(['marketplace.basket_design_preview' => true]);
+    $url = $this->network.'/profiles/person/'.$this->fan->id;
+    $settings = $this->network.'/preferences';
+    $visitor = Identity::create(['email' => 'visitor@social.test', 'active' => true]);
+    DB::table('marketplace_social_people')->insert(['identity_id' => $visitor->id, 'public_name' => 'Alex', 'discoverable' => true]);
+    $story = fn ($id, $body) => CommunityEntry::create(['identity_id' => $id, 'request_key' => (string) Str::uuid(), 'actor_kind' => 'customer',
+        'public_name' => 'John Collins', 'body' => $body, 'status' => 'published', 'published_at' => now()->subDay()]);
+    $pin = $story($this->fan->id, 'I went for coffee and came home with the cup.');
+    $second = $story($this->fan->id, 'The last flowers of the season.');
+    $other = $story($visitor->id, 'Another member wrote this.');
+    $story($this->fan->id, 'Unselected story');
+    foreach ([$pin->id => 'ceramics', $second->id => 'flowers'] as $id => $subject) {
+        DB::table('marketplace_community_photos')->insert(['entry_id' => $id, 'alt' => 'Market '.$subject,
+            'jpeg' => base64_encode(file_get_contents(public_path('images/marketplace/categories/'.$subject.'.jpg')))]);
+    }
+    $this->maker->update(['name' => 'Sage Studio', 'image_url' => '/images/marketplace/categories/ceramics.jpg']);
+    $listing = $this->maker->listings()->create(['slug' => 'cup', 'title' => 'Speckled stoneware cup', 'description' => 'Handmade cup',
+        'category' => 'Ceramics', 'price_cents' => 2000, 'stock_quantity' => 2, 'images' => ['/images/marketplace/categories/ceramics.jpg'], 'status' => 'approved']);
+    $ids = [$this->maker->id];
+    foreach (['flowers' => 'Petal Row', 'handwoven' => 'Willow Lane'] as $subject => $name) {
+        $ids[] = Maker::create(['slug' => $subject, 'name' => $name, 'city' => 'Greenville', 'story' => $name,
+            'image_url' => '/images/marketplace/categories/'.$subject.'.jpg', 'status' => 'approved'])->id;
+    }
+    $list = \App\Models\Marketplace\CustomerTopEight::create(['identity_id' => $this->fan->id, 'maker_ids' => $ids, 'share_key' => Str::uuid()]);
+    $circle = app(\App\Services\Marketplace\MakerCircles::class)->create($this->maker->id, 'Upstate Market Regulars', 'Weekend markets');
+    DB::table('marketplace_circle_members')->insert(['circle_id' => $circle, 'actor_kind' => 'person', 'actor_id' => $this->fan->id, 'status' => 'member']);
+    $prefs = ['edit_showcase' => 1, 'profile_revision' => 0, 'public_name' => 'John Collins', 'cover_subject' => 'meadow',
+        'public_intro' => 'Candle maker. Collector of handmade mugs.', 'discoverable' => 1, 'share_activity' => 0, 'share_passport' => 1,
+        'public_town' => 'Easley, South Carolina', 'spotlight_id' => $pin->id, 'pinned_product' => 'https://circle.test/products/cup', 'profile_posts' => [$second->id]];
+    $this->withSession(['marketplace_identity' => $this->fan->id]);
+    $this->post($settings, ['profile_posts' => [$other->id]] + $prefs)->assertSessionHasErrors('profile_posts');
+    $this->post($settings, ['pinned_product' => 'https://elsewhere.test/products/cup'] + $prefs)->assertSessionHasErrors('pinned_product');
+    $this->post($settings, $prefs + ['public_portrait' => new UploadedFile(public_path('images/marketplace/channels/john-collins-moloul-avatar.webp'), 'photo.webp', 'image/webp', null, true)])->assertSessionHasNoErrors();
+    $this->get($this->network)->assertOk()->assertSee('profile_posts[]')->assertSee('Easley, South Carolina');
+    $this->get($url)->assertOk()->assertSee('Edit profile')->assertSee('View as a visitor');
+    $this->get($url.'?visitor=1')->assertOk()->assertSee('Back to editing')->assertDontSee('Edit profile')->assertDontSee('data-community-like');
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $page = $this->withSession(['marketplace_identity' => $visitor->id])->get($url)->assertOk()
+        ->assertSeeInOrder(['I went for coffee', 'The last flowers'])->assertSee('Market ceramics')->assertSee('Market flowers')
+        ->assertSee('Add friend')->assertSee('Easley, South Carolina')->assertSee('Petal Row')->assertSee('/products/cup')
+        ->assertDontSee('Unselected story')->assertDontSee('Another member')->assertDontSee($this->fan->email);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $directory = storage_path('framework/testing/basket-review');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+        file_put_contents($directory.'/shopper-profile-review.html', $page->getContent());
+        $this->withoutVite();
+    }
+    $this->withSession(['marketplace_identity' => null])->get($url)->assertOk()
+        ->assertSee('Market ceramics')->assertDontSee('Block profile')->assertDontSee('Add friend');
+    $this->withSession(['marketplace_identity' => $visitor->id]);
+    $list->update(['share_key' => null]);
+    $listing->update(['stock_quantity' => 0]);
+    $this->get($url)->assertOk()->assertDontSee('Petal Row')->assertDontSee('/products/cup')->assertSee('Market ceramics');
+    $listing->update(['stock_quantity' => 1]);
+    $pin->update(['status' => 'hidden']);
+    $this->get($url)->assertOk()->assertDontSee('I went for coffee')->assertDontSee('Market ceramics')->assertDontSee('/products/cup');
+    $this->withSession(['marketplace_identity' => $this->fan->id])->post($settings, ['spotlight_id' => null, 'pinned_product' => null] + $prefs)->assertSessionHasErrors('profile_revision');
+    $this->post($settings, ['edit_showcase' => 1, 'profile_revision' => 1,
+        'public_name' => 'John Collins', 'discoverable' => 1, 'spotlight_id' => null])->assertSessionHasNoErrors();
+    $this->withSession(['marketplace_identity' => $visitor->id])->get($url)->assertOk()->assertDontSee('Market flowers')
+        ->assertDontSee('The last flowers')->assertDontSee('Easley, South Carolina')->assertDontSee('href="#photos"', false);
+    $this->post($url.'/friend', ['actor' => 'person:'.$visitor->id, 'action' => 'block'])->assertRedirect();
+    $this->get($url)->assertNotFound();
+});

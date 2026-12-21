@@ -7909,6 +7909,7 @@ CREATE TABLE `marketplace_social_people` (
   `spotlight_id` bigint unsigned DEFAULT NULL,
   `profile_revision` int unsigned NOT NULL DEFAULT '1',
   `share_activity` tinyint(1) NOT NULL DEFAULT '1',
+  `showcase` json DEFAULT NULL,
   PRIMARY KEY (`identity_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -16308,3 +16309,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (404,'2026_12_21_02
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (405,'2026_12_21_030000_create_marketplace_product_reviews',96);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (406,'2026_12_21_040000_add_marketplace_rsvp_choices',96);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (407,'2026_12_21_050000_create_marketplace_application_alerts',97);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (408,'2026_12_21_060000_add_marketplace_shopper_showcase',98);

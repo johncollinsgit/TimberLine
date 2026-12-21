@@ -13,7 +13,7 @@
 <label>Public introduction<textarea name="public_intro" rows="3" maxlength="280" placeholder="What do you look for on a market morning?">{{ old('public_intro', $prefs?->public_intro) }}</textarea></label>
 <fieldset><legend>Choose your cover</legend>
     <div class="mm-covers">
-    @foreach(['ridge' => 'Blue Ridge', 'ceramics' => 'Pottery', 'art-prints' => 'Printmaking', 'candles' => 'Candles'] as $key => $label)
+    @foreach(['ridge' => 'Blue Ridge', 'ceramics' => 'Pottery', 'art-prints' => 'Printmaking', 'candles' => 'Candles'] + (($basketPreview ?? false) ? ['meadow' => 'Market day'] : []) as $key => $label)
         <label>
             <input type="radio" name="cover_subject" value="{{ $key }}" @checked(old('cover_subject', $prefs?->cover_subject ?? 'ridge') === $key)>
             <img src="{{ $covers[$key]['src'] }}" alt="{{ $covers[$key]['alt'] }}" loading="lazy">
@@ -39,3 +39,25 @@
     </select>
     <small>Choose from your recent public posts. Circle posts and replies stay separate.</small>
 </label>
+@if($basketPreview ?? false)
+    <input type="hidden" name="edit_showcase" value="1">
+    <input type="hidden" name="profile_revision" value="{{ old('profile_revision', $prefs?->profile_revision ?? 0) }}">
+    <label>Public location (optional)
+        <input name="public_town" maxlength="80" placeholder="City or region" value="{{ old('public_town', $choices['town'] ?? '') }}">
+    </label>
+    @if($highlights->isNotEmpty())
+        <label>Product link on pinned post (optional)
+            <input type="url" name="pinned_product" maxlength="500" placeholder="Paste a Maker &amp; Basket product link" value="{{ old('pinned_product', $pinnedProduct ? route('marketplace.public.product', $pinnedProduct->slug) : '') }}">
+        </label>
+        <fieldset>
+            <legend>More posts on your profile</legend>
+            <small>Choose up to 24 public posts. Their pictures and your pinned photo appear in Photos.</small>
+            @foreach($highlights as $post)
+                <label class="check">
+                    <input type="checkbox" name="profile_posts[]" value="{{ $post->id }}" @checked(in_array($post->id, (array) (old('edit_showcase') ? old('profile_posts', []) : ($choices['posts'] ?? []))))>
+                    {{ $post->published_at->format('M j') }} · {{ Str::limit($post->body ?: $post->photo?->alt, 60) }}
+                </label>
+            @endforeach
+        </fieldset>
+    @endif
+@endif

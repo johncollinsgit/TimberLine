@@ -87,9 +87,9 @@ Run HomeStoriesTest with BASKET_PREVIEW_FIXTURES=1 alongside the other browser f
 
 When Following is empty, signed-in shoppers can find a maker by city or name and follow directly. Show up to four approved shops, prioritizing an exact match with the member’s optional town, then recent approvals. Omit the member’s own shops and shops associated with blocked members. Keep the stored town out of search fields and URLs. Once a maker is followed, replace suggestions with their newest posts first.
 
-### Shopper profile design reference
+### Shopper profile in the local design preview
 
-John preferred the separate John Collins profile study with a watercolor market cover, portrait, short bio, Add friend and one row of Posts, Photos, Top 8 and About tabs. A pinned find links to the featured maker and item. Keep block and report available through the profile menu. This is a design reference with sample content. The existing profile supports a selected post. Building the timeline and galleries still requires explicit public sharing, moderation, block checks and revocation. Do not infer a public profile, public town, personal gallery or public Top 8 from an account, private saves, a channel portrait or purchases.
+John preferred the separate John Collins profile study with a watercolor market cover, portrait, short bio, Add friend and one row of Posts, Photos, Top 8 and About tabs. A pinned find links to the featured maker and item. Keep block and report available through the profile menu. The preview uses saved profile settings and the existing friend, moderation and blocking rules. The public location is optional. Members can pin a post and choose up to 24 more from their own published stories. Photos come from those posts. Circle posts, video discussions and replies stay separate. Hiding a story removes it from both tabs. A product link on the pin requires an approved maker and listing with positive catalog stock. The product page still checks current purchase availability. Top 8 requires both public Passport sharing and an active shared list. Do not infer a public profile, public town, personal gallery or public Top 8 from an account, private saves, a channel portrait or purchases.
 
 ## Review an item
 

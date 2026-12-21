@@ -79,7 +79,7 @@
                 <label>Public name<input name="public_name" maxlength="100" value="{{ old('public_name',$prefs?->public_name) }}"></label>
                 <label class="check"><input type="checkbox" name="discoverable" value="1" @checked($prefs?->discoverable)> Let people find my profile and send friend requests.</label>
                 <input type="hidden" name="share_activity" value="0">
-                <label class="check"><input type="checkbox" name="share_activity" value="1" @checked($prefs?->share_activity ?? true)> Show item, market and pickup counts.</label>
+                <label class="check"><input type="checkbox" name="share_activity" value="1" @checked($prefs?->share_activity ?? !($basketPreview ?? false))> Show item, market and pickup counts.</label>
                 <label class="check"><input type="checkbox" name="share_passport" value="1" @checked($prefs?->share_passport)> Show Passport stamps and my shared Top 8.</label>
                 <label class="check"><input type="checkbox" name="recognition" value="1" @checked($prefs?->recognition)> List my name among a maker’s Top Supporters.</label>
                 <small>Orders, spending and saves stay private. You control Top 8 sharing in Favorites.</small>
@@ -87,8 +87,8 @@
                 @foreach(['notify_friend'=>'Accepted friendships','notify_circle'=>'Circle invitations','notify_recommendation'=>'Recommendations of my shop'] as $field=>$label)
                     <label class="check"><input type="checkbox" name="{{ $field }}" value="1" @checked($prefs?->$field ?? true)> {{ $label }}</label>
                 @endforeach</fieldset>
-                <details class="network-style" @if($errors->hasAny(['public_intro', 'cover_subject', 'public_portrait','spotlight_id'])) open @endif>
-                    <summary>Photo, cover &amp; introduction</summary>
+                <details class="network-style" @if($errors->hasAny(['public_intro', 'cover_subject', 'public_portrait','spotlight_id','public_town','profile_posts','profile_posts.*','pinned_product'])) open @endif>
+                    <summary>@if($basketPreview ?? false)Profile, photos &amp; posts@else Photo, cover &amp; introduction @endif</summary>
                     <div class="stack">@include('marketplace.social.style-profile')</div>
                 </details>
                 <button class="button">Save preferences</button>

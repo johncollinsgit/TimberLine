@@ -4,7 +4,9 @@
 @endphp
 <article class="community-entry{{ $entry->parent_id ? ' community-reply' : '' }}" id="community-{{ $entry->id }}">
     <header class="community-byline">
-        @if($entry->maker)
+        @if(isset($profilePerson))
+            @include('marketplace.social.shopper-avatar', ['person'=>$profilePerson])
+        @elseif($entry->maker)
             @include('marketplace.partials.craft-avatar', ['maker' => $entry->maker])
         @elseif($entry->market?->image_url)
             <img class="craft-avatar" src="{{ $entry->market->image_url }}" alt="" loading="lazy">
@@ -16,11 +18,12 @@
             <a class="community-author" href="{{ route('marketplace.public.maker', ['slug'=>$entry->maker->slug, ...(($visitor ?? false) ? ['visitor'=>1] : [])]) }}">{{ $entry->public_name }}</a>
         @elseif($entry->market)
             <a class="community-author" href="{{ route('marketplace.public.markets.show', $entry->market->slug) }}">{{ $entry->public_name }}</a>
-        @else<strong>{{ $entry->public_name }}</strong>@endif
-        <small>{{ match($entry->actor_kind) { 'maker' => 'Maker', 'market' => 'Market organizer', default => 'Community member' } }} ·
+        @else<strong>{{ isset($profilePerson) ? $name : $entry->public_name }}</strong>@endif
+        <small>{{ isset($profilePerson) ? 'Public' : match($entry->actor_kind) { 'maker' => 'Maker', 'market' => 'Market organizer', default => 'Community member' } }} ·
             <a href="{{ route('marketplace.public.community.permalink', $entry->id) }}" aria-label="Open {{ $entry->parent_id ? 'comment' : 'post' }} from {{ $entry->published_at->format('M j, Y') }}"><time datetime="{{ $entry->published_at->toIso8601String() }}">{{ $entry->published_at->format('M j, Y') }}</time></a>
         </small>
         </div>
+        @if(!empty($profilePinned))<span class="sp-pin">Pinned</span>@endif
     </header>
     @if($entry->body && !$entry->story_context)
         @php
@@ -35,6 +38,14 @@
         <a class="community-picture" data-photo-group="community" data-photo-entry="{{ route('marketplace.public.community.permalink', $entry->id) }}" data-photo-title="{{ $entry->public_name }}" href="{{ route('marketplace.public.community.photo', $entry->id) }}">
             <img class="community-photo" src="{{ route('marketplace.public.community.photo', $entry->id) }}" alt="{{ $entry->photo->alt }}" loading="lazy">
         </a>
+    @endif
+    @if(!empty($profilePinned) && isset($find))
+        <div class="sp-product">
+            <a href="{{ route('marketplace.public.product', $find->slug) }}" aria-label="View {{ $find->title }} from {{ $find->maker->name }}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16l1 13H3L4 8Zm4 1V6a4 4 0 0 1 8 0v3"/></svg>
+                <span>{{ $find->maker->name }}</span> · &#36;{{ number_format($find->price_cents / 100, 2) }}
+            </a>
+        </div>
     @endif
     @if($entry->story_context)
         @include('marketplace.community.story-links')

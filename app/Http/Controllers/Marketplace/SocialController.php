@@ -14,7 +14,7 @@ use App\Services\Marketplace\MakerCommunity;
 use App\Services\Marketplace\MakerSupporters;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplacePortrait;
-use Illuminate\Database\Eloquent\Builder;
+use App\Services\Marketplace\ShopperShowcase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -66,24 +66,21 @@ class SocialController extends Controller
         $discovery = $circles->isEmpty() ? $photography->discover() : collect();
 
         $covers = $this->covers($photography);
-        $highlights = $viewer ? $this->highlights($viewer->id)
+        $choices = ShopperShowcase::enabled() ? ShopperShowcase::choices($prefs) : [];
+        $pinnedProduct = ShopperShowcase::enabled() ? ShopperShowcase::product($prefs) : null;
+        $highlights = $viewer ? ShopperShowcase::eligible($viewer->id)->with('photo')
             ->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [$prefs?->spotlight_id ?? 0])
+            ->when(! empty($choices['posts']), fn ($q) => $q->orderByRaw('CASE WHEN id IN ('.implode(',', array_fill(0, count($choices['posts']), '?')).') THEN 0 ELSE 1 END', $choices['posts']))
             ->latest('published_at')->limit(30)->get(['id', 'body', 'published_at']) : collect();
 
-        return view('marketplace.social.hub', compact('incoming', 'covers', 'highlights', 'cover', 'founderPhotos', 'discovery', 'founders', 'viewer', 'actors', 'actor', 'circles', 'people', 'edges', 'names', 'invitations', 'prefs', 'search'));
-    }
-
-    private function highlights(int $id): Builder
-    {
-        return CommunityEntry::visible()->where('identity_id', $id)->where('actor_kind', 'customer')
-            ->whereNull('parent_id')->whereNull('maker_id')->whereNull('market_id')
-            ->whereNotIn('id', DB::table('marketplace_circle_posts')->select('entry_id'));
+        return view('marketplace.social.hub', compact('choices', 'pinnedProduct', 'incoming', 'covers', 'highlights', 'cover', 'founderPhotos', 'discovery', 'founders', 'viewer', 'actors', 'actor', 'circles', 'people', 'edges', 'names', 'invitations', 'prefs', 'search'));
     }
 
     private function covers(CommunityPhotography $photos): array
     {
         return [
             'ridge' => ['src' => asset('images/marketplace/welcome/blue-ridge.webp'), 'alt' => 'Blue Ridge mountains'],
+            'meadow' => ['src' => asset('images/marketplace/welcome/makers-meadow.webp'), 'alt' => 'Market in the foothills'],
             'ceramics' => $photos->craft('ceramics'),
             'art-prints' => $photos->craft('art-prints'),
             'candles' => $photos->craft('candles'),
@@ -95,7 +92,7 @@ class SocialController extends Controller
         $viewer = $this->viewer($request);
         $data = $request->validate(['public_name' => 'nullable|required_if:recognition,1|required_if:discoverable,1|string|max:100',
             'public_intro' => 'nullable|string|max:280',
-            'cover_subject' => 'nullable|in:ridge,ceramics,art-prints,candles',
+            'cover_subject' => 'nullable|in:ridge,meadow,ceramics,art-prints,candles',
             'public_portrait' => 'nullable|file|mimes:jpeg,jpg,png,webp|max:4096|dimensions:max_width=6000,max_height=6000',
             'remove_portrait' => 'sometimes|boolean',
             'spotlight_id' => 'nullable|integer|min:1',
@@ -113,17 +110,30 @@ class SocialController extends Controller
                 $values[$key] = $data[$key];
             }
         }
-        if (isset($values['spotlight_id']) && ! $this->highlights($viewer->id)->whereKey($values['spotlight_id'])->exists()) {
+        if (isset($values['spotlight_id']) && ! ShopperShowcase::eligible($viewer->id)->whereKey($values['spotlight_id'])->exists()) {
             throw ValidationException::withMessages(['spotlight_id' => 'Choose one of your published community posts.']);
+        }
+        if (ShopperShowcase::enabled() && $request->boolean('edit_showcase')) {
+            $fields = $request->validate([
+                'profile_posts' => 'nullable|array|max:24',
+                'profile_posts.*' => 'integer|min:1|distinct',
+                'public_town' => 'nullable|string|max:80',
+                'pinned_product' => 'nullable|url:http,https|max:500',
+                'profile_revision' => 'required|integer|min:0',
+            ]);
+            $values['showcase'] = ShopperShowcase::selection($viewer, $fields + $data);
         }
         if ($request->boolean('remove_portrait')) {
             $values['public_portrait'] = null;
         } elseif ($request->hasFile('public_portrait')) {
             $values['public_portrait'] = app(MarketplacePortrait::class)->croppedJpeg($request->file('public_portrait'));
         }
-        DB::transaction(function () use ($viewer, $values): void {
+        DB::transaction(function () use ($viewer, $values, $request): void {
             Identity::where('active', true)->lockForUpdate()->findOrFail($viewer->id);
             $prefs = DB::table('marketplace_social_people')->where('identity_id', $viewer->id)->lockForUpdate()->first();
+            if (isset($values['showcase']) && $request->integer('profile_revision') !== (int) ($prefs?->profile_revision ?? 0)) {
+                throw ValidationException::withMessages(['profile_revision' => 'Your profile changed in another tab. Reload to review the latest choices.']);
+            }
             if (! $values['discoverable'] || ! $prefs?->discoverable || $prefs->public_name !== $values['public_name']) {
                 \App\Services\Marketplace\MarketReminders::hideName($viewer->id);
             }
@@ -164,24 +174,30 @@ class SocialController extends Controller
                 'sharedCircles' => $edge?->accepted ? $circles->whereIn('id', $this->groups->memberships($kind, (int) $id)->pluck('id')) : collect()]);
         }
 
-        $cover = $photography->maker($maker);
-        $discovery = $maker ? collect() : $photography->discover();
-        $craft = $photography->craft('art-prints');
-
         $passport = $kind === 'person'
             ? app(\App\Services\Marketplace\MarketPassport::class)->forMember(Identity::where('active', true)->findOrFail($target), true)
             : null;
 
         $person = $kind === 'person' ? $this->social->people()->where('p.identity_id', $target)->where('p.discoverable', true)
-            ->firstOrFail(['p.public_intro', 'p.cover_subject', 'p.public_portrait', 'p.spotlight_id', 'p.share_activity']) : null;
+            ->firstOrFail(['p.public_intro', 'p.cover_subject', 'p.public_portrait', 'p.spotlight_id', 'p.share_activity', ...(ShopperShowcase::enabled() ? ['p.showcase'] : [])]) : null;
         $activity = $person?->share_activity
             ? app(\App\Services\Marketplace\ShopperActivity::class)->publicCounts(Identity::where('active', true)->findOrFail($target)) : null;
         $backdrop = $this->covers($photography)[$person?->cover_subject ?? 'ridge'] ?? $this->covers($photography)['ridge'];
-        $highlight = $person?->spotlight_id ? $this->highlights($target)->with('photo')->find($person->spotlight_id) : null;
+        $highlight = ! ShopperShowcase::enabled() && $person?->spotlight_id ? ShopperShowcase::eligible($target)->with('photo')->find($person->spotlight_id) : null;
         $preview = $person && $ownProfile && $request->boolean('visitor');
         if ($preview) {
             $connections = collect();
         }
+
+        if ($person && ShopperShowcase::enabled()) {
+            return response()->view('marketplace.social.shopper', ShopperShowcase::timeline($target, $person, $preview ? null : $viewer)
+                + compact('person', 'activity', 'backdrop', 'preview', 'viewer', 'kind', 'target', 'name', 'circles', 'connections', 'ownProfile', 'passport'))
+                ->header('Cache-Control', 'private, no-store');
+        }
+
+        $cover = $photography->maker($maker);
+        $discovery = $maker ? collect() : $photography->discover();
+        $craft = $photography->craft('art-prints');
 
         return response()->view('marketplace.social.profile', compact('person', 'activity', 'backdrop', 'highlight', 'preview', 'cover', 'discovery', 'craft', 'viewer', 'kind', 'target', 'name', 'maker', 'circles', 'markets', 'names', 'connections', 'ownProfile', 'passport'))
             ->header('Cache-Control', 'private, no-store');
