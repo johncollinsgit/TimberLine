@@ -27,7 +27,7 @@
         'new' => ['action', 'Connect your bank', 'Stripe will ask for your identity and bank details. Return to Finances to see your status.', 'start', 'Set up payouts'],
         'reserved' => ['action', 'Resume payout setup', 'Continue your existing setup request with Stripe.', 'start', 'Continue setup'],
         'incomplete' => ['action', 'Finish payout setup', 'Stripe needs more information. Already submitted it? Check status here.', 'start', 'Continue setup'],
-        'platform_blocked', 'setup_blocked' => ['attention', 'Payout setup paused', 'Markets & Makers needs to fix its Stripe connection. Contact support, then retry after we confirm the fix.', 'start', 'Retry setup'],
+        'platform_blocked' => ['attention', 'Payout setup paused', 'Markets & Makers needs to finish its Stripe setup. You can resume here once it’s resolved.', 'start', 'Retry setup'],
         'verifying' => ['waiting', 'Verification in progress', 'Stripe is reviewing your details. Check here for an update.', 'check', 'Check status'],
         'ready' => ['success', 'Bank connected', $automatic
             ? ($businessDays ? 'Transfers start at 8 a.m. ET on US banking days.' : 'Transfers run Mondays at 8 a.m. ET. Bank delivery follows.')
@@ -39,16 +39,22 @@
         default => ['waiting', 'Payout setup unavailable', 'Contact support to check whether your shop can take direct payments.', null, null],
     };
     $feedback = session('maker_payout_feedback');
+    if (($feedback['maker_id'] ?? null) !== $maker->id) {
+        $feedback = null;
+    }
     $feedbackKind = $feedback['kind'] ?? ($errors->has('payouts') ? 'unavailable' : null);
     [$feedbackTitle, $feedbackCopy] = match ($feedbackKind) {
         'checked' => ['Status checked with Stripe', null],
         'expired' => ['Stripe link expired', $action ? 'Use the action below to continue or check your status.' : 'Contact support if you need help resuming setup.'],
         'unavailable' => ['Couldn’t reach Stripe or confirm its response', 'Try the action below again in a moment. Contact support if it keeps happening.'],
         'busy' => ['A payout check is already running', 'Wait a moment, then try again to see the latest status.'],
+        'blocked' => $setup === 'platform_blocked' ? [null, null] : ['Marketplace setup needs attention', 'Contact support for help connecting payouts.'],
         default => [null, null],
     };
-    $reference = $feedback['reference'] ?? null;
-    $needsHelp = in_array($setup, ['platform_blocked', 'setup_blocked', 'expired', 'support', 'offline'], true)
+    $reference = $feedback['reference'] ?? $payoutSupportReference ?? null;
+    $supportUrl = route('marketplace.public.help', $reference ? ['payout_reference' => $reference] : []);
+    $helpFirst = in_array($setup, ['platform_blocked', 'expired'], true) || $feedbackKind === 'blocked';
+    $needsHelp = in_array($setup, ['platform_blocked', 'expired', 'support', 'offline'], true)
         || in_array($feedbackKind, ['blocked', 'unavailable'], true);
     $canRecheck = in_array($setup, ['incomplete', 'ready'], true);
 @endphp
@@ -91,16 +97,17 @@
         @endif
         @if($action || $needsHelp)
             <div class="mf-setup-actions">
+                @if($helpFirst)<a class="button mf-help-button" href="{{ $supportUrl }}">Contact support</a>@endif
                 @if($action)
                     <form action="{{ route('marketplace.public.maker.payouts.open', $maker->id) }}" method="post">
                         @csrf
-                        <button type="submit" name="action" value="{{ $action }}" class="button">{{ $button }}</button>
+                        <button type="submit" name="action" value="{{ $action }}" @class(['button', 'mf-button-secondary' => $helpFirst])>{{ $button }}</button>
                         @if($canRecheck)
                             <button type="submit" name="action" value="check" class="button mf-button-secondary">Check status</button>
                         @endif
                     </form>
                 @endif
-                @if($needsHelp)<a href="{{ route('marketplace.public.help') }}">Contact support</a>@endif
+                @if($needsHelp && !$helpFirst)<a href="{{ $supportUrl }}">Contact support</a>@endif
             </div>
         @endif
     </section>

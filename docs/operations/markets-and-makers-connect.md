@@ -38,6 +38,21 @@ uses the configured schedule and bank arrival remains separate. An absent
 calendar blocks new live native signatures. Verify the third-banking-day
 schedule and per-sale first deposit hold before inviting pilot makers.
 
+If Finances shows **Payout setup paused**, review the dedicated account's live
+Connect settings. Stripe's `platform_registration_required` means the
+marketplace must finish live Connect registration. A completed sandbox setup
+or access to the live Stripe Dashboard does not complete that registration.
+Use the maker's support reference to find the application log and its Stripe
+request ID. Open that request in the correct account's Workbench.
+
+After correcting the platform, have the same maker owner select **Retry setup**
+in Finances. The application retries the saved request with its original
+idempotency key during the retry window. Do not create a replacement recipient
+in the Dashboard or change the saved request to bypass the failure. If the
+request has expired, inspect the original request and account in Stripe before
+deciding how to continue. **Check status** reads the current state of an
+existing recipient and can recover a missed browser return.
+
 For Shopify-hosted sales, review the separate Shopify agreement and billing in
 the connected catalog. The legacy central Shopify cart retains its published
 rate agreement without native Stripe payout clauses.

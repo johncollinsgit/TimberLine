@@ -131,6 +131,7 @@
     color: var(--mh-green);
 }
 .mh-main .mf-finances .mf-button-secondary:hover { background: #f1f6ef; }
+.mh-main .mf-finances .mf-help-button { justify-content: center; text-decoration: none; }
 .mh-main .mf-finances details { padding: 0; border: 0; background: transparent; }
 .mh-main .mf-finances details summary {
     cursor: pointer;

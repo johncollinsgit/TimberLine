@@ -12,6 +12,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Ramsey\Uuid\Uuid;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
@@ -166,12 +167,22 @@ class MakerStripeOnboarding
             if (! $this->canReplay($operation)) {
                 return 'expired';
             }
-            if (($operation->result['blocked'] ?? null) === 'platform_profile') {
+            if (in_array($operation->result['blocked'] ?? null, ['platform_profile', 'connect_registration'], true)) {
                 return 'platform_blocked';
             }
         }
 
         return $operation->status;
+    }
+
+    public function supportReference(Maker $maker, Identity $owner): ?string
+    {
+        $operation = $this->operation($maker->id);
+        if ($operation?->status !== 'reserved' || ($operation->payload['owner_id'] ?? null) !== $owner->id) {
+            return null;
+        }
+
+        return $operation->result['support_reference'] ?? null;
     }
 
     private function reserve(Maker $maker, Identity $owner): Operation
@@ -208,18 +219,32 @@ class MakerStripeOnboarding
             abort_unless($setup && $operation->status === 'reserved' && $this->canReplay($operation), 409);
             $response = (clone $client)->withHeaders(['Idempotency-Key' => $operation->uuid])
                 ->post($endpoint, $operation->payload['request']);
-            if ($v2 && $response->clientError() && $response->json('error.code') === 'account_creation_losses_collector_unavailable') {
-                // Only the platform can resolve this. Keep the original request and expiry for a signed-in retry.
-                $operation->update(['result' => ['blocked' => 'platform_profile']]);
+            if ($v2 && $response->clientError()) {
+                $blocked = match ($response->json('error.code')) {
+                    'platform_registration_required' => 'connect_registration',
+                    'account_creation_losses_collector_unavailable' => 'platform_profile',
+                    default => null,
+                };
+                if ($blocked !== null) {
+                    // The maker can resume the original request after the platform resolves the prerequisite.
+                    $operation->update(['result' => [
+                        'blocked' => $blocked,
+                        'support_reference' => $operation->result['support_reference'] ?? 'MM-'.Str::upper(Str::random(10)),
+                    ]]);
+                }
             }
         } else {
             abort_unless($this->validRecipientId($id), 409);
             $response = $client->get($endpoint.'/'.$id, $v2 ? ['include' => MakerStripeRecipientV2::INCLUDE] : []);
         }
 
+        if (! $response->successful()) {
+            throw new MakerPayoutProviderFailure($id ? 'retrieve_account' : 'create_account', $response);
+        }
+
         $account = $response->json();
         $accountId = $account['id'] ?? '';
-        abort_unless($response->successful() && $this->validRecipientId($accountId) && ($id === null || $accountId === $id), 502);
+        abort_unless($this->validRecipientId($accountId) && ($id === null || $accountId === $id), 502);
         foreach ($this->metadata($operation->subject_id) as $field => $value) {
             abort_unless(($account['metadata'][$field] ?? null) === $value, 502);
         }
@@ -253,7 +278,7 @@ class MakerStripeOnboarding
             && $maker->memberships()->where('identity_id', $owner->id)->where('role', 'owner')->where('active', true)->exists(), 403);
         abort_if(DB::transactionLevel() && ! app()->runningUnitTests(), 409);
         $lock = Cache::lock('mm-payouts-'.$this->key($maker->id), 150);
-        abort_unless($lock->get(), 409);
+        abort_unless($lock->get(), 409, 'payout_setup_in_progress');
         try {
             $status = $this->status($maker, $owner);
             abort_if(in_array($status, ['offline', 'managed', 'expired'], true) || ($status === 'support' && $action !== 'check'), 403);
@@ -293,8 +318,12 @@ class MakerStripeOnboarding
                 return null;
             }
 
+            if (! $link->successful()) {
+                throw new MakerPayoutProviderFailure('create_account_link', $link);
+            }
+
             $url = $link->json('url');
-            abort_unless($link->successful() && $link->json('object') === $object && is_string($url)
+            abort_unless($link->json('object') === $object && is_string($url)
                 && preg_match('~\Ahttps://connect\.stripe\.com/'.$path.'/[^\s\\\\]+\z~D', $url), 502);
 
             return $url;

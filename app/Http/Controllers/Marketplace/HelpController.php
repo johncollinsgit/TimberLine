@@ -15,7 +15,12 @@ class HelpController extends Controller
 {
     public function show(Request $request, MarketplaceAccess $access)
     {
-        return response()->view('marketplace.help', ['member' => $access->identity($request)])
+        $reference = $request->query('payout_reference');
+
+        return response()->view('marketplace.help', [
+            'member' => $access->identity($request),
+            'payoutReference' => is_string($reference) && preg_match('/\AMM-[A-Z0-9]{10}\z/', $reference) ? $reference : null,
+        ])
             ->header('Cache-Control', 'private, no-store');
     }
 
