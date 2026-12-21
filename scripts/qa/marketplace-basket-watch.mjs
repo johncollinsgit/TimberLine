@@ -203,6 +203,106 @@ async function checkCommentHearts(page, origin) {
     }
 }
 
+
+async function checkTaggedReturn(page, origin, engine) {
+    const local = name => html('tagged-'+name).replaceAll('https://marketsandmakers.test', origin);
+    let selection = 'shop', offline = false;
+    const saves = [];
+    const drawer = page.locator('[data-current] [data-sheet=shop][open]');
+    const row = drawer.locator('[data-clip-product]').first();
+    const video = page.locator('[data-current] video[data-watch-player]');
+    await page.route(origin+'/watch/2', route => route.fulfill({contentType:'text/html',body:local('film')}));
+    await page.route(origin+'/watch/2/shop', route => offline ? route.abort() : route.fulfill({json:{html:local(selection)}}));
+    await page.route(origin+'/products/cup-oat/preferences/saved', route => {
+        assert.equal(route.request().method(),'POST');
+        saves.push(route.request().postData());
+        selection='saved';
+        return route.fulfill({json:{selected:true}});
+    });
+    await page.route(origin+'/products/cup-oat', route => route.fulfill({contentType:'text/html',body:local('product')}));
+    await page.goto(origin+'/stories');
+    const post = page.locator('#post-video-2');
+    await page.evaluate(()=>document.fonts.ready);
+    await post.locator('.post-clip').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    await page.waitForTimeout(250);
+    const position = await post.boundingBox();
+    await post.locator('.post-clip').click();
+    await playing(page);
+    const second = await video.evaluate(async v => {
+        v.pause();
+        v.currentTime = Math.min(v.duration/2, 3.5);
+        await new Promise(resolve => v.addEventListener('seeked',resolve,{once:true}));
+        return v.currentTime;
+    });
+    await page.locator('[data-current] [data-clip-cues]').click();
+    await row.getByRole('button',{name:'Save privately'}).click();
+    await row.getByRole('button',{name:'Saved privately'}).waitFor();
+    assert.ok((await row.innerText()).includes('Oat'));
+    assert.equal(saves.length,1);
+    assert.match(saves[0],/name="selected"\r?\n\r?\n1/);
+    assert.equal(await row.getByRole('button').getAttribute('aria-pressed'),'true');
+    for (const [width,height] of [[320,680],[390,844],[768,1024],[1440,900]]) {
+        await page.setViewportSize({width,height});
+        await page.waitForTimeout(250);
+        if(process.env.CLIP_ITEM_OUTPUT && engine===chromium) {
+            await page.screenshot({path:process.env.CLIP_ITEM_OUTPUT+'-'+width+'.png',animations:'disabled'});
+        }
+        assert.ok(await drawer.evaluate(el=>el.scrollWidth<=el.clientWidth+1), 'shop width '+width);
+        const action = await row.locator('.clip-shop-row').boundingBox();
+        const save = await row.locator('.clip-choice button').boundingBox();
+        const card = await row.boundingBox();
+        assert.ok(action.height >= 44 && save.height >= 44 && Math.abs(action.width-save.width)<1);
+        assert.ok(Math.abs(action.y-save.y)<1 && Math.abs(card.x+card.width-save.x-save.width)<1);
+    }
+    await page.setViewportSize({width:390,height:740});
+    await row.locator('.clip-shop-row').click();
+    await page.waitForURL(origin+'/products/cup-oat');
+    await page.getByRole('button',{name:'Unsave product'}).waitFor();
+    const returnLink = page.getByRole('link',{name:'Back to video'});
+    await returnLink.waitFor();
+    if (engine===chromium) await returnLink.click();
+    else await page.goBack();
+    await row.getByRole('button',{name:'Saved privately'}).waitFor();
+    await page.waitForFunction(time=>{
+        const v = document.querySelector('[data-current] video[data-watch-player]');
+        return v?.paused && Math.abs(v.currentTime-time)<0.15;
+    }, second).catch(async error => {
+        console.log(engine.name(), 'restore expected',second,await video.evaluate(v=>({paused:v.paused, time:v.currentTime, state:v.readyState, duration:v.duration, source:v.currentSrc})));
+        throw error;
+    });
+    assert.equal(await page.locator('[data-current]').getAttribute('data-clip-id'),'2');
+    await drawer.locator('.clip-close').click();
+    assert.equal(await video.evaluate(v=>v.paused),true);
+    // Now leave while playing and lose the item while away. Retry can only offer the maker's shop.
+    await video.evaluate(v => v.play());
+    await playing(page);
+    await page.locator('[data-current] [data-clip-cues]').click();
+    await row.getByRole('button',{name:'Saved privately'}).waitFor();
+    await row.locator('.clip-shop-row').click();
+    await page.waitForURL(origin+'/products/cup-oat');
+    offline = true;
+    await page.goBack();
+    const retry=drawer.getByRole('button',{name:'Try again'});
+    await retry.waitFor();
+    assert.equal(await drawer.locator('[data-clip-product]').count(),0);
+    selection = 'sold';
+    offline = false;
+    await retry.click();
+    await drawer.getByText('This option is no longer available.',{exact:false}).first().waitFor();
+    assert.equal(await drawer.locator('[data-clip-product]').count(),0);
+    await drawer.getByRole('link',{name:/Visit shop/}).waitFor();
+    await drawer.locator('.clip-close').click();
+    await playing(page);
+    const back = page.locator('[data-watch-back]');
+    assert.equal(await back.getAttribute('aria-label'),'Back to Community');
+    await back.click();
+    await page.waitForURL(origin+'/stories#post-video-2');
+    await page.waitForFunction(y=>Math.abs(document.querySelector('#post-video-2').getBoundingClientRect().top-y)<4,position.y).catch(async error=>{
+        console.log(engine.name(),'card expected',position.y,'found',(await post.boundingBox()).y,await page.evaluate(()=>history.state?.watchPlace));
+        throw error;
+    });
+}
+
 for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     const ext = engine === webkit && process.platform === 'linux' ? 'webm' : 'mp4';
@@ -249,6 +349,13 @@ for (const engine of [chromium, webkit]) {
                 if (path.startsWith(assets + sep) && statSync(path, {throwIfNoEntry:false})?.isFile()) return route.fulfill({path});
                 return route.abort();
             });
+            if (process.env.CLIP_ITEM_ONLY) {
+                await checkTaggedReturn(page, origin, engine);
+                assert.deepEqual(errors, []);
+                await page.close();
+                console.log(engine.name(), 'tagged item passed');
+                break;
+            }
             if (mode === 'save') await page.addInitScript(() => Object.defineProperty(navigator, 'connection', {value:{saveData:true}}));
             if (mode === 'blocked') await page.addInitScript(() => {
                 const play = HTMLMediaElement.prototype.play;
@@ -314,6 +421,8 @@ for (const engine of [chromium, webkit]) {
                 await checkShortActions(page, origin);
                 await checkDiscussion(page, origin);
                 await checkCommentHearts(page, origin);
+                await page.setViewportSize({width:390, height:740});
+                await checkTaggedReturn(page, origin, engine);
             }
             assert.deepEqual(errors, []);
             await page.close();

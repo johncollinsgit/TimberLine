@@ -37,7 +37,9 @@ export function bindProductTag(frame, open) {
         const playing = video && !video.paused;
         if (playing) video.pause();
         const sheet = open('shop', selected.id);
+        sheet.toggleAttribute('data-resume-tag', playing);
         sheet.addEventListener('close', () => {
+            sheet.removeAttribute('data-resume-tag');
             if (playing && frame.hasAttribute('data-current') && !document.hidden) video.play().catch(() => {});
         }, {once:true});
     };
@@ -45,7 +47,10 @@ export function bindProductTag(frame, open) {
 
 // Use the exact reviewed option, not the first row returned by a shop.
 // Other tagged sizes or scents of the same item stay within reach.
-export async function openClipShop(sheet, id) {
+const closeShop = new WeakMap();
+
+export async function openClipShop(sheet, id, returning = false) {
+    closeShop.get(sheet)?.();
     const shop = sheet.querySelector('[data-clip-shop-url]');
     if (!shop) return;
     const items = shop.querySelector('[data-clip-shop-items]');
@@ -57,7 +62,9 @@ export async function openClipShop(sheet, id) {
         const selected = items.querySelector('#' + focus);
         const label = selected?.querySelector('strong')?.textContent;
         if (!label) {
-            items.textContent = 'This item is no longer available.';
+            const shopLink = shop.querySelector('.clip-shop-maker')?.cloneNode(true);
+            items.textContent = 'This option is no longer available.';
+            if (shopLink) items.append(shopLink);
             return;
         }
         for (const row of items.querySelectorAll('[data-clip-product]')) {
@@ -69,13 +76,18 @@ export async function openClipShop(sheet, id) {
     };
     sheet.classList.toggle('clip-spotlight', Boolean(id));
     const original = items.cloneNode(true);
-    sheet.addEventListener('close', () => {
+    const clear = () => {
         request.abort();
         items.replaceWith(original);
         sheet.classList.remove('clip-spotlight');
-    }, {once:true});
-    if (!items.childElementCount) items.textContent = 'Checking products and dates…';
-    display();
+        sheet.removeEventListener('close', clear);
+        closeShop.delete(sheet);
+    };
+    closeShop.set(sheet, clear);
+    sheet.addEventListener('close', clear, {once:true});
+    // On Back, never show the original page's old prices or a stale save button.
+    if (returning || !items.childElementCount) items.textContent = 'Checking products and dates…';
+    else display();
     try {
         const response = await fetch(shop.dataset.clipShopUrl, {
             signal, mode:'same-origin', cache:'no-store', headers:{Accept:'application/json'},
@@ -91,6 +103,45 @@ export async function openClipShop(sheet, id) {
         if (focus) display();
         else if (active) items.querySelector('#'+active)?.focus();
     } catch {
-        if (!signal.aborted && !items.childElementCount) items.textContent = 'Products and dates couldn’t load. Reopen to try again.';
+        if (signal.aborted || items.childElementCount) return;
+        items.textContent = 'Couldn’t refresh this shop. ';
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'button compact secondary';
+        retry.textContent = 'Try again';
+        retry.onclick = () => openClipShop(sheet, id, true);
+        items.append(retry);
     }
+}
+
+// Keep the position only on the browser entry that opened this product. A share link,
+// a new edition or a different clip must never inherit a previous viewer's selection.
+export function rememberClipProduct(root) {
+    const remember = event => {
+        const trigger = event.target.closest('[data-clip-product] a[href], [data-clip-product] form:not([data-clip-choice])');
+        if (!trigger || event.defaultPrevented || trigger.target) return;
+        if (event.type === 'click' && (trigger.tagName !== 'A' || event.button || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey)) return;
+        const frame = trigger.closest('[data-current]');
+        const video = frame?.querySelector('video[data-watch-player]');
+        if (!frame) return;
+        const clipProduct = {
+            clip: frame.dataset.clipId, edition: frame.dataset.clipEdition,
+            tag: trigger.closest('[data-clip-product]').id.replace('watch-product-', ''),
+            time: video?.currentTime || 0,
+            resume: Boolean(video && !video.paused) || trigger.closest('dialog').hasAttribute('data-resume-tag'),
+        };
+        try { history.replaceState({...history.state, clipProduct}, ''); } catch { /* Optional on restricted browsers. */ }
+    };
+    root.addEventListener('click', remember);
+    root.addEventListener('submit', remember);
+}
+
+export function takeClipProduct(frame, cached = false) {
+    const {clipProduct, ...state} = history.state || {};
+    if (!clipProduct) return null;
+    try { history.replaceState(state, ''); } catch { /* Ignore unavailable history. */ }
+    if ((!cached && performance.getEntriesByType('navigation')[0]?.type !== 'back_forward')
+        || clipProduct.clip !== frame.dataset.clipId || clipProduct.edition !== frame.dataset.clipEdition
+        || !/^[1-9]\d*$/.test(clipProduct.tag) || !Number.isFinite(clipProduct.time) || clipProduct.time < 0) return null;
+    return clipProduct;
 }

@@ -4,6 +4,25 @@ import './marketplace-event-crops.js';
 import './marketplace-story-actions.js';
 import './marketplace-pickup-clock.js';
 
+// Offer a way back only when the shopper came directly from a marketplace video.
+const originLink = document.querySelector('[data-shop-origin]');
+if (originLink && document.referrer) {
+    const source = new URL(document.referrer);
+    if (source.origin === location.origin && /^\/watch\/(?:clips|[1-9]\d*)$/.test(source.pathname)) {
+        originLink.textContent = 'Back to video';
+        originLink.classList.add('button', 'compact', 'secondary');
+        originLink.href = source.href;
+        originLink.addEventListener('click', event => {
+            if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            const nav = window.navigation;
+            const previous = nav?.entries()[nav.currentEntry?.index - 1];
+            if (previous?.url?.split('#')[0] !== source.href) return;
+            event.preventDefault();
+            history.back();
+        });
+    }
+}
+
 // Failed storefront photos can fail before this module or after lazy loading.
 for (const photo of document.querySelectorAll('.shop-maker-photo > img:not(.shop-card-mark)')) {
     const fallback = () => {

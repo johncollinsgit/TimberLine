@@ -1,3 +1,9 @@
+## Marketplace · Featured items and maker controls · December 21, 2026
+
+The [featured product drawer](../markets-and-makers/return-visits.md#returning-from-a-featured-item) pairs the photo, option and price with separate View product and Save privately actions. Browser Back restores the exact option and rechecks availability. A product opened from Watch offers Back to video.
+
+The mobile management drawer announces the current brand. Video Studio puts audience and comment choices at the top of Checks. The action bar sits against the phone’s bottom safe area so Save draft no longer covers the first audience tap.
+
 ## Marketplace · My posts · December 21, 2026
 
 [Fix a pending post](../markets-and-makers/return-visits.md#correcting-a-pending-post) lets a maker or organizer correct an outdated link without starting over. One status replaces the repeated submission banner. View comment and View reply take members to their own part of a discussion.

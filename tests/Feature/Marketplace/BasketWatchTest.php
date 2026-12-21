@@ -123,3 +123,46 @@ it('can lead with a Short without duplicating clips or exposing removed renders'
     config(['marketplace.basket_design_preview' => false]);
     $this->get($this->origin.'/watch')->assertOk()->assertDontSee('data-watch-index')->assertDontSee('data-watch-lead');
 });
+
+it('keeps each tagged option attached to its private save and its own product page', function () {
+    ($this->film)('First film', ['format' => 'long']);
+    $clip = ($this->film)('Along the stalls');
+    $viewer = Identity::create(['email' => 'pottery@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $viewer->id]);
+    $base = $this->origin.'/watch/'.$clip->id;
+    foreach (['Moss', 'Oat'] as $n => $finish) {
+        $cup = $clip->maker->listings()->create(['slug' => 'cup-'.strtolower($finish), 'title' => 'Stoneware cup', 'variant_label' => $finish,
+            'category' => 'Ceramics', 'description' => 'Made on the wheel.', 'price_cents' => 2000 + $n * 400, 'images' => ['/images/marketplace/categories/ceramics.jpg'],
+            'status' => 'approved', 'stock_quantity' => 2]);
+        $clip->tags()->create(['product_key' => 'marketplace:'.$cup->id, 'label' => 'Cup', 'start_seconds' => $n ? 0 : 10, 'end_seconds' => $n ? 10 : 20]);
+    }
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $film = $this->get($base)->assertOk()->assertSee('data-clip-cues', false)->assertSee('Stoneware cup');
+    $shop = $this->getJson($base.'/shop')->assertOk()->json('html');
+    expect($shop)->toContain('cup-moss', 'cup-oat', '$24.00', '$20.00', 'Save privately');
+    $save = $this->origin.'/products/cup-oat/preferences/saved';
+    $this->postJson($save, ['selected' => true])->assertExactJson(['selected' => true]);
+    $this->postJson($save, ['selected' => true])->assertExactJson(['selected' => true]);
+    $this->assertDatabaseCount('marketplace_product_preferences', 1);
+    $this->assertDatabaseHas('marketplace_product_preferences', ['listing_id' => $cup->id, 'identity_id' => $viewer->id, 'kind' => 'saved']);
+    $this->assertDatabaseCount('marketplace_community_entries', 0);
+    $this->assertDatabaseCount('marketplace_customer_notifications', 0);
+    $product = $this->get($this->origin.'/products/cup-oat')->assertOk()
+        ->assertSeeText('Stoneware cup')->assertSeeText('Oat')->assertSeeText('$24.00')
+        ->assertSeeText('Unsave product')->assertSeeText('Like product')->assertDontSeeText('Moss');
+    $saved = $this->getJson($base.'/shop')->assertOk()->json('html');
+    expect(substr_count($saved, '>Saved privately</button>'))->toBe(1);
+    $cup->update(['stock_quantity' => 0]);
+    $unavailable = $this->getJson($base.'/shop')->assertOk()->json('html');
+    expect($unavailable)->not->toContain('cup-oat');
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $directory = storage_path('framework/testing/basket-review');
+        File::ensureDirectoryExists($directory);
+        foreach (['film' => $film->getContent(), 'product' => $product->getContent(), 'shop' => $shop, 'saved' => $saved, 'sold' => $unavailable] as $name => $body) {
+            File::put($directory.'/tagged-'.$name.'.html', $body);
+        }
+    }
+    Http::assertNothingSent();
+});

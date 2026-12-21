@@ -6,7 +6,7 @@ import {mountShare} from './marketplace-feed.js';
 import {mountFilm} from './marketplace-film.js';
 import {mountTranscript} from './marketplace-transcript.js';
 import {shortsPlayback} from './marketplace-shorts-playback.js';
-import {bindProductTag, openClipShop} from './marketplace-clip-products.js';
+import {bindProductTag, openClipShop, rememberClipProduct, takeClipProduct} from './marketplace-clip-products.js';
 
 const icons = {
     share:'M14 9V4L22 12L14 20V15Q7 15 2 21Q2 10 14 9Z',
@@ -217,8 +217,19 @@ export function mountClips(root, recordPlay) {
             players.delete(item);
             item.classList.remove('clip-playing');
         }
-        const player=prepare(frame,prior ? null : params.get('t'));
-        if (automatic() && !document.hidden) player?.play();
+        const visit = !prior && takeClipProduct(frame);
+        const player=prepare(frame,prior ? null : visit?.time ?? params.get('t'));
+        if (visit) {
+            const sheet = frame.querySelector('[data-sheet="shop"]');
+            sheet.showModal();
+            openClipShop(sheet, visit.tag, true);
+            if (automatic() && !document.hidden) player?.loadPaused();
+            sheet.toggleAttribute('data-resume-tag', visit.resume);
+            sheet.addEventListener('close', () => {
+                sheet.removeAttribute('data-resume-tag');
+                if (visit.resume && automatic() && !document.hidden && frames[current] === frame) player?.play();
+            }, {once:true});
+        } else if (automatic() && !document.hidden) player?.play();
         if (n>=frames.length-2 && !navigator.connection?.saveData) loadPage();
     }
 
@@ -414,7 +425,15 @@ export function mountClips(root, recordPlay) {
     }
     document.addEventListener('visibilitychange',()=>document.hidden?suspend():restore());
     window.addEventListener('pagehide',suspend);
-    window.addEventListener('pageshow',restore);
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) {
+            const frame = frames[current];
+            const visit = takeClipProduct(frame, true);
+            const sheet = frame?.querySelector('[data-sheet="shop"][open]');
+            if (visit && sheet) openClipShop(sheet, visit.tag, true);
+        }
+        restore();
+    });
     root.classList.add('clip-enhanced');
     // The first measurement can arrive after a native swipe but before its
     // scroll event settles. Only a change in slide height needs realignment.
@@ -433,6 +452,7 @@ export function mountClips(root, recordPlay) {
     const selected=location.hash.match(/^#(?:clip-|video-comments-)(\d+)$/)?.[1] || comments || params.get('first');
     const initial=Math.max(0,frames.findIndex(frame=>frame.dataset.clipId===selected));
     list.scrollTop=frames[initial].offsetTop;
+    rememberClipProduct(root);
     activate(initial);
-    if (comments===frames[initial].dataset.clipId) frames[initial].querySelector('[data-sheet="comment"]')?.showModal();
+    if (!root.querySelector('dialog[open]') && comments===frames[initial].dataset.clipId) frames[initial].querySelector('[data-sheet="comment"]')?.showModal();
 }

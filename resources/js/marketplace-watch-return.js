@@ -57,19 +57,27 @@ function remember(root) {
 
 function back(link) {
     const arrival = take();
-    if (!document.referrer) return;
-    const source = new URL(document.referrer);
+    // A product round trip can reload the player after the one-use arrival was consumed.
+    const stored = history.state?.watchOrigin;
+    const returning = performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
+    const prior = returning && stored?.path?.startsWith('/') ? stored : null;
+    if (!prior && !document.referrer) return;
+    const source = new URL(prior?.path || document.referrer, location.href);
     if (source.origin !== location.origin || !sourcePage(source)) return;
     const community = source.pathname === '/stories';
-    const place = arrival?.path === source.pathname && arrival.target === location.pathname + location.search
-        ? arrival.place : null;
-    if (community && place && arrival.page) {
+    const place = prior?.place ?? (arrival?.path === source.pathname && arrival.target === location.pathname + location.search
+        ? arrival.place : null);
+    if (!prior && community && place && arrival?.page) {
         if (arrival.page === '1') source.searchParams.delete('posts');
         else source.searchParams.set('posts', arrival.page);
     }
     const video = location.pathname.match(/^\/watch\/(\d+)$/)?.[1];
     if (place) source.hash = place.id;
-    else if (video) source.hash = (community ? 'post-video-' : 'watch-card-') + video;
+    else if (!prior && video) source.hash = (community ? 'post-video-' : 'watch-card-') + video;
+    if (!prior) {
+        const watchOrigin = {path: source.pathname + source.search + source.hash, place};
+        try { history.replaceState({...history.state, watchOrigin}, ''); } catch { /* Native Back still works. */ }
+    }
     link.href = source.href;
     link.title = community ? 'Back to Community' : 'Back to Watch';
     link.setAttribute('aria-label', link.title);

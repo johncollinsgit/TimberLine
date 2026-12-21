@@ -46,6 +46,14 @@ Stripe owns consent, saving for on-session use, choosing another card and remova
 
 Run NativeMarketplaceTest with MARKETPLACE_CONSOLE_FIXTURES=1 and the current Vite build, then `node scripts/qa/marketplace-card-window.mjs`. The browser uses offline controls. Separately verify an unchecked save box, decline and retry, a different shopper, re-entry after signing out, a subsequent purchase, removal and a bank challenge on the real sandbox form before enabling this feature.
 
+## Returning from a featured item
+
+The product drawer gives each reviewed option its own price, product button and private save. Save privately bookmarks that item. It does not follow the shop, add to the public discussion or select another finish. The listing links back to the video for same-site visits. Browser Back reopens the selected tag with a fresh check. A failed request offers a retry. A missing option leads back to the shop.
+
+An immediate return uses the player's browser history entry and checks the clip and edition. It carries no new watch-library preference, public timestamp or save state in shared links. The player respects reduced motion, data saving and autoplay limits. A paused video stays paused. A playing tag resumes on closing the drawer where supported. The Community or Watch card is the next return destination in the design preview.
+
+Build Vite and run BasketWatchTest, ClipShopTest, CustomerFavoritesTest, VideoCommentsTest and CommunityTest with BASKET_PREVIEW_FIXTURES=1. Run node scripts/qa/marketplace-basket-watch.mjs to test the return trip in Chromium and WebKit with a local video and rendered pages. CLIP_ITEM_ONLY=1 selects the product flow. CLIP_ITEM_OUTPUT sets the capture prefix. The isolated application tests cover the underlying preference, response and visibility rules.
+
 ## Shorts questions and replies
 
 In a Short, Ask opens the discussion without leaving the player. The consent checkbox and Send button appear while composing. The public name is optional. Expand community rules for details. A successful submission shows its moderation status and offers My contributions or Back to video. Drafts stay in the open page only. Closing and reopening the sheet keeps unsent text. Reloading the page discards it.

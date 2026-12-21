@@ -37,7 +37,7 @@
                         'price' => $item['card']['price'] ?? null, 'image' => $item['card']['image'] ?? null,
                     ])->values();
             @endphp
-            <article class="clip-frame" id="clip-{{ $video->id }}" data-watch-card data-film-detail data-clip data-clip-id="{{ $video->id }}" data-share-url="{{ $watchUrl }}" aria-label="{{ $video->title }}">
+            <article class="clip-frame" id="clip-{{ $video->id }}" data-watch-card data-film-detail data-clip data-clip-id="{{ $video->id }}" data-clip-edition="{{ $video->revision }}" data-share-url="{{ $watchUrl }}" aria-label="{{ $video->title }}">
                 <div class="clip-screen">
                     @include('marketplace.videos.media', ['detail' => true, 'clipViewer' => true, 'spotlight' => $loop->first])
                     <div class="clip-top"></div>

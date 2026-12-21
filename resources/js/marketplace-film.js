@@ -52,7 +52,18 @@ export function mountFilm(stage, recordPlay, clip = null) {
         stage.append(video);
         video.load();
         clip?.playback.apply(video);
-        if (detail && /^\d{1,6}$/.test(at)) {
+        if (clip && Number.isFinite(at) && at > 0) {
+            video.addEventListener('loadeddata', () => {
+                if (at >= video.duration) return;
+                // WebKit can report a completed first seek but still be on frame zero.
+                // Retry once only for the original paused product drawer.
+                video.addEventListener('seeked', () => {
+                    if (video.paused && video.currentTime < 0.1 && at > 0.15
+                        && detail.querySelector('[data-sheet="shop"][open]')) video.currentTime = at;
+                }, {once:true, signal:bindings.signal});
+                video.currentTime = at;
+            }, {once:true, signal:bindings.signal});
+        } else if (detail && /^\d{1,6}$/.test(at)) {
             video.addEventListener('loadedmetadata', () => {
                 if (Number(at) < video.duration) video.currentTime = Number(at);
             }, {once:true});
@@ -157,6 +168,7 @@ export function mountFilm(stage, recordPlay, clip = null) {
         },
     };
     if (clip) return {
+        loadPaused: () => nativeVideo(),
         play: () => play(nativeVideo()),
         release() {
             bindings.abort();
