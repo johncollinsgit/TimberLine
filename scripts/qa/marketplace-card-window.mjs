@@ -64,7 +64,30 @@ window.Stripe = key => {
                     if (wide) field.style.gridColumn = '1/-1';
                     grid.append(field);
                 }
-                document.querySelector(selector).append(grid);
+                const target = document.querySelector(selector);
+                if (state.saved) {
+                    const saved = document.createElement('div');
+                    saved.dataset.offlineSaved = '';
+                    saved.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px';
+                    saved.innerHTML = '<button type="button">Visa ending in 4242</button><button type="button">Remove</button><button type="button">Use another card</button>';
+                    for (const b of saved.children) b.style.cssText = 'border-radius:9px;border:1px solid #ccc;background:#fff;color:#284634;font-size:14px;min-height:44px;padding:8px 12px';
+                    const opt = document.createElement('label');
+                    opt.style.cssText = 'display:flex;flex-direction:row;justify-content:flex-start;gap:9px;align-items:center;min-height:44px;font-size:14px;grid-column:1/-1';
+                    opt.innerHTML = '<input type="checkbox" style="width:20px;height:20px;min-height:0">Save for next time';
+                    grid.append(opt);
+                    const chooseSaved = active => {
+                        grid.style.display = active ? 'none' : 'grid';
+                        saved.children[0].setAttribute('aria-pressed', String(active));
+                        saved.children[0].style.background = active ? '#ebf1ec' : '#fff';
+                        saved.children[2].hidden = !active;
+                    };
+                    chooseSaved(true);
+                    saved.children[0].onclick = () => chooseSaved(true);
+                    saved.children[1].onclick = () => { chooseSaved(false); saved.remove(); };
+                    saved.children[2].onclick = () => chooseSaved(false);
+                    target.append(saved);
+                }
+                target.append(grid);
                 window.showTestCard = ready;
             }
         })
@@ -73,6 +96,7 @@ window.Stripe = key => {
     return {
         elements: options => {
             if (!options.clientSecret.startsWith('pi_order_secret_')) throw Error('Expected the checkout fixture.');
+            state.saved = options.customerSessionClientSecret?.startsWith('cuss_fixture_secret_');
             return elements;
         },
         async confirmPayment(options) {
@@ -113,7 +137,7 @@ async function check(engine, browser, width) {
             return route.fulfill({ contentType: 'application/javascript', body: 'window.testWallet = ' + JSON.stringify(testWallet) + ';' + offlineCard });
         }
         if (url.origin !== origin) return route.abort();
-        if (url.href === studio + '/check-access' && request.method() === 'POST') {
+        if (url.pathname.endsWith('/check-access') && request.method() === 'POST') {
             assert(request.headers()['x-csrf-token']);
             pilotChecks++;
             return route.fulfill({json: {approved: approvePilot}});
@@ -125,7 +149,7 @@ async function check(engine, browser, width) {
         }
         if (request.method() !== 'GET') return route.abort();
 
-        if (url.pathname === new URL(checkout).pathname || url.href === studio) {
+        if (url.pathname === new URL(checkout).pathname || url.href === studio || (screen === 'saved' && url.href === savedUrl)) {
             return route.fulfill({ contentType: 'text/html; charset=utf-8', body: html(screen) });
         }
         const path = resolve('public/.' + url.pathname);
@@ -327,6 +351,53 @@ async function check(engine, browser, width) {
     assert.equal(await page.evaluate(() => window.walletTest.confirmations), 0);
     assert.equal(pilotChecks, 3);
     assert(await pay.isEnabled());
+    // Provider controls below are an offline stand-in. The application must never
+    // collect card data, remove a method itself or purchase just because it was selected.
+    testWallet = null;
+    approvePilot = true;
+    const savedUrl = html('saved').match(/id="mm-refresh" action="([^"]+)\/refresh"/)[1];
+    const savedPosts = posts.length;
+    screen = 'studio';
+    await page.goto(studio);
+    await page.evaluate(() => window.showTestCard());
+    assert.equal(await page.locator('[data-offline-saved]').count(), 0);
+    await page.screenshot({fullPage:true,path:directory+'card-before-'+width+'-'+engine+'.png'});
+    screen = 'saved';
+    await page.goto(savedUrl);
+    await page.evaluate(() => window.showTestCard());
+    const save = page.getByLabel('Save for next time');
+    const remove = page.getByRole('button', {name:'Remove'});
+    const other = page.getByRole('button', {name:'Use another card'});
+    assert.equal(await page.locator('[data-offline-saved]').count(), 1);
+    assert.equal(await page.locator('#mm-email').inputValue(), 'invited@example.test');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.screenshot({fullPage:true,path:directory+'card-returning-'+width+'-'+engine+'.png'});
+    assert(await save.isHidden());
+    await other.click();
+    assert(await save.isVisible());
+    assert.equal(await save.isChecked(), false);
+    await save.check();
+    assert.equal(await save.isChecked(), true);
+    await save.uncheck();
+    await page.getByRole('button', {name:'Visa ending in 4242'}).click();
+    assert(await save.isHidden());
+    await remove.click();
+    assert.equal(await remove.count(), 0);
+    assert.equal(await save.isChecked(), false);
+    assert.equal(await page.evaluate(() => window.walletTest.confirmations), 0);
+    assert.equal(posts.length, savedPosts);
+    assert.equal(pilotChecks, 3);
+    await page.screenshot({fullPage:true,path:directory+'card-opt-in-'+width+'-'+engine+'.png'});
+    await save.check();
+    await pay.click();
+    await page.getByText('Offline decline').waitFor();
+    assert.equal(await save.isChecked(), true);
+    assert.equal(posts.length, savedPosts);
+    assert.equal(pilotChecks, 4);
+    await Promise.all([page.waitForResponse(response => response.url() === savedUrl + '/refresh'), pay.click()]);
+    assert.equal(posts.length, savedPosts+1);
+    assert.equal(pilotChecks, 5);
+    assert(!await page.evaluate(() => window.invalidCardOptions));
     assert.deepEqual(errors, []);
     await context.close();
 }

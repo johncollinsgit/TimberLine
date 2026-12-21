@@ -26,6 +26,16 @@ This is the product plan for the period between market days. Keep the [invited p
 
 Proposed Top Maker pilot uses a rolling 90 days, 10 fulfilled orders across at least five independent buyers, at least 95% on-time fulfillment and three helpful contributions in separate weeks. These thresholds need a baseline before activation. Exclude testing, self-activity, paid placement and rating sentiment. Give makers the underlying counts, correction reasons and a human appeal. Rotate a separate New nearby slot for first-time makers who cannot yet qualify.
 
+## Saved cards in native checkout
+
+The optional `MARKETPLACE_SAVED_CARDS` flag defaults to false. Keep it off until an isolated Stripe account verifies the provider form and the owner authorizes launch. Preserve the current platform API version for existing PaymentIntents. Guest, hosted Shopify, and maker payout flows stay independent.
+
+A signed-in shopper with a fresh native quote can use the [Payment Element with a Customer Session](https://docs.stripe.com/payments/existing-customers?platform=web&ui=elements). The encrypted marketplace operation binds the member, verified store, platform and mode. It stores a Stripe Customer reference. Never match by email or store card data. Keep the same customer on retries and reconciliation. Customer Session secrets are short-lived, sent only in the owner's private payment form, and never persisted. Missing sessions fall back to one-time card entry. A customer creation that cannot be confirmed within 22 hours needs reconciliation before reuse.
+
+Stripe owns consent, saving for on-session use, choosing another card and removal. Only explicitly redisplayable methods qualify. No default future usage, automatic confirmation or off-session charge. The buyer confirms the current total. The existing wallet, bank challenge, reservation, cancellation and webhook paths still apply.
+
+Run NativeMarketplaceTest with MARKETPLACE_CONSOLE_FIXTURES=1 and the current Vite build, then `node scripts/qa/marketplace-card-window.mjs`. The browser uses offline controls. Separately verify an unchecked save box, decline and retry, a different shopper, re-entry after signing out, a subsequent purchase, removal and a bank challenge on the real sandbox form before enabling this feature.
+
 ## Shorts questions and replies
 
 In a Short, Ask opens the discussion without leaving the player. The consent checkbox and Send button appear while composing. The public name is optional. Expand community rules for details. A successful submission shows its moderation status and offers My contributions or Back to video. Drafts stay in the open page only. Closing and reopening the sheet keeps unsent text. Reloading the page discards it.

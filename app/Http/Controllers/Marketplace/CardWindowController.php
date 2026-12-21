@@ -34,7 +34,12 @@ class CardWindowController extends Controller
             $row = $this->owned($request, $uuid);
             $locked = Checkout::lockForUpdate()->findOrFail($row->id);
             abort_unless($locked->status === 'card_ready' && ! MarketplaceCardWindow::checking($locked) && $locked->expires_at->isFuture()
-                && isset($locked->snapshot['pilot_factor_version']) && $pilot->canOffer($locked), 409);
+                && $pilot->canOffer($locked), 409);
+            if (! isset($locked->snapshot['pilot_factor_version'])) {
+                abort_unless($locked->identity_id && isset($locked->provider_cart['stripe_customer']), 409);
+
+                return;
+            }
             $cart = $locked->provider_cart;
             $timestamp = now()->timestamp;
             $cart['pilot_approvals'][$timestamp] = $timestamp;

@@ -77,6 +77,7 @@ return [
         'pilot_buyer_ids' => env('MARKETPLACE_PILOT_BUYER_IDS'),
         'pilot_maker_listings' => env('MARKETPLACE_PILOT_MAKER_LISTINGS'),
         'refund_terms_approved' => (bool) env('MARKETPLACE_REFUND_TERMS_APPROVED', false),
+        'saved_cards' => (bool) env('MARKETPLACE_SAVED_CARDS', false),
         'manual_cards' => (bool) env('MARKETPLACE_MANUAL_CARDS', false),
         'event_cards' => (bool) env('MARKETPLACE_EVENT_CARDS', false),
         'publishable_key' => env('MARKETPLACE_STRIPE_PUBLISHABLE_KEY'),

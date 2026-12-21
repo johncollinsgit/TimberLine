@@ -73,6 +73,7 @@
     #mm-card .fine-print { margin:-4px 0 14px; font-size:13px; line-height:1.5; color:var(--muted) }
     #mm-card-error:not(:empty) { margin:10px 0; color:#953a1e; font-weight:600 }
     #mm-stripe { min-height:160px }
+    #mm-stripe[data-returning] { min-height:0 }
     #mm-express:not([data-available]) { height:0; overflow:hidden; visibility:hidden }
     #mm-express .card-divider { display:flex; align-items:center; gap:12px; margin:14px 0; font-size:13px; color:var(--muted) }
     #mm-express .card-divider::before, #mm-express .card-divider::after { content:""; flex:1; border-top:1px solid var(--line) }
@@ -243,6 +244,9 @@
             <div id="mm-wallets"></div>
             <div class="card-divider">or pay by card</div>
         </div>
+        @if(isset($card['stripe_customer']) && empty($customerSession))
+            <p class="fine-print" role="status">Saved cards unavailable. Enter a card for this order.</p>
+        @endif
         <div id="mm-stripe"></div>
         <div role="alert" id="mm-card-error" aria-atomic="true"></div>
         <button class="button" disabled>
@@ -333,6 +337,9 @@
         const stripe = Stripe(@js(config('marketplace.stripe_platform.publishable_key')));
         const elements = stripe.elements({
             clientSecret: @js($card['client_secret']),
+            @if(!empty($customerSession))
+            customerSessionClientSecret: @js($customerSession),
+            @endif
             appearance: {
                 theme: 'stripe',
                 labels: 'floating',
@@ -351,6 +358,9 @@
         });
         payment.on('ready', () => {
             cardReady = true;
+            @if(!empty($customerSession))
+            document.getElementById('mm-stripe').toggleAttribute('data-returning', true);
+            @endif
             if (!submitting && !sheetOpen) retry();
         });
         payment.on('loaderror', unavailable);
@@ -386,7 +396,7 @@
                     return fail('Try your wallet again or pay by card.');
                 }
             }
-            @if(isset($attempt->snapshot['pilot_factor_version']))
+            @if(isset($attempt->snapshot['pilot_factor_version']) || isset($card['stripe_customer']))
             try {
                 const response = await fetch(@js(route('marketplace.public.checkout.check-access', $attempt->uuid)), {
                     method:'POST', headers:{Accept:'application/json','X-CSRF-TOKEN':form.elements._token.value}, cache:'no-store'

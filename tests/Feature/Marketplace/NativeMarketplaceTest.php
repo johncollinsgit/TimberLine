@@ -2486,6 +2486,23 @@ function marketCardSetup(): array
             return Http::response(['id' => 'tax_return', 'type' => 'reversal', 'reference' => $request['reference'], 'livemode' => false, 'reversal' => ['original_transaction' => 'tax_final'],
                 'currency' => 'usd', 'line_items' => ['has_more' => false, 'data' => [['amount' => -3000, 'amount_tax' => -210, 'reversal' => ['original_line_item' => $request['line_items'][0]['original_line_item']]]]]]);
         }
+        if ($path === '/v1/customers') {
+            $state->customers[] = $request;
+            if (! empty($state->customerUnavailable)) {
+                return Http::response([], 503);
+            }
+
+            return Http::response(['id' => 'cus_member'.count($state->customers), 'livemode' => false, 'metadata' => $request['metadata']]);
+        }
+        if ($path === '/v1/customer_sessions') {
+            $state->sessions[] = $request;
+            if (! empty($state->sessionUnavailable)) {
+                return Http::response([], 503);
+            }
+
+            return Http::response(['customer' => $state->sessionOwner ?? $request['customer'], 'livemode' => $state->sessionLive ?? false,
+                'expires_at' => now()->addMinutes(10)->timestamp, 'client_secret' => 'cuss_fixture_secret_'.count($state->sessions)]);
+        }
         if ($path === '/v1/payment_intents') {
             expect($request['capture_method'])->toBe('manual');
             $state->intent = [...$request->data(), 'amount' => (int) $request['amount'], 'id' => 'pi_order', 'client_secret' => 'pi_order_secret_test',
@@ -3152,6 +3169,82 @@ test('two invited studio shoppers can bag the last Shopify unit but only one can
         ->and(Checkout::where('identity_id', $buyer->id)->sole()->status)->toBe('cancelled')
         ->and(Http::recorded(fn ($request) => str_ends_with($request->url(), '/payment_intents')))->toHaveCount(1)
         ->and($shop->deltas)->toBe([-1])->and($shop->available)->toBe(0);
+});
+
+test('marketplace saved cards use one platform customer and private per-view sessions for the signed-in buyer', function () {
+    extract(marketStudioPilot($this));
+    config(['marketplace.stripe_platform.saved_cards' => true]);
+    marketPilotReviewFixture();
+    $this->post($base.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => $group])->assertRedirect('/cart');
+    $uuid = (string) Str::uuid();
+    $url = $base.'/checkout/'.$uuid;
+    $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
+    $row = Checkout::sole();
+    expect($row->provider_cart['stripe_customer'] ?? null)->toBe('cus_member1')
+        ->and($state->intent['customer'])->toBe('cus_member1')
+        ->and($state->intent)->not->toHaveKeys(['setup_future_usage', 'off_session', 'confirm', 'payment_method'])
+        ->and($state->intent['amount'])->toBe(1284)->and($state->intent['capture_method'])->toBe('manual')
+        ->and($state->customers)->toHaveCount(1)
+        ->and($state->customers[0]->hasHeader('Stripe-Account'))->toBeFalse()
+        ->and(array_keys($state->customers[0]->data()))->toBe(['metadata']);
+    $this->getJson($url)->assertOk()->assertExactJson(['finished' => false, 'card_state' => 'card_ready']);
+    $this->get($url.'?returned=1')->assertOk()->assertDontSee('customerSessionClientSecret');
+    $this->get($url)->assertOk()->assertSee('customerSessionClientSecret')->assertSee('cuss_fixture_secret_1')
+        ->assertDontSee('cus_member1')->assertSeeText('Place order')->assertSeeText('$12.84');
+    $this->get($url)->assertOk()->assertSee('cuss_fixture_secret_2')->assertDontSee('cuss_fixture_secret_1');
+    $session = $state->sessions[0];
+    expect($session->hasHeader('Stripe-Account'))->toBeFalse()
+        ->and($session['customer'])->toBe('cus_member1')
+        ->and($session['components']['payment_element']['features'])->toBe([
+            'payment_method_save' => 'enabled', 'payment_method_save_usage' => 'on_session',
+            'payment_method_redisplay' => 'enabled', 'payment_method_allow_redisplay_filters' => ['always'],
+            'payment_method_remove' => 'enabled',
+        ])
+        ->and(json_encode($row->fresh()->provider_cart))->not->toContain('cuss_fixture')
+        ->and($state->captures)->toBe(0);
+    sellerPilotExport($this, 'card-saved', $url);
+    $this->withSession(['marketplace_identity' => $f['identity']->id])->get($url)->assertNotFound();
+    $this->withSession(['marketplace_identity' => null])->get($url)->assertNotFound();
+    $this->withSession(['marketplace_identity' => $buyer->id]);
+    $state->sessionOwner = 'cus_unrelated';
+    $this->get($url)->assertOk()->assertDontSee('customerSessionClientSecret')->assertSeeText('Saved cards unavailable.');
+    unset($state->sessionOwner);
+    $state->sessionLive = true;
+    $this->get($url)->assertOk()->assertDontSee('customerSessionClientSecret');
+    $state->sessionLive = false;
+    $state->sessionUnavailable = true;
+    $this->get($url)->assertOk()->assertDontSee('customerSessionClientSecret')->assertSee('pi_order_secret_test');
+    $state->sessionUnavailable = false;
+    $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
+    $new = $row->replicate()->forceFill(['status' => 'card_setup', 'provider_cart' => null]);
+    $saved = app(\App\Services\Marketplace\MarketplaceSavedCards::class);
+    expect($saved->prepare($new))->toBe('cus_member1')->and($state->customers)->toHaveCount(1);
+    $new->identity_id = null;
+    expect($saved->prepare($new))->toBeNull()->and($state->customers)->toHaveCount(1);
+    $new->identity_id = $f['identity']->id;
+    expect($saved->prepare($new))->toBe('cus_member2');
+    $state->intent['customer'] = 'cus_member2';
+    $this->postJson($url.'/check-access')->assertOk();
+    marketCardAuthorize($state);
+    $this->post($url.'/refresh')->assertRedirect();
+    expect($row->fresh()->status)->not->toBe('card_held')->and($state->captures)->toBe(0);
+    $this->get($url)->assertDontSee('customerSessionClientSecret');
+});
+
+test('a failed optional Stripe customer setup keeps a one-time payment and its original reservation on retry', function () {
+    extract(marketStudioPilot($this));
+    config(['marketplace.stripe_platform.saved_cards' => true]);
+    marketPilotReviewFixture();
+    $state->customerUnavailable = true;
+    $this->post($base.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => $group])->assertRedirect('/cart');
+    $uuid = (string) Str::uuid();
+    $url = $base.'/checkout/'.$uuid;
+    $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
+    $state->customerUnavailable = false;
+    $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
+    $this->get($url)->assertOk()->assertDontSee('customerSessionClientSecret')->assertSee('pi_order_secret_test');
+    expect($state->intent)->not->toHaveKeys(['customer', 'setup_future_usage'])
+        ->and($state->customers)->toHaveCount(1)->and($shop->deltas)->toBe([-1]);
 });
 
 test('the studio pilot holds the last Shopify trimmer once through a native card checkout', function (string $outcome, ?string $wallet = null) {
