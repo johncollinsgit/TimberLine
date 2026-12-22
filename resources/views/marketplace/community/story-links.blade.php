@@ -5,31 +5,35 @@
     };
     $stories = app(\App\Services\Marketplace\StudioStories::class);
     $destinations = $resolvedLinks ?? $stories->links($entry);
-    $notice = isset($resolvedLinks) ? null : $stories->lineupNotice($entry, $destinations);
+    $notice = isset($resolvedLinks) ? null : $stories->storyNotice($entry, $destinations);
     $cancelled = $destinations['event']['cancelled'] ?? false;
     $excerpt = $story['format'] === 'journal' && !($fullStory ?? false) && mb_strlen($entry->body) > 260;
+    $actions = array_filter($destinations, fn ($destination) => isset($destination['url']));
 @endphp
 @if($notice || $cancelled)
     <div class="lineup-note">
-        <strong>{{ $cancelled ? 'Market canceled' : 'Lineup changed' }}</strong>
-        @unless($cancelled)<p>{{ $notice }}</p>@endunless
+        <strong>{{ $notice['title'] ?? 'Market canceled' }}</strong>
+        @if($notice && !$cancelled && !($destinations['event']['moved'] ?? false))<p>{{ $notice['caption'] }}</p>@endif
     </div>
-    @if($notice && $entry->body)
-        <details class="studio-original"><summary>Original post</summary><p class="preserve-lines">{{ $entry->body }}</p></details>
+    @if($notice && ($entry->body || isset($story['title'])))
+        <details class="studio-original"><summary>Original post</summary>
+            @if(isset($story['title']))<h2 class="studio-title">{{ $story['title'] }}</h2>@endif
+            @if($entry->body)<p class="preserve-lines">{{ $entry->body }}</p>@endif
+        </details>
     @endif
 @elseif($formatLabel)<span class="studio-format">{{ $formatLabel }}</span>@endif
-@if(isset($story['title']))<h2 class="studio-title">{{ $story['title'] }}</h2>@endif
+@if(!$notice && isset($story['title']))<h2 class="studio-title">{{ $story['title'] }}</h2>@endif
 @if(!$notice && $entry->body)<p class="preserve-lines">{{ $excerpt ? Str::limit($entry->body, 260) : $entry->body }}</p>@endif
-@if($excerpt)
+@if(!$notice && $excerpt)
     <a class="button compact secondary studio-more" href="{{ route('marketplace.public.community.show', $entry->id) }}">Read journal</a>
 @endif
-@if($destinations)
+@if($actions)
     <div @class(['studio-links', 'studio-links-recap' => $story['format'] === 'recap'])>
-        @foreach($destinations as $destination)
+        @foreach($actions as $destination)
             @if(($notice || $cancelled) && isset($destination['market']))
                 <a class="lineup-date" href="{{ $destination['url'] }}">
                     <span><b>{{ $destination['market'] }}</b>@foreach(explode(' · ', $destination['date']) as $part)<span>{{ $part }}</span>@endforeach</span>
-                    <strong>Market details</strong>
+                    <strong>{{ $destination['action'] }}</strong>
                 </a>
                 @continue
             @endif
