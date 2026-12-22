@@ -2,6 +2,7 @@
 
 namespace App\Services\Marketplace;
 
+use App\Models\Marketplace\ChannelVariant;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\Listing;
@@ -15,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 
 class MemberSession
 {
-    public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_clip', 'return_to'];
+    public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_store', 'return_clip', 'return_to'];
 
     /** A public slug carries the requested shop, never permission to manage it. */
     public static function makerIntent(array $intent): array
@@ -58,9 +59,11 @@ class MemberSession
             return $market;
         }
 
-        $item = $intent['return_item'] ?? null;
-        if ((is_string($item) || is_int($item)) && filter_var($item, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false) {
-            return ['return_item' => (int) $item];
+        foreach (['return_item', 'return_store'] as $key) {
+            $item = $intent[$key] ?? null;
+            if ((is_string($item) || is_int($item)) && filter_var($item, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false) {
+                return [$key => (int) $item];
+            }
         }
 
         $clip = $intent['return_clip'] ?? null;
@@ -247,6 +250,15 @@ class MemberSession
                 return redirect()->route('marketplace.public.markets.show', $market->slug)
                     ->with('status', 'You’re signed in. Tap Going to add this market to your plans.');
             }
+        }
+
+        if ($destination['role'] === 'customer' && ($selection = self::shopperIntent($destination)['return_store'] ?? null)) {
+            $option = ChannelVariant::publiclyVisible()->find($selection);
+            if (! ($option?->snapshot['available'] ?? false)) {
+                return redirect()->route('marketplace.public.shop')->with('status', 'That option is no longer available.');
+            }
+
+            return redirect()->route('marketplace.public.selected-catalog.visit', $option->id)->withFragment('product-actions');
         }
 
         if ($destination['role'] === 'customer' && ($item = self::shopperIntent($destination)['return_item'] ?? null)) {

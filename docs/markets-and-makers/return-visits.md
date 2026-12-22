@@ -88,6 +88,16 @@ Ask, Like and Report reopen the relevant control. The shopper must still type an
 
 Run BasketWatchTest with BASKET_PREVIEW_FIXTURES=1 after building Vite. CLIP_LOGIN_ONLY=1 runs the focused sign-in trips in scripts/qa/marketplace-basket-watch.mjs. CLIP_LOGIN_OUTPUT selects a local capture prefix. The player uses a synthetic clip and the browser intercepts account writes. Application tests verify real records in an isolated database.
 
+## Saving a connected store option from Shorts
+
+A public Shopify option uses one private favorite across the clip, product and saved list. The catalog source, maker, store domain and variant must match exactly one public selection. Unmatched video items keep their own tag. Older saved tags resolve to their current public selection without a write. Removing that option also clears matching older bookmarks for that shopper.
+
+Sign in to save returns to the selected store option. Signing in alone creates no preference or order. The shopper chooses Save, then Back to video restores the paused moment and rechecks the shop. A product opened from the saved list in another tab has no video history. Sold-out options can be removed from the saved list.
+
+The player records a short-lived same-tab return for product forms as well as preview links. The server still rechecks the product and handles the redirect. Playback details stay out of shared links and account callbacks.
+
+Build Vite and run BasketWatchTest, CommunityTest and VideoCommentsTest with `BASKET_PREVIEW_FIXTURES=1`. Run `node scripts/qa/marketplace-basket-watch.mjs` separately with `CLIP_LIVE_ONLY=1` for a native form redirect and `CLIP_STORE_ONLY=1` for the connected product. Both use loopback responses, a local video and simulated sign-in. The HTTP suite separately verifies session routing, the stored bookmark, other shoppers, removed options and the absence of public responses.
+
 ## Returning from a featured item
 
 The product drawer gives each reviewed option its own price, product button and private save. Save privately bookmarks that item. It does not follow the shop, add to the public discussion or select another finish. The listing links back to the video for same-site visits. Browser Back reopens the selected tag with a fresh check. A failed request offers a retry. A missing option leads back to the shop.

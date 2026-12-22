@@ -10,6 +10,10 @@ Shoppers can check a payment after a link expires, see the item option and refun
 
 After closing, use **Write a recap** on the organizer dashboard. A shopper can read an approved recap and visit the featured maker directly. A short roster skips the search and city filters. A single maker gets a full-width row. Past dates hide old booth assignments and pickup instructions.
 
+## Maker & Basket · Save an option from a Short · December 21, 2026
+
+**Back to video** returns a shopper to the featured item after signing in and saving. Shopify products and Shorts now show the same private save. The saved list includes the photo, option, price, maker and a direct Unsave action.
+
 ## Maker & Basket · Saved finds and Top 8 · December 21, 2026
 
 Open Saved, Liked or Top 8 directly. Each product links to its maker below the price. The private maker list shows its sharing status before the rankings and keeps the share and revoke controls together. The shared page omits private product choices and editing controls.

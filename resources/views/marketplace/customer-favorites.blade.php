@@ -60,8 +60,10 @@
             @endif
         </section>
     @else
-        @php($kind = $view)
-        @php($listings = $kind === 'saved' ? $saved : $liked)
+        @php
+            $kind = $view;
+            $listings = $kind === 'saved' ? $saved : $liked;
+        @endphp
         <section aria-labelledby="{{ $kind }}-products">
             <div class="finds-heading">
                 <h2 id="{{ $kind }}-products">{{ ucfirst($kind) }} products</h2>
@@ -83,7 +85,28 @@
                     @endforeach
                     @if($kind === 'saved')
                         @foreach($selections as $selection)
-                            <article><a class="button secondary" href="{{ route('marketplace.public.selected-catalog.visit', $selection->id) }}">{{ $selection->title }} · {{ $selection->maker->name }}</a></article>
+                            @php
+                                $option = $selection->snapshot;
+                                $label = $selection->title;
+                                if (filled($option['option'] ?? null) && $option['option'] !== 'Default Title') {
+                                    $label .= ' · '.$option['option'];
+                                }
+                                $available = !empty($option['available']);
+                            @endphp
+                            <div>
+                                <article class="shop-maker-card">
+                                    @include('marketplace.partials.shop-product-tile', [
+                                        'tile'=>['title'=>$label, 'photo'=>$option['photo'] ?? null, 'price'=>$option['price_cents'] ?? null,
+                                            'url'=>$available ? route('marketplace.public.selected-catalog.visit', $selection->id) : null],
+                                        'slug'=>$selection->maker->slug, 'name'=>$selection->maker->name, 'avatar'=>$selection->maker->avatarUrl(),
+                                    ])
+                                    @unless($available)<small>Sold out</small>@endunless
+                                </article>
+                                <form method="post" action="{{ route('marketplace.public.selected-catalog.save', $selection->id) }}">
+                                    @csrf<input type="hidden" name="from" value="favorites"><input type="hidden" name="selected" value="0">
+                                    <button class="text-button">Unsave<span class="sr-only"> {{ $label }}</span></button>
+                                </form>
+                            </div>
                         @endforeach
                         {{ $selections->links('marketplace.partials.pagination') }}
                         @foreach($taggedProducts as $tag)

@@ -29,7 +29,7 @@
         <p class="account-entry-note">{{ $pendingProvider ? 'Choose how to join with '.ucfirst($pendingProvider).'.' : 'One account. You can switch later.' }}</p>
         <nav class="join-path-list" aria-label="Choose how to join">
             @foreach([
-                ['shopper', 'customer', 'Shopper', 'Save finds and plan market days.', ['market', 'maker', 'follow', 'return_item', 'return_clip', 'return_to']],
+                ['shopper', 'customer', 'Shopper', 'Save finds and plan market days.', ['market', 'maker', 'follow', 'return_item', 'return_store', 'return_clip', 'return_to']],
                 ['maker', 'maker', 'Maker', 'Bring your shop or start a new one.', ['via', 'event']],
                 ['organizer', 'market', 'Market organizer', 'Claim a market or add a date.', ['claim_market', 'action', 'via']],
             ] as [$pathKey, $photo, $label, $hint, $keys])
@@ -39,7 +39,7 @@
                 </a>
             @endforeach
         </nav>
-        <nav class="account-entry-links join-return"><a class="account-sign-in" href="{{ route('marketplace.public.account', request()->only(['role','claim_market','maker','market','follow','return_item','return_clip','return_to'])) }}">@include('marketplace.partials.icon', ['name'=>'user']) Sign in</a><a href="{{ route('marketplace.public.home') }}">Browse first</a></nav>
+        <nav class="account-entry-links join-return"><a class="account-sign-in" href="{{ route('marketplace.public.account', request()->only(['role','claim_market','maker','market','follow','return_item','return_store','return_clip','return_to'])) }}">@include('marketplace.partials.icon', ['name'=>'user']) Sign in</a><a href="{{ route('marketplace.public.home') }}">Browse first</a></nav>
     </section>
     @else
     <section class="account-entry" aria-labelledby="account-entry-title">
@@ -73,7 +73,7 @@
             @if($role === 'customer' && !$pendingProvider && \App\Services\Marketplace\CommunityLogin::available('facebook'))
                 <form class="shopper-facebook" method="post" action="{{ route('marketplace.public.join.oauth', ['shopper', 'facebook']) }}">
                     @csrf
-                    @foreach(Arr::only($context, ['market','maker','follow','return_item','return_clip','return_to']) as $key => $value)@if(is_scalar($value))<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endif @endforeach
+                    @foreach(Arr::only($context, ['market','maker','follow','return_item','return_store','return_clip','return_to']) as $key => $value)@if(is_scalar($value))<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endif @endforeach
                     @include('marketplace.partials.social-login', ['signup' => true, 'accountForm' => true, 'onlyProvider' => 'facebook'])
                 </form>
             @endif
