@@ -278,9 +278,14 @@ test('all real operator sections and maker hash destinations remain usable',asyn
     await page.goBack();await expect(page.locator('.mh-more')).toBeVisible();
     await page.goForward();await expect(page.locator('#connection')).toBeVisible();
     await page.goto('/maker/1#products');
-    await page.getByRole('link',{name:'Add a product +',exact:true}).click();
-    await expect(page.locator('#new-product')).toHaveAttribute('open','');
-    await expect(page.locator('#new-product input[name=title]')).toBeVisible();
+    const addProduct=page.getByRole('link',{name:'Add a product',exact:true});
+    const productForm=page.locator('#new-product');
+    const productSummary=productForm.locator(':scope > summary');
+    await expect(addProduct).toHaveAttribute('href','#new-product');
+    await expect(productSummary).toHaveAccessibleName('Add a product');
+    await addProduct.click();
+    await expect(productForm).toHaveAttribute('open','');
+    await expect(productForm.locator('input[name=title]')).toBeVisible();
     expect(errors).toEqual([]);expect(writes).toEqual([]);
 });
 
