@@ -79,6 +79,9 @@
             </a>
             <details data-share-post class="story-share"><summary aria-label="Share post">@include('marketplace.partials.story-action-icon', ['actionIcon' => 'share'])<span class="story-action-label">Share</span></summary><div><label>Link<input type="url" readonly value="{{ route('marketplace.public.community.show', $entry->id) }}"></label><button type="button" hidden data-title="{{ $entry->public_name }}">Share link</button><small role="status"></small></div></details>
         @endunless
+        @if($entry->parent_id && session('opened_story_notice'))
+            @include('marketplace.community.notice-back')
+        @endif
         <small data-community-status role="status"></small>
     </div>
     @if($viewer && $viewer->id !== $entry->identity_id)

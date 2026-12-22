@@ -614,6 +614,119 @@ test('maker attribution requires approved ownership and published posts enter th
     $this->get($this->market.'/makers/maple-studio')->assertOk()->assertDontSee('Fresh from the press');
 });
 
+describe('story alerts', function () {
+    beforeEach(function () {
+        config(['marketplace.basket_design_preview' => true]);
+        if (getenv('STORY_ALERT_FIXTURES') === '1') {
+            $this->withVite();
+        }
+        $this->saveView = function ($response, $name) {
+            if (getenv('STORY_ALERT_FIXTURES') === '1') {
+                $folder = storage_path('framework/testing/basket-review');
+                \Illuminate\Support\Facades\File::ensureDirectoryExists($folder);
+                file_put_contents($folder.'/story-alert-'.$name.'.html', $response->getContent());
+            }
+        };
+        $this->alerts = $this->market.'/account/notifications';
+        $this->notices = app(\App\Services\Marketplace\MarketplaceNotifications::class);
+        $this->makeEntry = fn ($author, $name, $body, $parent = null) => CommunityEntry::create([
+            'identity_id' => $author->id, 'public_name' => $name, 'actor_kind' => 'customer', 'request_key' => (string) Str::uuid(),
+            'body' => $body, 'status' => 'published', 'published_at' => now()->subMinute(), 'parent_id' => $parent?->id,
+        ]);
+        $this->story = ($this->makeEntry)($this->other, 'Mae', 'Stoneware mugs are back for Saturday.');
+        $this->thread = $this->community.'/posts/'.$this->story->id;
+        $this->asShopper = fn () => $this->withSession(['marketplace_identity' => $this->shopper->id]);
+        $this->open = fn ($notice) => $this->alerts.'/'.$notice->event_key.'/story';
+    });
+
+    it('reopens the actual published comment and marks only that alert read after a retry', function () {
+        foreach (range(1, 20) as $i) {
+            ($this->makeEntry)($this->other, 'Mae', 'Earlier reply '.$i, $this->story);
+        }
+        $text = 'Will you have the sea glass glaze at the market?';
+        $draft = ['actor' => 'customer', 'public_name' => 'Robin', 'body' => $text, 'request_key' => (string) Str::uuid()];
+        ($this->asShopper)()->post($this->thread.'/comments', $draft)->assertRedirect();
+        $this->post($this->thread.'/comments', $draft)->assertRedirect();
+        $reply = CommunityEntry::where('identity_id', $this->shopper->id)->sole();
+        expect($reply->status)->toBe('pending');
+        $pending = $this->get($this->community.'/mine')->assertOk()->assertSee('Back to discussion')->assertSee($this->thread.'#comments');
+        ($this->saveView)($pending, 'pending');
+        $this->postJson($this->thread.'/comments', [...$draft, 'body' => 'Edited on retry'])->assertUnprocessable()->assertJsonValidationErrors('request_key');
+        $this->from($this->thread)->post($this->thread.'/comments', [...$draft, 'body' => 'One more question'])
+            ->assertRedirect($this->thread)->assertSessionHasErrors('request_key');
+        $this->get($this->thread)->assertSee('Check My posts')->assertSee('One more question')->assertDontSee($draft['request_key']);
+        expect($reply->fresh()->body)->toBe($text);
+        $this->withSession(['marketplace_identity' => $this->other->id])->get($this->alerts)->assertDontSee($text);
+        $this->actingAs($this->operator)->post($this->review.'/'.$reply->id, ['action' => 'approve'])->assertRedirect();
+        $this->notices->communityReviewed($reply->fresh());
+        $this->post($this->community.'/entries/'.$reply->id.'/like', ['liked' => 1])->assertRedirect();
+        $owner = $this->notices->inbox($this->other)->where('kind', 'community_reply')->sole();
+        $published = $this->notices->inbox($this->shopper)->where('kind', 'community_review')->sole();
+        $heart = $this->notices->inbox($this->shopper)->where('kind', 'community_like')->sole();
+        $index = ($this->asShopper)()->get($this->alerts)->assertOk();
+        ($this->saveView)($index, 'inbox');
+        ($this->saveView)($this->get($this->community.'/mine')->assertOk(), 'mine');
+        $index->assertSee($text)->assertSee(($this->open)($published))->assertSee(($this->open)($heart))
+            ->assertDontSee(($this->open)($owner))->assertDontSee($this->shopper->email)->assertDontSee('Private profile name');
+        $this->post(($this->open)($owner))->assertRedirect($this->alerts);
+        $target = $this->thread.'?page=2#community-'.$reply->id;
+        $this->post(($this->open)($published), ['page' => 1])->assertStatus(303)->assertRedirect($target);
+        $thread = $this->get($target)->assertOk()->assertSee($text)->assertSee($this->alerts.'?page=1#story-notice-'.$published->event_key);
+        ($this->saveView)($thread, 'thread');
+        ($this->saveView)($this->get($this->alerts)->assertOk(), 'read');
+        $this->post(($this->open)($published), ['page' => 3])->assertRedirect($target);
+        $this->get($target)->assertOk()->assertSee($this->alerts.'?page=3#story-notice-'.$published->event_key);
+        expect($this->notices->inbox($this->shopper)->whereNull('read_at')->sole()->event_key)->toBe($heart->event_key);
+        expect($this->notices->inbox($this->other)->sole()->read_at)->toBeNull();
+        $this->post(($this->open)($heart))->assertRedirect($target);
+        $this->withSession(['marketplace_identity' => $this->other->id])->post(($this->open)($owner))->assertRedirect($target);
+    });
+
+    it('keeps a private decision off the public thread and opens the current page in My posts', function () {
+        $entry = ($this->makeEntry)($this->shopper, 'Robin', 'Private draft after review', $this->story);
+        $entry->update(['status' => 'rejected', 'published_at' => null]);
+        $this->notices->communityReviewed($entry);
+        $event = $this->notices->inbox($this->shopper)->sole();
+        $url = ($this->open)($event);
+        ($this->asShopper)()->get($this->alerts)->assertSee($url)->assertDontSee($entry->body);
+        foreach (range(1, 15) as $i) {
+            ($this->makeEntry)($this->shopper, 'Robin', 'Newer post '.$i);
+        }
+        $target = $this->community.'/mine?page=2#contribution-'.$entry->id;
+        $this->post($url)->assertStatus(303)->assertRedirect($target);
+        $this->get($target)->assertOk()->assertSee('id="contribution-'.$entry->id.'"', false)->assertSee($entry->body);
+        $this->withSession(['marketplace_identity' => $this->other->id])->post($url)->assertRedirect($this->alerts);
+        $this->get($target)->assertDontSee($entry->body);
+        $this->get($this->thread)->assertDontSee($entry->body);
+    });
+
+    it('opens a post like with a direct return to its alerts page', function () {
+        ($this->asShopper)()->post($this->community.'/entries/'.$this->story->id.'/like', ['liked' => 1])->assertRedirect();
+        $event = $this->notices->inbox($this->other)->sole();
+        $this->withSession(['marketplace_identity' => $this->other->id])->post(($this->open)($event), ['page' => 2])
+            ->assertStatus(303)->assertRedirect($this->thread);
+        $this->get($this->thread)->assertOk()->assertSee('Back to alerts')->assertSee('?page=2#story-notice-'.$event->event_key);
+        $this->get($this->thread)->assertOk()->assertDontSee('Back to alerts');
+    });
+
+    it('rechecks story visibility when opening a stale alert', function (string $change) {
+        $reply = ($this->makeEntry)($this->shopper, 'Robin', 'Are these dishwasher safe?', $this->story);
+        $this->notices->communityReviewed($reply);
+        $event = $this->notices->inbox($this->other)->sole();
+        $url = ($this->open)($event);
+        $this->withSession(['marketplace_identity' => $this->other->id])->get($this->alerts)->assertSee($url);
+        match ($change) {
+            'withdraw' => $reply->update(['status' => 'withdrawn']),
+            'hidden root' => $this->story->update(['status' => 'hidden']),
+            'block' => DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $this->shopper->id,
+                'high_id' => $this->other->id, 'high_blocked' => true]),
+        };
+        $this->post($url)->assertRedirect($this->alerts)->assertSessionHas('status', 'This discussion is no longer available.');
+        $this->get($this->alerts)->assertDontSee($reply->body)->assertDontSee($url);
+        $this->assertDatabaseHas('marketplace_customer_notifications', ['event_key' => $event->event_key, 'read_at' => null]);
+    })->with(['withdraw', 'hidden root', 'block']);
+});
+
 test('reactions and approved replies deliver private deduplicated notifications pointing to the correct conversation page', function (): void {
     $make = fn (Identity $identity, array $fields = []) => CommunityEntry::create([
         'request_key' => (string) Str::uuid(), 'identity_id' => $identity->id, 'actor_kind' => 'customer',

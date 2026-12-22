@@ -4,7 +4,11 @@
 @section('hide-footer', true)
 @section('content')
 <div class="page-shell community-page story-thread">
-    <a class="thread-back" href="{{ route('marketplace.public.stories') }}#community-{{ $post->id }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'next']) {{ ($basketPreview ?? false) ? 'Community' : 'Stories' }}</a>
+    @if(session('opened_story_notice.entry') === $post->id && session('opened_story_notice.viewer') === $viewer?->id)
+        @include('marketplace.community.notice-back', ['entry' => $post])
+    @else
+        <a class="thread-back" href="{{ route('marketplace.public.stories') }}#community-{{ $post->id }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'next']) {{ ($basketPreview ?? false) ? 'Community' : 'Stories' }}</a>
+    @endif
     <h1 class="sr-only">Story and comments</h1>
     @include('marketplace.community.entry', ['entry' => $post, 'fullStory' => true])
     <section id="comments" data-discussion>
@@ -21,6 +25,9 @@
         {{ $replies->links('marketplace.partials.pagination') }}
         @if($viewer)
             <h3 class="sr-only">Add a comment</h3>
+            @error('request_key')
+                <a class="button compact secondary" href="{{ route('marketplace.public.community.mine') }}">Check My posts</a>
+            @enderror
             @include('marketplace.community.form', ['replyTo' => $post])
         @else<a class="button secondary" href="{{ route('marketplace.public.account') }}">Sign in to comment</a>@endif
     </section>

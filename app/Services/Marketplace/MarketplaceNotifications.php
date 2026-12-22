@@ -63,6 +63,36 @@ class MarketplaceNotifications
         })->filter();
     }
 
+    /** Load one inbox page at a time. Keep declined and removed text out of the inbox. */
+    public function storyDiscussions(Identity $identity, Collection $inbox): Collection
+    {
+        $notices = $inbox->where('identity_id', $identity->id)
+            ->whereIn('kind', ['community_reply', 'community_like', 'community_review']);
+        if ($notices->isEmpty()) {
+            return collect();
+        }
+
+        $public = CommunityEntry::visible()->forParticipant($identity)->whereKey($notices->pluck('subject_id'))
+            ->get(['id', 'identity_id', 'parent_id', 'status', 'public_name', 'published_at', 'body', 'story_context'])->keyBy('id');
+        $privateIds = $notices->where('kind', 'community_review')->pluck('subject_id')->diff($public->keys());
+        $private = $privateIds->isEmpty() ? collect() : CommunityEntry::whereKey($privateIds)->whereNull('video_id')
+            ->where('identity_id', $identity->id)->whereIn('status', ['rejected', 'hidden'])
+            ->get(['id', 'identity_id', 'parent_id', 'status'])->keyBy('id');
+
+        return $notices->keyBy('event_key')->map(function ($notice) use ($identity, $public, $private) {
+            $entry = $public->get($notice->subject_id);
+            if ($notice->kind === 'community_review') {
+                $entry ??= $private->get($notice->subject_id);
+
+                return $entry && $entry->identity_id === $identity->id
+                    && $notice->event_key === $this->deliveryKey('community_review', $entry->id.':'.$entry->status)
+                    ? $entry : null;
+            }
+
+            return $entry;
+        })->filter();
+    }
+
     /** One aggregate for the bell and inbox, scoped again for the active shop's tab. */
     public function badges(\Illuminate\Http\Request $request, ?int $shop = null): ?object
     {

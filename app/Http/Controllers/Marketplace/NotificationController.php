@@ -38,6 +38,7 @@ class NotificationController extends Controller
             ->when($messages, fn ($q) => $q->whereIn('kind', MarketplaceNotifications::MESSAGES))
             ->orderByDesc('created_at')->orderByDesc('event_key')->paginate(20)->withQueryString();
 
+        $storyAlerts = $notifications->storyDiscussions($identity, $items->getCollection());
         $videoAlerts = $notifications->videoDiscussions($identity, $items->getCollection());
 
         $chatShops = $items->getCollection()->map(fn ($item) => match ($item->kind) {
@@ -82,7 +83,7 @@ class NotificationController extends Controller
 
         $study = app(ReturnStudy::class)->choice($identity);
 
-        return response()->view('marketplace.notifications', compact('study', 'identity', 'videoAlerts', 'items', 'messages', 'shops', 'products', 'boothOrders'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.notifications', compact('study', 'identity', 'storyAlerts', 'videoAlerts', 'items', 'messages', 'shops', 'products', 'boothOrders'))->header('Cache-Control', 'private, no-store');
     }
 
     public function study(Request $request, MarketplaceAccess $access, ReturnStudy $study)

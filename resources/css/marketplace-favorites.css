@@ -147,3 +147,15 @@
     .finds-actions > * { flex: 1; }
     .finds-actions .button { width: 100%; padding-inline: 4px; font-size: 13px; }
 }
+.mm-notifications .story-alert-heading { display:flex; align-items:flex-start; gap:10px; line-height:1.35 }
+.story-alert-heading > div { min-width:0; flex:1; overflow-wrap:anywhere }
+.mm-notifications .story-alert-heading p { font-size:.94rem; color:var(--muted); margin-top:3px }
+.story-alert-icon { display:grid; place-items:center; flex:none; width:36px; height:36px; color:#335340; background:#eef0e6; border-radius:50% }
+.story-alert-icon svg { width:21px; height:21px }
+.mm-notifications .story-alert .story-read { display:grid; place-items:center; width:44px; height:44px; border:0; background:none; cursor:pointer; padding:0 }
+.mm-notifications .story-read .notice-dot { margin:0 }
+.story-alert-date, .story-notice-back { display:inline-flex; align-items:center; min-height:44px; color:var(--leaf); text-decoration:none }
+.story-notice-back { margin-block:5px; padding:0 10px; border:1px solid var(--line); border-radius:12px; font-size:.84rem; font-weight:600 }
+.studio-mine [id^="contribution-"] { scroll-margin-top:95px }
+.studio-mine [id^="contribution-"]:target, .mm-notifications .story-alert:target { outline:2px solid var(--leaf); outline-offset:2px }
+.story-thread #comments .community-reply:target > :is(.community-byline,p) { background:#e3ecdf }

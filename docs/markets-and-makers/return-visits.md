@@ -255,6 +255,14 @@ A heart likes one public comment or reply. It does not save the product, follow 
 - Open a video discussion with the winner first. Resolve reply notifications using the same ordering even across pages. Keep story comment links chronological and link to the winner if it falls on another page. When a like changes the winner, update the link and badge together, including likes made in the photo viewer. Preserve photo discussions, reporting and withdrawal.
 - For local browser checks, build the app, run BasketWatchTest, VideoCommentsTest and CommunityTest with BASKET_PREVIEW_FIXTURES=1, then run node scripts/qa/marketplace-basket-watch.mjs. The browser uses local pages and simulated responses. Separate HTTP tests verify persistence, identity, moderation and ranking.
 
+## Returning to Community from alerts
+
+Open a comment approval, a like or a response from Alerts. The server checks the signed-in recipient and current visibility, locates the comment among visible replies, and marks only that notice read. Back to alerts points to the original page and alert. The timestamp remains a public permalink. Private moderation decisions open the author's own contribution, with no rejected text in the inbox.
+
+A pending comment links back to its visible discussion. An identical retry reuses the receipt. If the shopper edits an already submitted comment, show the saved contribution link and keep their edits for a separate submission.
+
+To check the return path locally, build Vite, set STORY_ALERT_FIXTURES=1 for the CommunityTest.php feature suite, then run node scripts/qa/marketplace-story-alerts.mjs. The feature suite tests database writes and access. The browser script uses the resulting HTML with simulated navigation in Chromium and WebKit at four widths.
+
 ## Bringing the first product
 
 From Bring your shop, an owner can open Add a product or preview a website. An existing store selection and any private import stay intact. A CSV export is a secondary, collapsed option, with its own permission and template.

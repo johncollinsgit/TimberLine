@@ -29,6 +29,8 @@ class CommunityController extends Controller
 {
     private const COMMENTS_PER_PAGE = 20;
 
+    private const CONTRIBUTIONS_PER_PAGE = 15;
+
     public function __construct(private MarketplaceAccess $access, private CommunityAuthors $authors, private StudioStories $stories) {}
 
     public function index(Request $request, CommunityPhotography $photography)
@@ -123,13 +125,38 @@ class CommunityController extends Controller
             ->withFragment('community-'.$item->id);
     }
 
+    public function openNotice(Request $request, MarketplaceNotifications $notifications, string $key)
+    {
+        $viewer = $this->access->identity($request) ?? abort(403);
+        $page = $request->validate(['page' => 'nullable|integer|min:1|max:10000'])['page'] ?? 1;
+        $query = $notifications->inbox($viewer)->where('event_key', $key);
+        $entry = $notifications->storyDiscussions($viewer, (clone $query)->get())->get($key);
+        if (! $entry) {
+            return redirect()->route('marketplace.public.account.notifications', [], 303)
+                ->with('status', 'This discussion is no longer available.');
+        }
+
+        if ($entry->status === 'published') {
+            $target = $this->returnToEntry($entry, $viewer);
+        } else {
+            $newer = CommunityEntry::where('identity_id', $viewer->id)->where('id', '>', $entry->id)->count();
+            $target = redirect()->route('marketplace.public.community.mine', ['page' => 1 + intdiv($newer, self::CONTRIBUTIONS_PER_PAGE)])
+                ->withFragment('contribution-'.$entry->id);
+        }
+        $query->whereNull('read_at')->update(['read_at' => now()]);
+
+        return $target->setStatusCode(303)->with('opened_story_notice', [
+            'viewer' => $viewer->id, 'entry' => $entry->id, 'page' => (int) $page, 'key' => $key,
+        ]);
+    }
+
     public function mine(Request $request)
     {
         $viewer = $this->access->identity($request);
         if (! $viewer) {
             return redirect()->route('marketplace.public.account');
         }
-        $entries = CommunityEntry::where('identity_id', $viewer->id)->with('photo')->latest('id')->paginate(15);
+        $entries = CommunityEntry::where('identity_id', $viewer->id)->with('photo')->latest('id')->paginate(self::CONTRIBUTIONS_PER_PAGE);
 
         $actors = $this->authors->choices($viewer);
 
@@ -138,9 +165,11 @@ class CommunityController extends Controller
         $discussions = $videoIds ? VideoComments::visible()->forParticipant($viewer)->whereKey($videoIds)->with('video')->get()
             ->filter(fn ($entry) => $entry->video->isPlayable())->keyBy('id') : collect();
         $postIds = $published->whereNull('video_id')->modelKeys();
+        $comments = $entries->getCollection()->whereNull('video_id')->where('status', 'pending')->whereNotNull('parent_id');
+        $postIds = array_merge($postIds, $comments->pluck('parent_id')->all());
         $posts = $postIds ? CommunityEntry::visible()->forParticipant($viewer)->whereKey($postIds)->pluck('id')->flip() : collect();
 
-        return view('marketplace.community.mine', compact('entries', 'actors', 'discussions', 'posts'));
+        return view('marketplace.community.mine', compact('viewer', 'entries', 'actors', 'discussions', 'posts'));
     }
 
     public function makerUpdate(Request $request, int $id, MakerUpdates $updates)
@@ -280,6 +309,17 @@ class CommunityController extends Controller
             // A retry belongs to one author, surface and submission. Never redirect a new post to another shop's receipt.
             abort_unless($item->maker_id === $actor['maker_id'] && $item->market_id === $actor['market_id']
                 && $item->actor_kind === $actor['kind'] && $item->parent_id === $entry && ! $item->video_id, 409);
+            if ($entry !== null && ! $item->wasRecentlyCreated) {
+                $photo = CommunityPhoto::find($item->id);
+                if ($item->body !== ($data['body'] ?? null) || $photo?->jpeg !== $jpeg
+                    || ($photo && $photo->alt !== ($data['alt'] ?? null))
+                    || ($actor['kind'] === 'customer' && $item->public_name !== ($data['public_name'] ?? 'Market member'))
+                    || $item->status === 'withdrawn') {
+                    // Preserve edits on validation, but never reuse a consumed submission key.
+                    $request->request->remove('request_key');
+                    throw ValidationException::withMessages(['request_key' => 'This comment changed after submission. Check My posts before sending a new comment.']);
+                }
+            }
             if (($story || $item->story_context) && ! $item->wasRecentlyCreated) {
                 $photo = CommunityPhoto::find($item->id);
                 abort_unless($item->story_context == $story && $item->body === ($data['body'] ?? null)

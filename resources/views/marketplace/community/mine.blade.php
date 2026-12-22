@@ -18,7 +18,8 @@
         @endpush
     @endif
     @forelse($entries as $entry)
-        <article class="community-entry">
+        <article class="community-entry" id="contribution-{{ $entry->id }}">
+            @include('marketplace.community.notice-back')
             <header><strong>{{ $entry->video_id ? 'Video comment' : ($entry->parent_id ? 'Comment' : 'Post') }} by {{ $entry->public_name }}</strong>
                 @if($entry->status === 'pending')
                     <small @if(session('story_receipt') === $entry->id) role="status" @endif>Pending review</small>
@@ -35,6 +36,8 @@
             @endif
             @if($discussions->has($entry->id))
                 <a class="button compact secondary" href="{{ route('marketplace.public.watch.discussion', $entry->id) }}">{{ $entry->parent_id ? 'View reply' : 'View comment' }}</a>
+            @elseif(!$entry->video_id && $entry->status === 'pending' && $entry->parent_id && $posts->has($entry->parent_id))
+                <a class="button compact secondary" href="{{ route('marketplace.public.community.show', $entry->parent_id) }}#comments">Back to discussion</a>
             @elseif($posts->has($entry->id))
                 <a class="button compact secondary" href="{{ route('marketplace.public.community.permalink', $entry->id) }}">{{ $entry->parent_id ? 'View comment' : 'Open story' }}</a>
             @endif

@@ -62,6 +62,12 @@ Open **Introduce** from the approved roster for a published date. The editor sho
 
 The reply form uses the full card width with optional name and photo controls. The photo permission stays unchecked. Test the organizer, interrupted draft and shopper views with `INTRO_FIXTURES=1` on CommunityTest after building Vite, then run `node scripts/qa/marketplace-introduction.mjs`.
 
+## Maker & Basket · Community alerts · December 21, 2026
+
+- Open the right comment directly and return to the same alert. Show one excerpt, time and action for visible posts.
+- Link private moderation decisions to the author's own entry. Pending comments can return to the discussion.
+- Keep the edited text if a submission retries with different content. Offer a way to check the original before posting again.
+
 ## Marketplace · Card and wallet form · December 21, 2026
 
 The native checkout opens the card fields immediately. Express Checkout can fit eligible Apple Pay and Google Pay options into two rows with automatic overflow. The Payment Element no longer offers Link alternatives in the card list. Saved cards remain opt-in behind the existing release flag.

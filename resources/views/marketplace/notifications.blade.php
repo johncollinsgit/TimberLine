@@ -81,6 +81,10 @@
                 </li>
                 @continue
             @endif
+            @if($entry = $storyAlerts->get($item->event_key))
+                @include('marketplace.community.notice')
+                @continue
+            @endif
             @if($entry = $videoAlerts->get($item->event_key))
                 @php
                     [$heading, $action] = match ($item->kind) {
