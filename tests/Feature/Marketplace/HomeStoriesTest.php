@@ -122,10 +122,10 @@ it('joins a followed event and a maker in publication order and opens the origin
         $this->withVite();
     }
     $this->withSession(['marketplace_identity' => $this->customer->id]);
-    $guide = route('marketplace.public.markets.show', $this->market->slug);
-    $feed = route('marketplace.public.stories', ['feed' => 'following']);
-    $follow = route('marketplace.public.markets.follow', 'market-'.$this->market->id);
-    $discussion = route('marketplace.public.community.show', $this->update->id);
+    $guide = $this->base.route('marketplace.public.markets.show', $this->market->slug, absolute: false);
+    $feed = $this->base.route('marketplace.public.stories', ['feed' => 'following'], absolute: false);
+    $follow = $this->base.route('marketplace.public.markets.follow', 'market-'.$this->market->id, absolute: false);
+    $discussion = $this->base.route('marketplace.public.community.show', $this->update->id, absolute: false);
     $export($this->get($guide)->assertOk(), 'guide');
     $this->post($follow, ['following' => 1])->assertRedirect($guide);
     $marketOnly = $this->get($feed)->assertOk();
@@ -138,7 +138,7 @@ it('joins a followed event and a maker in publication order and opens the origin
     $stream->assertSeeInOrder([$this->note->body, $this->update->body])->assertSee($discussion.'#comments');
     $this->getJson($feed)->assertJsonPath('page', 1)->assertSee($this->update->body);
     $this->post($follow, ['following' => 0])->assertRedirect($guide);
-    $this->get($feed)->assertSeeText($this->note->body)->assertDontSeeText($this->update->body);
+    $export($this->get($feed)->assertSeeText($this->note->body)->assertDontSeeText($this->update->body), 'unfollowed');
     $this->post($follow, ['following' => 1])->assertRedirect($guide);
     $this->flushSession();
     $this->withSession(['marketplace_identity' => $this->owner->id])->get($feed)->assertDontSeeText($this->update->body);
