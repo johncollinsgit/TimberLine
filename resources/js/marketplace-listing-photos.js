@@ -92,7 +92,7 @@ function attachPhotos(form) {
     function validateCount() {
         const count = input.files.length + urls();
         const reason = count > 6 ? 'Use up to six photos, including links.' :
-            !count && !form.elements.listing_id ? 'Add a photo or a photo link.' : '';
+            !count && form.hasAttribute('data-needs-photos') ? 'Add a photo or a photo link.' : '';
         input.setCustomValidity(reason);
         message(count > 6 ? reason : '');
     }
@@ -128,11 +128,12 @@ function saveNewProduct(form) {
     const reopen = feedback.querySelector('[data-listing-reopen]');
     const signIn = feedback.querySelector('[data-listing-sign-in]');
     const status = form.querySelector('[data-listing-save-progress]');
-    const button = form.querySelector('[data-listing-save]');
-    const saveLabel = button.textContent;
+    const reviewButton = form.querySelector('[data-listing-save]');
     const productPath = new URL(form.action).pathname.replace(/\/listings$/, '');
     let pending = false;
     let retry;
+    let active;
+    let saveLabel;
     let locked = [];
     let refreshSession = false;
 
@@ -158,15 +159,23 @@ function saveNewProduct(form) {
     form.addEventListener('submit', async event => {
         event.preventDefault();
         if (pending) return;
+        const chosen = event.submitter || reviewButton;
+        if (retry && chosen !== active) return;
         if (!retry) {
+            active = chosen;
+            saveLabel = active.textContent;
             retry = new FormData(form);
+            retry.set('listing_action', active.value);
+            if (active.value === 'draft') retry.delete('submission_id');
             locked = [...form.elements].filter(control =>
-                control !== button && !control.disabled && ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(control.tagName));
+                control !== active && !control.disabled && ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(control.tagName));
             locked.forEach(control => { control.disabled = true; });
         }
+        const button = active;
+        const draft = button.value === 'draft';
         pending = button.disabled = true;
         feedback.hidden = true;
-        status.textContent = 'Saving your product…';
+        status.textContent = draft ? 'Saving your private draft…' : 'Saving your product…';
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 60000);
         try {
@@ -191,7 +200,7 @@ function saveNewProduct(form) {
                 const {url} = await response.json();
                 const next = new URL(url, location.origin);
                 if (next.origin !== location.origin || next.pathname !== productPath
-                    || !/^#product-\d+$/.test(next.hash)) throw new Error();
+                    || !/^#(?:edit-)?product-\d+$/.test(next.hash)) throw new Error();
                 location.assign(next.href);
                 return;
             }
@@ -205,19 +214,22 @@ function saveNewProduct(form) {
             } else if (response.status === 413) {
                 retry = null;
                 show('The photos are too large together.', ['Remove a photo or choose smaller files.']);
+            } else if (response.status === 409) {
+                retry = null;
+                show('Check the product in Products.', ['The product may have changed. Your selected photos are still here.'], true);
             } else if ([401, 403, 419].includes(response.status)) {
                 sessionChanged();
             } else {
                 throw new Error();
             }
         } catch {
-            show('Couldn’t confirm the save.', ['Retry to submit the same product and photos.'], true);
+            show('Couldn’t confirm the save.', [draft ? 'Retry to save the same private draft and photos.' : 'Retry to submit the same product and photos.'], true);
         } finally {
             clearTimeout(timeout);
             pending = button.disabled = false;
             status.textContent = '';
             if (!retry) locked.forEach(control => { control.disabled = false; });
-            button.textContent = retry ? 'Retry save' : saveLabel;
+            button.textContent = retry ? (draft ? 'Retry private draft' : 'Retry save') : saveLabel;
         }
     });
 }

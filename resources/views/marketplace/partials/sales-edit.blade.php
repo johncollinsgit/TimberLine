@@ -1,6 +1,9 @@
 @php($firstReview = $listing->status === 'pending' && !$listing->published_revision)
 <div class="mm-record-body">
 <article @class(['panel', 'listing-first-review' => $firstReview])>
+@if($privateDraft)
+    <p class="fine-print">Only your shop can see this draft.</p>
+@else
 @if($firstReview)
     <div class="listing-review-product">
         @include('marketplace.partials.sales-image', ['photo' => $listing->images[0] ?? null])
@@ -21,12 +24,13 @@
 @csrf
 <button @class(['button secondary compact' => $firstReview, 'text-button' => !$firstReview])>Pause listing</button>
 </form></div>
-<details id="edit-product-{{ $listing->id }}" @if($errors->listing->any() && $listing->id === (int) old('listing_id')) open @endif><summary>Edit product</summary>
+@endif
+<details id="edit-product-{{ $listing->id }}" @if(($privateDraft && request('detail') === 'product-'.$listing->id) || ($errors->listing->any() && $listing->id === (int) old('listing_id'))) open @endif><summary>{{ $privateDraft ? 'Edit draft' : 'Edit product' }}</summary>
 <div class="section-box">
 @include('marketplace.partials.listing-form',['editing'=>$listing])</div></details>
-@if($shopifyStock)
+@if(!$privateDraft && $shopifyStock)
 <p>Manage stock in Shopify.@if($canPlanMarkets) <a class="text-link" href="{{ route('marketplace.public.maker.delivery', ['id'=>$maker->id,'step'=>'items','listing'=>$listing->id]) }}">Pickup &amp; shipping</a>@endif</p>
-@else
+@elseif(!$privateDraft)
 <details @unless($firstReview)open @endunless><summary>{{ $firstReview ? 'Manage stock' : 'Manage allocated stock' }}</summary>@if($listing->source_variant_id)
 <p>Stock for this product comes from Everbranch. <a class="text-link" href="{{ rtrim(config('app.url'),'/') }}/marketplace/workspaces/{{ $maker->id }}">Allocate native stock</a></p>
 @else

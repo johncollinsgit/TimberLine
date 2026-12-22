@@ -1,5 +1,5 @@
 // Build assets, then run BringShopTest with MAKER_PHOTO_FIXTURES=1 and PRODUCT_SAVE_CAPTURE=retry.
-import {chromium, webkit} from '@playwright/test';
+import {chromium, expect, webkit} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import {resolve,sep} from 'node:path';
 import assert from 'node:assert/strict';
@@ -10,6 +10,7 @@ const root = resolve('public');
 const pageBody = name => readFileSync('storage/framework/testing/marketplace-bring/'+name+'.html','utf8');
 const photo = 'public/images/marketplace/categories/ceramics.jpg';
 const withPhoto = readFileSync(photo);
+const privatePhotoPath = new URL(pageBody('save-retry-draft-result').match(/<img src="([^"]+)" alt="Saved product photo"/)[1]).pathname;
 for (const engine of [chromium,webkit]) {
     const browser=await engine.launch();
     try {
@@ -18,14 +19,23 @@ for (const engine of [chromium,webkit]) {
             page.setDefaultTimeout(4800);
             const errors=[];
             const writes=[];
+            const draftWrites=[];
             let pickupChecks=0;
             let sessionChecks=0;
+            let testingDraft=false;
             const saved = '/maker/1?tab=products&detail=product-1#product-1';
+            const savedDraft = '/maker/1?tab=products&detail=product-1#edit-product-1';
             page.on('pageerror',e=>errors.push(e.message));
             await page.route('**/*',async route=>{
                 const req=route.request(),url=new URL(req.url());
                 if (url.origin !== origin) return route.abort();
                 if (req.method()!=='GET') {
+                    if (testingDraft) {
+                        draftWrites.push(req);
+                        if (draftWrites.length===1) return route.fulfill({status:422,json:{errors:{photos:['Check the draft photo.']}}});
+                        if (draftWrites.length===2) return route.abort('connectionreset');
+                        return route.fulfill({json:{url:savedDraft}});
+                    }
                     writes.push(req);
                     if (writes.length===1) return route.fulfill({status:422,json:{errors:{pickup_location_ids:['Choose an approved pickup location.']}}});
                     if (writes.length===2) return route.abort('connectionreset');
@@ -46,11 +56,12 @@ for (const engine of [chromium,webkit]) {
                     contentType:'text/html',body:pageBody('save-retry-invalid')
                 });
                 if (url.searchParams.has('detail')) return route.fulfill({
-                    contentType:'text/html',body:pageBody('save-retry-result')
+                    contentType:'text/html',body:pageBody(testingDraft?'save-retry-draft-result':'save-retry-result')
                 });
                 if (url.pathname==='/maker/1/bring'||url.pathname==='/maker/1') return route.fulfill({
                     contentType:'text/html',body:pageBody(url.pathname.endsWith('/bring')?'intake':'empty')
                 });
+                if (testingDraft && url.pathname===privatePhotoPath) return route.fulfill({path:photo});
                 if (url.pathname.startsWith('/storage/marketplace/')) return route.fulfill({path:photo});
                 const path=resolve('public','.'+url.pathname);
                 if (!path.startsWith(root+sep)) return route.abort();
@@ -174,6 +185,7 @@ for (const engine of [chromium,webkit]) {
                 assert.equal(fields.get('title'),'Ash mug');
                 assert.equal(fields.get('price'),'29.50');
                 assert.equal(fields.get('variant_label'),'Oat');
+                assert.equal(fields.get('listing_action'),'submit');
                 return fields;
             }));
             assert.equal(new Set(submissions.map(fields=>fields.get('submission_id'))).size,1);
@@ -181,6 +193,37 @@ for (const engine of [chromium,webkit]) {
             assert.ok(submissions.slice(1).every(fields=>fields.get('shipping')==='1' && !fields.has('pickup_location_ids[]')));
             assert.equal(submissions[3].get('_token'),'renewed-test-token');
             await capture('result');
+            await fits();
+            testingDraft=true;
+            await page.goto(origin+'/maker/1?tab=products');
+            await page.getByRole('link',{name:'Add a product',exact:true}).click();
+            await form.locator('[name=title]').fill('Blue glaze cup');
+            await library.setInputFiles(shot('private-draft.jpg'));
+            const privateSave=form.getByRole('button',{name:'Save private draft',exact:true});
+            await privateSave.click();
+            await form.getByText('Check your product. Your photos are still here.').waitFor();
+            assert.deepEqual(await library.evaluate(input=>Array.from(input.files,f=>f.name)),['private-draft.jpg']);
+            await privateSave.click();
+            const retryDraft=form.getByRole('button',{name:'Retry private draft'});
+            await retryDraft.waitFor();
+            assert.ok(await cta.isDisabled());
+            await retryDraft.click();
+            await page.waitForURL(origin+savedDraft);
+            await page.getByText('Only your shop can see this draft.').waitFor();
+            const savedPhoto=page.getByRole('img',{name:'Saved product photo'});
+            await expect(savedPhoto).toBeVisible();
+            await expect.poll(() => savedPhoto.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+            assert.equal(draftWrites.length,3);
+            const privateRequests=await Promise.all(draftWrites.map(request=>new Response(request.postDataBuffer(), {
+                headers:{'content-type':request.headers()['content-type']},
+            }).formData()));
+            assert.equal(new Set(privateRequests.map(fields=>fields.get('draft_request'))).size,1);
+            for (const fields of privateRequests) {
+                assert.equal(fields.get('listing_action'),'draft');
+                assert.equal(fields.get('submission_id'),null);
+                assert.deepEqual(fields.getAll('photos[]').map(file=>file.name),['private-draft.jpg']);
+            }
+            await capture('private-draft');
             await fits();
             assert.deepEqual(errors,[]);
             await page.close();

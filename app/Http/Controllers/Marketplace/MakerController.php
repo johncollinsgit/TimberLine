@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\Setting;
@@ -30,6 +31,7 @@ use App\Services\Marketplace\ShopIntake;
 use App\Services\Marketplace\StoreProductCards;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -201,41 +203,79 @@ class MakerController extends Controller
     public function save(Request $request, int $id, MarketplaceAccess $access, MarketplaceCatalog $catalog)
     {
         $maker = $access->maker($request, $id);
+        $editing = $request->integer('listing_id');
         try {
-            $listing = $this->saveListing($request, $maker, $catalog);
+            $action = $request->validate(['listing_action' => 'sometimes|required|in:draft,submit'])['listing_action'] ?? 'submit';
+            $draft = $action === 'draft';
+            $draftFlow = $draft || $request->has('draft_revision')
+                || ($editing && $maker->listings()->whereKey($editing)->where('status', 'draft')->exists());
+            $listing = $draftFlow
+                ? $this->saveListingDraft($request, $maker, $catalog, $draft, $access->identity($request)?->id)
+                : $this->saveListing($request, $maker, $catalog);
         } catch (ValidationException $error) {
-            $editing = $request->integer('listing_id');
             $target = route('marketplace.public.maker.dashboard', array_filter(['id' => $id, 'tab' => 'products', 'detail' => $editing ? 'product-'.$editing : null]));
 
             throw $error->errorBag('listing')->redirectTo($target.($editing ? '#edit-product-'.$editing : '#new-product'));
         }
 
-        if ($request->filled('submission_id')) {
+        if ($draftFlow || $request->filled('submission_id')) {
             $target = route('marketplace.public.maker.dashboard', [
                 'id' => $maker->id, 'tab' => 'products', 'detail' => 'product-'.$listing->id,
-            ], false).'#product-'.$listing->id;
+            ], false).($draftFlow ? '#edit-product-' : '#product-').$listing->id;
             if ($request->expectsJson()) {
                 return response()->json(['url' => $target])->header('Cache-Control', 'private, no-store');
             }
 
-            return redirect()->to($target, 303);
+            return redirect()->to($target, $draftFlow ? 302 : 303)
+                ->with('status', $listing->status === 'draft' ? 'Private draft saved.' : 'Listing saved for review.');
         }
 
         return back()->with('status', 'Listing saved for review.');
     }
 
-    private function saveListing(Request $request, Maker $maker, MarketplaceCatalog $catalog): Listing
+    private function saveListingDraft(Request $request, Maker $maker, MarketplaceCatalog $catalog, bool $draft, ?int $actor): Listing
     {
+        return DB::transaction(function () use ($request, $maker, $catalog, $draft, $actor) {
+            // Lock a creation retry and draft edits to this shop before writing files.
+            Maker::whereKey($maker->id)->lockForUpdate()->firstOrFail();
+            if ($id = $request->integer('listing_id')) {
+                $revision = (int) $request->validate(['draft_revision' => 'required|integer|min:1'])['draft_revision'];
+                $listing = $maker->listings()->lockForUpdate()->findOrFail($id);
+                abort_unless($listing->status === 'draft' && $listing->revision === $revision, 409,
+                    'This draft changed. Reopen the product to review the latest version.');
+
+                return $this->saveListing($request, $maker, $catalog, $listing, $draft);
+            }
+            abort_unless($draft, 422);
+            $key = $request->validate(['draft_request' => 'required|uuid'])['draft_request'];
+            if ($receipt = Operation::where('uuid', $key)->first()) {
+                abort_unless($receipt->kind === 'listing_draft' && (int) $receipt->subject_id === $maker->id
+                    && ($receipt->payload['identity_id'] ?? null) === $actor, 409);
+
+                return $maker->listings()->findOrFail($receipt->result['listing_id'] ?? null);
+            }
+            $receipt = Operation::create(['uuid' => $key, 'kind' => 'listing_draft', 'connection_id' => 0,
+                'subject_id' => $maker->id, 'payload' => ['identity_id' => $actor]]);
+            $listing = $this->saveListing($request, $maker, $catalog, draft: true);
+            $receipt->update(['status' => 'saved', 'result' => ['listing_id' => $listing->id]]);
+
+            return $listing;
+        });
+    }
+
+    private function saveListing(Request $request, Maker $maker, MarketplaceCatalog $catalog, ?Listing $listing = null, bool $draft = false): Listing
+    {
+        $required = $draft ? 'nullable' : 'required';
         $data = $request->validate([
             'submission_id' => 'nullable|uuid|prohibits:listing_id',
-            'listing_id' => 'nullable|integer', 'title' => 'required|string|max:160', 'variant_label' => 'nullable|string|max:160',
-            'category' => 'required|string|max:80', 'description' => 'required|string|max:10000', 'price' => ['required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'],
+            'listing_id' => 'nullable|integer', 'title' => $required.'|string|max:160', 'variant_label' => 'nullable|string|max:160',
+            'category' => $required.'|string|max:80', 'description' => $required.'|string|max:10000', 'price' => [$required, 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'],
             'shipping' => 'nullable|boolean', 'pickup_location_ids' => 'nullable|array|max:10', 'pickup_location_ids.*' => 'integer', 'lead_time' => 'nullable|string|max:160',
             'image_urls' => 'nullable|string|max:6000', 'photos' => 'nullable|array|max:6', 'photos.*' => 'image|mimes:jpg,jpeg,png,webp|max:8192',
         ]);
-        $listing = empty($data['listing_id']) ? null : $maker->listings()->findOrFail($data['listing_id']);
-        $data['price_cents'] = MarketplaceShopify::cents($data['price']);
-        if ($data['price_cents'] <= 0) {
+        $listing ??= empty($data['listing_id']) ? null : $maker->listings()->findOrFail($data['listing_id']);
+        $data['price_cents'] = filled($data['price'] ?? null) ? MarketplaceShopify::cents($data['price']) : 0;
+        if ($data['price_cents'] <= 0 && (! $draft || filled($data['price'] ?? null))) {
             throw ValidationException::withMessages(['price' => 'Enter a price above zero.']);
         }
         $images = array_values(array_filter(array_map('trim', preg_split('/\r?\n/', $data['image_urls'] ?? ''))));
@@ -246,24 +286,41 @@ class MakerController extends Controller
         }
         $photos = $request->file('photos', []);
         $count = (count($images) + count($photos)) ?: count($listing?->images ?? []);
-        if ($count > 6 || $count < 1) {
+        if ($count > 6 || (! $draft && $count < 1)) {
             throw ValidationException::withMessages(['photos' => 'Add one to six product photos. Upload a photo or enter a public HTTPS image URL.']);
         }
+        if ($draft && ! $count && blank($data['title'] ?? null)) {
+            throw ValidationException::withMessages(['title' => 'Add a product title or photo to start a draft.']);
+        }
+        $data['title'] = $data['title'] ?? '';
+        $data['category'] = $data['category'] ?? '';
+        $data['description'] = $data['description'] ?? '';
         $data['photos'] = $photos;
         $data['images'] = ($photos || $images) ? $images : ($listing?->images ?? []);
         $data['shipping'] = $request->boolean('shipping');
-        if ($submission = $data['submission_id'] ?? null) {
+        if (! $draft && ($submission = $data['submission_id'] ?? null)) {
             unset($data['submission_id'], $data['price'], $data['image_urls']);
 
             return $catalog->submitOnce($maker, $data, $submission);
         }
 
-        return $catalog->save($maker, $data, $listing);
+        return $catalog->save($maker, $data, $listing, $draft);
+    }
+
+    public function draftPhoto(Request $request, int $id, int $listingId, string $file, MarketplaceAccess $access)
+    {
+        $maker = $access->maker($request, $id);
+        $listing = $maker->listings()->where('status', 'draft')->findOrFail($listingId);
+        $path = $listing->draftPhotoDirectory().'/'.$file;
+        abort_unless(in_array($path, $listing->images ?? [], true) && Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->response($path, null, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     public function pause(Request $request, int $id, int $listingId, MarketplaceAccess $access, MarketplaceShopify $shopify)
     {
         $listing = $access->maker($request, $id)->listings()->findOrFail($listingId);
+        abort_if($listing->status === 'draft', 409, 'Submit this draft before pausing the product.');
         $listing->forceFill(['status' => 'paused'])->save();
         $shopify->pause($listing);
 

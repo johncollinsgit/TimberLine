@@ -82,10 +82,11 @@ class MarketplaceCatalog
         });
     }
 
-    public function save(Maker $maker, array $data, ?Listing $listing = null): Listing
+    public function save(Maker $maker, array $data, ?Listing $listing = null, bool $draft = false): Listing
     {
         if ($listing) {
             abort_unless((int) $listing->maker_id === (int) $maker->id, 404);
+            abort_if($draft && $listing->status !== 'draft', 409, 'This product has already been submitted for review.');
         }
         $pickupIds = array_values(array_unique(array_map('intval', $data['pickup_location_ids'] ?? [])));
         if (count($pickupIds) !== PickupLocation::query()->whereIn('id', $pickupIds)->where('active', true)->count()) {
@@ -94,48 +95,61 @@ class MarketplaceCatalog
         foreach ($pickupIds as $pickupId) {
             abort_unless(app(MarketplaceMarkets::class)->pickupAvailable($maker, $pickupId, $listing?->id ?? 0), 422, 'This maker is not approved for that market pickup, or its order cutoff has passed.');
         }
-        if (empty($data['shipping']) && $pickupIds === []) {
+        if (! $draft && empty($data['shipping']) && $pickupIds === []) {
             throw ValidationException::withMessages(['shipping' => 'Offer shipping or an approved pickup location.']);
         }
         // Validate delivery before writing any uploaded files. Keep replacement
         // files separate from the seller's existing gallery until the save succeeds.
+        $listing ??= new Listing(['maker_id' => $maker->id, 'slug' => (Str::slug($data['title']) ?: 'product').'-'.Str::lower(Str::random(6))]);
+        $privateDirectory = $listing->draftPhotoDirectory();
+        $privatePhotos = array_values(array_filter($listing->images ?? [], fn ($path) => str_starts_with($path, $privateDirectory.'/')));
+        $disk = $draft ? 'local' : 'public';
         $uploaded = [];
         try {
             foreach ($data['photos'] ?? [] as $photo) {
-                $path = $photo->store('marketplace/'.$maker->id, 'public');
+                $path = $photo->store($draft ? $privateDirectory : 'marketplace/'.$maker->id, $disk);
                 if (! $path) {
                     throw ValidationException::withMessages(['photos' => 'Could not save your photos. Choose the files and try again.']);
                 }
                 $uploaded[] = $path;
-                $data['images'][] = '/storage/'.$path;
+                $data['images'][] = $draft ? $path : '/storage/'.$path;
             }
-        } catch (\Throwable $error) {
-            if ($uploaded) {
-                Storage::disk('public')->delete($uploaded);
+            if (! $draft && $privatePhotos) {
+                foreach ($data['images'] as &$image) {
+                    if (! in_array($image, $privatePhotos, true)) {
+                        continue;
+                    }
+                    $path = $this->copyDraftPhoto($image, $maker);
+                    $uploaded[] = $path;
+                    $image = '/storage/'.$path;
+                }
+                unset($image);
             }
-            throw $error;
-        }
-        $allowed = ['title', 'variant_label', 'category', 'description', 'images', 'price_cents', 'shipping', 'lead_time'];
-        $values = array_intersect_key($data, array_flip($allowed));
-        $values['pickup_location_ids'] = $pickupIds;
-        $listing ??= new Listing(['maker_id' => $maker->id, 'slug' => Str::slug($data['title']).'-'.Str::lower(Str::random(6))]);
-        $changed = ! $listing->exists;
-        foreach ($values as $key => $value) {
-            if ($listing->getAttribute($key) != $value) {
-                $changed = true;
+
+            $allowed = ['title', 'variant_label', 'category', 'description', 'images', 'price_cents', 'shipping', 'lead_time'];
+            $values = array_intersect_key($data, array_flip($allowed));
+            $values['pickup_location_ids'] = $pickupIds;
+            $changed = ! $listing->exists || (! $draft && $listing->status === 'draft');
+            foreach ($values as $key => $value) {
+                if ($listing->getAttribute($key) != $value) {
+                    $changed = true;
+                }
             }
-        }
-        $listing->fill($values);
-        if ($changed) {
-            $listing->revision = $listing->exists ? $listing->revision + 1 : 1;
-            $listing->status = 'pending';
-            $listing->approved_by = null;
-        }
-        try {
+            $listing->fill($values);
+            if ($changed) {
+                $listing->revision = $listing->exists ? $listing->revision + 1 : 1;
+                $listing->status = $draft ? 'draft' : 'pending';
+                $listing->approved_by = null;
+            }
             $listing->save();
         } catch (\Throwable $error) {
-            Storage::disk('public')->delete($uploaded);
+            if ($uploaded) {
+                Storage::disk($disk)->delete($uploaded);
+            }
             throw $error;
+        }
+        if ($retired = array_diff($privatePhotos, $listing->images ?? [])) {
+            DB::afterCommit(fn () => Storage::disk('local')->delete($retired));
         }
         if ($changed && $listing->shopify_product_gid) {
             app(MarketplaceShopify::class)->pause($listing);
@@ -144,8 +158,29 @@ class MarketplaceCatalog
         return $listing;
     }
 
+    private function copyDraftPhoto(string $image, Maker $maker): string
+    {
+        $stream = Storage::disk('local')->readStream($image);
+        if (! is_resource($stream)) {
+            throw ValidationException::withMessages(['photos' => 'A draft photo is missing. Add the photo again.']);
+        }
+        $path = 'marketplace/'.$maker->id.'/'.Str::random(40).'.'.pathinfo($image, PATHINFO_EXTENSION);
+        try {
+            if (! Storage::disk('public')->put($path, $stream)) {
+                throw ValidationException::withMessages(['photos' => 'Could not save your draft photos. Try again.']);
+            }
+        } finally {
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+        }
+
+        return $path;
+    }
+
     public function approve(Listing $listing, User $actor): void
     {
+        abort_if($listing->status === 'draft', 409, 'The maker must submit this draft for review first.');
         ShopifyLocationStock::guardNative($listing, studio: true);
         abort_unless($listing->maker->status === 'approved', 422, 'Approve the maker first.');
         abort_unless($listing->images && $listing->title && $listing->description && ($listing->shipping || $listing->pickup_location_ids), 422, 'Complete product photos, details, and delivery options first.');
@@ -184,6 +219,7 @@ class MarketplaceCatalog
 
         return DB::transaction(function () use ($listing, $quantity, $location, $uuid, $actor, $identity): InventoryAllocation {
             $listing = Listing::query()->lockForUpdate()->findOrFail($listing->id);
+            abort_if($listing->status === 'draft', 409, 'Submit this draft before allocating stock.');
             if ($previous = InventoryAllocation::query()->where('request_uuid', $uuid)->first()) {
                 abort_unless((int) $previous->listing_id === (int) $listing->id && $previous->quantity === $quantity && $previous->shopify_location_gid === $location, 409);
 
