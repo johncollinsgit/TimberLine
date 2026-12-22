@@ -273,6 +273,8 @@ if (config('marketplace.host')) {
         Route::post('/maker/{id}/listings', [MakerController::class, 'save'])->name('maker.listings');
         Route::get('/maker/{id}/listings/{listingId}/draft-photo/{file}', [MakerController::class, 'draftPhoto'])
             ->whereNumber(['id', 'listingId'])->where('file', '[A-Za-z0-9]+\.(?:jpe?g|png|webp)')->name('maker.draft-photo');
+        Route::get('/maker/{id}/listings/{listingId}/preview', [MakerController::class, 'previewProduct'])
+            ->whereNumber(['id', 'listingId'])->name('maker.product-preview');
         Route::post('/maker/{id}/listings/{listingId}/pause', [MakerController::class, 'pause'])->name('maker.pause');
         Route::post('/maker/{id}/rates', [MakerController::class, 'accept'])->name('maker.rates');
         Route::post('/maker/{id}/refund-terms', [\App\Http\Controllers\Marketplace\RefundRecoveryController::class, 'accept'])->name('maker.refund-terms');

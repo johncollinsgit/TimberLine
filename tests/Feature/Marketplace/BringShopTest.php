@@ -461,6 +461,47 @@ it('shows pickup setup only while this product lacks an eligible location', func
     }
 });
 
+it('previews an unpublished product only for its shop and returns to the same record', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    $base = Str::beforeLast($this->url, '/bring');
+    $listing = $this->maker->listings()->create(['slug' => 'speckled-mug', 'title' => 'Speckled mug',
+        'price_cents' => 2950, 'description' => 'Wheel thrown in Easley.', 'category' => 'Pottery',
+        'images' => ['/images/marketplace/categories/ceramics.jpg', '/images/marketplace/welcome/maker.webp'],
+        'shipping' => true, 'status' => 'pending']);
+    $preview = $base.'/listings/'.$listing->id.'/preview';
+    $record = $base.'?tab=products&detail=product-'.$listing->id;
+    $capture = function ($page, string $stage) {
+        if ($label = getenv('PRIVATE_PRODUCT_CAPTURE')) {
+            $path = storage_path('framework/testing/marketplace-bring');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($path);
+            file_put_contents($path.'/preview-'.$label.'-'.$stage.'.html', $page->getContent());
+        }
+    };
+    if (getenv('PRIVATE_PRODUCT_CAPTURE')) {
+        $this->withVite();
+    }
+    $dashboard = $this->get($record)->assertOk();
+    $capture($dashboard, 'record');
+    $dashboard->assertSee($preview)->assertSeeText('Preview product');
+    $page = $this->get($preview)->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow')
+        ->assertHeader('Referrer-Policy', 'no-referrer')->assertSeeInOrder(['Private preview', 'Speckled mug', '$29.50', 'Wheel thrown in Easley.'])
+        ->assertSee($record)->assertSee('data-private-gallery')->assertSeeText('2 photos')
+        ->assertDontSee('/cart/add')->assertDontSee('Add to bag')->assertDontSee('Save item')->assertDontSee('Ask about pickup');
+    expect($page->headers->get('Cache-Control'))->toContain('no-store', 'private');
+    $capture($page, 'preview');
+    $public = 'https://marketsandmakers.test/products/'.$listing->slug;
+    $this->get($public)->assertNotFound();
+    $other = Maker::create(['name' => 'Other Studio', 'slug' => 'other-studio', 'city' => 'Easley', 'story' => 'Studio ceramics', 'status' => 'approved']);
+    $alien = $other->listings()->create(['slug' => 'other-mug', 'title' => 'Other mug', 'price_cents' => 2500,
+        'description' => 'Another product', 'category' => 'Pottery', 'images' => [], 'status' => 'pending']);
+    $this->get($base.'/listings/'.$alien->id.'/preview')->assertNotFound();
+    $this->get('https://marketsandmakers.test/maker/'.$other->id.'/listings/'.$alien->id.'/preview')->assertForbidden();
+    $this->flushSession();
+    $this->get($preview)->assertForbidden();
+    $this->get($public)->assertNotFound();
+    expect($listing->fresh()->status)->toBe('pending');
+});
+
 it('lets an owner submit a phone photo for review without changing an import preview', function () {
     $base = Str::beforeLast($this->url, '/bring');
     $products = $base.'?tab=products';
