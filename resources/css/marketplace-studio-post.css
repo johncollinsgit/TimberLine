@@ -50,6 +50,10 @@
 .studio-links a,.studio-authors a { display:flex; align-items:center; gap:10px; min-height:48px; border-radius:11px; padding:9px 12px; background:#edf2e7; color:#193d30; font-size:15px; line-height:1.32; text-decoration:none; overflow-wrap:anywhere }
 .studio-links a span,.studio-authors a span { flex:1; min-width:0 }
 .studio-links a strong,.studio-authors a strong { font-size:14px; max-width:42%; text-align:right }
+.studio-links .studio-booth-link { background:#f1f2e8; padding:9px 10px }
+.studio-booth-link .studio-booth-number { white-space:nowrap }
+.studio-booth-link small { display:block; margin-top:2px; color:#425b4e; font-size:13px }
+.studio-links .studio-booth-link strong { display:grid; place-items:center; flex:none; max-width:none; min-height:44px; padding-inline:10px; border-radius:9px; background:#2d4635; color:#fff; white-space:nowrap }
 .studio-authors { display:grid; gap:7px; margin-top:8px }
 .community-entry .studio-title { font-size:clamp(22px,3.5vw,28px); line-height:1.2; margin:6px 0; overflow-wrap:anywhere }
 .community-entry .studio-format { color:#476349; font-size:14px; font-weight:650 }

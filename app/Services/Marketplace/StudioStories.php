@@ -206,10 +206,21 @@ final class StudioStories
                 ];
             }
         }
+        $booth = ! $ended ? ($vendor['booth'] ?? null) : null;
+        if ($booth) {
+            app(MarketNotices::class)->attach($event->newCollection([$event]));
+            if ($event->hasCancellationNotice) {
+                $booth = null;
+            }
+        }
+        $eventUrl = $booth
+            ? route('marketplace.public.markets.show', ['slug' => $event->slug, 'maker' => $vendor['slug']]).'#directory'
+            : route('marketplace.public.markets.show', $event->slug);
         $links['event'] = [
-            'date' => $event->dateLabel(), 'market' => $event->name, 'ended' => $ended, 'action' => $ended ? 'Past market' : 'Market details',
-            'label' => implode(' · ', array_filter([$event->name, $event->dateLabel(), $ended ? null : ($vendor['booth'] ?? null)])),
-            'url' => route('marketplace.public.markets.show', $event->slug),
+            'date' => $event->dateLabel(), 'market' => $event->name, 'ended' => $ended, 'booth' => $booth,
+            'action' => $booth ? 'Find booth' : ($ended ? 'Past market' : 'Market details'),
+            'label' => $event->name.' · '.$event->dateLabel(),
+            'url' => $eventUrl,
         ];
 
         return $links;
