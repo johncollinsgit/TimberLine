@@ -152,13 +152,16 @@ it('restricts access and preserves a private human review across refreshes and r
     $timingUrl = $this->url.'/timing';
     $detail = $timingUrl.'/'.$this->order->id;
     $selected = $this->url.'?order='.$this->order->id;
-    $timing = $this->get($timingUrl.'?number=MM-PRIVATE')->assertOk()->assertSee('MM-PRIVATE');
+    $filteredDetail = $detail.'?number=MM-PRIVATE';
+    $timing = $this->get($timingUrl.'?number=MM-PRIVATE')->assertOk()->assertSee($filteredDetail);
     expect($timing->headers->hasCacheControlDirective('no-store'))->toBeTrue();
     $this->get($timingUrl.'?number=MM-P')->assertOk()->assertDontSee('MM-PRIVATE');
     $this->get($detail)->assertOk()->assertSee('Ready after market opening')->assertDontSee($this->buyer->email);
+    $this->get($filteredDetail)->assertOk()->assertSee($timingUrl.'?number=MM-PRIVATE')->assertSee('Back to results');
     $this->get($selected)->assertOk()->assertSee('name="order_id" value="'.$this->order->id.'"', false);
     ($this->fixture)($timingUrl, 'timing-list');
-    ($this->fixture)($detail, 'timing-detail');
+    ($this->fixture)($timingUrl.'?number=MM-PRIVATE', 'timing-results');
+    ($this->fixture)($filteredDetail, 'timing-detail');
     ($this->fixture)($selected, 'timing-appeal');
     $this->post($this->url, $this->payload + ['order_id' => $this->order->id])->assertRedirect($this->url);
     $this->post($this->url, ['request_key' => Str::uuid()->toString()] + $this->payload)->assertRedirect();

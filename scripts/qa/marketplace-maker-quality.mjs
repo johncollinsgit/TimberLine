@@ -1,5 +1,5 @@
 // Build Vite assets, then run MakerQualityTest with MAKER_QUALITY_FIXTURES=1.
-import {chromium, webkit} from '@playwright/test';
+import {chromium, expect, webkit} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import {resolve,sep} from 'node:path';
 import assert from 'node:assert/strict';
@@ -31,7 +31,7 @@ for (const engine of [chromium, webkit]) {
                 if (url.pathname==='/maker/1/quality' && url.searchParams.has('review')) return html('older');
                 if (url.pathname==='/maker/1/quality' && url.searchParams.has('order')) return html('timing-appeal');
                 if(url.pathname==='/maker/1/quality') return html(writes.length===2?'answered':'score');
-                if(url.pathname==='/maker/1/quality/timing') return html('timing-list');
+                if(url.pathname==='/maker/1/quality/timing') return html(url.searchParams.has('number')?'timing-results':'timing-list');
                 if(url.pathname==='/maker/1/quality/timing/1') return html('timing-detail');
                 if (url.pathname==='/maker/1') return html(url.searchParams.has('before')?'before':'tools');
                 if (url.pathname==='/marketplace/operations/quality') return html('queue');
@@ -69,6 +69,9 @@ for (const engine of [chromium, webkit]) {
             await page.getByText('Ready after market opening',{exact:true}).waitFor();
             assert.ok(await page.getByText('First ready time',{exact:true}).isVisible());
             await capture('detail');
+            await page.getByRole('link',{name:'Back to results',exact:true}).click();
+            await expect(page.getByRole('textbox',{name:'Order number'})).toHaveValue('MM-PRIVATE');
+            await page.getByRole('link',{name:/MM-PRIVATE/}).click();
             await page.getByRole('link',{name:'Request a review',exact:true}).click();
             assert.equal(await page.locator('[name=order_id]').inputValue(),'1');
             assert.equal(await page.locator('[name=reason]').inputValue(),'ready');

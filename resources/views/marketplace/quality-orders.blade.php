@@ -3,7 +3,11 @@
 @section('content')
 <section class="maker-quality">
     <header>
-        <a class="mq-action mq-secondary" href="{{ route($order ? 'marketplace.public.maker.quality.timing' : 'marketplace.public.maker.quality', $maker->id) }}">{{ $order ? 'Back to orders' : 'Back to Top Maker' }}</a>
+        @if($order)
+            <a class="mq-action mq-secondary" href="{{ route('marketplace.public.maker.quality.timing', ['id' => $maker->id, 'number' => $number === '' ? null : $number]) }}">{{ $number === '' ? 'Back to timing list' : 'Back to results' }}</a>
+        @else
+            <a class="mq-action mq-secondary" href="{{ route('marketplace.public.maker.quality', $maker->id) }}">Back to Top Maker</a>
+        @endif
         <h1>Order timing</h1>
     </header>
     @if($order)
@@ -26,7 +30,7 @@
                 <button>Find order</button>
             </form>
             @forelse($records as $record)
-                <a class="mq-order-link" href="{{ route('marketplace.public.maker.quality.timing', [$maker->id, $record['id']]) }}">
+                <a class="mq-order-link" href="{{ route('marketplace.public.maker.quality.timing', ['id' => $maker->id, 'orderId' => $record['id'], 'number' => $number === '' ? null : $number]) }}">
                     <span><strong>{{ $record['number'] }}</strong><small>{{ \Illuminate\Support\Carbon::parse($record['fulfilled'])->timezone(config('marketplace.timezone'))->format('M j, Y') }}</small></span>
                     <span>{{ $record['result'] }}</span>
                 </a>
