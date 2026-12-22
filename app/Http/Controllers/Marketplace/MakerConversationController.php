@@ -252,8 +252,11 @@ class MakerConversationController extends Controller
         $references = app(ConversationProducts::class);
         $questionId = $thread && ! $fromMaker && ! request()->has('message') ? request()->integer('question') : 0;
         $questionFocus = $questionId && $references->question($maker->id, $thread->id, $questionId) ? $questionId : null;
-        [$messages, $focused] = $thread ? $this->history(request(), $thread->id, $fromMaker, $questionFocus) : [null, null];
-        if ($thread && ! request()->isMethod('HEAD') && ! request()->prefetch()) {
+        $replyRequested = $thread && ! $fromMaker && request()->has('reply') && ! request()->hasAny(['message', 'question']);
+        $linkedReply = $replyRequested ? request()->integer('reply') : 0;
+        $replyFocus = $linkedReply && $references->originalForReply($maker->id, $thread->id, $linkedReply) ? $linkedReply : null;
+        [$messages, $focused] = $thread ? $this->history(request(), $thread->id, $fromMaker, $questionFocus ?? $replyFocus) : [null, null];
+        if ($thread && (! $replyRequested || $replyFocus) && ! request()->isMethod('HEAD') && ! request()->prefetch()) {
             $incoming = $messages->getCollection()->filter(fn ($message) => $message->from_maker !== $fromMaker);
             $seen = ($focused ? $incoming->where('id', $focused) : $incoming)->pluck('id')->all();
             app(MarketplaceNotifications::class)->readConversation($reader, $fromMaker, $maker->id, $thread->id, $seen, ! $focused);
@@ -264,6 +267,9 @@ class MakerConversationController extends Controller
             && Identity::whereKey($shopper)->where('active', true)->exists();
 
         $products = $thread ? $references->forMessages($maker, $thread->id, $messages->pluck('id')) : [];
+        $questions = $thread && ! $fromMaker ? $messages->getCollection()
+            ->filter(fn ($message) => ! $message->from_maker && isset($products[$message->id]))->pluck('id')->all() : [];
+        $latestReplies = $questions ? $references->latestReplies($maker->id, $thread->id, $questions) : [];
         $replyId = $fromMaker && $canSend ? request()->integer('reply_to') : 0;
         $reply = $replyId ? $references->question($maker->id, $thread->id, $replyId) : null;
 
@@ -272,19 +278,20 @@ class MakerConversationController extends Controller
             'page' => max(1, min(request()->integer('alerts_page', 1), 10000)),
         ];
 
-        $response = $this->page('maker-conversation', compact('maker', 'thread', 'fromMaker', 'follow', 'messages', 'name', 'displayName', 'canSend', 'marketRequest', 'question', 'products', 'focused', 'alertFilters', 'questionFocus', 'reply', 'replyId'));
+        $replyUnavailable = $replyRequested && ! $replyFocus;
+        $response = $this->page('maker-conversation', compact('maker', 'thread', 'fromMaker', 'follow', 'messages', 'name', 'displayName', 'canSend', 'marketRequest', 'question', 'products', 'focused', 'alertFilters', 'questionFocus', 'reply', 'replyId', 'latestReplies', 'replyFocus', 'replyUnavailable'));
 
         // The ordinary product question uses a same-origin referrer for its same-tab video return.
-        return $focused ? $response->header('Referrer-Policy', 'no-referrer') : $response;
+        return $focused || $replyRequested ? $response->header('Referrer-Policy', 'no-referrer') : $response;
     }
 
-    private function history(Request $request, int $thread, bool $fromMaker, ?int $questionFocus): array
+    private function history(Request $request, int $thread, bool $fromMaker, ?int $relatedFocus): array
     {
         $size = 30;
         $query = MakerMessage::where('conversation_id', $thread);
         $focus = $request->integer('message');
-        if ($questionFocus || ($focus > 0 && (clone $query)->whereKey($focus)->where('from_maker', ! $fromMaker)->exists())) {
-            $focus = $questionFocus ?? $focus;
+        if ($relatedFocus || ($focus > 0 && (clone $query)->whereKey($focus)->where('from_maker', ! $fromMaker)->exists())) {
+            $focus = $relatedFocus ?? $focus;
             // Give ranking and pagination the same upper bound if a message arrives mid-request.
             $query->where('id', '<=', (clone $query)->max('id'));
             $page = intdiv((clone $query)->where('id', '>', $focus)->count(), $size) + 1;
