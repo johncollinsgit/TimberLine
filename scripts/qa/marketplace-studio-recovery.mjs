@@ -71,7 +71,8 @@ for (const engine of before ? [chromium] : [chromium,webkit]) {
                     if (!before) await page.getByText('Photo kept in this tab.',{exact:true}).waitFor();
                 };
                 if (role==='maker') {
-                    await field('product').selectOption({index:1});
+                    await form.locator('[data-pick-product]').click();
+                    await page.locator('[data-product-picker] [data-results] button').first().click();
                     await field('market').selectOption({index:1});
                 } else await field('vendor').selectOption({index:1});
                 const key = await field('request_key').inputValue();
