@@ -164,7 +164,7 @@ class NotificationController extends Controller
         $query->whereNull('read_at')->update(['read_at' => now()]);
 
         return to_route('marketplace.public.social.circle', ['id' => $target['id'], 'alerts_page' => $page], 303)
-            ->withFragment($target['invited'] ? 'circle-membership' : 'discussion');
+            ->withFragment($target['anchor']);
     }
 
     public function read(Request $request, MarketplaceAccess $access, MarketplaceNotifications $notifications, ?string $key = null)

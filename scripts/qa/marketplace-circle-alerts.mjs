@@ -42,7 +42,7 @@ for (const engine of [chromium, webkit]) {
                     }
                     if (path.startsWith(inbox + '/') && path.endsWith('/circle') && fields.get('page') === '2') {
                         writes.push('open');
-                        return move(circle + '?alerts_page=2#' + (accepted ? 'discussion' : 'circle-membership'));
+                        return move(circle + '?alerts_page=2#' + (accepted ? 'discussion' : 'circle-seat-person-2'));
                     }
                     if (path === circle + '/members' && fields.get('action') === 'accept') {
                         writes.push('accept');
@@ -102,7 +102,7 @@ for (const engine of [chromium, webkit]) {
             const open = alert.getByRole('button', { name: 'View invitation' });
             assert.ok((await open.boundingBox()).height >= 44);
             await activate(open);
-            await expect(page).toHaveURL(/\?alerts_page=2#circle-membership$/);
+            await expect(page).toHaveURL(/\?alerts_page=2#circle-seat-person-2$/);
             await expect(page.getByRole('link', { name: 'Back to notifications' })).toHaveAttribute('href', origin + inbox + '?page=2');
             await capture('invitation');
             assert.deepEqual(writes, ['open']);

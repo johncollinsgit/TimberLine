@@ -63,6 +63,8 @@ Open [the private comparison](https://markets-and-makers-walkthroughs.john-colli
 - **Circles & friends** prioritizes new requests. Membership and approved posts are public. Sharing friendships with mutual friends needs both members’ permission. Top 8 sharing, Passport stamps and alerts remain separate choices.
 - A circle invitation opens the membership controls for the recipient. For a current member, the alert opens the discussion. Opening a current alert marks that alert read and keeps a link back to the same Notifications page. Signing in or setting up a public community profile returns to the original public circle and leaves joining up to the shopper.
 
+Build Vite and run SocialNetworkTest with `CIRCLE_ALERT_FIXTURES=1`, then run `node scripts/qa/marketplace-circle-alerts.mjs` to check the circle and Notifications handoff in Chromium and WebKit.
+
 Run CommunityTest, SocialNetworkTest, HomeStoriesTest and the marketplace management fixture export before studio-stories.spec.ts. For rollback retain the nullable column. Legacy updates continue to use their existing text links.
 
 Legacy `/?posts=`, `/?feed=following` and preview URLs still serve the feed.

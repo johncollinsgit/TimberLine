@@ -129,7 +129,7 @@
 .network-home #preferences .button { min-height:46px; font-size:15px; border-radius:10px }
 .network-circle .community-photo-heading h1,.network-home #preferences h2,.network-circle h2 { font-size:clamp(23px,4vw,30px); margin:0 }
 .network-circle #discussion { margin:14px 0 10px }
-.network-circle :is(#circle-membership,#discussion) { scroll-margin-top:88px }
+.network-circle :is(#circle-membership,#discussion,[id^="circle-seat-"]) { scroll-margin-top:88px }
 .network-circle .network-members { margin-bottom:14px }
 .network-circle .community-photo-heading .community-heading-copy { padding:15px }
 .network-circle .community-photo-heading figure { height:clamp(115px,22vw,190px); min-height:0 }
@@ -154,8 +154,74 @@
     display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:46px; list-style:none; font-weight:650; font-size:15px; padding:11px 12px;
 }
 .community-page :is(.network-style,.studio-withdraw,.network-members,.friend-controls details)>summary::-webkit-details-marker { display:none }
-.community-page :is(.network-style,.studio-withdraw,.network-members,.friend-controls details,.network-circle .community-compose,.studio-authors+details)>summary::after,.community-page.network-circle #discussion+details>summary::after { content:'+'; font:700 22px/1 var(--sans); margin-left:auto; flex:none }
-.community-page :is(.network-style,.studio-withdraw,.network-members,.friend-controls details,.network-circle .community-compose,.studio-authors+details)[open]>summary::after,.community-page.network-circle #discussion+details[open]>summary::after { content:'−' }
+.community-page :is(.network-style,.studio-withdraw,.network-members,.friend-controls details,.network-circle .community-compose,.studio-authors+details)>summary::after,.community-page.network-circle #discussion+details>summary::after {
+    content:""; width:11px; height:11px; flex:none; margin:-4px 3px 0 auto;
+    border:solid currentColor; border-width:0 2.5px 2.5px 0; transform:rotate(45deg);
+}
+.community-page :is(.network-style,.studio-withdraw,.network-members,.friend-controls details,.network-circle .community-compose,.studio-authors+details)[open]>summary::after,.community-page.network-circle #discussion+details[open]>summary::after { transform:rotate(225deg); margin-top:4px }
+
+.circle-overview { margin-bottom: 18px; }
+.circle-overview h2,.circle-directory-heading,.network-circle .circle-requests h2 {
+    font-size: clamp(22px, 3.5vw, 27px);
+    margin: 0 0 8px;
+}
+.circle-overview ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border: 1px solid #d8d9cb;
+    border-radius: 12px;
+    background: #fffdf8;
+}
+.circle-overview li + li { border-top: 1px solid #e4e4da; }
+.circle-overview-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    min-height: 48px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    color: var(--ink, #292b26);
+    text-decoration: none;
+}
+.circle-overview-link:hover { background: #f0f2e8; }
+.circle-overview-name { font-weight: 650; overflow-wrap: anywhere; }
+.circle-overview-status { display: flex; flex-wrap: wrap; gap: 3px 9px; color: #344c3b; font-size: 14px; overflow-wrap: anywhere; }
+.circle-membership {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding: 9px 11px;
+    margin: 8px 0;
+    border: 1px solid #d8d9cb;
+    border-radius: 11px;
+    background: #fffdf8;
+    overflow-wrap: anywhere;
+}
+.circle-membership :is(strong,small) { display: block; }
+.circle-membership small { color: #455b49; }
+.circle-membership-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.circle-membership-actions .button { min-height: 44px; }
+.circle-requests { margin: 14px 0; }
+.circle-requests .circle-membership + .circle-membership { margin-top: 6px; }
+.community-page.network-circle :is(.network-members,.community-compose,#discussion+details)>summary::after,
+.community-page.network-circle :is(.network-members,.community-compose,#discussion+details)[open]>summary::after {
+    content: '';
+    width: 10px;
+    height: 10px;
+    margin-inline: auto 4px;
+    border: solid currentColor;
+    border-width: 0 2.5px 2.5px 0;
+    transform: translateY(-2px) rotate(45deg);
+}
+.community-page.network-circle :is(.network-members,.community-compose,#discussion+details)[open]>summary::after {
+    transform: translateY(2px) rotate(225deg);
+}
+
 .community-page .studio-withdraw { margin-top:9px }
 .studio-post :is(input,select,textarea,button,a) { scroll-margin-block:80px 96px }
 .studio-feature { display:flex; align-items:center; gap:12px; line-height:1.35 }

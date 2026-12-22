@@ -287,6 +287,10 @@ The recap shortcut selects the latest published, unreported top-level recap for 
 
 Run CommunityTest with RECAP_FIXTURES=1 and then run node scripts/qa/marketplace-recap.mjs. HTTP tests cover submission, approval, blocks, reporting, end time and loss of organizer access. The browser uses isolated rendered pages and captures the form locally. It exercises draft recovery and the shopper route through the approved recap, roster and shop.
 
+## Joining a maker circle
+
+Your circles shows memberships, requests and invitations for the shopper's eligible public profiles and shops. Browse circles shows other groups. Moderators see the count of reviewable requests and can act above the circle discussion. Approving membership gives permission to submit a post for moderation. People can disable circle invitation and approval alerts in Community settings. A repeat request or approval keeps the existing state and does not send a duplicate alert.
+
 ## Correcting a pending post
 
 My posts checks the current product, confirmed maker and event date before offering **Edit post** or **Fix post**. A maker can unlink an unavailable listing. An organizer can replace a withdrawn vendor, post an update or turn a past event into a recap. The original post, photo and gallery permission stay together. Withdraw and create a new post to replace the photo.
