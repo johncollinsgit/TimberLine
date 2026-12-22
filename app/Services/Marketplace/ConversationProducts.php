@@ -78,7 +78,8 @@ final class ConversationProducts
     /** Resolve a public Short and its exact tagged item. A missing source never prevents sending the question. */
     public function sourceClip(Identity $shopper, Maker $maker, array $item, ?string $source): ?MakerVideo
     {
-        if (! $source || empty($item['url']) || ! preg_match('/^([1-9][0-9]{0,18}):([0-9]{1,10}):([1-9][0-9]{0,18})$/D', $source, $ids)) {
+        $itemUrl = $item['clip_item_url'] ?? $item['url'] ?? null;
+        if (! $source || ! $itemUrl || ! preg_match('/^([1-9][0-9]{0,18}):([0-9]{1,10}):([1-9][0-9]{0,18})$/D', $source, $ids)) {
             return null;
         }
         if (app(MakerCommunity::class)->blockedShops($shopper)->where('maker_id', $maker->id)->exists()) {
@@ -109,7 +110,7 @@ final class ConversationProducts
         }
 
         return str_starts_with($tag->product_key, 'editorial:')
-            && parse_url($linked, PHP_URL_PATH) === parse_url($item['url'], PHP_URL_PATH) ? $video : null;
+            && parse_url($linked, PHP_URL_PATH) === parse_url($itemUrl, PHP_URL_PATH) ? $video : null;
     }
 
     /** The reference is written inside the same transaction and retry boundary as the message. */
@@ -239,16 +240,15 @@ final class ConversationProducts
             ->where('from_maker', false)->whereKey($questionIds->all())->pluck('id')->flip();
         $cards = [];
         foreach ($refs as $id => $ref) {
-            $current = $catalog[$ref['key']] ?? null;
-            if (($current['title'] ?? null) !== $ref['title']) {
-                $current = null;
-            }
+            $publicItem = $catalog[$ref['key']] ?? null;
+            $current = ($publicItem['title'] ?? null) === $ref['title'] ? $publicItem : null;
             $cards[$id] = [
                 'title' => $ref['title'], 'maker' => $maker->name, 'quantity' => $ref['quantity'],
                 'unit_price_cents' => $ref['price_cents'], 'price_is_from' => $ref['price_is_from'], 'line_total_cents' => null,
                 'url' => $current['url'] ?? null, 'image_url' => $current['image_url'] ?? null,
                 'question_message_id' => $questions->has($ref['question_message_id'] ?? null) ? $ref['question_message_id'] : null,
                 'key' => $ref['key'],
+                'clip_item_url' => $publicItem['url'] ?? null,
                 'clip_source' => ! isset($ref['question_message_id']) || $questions->has($ref['question_message_id'])
                     ? ($ref['clip_source'] ?? null) : null,
             ];

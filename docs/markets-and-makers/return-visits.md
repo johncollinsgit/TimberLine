@@ -114,6 +114,8 @@ When a private product question starts from a Short, the focused question and it
 
 Run MakerConversationsTest for an older reply, a prefetched page, retries, separate unread counts and lost access. BasketWatchTest covers the item-linked question and the separate return to video.
 
+Renaming a still-public product leaves **Watch original Short** on its linked question and reply. The message keeps the item name shown at the time of the question. Delisting the item, removing its tag or replacing the published Short edition removes the shortcut and keeps the message readable.
+
 ## Opening video notifications
 
 Show only the public display name and an excerpt of the current approved comment. Use the video's maker image if available. The notification list and its open action both check the recipient's inbox, current membership, blocks, edition, publication, playable media and comment settings. Messages stay separate. The open action is a CSRF-protected POST. The server chooses the target from the notice, clears that single unread flag and redirects to the existing public discussion URL. No notification key or account information goes into the shared URL. If the discussion disappears while the list is open, return to notifications with a short explanation. The public discussion permalink retains its existing behavior.

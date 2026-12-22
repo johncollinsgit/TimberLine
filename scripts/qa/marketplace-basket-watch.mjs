@@ -386,10 +386,13 @@ async function checkQuestionReturn(page, origin, engine) {
             return v.currentTime;
         });
         await page.locator('[data-current] [data-clip-cues]').click();
-        const clipSource = await row.evaluate(product => {
-            const clip = product.closest('[data-clip-id]');
-            return [clip.dataset.clipId, clip.dataset.clipEdition, product.id.replace('watch-product-', '')].join(':');
+        const source = await page.waitForFunction(() => {
+            const clip = document.querySelector('[data-current][data-clip-id]');
+            const product = clip?.querySelector('[data-sheet=shop][open] [data-clip-product]');
+            return product && [clip.dataset.clipId, clip.dataset.clipEdition, product.id.replace('watch-product-', '')].join(':');
         });
+        const clipSource = await source.jsonValue();
+        await source.dispose();
         const earlyQuestion = !baseline && width===1440;
         skipProductModule = earlyQuestion;
         await row.locator('.clip-shop-row').click();

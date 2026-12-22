@@ -321,6 +321,15 @@ it('opens the latest linked answer from each private product question across old
         ->assertDontSeeText('Watch original Short');
     expect($unread())->toBe(1);
 
+    $title = $this->listing->title;
+    $this->listing->update(['title' => 'Renamed river bowl']);
+    $renamed = $this->get($alertDestination)->assertOk()->assertSeeText('River bowl (Blue)')
+        ->assertDontSeeText('Renamed river bowl')->assertSee($watchUrl, false);
+    $capture($renamed, 'renamed-item');
+    $this->listing->update(['status' => 'draft']);
+    $this->get($alertDestination)->assertOk()->assertSeeText($latest->body)->assertDontSeeText('Watch original Short');
+    $this->listing->update(['title' => $title, 'status' => 'active']);
+
     $video->update(['revision' => 2]);
     $capture($this->get($alertDestination)->assertOk()->assertSeeText($latest->body)->assertDontSeeText('Watch original Short'), 'answer-without-video');
     $video->update(['revision' => 1]);
