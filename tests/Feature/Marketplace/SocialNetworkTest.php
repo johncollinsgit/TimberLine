@@ -362,3 +362,36 @@ test('shoppers choose their public timeline and can revoke posts, photos, tags a
     $this->post($url.'/friend', ['actor' => 'person:'.$visitor->id, 'action' => 'block'])->assertRedirect();
     $this->get($url)->assertNotFound();
 });
+
+test('a private shopper can block and unblock a public profile without enabling discovery', function (bool $basket) {
+    config(['marketplace.basket_design_preview' => $basket]);
+    if ($basket && getenv('BLOCK_FIXTURES')) {
+        $this->withVite();
+    }
+    $capture = function ($response, string $name) use ($basket) {
+        if ($basket && getenv('BLOCK_FIXTURES')) {
+            $path = storage_path('framework/testing/basket-review');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($path);
+            file_put_contents($path.'/block-'.$name.'.html', $response->getContent());
+        }
+    };
+    DB::table('marketplace_social_people')->insert(['identity_id' => $this->owner->id, 'public_name' => 'Alex', 'discoverable' => true]);
+    $profile = $this->network.'/profiles/person/'.$this->owner->id;
+    $action = $profile.'/friend';
+    $mine = ['actor' => 'person:'.$this->fan->id];
+    $this->get($profile)->assertOk()->assertDontSee('Block profile');
+    $page = $this->withSession(['marketplace_identity' => $this->fan->id])->get($profile)->assertOk()->assertSee('Block profile')->assertDontSee('Add friend');
+    $capture($page, 'profile');
+    $this->post($action, ['actor' => 'person:'.$this->owner->id, 'action' => 'block'])->assertForbidden();
+    $this->post($action, $mine + ['action' => 'request'])->assertForbidden();
+    $this->post($action, $mine + ['action' => 'block'])->assertRedirect($this->network.'#connections');
+    $this->get($profile)->assertNotFound();
+    $hub = $this->get($this->network)->assertOk()->assertSee('Alex')->assertSee('Unblock')->assertDontSee($this->owner->email);
+    $capture($hub, 'hub');
+    DB::table('marketplace_social_people')->where('identity_id', $this->owner->id)->update(['discoverable' => false]);
+    $this->get($this->network)->assertOk()->assertSee('Unavailable profile')->assertDontSee('Alex')->assertSee('Unblock');
+    $this->post($action, $mine + ['action' => 'unblock'])->assertRedirect($this->network.'#connections');
+    $this->get($this->network)->assertOk()->assertDontSee('Unblock');
+    $this->assertDatabaseMissing('marketplace_social_people', ['identity_id' => $this->fan->id]);
+    $this->assertDatabaseCount('marketplace_customer_notifications', 0);
+})->with([true, false]);

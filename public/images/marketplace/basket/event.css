@@ -73,8 +73,11 @@ html[data-basket-preview] .mb-market-blurb summary {
 html[data-basket-preview] .mb-market-blurb summary::-webkit-details-marker,
 html[data-basket-preview] .mb-market-blurb details:not([open]) summary span:last-child,
 html[data-basket-preview] .mb-market-blurb details[open] summary span:first-child { display: none; }
-html[data-basket-preview] .mb-market-blurb summary::after { content: '+'; font-size: 1.28rem; }
-html[data-basket-preview] .mb-market-blurb details[open] summary::after { content: '−'; }
+html[data-basket-preview] .mb-market-blurb summary::after {
+    content: ''; width: 9px; height: 9px; border: solid currentColor; border-width: 0 2px 2px 0;
+    transform: translateY(-2px) rotate(45deg);
+}
+html[data-basket-preview] .mb-market-blurb details[open] summary::after { transform: translateY(2px) rotate(225deg); }
 html[data-basket-preview] [data-directory] .basket-lockup img { height: auto; }
 html[data-basket-preview] .mb-guide-overview {
     display: grid;
@@ -198,3 +201,50 @@ html[data-basket-preview] body .market-tools > form button {
     color:#344c3b; background:#fffefa; text-decoration:none; font-weight:600; text-align:center; text-wrap:balance;
 }
 html[data-basket-preview] body .market-tools > a:hover { background:#edf2e8; }
+
+html[data-basket-preview] body[data-past-date] .market-tools {
+    grid-template-columns: repeat(auto-fit,minmax(min(100%,120px),1fr));
+    margin-block: 12px;
+}
+html[data-basket-preview] body .market-tools > a.market-recap {
+    background: #314c38;
+    color: white;
+    border-color: #314c38;
+}
+html[data-basket-preview] body .market-tools > a.market-recap:hover { background: #213629; }
+html[data-basket-preview] body[data-past-date] .upcoming {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 5px 16px; padding-block: 14px;
+}
+html[data-basket-preview] body[data-past-date] .upcoming :is(.uphead, p) { margin: 0; }
+html[data-basket-preview] body[data-past-date] .guide-actions:not(:has(a,button)) { display: none; }
+@media (max-width: 780px) {
+    html[data-basket-preview] [data-directory] nav .tagline { display: none; }
+    html[data-basket-preview] body[data-past-date] .hero { padding-bottom: 0; }
+}
+html[data-basket-preview] body[data-past-date] #directory { padding-top: 9px; }
+html[data-basket-preview] #directory[data-small-roster] .tools label { display: none; }
+html[data-basket-preview] #directory[data-small-roster] .meta { margin-bottom: 10px; }
+html[data-basket-preview] #directory[data-small-roster] h2 { margin: 0; }
+html[data-basket-preview] #directory .card .visit-maker {
+    display: flex; justify-content: center; align-items: center; min-height: 44px; padding: 6px 10px;
+    margin-top: 10px; border: 1px solid #a3ac9b; border-radius: 12px;
+    color: #344c3b; background: #fffefa; text-decoration: none; font-weight: 600;
+}
+html[data-basket-preview] #directory .card .visit-maker:hover { background: #edf2e8; }
+
+html[data-basket-preview] #directory[data-small-roster] .card:only-child {
+    grid-column: 1 / -1; display: grid; align-items: center; gap: 10px;
+    grid-template-columns: minmax(0,1fr) 44px auto;
+}
+html[data-basket-preview] #directory[data-small-roster] .card:only-child [data-maker] {
+    display: grid; grid-template-columns: 76px minmax(0,1fr); column-gap: 12px; min-width: 0;
+}
+html[data-basket-preview] #directory[data-small-roster] .card:only-child .frame { grid-row: 1 / 3; width: 76px; aspect-ratio: 1; }
+html[data-basket-preview] #directory[data-small-roster] .card:only-child h3 { padding: 0; align-self: end; }
+html[data-basket-preview] #directory[data-small-roster] .card:only-child p { margin: 3px 0 0; align-self: start; overflow-wrap: anywhere; }
+html[data-basket-preview] #directory[data-small-roster] .card:only-child .fav { position: static; margin: 0; }
+html[data-basket-preview] #directory[data-small-roster] .card:only-child .visit-maker { margin: 0; min-width: 124px; }
+@media(max-width: 580px) {
+    html[data-basket-preview] #directory[data-small-roster] .card:only-child { grid-template-columns: minmax(0,1fr) 44px; }
+    html[data-basket-preview] #directory[data-small-roster] .card:only-child .visit-maker { grid-column: 1 / -1; }
+}

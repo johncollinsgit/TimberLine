@@ -7,6 +7,10 @@
     const {body, photo, alt} = fields;
     const keptPhoto = form.querySelector('[data-kept-photo]');
     const remove = form.querySelector('[data-remove-photo]');
+    const skip = form.querySelector('[data-skip-photo]');
+    const expected = input('photo_expected');
+    const createShort = form.querySelector('.studio-tools a');
+    let missingLinks = false;
     const image = form.querySelector('[data-photo-preview]');
     const resume = form.querySelector('[data-resume]');
     const storageKey = 'mm:story:' + input('draft_scope').value;
@@ -29,19 +33,28 @@
         body.required = journal || (!keptPhoto && !photo?.files.length);
         body.setCustomValidity(body.value.length > body.maxLength ? 'Shorten your post to 3,000 characters or choose Studio journal.' : '');
         const label = form.querySelector('[data-market-label]');
-        if (label) label.textContent = input('market').selectedOptions[0]?.dataset.label || '';
+        if (label) {
+            const details = input('market').selectedOptions[0]?.dataset.label || '';
+            label.textContent = details.replace(/ · (?=\d{1,2}:)/, ' at\u00a0').replaceAll(' · ', '\u00a0· ');
+        }
     }
 
     function preview() {
         if (!photo) return format();
         const file = photo.files[0];
+        const recovering = !file && expected.value === '1';
+        if (file) expected.value = '1';
+        photo.required = recovering;
+        photo.setAttribute('aria-describedby', recovering ? 'draft-status photo-rules' : 'photo-rules');
+        skip.hidden = !recovering;
+        if (createShort) createShort.hidden = recovering;
         if (image.src) URL.revokeObjectURL(image.src);
         image.removeAttribute('src');
         image.hidden = remove.hidden = form.querySelector('[data-photo-fields]').hidden = !file;
         alt.disabled = !file;
         alt.required = Boolean(file);
-        form.querySelector('[data-pick-label]').textContent = file ? 'Change photo' : 'Add photo';
-        photo.setCustomValidity(file && file.size > 4 * 1024 * 1024 ? 'Choose a photo up to 4 MB.' : '');
+        form.querySelector('[data-pick-label]').textContent = file ? 'Change photo' : recovering ? 'Reattach' : 'Add photo';
+        photo.setCustomValidity(recovering ? 'Reattach your photo or choose Skip photo.' : file && file.size > 4 * 1024 * 1024 ? 'Choose a photo up to 4 MB.' : '');
         if (file) image.src = URL.createObjectURL(file);
         format();
     }
@@ -51,21 +64,30 @@
         if (!input('story_format')) return;
         try {
             const values = Object.fromEntries(names.filter(input).map(name => [name, input(name).value]));
-            if (!Object.values(values).some(v => v && v !== values.story_format) && !photo?.files.length) {
+            const hadPhoto = expected?.value === '1' || Boolean(photo?.files.length);
+            if (!Object.entries(values).some(([name, value]) => name !== 'story_format' && value) && !hadPhoto) {
                 sessionStorage.removeItem(storageKey);
                 return;
             }
             sessionStorage.setItem(storageKey, JSON.stringify({
-                values, key: input('request_key').value, hadPhoto: !!photo?.files.length, time: Date.now(),
+                values, key: input('request_key').value, hadPhoto, time: Date.now(),
             }));
         } catch {}
     }
 
+    function showRecovery(restored = false) {
+        const missingPhoto = expected?.value === '1' && !photo.files.length;
+        const message = missingPhoto ? 'Your draft is missing its photo.' : restored ? 'Draft restored.' : '';
+        notice([message, missingLinks ? 'Check your links and post type.' : ''].filter(Boolean).join(' '));
+    }
+
     function restore() {
-        if (!input('story_format') || form.hasAttribute('data-retry')) {
-            if (alt?.value) notice('Choose your photo again before sending.');
+        if (form.hasAttribute('data-retry')) {
+            if (alt?.value) expected.value = '1';
+            showRecovery();
             return;
         }
+        if (!input('story_format')) return;
         try {
             const draft = JSON.parse(sessionStorage.getItem(storageKey));
             if (!draft) return;
@@ -73,21 +95,21 @@
                 sessionStorage.removeItem(storageKey);
                 return;
             }
-            let missing = false;
             for (const name of names) {
                 const value = draft.values[name];
                 if (typeof value !== 'string') continue;
                 const field = input(name);
                 if (!field || (field.type === 'hidden' && field.value !== value) ||
                     (field.options && !Array.from(field.options).some(o => o.value === value))) {
-                    missing = true;
+                    missingLinks = true;
                     continue;
                 }
                 field.value = value;
-                if (field.value !== value) missing = true;
+                if (field.value !== value) missingLinks = true;
             }
             input('request_key').value = draft.key;
-            notice('Draft restored.' + (draft.hadPhoto ? ' Choose your photo again.' : '') + (missing ? ' Check your links and post type.' : ''));
+            if (expected && draft.hadPhoto) expected.value = '1';
+            showRecovery(true);
         } catch {}
     }
 
@@ -102,13 +124,17 @@
     preview();
     form.addEventListener('input', () => { format(); save(); });
     form.addEventListener('change', () => { format(); save(); });
-    photo?.addEventListener('change', () => { preview(); notice(''); });
-    remove?.addEventListener('click', () => {
+    photo?.addEventListener('change', () => { preview(); showRecovery(); });
+    function clearPhoto() {
         photo.value = alt.value = '';
+        expected.value = '0';
         preview();
+        showRecovery();
         save();
         photo.focus();
-    });
+    }
+    remove?.addEventListener('click', clearPhoto);
+    skip?.addEventListener('click', clearPhoto);
     form.addEventListener('submit', save);
 })();
 </script>

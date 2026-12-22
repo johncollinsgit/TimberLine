@@ -221,6 +221,172 @@ async function checkCommentHearts(page, origin) {
 }
 
 
+async function checkClipSignIn(page, origin, engine) {
+    const view = name => ({contentType:'text/html; charset=utf-8',body:html(name).replaceAll('https://marketsandmakers.test',origin)});
+    const frame = page.locator('[data-current][data-clip]');
+    const back = page.getByRole('link',{name:'Back to Community'});
+    const movie = frame.locator('video[data-watch-player]');
+    let panel, member;
+    const capture = async name => {
+        if (process.env.CLIP_LOGIN_OUTPUT && engine===chromium) {
+            for(const [width,height] of [[390,844],[1440,900]]) {
+                await page.setViewportSize({width,height});
+                await page.waitForTimeout(180);
+                await page.screenshot({path:process.env.CLIP_LOGIN_OUTPUT+name+'-'+width+'.png',animations:'disabled'});
+            }
+            await page.setViewportSize({width:390,height:844});
+        }
+    };
+    const writes = [];
+    page.on('request', request => {
+        if (request.method() === 'POST' && !/\/(?:play|password)$/.test(request.url())) writes.push(new URL(request.url()).pathname);
+    });
+    await page.route(origin+'/watch/2', route => route.fulfill(view(member ? 'return-member-'+panel : 'return-guest')));
+    await page.route(origin+'/account?**', route => {
+        assert.equal(new URL(route.request().url()).searchParams.get('return_clip'), '2-'+panel);
+        return route.fulfill(view('return-login-'+panel));
+    });
+    await page.route(origin+'/account/password', route => {
+        const data = new URLSearchParams(route.request().postData());
+        assert.equal(data.get('return_clip'),'2-'+panel);
+        assert.equal(data.get('follow'),panel === 'follow' ? '1' : null);
+        member = true;
+        return route.continue();
+    });
+    for (panel of ['follow','comments','like','report']) {
+        member = false;
+        await page.setViewportSize({width:390,height:844});
+        await page.goto(origin+'/stories');
+        const post = page.locator('#post-video-2');
+        await page.evaluate(()=>document.fonts.ready);
+        await post.locator('.post-clip').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+        await page.waitForTimeout(250);
+        const top = (await post.boundingBox()).y;
+        await post.locator('.post-clip').click();
+        await playing(page);
+        const time = await movie.evaluate(async v=>{
+            v.pause();
+            v.currentTime=Math.min(v.duration/2,3);
+            await new Promise(resolve=>v.addEventListener('seeked',resolve,{once:true}));
+            return v.currentTime;
+        });
+        if (panel==='comments') await frame.locator('.clip-quick [data-ask-clip]').click();
+        if (panel==='like') await frame.locator('button.clip-more').click();
+        if (panel==='report') await frame.locator('[data-clip-open]').click();
+        await capture('guest-'+panel);
+        const control = {comments:'[data-sheet=comment] a',follow:'.clip-quick a',report:'[data-sheet=more] a',like:'button'}[panel];
+        await frame.locator(control+'[data-clip-login]').click();
+        const signIn = page.locator('form[action$="/account/password"] .button');
+        await signIn.waitFor();
+        if(panel==='follow') assert.equal((await signIn.innerText()).trim(),'Sign in and follow');
+        await page.locator('[name=email]').fill('robin@example.test');
+        await page.locator('input[name=password]').fill('test-sign-in');
+        await signIn.click();
+        await page.waitForURL(origin+'/watch/2#clip-2');
+        await back.waitFor();
+        if(panel==='follow') {
+            await page.getByText('Following Field Notes',{exact:true}).waitFor();
+            assert.equal(await frame.locator('.clip-quick [aria-pressed=true]').getAttribute('aria-label'),'Following');
+        }
+        if(panel==='comments') await frame.locator('[data-sheet=comment][open] textarea[name=body]').waitFor();
+        if(panel==='report') {
+            const report = frame.locator('[data-sheet=more][open] .report-concern[open]');
+            await report.locator('select').waitFor();
+            const send = report.getByRole('button',{name:'Send report'});
+            await send.waitFor();
+            await page.waitForFunction(()=>document.querySelector('[data-report-return] .report-concern button').getBoundingClientRect().bottom<=innerHeight);
+        }
+        if(panel==='like') await frame.locator('[data-video-like][aria-pressed=false]:focus').waitFor();
+        await page.waitForFunction(t=>{
+            const video = document.querySelector('[data-current] video[data-watch-player]');
+            return video?.paused && Math.abs(video.currentTime-t)<0.15;
+        },time);
+        await capture(panel);
+        if (panel==='comments' || panel==='report') await frame.locator('dialog[open] .clip-close').click();
+        await back.click();
+        await page.waitForURL(origin+'/stories#post-video-2');
+        await page.waitForFunction(y=>Math.abs(document.querySelector('#post-video-2').getBoundingClientRect().top-y)<5,top);
+        assert.deepEqual(writes,[]);
+    }
+}
+
+
+// Browser handoff only. CustomerFavoritesTest exercises the real authentication and database writes.
+async function checkGuestReturn(page, origin, engine) {
+    const local = name => html('tagged-'+name).replaceAll('https://marketsandmakers.test', origin);
+    const show = name => ({contentType:'text/html; charset=utf-8', body:local(name)});
+    let member = false, saves = 0;
+    await page.route(origin+'/watch/2', route => route.fulfill(show(member ? 'film' : 'preview')));
+    await page.route(origin+'/watch/2/shop', route => route.fulfill({json:{html:local(saves ? 'saved' : member ? 'shop' : 'browse')}}));
+    await page.route(origin+'/products/cup-oat', route => route.fulfill(show(member ? 'member' : 'guest')));
+    await page.route(origin+'/account?role=customer&return_item=2', route => route.fulfill(show('login')));
+    await page.route(origin+'/account/password', route => {
+        const data = new URLSearchParams(route.request().postData());
+        assert.equal(data.get('return_item'),'2');
+        assert.equal(data.get('role'),'customer');
+        member = true;
+        return route.continue();
+    });
+    await page.route(origin+'/products/cup-oat/preferences/saved', route => {
+        saves++;
+        return route.fulfill({json:{selected:true}});
+    });
+    await page.setViewportSize({width:390,height:844});
+    await page.goto(origin+'/stories');
+    await page.locator('#post-video-2 .post-clip').click();
+    await playing(page);
+    const elapsed = await page.locator('[data-current] video[data-watch-player]').evaluate(async v => {
+        v.pause();
+        v.currentTime = Math.min(v.duration/2, 3.5);
+        await new Promise(resolve => v.addEventListener('seeked',resolve,{once:true}));
+        return v.currentTime;
+    });
+    await page.locator('[data-current] [data-clip-cues]').click();
+    const drawer = page.locator('[data-current] [data-sheet=shop][open]');
+    await drawer.locator('a[href="/products/cup-oat"]').click();
+    const login = page.locator('[data-item-login]');
+    await login.waitFor();
+    await page.getByRole('link',{name:'Back to video'}).waitFor();
+    const checkSizes = async (selector, step) => {
+        await page.evaluate(()=>document.fonts.ready);
+        for (const [width,height] of [[320,680],[768,1024],[1440,900],[390,844]]) {
+            await page.setViewportSize({width,height});
+            await page.waitForTimeout(150);
+            const rect = await selector.boundingBox();
+            assert.ok(rect.height >= 44 && rect.x >= 0 && rect.x+rect.width<=width+1, step+' '+width);
+            assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+            if (engine===chromium && process.env.GUEST_OUTPUT) {
+                await page.screenshot({path:process.env.GUEST_OUTPUT+step+'-'+width+'.png',animations:'disabled',fullPage:true});
+            }
+        }
+    };
+    await checkSizes(login,'guest-product');
+    await login.click();
+    await page.getByText('Stoneware cup · Oat').waitFor();
+    await checkSizes(page.locator('form[action$="/account/password"] button:not([type=button])'),'guest-login');
+    await page.getByLabel('Email address',{exact:true}).fill('pottery@example.test');
+    await page.locator('input[name=password]').fill('test-sign-in');
+    await page.locator('form[action$="/account/password"] button:not([type=button])').first().click();
+    await page.waitForURL(origin+'/products/cup-oat#product-actions');
+    const save = page.getByRole('button',{name:'Save product',exact:true});
+    await save.waitFor();
+    assert.equal(saves,0);
+    await checkSizes(save,'guest-signed');
+    await save.click();
+    await page.getByRole('button',{name:'Unsave product',exact:true}).waitFor();
+    assert.equal(saves,1);
+    await page.getByRole('link',{name:'Back to video'}).click();
+    await drawer.getByRole('button',{name:'Saved privately'}).waitFor();
+    await page.waitForFunction(t=>{
+        const v = document.querySelector('[data-current] video[data-watch-player]');
+        return v?.paused && Math.abs(v.currentTime-t)<0.15;
+    },elapsed);
+    await page.getByRole('link',{name:'Back to Community'}).waitFor();
+    await page.reload();
+    await playing(page);
+    assert.equal(await drawer.count(),0);
+}
+
 async function checkTaggedReturn(page, origin, engine) {
     const local = name => html('tagged-'+name).replaceAll('https://marketsandmakers.test', origin);
     let selection = 'shop', offline = false;
@@ -341,7 +507,27 @@ for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     const ext = engine === webkit && process.platform === 'linux' ? 'webm' : 'mp4';
     const movie = readFileSync('tests/e2e/marketplace/fixtures/motion.' + ext);
+    let resumedPanel;
     const server = createServer((req, res) => {
+        // Use the loopback server for a real form redirect across both browser engines.
+        if (req.method === 'POST' && req.url === '/account/password') {
+            let form = '';
+            req.on('data', part => { form += part; });
+            return req.on('end', () => {
+                const clip = new URLSearchParams(form).get('return_clip');
+                resumedPanel = clip?.match(/^2-(comments|like|report|follow)$/)?.[1];
+                res.writeHead(303, {Location:resumedPanel ? '/watch/2#resume-'+resumedPanel : '/products/cup-oat#product-actions'}).end();
+            });
+        }
+        // Redirect targets can bypass the route interceptor.
+        if (req.url === '/watch/2' && resumedPanel) {
+            res.writeHead(200, {'Content-Type':'text/html; charset=utf-8'});
+            return res.end(html('return-member-'+resumedPanel).replaceAll('https://marketsandmakers.test',origin));
+        }
+        if (req.url === '/products/cup-oat') {
+            res.writeHead(200, {'Content-Type':'text/html; charset=utf-8'});
+            return res.end(html('tagged-member').replaceAll('https://marketsandmakers.test',origin));
+        }
         if (!/^\/watch\/\d+\/film$/.test(req.url)) return res.writeHead(404).end();
         const range = req.headers.range?.match(/^bytes=(\d+)-(\d*)$/);
         const start = Number(range?.[1] || 0);
@@ -383,6 +569,20 @@ for (const engine of [chromium, webkit]) {
                 if (path.startsWith(assets + sep) && statSync(path, {throwIfNoEntry:false})?.isFile()) return route.fulfill({path});
                 return route.abort();
             });
+            if (process.env.CLIP_LOGIN_ONLY) {
+                await checkClipSignIn(page, origin, engine);
+                assert.deepEqual(errors, []);
+                await page.close();
+                console.log(engine.name(), 'clip login passed');
+                break;
+            }
+            if (process.env.CLIP_GUEST_ONLY) {
+                await checkGuestReturn(page, origin, engine);
+                assert.deepEqual(errors, []);
+                await page.close();
+                console.log(engine.name(), 'guest sign-in passed');
+                break;
+            }
             if (process.env.CLIP_ITEM_ONLY) {
                 await checkTaggedReturn(page, origin, engine);
                 assert.deepEqual(errors, []);
@@ -457,6 +657,8 @@ for (const engine of [chromium, webkit]) {
                 await checkCommentHearts(page, origin);
                 await page.setViewportSize({width:390, height:740});
                 await checkTaggedReturn(page, origin, engine);
+                await checkGuestReturn(page, origin, engine);
+                await checkClipSignIn(page, origin, engine);
             }
             assert.deepEqual(errors, []);
             await page.close();

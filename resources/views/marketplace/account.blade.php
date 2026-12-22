@@ -29,7 +29,7 @@
         <p class="account-entry-note">{{ $pendingProvider ? 'Choose how to join with '.ucfirst($pendingProvider).'.' : 'One account. You can switch later.' }}</p>
         <nav class="join-path-list" aria-label="Choose how to join">
             @foreach([
-                ['shopper', 'customer', 'Shopper', 'Save finds and plan market days.', ['market', 'maker', 'follow']],
+                ['shopper', 'customer', 'Shopper', 'Save finds and plan market days.', ['market', 'maker', 'follow', 'return_item', 'return_clip', 'return_to']],
                 ['maker', 'maker', 'Maker', 'Bring your shop or start a new one.', ['via', 'event']],
                 ['organizer', 'market', 'Market organizer', 'Claim a market or add a date.', ['claim_market', 'action', 'via']],
             ] as [$pathKey, $photo, $label, $hint, $keys])
@@ -39,14 +39,20 @@
                 </a>
             @endforeach
         </nav>
-        <nav class="account-entry-links join-return"><a class="account-sign-in" href="{{ route('marketplace.public.account', request()->only(['role','claim_market','maker','market','follow'])) }}">@include('marketplace.partials.icon', ['name'=>'user']) Sign in</a><a href="{{ route('marketplace.public.home') }}">Browse first</a></nav>
+        <nav class="account-entry-links join-return"><a class="account-sign-in" href="{{ route('marketplace.public.account', request()->only(['role','claim_market','maker','market','follow','return_item','return_clip','return_to'])) }}">@include('marketplace.partials.icon', ['name'=>'user']) Sign in</a><a href="{{ route('marketplace.public.home') }}">Browse first</a></nav>
     </section>
     @else
     <section class="account-entry" aria-labelledby="account-entry-title">
         @php($accessMode = in_array(request('access'), ['reset', 'email'], true) ? request('access') : null)
-        @php($context = array_filter(['role' => $role, ...request()->only('maker', 'follow', 'security'), ...\App\Services\Marketplace\MemberSession::organizerIntent(['role' => $role, ...request()->only('claim_market', 'action')]), ...\App\Services\Marketplace\MemberSession::marketIntent(request()->only('market'))]))
+        @php($context = array_filter(['role' => $role, ...request()->only('maker', 'follow', 'security'), ...\App\Services\Marketplace\MemberSession::organizerIntent(['role' => $role, ...request()->only('claim_market', 'action')]), ...\App\Services\Marketplace\MemberSession::shopperIntent(request()->only(\App\Services\Marketplace\MemberSession::SHOPPER_DESTINATIONS))]))
         <h1 id="account-entry-title">{{ $joining ? match ($role) { 'customer' => 'Join as a Shopper', 'maker' => 'Start your maker page', 'market' => 'Organize a market', default => 'Create your account' } : match ($accessMode) { 'reset' => 'Set or reset your password', 'email' => 'Sign in with an email link', default => ($basketPreview ?? false) ? 'Sign in' : 'Sign in to Markets & Makers' } }}</h1>
-        @if($joining)
+        @if($returnItem)
+            <p class="account-entry-note">You’ll return to <strong>{{ $returnItem->title }}@if(filled($returnItem->variant_label)) · {{ $returnItem->variant_label }}@endif</strong>.</p>
+        @elseif(isset($context['return_clip']) && !$followMaker)
+            <p class="account-entry-note">You’ll return to this Short.</p>
+        @elseif(isset($context['return_to']) && $role === 'customer' && !$followMaker)
+            <p class="account-entry-note">You’ll return to Following.</p>
+        @elseif($joining && !$followMaker)
             <p class="account-entry-note">{{ match ($role) {
                 'customer' => 'Follow the makers you love, plan market visits and keep your purchases together.',
                 'maker' => ($basketPreview ?? false)
@@ -67,7 +73,7 @@
             @if($role === 'customer' && !$pendingProvider && \App\Services\Marketplace\CommunityLogin::available('facebook'))
                 <form class="shopper-facebook" method="post" action="{{ route('marketplace.public.join.oauth', ['shopper', 'facebook']) }}">
                     @csrf
-                    @foreach(Arr::only($context, ['market','maker','follow']) as $key => $value)@if(is_scalar($value))<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endif @endforeach
+                    @foreach(Arr::only($context, ['market','maker','follow','return_item','return_clip','return_to']) as $key => $value)@if(is_scalar($value))<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endif @endforeach
                     @include('marketplace.partials.social-login', ['signup' => true, 'accountForm' => true, 'onlyProvider' => 'facebook'])
                 </form>
             @endif
@@ -100,7 +106,7 @@
                 <div class="password-actions"><a class="text-link" href="{{ route('marketplace.public.account', [...$context, 'access' => 'reset']) }}">Forgot password?</a>
                     <button type="button" data-password-toggle hidden>Show password</button>
                 </div>
-                <button class="button">Sign in</button>
+                <button class="button">{{ $followMaker ? 'Sign in and follow' : 'Sign in' }}</button>
             </form>
             @include('marketplace.partials.social-login', ['signIn' => true])
         @endif

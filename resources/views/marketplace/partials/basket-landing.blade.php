@@ -13,7 +13,7 @@
             @if($identity)
                 <nav class="home-personal" aria-label="Your shortcuts">
                     <a href="{{ route('marketplace.public.account.orders') }}">My orders</a>
-                    <a href="{{ route('marketplace.public.account.favorites') }}">Saved finds</a>
+                    <a href="{{ route('marketplace.public.account.favorites', ['view' => 'saved']) }}">Saved finds</a>
                 </nav>
             @else
                 <a class="mb-region" href="{{ route('marketplace.public.markets') }}#map">

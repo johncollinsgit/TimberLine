@@ -8,7 +8,7 @@ import {resolve, sep} from 'node:path';
 const assets = resolve('public');
 const output = process.env.BASKET_PREVIEW_OUTPUT;
 if (output) mkdirSync(output, {recursive:true});
-const html = Object.fromEntries(['before','receipt','form','bag','event','multi','stale','revised','closed'].map(name =>
+const html = Object.fromEntries(['before','receipt','form','bag','event','multi','stale','revised','closed','only','partial','shop'].map(name =>
     [name, readFileSync('storage/framework/testing/basket-review/again-' + name + '.html', 'utf8')]));
 const again = new URL(html.receipt.match(/href="([^"]+\/orders\/\d+\/shop-again)"/)[1]);
 const order = again.href.slice(0, -'/shop-again'.length);
@@ -17,7 +17,9 @@ const cart = new URL('/cart', again).href;
 for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
-        for (const width of [320, 390, 768, 1440]) {
+        const cases = [320, 390, 768, 1440].flatMap(width =>
+            ['regular','only','partial'].map(scenario => ({width,scenario})));
+        for (const {width,scenario} of cases) {
             // Each width advances past the pickup deadline. Isolate its clock in a fresh context.
             const page = await browser.newPage({viewport:{width, height:844}, hasTouch:true, reducedMotion:'reduce', serviceWorkers:'block'});
             await page.clock.install();
@@ -34,7 +36,8 @@ for (const engine of [chromium, webkit]) {
                         submissions.push(new URLSearchParams(request.postData()));
                         return route.fulfill({contentType:'text/html', body:'<p>Selection captured</p>'});
                     }
-                    const name = url.href === order ? (state === 'before' ? 'before' : 'receipt')
+                    const name = url.href === again.origin+'/makers/cedar-grove-studio?section=products' ? 'shop'
+                        : url.href === order ? (state === 'before' ? 'before' : 'receipt')
                         : url.href === cart ? 'bag' : url.href === again.href ? state : null;
                     if (!name) return route.abort();
                     return route.fulfill({contentType:'text/html', body:html[name]});
@@ -81,6 +84,55 @@ for (const engine of [chromium, webkit]) {
                 assert.equal(submissions.length, count + 1);
                 return submissions.at(-1);
             };
+
+            if (scenario !== 'regular') {
+                state = scenario;
+                await page.goto(again.href);
+                const cards = page.locator('[data-repeat-item]');
+                const first = cards.first();
+                const checkbox = first.locator('[data-agree]');
+                await checkbox.tap();
+                if (scenario==='partial') {
+                    await cards.last().getByText('Ship to me',{exact:true}).tap();
+                    await quantity.last().fill('2');
+                }
+                const delta = await first.locator('[data-pickup-clock]').evaluate(el =>
+                    Date.parse(el.querySelector('time').dateTime) - Number(el.dataset.now));
+                await page.clock.fastForward(delta+1000);
+                await first.locator('[data-pickup-clock][data-closed]').waitFor({state:'attached'});
+                await page.waitForFunction(()=>!!document.querySelector('[data-agree]:disabled'));
+                const visit = first.locator('.repeat-expired a');
+                await visit.waitFor();
+                assert.match(await visit.getAttribute('href'),/\/makers\/[^?]+\?section=products$/);
+                assert.ok(await first.locator('[data-quantity]').isHidden());
+                assert.equal(await first.locator('input:enabled').count(),0);
+                assert.equal(submissions.length,0);
+                const omitted = await first.locator('[data-quantity]').getAttribute('name');
+                const prefix = omitted.slice(0,omitted.indexOf(']')+1);
+                assert.equal(await page.locator('form[data-shop-again]').evaluate((form,prefix) =>
+                    [...new FormData(form).keys()].some(key => key.startsWith(prefix)),prefix),false);
+                await check('expired-after-'+scenario);
+                if (scenario==='only') {
+                    assert.ok(await submit.isHidden() && await submit.isDisabled());
+                    assert.ok(await page.locator('[data-subtotal]').isHidden());
+                    await visit.tap();
+                    await page.waitForURL(again.origin+'/makers/cedar-grove-studio?section=products');
+                    await page.locator('#maker-goods').getByText('Cedar & pine soy candle',{exact:true}).first().waitFor();
+                    assert.equal(submissions.length,0);
+                } else {
+                    await summary(2,'$21.60');
+                    assert.equal(await submit.innerText(),'Add remaining items');
+                    const next = await quantity.last().getAttribute('name');
+                    const result = await send();
+                    assert.equal(result.get(next),'2');
+                    assert.equal(result.get(next.replace('[quantity]','[group]')),'shipping');
+                    assert.ok(![...result.keys()].some(name => name.startsWith(prefix)));
+                }
+                assert.deepEqual(errors,[]);
+                await page.close();
+                console.log(label,scenario,'expired pickup recovery passed');
+                continue;
+            }
 
             await page.goto(order);
             const link = page.getByRole('link', {name:'Shop again', exact:true});

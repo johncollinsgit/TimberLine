@@ -76,8 +76,8 @@
             <div><strong>{{ $submitted }} vendor {{ Str::plural('application', $submitted) }}</strong></div>
             <a class="button compact" href="{{ $applications }}">Review</a>
         @else
-            <div><strong>{{ $past ? 'Write a recap' : 'Market stories' }}</strong></div>
-            <a class="button compact" href="{{ route('marketplace.public.organizer.story', $market->id) }}">New post</a>
+            <div><strong>{{ $past ? 'Market recap' : 'Market stories' }}</strong></div>
+            <a class="button compact" href="{{ route('marketplace.public.organizer.story', $market->id) }}">{{ $past ? 'Write a recap' : 'New post' }}</a>
         @endif
     </div>
 @endif

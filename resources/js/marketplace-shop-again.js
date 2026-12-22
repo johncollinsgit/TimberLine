@@ -8,11 +8,12 @@ const submit = form?.querySelector('[data-add-again]');
 if (submit) {
     const cards = form.querySelectorAll('[data-repeat-item]');
     const update = () => {
-        let quantity = 0, subtotal = 0, invalid = '', needsDelivery = false;
+        let expired = 0, quantity = 0, subtotal = 0, invalid = '', needsDelivery = false;
         for (const card of cards) {
             const include = card.querySelector('[data-include]');
             const active = !include || include.checked;
             const choices = card.querySelector('fieldset');
+            const moveFocus = card.contains(document.activeElement);
             choices.disabled = !active;
             for (const clock of choices.querySelectorAll('[data-pickup-clock][data-closed]')) {
                 const row = clock.closest('.repeat-choice');
@@ -20,7 +21,22 @@ if (submit) {
                 radio.checked = false;
                 radio.disabled = true;
                 row.querySelector('input[type=hidden]').disabled = true;
-                row.querySelector('[data-agree]').checked = false;
+                const agreement = row.querySelector('[data-agree]');
+                if (agreement) agreement.checked = false;
+            }
+            // Disable the whole line, including a single item's hidden include marker.
+            // Another method always requires the shopper's own choice.
+            const closed = card.querySelector('.repeat-expired');
+            if (closed && !choices.querySelector('input[type=radio]:not([disabled])')) {
+                expired++;
+                if (closed.hidden) {
+                    closed.hidden = false;
+                    card.querySelectorAll('input').forEach(field => { field.disabled = true; });
+                    card.querySelector('[data-available]').textContent = 'Pickup closed. Item excluded.';
+                    if (moveFocus) closed.querySelector('a').focus({preventScroll:true});
+                }
+                choices.disabled = true;
+                continue;
             }
             const option = card.querySelector('input[type=radio]:checked');
             const units = card.querySelector('[data-quantity]');
@@ -31,12 +47,8 @@ if (submit) {
             const limit = card.querySelector('[data-available]');
             let message = '';
             if (active && !option) {
-                if (!choices.querySelector('input[type=radio]:enabled')) {
-                    message = 'Pickup has closed for this item.';
-                } else {
-                    message = choices.querySelector('[data-pickup-clock][data-closed]')
-                        ? 'Pickup has closed. Choose another delivery option.' : 'Choose a new delivery option.';
-                }
+                message = choices.querySelector('[data-pickup-clock][data-closed]')
+                    ? 'Pickup has closed. Choose another delivery option.' : 'Choose a new delivery option.';
             } else if (active && count > maximum) {
                 message = 'Only ' + maximum + ' available here.';
             }
@@ -55,6 +67,9 @@ if (submit) {
             quantity += count;
             subtotal += count * Number(card.dataset.repeatItem);
         }
+        submit.closest('.repeat-summary').hidden = expired === cards.length;
+        const action = expired && quantity ? 'Add remaining items' : 'Add to bag';
+        if (submit.textContent !== action) submit.textContent = action;
         submit.disabled = needsDelivery || Boolean(invalid) || quantity === 0;
         form.querySelector('[data-subtotal]').textContent = invalid ? '' : money.format(subtotal / 100);
         form.querySelector('[data-units]').textContent = invalid || quantity + (quantity === 1 ? ' item' : ' items');

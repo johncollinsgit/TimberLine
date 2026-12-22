@@ -14,6 +14,8 @@ use Illuminate\Validation\ValidationException;
 
 final class ProductReviews
 {
+    private const PER_PAGE = 5;
+
     public function __construct(private VerifiedPurchase $purchase) {}
 
     /** Called with an order already scoped by Order::forBuyer. A guest email match is insufficient. */
@@ -103,16 +105,31 @@ final class ProductReviews
             return null;
         }
 
-        return ProductReview::visibleTo($viewer)->where('listing_id', $listing->id)
-            ->where('maker_id', $listing->maker_id)->latest('published_at')->latest('id')
-            ->simplePaginate(5, ['id', 'rating', 'body', 'published_at'], 'reviews')
-            ->withQueryString()->fragment('product-reviews');
+        $reviews = ProductReview::visibleTo($viewer)->where('listing_id', $listing->id)
+            ->where('maker_id', $listing->maker_id);
+        $page = null;
+        // Resolve the position against this viewer's feed, including ties and blocks.
+        $focus = request()->integer('review');
+        if ($viewer && $focus > 0) {
+            $target = (clone $reviews)->where('identity_id', $viewer->id)->find($focus);
+            if ($target) {
+                $ahead = (clone $reviews)->where(fn ($q) => $q->where('published_at', '>', $target->published_at)
+                    ->orWhere(fn ($tie) => $tie->where('published_at', $target->published_at)->where('id', '>', $target->id)))->count();
+                $page = intdiv($ahead, self::PER_PAGE) + 1;
+            }
+        }
+
+        return $reviews->select(['id', 'rating', 'body', 'published_at'])
+            ->selectRaw('case when identity_id = ? then 1 else 0 end as own_review', [$viewer?->id])
+            ->latest('published_at')->latest('id')
+            ->simplePaginate(self::PER_PAGE, ['*'], 'reviews', $page)
+            ->appends(request()->except(['review', 'reviews']))->fragment('product-reviews');
     }
 
     public function report(Identity $viewer, int $id, string $reason): void
     {
         DB::transaction(function () use ($viewer, $id, $reason): void {
-            $review = ProductReview::visibleTo($viewer)->lockForUpdate()->findOrFail($id);
+            $review = ProductReview::visibleTo($viewer)->where('identity_id', '!=', $viewer->id)->lockForUpdate()->findOrFail($id);
             $review->reports()->firstOrCreate(['identity_id' => $viewer->id], ['reason' => $reason, 'created_at' => now()]);
         }, 3);
     }

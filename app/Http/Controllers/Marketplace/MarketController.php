@@ -87,7 +87,7 @@ class MarketController extends Controller
         $venue = config('marketplace_venues')[$market->source?->venue_slug] ?? null;
 
         app(\App\Services\Marketplace\MarketNotices::class)->attach($market->newCollection([$market]));
-        $pickupOffers = app(EventPickupCatalog::class)->available($market);
+        $pickupOffers = $market->ends_at->isFuture() ? app(EventPickupCatalog::class)->available($market) : collect();
 
         app(MarketCovers::class)->attach($market->newCollection([$market]));
 
@@ -149,7 +149,7 @@ class MarketController extends Controller
         $following = $canFollow && $planner && app(MarketFollows::class)->following($planner, $venue);
         $cover = $pages->cover($dates->first(), $profile['address']);
         $post = $dates->first() ? app(MarketCovers::class)->instagram($dates->first()) : null;
-        $makers = $pages->makers($dates, $event !== null && ! $event->hasCancellationNotice);
+        $makers = $pages->makers($dates, $event !== null && $event->ends_at->isFuture() && ! $event->hasCancellationNotice);
         $dates = $dates->filter(fn ($date) => $date->ends_at->isFuture())->values();
         $attending = $planner ? DB::table('marketplace_market_rsvps')->where('identity_id', $planner->id)
             ->whereIn('market_id', $dates->modelKeys())->pluck('market_id')->all() : [];

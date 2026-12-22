@@ -143,6 +143,9 @@ a.shop-product-link:active .shop-maker-photo { opacity: .9; }
 .shop-good-title { margin: .65rem 0; align-items: baseline; }
 .shop-good-title h1 { font-size: clamp(1.6rem, 2.4vw, 2.2rem); line-height: 1.15; margin: 0; min-width: 0; }
 .shop-good-title .detail-price { margin: 0; color: var(--leaf); font-weight: 700; font-size: 1.25rem; }
+.shop-good-summary #product-actions { scroll-margin-top: 25vh; }
+.shop-good-summary #product-actions [data-item-login] { display: inline-flex; align-items: center; gap: 8px; justify-content: center; min-height: 46px; }
+.shop-good-path [data-shop-origin].button, .shop-good-summary .shop-tools .button { border-radius: 10px; }
 .shop-good-summary .button { min-height: 46px; line-height: 1.25; white-space: normal; width: 100%; padding: 10px; }
 .shop-good .shop-good-maker .shop-save-form { margin: 0; }
 .shop-good .shop-good-maker .shop-save-action, .shop-good-summary .shop-tools .text-link, .studio-pickup .studio-directions {
@@ -197,7 +200,7 @@ a.shop-product-link:active .shop-maker-photo { opacity: .9; }
     .shop-good-intro .product-gallery:not(:empty) { display: flex; flex-direction: row; overflow-x: auto; scroll-snap-type: x mandatory; }
     .shop-good-intro .product-gallery > * { flex: 0 0 100%; scroll-snap-align: center; }
     .shop-good-summary .button { width: 100%; text-align: center; }
-    .shop-good-path { gap: .5rem; margin-bottom: 4px; }
+    .shop-good-path { gap: .5rem; margin-block: 4px 10px; }
     .shop-good-path a { min-width: 44px; }
     .shop-good .product-market-section > .heading-row { row-gap: 4px; margin-bottom: 10px; }
     .shop-good-links a { font-size: .875rem; }

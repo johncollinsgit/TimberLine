@@ -18,7 +18,7 @@
         @endif
         @if($identity)
             <a href="{{ route('marketplace.public.account.orders') }}">My Orders</a>
-            <a href="{{ route('marketplace.public.account.favorites') }}">Saved Finds</a>
+            <a href="{{ route('marketplace.public.account.favorites', ['view' => 'saved']) }}">Saved Finds</a>
         @endif
     </aside>
     <div class="stories-main">
@@ -63,19 +63,27 @@
                 @include('marketplace.partials.feed-entries')
             @endif
             @if(!$starting && $posts->isEmpty())
-                <div class="craft-empty stories-start">
-                    <h2>{{ $following && !$identity ? 'See who you follow' : 'Find makers near you' }}</h2>
-                    @if($following && !$identity)
-                        <a class="button" href="{{ route('marketplace.public.account') }}">Sign in</a>
-                    @else
+                @if($following && !$identity)
+                    <div class="following-welcome">
+                        <img src="/images/marketplace/welcome/maker.webp" alt="" width="640" height="360">
+                        <div>
+                            <h2>Follow your favorite makers</h2>
+                            <p>See new work and market dates, newest first.</p>
+                            <a class="button" href="{{ route('marketplace.public.account', ['role' => 'customer', 'return_to' => 'following']) }}">Sign in</a>
+                            <a class="button secondary" href="{{ route('marketplace.public.makers') }}">Browse makers</a>
+                        </div>
+                    </div>
+                @else
+                    <div class="craft-empty stories-start">
+                        <h2>Find makers near you</h2>
                         <p>Follow a maker to see their newest posts here.</p>
-                    @endif
-                    <form action="{{ route('marketplace.public.makers') }}" method="get" role="search">
-                        <input type="search" name="q" maxlength="100" placeholder="City or maker name" aria-label="City or maker name">
-                        <button class="button compact">Find makers</button>
-                    </form>
-                    <a class="button secondary" href="{{ route('marketplace.public.markets') }}">Explore market dates</a>
-                </div>
+                        <form action="{{ route('marketplace.public.makers') }}" method="get" role="search">
+                            <input type="search" name="q" maxlength="100" placeholder="City or maker name" aria-label="City or maker name">
+                            <button class="button compact">Find makers</button>
+                        </form>
+                        <a class="button secondary" href="{{ route('marketplace.public.markets') }}">Explore market dates</a>
+                    </div>
+                @endif
             @endif
             @if(!$starting && $posts->nextPageUrl())
                 <a class="feed-page-link" data-feed-next rel="next" href="{{ $posts->nextPageUrl() }}">Load more</a>

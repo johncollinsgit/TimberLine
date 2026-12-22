@@ -1,3 +1,5 @@
+import {watchArrival} from './marketplace-product-return.js';
+
 // A transient hand-off within this tab. Never store feed content or viewing progress.
 const key = 'mm.watch.place.v1';
 const ordinary = event => !event.defaultPrevented && !event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
@@ -60,7 +62,9 @@ function back(link) {
     // A product round trip can reload the player after the one-use arrival was consumed.
     const stored = history.state?.watchOrigin;
     const returning = performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
-    const prior = returning && stored?.path?.startsWith('/') ? stored : null;
+    const viaLogin = document.querySelector('[data-clips]') ? watchArrival().playback?.origin : null;
+    const prior = returning && stored?.path?.startsWith('/') ? stored
+        : /^\/(?:stories|watch)(?:[?#]|$)/.test(viaLogin?.path) ? viaLogin : null;
     if (!prior && !document.referrer) return;
     const source = new URL(prior?.path || document.referrer, location.href);
     if (source.origin !== location.origin || !sourcePage(source)) return;
@@ -74,7 +78,7 @@ function back(link) {
     const video = location.pathname.match(/^\/watch\/(\d+)$/)?.[1];
     if (place) source.hash = place.id;
     else if (!prior && video) source.hash = (community ? 'post-video-' : 'watch-card-') + video;
-    if (!prior) {
+    if (!prior || viaLogin) {
         const watchOrigin = {path: source.pathname + source.search + source.hash, place};
         try { history.replaceState({...history.state, watchOrigin}, ''); } catch { /* Native Back still works. */ }
     }

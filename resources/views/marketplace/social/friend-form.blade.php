@@ -29,7 +29,7 @@
             @if($edge?->accepted)
                 <button class="button secondary compact" name="action" value="remove">Remove friend</button>
             @endif
-            <small>Blocking clears this connection and stops new friend requests.</small>
+            <small>{{ $friendKind === 'person' ? 'Hides each other’s posts and comments while signed in. Ends friendships and requests.' : 'Blocking clears this connection and stops new friend requests.' }}</small>
             <button class="button secondary compact" name="action" value="block">Block profile</button>
         </details>
         @endempty

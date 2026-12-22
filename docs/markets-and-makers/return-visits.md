@@ -13,7 +13,7 @@ This is the product plan for the period between market days. Keep the [invited p
 
 [Compare maker posts](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/changes/studio-write/m) · [Market introductions](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/changes/studio-intro/m) · [Friends and privacy](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/changes/studio-request/m)
 
-[Posting and review](home-and-stories.md#posts-from-a-phone) now covers photo posts, journals, date-specific introductions, recaps and interruptions. The approved roster opens a maker-specific introduction. Removing the maker keeps the discussion and market link while replacing directions with a lineup notice. The walkthrough uses isolated accounts and the changes retain existing access checks and posting restrictions.
+[Posting and review](home-and-stories.md#posts-from-a-phone) now covers photo posts, journals, date-specific introductions, recaps and interruptions. Reopening a draft that had a photo requires the author to reattach it or choose Skip photo. The approved roster opens a maker-specific introduction. Removing the maker keeps the discussion and market link while replacing directions with a lineup notice. The walkthrough uses isolated accounts and the changes retain existing access checks and posting restrictions.
 
 ## Delivery plan
 
@@ -36,7 +36,17 @@ The optional `MARKETPLACE_TOP_MAKER_PREVIEW` flag defaults to false. Approved ow
 
 For isolated UI checks, build the Vite assets, run MakerQualityTest with `MAKER_QUALITY_FIXTURES=1` and run `node scripts/qa/marketplace-maker-quality.mjs`. HTTP tests verify storage and authorization. Chromium and WebKit use isolated rendered pages with simulated responses.
 
+## Saved finds and Top 8
+
+Saved finds opens the saved products view. A shop’s Your Top 8 action and the Maker fan Passport stamp open the ranked makers. The saved, liked and maker lists have separate URLs. The existing favorites URL opens the first populated list. Private product choices stay off the shared list and no preference changes on navigation.
+
+Sharing is optional. A shopper can create a link, send or copy it, inspect the public view and turn it off. Turning off sharing revokes the URL. The public Passport shows the ranked list only with the existing profile and Passport visibility settings and an active share link. A shop page identifies additions to a shared list. If the sharing state changes between loading the shop and adding a maker, the server rejects the stale action before adding a maker or generating a notification. Unavailable makers stay out of the list. When none remain visible, the owner can still disable sharing.
+
+Run CustomerFavoritesTest with `FAVORITES_FIXTURES=1` after the Vite build, then run `node scripts/qa/marketplace-favorites.mjs`. The browser script uses local fixtures and substitutes for writes, clipboard and device sharing. HTTP tests verify access, ranking, private choices, stale actions and link revocation.
+
 ## Following local makers
+
+Guests can browse makers or sign in to return to Following. The fixed destination survives password, email, password setup and Facebook sign-in. It never follows a maker on its own. A block by either person filters both Community feeds and the sidebar before pagination. It also excludes shops where the other person is an active member from suggestions and prevents a stale Follow button from adding them. Unfollow remains available.
 
 Following opens local suggestions when empty. A shopper can follow several makers, undo a selection or retry an interrupted request. See posts and the Following tab open the chronological feed. Find makers returns to the picker. Default suggestions skip existing follows. A direct search shows existing follows as checked. No private town is added to the URL. The desktop sidebar links to the member’s followed shops. Without JavaScript each follow opens Following immediately.
 
@@ -52,17 +62,43 @@ Stripe owns consent, saving for on-session use, choosing another card and remova
 
 Run NativeMarketplaceTest with MARKETPLACE_CONSOLE_FIXTURES=1 and the current Vite build, then `node scripts/qa/marketplace-card-window.mjs`. The browser uses offline controls. Separately verify an unchecked save box, decline and retry, a different shopper, re-entry after signing out, a subsequent purchase, removal and a bank challenge on the real sandbox form before enabling this feature.
 
+### Interrupted checkout
+
+For an idle payment form linked to a Stripe customer, switching apps or leaving the page conceals the checkout body. On return the original order status endpoint checks the session and buyer before revealing the form. A failed connection keeps it hidden and offers a retry. A different buyer returns to the bag. Only an active card-ready response with time remaining restores the form. This read cannot approve a pilot payment, create another Stripe session, renew stock or send a confirmation. An active wallet or bank confirmation follows the existing payment reconciliation path.
+
+Run the card window browser suite after exporting current fixtures. The offline payment stand-in exercises a simulated app switch, a cached page return, a temporary outage, retry and a rejected member. Validate a physical app switch and wallet handoff separately when testing a supported device. These tests leave the saved-card flag unchanged.
+
 ### Stripe form evidence, December 21, 2026
 
 A local rendering of the signed-in card window used real Stripe.js, sandbox PaymentIntents with manual capture and fresh Customer Sessions in the dedicated test account. The bag access and refresh responses were local fixtures. The save choice started clear. The first card declined. Explicit opt-in on retry produced an authorization. A fresh browser showed the saved Visa. Choosing another card and returning to Saved caused no authorization. Place order authorized a second test payment. Removal detached the card at Stripe and a fresh session showed no card. A separate test customer saw no saved method. A simulated 3D Secure challenge reached authorization with Save unchecked, and Stripe listed no attached card for that customer. All temporary authorizations were canceled and test customers removed. No funds were captured.
 
 The wallet element rejected a row limit combined with disabled overflow. Keep overflow automatic with a row limit. Keep the card form expanded and Link out of both elements. Require a matching sandbox publishable key for the same platform that creates the intent. Only accept sessions that confirm saving for on-session use, removal and explicit redisplay. Otherwise fall back to one-time entry. These checks do not verify a real device wallet, a full deployed sign-in cycle, live money or production availability.
 
+## Opening video notifications
+
+Show only the public display name and an excerpt of the current approved comment. Use the video's maker image if available. The notification list and its open action both check the recipient's inbox, current membership, blocks, edition, publication, playable media and comment settings. Messages stay separate. The open action is a CSRF-protected POST. The server chooses the target from the notice, clears that single unread flag and redirects to the existing public discussion URL. No notification key or account information goes into the shared URL. If the discussion disappears while the list is open, return to notifications with a short explanation. The public discussion permalink retains its existing behavior.
+
+Build Vite, then run VideoCommentsTest with BASKET_PREVIEW_FIXTURES=1. Run node scripts/qa/marketplace-video-alerts.mjs for shopper and maker trips at four widths in Chromium and WebKit. VIDEO_ALERT_OUTPUT sets the local capture prefix. Browser fixtures use a loopback redirect. The feature tests cover the real permission checks, read state, replay, moderation and selection of older answers.
+
+## Signing in from a Short
+
+A guest who chooses Follow sees the maker and an explicit **Sign in and follow** action. After sign-in the server rechecks the published Short, playable file and maker. The player reads the follow state from the signed-in response. A missing film can still lead to the followed maker's page. A return destination alone can never follow a maker.
+
+Ask, Like and Report reopen the relevant control. The shopper must still type and submit a comment, press Like or send a report. Signing in does none of these. The browser keeps only the clip ID, revision, position, playback state and public feed location for up to 20 minutes in the same tab. It discards the timestamp for an edited clip. No draft, password or verification link goes into that handoff. When browser storage is unavailable the account flow can still return to the Short.
+
+Run BasketWatchTest with BASKET_PREVIEW_FIXTURES=1 after building Vite. CLIP_LOGIN_ONLY=1 runs the focused sign-in trips in scripts/qa/marketplace-basket-watch.mjs. CLIP_LOGIN_OUTPUT selects a local capture prefix. The player uses a synthetic clip and the browser intercepts account writes. Application tests verify real records in an isolated database.
+
 ## Returning from a featured item
 
 The product drawer gives each reviewed option its own price, product button and private save. Save privately bookmarks that item. It does not follow the shop, add to the public discussion or select another finish. The listing links back to the video for same-site visits. Browser Back reopens the selected tag with a fresh check. A failed request offers a retry. A missing option leads back to the shop.
 
 An immediate return uses the player's browser history entry and checks the clip and edition. It carries no new watch-library preference, public timestamp or save state in shared links. The player respects reduced motion, data saving and autoplay limits. A paused video stays paused. A playing tag resumes on closing the drawer where supported. The Community or Watch card is the next return destination in the design preview.
+
+A guest opening a tagged marketplace item can sign in or create an account. The public listing ID travels through the password, email or provider flow. After authentication the server checks the current listing and maker and uses the current slug. An unavailable listing returns to Shop. A separate tap is required to save or like. This handoff has no effect on checkout or the shopper's default workspace.
+
+For a same-tab sign-in, Back to video can restore the tagged option and paused time for up to 20 minutes. A new tab or browser can still open the product from the email link. The link carries no playback state. Browser storage contains no authentication details. A return to a different film or revision discards the old position.
+
+Run the guest browser case with CLIP_GUEST_ONLY=1 and set GUEST_OUTPUT to a local screenshot prefix if needed. CustomerFavoritesTest and CommunityLoginTest cover sign-in and provider callbacks with fake mail and providers.
 
 Build Vite and run BasketWatchTest, ClipShopTest, CustomerFavoritesTest, VideoCommentsTest and CommunityTest with BASKET_PREVIEW_FIXTURES=1. Run node scripts/qa/marketplace-basket-watch.mjs to test the return trip in Chromium and WebKit with a local video and rendered pages. CLIP_ITEM_ONLY=1 selects the product flow. CLIP_ITEM_OUTPUT sets the capture prefix. The isolated application tests cover the underlying preference, response and visibility rules.
 
@@ -149,7 +185,7 @@ The private walkthrough uses a one-star example. It shows actual screens rendere
 - Report a problem privately opens the support form on the receipt or review. It sends only the support message and validated order context to marketplace support. Repeating an unchanged request returns the original reference. Editing a delivered request requires a separate confirmation. Support reports never publish a review, contact the maker or grant a stamp. The optional return study counts the new report once per order, without collecting text.
 - At submission, verify the signed-in member and order email, retained value, fulfillment or event handoff, active listing and maker, prior shop memberships, payment holds and returns. A guest email match alone does not qualify. Recheck the purchase under a lock. One unique review belongs to each order line across retries and quantity changes.
 - Operators use Community moderation. Review text appears without the star rating in the queue. Publishing, rejecting, hiding or dismissing reports requires an authorized operator and creates an audit entry. Rejections and removals require a reason. Reports alone leave a review visible. The shopper can withdraw a review even after a refund. Withdrawal removes rating and body and keeps a record to prevent another award.
-- Public product pages show approved reviews for that exact listing and maker. Editorial items require a confirmed catalog binding. The public view omits reviewer names, profiles, order references and private feedback. Signed-in viewers can report a review. Blocked relationships and inactive authors are excluded.
+- Public product pages show approved reviews for that exact listing and maker. Editorial items require a confirmed catalog binding. The public view omits reviewer names, profiles, order references and private feedback. Other signed-in viewers can report a review. The author can open **Manage my review**. That route checks review ownership and order access again. The public product link carries only the review identifier. It locates the author’s page using visible reviews in publication order, with higher IDs first for ties. Blocked relationships and inactive authors are excluded. A full refund explains the missing stamp only on the private review screen.
 - Display one private, nonmonetary review stamp on the receipt and review status for each published, eligible line. Every rating gets the same treatment. A full refund removes recognition and leaves the review available. This never grants Passport pickup progress, a coupon, cash, a MarketPerks redemption or a change in maker payouts.
 
 ### Release and verification
@@ -167,6 +203,7 @@ Run ProductReviewsTest, OrderFeedbackTest and CommunityTest in the isolated test
 - Use the event pickup schedule for paid orders. Queue one buyer reminder per order and market starting 24 hours before opening, including a later payment before the end of the market. Recheck the current date, market status, remaining quantities, identity, sender, merchant scope and delivery suppression. Skip collected, refunded, canceled or rerouted items. Avoid sending a second voluntary reminder for the paid visit. Keep optional text messages subject to verified consent and current event preferences.
 - Applications use one market per submission. Restore the intended event after sign-in and show existing drafts or decisions. Save alert choices per member, maker and market. The application alert preview is limited to local and testing environments with MARKETPLACE_BASKET_DESIGN_PREVIEW enabled.
 - [Shop again](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/again) is a fresh basket. Recheck ownership, variant, availability, current pricing and pickup terms. Do not silently add suggested products, charge the shopper or change an old receipt. Keep hosted checkout separate.
+- When a deadline passes on Shop again, disable the expired offer and clear its consent. Keep other options for that product available for explicit selection. With no options left, omit that line from the total and form, offer the maker’s shop and retain other lines. Only a shopper action adds the remaining items. The server rejects an expired selection as a whole, leaving the existing bag intact. Build assets, run ShopAgainTest with BASKET_PREVIEW_FIXTURES=1 and use node scripts/qa/marketplace-shop-again.mjs to exercise both expiration paths.
 
 Apply the RSVP choices and application alert migrations before enabling these paths. MARKETPLACE_MARKET_REMINDERS and MARKETPLACE_SHOP_AGAIN default to off. Required transactional pickup reminders also depend on the existing order mail configuration and scheduler. Verify mail and callback delivery in an authorized environment before enabling the pickup rollout. Private screenshots and in-memory delivery tests do not establish live readiness.
 
@@ -192,6 +229,14 @@ Reuse the existing Marketing Desk social publisher, its permission checks and pe
 - Prevent loops across platforms and duplicate imports after retries. Check revocation and deletion handling. Start with explicit review. Verify account eligibility, platform permissions and reuse terms before introducing an optional automatic sync.
 
 No automatic Facebook or Instagram feed has been enabled in Community.
+
+## Returning after a market
+
+At the scheduled end time the organizer can submit a recap with an optional confirmed maker. The event keeps its local date, approved lineup, maker pages, market posts and existing follow action. Both event layouts stop showing booth numbers, calendar and visit prompts, pickup deadlines and order instructions. No reservation or fulfillment record changes. The event directory heart still saves to this device.
+
+The recap shortcut selects the latest published, unreported top-level recap for the exact date from an active account that still represents the market. It respects blocks in either direction. The shortcut stays hidden for a cancellation notice, a date moved into the future or an unlisted date. The shared link goes to the original discussion and the featured maker opens their current shop.
+
+Run CommunityTest with RECAP_FIXTURES=1 and then run node scripts/qa/marketplace-recap.mjs. HTTP tests cover submission, approval, blocks, reporting, end time and loss of organizer access. The browser uses isolated rendered pages and captures the form locally. It exercises draft recovery and the shopper route through the approved recap, roster and shop.
 
 ## Correcting a pending post
 
@@ -223,3 +268,11 @@ Build the app and run BringShopTest with MAKER_PHOTO_FIXTURES=1, then run node s
 Catalog connected means a maker can choose products. The Shopify checkout row shows Test only for a development store and Off when paid access is unavailable or the specific installation is outside the launch selection. Check eligibility opens seller setup. It is never a promise that an item can be bought. Review Shopify billing is offered for supported paid stores. Choosing Shop Pay does not enable marketplace sales, accept commission terms or change billing. Existing per-item, stock, ownership and checkout checks still apply.
 
 Build the assets and run EvergroveChannelInstallationTest with MARKETPLACE_CONSOLE_FIXTURES=1, then run node scripts/qa/marketplace-shopify-settings.mjs. The isolated test changes a preference and verifies the checkout status stays separate.
+
+### Personal blocks in discussions
+
+A personal block works in both directions while signed in. Filter authors and the parents of replies before pagination in Community, the photo viewer and Shorts. Recheck discussion links, photos, reply alerts and likes. If the top comment is hidden, leave its badge out. Keep the same winner for everyone else. Recheck the parent before publishing a pending reply.
+
+Private members can manage their own personal blocks from a public profile and the Friends tab without enabling discovery. Unblocking leaves prior friendships disconnected. Public content remains available to guests. Authors retain their own history and withdrawal controls. Moderator review and maker-to-maker connections have separate permissions.
+
+Build Vite, run CommunityTest, SocialNetworkTest and VideoCommentsTest with BLOCK_FIXTURES=1, then run node scripts/qa/marketplace-blocks.mjs. PHP covers persistence, visibility, blocked submissions and unblocking. The browser submits to isolated fixtures and checks the controls and the return to Friends on four screen widths.

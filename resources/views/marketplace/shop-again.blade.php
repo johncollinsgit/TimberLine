@@ -102,6 +102,12 @@
                                 </div>
                             @endforeach
                         </fieldset>
+                        @if(collect($choices)->contains(fn ($option) => isset($option['window'])))
+                            <div class="repeat-expired" hidden>
+                                <span>Pickup closed</span>
+                                <a class="button secondary" href="{{ route('marketplace.public.maker', ['slug' => $line->maker->slug, 'section' => 'products']) }}">Visit shop</a>
+                            </div>
+                        @endif
                     @elseif($item['changed'])
                         <div class="repeat-missing">
                             <span>Check the current options.</span>
@@ -112,11 +118,7 @@
                     @elseif($line->maker?->status === 'approved')
                         <div class="repeat-missing">
                             <span>{{ $product && $ready ? 'No delivery available' : 'Unavailable' }}</span>
-                            @if($product && $ready)
-                                <a class="button secondary" href="{{ route('marketplace.public.product', $product->slug) }}">View item</a>
-                            @else
-                                <a class="button secondary" href="{{ route('marketplace.public.maker', $line->maker->slug) }}">Visit shop</a>
-                            @endif
+                            <a class="button secondary" href="{{ route('marketplace.public.maker', ['slug' => $line->maker->slug, 'section' => 'products']) }}">Visit shop</a>
                         </div>
                     @else
                         <p>This item is no longer available.</p>

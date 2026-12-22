@@ -23,6 +23,13 @@ class VideoComments
         return CommunityEntry::published($films);
     }
 
+    public static function discussionUrl(CommunityEntry $item): string
+    {
+        return route('marketplace.public.watch.show', [
+            'videoId' => $item->video_id, 'comments' => $item->video_id, 'answer' => $item->id,
+        ]).'#answer-'.$item->id;
+    }
+
     public static function blocked(int $one, int $two): bool
     {
         return DB::table('marketplace_friendships')->where([
@@ -43,8 +50,8 @@ class VideoComments
             $origin = Crypt::encryptString(json_encode([$video->id, max(1, $request->integer('page', 1)), $request->filled('maker')], JSON_THROW_ON_ERROR));
         }
         $page = $request->integer('comments') === $video->id ? max(1, min(10000, $request->integer('comments_page'))) : 1;
-        $visible = CommunityEntry::published($video->id)->where('video_revision', $video->revision);
-        $top = TopComment::video($video->id, $video->revision);
+        $visible = CommunityEntry::published($video->id)->forParticipant($viewer)->where('video_revision', $video->revision);
+        $top = TopComment::video($video->id, $video->revision, $viewer);
         $focus = null;
         if ($request->integer('comments') === $video->id && $request->integer('answer') > 0) {
             $focus = (clone $visible)->find($request->integer('answer'));
@@ -98,7 +105,7 @@ class VideoComments
             $liked ? $likes->insertOrIgnore($pair) : $likes->where($pair)->delete();
 
             return [$video, ['liked' => $item->likes()->where('identity_id', $viewer->id)->exists(),
-                'likes' => $item->likes()->count(), 'top' => TopComment::video($videoId, $revision)]];
+                'likes' => $item->likes()->count(), 'top' => TopComment::video($videoId, $revision, $viewer)]];
         }, 3);
     }
 

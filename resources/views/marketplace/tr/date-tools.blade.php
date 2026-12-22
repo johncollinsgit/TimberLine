@@ -16,12 +16,16 @@
         @include('marketplace.plus.save')
         <a href="https://calendar.google.com/calendar/render?{{ $calendar }}">Add to Google Calendar</a>
     @endif
-    <a href="{{ route('marketplace.public.community.index', ['market'=>$market->slug]) }}">Organizer posts &amp; photos</a>
+    @if($pastDate)
+        @include('marketplace.partials.market-recap')
+    @else
+        <a href="{{ route('marketplace.public.community.index', ['market'=>$market->slug]) }}">Organizer posts &amp; photos</a>
+    @endif
     @if(!$claimed && $end->isFuture())
         <a href="{{ route('marketplace.public.organizer.setup', ['claim_market'=>$market->id]) }}">Claim this market</a>
     @endif
 </div>
-@if(!$cancelled && $market->pickup_location_id)
+@if(!$cancelled && !$pastDate && $market->pickup_location_id)
     <details class="pickup-info"><summary>Reserve for event pickup</summary>
         @include('marketplace.partials.event-pickup-details')
         @forelse($pickupOffers as $offer)

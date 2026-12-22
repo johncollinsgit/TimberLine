@@ -1,11 +1,15 @@
 <?php
 
+use App\Mail\MarketplaceSignInMail;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 
@@ -128,7 +132,6 @@ it('keeps each tagged option attached to its private save and its own product pa
     ($this->film)('First film', ['format' => 'long']);
     $clip = ($this->film)('Along the stalls');
     $viewer = Identity::create(['email' => 'pottery@example.test', 'active' => true]);
-    $this->withSession(['marketplace_identity' => $viewer->id]);
     $base = $this->origin.'/watch/'.$clip->id;
     foreach (['Moss', 'Oat'] as $n => $finish) {
         $cup = $clip->maker->listings()->create(['slug' => 'cup-'.strtolower($finish), 'title' => 'Stoneware cup', 'variant_label' => $finish,
@@ -138,6 +141,21 @@ it('keeps each tagged option attached to its private save and its own product pa
     }
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
         $this->withVite();
+    }
+    $guest = $this->get($this->origin.'/products/cup-oat')->assertOk()->assertSee('data-item-login')->assertSee('return_item='.$cup->id);
+    $login = $this->get($this->origin.'/account?role=customer&return_item='.$cup->id)->assertOk()
+        ->assertSee('name="return_item" value="'.$cup->id.'"', false)->assertSeeText('Stoneware cup · Oat');
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $directory = storage_path('framework/testing/basket-review');
+        File::ensureDirectoryExists($directory);
+        File::put($directory.'/tagged-guest.html', $guest->getContent());
+        File::put($directory.'/tagged-login.html', $login->getContent());
+        File::put($directory.'/tagged-preview.html', $this->get($base)->assertOk()->getContent());
+        File::put($directory.'/tagged-browse.html', $this->getJson($base.'/shop')->assertOk()->json('html'));
+    }
+    $this->withSession(['marketplace_identity' => $viewer->id]);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        File::put($directory.'/tagged-member.html', $this->get($this->origin.'/products/cup-oat')->assertOk()->getContent());
     }
     $film = $this->get($base)->assertOk()->assertSee('data-clip-cues', false)->assertSee('Stoneware cup');
     $shop = $this->getJson($base.'/shop')->assertOk()->json('html');
@@ -166,3 +184,71 @@ it('keeps each tagged option attached to its private save and its own product pa
     }
     Http::assertNothingSent();
 });
+
+it('returns to a public Short without applying the requested action on sign-in except an explicit follow', function (string $panel) {
+    Mail::fake();
+    ($this->film)('First film', ['format' => 'long']);
+    $clip = ($this->film)('Along the stalls');
+    $url = $this->origin.'/watch/'.$clip->id;
+    $account = $this->origin.'/account';
+    $intent = ['role' => 'customer'];
+    if ($panel === 'follow') {
+        $intent += ['maker' => $clip->maker->slug, 'follow' => '1'];
+    }
+    $intent['return_clip'] = $clip->id.'-'.$panel;
+    $login = $account.'?'.http_build_query($intent);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $guest = $this->get($url)->assertOk()->assertSee($login);
+    $page = $this->get($login)->assertOk()->assertSee('name="return_clip" value="'.$intent['return_clip'].'"', false);
+    $viewer = Identity::create(['name' => 'Robin', 'email' => 'robin@example.test', 'active' => true]);
+    if ($panel === 'follow') {
+        $page->assertSeeText('Sign in and follow');
+        IdentityFactor::create(['identity_id' => $viewer->id, 'version' => 1, 'password_hash' => Hash::make('example-local')]);
+        $response = $this->post($account.'/password', [...$intent, 'email' => $viewer->email, 'password' => 'example-local']);
+    } else {
+        $this->post($account.'/link', [...$intent, 'email' => $viewer->email, 'entry' => 'signin'])->assertRedirect();
+        $link = Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl;
+        $this->get($link)->assertOk()->assertSee('name="return_clip" value="'.$intent['return_clip'].'"', false);
+        $response = $this->post($link);
+    }
+    $response->assertRedirect($url.'#resume-'.$panel);
+    $member = $this->get($url)->assertOk()->assertSee('data-like-url');
+    $this->assertDatabaseCount('marketplace_maker_follows', (int) ($panel === 'follow'));
+    $this->assertDatabaseCount('marketplace_community_entries', 0);
+    $this->assertDatabaseCount('marketplace_product_preferences', 0);
+    $this->assertDatabaseCount('marketplace_social_reports', 0);
+    $this->assertDatabaseCount('marketplace_video_likes', 0);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $dir = storage_path('framework/testing/basket-review');
+        File::ensureDirectoryExists($dir);
+        File::put($dir.'/return-guest.html', $guest->getContent());
+        File::put($dir.'/return-login-'.$panel.'.html', $page->getContent());
+        File::put($dir.'/return-member-'.$panel.'.html', $member->getContent());
+    }
+    Http::assertNothingSent();
+})->with(['comments', 'report', 'like', 'follow']);
+
+it('rechecks the Short and rejects mismatched follow destinations when consuming a sign-in link', function (string $scenario) {
+    Mail::fake();
+    $clip = ($this->film)('Along the stalls');
+    $viewer = Identity::create(['email' => 'pat@example.test', 'active' => true]);
+    $intent = ['entry' => 'signin', 'role' => 'customer', 'email' => $viewer->email, 'return_clip' => $clip->id.'-comments'];
+    if ($scenario === 'other maker') {
+        $other = Maker::create(['name' => 'Clay Studio', 'slug' => 'clay-studio', 'city' => 'Easley', 'story' => 'Local clay.', 'status' => 'approved']);
+        $intent['maker'] = $other->slug;
+        $intent['follow'] = 1;
+        $intent['return_clip'] = $clip->id.'-follow';
+    }
+    $this->post($this->origin.'/account/link', $intent)->assertRedirect();
+    $link = Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl;
+    if ($scenario === 'missing file') {
+        Storage::disk('marketplace_video')->delete($clip->render_path);
+    } elseif ($scenario === 'unpublished') {
+        $clip->update(['status' => 'draft']);
+    }
+    $this->post($link)->assertRedirect($this->origin.($scenario === 'other maker' ? '/makers/clay-studio' : '/watch'));
+    $this->assertDatabaseMissing('marketplace_maker_follows', ['maker_id' => $clip->maker_id]);
+    Http::assertNothingSent();
+})->with(['other maker', 'unpublished', 'missing file']);

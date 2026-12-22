@@ -129,6 +129,7 @@ async function check(engine, browser, width) {
     const errors = [], posts = [];
     page.on('pageerror', error => errors.push(error.message));
     let screen = 'entry';
+    let resumeStatus = 200;
     let cardUnavailable = false, testWallet, pilotChecks = 0, approvePilot = true;
     await context.route('**/*', async route => {
         const request = route.request();
@@ -149,6 +150,12 @@ async function check(engine, browser, width) {
             return route.fulfill({ status: 204 });
         }
         if (request.method() !== 'GET') return route.abort();
+        if (screen === 'saved' && url.href === savedUrl && request.headers().accept === 'application/json') {
+            return route.fulfill({status:resumeStatus,json:resumeStatus === 200 ? {finished:false,card_state:'card_ready'} : {}});
+        }
+        if (screen === 'saved' && url.pathname === '/cart') {
+            return route.fulfill({contentType:'text/html',body:'<h1>Shopping bag</h1>'});
+        }
 
         if (url.pathname === new URL(checkout).pathname || url.href === studio || (screen === 'saved' && url.href === savedUrl)) {
             return route.fulfill({ contentType: 'text/html; charset=utf-8', body: html(screen) });
@@ -367,6 +374,51 @@ async function check(engine, browser, width) {
     screen = 'saved';
     await page.goto(savedUrl);
     await page.evaluate(() => window.showTestCard());
+    const restoreCheckout = () => page.evaluate(() => {
+        window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));
+        window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
+    });
+    const resume = page.locator('#mm-resume');
+    resumeStatus = 503;
+    await restoreCheckout();
+    const retry = resume.getByRole('button',{name:'Try again'});
+    await retry.waitFor();
+    assert.ok(await page.locator('#mm-email').isHidden());
+    assert.ok(await page.locator('[data-offline-saved]').isHidden());
+    assert.ok(await page.locator('.card-body').evaluate(el=>el.inert));
+    assert.ok(await pay.isHidden());
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    assert.ok((await retry.boundingBox()).height>=44);
+    assert.equal(await resume.getByRole('link',{name:'Back to bag'}).getAttribute('href'),origin+'/cart');
+    if (engine==='chromium' && process.env.RESUME_OUTPUT) {
+        await page.evaluate(async()=>{
+            await document.fonts.ready;
+            const art = new Image();
+            art.src = '/images/marketplace/welcome/blue-ridge.webp';
+            await art.decode();
+        });
+        await page.screenshot({path:process.env.RESUME_OUTPUT+'-'+width+'.png',animations:'disabled'});
+    }
+    resumeStatus = 200;
+    await retry.click();
+    await page.locator('[data-offline-saved]').waitFor();
+    assert.ok(await resume.isHidden());
+    assert.equal(await page.evaluate(()=>window.walletTest.confirmations),0);
+    assert.equal(posts.length,savedPosts);
+    assert.equal(pilotChecks,3);
+    // Simulate switching apps without unloading the page.
+    await page.evaluate(() => {
+        Object.defineProperty(document, 'hidden', {configurable:true, value:true});
+        document.dispatchEvent(new Event('visibilitychange'));
+    });
+    assert.ok(await page.locator('.card-body').isHidden());
+    await page.evaluate(() => {
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.locator('[data-offline-saved]').waitFor();
+    assert.equal(await page.evaluate(()=>window.walletTest.confirmations),0);
+    assert.equal(pilotChecks,3);
     const save = page.getByLabel('Save for next time');
     const remove = page.getByRole('button', {name:'Remove'});
     const other = page.getByRole('button', {name:'Use another card'});
@@ -400,6 +452,15 @@ async function check(engine, browser, width) {
     assert.equal(posts.length, savedPosts+1);
     assert.equal(pilotChecks, 5);
     assert(!await page.evaluate(() => window.invalidCardOptions));
+    // An expired or switched member must lose the old order and card controls.
+    await page.goto(savedUrl);
+    await page.evaluate(() => window.showTestCard());
+    resumeStatus = 404;
+    await restoreCheckout();
+    await page.waitForURL(origin+'/cart');
+    assert.equal(await page.locator('[data-offline-saved]').count(),0);
+    assert.equal(posts.length,savedPosts+1);
+    assert.equal(pilotChecks,5);
     assert.deepEqual(errors, []);
     await context.close();
 }
@@ -407,7 +468,7 @@ async function check(engine, browser, width) {
 for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
-        for (const width of [320, 390, 1280]) {
+        for (const width of [320, 390, 768, 1280, 1440]) {
             await check(engine.name(), browser, width);
             console.log(engine.name(), width, 'passed offline cards, wallet eligibility, pilot checks, hold and cancellation preview');
         }

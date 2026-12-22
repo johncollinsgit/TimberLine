@@ -11,8 +11,14 @@
 .shop-again .repeat-change { margin:0 0 12px; padding:10px 12px; font-size:.94rem; line-height:1.4; background:#fcf0d7; color:#654319; border-radius:10px; }
 .repeat-terms summary { display:flex; justify-content:space-between; align-items:center; font-weight:600; cursor:pointer; }
 .repeat-terms summary::-webkit-details-marker { display:none; }
-.repeat-terms summary::after { content:'+'; font-size:1.35rem; }
-.repeat-terms [open] > summary::after { content:'−'; }
+.repeat-terms summary::after { content:''; width:10px; height:10px; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(45deg); margin:0 5px 5px 10px; }
+.repeat-terms [open] > summary::after { transform:rotate(225deg); margin-block:5px 0; }
+.repeat-expired:not([hidden]) { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; margin-top:12px; border-top:1px solid var(--line-again); padding-top:12px; }
+.repeat-expired span { font-size:.94rem; color:#963b24; }
+.repeat-card:has(.repeat-expired:not([hidden])) :is(.repeat-controls,fieldset,.repeat-price,.repeat-controls ~ small:not([data-available])) { display:none; }
+.repeat-card:has(.repeat-expired:not([hidden])) [data-available] { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.shop-again .repeat-summary[hidden],.shop-again .repeat-expired[hidden] { display:none; }
+.shop-again aside:has(> .repeat-summary[hidden]:only-child) { display:none; }
 .shop-again h1 { font:400 clamp(1.5rem,4vw,2rem)/1.2 var(--mb-display,Georgia,serif); margin:0; }
 .shop-again h2 { font:650 1.05rem/1.25 var(--mb-sans,var(--sans)); margin:0; }
 .shop-again small,.shop-again .order-maker-link {

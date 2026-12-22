@@ -10,7 +10,7 @@
 .studio-post [hidden] { display:none!important }
 .studio-post :is(.studio-tools,.studio-modes,.studio-picks) { display:grid; grid-auto-columns:minmax(0,1fr); grid-auto-flow:column; gap:8px }
 .studio-post .studio-picks { grid-auto-flow:row; grid-template-columns:repeat(auto-fit,minmax(min(100%,128px),1fr)) }
-.studio-picks small { grid-column:1/-1 }
+.studio-picks small { grid-column:1/-1; text-wrap:balance }
 .studio-picks small:empty { display:none }
 .studio-post label { display:grid; gap:5px; font-size:15px; font-weight:600; min-width:0 }
 .studio-post .studio-btn,.studio-post .studio-modes span {
@@ -24,6 +24,7 @@
 .studio-post .studio-modes input:focus-visible+span,.studio-post .studio-choose:focus-within { outline:3px solid #6d824b; outline-offset:2px }
 .studio-post .studio-choose { position:relative; overflow:hidden }
 .studio-post .studio-choose input { position:absolute; inset:0; width:100%; height:100%; padding:0; opacity:0; cursor:pointer }
+.studio-post .studio-tools:has([data-skip-photo]:not([hidden])) .studio-choose { background:#194834; color:white; border-color:#194834 }
 .studio-post .studio-photo { padding:0 }
 .studio-photo img { width:100%; max-height:240px; object-fit:contain; border-radius:10px; background:#eef2e8 }
 .studio-post :is(select,textarea,input:not([type])) { color:#183d30; min-height:46px; min-width:0; width:100%; padding:10px; font:400 16px/1.4 var(--sans); border:1px solid #acbead; background:white; border-radius:10px; text-overflow:ellipsis }
