@@ -221,6 +221,8 @@ Build assets, run ReturnStudyTest with `RETURN_REPORT_FIXTURES=1`, then run `nod
 
 ## Pickup receipt review
 
+In Community’s **Privacy & alerts**, shoppers can choose to display aggregate purchase and pickup totals on a discoverable profile. Existing profiles need to choose this setting because the old checkbox state did not record an explicit choice. Only retained, fulfilled marketplace orders tied to the shopper’s account contribute. A shipment can count as a purchase, with no market visit or pickup. Historical guest receipts, connected-store receipts and linked in-person purchases stay private. Amounts, order numbers, products and market names are never included in the profile totals.
+
 [Compare a collected receipt](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/pickup) at phone, tablet and desktop sizes. The two captures use the same synthetic pottery order and review branding.
 
 MarketPassport counts each member's qualifying order once, even after repeated visits and partial refunds. Shipped alternatives, missing or future handoffs, test orders, staff purchases, guest email matches, held sales and fully refunded lines do not earn pickup progress. A historical shop membership also excludes that maker from the member's count. A stamp is personal progress. It never issues credit or redeems a perk. The buyer can reopen the approved maker or view their Passport if the maker is unavailable.

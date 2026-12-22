@@ -146,6 +146,9 @@ class SocialController extends Controller
             if (! $values['discoverable'] || ! $prefs?->discoverable || $prefs->public_name !== $values['public_name']) {
                 \App\Services\Marketplace\MarketReminders::hideName($viewer->id);
             }
+            if (array_key_exists('share_activity', $values)) {
+                $values['activity_shared_at'] = $values['share_activity'] ? ($prefs?->activity_shared_at ?? now()) : null;
+            }
             $values['profile_revision'] = ($prefs?->profile_revision ?? 0) + 1;
             DB::table('marketplace_social_people')->updateOrInsert(['identity_id' => $viewer->id], $values);
         });
@@ -188,8 +191,8 @@ class SocialController extends Controller
             : null;
 
         $person = $kind === 'person' ? $this->social->people()->where('p.identity_id', $target)->where('p.discoverable', true)
-            ->firstOrFail(['p.public_intro', 'p.cover_subject', 'p.public_portrait', 'p.spotlight_id', 'p.share_activity', ...(ShopperShowcase::enabled() ? ['p.showcase'] : [])]) : null;
-        $activity = $person?->share_activity
+            ->firstOrFail(['p.public_intro', 'p.cover_subject', 'p.public_portrait', 'p.spotlight_id', 'p.share_activity', 'p.activity_shared_at', ...(ShopperShowcase::enabled() ? ['p.showcase'] : [])]) : null;
+        $activity = $person?->share_activity && $person->activity_shared_at
             ? app(\App\Services\Marketplace\ShopperActivity::class)->publicCounts(Identity::where('active', true)->findOrFail($target)) : null;
         $backdrop = $this->covers($photography)[$person?->cover_subject ?? 'ridge'] ?? $this->covers($photography)['ridge'];
         $highlight = ! ShopperShowcase::enabled() && $person?->spotlight_id ? ShopperShowcase::eligible($target)->with('photo')->find($person->spotlight_id) : null;

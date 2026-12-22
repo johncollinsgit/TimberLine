@@ -215,6 +215,9 @@ it('only shows aggregate activity on opted-in public pages and respects the acti
     $this->get($person)->assertNotFound();
     $prefs = ['public_name' => 'Pat', 'discoverable' => 1];
     $this->post($network.'/preferences', $prefs)->assertSessionHasNoErrors();
+    $this->withSession(['marketplace_identity' => $this->host->id])->get($person)->assertOk()
+        ->assertDontSee('Items bought')->assertViewHas('activity', null);
+    $this->withSession($this->memberSession)->post($network.'/preferences', $prefs + ['share_activity' => 1])->assertRedirect();
     $this->withSession(['marketplace_identity' => $this->host->id])->get($person)->assertOk()->assertSee('Items bought')
         ->assertDontSee('Brushwood Market')->assertDontSee('Most purchased')->assertDontSee($this->member->email)
         ->assertViewHas('activity', ['products' => 1, 'markets' => 1, 'pickups' => 1]);
@@ -222,4 +225,70 @@ it('only shows aggregate activity on opted-in public pages and respects the acti
     $this->get($person)->assertOk()->assertDontSee('Items bought');
     $this->order->lines()->update(['refunded_quantity' => 1]);
     $this->get($url)->assertOk()->assertDontSee('Most purchased')->assertDontSee('Items bought');
+});
+
+it('keeps profile totals private unless the shopper explicitly shares verified retained purchases', function () {
+    $network = $this->site.'/community/network';
+    $person = $network.'/profiles/person/'.$this->member->id;
+    $prefs = ['public_name' => 'Pat', 'discoverable' => 1];
+    DB::table('marketplace_social_people')->insert($prefs + [
+        'identity_id' => $this->member->id, 'share_activity' => true,
+    ]);
+    config(['marketplace.basket_design_preview' => true]);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $visitor = ['marketplace_identity' => $this->host->id];
+    $profile = $this->withSession($visitor)->get($person)->assertOk();
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $directory = storage_path('framework/testing/basket-review');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+        file_put_contents($directory.'/profile-activity-private.html', $profile->getContent());
+    }
+    $profile->assertDontSeeText('Items bought')->assertViewHas('activity', null);
+    $this->withSession($this->memberSession)->post($network.'/preferences', $prefs + ['share_activity' => 1])->assertRedirect();
+    $this->post($network.'/preferences', $prefs)->assertRedirect();
+    $view = function () use ($visitor, $person) {
+        $response = $this->withSession($visitor)->get($person)->assertOk()
+            ->assertDontSeeText('Brushwood Market')->assertDontSee($this->member->email)->assertDontSee('MM-33');
+        expect($response->headers->hasCacheControlDirective('no-store'))->toBeTrue();
+
+        return $response;
+    };
+    $expected = ['products' => 1, 'markets' => 1, 'pickups' => 1];
+    $shared = $view()->assertViewHas('activity', $expected)->assertSeeText('Items bought');
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        file_put_contents($directory.'/profile-activity-shared.html', $shared->getContent());
+    }
+
+    $line = $this->order->lines()->firstOrFail();
+    $pickup = $line->eventPickup;
+    $line->update(['quantity' => 2, 'refunded_quantity' => 1, 'title' => 'Private stoneware product']);
+    $this->order->update(['status' => 'partially_refunded']);
+    $view()->assertViewHas('activity', $expected)->assertDontSeeText('Private stoneware product');
+
+    $this->order->update(['identity_id' => null, 'status' => 'paid']);
+    $hidden = ['products' => 0, 'markets' => 0, 'pickups' => 0];
+    $view()->assertViewHas('activity', $hidden)->assertDontSeeText('Items bought');
+    $this->withSession($this->memberSession)->get($this->site.'/account')
+        ->assertSeeText('Most purchased')->assertSeeText('Private stoneware product');
+    $this->order->update(['identity_id' => $this->member->id]);
+
+    $pickup->update(['status' => 'shipped']);
+    $view()->assertViewHas('activity', ['products' => 1, 'markets' => 0, 'pickups' => 0]);
+    $pickup->update(['status' => 'collected']);
+    $line->update(['fulfillment_status' => 'ready']);
+    $view()->assertViewHas('activity', $hidden);
+    $line->update(['fulfillment_status' => 'fulfilled']);
+    $this->order->update(['fulfillment_details' => ['stripe_disputes' => ['dispute-review']]]);
+    $view()->assertViewHas('activity', $hidden);
+    $this->order->update(['fulfillment_details' => []]);
+    $view()->assertViewHas('activity', $expected);
+    $this->order->update(['test_mode' => true]);
+    $view()->assertViewHas('activity', $hidden);
+    $this->order->update(['test_mode' => false, 'status' => 'refunded']);
+    $view()->assertViewHas('activity', $hidden)->assertDontSeeText('Items bought');
+
+    $this->withSession($this->memberSession)->post($network.'/preferences', $prefs + ['share_activity' => 0])->assertRedirect();
+    $view()->assertViewHas('activity', null)->assertDontSeeText('Items bought');
 });

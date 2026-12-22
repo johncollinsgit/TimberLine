@@ -89,7 +89,7 @@
                 <label>Public name<input name="public_name" maxlength="100" value="{{ old('public_name',$prefs?->public_name) }}"></label>
                 <label class="check"><input type="checkbox" name="discoverable" value="1" @checked($prefs?->discoverable)> Let people find my profile and send friend requests.</label>
                 <input type="hidden" name="share_activity" value="0">
-                <label class="check"><input type="checkbox" name="share_activity" value="1" @checked($prefs?->share_activity ?? !($basketPreview ?? false))> Show item, market and pickup counts.</label>
+                <label class="check"><input type="checkbox" name="share_activity" value="1" @checked(old('share_activity', $prefs?->share_activity && $prefs?->activity_shared_at))> Show verified purchase and pickup totals on my profile.</label>
                 <label class="check"><input type="checkbox" name="share_passport" value="1" @checked($prefs?->share_passport)> Show Passport stamps and my shared Top 8.</label>
                 <label class="check"><input type="checkbox" name="recognition" value="1" @checked($prefs?->recognition)> List my name among a maker’s Top Supporters.</label>
                 <small>Orders, spending and saves stay private. You control Top 8 sharing in Favorites.</small>
