@@ -660,6 +660,11 @@ it('reopens the first saved product after a retry without duplicating its photos
     $ui = ['Accept' => 'application/json'];
     $this->post($base.'/listings', [...$draft, 'shipping' => '0', 'photos' => [$photo()]], $ui)
         ->assertUnprocessable()->assertJsonValidationErrors('shipping');
+    $contents = UploadedFile::fake()->createWithContent('not-a-photo.webp', 'Invalid photo contents');
+    $notPhoto = new UploadedFile($contents->getPathname(), 'not-a-photo.webp', 'image/webp', UPLOAD_ERR_OK, true);
+    $this->post($base.'/listings', $draft + ['photos' => [$notPhoto]], $ui)
+        ->assertUnprocessable()->assertJsonValidationErrors('photos.0');
+    expect(\Illuminate\Support\Facades\Storage::disk('public')->allFiles())->toBeEmpty();
     expect(Listing::count())->toBe(0);
     $saved = $this->from($products)->post($base.'/listings', $draft + ['photos' => [$photo()]], $ui);
     $listing = Listing::sole();
