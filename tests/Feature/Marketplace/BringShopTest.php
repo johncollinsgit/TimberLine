@@ -192,6 +192,75 @@ it('only reads structured product data from the supplied shop page', function ()
     $this->get($this->url)->assertOk()->assertSeeText('Studio cup')->assertDontSee('cdn.shopify.com/x.js');
 });
 
+it('takes a single website product straight from its photos and options to a private draft', function () {
+    $fixture = getenv('WEBSITE_PICK_FIXTURES');
+    if ($fixture) {
+        $this->withVite();
+        config(['marketplace.basket_design_preview' => true]);
+    }
+    $capture = function (string $stage, $response) use ($fixture): void {
+        if ($fixture) {
+            $directory = storage_path('framework/testing/marketplace-bring');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+            file_put_contents($directory.'/website-pick-'.$stage.'.html', $response->getContent());
+        }
+    };
+    $website = new class(app(ShopImportFile::class)) extends ShopImportWebsite
+    {
+        public bool $reachable = false;
+
+        protected function read(string $url): string
+        {
+            return $this->reachable ? <<<'HTML'
+                <html><head><script type="application/ld+json">
+                {"@type":"ProductGroup","name":"Studio mug","category":"Pottery","image":"/mug.jpg","hasVariant":[
+                  {"@type":"Product","name":"Studio mug","color":"Sand","offers":{"price":24,"priceCurrency":"USD"}},
+                  {"@type":"Product","name":"Studio mug","color":"Forest","image":"/forest.jpg","offers":{"price":28,"priceCurrency":"USD"}}
+                ]}</script></head></html>
+                HTML : '';
+        }
+    };
+    app()->instance(ShopImportWebsite::class, $website);
+    $capture('source', $this->get($this->url)->assertOk());
+    $fields = ['source' => 'website', 'permission' => 1, 'website' => 'studio.example.test/products/mug'];
+    $this->from($this->url)->post($this->url.'/preview', $fields)->assertRedirect($this->url)->assertSessionHasErrors('website');
+    $error = $this->get($this->url)->assertOk()->assertSee($fields['website']);
+    $capture('failed', $error);
+    $website->reachable = true;
+    $this->post($this->url.'/preview', $fields)->assertRedirect($this->url)->assertSessionHasNoErrors();
+    $draft = ($this->draft)();
+    $picker = $this->get($this->url)->assertOk()->assertSeeText('Studio mug');
+    $error->assertSeeText('Add a product by hand');
+    $picker->assertSeeTextInOrder(['Choose product options', 'Studio mug', 'Sand', 'Forest'])->assertSee('data-direct-product', false)
+        ->assertDontSeeText('Choose individual options');
+    $capture('picker', $picker);
+    expect($draft->result['selected'])->toBe([])->and(Listing::count())->toBe(0);
+    $items = collect($draft->payload['items'])->keyBy('option');
+    $keys = [$items['Forest']['key']];
+    $revision = $this->postJson($this->url.'/save', ['revision' => $draft->result['revision'], 'selected' => $keys])
+        ->assertOk()->json('revision');
+    $this->get($this->url)->assertViewHas('selected', $keys);
+    $website->reachable = false;
+    $this->from($this->url)->post($this->url.'/preview', $fields + ['replace' => 1, 'revision' => $revision])
+        ->assertSessionHasErrors('website');
+    $this->get($this->url)->assertViewHas('selected', $keys);
+    $this->post($this->url.'/save', ['revision' => $revision, 'selected' => $keys, 'next' => 'review'])
+        ->assertRedirect($this->url.'?review=1');
+    $revision = $draft->fresh()->result['revision'];
+    $capture('review', $this->get($this->url.'?review=1')->assertOk()
+        ->assertSeeText('Forest')->assertSeeText('$28.00')->assertDontSeeText('Sand'));
+    $this->post($this->url.'/confirm', ['revision' => $revision])->assertSessionHasErrors('confirm');
+    expect(Listing::count())->toBe(0);
+    $products = route('marketplace.public.maker.dashboard', ['id' => $this->maker->id, 'tab' => 'products']);
+    $this->post($this->url.'/confirm', ['revision' => $revision, 'confirm' => 1])->assertRedirect($products);
+    $listing = Listing::sole();
+    expect($listing->maker_id)->toBe($this->maker->id)->and($listing->variant_label)->toBe('Forest')
+        ->and($listing->images)->toBe(['https://studio.example.test/forest.jpg'])
+        ->and($listing->price_cents)->toBe(2800)->and(Listing::publiclyVisible()->count())->toBe(0);
+    $capture('saved', $this->get($products)->assertOk()->assertSeeText('Studio mug'));
+    Http::assertNothingSent();
+});
+
 it('imports only the reviewed size and scent from a grouped website product', function () {
     $website = new class(app(ShopImportFile::class)) extends ShopImportWebsite
     {

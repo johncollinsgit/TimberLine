@@ -331,6 +331,8 @@ Preview product shows the listing’s photos, price and description privately be
 
 From Bring your shop, an owner can open Add a product or preview a website. An existing store selection and any private import stay intact. A CSV export is a secondary, collapsed option, with its own permission and template.
 
+When a website preview contains one product with up to 12 options, show its photo, option photos and prices directly. Start with every option unchecked. The existing review and content permission still apply before creating private drafts. An unreadable link stays in the form, and **Add a product by hand** opens the photo editor. Collection previews use the full picker. Run BringShopTest with WEBSITE_PICK_FIXTURES=1 and MARKETPLACE_BRING_FIXTURES=1, then run `node scripts/qa/marketplace-website-product.mjs`.
+
 The product editor puts photos first. A compatible phone can combine camera shots and library files, preview them locally and remove individual selections. Public image links remain optional. The six-image limit includes both sources. The server checks delivery and assignment before storing uploads. With JavaScript, a new product’s rejected submission keeps its fields and selected files in the open form. The standard form still restores text and asks for the files again.
 
 **Save private draft** accepts a title or a photo before price, description and delivery are complete. The draft appears in Products and opens in the same shop after signing in on another device. Draft uploads are stored privately and served only to the shop. Repeating a draft creation opens the original product. Completing and submitting the draft moves it into the existing review flow with its photos. A stale edit cannot replace a newer draft.

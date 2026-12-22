@@ -130,16 +130,14 @@
  .bring .bring-rail #bring-count{font-size:15px}
  .bring .bring-manage summary{display:flex;justify-content:space-between;align-items:center;min-height:44px;list-style:none;cursor:pointer}
  .bring .bring-manage summary::-webkit-details-marker{display:none}
- .bring .bring-manage summary::after{content:'+';font-size:21px}
- .bring .bring-manage[open]>summary::after{content:'−'}
+ .bring .bring-manage summary::after,.bring .bring-config summary::after{content:"";width:10px;height:10px;flex:none;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);margin-right:4px}
+ .bring .bring-manage[open]>summary::after,.bring .bring-config[open]>summary::after{transform:translateY(2px) rotate(225deg)}
  .bring .bring-manage.bring-secondary {padding:.4rem 0;border:0}
- .bring .bring-manage.bring-secondary>summary{justify-content:flex-start;gap:10px;font-size:15px;color:#36594a}
+ .bring .bring-manage.bring-secondary>summary{gap:10px;font-size:15px;color:#36594a}
  .bring .bring-secondary .bring-action {margin:0 16px 10px 0}
  .bring .bring-config {margin:18px 0 10px}
  .bring .bring-config summary{font-size:15px;color:#36594a;display:flex;align-items:center;justify-content:space-between;cursor:pointer;min-height:44px;list-style:none}
  .bring .bring-config summary::-webkit-details-marker{display:none}
- .bring .bring-config summary::after{content:'+';font-size:21px}
- .bring .bring-config[open]>summary::after{content:'−'}
  .bring #bring-picker [hidden]{display:none!important}
  .mh-main:has(.bring[data-intake])>.mh-back{display:none}
  .bring[data-intake]{max-width:970px;padding-bottom:1rem}
@@ -152,15 +150,27 @@
  .bring .bring-single img{position:absolute;z-index:-1;right:0;top:0;height:100%;width:65%;object-fit:cover;mask-image:linear-gradient(to right,transparent 0%,black 44%)}
  .bring .bring-single h2{font-size:clamp(20px,3vw,26px);margin:0 0 12px;line-height:1.15}
  .bring .bring-single a{white-space:nowrap}
- .bring .bring-sources>.panel>summary::after{content:"+";border:none;transform:none!important;width:auto;height:auto;font:500 22px/1 var(--sans,sans-serif)}
- .bring .bring-sources>.panel[open]>summary::after{content:"−"}
+ .bring .bring-sources>.panel>summary::after{content:"";width:10px;height:10px;flex:none;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);margin-right:4px}
+ .bring .bring-sources>.panel[open]>summary::after{transform:translateY(2px) rotate(225deg)}
  .bring .bring-sources .check{display:flex;align-items:center;gap:10px}
  .bring .bring-sources .check input{width:20px;height:20px;margin:0}
+ .bring .bring-sources form+.button{margin-top:8px}
  .bring .bring-sources>.bring-csv>summary{font-size:14px;font-weight:500;min-height:46px}
  .bring .bring-sources>.bring-csv{grid-column:1/-1}
  .bring .bring-connections{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
  .bring[data-intake] .bring-connections a{flex:1 1 auto}
  .bring .bring-sources .panel{min-width:0}
+ .bring[data-website-product]{max-width:760px;padding-bottom:1rem}
+ .bring[data-website-product] .bring-picker-head h1{font-size:clamp(24px,4vw,34px)}
+ .bring[data-website-product] .bring-source-caption{margin:0 0 12px;font-size:14px}
+ .bring [data-direct-product] .bring-grid{grid-template-columns:minmax(0,1fr);margin:0 0 10px}
+ .bring .bring-direct-card{display:grid;grid-template-columns:minmax(0,36%) minmax(0,1fr)}
+ .bring .bring-direct-card .bring-photo{height:100%;min-height:160px;aspect-ratio:auto;cursor:default}
+ .bring .bring-direct-body .bring-title{font-size:19px;padding:14px 14px 12px}
+ .bring .bring-direct-body .bring-option{font-size:14px;min-height:48px;flex-wrap:nowrap}
+ .bring .bring-direct-body .bring-option span{flex:1;min-width:0}
+ .bring .bring-direct-body .bring-option img{display:block;flex:none;object-fit:cover}
+ .bring .bring-direct-body .bring-option strong{white-space:nowrap}
  @media(max-width:720px){
     .bring .bring-sources{grid-template-columns:1fr;margin:10px 0}
     .bring .bring-single{padding:16px 0 16px 14px}
@@ -169,6 +179,8 @@
     .bring[data-intake] .button{font-size:14px;padding-inline:11px}
     .bring[data-intake] .bring-connections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
     .bring .bring-sources>.bring-csv:not([open]){background:none;border:none}
+    .bring .bring-direct-card{grid-template-columns:minmax(0,1fr)}
+    .bring .bring-direct-card .bring-photo{height:clamp(130px,39vw,190px);min-height:0}
  }
 </style>
 @endpush
@@ -177,10 +189,11 @@
     $linked = $draft && in_array($draft['type'], ['everbranch','shopify'],true);
     $base = route('marketplace.public.bring', $maker->id);
     $groups = collect($draft['items'] ?? [])->groupBy('product');
+    $directProduct = !$review && ($draft['type'] ?? null) === 'website' && $groups->count() === 1 && count($draft['items']) <= 12;
     $requestedStore = $stores->firstWhere('id', request()->integer('store'));
     $switchStore = $draft && !$review && $requestedStore && ($draft['install_id'] ?? null) !== $requestedStore->id;
 @endphp
-<div class="bring" @unless($draft) data-intake @endunless>
+<div class="bring" @unless($draft) data-intake @endunless @if($directProduct) data-website-product @endif>
     @if($switchStore)
         <p class="notice">Current preview · {{ $draft['label'] }}. <a class="text-link" href="#bring-sources">Switch to {{ $requestedStore->payload['domain'] }}</a></p>
     @endif
@@ -210,15 +223,21 @@
             <a class="text-link" href="{{ $base }}">Change my selection</a>
         @else
             <div class="bring-picker-head">
-                <h1>Collections</h1>
+                <h1>{{ $directProduct ? 'Choose product options' : 'Collections' }}</h1>
+                @unless($directProduct)
                 <button class="mm-search-control" type="button" hidden aria-label="Search" aria-expanded="false" title="Search" data-search-toggle>
                 <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15.5 15.5 5 5"/></svg>
-            </button>
+                </button>
+                @endunless
             </div>
+            @if($directProduct)<p class="bring-source-caption">{{ $draft['label'] }} · Private preview</p>@endif
             @if(!empty($draft['skipped']))<p>{{ $draft['skipped'] }} rows skipped. Check prices, USD currency, visibility and duplicate options.</p>@endif
-            <form id="bring-picker" action="{{ $base }}/save" method="post">
+            <form id="bring-picker" action="{{ $base }}/save" method="post" @if($directProduct) data-direct-product @endif>
                 @csrf
                 <input type="hidden" name="revision" value="{{ $revision }}">
+                @if($directProduct)
+                <div data-source>
+                @else
                 <div data-filters hidden>
                     <div class="bring-filter" hidden>
                         <label><span class="sr-only">Find a product or collection</span><input type="search" id="bring-search" autocomplete="off" placeholder="Product, collection or size"></label>
@@ -249,6 +268,7 @@
                 </div>
             <details data-source>
                 <summary>Choose individual options</summary>
+                @endif
         @endif
         <div class="bring-grid">
             @foreach($groups as $options)
@@ -258,12 +278,13 @@
                     $photo = $listed->pluck('photo')->filter()->first();
                 @endphp
                 @continue($listed->isEmpty())
-                <article class="bring-card" data-categories="{{ json_encode(array_keys($pickerGroups[$item['product']])) }}">
-                    @if(!$review)<label class="bring-photo"><input type="checkbox" data-group hidden aria-label="All options of {{ $item['title'] }}">@else<div class="bring-photo">@endif
+                <article @class(['bring-card','bring-direct-card'=>$directProduct]) data-categories="{{ json_encode(array_keys($pickerGroups[$item['product']])) }}">
+                    @if(!$review && !$directProduct)<label class="bring-photo"><input type="checkbox" data-group hidden aria-label="All options of {{ $item['title'] }}">@else<div class="bring-photo">@endif
                         @if($photo)<img loading="lazy" decoding="async" src="{{ $photo }}" referrerpolicy="no-referrer" alt="{{ $item['title'] }}">@else<span class="missing">Photo needed</span>@endif
-                    @if(!$review)</label>@else</div>@endif
+                    @if(!$review && !$directProduct)</label>@else</div>@endif
+                    @if($directProduct)<div class="bring-direct-body">@endif
                     <strong class="bring-title">{{ $item['title'] }}</strong>
-                    @if(!$review)
+                    @if(!$review && !$directProduct)
                         <small class="bring-price">
                             @if(is_null($item['price']))Quote
                             @else
@@ -273,23 +294,23 @@
                         </small>
                         <details class="bring-variants">
                             <summary><span data-option-count>{{ $listed->count() }} {{ Str::plural('option',$listed->count()) }}</span></summary>
-                    @else
+                    @elseif($review)
                         <small>{{ $item['category'] }}</small>
                     @endif
                     @foreach($listed as $choice)
                         <label class="bring-option">
                             @if(!$review)<input type="checkbox" name="selected[]" value="{{ $choice['key'] }}" @checked(in_array($choice['key'], $selected, true))>@endif
                             @if($choice['photo'] && $choice['photo'] !== $photo)<img loading="lazy" referrerpolicy="no-referrer" src="{{ $choice['photo'] }}" alt="">@endif
-                            <span>@if(!empty($choice['options']) && $choice['option'] !== 'Default Title')@foreach($choice['options'] as $pair){{ $pair['name'] }} {{ $pair['value'] }}@unless($loop->last) · @endunless @endforeach @else{{ filled($choice['option']) && $choice['option'] !== 'Default Title' ? $choice['option'] : ($review ? 'Standard' : 'Choose') }}@endif@if(($choice['available'] ?? true) === false) · Sold out @elseif(($choice['reference']['quantity'] ?? null) === 0) · 0 in stock @endif @if($review && !empty($choice['weight_oz']))<small>Ship weight {{ $choice['weight_oz'] }} oz</small>@endif</span>
+                            <span>@if(!empty($choice['options']) && $choice['option'] !== 'Default Title')@foreach($choice['options'] as $pair){{ $pair['name'] }} {{ $pair['value'] }}@unless($loop->last) · @endunless @endforeach @else{{ filled($choice['option']) && $choice['option'] !== 'Default Title' ? $choice['option'] : ($review || $directProduct ? 'Standard' : 'Choose') }}@endif@if(($choice['available'] ?? true) === false) · Sold out @elseif(($choice['reference']['quantity'] ?? null) === 0) · 0 in stock @endif @if($review && !empty($choice['weight_oz']))<small>Ship weight {{ $choice['weight_oz'] }} oz</small>@endif</span>
                             <strong>{{ is_null($choice['price']) ? 'Quote' : '$'.number_format($choice['price']/100, 2) }}</strong>
                         </label>
                     @endforeach
-                    @if(!$review)</details>@endif
+                    @if($directProduct)</div>@elseif(!$review)</details>@endif
                 </article>
             @endforeach
         </div>
         @if(!$review)
-            </details>
+            @if($directProduct)</div>@else</details>@endif
             @if($linked)
                 <details class="bring-config" data-auto @if($future) open @endif><summary>Future products{{ $future ? ' · Automatic sharing on' : '' }}</summary>
                 <label class="check"><input type="checkbox" name="future" value="1" @checked($future)>Also share future additions to {{ $draft['label'] }} automatically.</label>
