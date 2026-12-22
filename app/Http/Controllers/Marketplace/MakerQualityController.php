@@ -7,6 +7,7 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Operation;
 use App\Services\Marketplace\MakerQuality;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceNotifications;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -29,12 +30,16 @@ final class MakerQualityController
     {
         $maker = $this->owner($request, $id);
         $actor = $this->access->identity($request);
-        $appeal = Operation::where('kind', MakerQuality::APPEAL)->where('subject_id', $id)->latest('id')->first();
+        $reviews = Operation::where('kind', MakerQuality::APPEAL)->where('subject_id', $id);
+        $latest = (clone $reviews)->latest('id')->first();
+        $historical = $request->has('review');
+        $appeal = $historical ? $reviews->findOrFail($request->integer('review')) : $latest;
         $mine = $appeal && $appeal->payload['owner'] === $actor->id;
+        abort_if($historical && ! $mine, 404);
 
         return response()->view('marketplace.quality', [
             'maker' => $maker, 'score' => $this->quality->snapshot($maker),
-            'pending' => $appeal?->status === 'pending', 'appeal' => $mine ? $appeal : null,
+            'pending' => $latest?->status === 'pending', 'appeal' => $mine ? $appeal : null, 'historical' => $historical,
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -80,17 +85,18 @@ final class MakerQualityController
             ->header('Cache-Control', 'private, no-store');
     }
 
-    public function answer(Request $request, int $appeal)
+    public function answer(Request $request, int $appeal, MarketplaceNotifications $notifications)
     {
         $this->operator($request);
         $data = $request->validate(['answer' => ['required', 'string', 'max:800']]);
-        DB::transaction(function () use ($request, $appeal, $data) {
+        DB::transaction(function () use ($request, $appeal, $data, $notifications) {
             $record = Operation::where('kind', MakerQuality::APPEAL)->lockForUpdate()->findOrFail($appeal);
             if ($record->status !== 'pending') {
                 return;
             }
             $record->update(['status' => 'answered', 'result' => ['answer' => $data['answer'], 'reviewer' => $request->user()->id]]);
             Audit::create(['action' => 'maker.quality.answered', 'subject_id' => $appeal, 'details' => ['reviewer' => $request->user()->id]]);
+            $notifications->makerQualityAnswered($record);
         }, 3);
 
         return to_route('marketplace.operator.quality')->with('status', 'Review closed. The shop owner can read the answer in Top Maker.');

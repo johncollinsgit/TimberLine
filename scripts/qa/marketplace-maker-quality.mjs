@@ -27,6 +27,8 @@ for (const engine of [chromium, webkit]) {
                     if(url.pathname.startsWith('/marketplace/operations/quality/')) return route.fulfill({contentType:'text/plain',body:'OK'});
                     return route.abort();
                 }
+                if (url.pathname==='/account/notifications') return html('alerts');
+                if (url.pathname==='/maker/1/quality' && url.searchParams.has('review')) return html('older');
                 if(url.pathname==='/maker/1/quality') return html(writes.length===2?'answered':'score');
                 if (url.pathname==='/maker/1') return html(url.searchParams.has('before')?'before':'tools');
                 if (url.pathname==='/marketplace/operations/quality') return html('queue');
@@ -72,6 +74,17 @@ for (const engine of [chromium, webkit]) {
             await page.getByText('Review complete',{exact:true}).waitFor();
             await page.getByText('Team reply',{exact:true}).evaluate(node => node.scrollIntoView({block:'center'}));
             await capture('answered');
+            await page.goto(origin+'/account/notifications');
+            const review = page.getByRole('link',{name:'Read review reply',exact:true});
+            await review.waitFor();
+            assert.equal(await page.getByText('The team verified the original pickup time.').count(),0);
+            await review.scrollIntoViewIfNeeded();
+            await capture('alert');
+            await review.click();
+            await page.getByText('The team verified the original pickup time.',{exact:true}).waitFor();
+            assert.equal(new URL(page.url()).hash,'#quality-review');
+            assert.equal(await page.getByText('Check the newest order.').count(),0);
+            await capture('exact-reply');
             assert.deepEqual(errors,[]);
             console.log(engine.name(),width,'passed');
             await page.close();

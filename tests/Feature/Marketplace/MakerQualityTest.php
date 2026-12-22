@@ -11,6 +11,7 @@ use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
 use App\Models\User;
 use App\Services\Marketplace\MakerQuality;
+use App\Services\Marketplace\MarketplaceNotifications;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -184,6 +185,36 @@ it('credits the question author’s like only for a visible reply on the current
     DB::table('marketplace_friendships')->where('low_id', $this->buyer->id)->update(['low_blocked' => false]);
     $video->update(['revision' => 3]);
     expect(($this->snapshot)()['weeks'])->toBe(0);
+});
+
+it('opens the exact answered review from a private alert after a newer request', function () {
+    $this->withSession($this->ownerSession)->post($this->url, $this->payload)->assertRedirect($this->url);
+    $older = Operation::where('kind', MakerQuality::APPEAL)->sole();
+    $answer = ['answer' => 'The team verified the original pickup time.'];
+    $this->actingAs($this->operator)->post($this->queue.'/'.$older->id, $answer)->assertRedirect();
+    $this->post($this->queue.'/'.$older->id, ['answer' => 'Duplicate reply'])->assertRedirect();
+    $this->post($this->url, ['request_key' => (string) Str::uuid(), 'note' => 'Check the newest order.'] + $this->payload)
+        ->assertRedirect($this->url);
+    $this->get($this->url)->assertOk()->assertSee('Review requested')->assertDontSee($answer['answer']);
+
+    $review = $this->url.'?review='.$older->id;
+    $alerts = $this->base.'/account/notifications';
+    $this->get($alerts)->assertOk()->assertSee('Read review reply')
+        ->assertSee($review.'#quality-review')->assertDontSee($answer['answer'])->assertDontSee($this->payload['note']);
+    $this->get($review)->assertOk()->assertSee('Review complete')->assertSee($answer['answer'])
+        ->assertDontSee('Duplicate reply')->assertDontSee('Check the newest order.')->assertDontSee('Send for review');
+    $row = DB::table('marketplace_customer_notifications')->where('kind', MarketplaceNotifications::QUALITY_REVIEW)->sole();
+    expect($row->identity_id)->toBe($this->vendor->id);
+    ($this->fixture)($alerts, 'alerts');
+    ($this->fixture)($review, 'older');
+
+    Membership::create(['identity_id' => $this->buyer->id, 'maker_id' => $this->maker->id, 'role' => 'owner', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $this->buyer->id])->get($review)->assertNotFound();
+    $this->get($alerts)->assertOk()->assertDontSee('Read review reply')->assertDontSee($answer['answer']);
+    config(['marketplace.top_maker_preview' => false]);
+    $this->withSession($this->ownerSession)->get($alerts)->assertOk()->assertDontSee('Read review reply');
+    $this->get($review)->assertNotFound();
+    Http::assertNothingSent();
 });
 
 it('uses only confirmed Shopify ready operations and never edits a payment operation through a review', function () {

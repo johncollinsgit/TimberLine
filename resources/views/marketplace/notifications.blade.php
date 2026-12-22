@@ -174,6 +174,8 @@
                         <a class="text-link" href="{{ route('marketplace.public.applications.apply', ['marketId' => $item->subject_id, 'maker' => $item->maker_id]) }}">View application</a>
                     @elseif($item->kind === 'application_review')
                         <a class="text-link" href="{{ route('marketplace.public.applications.manage', $item->subject_id) }}#review">Review applications</a>
+                    @elseif($item->kind === \App\Services\Marketplace\MarketplaceNotifications::QUALITY_REVIEW)
+                        <a class="notice-action" href="{{ route('marketplace.public.maker.quality', ['id' => $item->maker_id, 'review' => $item->subject_id]) }}#quality-review">Read review reply</a>
                     @elseif($item->kind === 'social_circle')
                         <a class="text-link" href="{{ route('marketplace.public.social.circle',$item->subject_id) }}">Open circle</a>
                     @elseif($item->kind === 'social_friend')
