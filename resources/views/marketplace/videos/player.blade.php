@@ -13,7 +13,7 @@
 <div class="watch-channel cinema" data-watch-library data-current-film="{{ $video->id }}">
     @include('marketplace.videos.theater-header', ['filters' => [], 'backToWatch' => true])
     <div class="page-shell watch-long">
-    <div class="watch-feature" data-film-detail>
+    <div class="watch-feature" data-film-detail data-film-id="{{ $video->id }}" data-film-revision="{{ $video->revision }}">
         <section class="watch-long-screen" data-watch-card aria-labelledby="watch-title">
             @if($available)
                 @include('marketplace.videos.media', ['detail' => true, 'compactDetail' => true])

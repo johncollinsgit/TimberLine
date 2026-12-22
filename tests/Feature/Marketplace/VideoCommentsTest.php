@@ -2,11 +2,14 @@
 
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Membership;
 use App\Models\User;
 use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
@@ -73,6 +76,40 @@ test('video comments need consent and review and stay out of unrelated posts and
     $this->post($this->review.'/'.$item->id, ['action' => 'hide'])->assertRedirect();
     $this->get($this->page)->assertDontSeeText($item->body);
     $this->post($report, ['reason' => 'Hidden'])->assertNotFound();
+});
+
+test('signing in to a long film reopens its comments without submitting anything', function () {
+    $this->film->update(['format' => 'long']);
+    IdentityFactor::create(['identity_id' => $this->shopper->id, 'version' => 1, 'password_hash' => Hash::make('fictional-watch-only')]);
+    $export = function (string $name, $page) {
+        if (getenv('BASKET_PREVIEW_FIXTURES')) {
+            $directory = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($directory);
+            File::put($directory.'/video-alert-'.$name.'.html', $page->getContent());
+        }
+    };
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        config(['marketplace.basket_design_preview' => true]);
+        $this->withVite();
+    }
+    $intent = ['role' => 'customer', 'return_to' => 'film-'.$this->film->id];
+    $signin = $this->host.'/account?'.http_build_query($intent);
+    $password = $this->host.'/account/password';
+    $export('long-guest', $this->get($this->backToFilm)->assertOk()->assertSee($signin)->assertSee('data-film-login', false));
+    $export('long-signin', $this->get($signin)->assertOk()->assertSee('You’ll return to this video’s comments.')
+        ->assertSee('name="return_to" value="'.$intent['return_to'].'"', false));
+    $credentials = ['email' => $this->shopper->email, 'password' => 'fictional-watch-only'];
+    $this->post($password, $intent + ['password' => 'incorrect'] + $credentials)
+        ->assertRedirect($this->host.'/account?return_to=film-'.$this->film->id.'&role=customer')->assertSessionHasErrors('email');
+    $this->post($password, $intent + $credentials)->assertRedirect($this->backToFilm);
+    $export('long-returned', $this->get($this->backToFilm)->assertOk()->assertSee('data-video-thread class="watch-about"  open', false)
+        ->assertSee('data-public-comment', false)->assertDontSeeText($this->question['body']));
+    $this->assertDatabaseCount('marketplace_community_entries', 0);
+    $this->post($this->host.'/account/logout')->assertRedirect();
+    $this->film->update(['status' => 'pending']);
+    $this->post($password, $intent + $credentials)->assertRedirect($this->host.'/watch');
+    $this->assertDatabaseCount('marketplace_community_entries', 0);
+    Http::assertNothingSent();
 });
 
 test('comments remain bound to the exact public edition even across moderation, replay, and withdrawal', function () {
@@ -419,6 +456,38 @@ test('pinning a much older comment preserves a direct link on either side of a p
     }
 });
 
+it('offers shop replies only to the active owner of the featured maker and rechecks that role on send', function (string $format) {
+    $this->film->update(['format' => $format]);
+    $studio = $this->maker->replicate();
+    $studio->fill(['name' => 'Also clay', 'slug' => 'also-clay'])->save();
+    $owner = ['identity_id' => $this->other->id, 'role' => 'owner', 'active' => true];
+    Membership::create([...$owner, 'maker_id' => $studio->id]);
+    ($this->asMember)($this->shopper)->post($this->postUrl, $this->question)->assertRedirect();
+    $question = CommunityEntry::sole();
+    $this->actingAs($this->operator)->post($this->review.'/'.$question->id, ['action' => 'approve'])->assertRedirect();
+
+    ($this->asMember)($this->other)->get($this->page)->assertSee('data-reply-to="'.$question->id.'"', false)
+        ->assertDontSee('data-reply-actor', false);
+    $membership = Membership::create([...$owner, 'maker_id' => $this->maker->id]);
+    $actor = 'maker:'.$this->maker->id;
+    $this->get($this->page)->assertSee('data-reply-actor="'.$actor.'"', false)
+        ->assertDontSee('data-reply-actor="maker:'.$studio->id.'"', false)->assertSeeText('Reply as maker');
+    $reply = [...$this->question, 'reply_to' => $question->id, 'actor' => $actor,
+        'request_key' => (string) Str::uuid(), 'body' => 'Carolina red clay.'];
+    $membership->update(['active' => false]);
+    $this->postJson($this->postUrl, $reply)->assertForbidden();
+    $this->get($this->page)->assertDontSee('data-reply-actor', false);
+    $this->assertDatabaseCount('marketplace_community_entries', 1);
+    $membership->update(['active' => true]);
+    $this->postJson($this->postUrl, $reply)->assertOk()->assertJsonPath('status', 'pending');
+    $this->postJson($this->postUrl, $reply)->assertOk();
+    $answer = CommunityEntry::where('parent_id', $question->id)->sole();
+    expect($answer->public_name)->toBe('Clay studio')->and($answer->maker_id)->toBe($this->maker->id);
+    $this->post($this->review.'/'.$answer->id, ['action' => 'approve'])->assertRedirect();
+    ($this->asMember)($this->shopper)->get($this->page)->assertSeeText($answer->body)->assertSeeText('Clay studio');
+    Http::assertNothingSent();
+})->with(['short', 'long']);
+
 it('opens only the signed-in recipient’s video notice, keeps other notices unread and returns to the same page', function (string $format) {
     $this->film->update(['format' => $format]);
     Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->other->id, 'role' => 'owner', 'active' => true]);
@@ -435,8 +504,17 @@ it('opens only the signed-in recipient’s video notice, keeps other notices unr
     $this->get($alerts.'?messages=1')->assertDontSee($open)->assertDontSeeText($question->body);
     expect($notices->inbox($this->other)->where('event_key', $event->event_key)->sole()->read_at)->toBeNull();
     $location = $this->post($open, ['page' => 3])->assertStatus(303)->headers->get('Location');
-    $this->get($location)->assertOk()->assertSee($alerts.'?page=3#video-notice-'.$question->id, false)
+    if (getenv('BASKET_PREVIEW_FIXTURES') && $format === 'long') {
+        config(['marketplace.basket_design_preview' => true]);
+        $this->withVite();
+    }
+    $discussion = $this->get($location)->assertOk()->assertSee($alerts.'?page=3#video-notice-'.$question->id, false)
         ->assertSee('data-focus-answer', false)->assertSee('Back to notifications')->assertDontSee($event->event_key);
+    if (getenv('BASKET_PREVIEW_FIXTURES') && $format === 'long') {
+        $directory = storage_path('framework/testing/basket-review');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+        file_put_contents($directory.'/video-alert-long.html', $discussion->getContent());
+    }
     expect($notices->inbox($this->other)->where('event_key', $event->event_key)->sole()->read_at)->not->toBeNull();
     $this->post($this->postUrl, [...$this->question, 'reply_to' => $question->id, 'actor' => 'maker:'.$this->maker->id,
         'request_key' => (string) Str::uuid(), 'body' => 'Carolina red clay.'])->assertRedirect();
