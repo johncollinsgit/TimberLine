@@ -111,9 +111,9 @@ class MarketplaceNotifications
         if ($item->video_id) {
             if ($item->status === 'published') {
                 if (! $item->parent_id) {
-                    $this->notifyOwners($item->video->maker, 'video_question', (string) $item->id, 'New comment on your video.', $item->identity_id, $item->id);
+                    $this->notifyOwners($item->video->maker, 'video_question', (string) $item->id, 'New comment on your video.', $item->identity_id, $item->id, $item->video_id);
                 } elseif ($item->parent->identity_id !== $item->identity_id) {
-                    $this->record($item->parent->identity_id, 'video_reply', (string) $item->id, $item->id, null, 'Someone replied to your video comment.');
+                    $this->record($item->parent->identity_id, 'video_reply', (string) $item->id, $item->id, null, 'Someone replied to your video comment.', $item->video_id);
                 }
             }
 
@@ -380,13 +380,13 @@ class MarketplaceNotifications
         $this->record($subscriber->id, $makerId ? 'maker_joined' : 'tr_organizer', 'tr:'.$makerId, $subject, null, $message);
     }
 
-    private function notifyOwners(Maker $maker, string $kind, string $event, string $message, ?int $except = null, ?int $subject = null): int
+    private function notifyOwners(Maker $maker, string $kind, string $event, string $message, ?int $except = null, ?int $subject = null, ?int $video = null): int
     {
         $owners = Membership::where('maker_id', $maker->id)->where('active', true)->where('role', 'owner')
             ->whereHas('identity', fn ($identity) => $identity->where('active', true))
-            ->when($except, fn ($query) => $query->where('identity_id', '!=', $except))->distinct()->pluck('identity_id');
+            ->when($except, fn ($query) => $query->where('identity_id', '!=', $except))->distinct()->orderBy('identity_id')->pluck('identity_id');
         foreach ($owners as $recipient) {
-            $this->record($recipient, $kind, $event, $subject ?? $maker->id, $maker->id, $message);
+            $this->record($recipient, $kind, $event, $subject ?? $maker->id, $maker->id, $message, $video);
         }
 
         return $owners->count();
@@ -397,18 +397,25 @@ class MarketplaceNotifications
         return hash('sha256', $kind.':'.$event);
     }
 
-    private function record(int $recipient, string $kind, string $event, int $subject, ?int $makerId, string $message): bool
+    private function record(int $recipient, string $kind, string $event, int $subject, ?int $makerId, string $message, ?int $video = null): bool
     {
-        if (in_array($kind, ['video_reply', 'video_question'], true)
-            && Identity::whereKey($recipient)->whereNotNull('video_notices_muted_at')->exists()) {
-            return false;
-        }
-
-        return (bool) DB::table('marketplace_customer_notifications')->insertOrIgnore([
+        $row = [
             'identity_id' => $recipient,
             'event_key' => $this->deliveryKey($kind, $event),
             'kind' => $kind, 'subject_id' => $subject, 'maker_id' => $makerId,
             'message' => $message, 'created_at' => now(),
-        ]);
+        ];
+        if ($video === null) {
+            return (bool) DB::table('marketplace_customer_notifications')->insertOrIgnore($row);
+        }
+
+        return DB::transaction(function () use ($recipient, $video, $row): bool {
+            $member = Identity::where('active', true)->lockForUpdate()->find($recipient);
+            if (! $member || $member->video_notices_muted_at || app(VideoAlertPreferences::class)->isMuted($recipient, $video)) {
+                return false;
+            }
+
+            return (bool) DB::table('marketplace_customer_notifications')->insertOrIgnore($row);
+        }, 3);
     }
 }
