@@ -371,6 +371,7 @@ class MarketplaceNotifications
             'event_key' => $this->deliveryKey($kind, $event),
             'kind' => $kind, 'subject_id' => $subject, 'maker_id' => $makerId,
             'message' => $message, 'created_at' => now(),
+            'chat_message_id' => in_array($kind, ['shopper_chat', 'maker_chat'], true) && ctype_digit($event) ? (int) $event : null,
         ]);
     }
 }

@@ -51,6 +51,9 @@
                     $toShop = $item->kind === 'maker_chat';
                     $sender = $shops->get($toShop ? $item->maker_id : $item->subject_id);
                     $url = $toShop ? route('marketplace.public.maker.conversation', [$item->maker_id, $item->subject_id]) : route('marketplace.public.account.maker-messages', $item->subject_id);
+                    if ($item->chat_message_id ?? null) {
+                        $url .= '?message='.$item->chat_message_id.'#message-'.$item->chat_message_id;
+                    }
                     $created = \Illuminate\Support\Carbon::parse($item->created_at);
                 @endphp
                 <li class="chat-notice">

@@ -6980,6 +6980,7 @@ CREATE TABLE `marketplace_customer_notifications` (
   `message` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `created_at` timestamp NOT NULL,
   `read_at` timestamp NULL DEFAULT NULL,
+  `chat_message_id` bigint unsigned DEFAULT NULL,
   PRIMARY KEY (`identity_id`,`event_key`),
   KEY `mm_notice_unread` (`identity_id`,`read_at`,`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -16310,3 +16311,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (405,'2026_12_21_03
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (406,'2026_12_21_040000_add_marketplace_rsvp_choices',96);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (407,'2026_12_21_050000_create_marketplace_application_alerts',97);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (408,'2026_12_21_060000_add_marketplace_shopper_showcase',98);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (409,'2026_12_21_070000_add_marketplace_chat_message_target',99);

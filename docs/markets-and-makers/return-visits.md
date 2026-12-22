@@ -151,6 +151,14 @@ When available, operator control starts at zero and accepts 0–10%. Recheck the
 - Use integer cents and immutable policy and order references. Reconcile reserved, issued, redeemed, reversed and outstanding amounts per shop. Never deduct prepaid credit twice or combine it with platform income, sponsorships, other makers’ funds or the refund reserve.
 - Test opt-out, concurrent claims, order retries, month boundaries and cross-shop rejection. Keep private issue resolution, critical reviews, recognition and paid advertising independent.
 
+## Private product questions and replies
+
+On a shared Shopify product, a signed-in shopper can follow the maker and open a private question about the selected option. Followers go straight to review. Only **Send question** sends a message. A changed price requires review and an explicit resubmission. The question keeps the original price and quantity in the conversation. An unavailable option loses its current photo and link. Messaging creates no order or inventory hold.
+
+A new message notification points to the specific message inside its authorized thread. Resolve the page at open time, since newer messages can move the reply onto an earlier page. Existing notifications and invitations keep their original conversation links. Blocking in either direction prevents new messages, including attempted sends from an already open page. Conversation history remains readable. A closed thread stays closed after an unblock.
+
+Build assets and run BringToMarketTest with OPTION_CHAT_FIXTURES=1, then run `node scripts/qa/marketplace-option-chat.mjs`. The HTTP tests cover a price change, retry, ownership, 31 later messages and withdrawal. MakerConversationsTest covers both directions of blocking. The browser uses captured server pages and intercepts writes. MarketplaceChatTargetMySqlRecoveryTest verifies old notifications and migration retries on disposable MySQL.
+
 ## Advertising and repeat sales
 
 Use the [advertising review](advertising-review.md) to compare the shopper card, owner signup and approval, one-time placement versus a monthly subscription, and renewal and cancellation controls. Review impressions, CTR, fulfillment, refunded sales and incremental contribution after spend. The existing managed flow takes a free inquiry. The [interactive walkthrough](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/social/ads) uses sample numbers. It cannot book a campaign.
