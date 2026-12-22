@@ -14,6 +14,8 @@ Route::post('/account/notifications/return-study', [NotificationController::clas
 Route::post('/account/notifications/video-alerts', [NotificationController::class, 'videoAlerts'])
     ->middleware('throttle:30,1')->name('account.notifications.video-alerts');
 Route::post('/account/notifications/read', [NotificationController::class, 'read'])->name('account.notifications.read-all');
+Route::post('/account/notifications/{key}/review', [\App\Http\Controllers\Marketplace\ProductReviewController::class, 'openAlert'])
+    ->where('key', '[a-f0-9]{64}')->middleware('throttle:60,1,mm-review-alert')->name('account.notifications.review');
 Route::post('/account/notifications/{key}/discussion', [NotificationController::class, 'openDiscussion'])
     ->where('key', '[a-f0-9]{64}')->middleware('throttle:60,1,mm-open-discussion')->name('account.notifications.discussion');
 Route::post('/account/notifications/{key}/read', [NotificationController::class, 'read'])

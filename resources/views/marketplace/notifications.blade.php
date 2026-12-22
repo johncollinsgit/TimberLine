@@ -112,6 +112,10 @@
                 </li>
                 @continue
             @endif
+            @if($item->kind === 'product_review')
+                @include('marketplace.reviews.alert')
+                @continue
+            @endif
             <li>
                 <div>
                     @unless($item->read_at)<small class="notice-unread">Unread</small>@endunless

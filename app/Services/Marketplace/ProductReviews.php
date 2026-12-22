@@ -153,6 +153,9 @@ final class ProductReviews
                 'status' => $decision, 'reason' => $reason,
                 'published_at' => $action === 'publish' ? now() : $review->published_at,
             ]);
+            if ($action !== 'dismiss') {
+                app(MarketplaceNotifications::class)->productReviewDecided($review);
+            }
             $reports->update(['resolved_at' => now()]);
             Audit::create(['actor_user_id' => $operator, 'action' => 'product_review.'.$action,
                 'subject_id' => $id, 'details' => ['reason' => $reason]]);

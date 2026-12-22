@@ -32,6 +32,19 @@ class ProductReview extends Model
         return $this->belongsTo(Listing::class, 'listing_id');
     }
 
+    public function orderLine(): BelongsTo
+    {
+        return $this->belongsTo(OrderLine::class);
+    }
+
+    public function scopeOwnedByBuyer(Builder $query, Identity $buyer): Builder
+    {
+        return $query->where('identity_id', $buyer->id)
+            ->whereHas('orderLine', fn ($line) => $line->whereColumn('marketplace_order_lines.maker_id', 'marketplace_product_reviews.maker_id')
+                ->whereColumn('marketplace_order_lines.listing_id', 'marketplace_product_reviews.listing_id')
+                ->whereHas('order', fn ($order) => $order->forBuyer($buyer)->where('identity_id', $buyer->id)));
+    }
+
     public function author(): BelongsTo
     {
         return $this->belongsTo(Identity::class, 'identity_id');

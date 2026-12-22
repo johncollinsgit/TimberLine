@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Identity;
-use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\ProductReview;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\ProductReviews;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -28,11 +28,28 @@ class ProductReviewController extends Controller
     public function manage(Request $request, int $review)
     {
         $buyer = $this->member($request);
-        $entry = ProductReview::visibleTo($buyer)->where('identity_id', $buyer->id)->findOrFail($review);
-        $line = OrderLine::whereHas('order', fn ($order) => $order->forBuyer($buyer)->where('identity_id', $buyer->id))
-            ->where('maker_id', $entry->maker_id)->where('listing_id', $entry->listing_id)->findOrFail($entry->order_line_id);
+        $entry = ProductReview::visibleTo($buyer)->ownedByBuyer($buyer)->with('orderLine:id,order_id')->findOrFail($review);
 
-        return redirect()->route('marketplace.public.reviews.show', [$line->order_id, $line->id])
+        return redirect()->route('marketplace.public.reviews.show', [$entry->orderLine->order_id, $entry->order_line_id])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function openAlert(Request $request, MarketplaceNotifications $notifications, string $key)
+    {
+        $buyer = $this->member($request);
+        $page = $request->validate(['page' => 'nullable|integer|min:1|max:10000'])['page'] ?? 1;
+        $notice = $notifications->inbox($buyer)->where('kind', 'product_review')->where('event_key', $key);
+        $review = ProductReview::ownedByBuyer($buyer)->whereIn('status', ['published', 'rejected', 'hidden'])
+            ->with('orderLine:id,order_id')->find((clone $notice)->value('subject_id') ?? 0);
+        if (! $review) {
+            return redirect()->route('marketplace.public.account.notifications', [], 303)
+                ->with('status', 'This review alert is no longer available.');
+        }
+
+        $notice->whereNull('read_at')->update(['read_at' => now()]);
+
+        return redirect()->route('marketplace.public.reviews.show', [$review->orderLine->order_id, $review->order_line_id], 303)
+            ->with('opened_product_review', ['buyer' => $buyer->id, 'review' => $review->id, 'page' => $page, 'key' => $key])
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -44,7 +61,13 @@ class ProductReviewController extends Controller
         $product = $review?->status === 'published' && ProductReview::visibleTo($member)->whereKey($review->id)->exists()
             ? $review->listing : null;
 
-        return response()->view('marketplace.reviews.form', $data + ['product' => $product, 'restoreDraft' => $request->session()->get('review_attempt') === [$member->id, $orderId, $lineId]])
+        $notice = $request->session()->get('opened_product_review');
+        $returnNotice = $notice && $notice['buyer'] === $member->id && $notice['review'] === $review?->id ? $notice : null;
+
+        return response()->view('marketplace.reviews.form', $data + [
+            'product' => $product, 'returnNotice' => $returnNotice,
+            'restoreDraft' => $request->session()->get('review_attempt') === [$member->id, $orderId, $lineId],
+        ])
             ->header('Cache-Control', 'private, no-store');
     }
 

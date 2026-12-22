@@ -10,6 +10,7 @@ use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
+use App\Models\Marketplace\ProductReview;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -34,6 +35,13 @@ class MarketplaceNotifications
                 Order::select('id')->where('email_hash', hash('sha256', $identity->email))))
             ->where(fn ($q) => $q->where('kind', '!=', 'pickup_booth')->orWhereIn('subject_id',
                 OrderLine::select('id')->whereIn('order_id', Order::forBuyer($identity)->where('test_mode', false)->select('id'))))
+            ->where(function ($q) use ($identity) {
+                $q->where('kind', '!=', 'product_review');
+                if (config('marketplace.product_reviews')) {
+                    $q->orWhereIn('subject_id', ProductReview::ownedByBuyer($identity)
+                        ->whereIn('status', ['published', 'rejected', 'hidden'])->select('id'));
+                }
+            })
             ->where(fn ($q) => $q->whereNotIn('kind', ['video_question', 'video_reply'])
                 ->orWhereIn('subject_id', VideoComments::visible()->forParticipant($identity)->select('id')))
             ->where(fn ($q) => $q->whereNotIn('kind', ['community_like', 'community_reply', 'social_recommendation'])
@@ -78,6 +86,20 @@ class MarketplaceNotifications
             ->selectRaw('COUNT(*) as total, COUNT(CASE WHEN kind IN ('.implode(',', array_fill(0, count(self::MESSAGES), '?')).') THEN 1 END) as chats', self::MESSAGES)
             ->selectRaw("COUNT(CASE WHEN kind = 'maker_chat' AND maker_id = ? THEN 1 END) as shop_chats", [$shop])
             ->first();
+    }
+
+    public function productReviewDecided(ProductReview $review): void
+    {
+        $message = match ($review->status) {
+            'published' => 'Your review is live',
+            'rejected' => 'Your review wasn’t published',
+            'hidden' => 'Your review was removed from the shop',
+        };
+        $event = $review->id.':'.$review->status;
+        $notices = DB::table('marketplace_customer_notifications')
+            ->where('identity_id', $review->identity_id)->where('kind', 'product_review')->where('subject_id', $review->id);
+        $notices->where('event_key', '!=', $this->deliveryKey('product_review', $event))->delete();
+        $this->record($review->identity_id, 'product_review', $event, $review->id, null, $message);
     }
 
     public function communityLike(CommunityEntry $item, Identity $viewer, bool $liked): void
