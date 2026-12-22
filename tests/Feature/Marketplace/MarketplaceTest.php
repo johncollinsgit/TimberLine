@@ -553,12 +553,12 @@ test('the feed mixes approved makers and goods and follows stay scoped to the si
     expect($page->pluck('kind')->sort()->values()->all())->toBe(['listing', 'maker'])
         ->and($page->pluck('maker.id')->unique()->values()->all())->toBe([$one['maker']->id]);
     $this->withSession(['marketplace_identity' => $two['identity']->id]);
-    expect($this->get($following)->assertOk()->viewData('posts')->total())->toBe(0);
+    expect($this->get($following)->assertOk()->viewData('posts')->count())->toBe(0);
     $one['listing']->update(['status' => 'pending']);
     $this->withSession(['marketplace_identity' => $one['identity']->id]);
-    expect($this->get($following)->viewData('posts')->total())->toBe(1);
+    expect($this->get($following)->viewData('posts')->count())->toBe(1);
     $this->post($followUrl, ['following' => 0])->assertRedirect();
-    expect($this->get($following)->viewData('posts')->total())->toBe(0);
+    expect($this->get($following)->viewData('posts')->count())->toBe(0);
 });
 
 test('feed continuation preserves the followed audience, real fallback links and the end of results', function () {
@@ -573,8 +573,8 @@ test('feed continuation preserves the followed audience, real fallback links and
     }
     $html = $this->get($url)->assertOk()->assertSee('data-feed-next', false)->assertSeeText('Load more')
         ->assertDontSee('market-pagination')->assertDontSeeText('of 10 results');
-    $next = $html->viewData('posts')->nextPageUrl();
-    expect($next)->toContain('feed=following', 'posts=2#feed');
+    $next = $html->viewData('nextPage');
+    expect($next)->toContain('feed=following', 'posts=2&after=', '#feed');
     $data = $this->getJson($next)->assertOk()->assertJsonPath('page', 2)
         ->assertJsonPath('scope', $html->viewData('feedScope'))->assertJsonPath('next', null)
         ->assertHeader('Vary', 'Accept');

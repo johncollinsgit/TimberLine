@@ -28,20 +28,51 @@ final class ReturnStudy
             fn ($id) => ctype_digit($id) && (int) $id > 0))));
     }
 
-    private function record(int $member): ?Operation
+    private function record(int $member, bool $lock = false): ?Operation
     {
-        return Operation::where('kind', self::KIND)->where('subject_id', $member)->first();
+        return Operation::where('kind', self::KIND)->where('subject_id', $member)
+            ->when($lock, fn ($query) => $query->lockForUpdate())->first();
     }
 
     public function choice(Identity $member): ?array
     {
         $record = $this->record($member->id);
         $joined = $record?->status === 'enrolled';
-        if (! $joined && ! in_array($member->id, $this->invited(), true)) {
+        $invited = in_array($member->id, $this->invited(), true);
+        if (! $joined && ! $invited) {
             return null;
         }
 
-        return ['joined' => $joined, 'version' => hash_hmac('sha256', 'study:'.$member->id.':'.($record?->uuid ?? 'first'), config('app.key'))];
+        $data = $joined ? $record->payload : [];
+
+        return [
+            'joined' => $joined,
+            'privateReplies' => isset($data['private_replies']),
+            'canEnablePrivate' => $invited && $joined && now('UTC')->lt(CarbonImmutable::parse($data['since'])->addDays(90)),
+            'version' => hash_hmac('sha256', 'study:'.$member->id.':'.($record?->uuid ?? 'first'), config('app.key')),
+        ];
+    }
+
+    public function choosePrivateReplies(Identity $member, bool $enabled, string $version): void
+    {
+        DB::transaction(function () use ($member, $enabled, $version) {
+            Identity::whereKey($member->id)->where('active', true)->lockForUpdate()->firstOrFail();
+            $record = $this->record($member->id, true);
+            $choice = $this->choice($member);
+            abort_unless($choice['joined'] ?? false, 403);
+            abort_unless($choice['version'] === $version, 409, 'Your choice changed. Refresh notifications to try again.');
+            if ($choice['privateReplies'] === $enabled) {
+                return;
+            }
+            abort_if($enabled && ! $choice['canEnablePrivate'], 403);
+            $data = $record->payload;
+            if ($enabled) {
+                $data['private_replies'] = ['since' => now('UTC')->toIso8601String()];
+            } else {
+                unset($data['private_replies']);
+            }
+            $record->update(['uuid' => (string) Str::uuid(), 'payload' => $data]);
+        }, 3);
     }
 
     public function choose(Identity $member, bool $join, string $version): void
@@ -66,6 +97,8 @@ final class ReturnStudy
         $members = $this->invited();
         $id = (int) $request->session()->get('marketplace_identity');
         $order = $request->attributes->get('study_support_order');
+        $question = $request->isMethod('POST') && $response->isRedirection() ? $request->attributes->get('study_private_question') : null;
+        $reply = $request->isMethod('GET') && $response->isOk() ? $request->attributes->get('study_private_reply') : null;
         $inlineReport = $order && $request->expectsJson() && $response->getStatusCode() === 201;
         if (! in_array($id, $members, true) || $request->headers->get('DNT') === '1' || $request->headers->get('Sec-GPC') === '1'
             || $request->attributes->has('studio_maker') || $request->prefetch() || ($request->expectsJson() && ! $inlineReport)) {
@@ -74,7 +107,7 @@ final class ReturnStudy
 
         $visit = $request->isMethod('GET') && $response->isOk() && str_starts_with((string) $response->headers->get('content-type'), 'text/html')
             && in_array(Str::after((string) $request->route()?->getName(), 'marketplace.public.'), self::PAGES, true);
-        if (! $visit && ! $inlineReport && ! ($order && $response->isRedirection())) {
+        if (! $visit && ! $inlineReport && ! ($order && $response->isRedirection()) && ! $question && ! $reply) {
             return;
         }
 
@@ -85,7 +118,7 @@ final class ReturnStudy
         if ($record?->status !== 'enrolled') {
             return;
         }
-        DB::transaction(function () use ($request, $record, $visit, $order) {
+        DB::transaction(function () use ($request, $record, $visit, $order, $question, $reply) {
             $current = Operation::whereKey($record->id)->where('uuid', $record->uuid)->where('kind', self::KIND)
                 ->where('status', 'enrolled')->lockForUpdate()->first();
             if (! $current) {
@@ -107,6 +140,14 @@ final class ReturnStudy
                 }
             } elseif ($order) {
                 $payload['issues'][$order] = true;
+            }
+            if (isset($payload['private_replies'])) {
+                if ($question) {
+                    $payload['private_replies']['questions'][$question] = true;
+                }
+                if ($reply && isset($payload['private_replies']['questions'][$reply['question']])) {
+                    $payload['private_replies']['opens'][$reply['reply']] = true;
+                }
             }
             if ($current->payload !== $payload) {
                 $current->update(['payload' => $payload]);

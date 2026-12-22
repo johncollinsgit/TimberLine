@@ -4,7 +4,9 @@ use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\EventPickupLine;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerMessage;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Operation;
@@ -135,6 +137,91 @@ it('attributes an actual focused reply only to the original shopper and drops hi
     expect(($this->stats)())->toMatchArray(['opened' => 0, 'answered' => 0, 'questions' => 1]);
     $film->update(['revision' => 3]);
     expect(($this->stats)()['questions'])->toBe(0);
+});
+
+it('measures only opted-in product questions and the exact private replies opened by their shopper', function () {
+    $this->freezeSecond();
+    $manage = $this->manage;
+    $panel = $this->inbox.'#return-study';
+    ($this->invite)();
+    $toggle = fn (bool $enabled) => ['enabled' => $enabled, 'scope' => 'private_replies', 'version' => $this->study->choice($this->buyer)['version']];
+    $this->post($manage, $toggle(true))->assertForbidden();
+    ($this->enroll)();
+    $this->get($this->base.'/stories')->assertOk();
+    $this->get($this->inbox)->assertSeeText('Count my private replies');
+    $listing = Listing::create(['maker_id' => $this->maker->id, 'slug' => 'breakfast-bowl', 'title' => 'Breakfast bowl', 'category' => 'Pottery',
+        'description' => 'Oatmeal glaze', 'images' => [], 'price_cents' => 2400, 'stock_quantity' => 4, 'status' => 'approved']);
+    $shopper = $this->base.'/account/makers/'.$this->maker->id.'/messages';
+    $this->post($this->base.'/makers/'.$this->maker->slug.'/follow', ['following' => 1])->assertRedirect();
+    $product = 'listing:'.$listing->id;
+    $draft = $this->get($shopper.'?product='.$product)->assertOk();
+    $note = fn (string $body) => ['action' => 'product_send', 'body' => $body, 'request_id' => Str::uuid()->toString(),
+        'product' => $product, 'stamp' => $draft->viewData('question')['stamp']];
+    $ask = function (array $request, array $headers = []) use ($shopper) {
+        $this->post($shopper, $request, $headers)->assertSessionHasNoErrors()->assertRedirect();
+
+        return MakerMessage::where('request_id', $request['request_id'])->sole()->id;
+    };
+    $alreadySent = $note('Before the private study.');
+    $ask($alreadySent);
+    expect(($this->state)()->payload)->not->toHaveKey('private_replies');
+    $enable = $toggle(true);
+    $this->post($manage, $enable)->assertRedirect($panel);
+    $this->post($manage, $enable)->assertConflict();
+    ($this->capture)($this->inbox, 'private-joined');
+    $ask($alreadySent);
+    $ask($note('Skip this question.'), ['Sec-GPC' => '1']);
+    $first = $note('Is the bowl dishwasher safe?');
+    $question = $ask($first);
+    $ask($first);
+    $late = $ask($note('Can you make it in blue?'));
+    $noAnswer = $ask($note('Is the base unglazed?'));
+    expect(array_keys(($this->state)()->payload['private_replies']['questions']))->toBe([$question, $late, $noAnswer]);
+    $thread = DB::table('marketplace_maker_conversations')->sole()->id;
+    $room = $this->base.'/maker/'.$this->maker->id.'/messages/'.$thread;
+    $answer = function (?int $id) use ($room) {
+        $request = ['action' => 'send', 'reply_to' => $id, 'body' => 'Thanks for asking.', 'request_id' => Str::uuid()->toString()];
+        $this->post($room, $request)->assertSessionHasNoErrors()->assertRedirect();
+
+        return MakerMessage::where('request_id', $request['request_id'])->sole()->id;
+    };
+    $this->travel(2)->hours();
+    $this->withSession(['marketplace_identity' => $this->vendor->id]);
+    $reply = $answer($question);
+    $answer($question);
+    $ordinary = $answer(null);
+    expect(($this->stats)()['privateQuestions'])->toBe(0);
+    $this->travel(47)->hours();
+    $lateReply = $answer($late);
+    $this->get($room.'?message='.$reply)->assertOk();
+    $this->withSession(['marketplace_identity' => $this->buyer->id]);
+    $this->get($shopper)->assertOk();
+    $this->get($shopper.'?message='.$ordinary)->assertOk();
+    $this->get($shopper.'?reply='.$reply, ['DNT' => '1'])->assertOk();
+    expect(($this->stats)())->toMatchArray(['privateQuestions' => 3, 'privateAnswered' => 1, 'privateOpened' => 0]);
+    $this->get($shopper.'?reply='.$lateReply)->assertOk();
+    expect(($this->stats)()['privateOpened'])->toBe(0);
+    $this->get($shopper.'?reply='.$reply)->assertOk()->assertSeeText('Thanks for asking.');
+    $this->get($shopper.'?reply='.$reply)->assertOk();
+    expect(($this->stats)())->toMatchArray(['privateQuestions' => 3, 'privateAnswered' => 1, 'privateOpened' => 1]);
+    $this->actingAs($this->operator)->get($this->report)->assertOk()
+        ->assertSeeText('Private answer within 48 hours')->assertSeeText('1 of 3')->assertSeeText('1 of 1')
+        ->assertDontSeeText('Thanks for asking.')->assertDontSee($this->buyer->email);
+    ($this->capture)($this->report, 'private-report');
+
+    $membership = Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->buyer->id, 'role' => 'owner', 'active' => false]);
+    expect(($this->stats)())->toMatchArray(['privateQuestions' => 0, 'privateAnswered' => 0, 'privateOpened' => 0]);
+    $membership->delete();
+    $this->post($manage, $toggle(false))->assertRedirect($panel);
+    expect(($this->state)()->payload)->not->toHaveKey('private_replies')->toHaveKey('visits');
+    expect(($this->stats)())->toMatchArray(['privateQuestions' => 0, 'privateAnswered' => 0, 'privateOpened' => 0]);
+    $this->get($shopper.'?reply='.$reply)->assertOk()->assertSeeText('Thanks for asking.');
+    $this->post($manage, $toggle(true))->assertRedirect($panel);
+    $this->get($shopper.'?reply='.$reply)->assertOk();
+    expect(($this->state)()->payload['private_replies'])->not->toHaveKey('opens');
+    config(['marketplace.return_study_members' => '']);
+    $this->post($manage, $toggle(false))->assertRedirect($panel);
+    expect(($this->state)()->payload)->not->toHaveKey('private_replies');
 });
 
 it('shows a private HQ report without customer data and excludes reversed and test orders from repurchase', function () {
