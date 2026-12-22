@@ -16,6 +16,7 @@ use App\Services\Marketplace\CustomerFavorites;
 use App\Services\Marketplace\EditorialShopCatalog;
 use App\Services\Marketplace\HomeProducts;
 use App\Services\Marketplace\HostedShopBag;
+use App\Services\Marketplace\MakerCommunity;
 use App\Services\Marketplace\MakerFollows;
 use App\Services\Marketplace\MarketConnections;
 use App\Services\Marketplace\MarketplaceAccess;
@@ -92,6 +93,7 @@ class StorefrontController extends Controller
             $near = $starting ? trim($request->validate(['near' => 'nullable|string|max:100'])['near'] ?? '') : '';
             $makers = $starting ? $feed->firstFollows($identity, $near)
                 : Maker::query()->where('status', 'approved')
+                    ->when($identity, fn ($q) => $q->whereNotIn('id', app(MakerCommunity::class)->blockedShops($identity)))
                     ->when($following, fn ($query) => $query->whereIn('id', DB::table('marketplace_maker_follows')
                         ->where('identity_id', $identity?->id ?? 0)->select('maker_id')))
                     ->orderBy('name')->orderBy('id')->limit(4)->get();
@@ -324,6 +326,7 @@ class StorefrontController extends Controller
         abort_unless($identity, 403);
         $context = $request->validate(['following' => 'required|boolean', 'feed' => 'sometimes|in:all,following', 'posts' => 'sometimes|integer|min:1', 'post_anchor' => ['sometimes', 'regex:/^post-(maker|video|listing)-[0-9]+$/D']]);
         if ($request->boolean('following')) {
+            abort_if(app(MakerCommunity::class)->blockedShops($identity)->where('maker_id', $maker->id)->exists(), 404);
             app(MakerFollows::class)->follow($identity, $maker);
         } else {
             app(MakerFollows::class)->unfollow($identity, $maker);

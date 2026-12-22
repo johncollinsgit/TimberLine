@@ -1,3 +1,7 @@
+## Maker & Basket · Following · December 21, 2026
+
+Guests can sign in from Following or browse makers. After sign-in, shoppers return to their latest posts or local suggestions. Existing follows stay saved when a block hides a shop. Shoppers can still unfollow it.
+
 ## Maker & Basket · Video notifications · December 21, 2026
 
 Shoppers and makers can see who replied, the video title and an excerpt. Read reply and Open question lead directly to the approved entry and clear just that notice. The player's Back button returns to the originating page of notifications. A private message still opens the inbox. Approved video contributions have a direct View comment or View your reply action. Video alert controls use a chevron and less space.

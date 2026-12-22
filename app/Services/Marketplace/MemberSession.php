@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\DB;
 
 class MemberSession
 {
+    public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_clip', 'return_to'];
+
     /** A public slug carries the requested shop, never permission to manage it. */
     public static function makerIntent(array $intent): array
     {
@@ -64,6 +66,9 @@ class MemberSession
         $clip = $intent['return_clip'] ?? null;
         if (is_string($clip) && preg_match('/^[1-9][0-9]{0,17}-(comments|like|report|follow)$/D', $clip)) {
             return ['return_clip' => $clip];
+        }
+        if (($intent['return_to'] ?? null) === 'following') {
+            return ['return_to' => 'following'];
         }
 
         return [];
@@ -173,7 +178,7 @@ class MemberSession
             return redirect()->route('marketplace.public.channel.link', $handle);
         }
         $directory = $request->session()->pull('mm_directory_return');
-        if (($directory['expires'] ?? 0) > now()->timestamp && empty($destination['follow_id']) && empty($destination['market']) && empty($destination['return_item']) && empty($destination['return_clip']) && empty($destination['maker'])) {
+        if (($directory['expires'] ?? 0) > now()->timestamp && empty($destination['follow_id']) && ! self::shopperIntent($destination) && empty($destination['maker'])) {
             $id = (int) $directory['target'];
             if (! empty($directory['claim']) && $destination['role'] === 'maker') {
                 return redirect()->route('marketplace.public.tr.claim', $id);
@@ -183,7 +188,9 @@ class MemberSession
             }
         }
         if (! empty($destination['follow_id'])) {
-            $maker = Maker::where('status', 'approved')->find($destination['follow_id']);
+            $maker = Maker::where('status', 'approved')
+                ->whereNotIn('id', app(MakerCommunity::class)->blockedShops($identity))
+                ->find($destination['follow_id']);
             if ($maker) {
                 app(MakerFollows::class)->follow($identity, $maker);
 
@@ -253,6 +260,10 @@ class MemberSession
 
         if ($destination['role'] === 'customer' && ($clip = $this->returnToClip($destination))) {
             return $clip;
+        }
+
+        if ($destination['role'] === 'customer' && (self::shopperIntent($destination)['return_to'] ?? null) === 'following') {
+            return redirect()->route('marketplace.public.stories', ['feed' => 'following']);
         }
 
         $venue = $venueIntent['slug'] ?? null;

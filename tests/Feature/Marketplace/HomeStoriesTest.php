@@ -41,8 +41,7 @@ it('opens Following with makers from the shopper’s town and then shows only th
     config(['marketplace.basket_design_preview' => true]);
     $this->maker->update(['approved_at' => now()->subDays(40)]);
     $url = $this->base.'/stories?feed=following';
-    $this->get($url)->assertOk()->assertSee('See who you follow')->assertDontSee('data-first-follow');
-    $this->withSession(['marketplace_identity' => $this->customer->id]);
+    $this->get($url)->assertOk()->assertSee('Follow your favorite makers')->assertSee('role=customer&amp;return_to=following', false)->assertDontSee('data-first-follow');
     DB::table('marketplace_customer_profiles')->insert([
         'identity_id' => $this->customer->id, 'town' => 'greenville', 'bio' => 'Do not share this',
     ]);
@@ -60,6 +59,10 @@ it('opens Following with makers from the shopper’s town and then shows only th
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
         $this->withVite();
     }
+    $export($this->get($url)->assertOk(), 'guest');
+    $export($this->get($this->base.'/account?role=customer&return_to=following')->assertOk()
+        ->assertSee('You’ll return to Following.')->assertSee('name="return_to" value="following"', false), 'login');
+    $this->withSession(['marketplace_identity' => $this->customer->id]);
     $empty = $this->get($url)->assertOk()->assertSee('data-first-follow')->assertDontSee('Do not share this')
         ->assertSeeInOrder(['River Loom', $this->maker->name, 'Meadow Stems'])
         ->assertDontSee('value="greenville"', false);
@@ -404,3 +407,27 @@ it('rotates one new nearby maker daily without displacing search or revealing pr
     $this->maker->update(['created_at' => now()->subDays(60)]);
     $this->get($url)->assertDontSee('New nearby');
 });
+
+it('applies a block after following across posts, pagination, suggestions and the maker rail', function (string $side) {
+    $this->withSession(['marketplace_identity' => $this->customer->id]);
+    $url = $this->base.'/stories?feed=following';
+    $follow = $this->base.'/makers/example-clay/follow';
+    $this->postJson($follow, ['following' => 1])->assertOk();
+    $this->get($url)->assertSeeText($this->note->body);
+    $other = Maker::create(['name' => 'Thread House', 'slug' => 'thread', 'story' => 'Linen', 'city' => 'Easley', 'status' => 'approved']);
+    $this->postJson($this->base.'/makers/thread/follow', ['following' => 1])->assertOk();
+    DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $this->owner->id,
+        'high_id' => $this->customer->id, $side.'_blocked' => true]);
+    foreach ([$url, $this->base.'/stories'] as $page) {
+        $stream = $this->get($page)->assertOk()->assertSee($other->name)->assertDontSee($this->maker->name)
+            ->assertDontSeeText($this->note->body)->assertDontSeeText($this->update->body);
+        expect($stream->viewData('posts')->total())->toBe(1);
+        $this->getJson($page)->assertOk()->assertDontSee($this->maker->name)->assertDontSee($this->note->body);
+    }
+    $this->get($url.'&find=1&near=Example')->assertDontSee($this->maker->name);
+    $this->postJson($follow, ['following' => 0])->assertOk();
+    $this->postJson($follow, ['following' => 1])->assertNotFound();
+    $this->assertDatabaseCount('marketplace_maker_follows', 1);
+    $this->flushSession();
+    $this->get($this->base.'/stories')->assertSeeText($this->note->body);
+})->with(['low', 'high']);
