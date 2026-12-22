@@ -45,15 +45,7 @@ async function uploadRequest(url, csrf, fields, retryNotice, method = 'POST', ra
     throw lastError || Error('The connection was interrupted.');
 }
 
-function getRemembered(key) {
-    try { return sessionStorage.getItem(key); } catch { return null; }
-}
-
-function remember(key, value) {
-    try { if (value) sessionStorage.setItem(key, value); else sessionStorage.removeItem(key); } catch { /* Private browsing may disable storage. */ }
-}
-
-export function attachVideoUpload(editor) {
+export function attachVideoUpload(editor, draft) {
     const file = editor.querySelector('[data-video-file]');
     const tokenInput = editor.elements.source_upload_id;
     const panel = editor.querySelector('[data-upload-panel]');
@@ -61,6 +53,7 @@ export function attachVideoUpload(editor) {
     const bar = panel.querySelector('progress');
     const notice = panel.querySelector('[role="status"]');
     const retry = panel.querySelector('[data-retry-upload]');
+    const reopen = panel.querySelector('[data-reopen-editor]');
     const base = editor.dataset.uploadUrl;
     const csrf = editor.elements._token.value;
     let busy = false;
@@ -84,11 +77,12 @@ export function attachVideoUpload(editor) {
             fetch(base + '/' + activeToken, {method: 'DELETE', credentials: 'same-origin',
                 headers: {Accept: 'application/json', 'X-CSRF-TOKEN': csrf}}).catch(() => {});
         }
-        if (activeKey) remember(activeKey, null);
+        if (activeKey) draft.rememberUpload(null, null);
         activeToken = activeKey = prepared = null;
         tokenInput.value = '';
         file.required = inputRequired;
         retry.hidden = true;
+        reopen.hidden = true;
         panel.hidden = true;
     }
 
@@ -117,6 +111,7 @@ export function attachVideoUpload(editor) {
         const restore = () => frozen.forEach(control => { control.disabled = false; });
         frozen.forEach(control => { control.disabled = true; });
         retry.hidden = true;
+        reopen.hidden = true;
         lastButton = event.submitter;
         try {
             if (!prepared || prepared.file !== source) {
@@ -128,11 +123,12 @@ export function attachVideoUpload(editor) {
                 const fingerprint = await digest(new TextEncoder().encode(sums.join('')));
                 prepared = {file: source, sums, fingerprint};
             }
-            const key = ['maker-video-v1', base, editor.dataset.videoId || 'new', editor.elements.revision.value, prepared.fingerprint].join(':');
+            const key = prepared.fingerprint;
             if (activeKey !== key || !activeToken) {
+                const legacyKey = ['maker-video-v1', base, editor.dataset.videoId || 'new', editor.elements.revision.value, key].join(':');
                 activeKey = key;
-                activeToken = getRemembered(key) || crypto.randomUUID();
-                remember(key, activeToken);
+                activeToken = draft.takeUpload(key, legacyKey) || crypto.randomUUID();
+                draft.rememberUpload(key, activeToken);
             }
             const url = base + '/' + activeToken;
             const retrying = () => display('Connection interrupted. Retrying the current request…', bar.value);
@@ -142,7 +138,9 @@ export function attachVideoUpload(editor) {
                 throw Error('The server returned an invalid upload position.');
             }
             for (let index = info.next_index; index < prepared.sums.length; index++) {
-                const part = source.slice(index * CHUNK, (index + 1) * CHUNK);
+                const slice = source.slice(index * CHUNK, (index + 1) * CHUNK);
+                // Send a concrete byte range. WebKit can lose the offset of a sliced File in a raw request.
+                const part = info.raw_chunks === true ? await slice.arrayBuffer() : slice;
                 const percent = Math.floor(index * CHUNK / source.size * 100);
                 display('Uploading video · ' + percent + '%', percent);
                 await uploadRequest(url + '/parts/' + index, csrf, {part, checksum: prepared.sums[index]}, retrying, 'POST', info.raw_chunks === true);
@@ -153,7 +151,6 @@ export function attachVideoUpload(editor) {
             restore();
             file.required = false;
             file.disabled = true;
-            remember(activeKey, null);
             stagedSubmit = true;
             display('Video verified. Saving your edits…', 100);
             // Native navigation preserves session validation messages, clicked action and redirect.
@@ -162,11 +159,14 @@ export function attachVideoUpload(editor) {
             // If a submit handler or constraint prevented navigation, leave the form usable.
             file.disabled = false;
         } catch (error) {
-            if ([404, 409, 410, 422].includes(error.status)) {
-                discard();
+            if ([401, 403, 419].includes(error.status)) {
+                display('Reopen the editor to check your sign-in and continue.', bar.value);
+                reopen.hidden = false;
+            } else {
+                if ([404, 409, 410, 422].includes(error.status)) discard();
+                display((error.message || 'Upload interrupted.') + ' Select Retry upload to continue.', bar.value);
+                retry.hidden = false;
             }
-            display((error.message || 'Upload interrupted.') + ' Select Retry upload to continue.', bar.value);
-            retry.hidden = false;
         } finally {
             stagedSubmit = false;
             restore();

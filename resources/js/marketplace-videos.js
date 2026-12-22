@@ -8,6 +8,7 @@ import '../css/marketplace-theater.css';
 import {attachSocialImporter} from './marketplace-social-import.js';
 import {attachStudioImporter} from './marketplace-studio-package.js';
 import {attachVideoUpload} from './marketplace-video-upload.js';
+import {mountVideoDraft} from './marketplace-video-draft.js';
 import {mountVideoStudio} from './marketplace-video-studio.js';
 import '../css/marketplace-video-studio.css';
 
@@ -88,7 +89,11 @@ if (editor) {
     for (const control of editor.querySelectorAll('[data-trim]')) {
         control.hidden = false;
         control.addEventListener('click', () => {
-            if (Number.isFinite(preview.duration)) editor.elements[control.dataset.trim].value = Math.floor(preview.currentTime);
+            if (Number.isFinite(preview.duration)) {
+                const field = editor.elements[control.dataset.trim];
+                field.value = Math.floor(preview.currentTime);
+                field.dispatchEvent(new Event('input', {bubbles: true}));
+            }
         });
     }
     const importVtt = editor.querySelector('[data-vtt-import]');
@@ -106,7 +111,7 @@ if (editor) {
     const add = editor.querySelector('[data-add-tag]');
     const rows = editor.querySelector('[data-tag-list]');
     add.hidden = rows.children.length >= 12;
-    add.addEventListener('click', () => {
+    function addTagRow() {
         const position = rows.children.length;
         if (position >= 12) return;
         const row = rows.lastElementChild.cloneNode(true);
@@ -115,9 +120,10 @@ if (editor) {
             field.value = '';
         }
         rows.append(row);
-        row.querySelector('select').focus();
         add.hidden = rows.children.length >= 12;
-    });
+        return row;
+    }
+    add.addEventListener('click', () => addTagRow()?.querySelector('select').focus());
 
     const record = editor.querySelector('[data-record]');
     const stop = editor.querySelector('[data-stop]');
@@ -192,6 +198,7 @@ if (editor) {
         });
         window.addEventListener('pagehide', stopTracks);
     }
+    const draft = mountVideoDraft(editor, addTagRow);
     mountVideoStudio(editor);
-    attachVideoUpload(editor);
+    attachVideoUpload(editor, draft);
 }
