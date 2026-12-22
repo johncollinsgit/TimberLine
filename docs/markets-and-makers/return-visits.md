@@ -56,6 +56,8 @@ Following opens local suggestions when empty. A shopper can follow several maker
 
 On a followed market, **See updates** opens the same feed. Public organizer posts appear among maker posts by publication time. Following a venue includes its public dates and recaps. Following an independent event applies to that date. Cancelled, superseded, unpublished and blocked posts are excluded before pagination. Following a market makes no attendance or notification changes.
 
+Following loads older posts from the last ordered publication, using the post type and ID to break ties. Newer arrivals and removed posts do not shift the next group. Back from a discussion or Short can reopen the same group and post, while the Following tab opens the latest posts. Existing numbered links still work. Follows, visibility and blocks are checked again on each request.
+
 Run HomeStoriesTest with BASKET_PREVIEW_FIXTURES=1 after building Vite, then run node scripts/qa/marketplace-following.mjs. The HTTP suite verifies persistence and visibility across sessions. Chromium and WebKit exercise the generated pages with local responses, including a lost maker-follow confirmation and retry, following a market, opening its original discussion and unfollowing it.
 
 ## Saved cards in native checkout

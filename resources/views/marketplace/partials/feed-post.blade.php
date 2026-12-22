@@ -55,7 +55,8 @@
         <span><strong>{{ $maker->name }}</strong><small class="sr-only">{{ $byline }}@if($published){{ $byline ? ' · ' : '' }}<time datetime="{{ $published->toDateString() }}">{{ $published->format('M j, Y') }}</time>@endif</small></span></a>
         @if($identity)<form action="{{ route('marketplace.public.maker.follow', $maker->slug) }}" method="post">@csrf
             <input type="hidden" name="following" value="{{ $followedMakers->has($maker->id) ? '0' : '1' }}">
-            <input type="hidden" name="feed" value="{{ $following ? 'following' : 'all' }}"><input type="hidden" name="posts" value="{{ $posts->currentPage() }}"><input type="hidden" name="post_anchor" value="{{ $anchor }}">
+            <input type="hidden" name="feed" value="{{ $following ? 'following' : 'all' }}"><input type="hidden" name="posts" value="{{ $feedPage }}"><input type="hidden" name="post_anchor" value="{{ $anchor }}">
+            @if($feedCursor)<input type="hidden" name="after" value="{{ $feedCursor }}">@endif
             <button class="follow-action" aria-label="{{ $followedMakers->has($maker->id) ? 'Unfollow' : 'Follow' }} {{ $maker->name }}">{{ $followedMakers->has($maker->id) ? 'Following' : 'Follow' }}</button>
         </form>@else<a class="follow-action" href="{{ route('marketplace.public.join', ['maker' => $maker->slug, 'follow' => 1]) }}" aria-label="Sign in to follow {{ $maker->name }}">Follow</a>@endif
     </header>

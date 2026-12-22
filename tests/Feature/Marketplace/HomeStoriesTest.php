@@ -173,7 +173,7 @@ it('includes other public dates of a followed venue and leaves hidden or superse
     foreach (['superseded', 'unrelated', 'cancelled', 'scheduled', 'unapproved-post'] as $hidden) {
         $page->assertDontSeeText('Story for '.$hidden);
     }
-    expect($page->viewData('posts')->total())->toBe(3);
+    expect($page->viewData('posts')->count())->toBe(3)->and($page->viewData('nextPage'))->toBeNull();
     DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $this->owner->id,
         'high_id' => $this->customer->id, 'high_blocked' => true]);
     $this->get($feed)->assertOk()->assertSeeText('Story for other-author')->assertDontSeeText('Story for recap');
@@ -278,7 +278,7 @@ it('preserves legacy feed links and pages without sending them back to the new h
         $this->withVite();
     }
     $following = $this->get($this->base.'/stories?feed=following')->assertOk()->assertSee('data-feed-next');
-    $next = $following->viewData('posts')->nextPageUrl();
+    $next = $following->viewData('nextPage');
     expect($next)->toContain('feed=following');
     $more = $this->getJson($next)->assertOk()->assertJsonPath('scope', $following->viewData('feedScope'))
         ->assertJsonPath('page', 2);
@@ -289,6 +289,54 @@ it('preserves legacy feed links and pages without sending them back to the new h
         file_put_contents($dir.'/community-following.html', $following->getContent());
         file_put_contents($dir.'/community-next.json', $more->getContent());
     }
+});
+
+it('continues Following from the last ordered post when newer stories arrive or are removed', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    $this->withSession(['marketplace_identity' => $this->customer->id]);
+    app(\App\Services\Marketplace\MakerFollows::class)->follow($this->customer, $this->maker);
+    $ranked = collect(range(1, 18))->mapWithKeys(function ($rank) {
+        $story = $this->note->replicate()->fill([
+            'published_at' => now()->subSeconds(30)->startOfSecond(),
+            'request_key' => Str::uuid(), 'body' => 'Timeline story '.$rank.'.',
+        ]);
+        $story->save();
+
+        return [$rank => $story];
+    });
+    $capture = function ($response, string $name, string $format = 'html') {
+        if (getenv('BASKET_PREVIEW_FIXTURES')) {
+            $dir = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($dir);
+            File::put($dir.'/start-timeline-'.$name.'.'.$format, $response->getContent());
+        }
+    };
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $url = $this->base.'/stories?feed=following';
+    $first = $this->get($url)->assertOk()->assertSeeInOrder(['Timeline story 18.', 'Timeline story 11.'])->assertDontSeeText('Timeline story 10.');
+    $capture($first, 'first');
+    $next = $first->viewData('nextPage');
+    expect($next)->toContain('posts=2&after=');
+
+    $this->note->replicate()->fill(['published_at' => now(), 'request_key' => Str::uuid(), 'body' => 'A new post arrived.'])->save();
+    CommunityEntry::whereKey([$ranked[17]->id, $ranked[16]->id])->update(['status' => 'withdrawn']);
+
+    $capture($this->get($url.'&posts=2')->assertOk()->assertSeeText('Timeline story 9.')->assertDontSeeText('Timeline story 10.'), 'offset');
+    $more = $this->getJson($next)->assertOk()->assertJsonPath('page', 2)->assertJsonPath('scope', $first->viewData('feedScope'));
+    expect($more->json('html'))->toContain('Timeline story 10.', 'Timeline story 3.')->not->toContain('Timeline story 11.', 'A new post arrived.');
+    $capture($more, 'next', 'json');
+    $stable = $this->get($next)->assertOk()->assertSeeInOrder(['Timeline story 10.', 'Timeline story 3.']);
+    expect($stable->viewData('posts')->pluck('record.id')->all())->toBe($ranked->only(range(3, 10))->reverse()->pluck('id')->all());
+    $capture($stable, 'stable');
+    $capture($this->get($this->base.'/community/posts/'.$ranked[10]->id)->assertOk(), 'discussion');
+    $this->get($stable->viewData('previousPage'))->assertOk()->assertDontSeeText('Timeline story 10.');
+    $this->get($url)->assertOk()->assertSeeText('A new post arrived.');
+    $this->get($url.'&after=e30')->assertNotFound();
+    $other = Identity::create(['email' => 'unfollowed@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $other->id])->get($next)->assertOk()->assertSeeText('Back to latest posts')
+        ->assertDontSeeText('Timeline story 10.');
 });
 
 it('renders the six customer and business journeys for the browser without sending messages or charging', function () {
@@ -493,7 +541,7 @@ it('applies a block after following across posts, pagination, suggestions and th
     foreach ([$url, $this->base.'/stories'] as $page) {
         $stream = $this->get($page)->assertOk()->assertSee($other->name)->assertDontSee($this->maker->name)
             ->assertDontSeeText($this->note->body)->assertDontSeeText($this->update->body);
-        expect($stream->viewData('posts')->total())->toBe(1);
+        expect($stream->viewData('posts')->count())->toBe(1)->and($stream->viewData('nextPage'))->toBeNull();
         $this->getJson($page)->assertOk()->assertDontSee($this->maker->name)->assertDontSee($this->note->body);
     }
     $this->get($url.'&find=1&near=Example')->assertDontSee($this->maker->name);

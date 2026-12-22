@@ -10,6 +10,7 @@ const market = origin + '/markets/example-market';
 const assets = resolve('public');
 const pageHtml = name => readFileSync('storage/framework/testing/basket-review/start-' + name + '.html','utf8');
 const marketHtml = name => readFileSync('storage/framework/testing/basket-review/follow-market-' + name + '.html','utf8');
+const nextTimeline = JSON.parse(readFileSync('storage/framework/testing/basket-review/start-timeline-next.json','utf8'));
 for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
@@ -17,7 +18,7 @@ for (const engine of [chromium, webkit]) {
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
         page.setDefaultTimeout(5000);
-        let requests, choices, signedIn, marketMode, marketFollow;
+        let requests, choices, signedIn, marketMode, marketFollow, timelineMode;
         await page.route('**/*', async route => {
             const request = route.request();
             const url = new URL(request.url());
@@ -54,6 +55,14 @@ for (const engine of [chromium, webkit]) {
                 return route.fulfill({contentType:'text/html',body:'<script>location.replace("/stories?feed=following")</script>'});
             }
             if (request.method() !== 'GET') return route.abort();
+            if (timelineMode && url.pathname === '/stories') {
+                if (url.searchParams.has('after') && request.headers().accept === 'application/json') return route.fulfill({json:nextTimeline});
+                const stage = url.searchParams.has('after') ? 'stable' : url.searchParams.has('posts') ? 'offset' : 'first';
+                const body = pageHtml('timeline-' + stage).replace('<head>',
+                    '<head><script>Object.defineProperty(navigator,"connection",{value:{saveData:true}})</script>');
+                return route.fulfill({contentType:'text/html; charset=utf-8',body});
+            }
+            if (timelineMode && /^\/community\/posts\/\d+$/.test(url.pathname)) return render('timeline-discussion');
             if (marketMode && url.href === market) return renderMarket(marketFollow ? 'selected' : 'guide');
             if (marketMode && /^\/community\/posts\/\d+$/.test(url.pathname)) return renderMarket('discussion');
             if (url.pathname === '/stories' && url.searchParams.get('feed') === 'following') {
@@ -72,6 +81,7 @@ for (const engine of [chromium, webkit]) {
         for (const width of [320,390,768,1440]) {
             signedIn = false;
             marketMode = false;
+            timelineMode = false;
             marketFollow = false;
             requests = [];
             choices = new Set();
@@ -179,8 +189,31 @@ for (const engine of [chromium, webkit]) {
             await page.goto(base);
             await page.getByText(/Fresh from the kiln/).first().waitFor();
             assert.equal(await page.getByText(/Meet the neighbors/).count(),0);
+
+            timelineMode = true;
+            await page.goto(base + '&posts=2#feed');
+            await page.getByText('Timeline story 9.',{exact:true}).scrollIntoViewIfNeeded();
+            assert.equal(await page.getByText('Timeline story 10.',{exact:true}).count(),0);
+            await check('timeline-offset');
+            await page.goto(base);
+            const load = page.getByRole('link',{name:'Load more',exact:true});
+            const continuation = new URL(await load.getAttribute('href'));
+            assert.ok(continuation.searchParams.has('after'));
+            await load.tap();
+            const post = page.locator('#feed .community-entry').filter({hasText:'Timeline story 10.'});
+            await post.waitFor();
+            assert.equal(await post.getAttribute('data-feed-cursor'), continuation.searchParams.get('after'));
+            assert.equal(await page.getByText('Timeline story 11.',{exact:true}).count(),1);
+            assert.equal(await page.getByText('A new post arrived.',{exact:true}).count(),0);
+            await check('timeline-stable');
+            await post.getByRole('link',{name:'Comments',exact:true}).tap();
+            await page.waitForURL(/\/community\/posts\/\d+#comments$/);
+            await page.goBack();
+            await page.waitForURL(url=>url.searchParams.get('after') === continuation.searchParams.get('after') && url.hash.startsWith('#'));
+            await page.reload();
+            await post.waitFor();
             assert.deepEqual(errors,[]);
-            console.log(engine.name(),width,'maker follow and market follow, chronological updates, discussion and unfollow passed');
+            console.log(engine.name(),width,'follows, chronological updates, stable continuation and discussion return passed');
         }
     } finally {
         await browser.close();

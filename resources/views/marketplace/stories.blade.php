@@ -47,12 +47,12 @@
                 @include('marketplace.community.story-authors', ['viewer' => $identity])
             </details>
         @endif
-        <section id="feed" class="craft-feed stories-stream" aria-labelledby="feed-title" data-feed-page="{{ $posts->currentPage() }}" data-feed-scope="{{ $feedScope }}">
-            @if($posts->previousPageUrl())<a class="feed-page-link" rel="prev" href="{{ $posts->previousPageUrl() }}">Newer stories</a>@endif
+        <section id="feed" class="craft-feed stories-stream" aria-labelledby="feed-title" data-feed-page="{{ $feedPage }}" data-feed-scope="{{ $feedScope }}" @if($feedCursor) data-feed-cursor="{{ $feedCursor }}" @endif>
+            @if($previousPage)<a class="feed-page-link" rel="prev" href="{{ $previousPage }}">Newer stories</a>@endif
             @if($starting)
                 @include('marketplace.partials.first-follows')
             @else
-                @if($following && $identity && $posts->onFirstPage() && $posts->isNotEmpty())
+                @if($following && $identity && $firstPage && $posts->isNotEmpty())
                     <div class="following-tools">
                         <h2>Latest posts</h2>
                         <a class="button secondary compact" href="{{ route('marketplace.public.stories', ['feed' => 'following', 'find' => 1]) }}">
@@ -73,6 +73,11 @@
                             <a class="button secondary" href="{{ route('marketplace.public.makers') }}">Browse makers</a>
                         </div>
                     </div>
+                @elseif($following && !$firstPage)
+                    <div class="craft-empty stories-start">
+                        <h2>No more posts here</h2>
+                        <a class="button secondary" href="{{ route('marketplace.public.stories', ['feed' => 'following']) }}">Back to latest posts</a>
+                    </div>
                 @else
                     <div class="craft-empty stories-start">
                         <h2>Find makers near you</h2>
@@ -85,8 +90,8 @@
                     </div>
                 @endif
             @endif
-            @if(!$starting && $posts->nextPageUrl())
-                <a class="feed-page-link" data-feed-next rel="next" href="{{ $posts->nextPageUrl() }}">Load more</a>
+            @if(!$starting && $nextPage)
+                <a class="feed-page-link" data-feed-next rel="next" href="{{ $nextPage }}">Load more</a>
                 <span class="sr-only" data-feed-status role="status"></span>
             @endif
         </section>
