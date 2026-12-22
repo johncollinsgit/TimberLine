@@ -164,9 +164,35 @@ test('the buyer can report an issue privately without answering or disclosing fe
         ->assertSee('Report a problem')->assertSee('action="'.$this->base.'/help"', false);
     $report = ['order_id' => $this->order->id, 'request_id' => (string) Str::uuid(), 'topic' => 'Orders', 'message' => 'Where is my package?'];
     $this->withSession(['marketplace_identity' => $this->vendor->id])->post($this->base.'/help', $report)->assertNotFound();
-    $this->withSession($this->asBuyer)->post($this->base.'/help', $report)->assertRedirect();
+    $this->withSession($this->asBuyer)->post($this->base.'/help', $report)
+        ->assertStatus(303)->assertRedirect($this->receipt.'#order-help-receipt');
     expect(SupportMessage::sole()->body)->toBe("Orders\n\nOrder MM-PRIVATE\n\nWhere is my package?")
         ->and(Operation::where('kind', 'mm_order_feedback')->count())->toBe(0);
+    $this->get($this->receipt)->assertOk()->assertSee('Private report received')
+        ->assertSee('MM-'.SupportMessage::sole()->id)->assertDontSee($report['message']);
+    $this->withSession(['marketplace_identity' => $this->vendor->id])->get($this->receipt)->assertNotFound();
+});
+
+test('the receipt retains its newest private report through retries and a return visit', function (): void {
+    $tenant = Tenant::create(['name' => 'Support', 'slug' => 'support-receipt']);
+    $store = Store::create(['tenant_id' => $tenant->id, 'host' => 'feedback.market.test', 'name' => 'Markets', 'verified_at' => now()]);
+    $this->withSession($this->asBuyer);
+    $report = ['order_id' => $this->order->id, 'request_id' => (string) Str::uuid(), 'topic' => 'Orders', 'message' => 'A first private order question.'];
+    $first = $this->postJson($this->base.'/help', $report)->assertCreated()->json('reference');
+    $new = ['request_id' => (string) Str::uuid(), 'message' => 'A new private report about the same order.'] + $report;
+    $last = $this->postJson($this->base.'/help', $new)->assertCreated()->json('reference');
+    $this->postJson($this->base.'/help', $report)->assertOk()->assertExactJson(['reference' => $first]);
+    $this->flushSession();
+    $this->withSession($this->asBuyer)->get($this->receipt)->assertOk()
+        ->assertSee('Private report received')->assertSee($last)->assertDontSee($first)
+        ->assertDontSee($report['message'])->assertDontSee($new['message']);
+    expect(SupportMessage::count())->toBe(2)
+        ->and(Operation::where('kind', 'mm_order_support_receipt')->count())->toBe(1);
+
+    $other = Tenant::create(['name' => 'Other support', 'slug' => 'other-support']);
+    $store->update(['tenant_id' => $other->id]);
+    $this->get($this->receipt)->assertOk()->assertDontSee('Private report received')->assertDontSee($last);
+    Http::assertNothingSent();
 });
 
 test('a signed-in shopper can reopen a collected pottery order', function (): void {
@@ -191,6 +217,13 @@ test('a signed-in shopper can reopen a collected pottery order', function (): vo
         file_put_contents($dir.'/pickup.html', $page->getContent());
         $history = $this->get($this->base.'/account/orders')->assertOk()->assertSee('MB-1042');
         file_put_contents($dir.'/history.html', $history->getContent());
+        $tenant = Tenant::create(['name' => 'Support', 'slug' => 'pickup-support-capture']);
+        Store::create(['tenant_id' => $tenant->id, 'host' => 'feedback.market.test', 'name' => 'Markets', 'verified_at' => now()]);
+        $this->postJson($this->base.'/help', [
+            'request_id' => (string) Str::uuid(), 'order_id' => $this->order->id,
+            'topic' => 'Orders', 'message' => 'A private question about my purchase.',
+        ])->assertCreated();
+        file_put_contents($dir.'/pickup-reported.html', $this->get($this->receipt)->assertSee('Private report received')->getContent());
     }
     $page->assertSee('Shop Sage Studio again')->assertSee('1 pickup');
     $shop = $this->get($this->base.'/makers/sage-studio')->assertOk()->assertSee('Sage Studio');

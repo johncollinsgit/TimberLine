@@ -417,11 +417,18 @@ test('a private line report and a one-star review have separate recipients and i
     $report = ['request_id' => (string) Str::uuid(), 'order_id' => $this->order->id,
         'order_line_id' => $this->line->id, 'topic' => 'Orders', 'message' => 'A private broken handle report.'];
     $this->withSession($this->asBuyer);
-    $this->postJson($help, $report + $this->payload)->assertCreated()->assertDontSee($report['message']);
+    $this->post($help, $report + $this->payload)->assertStatus(303)
+        ->assertRedirect($this->url.'#order-help-receipt')->assertDontSee($report['message']);
     $ticket = \App\Models\Marketplace\SupportMessage::sole();
     expect($ticket->body)->toContain('Order MB-1042', 'Item '.$this->line->id.' · Speckled stoneware cup', $report['message'])
         ->not->toContain($this->payload['body']);
     $this->postJson($help, $report)->assertOk()->assertExactJson(['reference' => 'MM-'.$ticket->id]);
+    $this->get($this->url)->assertOk()->assertSee('Private report received')->assertSee('MM-'.$ticket->id)
+        ->assertDontSee($report['message']);
+    $otherLine = $this->line->replicate()->fill(['provider_line_gid' => 'fixture-other-line']);
+    $otherLine->save();
+    $this->get(route('marketplace.public.reviews.show', [$this->order->id, $otherLine->id]))
+        ->assertOk()->assertDontSee('Private report received')->assertDontSee($report['message']);
     $this->postJson($help, ['message' => 'Different private report'] + $report)->assertConflict();
     $this->from($this->url)->post($help, ['message' => 'Revised report'] + $report)->assertSessionHasErrors('message');
     $this->get($this->url)->assertSee('Revised report')->assertDontSee($report['request_id']);
@@ -431,7 +438,8 @@ test('a private line report and a one-star review have separate recipients and i
     $this->post($this->url, $this->payload + $report)->assertRedirect($this->url);
     $this->get($this->url)->assertSeeText('Awaiting moderation')->assertSeeText('Report a problem privately')->assertDontSee($report['message']);
     $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
-    $this->get($this->shop)->assertOk()->assertSeeText($this->payload['body'])->assertDontSee($report['message'])->assertDontSee('MB-1042');
+    $this->get($this->shop)->assertOk()->assertSeeText($this->payload['body'])->assertDontSee($report['message'])
+        ->assertDontSee('Private report received')->assertDontSee('MB-1042');
     $this->get($this->url)->assertSee('Review stamp earned')->assertDontSee($report['message']);
     Http::assertNothingSent();
 });
