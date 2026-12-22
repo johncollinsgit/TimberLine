@@ -5,6 +5,7 @@ use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\CommunityPhoto;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Market;
@@ -13,6 +14,7 @@ use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
@@ -120,6 +122,37 @@ describe('maker workspace posts', function (): void {
             $capture($this->get($this->community.'/mine')->assertOk()->assertSeeText('Pending review'), 'receipt');
             $this->post($url, [...$data, 'photo' => $upload])->assertRedirect($this->community.'/mine');
             expect(CommunityEntry::sole()->status)->toBe('pending')->and(CommunityPhoto::sole()->alt)->toBe('Blue bowls');
+        })->with(['maker', 'organizer']);
+
+        it('returns to the member’s own post drafts after signing in from an expired editor', function (string $role) {
+            config(['marketplace.basket_design_preview' => true]);
+            $chooser = $this->community.'/mine';
+            $account = $this->market.'/account';
+            $context = ['role' => 'customer', 'return_to' => 'posts'];
+            $login = $account.'?'.http_build_query($context);
+            $editor = $role === 'maker' ? $this->compose : $this->storyRoute;
+            $member = $role === 'maker' ? $this->shopper : $this->other;
+            $unrelated = $role === 'maker' ? $this->storyRoute : $this->compose;
+            IdentityFactor::create(['identity_id' => $member->id, 'version' => 1, 'password_hash' => Hash::make('studio-fixture-password')]);
+            $this->withSession(['marketplace_identity' => null])->get($editor)->assertRedirect($login);
+            $this->get($chooser)->assertRedirect($login);
+            $this->getJson($editor)->assertForbidden();
+            if (getenv('STUDIO_RECOVERY_FIXTURES')) {
+                $this->withVite();
+            }
+            $page = $this->get($login)->assertOk()->assertSee('Sign in to continue your draft.')
+                ->assertSee('name="return_to" value="posts"', false);
+            if (getenv('STUDIO_RECOVERY_FIXTURES')) {
+                $path = storage_path('framework/testing/basket-review');
+                \Illuminate\Support\Facades\File::ensureDirectoryExists($path);
+                file_put_contents($path.'/studio-'.$role.'-signin.html', $page->getContent());
+            }
+            $this->post($account.'/password', $context + ['email' => $member->email, 'password' => 'studio-fixture-password'])->assertRedirect($chooser);
+            $this->get($chooser)->assertOk()->assertSee('Unsent posts');
+            $this->get($editor)->assertOk();
+            $this->get($unrelated)->assertForbidden();
+            $this->get($login)->assertRedirect($chooser);
+            $this->assertDatabaseCount('marketplace_community_entries', 0);
         })->with(['maker', 'organizer']);
 
         it('repairs a pending introduction without approving a stale version or losing the post', function () {

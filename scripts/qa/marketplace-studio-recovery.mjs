@@ -31,6 +31,11 @@ for (const engine of before ? [chromium] : [chromium,webkit]) {
                 page.on('close',()=>{ server.closeAllConnections(); server.close(); });
                 const start = render('start');
                 const url = start.match(/action="([^"]+)" enctype="multipart\/form-data" data-studio-post/)[1];
+                const mine = origin + '/community/mine';
+                const login = origin + '/account?role=customer&return_to=posts';
+                const navigate = (route, destination) => route.fulfill({contentType:'text/html',
+                    body:`<script>location.replace(${JSON.stringify(destination)})</script>`});
+                let signedIn = true;
                 const errors = [], sent = [];
                 page.on('pageerror',e=>errors.push(e.message));
                 page.setDefaultTimeout(4500);
@@ -38,11 +43,21 @@ for (const engine of before ? [chromium] : [chromium,webkit]) {
                     const req = route.request(), path = new URL(req.url());
                     if (path.origin !== origin) return route.abort();
                     if (req.url()===url && req.method()==='GET') {
+                        if (!signedIn) return navigate(route, login);
                         return route.fulfill({contentType:'text/html; charset=utf-8',body:start});
                     }
                     if (req.url()===url && req.method()==='POST') {
                         return route.continue();
                     }
+                    if (req.url() === login) return route.fulfill({contentType:'text/html',body:render('signin')});
+                    if (path.pathname === '/account/password' && req.method() === 'POST') {
+                        const data = new URLSearchParams(req.postData());
+                        assert.equal(data.get('return_to'),'posts');
+                        assert.ok(!data.has('body') && !data.has('photo') && !data.has('draft_scope'));
+                        signedIn = true;
+                        return navigate(route, mine);
+                    }
+                    if (req.url() === mine) return route.fulfill({contentType:'text/html',body:render('drafts')});
                     const file = resolve(assets,'.'+path.pathname);
                     if (file.startsWith(assets+sep) && statSync(file,{throwIfNoEntry:false})?.isFile()) return route.fulfill({path:file});
                     return route.abort();
@@ -86,7 +101,20 @@ for (const engine of before ? [chromium] : [chromium,webkit]) {
                     assert.equal(stored.length,original.length+16);
                     assert.notDeepEqual(Buffer.from(stored).subarray(0,64),original.subarray(0,64));
                 }
-                await page.reload();
+                if (!before) {
+                    signedIn = false;
+                    await page.reload();
+                    const loginForm = page.locator('form[action$="/account/password"]');
+                    await page.getByText('Sign in to continue your draft.',{exact:true}).waitFor();
+                    await loginForm.getByLabel('Email address').fill(role === 'maker' ? 'secret@example.test' : 'other@example.test');
+                    await loginForm.getByLabel('Password',{exact:true}).fill('studio-fixture-password');
+                    await loginForm.getByRole('button',{name:'Sign in',exact:true}).click();
+                    await page.waitForURL(mine);
+                    const continueDraft = page.locator('[data-story-drafts]').getByRole('link',{name:/Continue draft/});
+                    await continueDraft.click();
+                    await page.waitForURL(url);
+                    assert.equal(sent.length,0);
+                } else await page.reload();
                 if (!before) await form.locator('[data-photo-preview]:visible').waitFor();
                 assert.equal(await field('request_key').inputValue(),key);
                 assert.equal(await field('body').inputValue(),'Our new breakfast bowls.');
@@ -130,6 +158,9 @@ for (const engine of before ? [chromium] : [chromium,webkit]) {
                 await page.reload();
                 await skip.waitFor();
                 assert.ok((await skip.boundingBox()).height>=44);
+                if (engine===chromium && outputs) {
+                    await page.screenshot({path:outputs+'-reattach-'+role+'-'+width+'.png',fullPage:true,animations:'disabled'});
+                }
                 assert.equal(await valid(),false);
                 await form.locator('[type=submit]').click();
                 assert.equal(sent.length,0);

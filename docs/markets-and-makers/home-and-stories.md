@@ -82,6 +82,6 @@ acceptance. Use a physical phone for final production acceptance after deploymen
 
 ### Find an unsent post
 
-**My posts → Unsent posts** lists drafts from this tab for the signed-in maker’s shops and organizer’s dates. Continue draft opens the existing editor with the original choices. A roster introduction returns to the same maker. A submitted or expired draft stays out of this list. Draft text remains in the editor. With the studio recovery fixtures, run `node scripts/qa/marketplace-unsent-posts.mjs` to test that handoff.
+**My posts → Unsent posts** lists drafts from this tab for the signed-in maker’s shops and organizer’s dates. Opening an expired editor leads through sign-in to My posts. Continue draft restores the photo, description and original choices where the current member still has access. A roster introduction returns to the same maker, and a recap keeps its confirmed maker choices. Submitted or expired drafts stay out of this list. With the studio recovery fixtures, run `node scripts/qa/marketplace-unsent-posts.mjs` to test the handoff.
 
 Build Vite and run CommunityTest with `BOOTH_LINK_FIXTURES=1`, then run `node scripts/qa/marketplace-booth-link.mjs` to check the path from a published introduction to the current booth and maker details.
