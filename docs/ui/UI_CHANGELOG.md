@@ -1,3 +1,7 @@
+## Maker & Basket · Product pickup choices
+
+Compare studio and market pickup beside the product price. A market pickup shows when checkout closes. **Request only** marks a pickup that requires maker approval or a private request to see the item. Requests use their own actions and review steps. Expired pickup choices drop off the product page.
+
 ## Maker & Basket · Blocking a profile · December 21, 2026
 
 Use **Profile options** on a shopper’s page to block them. A private shopper can do this without setting a public name. **Friends** lists profiles you blocked and lets you unblock them. Threads and Shorts show only the comments available to the signed-in viewer. Counts, badges and links follow that same rule.

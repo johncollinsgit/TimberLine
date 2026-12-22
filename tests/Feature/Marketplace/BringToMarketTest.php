@@ -53,7 +53,7 @@ beforeEach(function () {
 });
 
 it('requires explicit review and send, and delivers one private question without an order', function () {
-    $this->get($this->product)->assertOk()->assertSeeText('Bring it to market')->assertSeeText('return here and refresh')->assertDontSee('name="bring_market"', false);
+    $this->get($this->product)->assertOk()->assertSeeText('Ask to see it at a market')->assertSeeText('Request only')->assertSeeText('return here and refresh')->assertDontSee('name="bring_market"', false);
     $this->get($this->review)->assertForbidden();
     ($this->asMember)($this->buyer)->get($this->product)->assertOk()->assertSeeText('Follow and review request');
     $this->get($this->review)->assertNotFound();
@@ -101,7 +101,7 @@ it('lets a follower choose among confirmed events without mixing makers or subst
 });
 
 it('only offers future published appearances with confirmed attendance to people outside the shop', function () {
-    ($this->asMember)($this->owner)->get($this->product)->assertDontSeeText('Bring it to market');
+    ($this->asMember)($this->owner)->get($this->product)->assertDontSeeText('Ask to see it at a market');
     $this->post($this->account, ['action' => 'market_follow', ...$this->item])->assertSessionHasErrors('bring_market');
     ($this->asMember)($this->buyer);
     foreach ([
@@ -111,12 +111,12 @@ it('only offers future published appearances with confirmed attendance to people
         ['ends_at' => now()],
     ] as $attributes) {
         $this->market->update($attributes);
-        $this->get($this->product)->assertOk()->assertDontSeeText('Bring it to market');
+        $this->get($this->product)->assertOk()->assertDontSeeText('Ask to see it at a market');
         $this->post($this->account, ['action' => 'market_follow', ...$this->item])->assertSessionHasErrors('bring_market');
         $this->market->update(['starts_at' => now()->addDay(), 'ends_at' => now()->addDays(2), 'status' => 'published', 'superseded_by_market_id' => null]);
     }
     $this->market->makers()->updateExistingPivot($this->shop->id, ['status' => 'pending']);
-    $this->get($this->product)->assertDontSeeText('Bring it to market');
+    $this->get($this->product)->assertDontSeeText('Ask to see it at a market');
     $this->post($this->account, ['action' => 'market_follow', ...$this->item])->assertSessionHasErrors('bring_market');
     $this->assertDatabaseCount('marketplace_maker_follows', 0);
 });
@@ -154,7 +154,7 @@ it('also lets a shopper review a maker’s eligible editorial product without au
     $this->item['bring_item'] = 'good:christmas-garland';
     $this->review = $this->account.'?'.http_build_query($this->item);
     ($this->asMember)($this->buyer)->get($this->host.'/shop/goods/modern-forestry-nmeiji/christmas-garland')->assertOk()
-        ->assertSee('good:christmas-garland')->assertSeeText('Bring it to market');
+        ->assertSee('good:christmas-garland')->assertSeeText('Ask to see it at a market')->assertSeeText('Request only');
     ($this->draft)();
     $this->assertDatabaseCount('marketplace_maker_messages', 0);
 });

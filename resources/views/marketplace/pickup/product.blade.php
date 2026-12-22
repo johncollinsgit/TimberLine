@@ -11,7 +11,7 @@
             ];
         }
     }
-    foreach (collect($eventChoices)->sortBy('offer.market.starts_at') as $choice) {
+    foreach (collect($eventChoices)->sortBy([['ready', 'desc'], ['offer.market.starts_at', 'asc']]) as $choice) {
         $offer = $choice['offer'];
         $event = $offer->market;
         $start = $event->starts_at->copy()->timezone($event->timezone);
@@ -45,10 +45,12 @@
             .product-delivery .delivery-action label { margin:0; gap:4px; }
             .product-delivery .check { display:flex; flex-direction:row; align-items:center; gap:10px; min-height:44px; font-size:1rem; }
             .product-delivery .delivery-note { font-size:.88rem; color:var(--muted); }
+            .product-delivery .request-status { display:inline-block; padding:2px 7px; margin-top:3px; border-radius:6px; background:#f2e9d9; color:#61452d; font-size:.79rem; font-weight:650; line-height:1.45; }
             .product-delivery details.pickup-rules { margin:0; padding:0; }
             .product-delivery .pickup-rules summary { display:flex; align-items:center; justify-content:space-between; min-height:44px; cursor:pointer; list-style:none; font-size:15px; padding:0; margin:0; font-weight:600; color:var(--leaf); }
-            .product-delivery .pickup-rules summary::after { content:'+'; font-size:22px; }
-            .product-delivery .pickup-rules[open] summary::after { content:'−'; }
+            .product-delivery .pickup-rules summary::-webkit-details-marker { display:none; }
+            .product-delivery .pickup-rules summary svg { flex:none; }
+            .product-delivery .pickup-rules[open] summary svg { transform:rotate(180deg); }
             .product-delivery .pickup-rules p { margin:0 0 8px; line-height:1.4; }
             .product-delivery .text-link { color:var(--leaf); font-weight:600; text-decoration:underline; text-underline-offset:3px; }
             .product-delivery .delivery-policies { display:flex; align-items:center; gap:16px; font-size:.9rem; flex-wrap:wrap; }
@@ -56,7 +58,7 @@
         </style>
     @endpush
     <section @class(['product-delivery', 'single-method' => count($delivery) === 1]) aria-labelledby="delivery-heading">
-        <h2 id="delivery-heading" @class(['sr-only' => count($delivery) === 1])>Delivery</h2>
+        <h2 id="delivery-heading" @class(['sr-only' => count($delivery) === 1])>{{ $canPurchase && ($canShip ?? $listing->shipping) ? 'Pickup & delivery' : 'Pickup options' }}</h2>
         @if(!isset($prepDays) && filled($listing->lead_time))
             <p><strong>Maker’s estimate</strong> · {{ $listing->lead_time }}</p>
         @elseif(isset($prepDays))
@@ -76,7 +78,8 @@
                             @if(filled($option['detail']))<small>{{ $option['detail'] }}</small>@endif
                             @if($choice)
                                 @if($booth = app(\App\Services\Marketplace\EventBooths::class)->current($choice['offer']->market_id, $listing->maker_id))<small>{{ $booth }}</small>@endif
-                                @include('marketplace.pickup.deadline', ['until' => $option['cutoff']])
+                                @if($askFirst)<small class="request-status">Request only</small>@endif
+                                @include('marketplace.pickup.deadline', ['until' => $option['cutoff'], 'deadlineLabel' => $askFirst ? 'Ask by' : 'Start checkout by'])
                             @endif
                         </span>
                     </label>
@@ -84,14 +87,14 @@
                         @if($choice)
                             <p>{{ $choice['offer']->market->address }}</p>
                             <details class="pickup-rules" @if($choice['offer']->kind !== 'resellable') open @endif>
-                                <summary>Pickup terms</summary>
+                                <summary>Pickup terms <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
                                 <p class="preserve-lines">{{ $choice['terms'] }}</p>
                                 @if($choice['offer']->kind !== 'resellable')
                                     <p>{{ \App\Services\Marketplace\EventPickupPolicy::options($choice['policy']) }} The maker reviews missed pickups under the item terms above.</p>
                                 @endif
-                                <p class="delivery-note">Bring your order code. Event changes and maker cancellations are reviewed separately.</p>
+                                @unless($askFirst)<p class="delivery-note">Bring your order code. Event changes and maker cancellations are reviewed separately.</p>@endunless
                             </details>
-                            @include('marketplace.pickup.attendance', ['eventSelected' => true])
+                            @unless($askFirst)@include('marketplace.pickup.attendance', ['eventSelected' => true])@endunless
                         @elseif(filled($option['instructions'] ?? null))
                             <p class="preserve-lines">{{ $option['instructions'] }}</p>
                         @endif
@@ -102,7 +105,7 @@
                                 @csrf
                                 @if($askFirst)
                                     <input type="hidden" name="request_key" value="{{ (string) Str::uuid() }}">
-                                    <p class="delivery-note">Free request. Maker approval needed before the cutoff.</p>
+                                    <p class="delivery-note">Free request. You can order once the maker approves it.</p>
                                 @else
                                     <input type="hidden" name="addition" value="{{ (string) Str::uuid() }}">
                                     <input type="hidden" name="listing_id" value="{{ $listing->id }}">
@@ -114,7 +117,7 @@
                                 @endif
                                 <div class="delivery-action">
                                     <label>Quantity<input name="quantity" type="number" inputmode="numeric" min="1" max="{{ $choice && !$askFirst ? $choice['max'] : 99 }}" value="1" required></label>
-                                    <button type="submit" class="button">{{ $askFirst ? 'Ask maker first' : 'Add to your bag' }}</button>
+                                    <button type="submit" @class(['button', 'secondary' => $askFirst])>{{ $askFirst ? 'Ask maker first' : 'Add to your bag' }}</button>
                                 </div>
                             </form>
                         @endif
@@ -126,9 +129,7 @@
             @endforeach
         </div>
         @if($canPurchase && ($canShip ?? $listing->shipping))<p class="delivery-note">Your checkout shows applicable shipping and tax.</p>@endif
-        @if(count($delivery) > 1)
-            <p class="delivery-note">Pay separately for shipping and each pickup location.</p>
-        @endif
+        @if(count($delivery) > 1)<p class="delivery-note">Each delivery option has its own checkout.</p>@endif
         <div class="delivery-policies"><a href="/policies/shipping">Shipping &amp; pickup</a><a href="/policies/return">Returns</a></div>
     </section>
     @push('scripts')
