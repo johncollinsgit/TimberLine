@@ -116,7 +116,7 @@ final class ReturnReport
             ->where('review_required', false)->whereIn('status', ['paid', 'partially_refunded', 'refunded'])
             ->where('total_cents', '>', 0)->whereBetween('created_at', [$since, $end])
             ->with(['lines.maker', 'lines.eventPickup', 'lines.returns'])->orderBy('created_at')->orderBy('id')->get();
-        $first = null;
+        $repeatUntil = null;
         $again = false;
         foreach ($orders as $order) {
             $lines = $order->lines->whereNotIn('maker_id', $shops);
@@ -137,14 +137,14 @@ final class ReturnReport
                 $counts['timed']++;
                 $counts['onTime'] += (int) $ready;
             }
-            if (! $first) {
-                $first = $order->created_at->toImmutable();
+            if (! $repeatUntil) {
+                $repeatUntil = $order->created_at->toImmutable()->addDays(60);
                 $counts['buyers']++;
-            } elseif ($order->created_at->gt($first) && $order->created_at->lte($first->addDays(60))) {
+            } elseif ($order->created_at->lte($repeatUntil) && $kept->every(fn ($line) => $line->fulfilled_at->lte($repeatUntil))) {
                 $again = true;
             }
         }
-        if ($first && $first->addDays(60)->lte($end)) {
+        if ($repeatUntil?->lte($end)) {
             $counts['repeatEligible']++;
             $counts['repeat'] += (int) $again;
         }

@@ -77,6 +77,11 @@ for (const engine of [chromium, webkit]) {
             await page.goto(staff+'/marketplace/operations/hq/return-visits?orders=1');
             await page.getByText('Orders with refunds',{exact:true}).scrollIntoViewIfNeeded();
             await capture('orders');
+            await page.goto(staff+'/marketplace/operations/hq/return-visits');
+            const liked = page.getByText('Answered video questions with a like', {exact:true}).locator('..');
+            assert.match(await liked.innerText(), /66\.7%\s+4 of 6/);
+            await liked.scrollIntoViewIfNeeded();
+            await capture('video-answers');
             await page.goto(staff+'/marketplace/operations/hq/return-visits?private=1');
             const privateRows=page.locator('.return-report article').filter({hasText:'Private answer within 48 hours'});
             assert.match(await privateRows.innerText(), /Private answer within 48 hours\s+33.3%\s+1 of 3/);

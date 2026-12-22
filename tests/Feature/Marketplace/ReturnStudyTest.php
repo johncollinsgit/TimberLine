@@ -243,6 +243,7 @@ it('shows a private HQ report without customer data and excludes reversed and te
         $line = $order->lines()->create(['maker_id' => $this->maker->id, 'listing_id' => 1, 'provider_line_gid' => 'fixture-'.$n, 'title' => 'Cup',
             'quantity' => 2, 'unit_price_cents' => 1000, 'maker_unit_cents' => 925, 'rate_id' => 1, 'fulfillment_status' => 'fulfilled', 'fulfilled_at' => now(), 'refunded_quantity' => $n === 3 ? 2 : 0]);
         if ($n === 1) {
+            $firstPurchase = $order->created_at->toImmutable();
             $args = ['order_id' => $order->id, 'request_id' => Str::uuid()->toString(), 'topic' => 'Orders', 'message' => 'Private damaged parcel'];
             $this->postJson($this->base.'/help', $args)->assertCreated();
             $this->post($this->base.'/help', $args)->assertRedirect();
@@ -265,6 +266,11 @@ it('shows a private HQ report without customer data and excludes reversed and te
     ($this->capture)($this->report, 'report');
     $this->get($this->report)->assertOk()->assertSee('Bought again within 60 days')->assertSee('1 of 3')
         ->assertDontSee('Private damaged parcel')->assertDontSee($this->buyer->email)->assertDontSee('MB-1')->assertSee('Unknown');
+    $repeat->update(['fulfilled_at' => $firstPurchase->addDays(60)->addSecond()]);
+    expect(($this->stats)())->toMatchArray(['repeat' => 0, 'repeatEligible' => 1, 'fulfilled' => 2]);
+    $repeat->update(['fulfilled_at' => $firstPurchase->addDays(60)]);
+    $repeat->order->update(['created_at' => $firstPurchase]);
+    expect(($this->stats)())->toMatchArray(['repeat' => 1, 'repeatEligible' => 1]);
     $repeat->update(['refunded_quantity' => 2]);
     expect(($this->stats)())->toMatchArray(['repeat' => 0, 'fulfilled' => 1, 'refunded' => 2]);
     Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->buyer->id, 'active' => false, 'role' => 'owner']);
