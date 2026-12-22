@@ -79,7 +79,8 @@ class MemberSession
             return ['return_to' => $view];
         }
 
-        return [];
+        return is_string($view) && ($view === 'bag' || preg_match(self::CHECKOUT_RETURN, $view))
+            ? ['return_to' => $view] : [];
     }
 
     public static function orderSignIn(string $view): RedirectResponse
@@ -108,6 +109,20 @@ class MemberSession
         }
 
         return redirect()->route('marketplace.public.account.order', $order->id);
+    }
+
+    private const CHECKOUT_RETURN = '/^checkout-([a-f0-9]{24})$/D';
+
+    public static function checkoutReturn(Request $request, Identity $buyer, ?string $view): ?RedirectResponse
+    {
+        if ($view === 'bag') {
+            return to_route('marketplace.public.cart');
+        }
+        if ($view && preg_match(self::CHECKOUT_RETURN, $view, $match)) {
+            return app(MarketplaceCheckoutResume::class)->finish($request, $buyer, $match[1]);
+        }
+
+        return null;
     }
 
     /** A panel is a destination only. A follow still needs the existing verified maker intent. */
@@ -308,6 +323,9 @@ class MemberSession
         }
 
         if ($destination['role'] === 'customer' && ($community = self::shopperIntent($destination)['return_to'] ?? null)) {
+            if ($checkoutPage = self::checkoutReturn($request, $identity, $community)) {
+                return $checkoutPage;
+            }
             if ($orderPage = self::orderReturn($identity, $community)) {
                 return $orderPage;
             }

@@ -70,7 +70,13 @@ Run NativeMarketplaceTest with MARKETPLACE_CONSOLE_FIXTURES=1 and the current Vi
 
 For an idle payment form linked to a Stripe customer, switching apps or leaving the page conceals the checkout body. On return the original order status endpoint checks the session and buyer before revealing the form. A failed connection keeps it hidden and offers a retry. A different buyer returns to the bag. Only an active card-ready response with time remaining restores the form. This read cannot approve a pilot payment, create another Stripe session, renew stock or send a confirmation. An active wallet or bank confirmation follows the existing payment reconciliation path.
 
+If the shopper needs to sign in again, the original browser offers **Sign in to continue**. The handoff lasts ten minutes and carries an opaque handle through sign-in. It resolves only for the original buyer, cart, and marketplace store. Reconcile the same payment before opening its form. The original deadline still governs the reservation and the shopper must explicitly confirm any new card attempt. A different buyer or browser returns to the bag.
+
+The signed-out bag links to the existing checkout. If the browser is signed in as another shopper, **Switch account** signs out and returns to the same bag after authentication. The wrong account never sees the existing total or payment details. If sign-in is required before a native checkout starts, the bag remains the destination. No checkout is created during sign-in.
+
 An in-progress confirmation shows a payment status message and offers **Check payment status** after 12 seconds. That action starts reconciliation for the same checkout once. A late provider response cannot send a second status request from that page. If the payment countdown reaches zero while the wallet sheet is open, leave the sheet in place. Closing it or trying to confirm after expiry checks the original order without offering a fresh payment.
+
+If the saved-card form fails to load, **Pay with a new card** opens one-time card entry using the original payment and total. One-time entry stays selected through sign-in, payment status checks and bank verification. The handoff keeps only the checkout reference and the payment choice in the original browser session. Use **Try saved cards again** to switch back. Neither choice extends the reservation or submits an order.
 
 Run the card window browser suite after exporting current fixtures. The offline payment stand-in exercises a simulated app switch, a cached page return, a temporary outage, retry and a rejected member. Validate a physical app switch and wallet handoff separately when testing a supported device. These tests leave the saved-card flag unchanged.
 

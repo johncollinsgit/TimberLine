@@ -2763,7 +2763,11 @@ test('native card pilot stops stale form, direct-link and retry after eligibilit
         'signed out' => $this->withSession(['marketplace_identity' => null]),
         'different buyer' => $this->withSession(['marketplace_identity' => $f['identity']->id]),
     };
-    if (in_array($case, ['signed out', 'different buyer'], true)) {
+    if ($case === 'signed out') {
+        $this->get($url)->assertRedirectContains('/account?role=customer&return_to=checkout-');
+        $this->getJson($url)->assertUnauthorized()->assertExactJson(['sign_in' => true]);
+        $this->postJson($recheck)->assertUnauthorized();
+    } elseif ($case === 'different buyer') {
         $this->get($url)->assertNotFound();
         $this->postJson($recheck)->assertNotFound();
     } else {
@@ -3207,10 +3211,19 @@ test('marketplace saved cards use one platform customer and private per-view ses
     config(['marketplace.basket_design_preview' => true]);
     sellerPilotExport($this, 'card-saved', $url);
     $priorSessions = count($state->sessions);
+    $priorIntent = $row->provider_payment_ref;
+    $priorExpiry = $row->expires_at->timestamp;
+    $oneTime = $url.'?payment=one-time';
+    $this->get($oneTime)->assertOk()->assertSeeText('Use a card for this order only.')->assertSeeText('Try saved cards again')
+        ->assertSee('pi_order_secret_test')->assertDontSee('customerSessionClientSecret')->assertSeeText('$12.84');
+    sellerPilotExport($this, 'card-one-time', $oneTime);
+    expect(count($state->sessions))->toBe($priorSessions)->and($row->fresh()->provider_payment_ref)->toBe($priorIntent)
+        ->and($row->fresh()->expires_at->timestamp)->toBe($priorExpiry)->and($shop->deltas)->toBe([-1]);
     $this->withSession(['marketplace_identity' => $f['identity']->id])->get($url)->assertNotFound();
+    $this->get($oneTime)->assertNotFound();
     $this->getJson($url)->assertNotFound();
-    $this->withSession(['marketplace_identity' => null])->get($url)->assertNotFound();
-    $this->getJson($url)->assertNotFound();
+    $this->withSession(['marketplace_identity' => null])->get($url)->assertRedirectContains('/account?role=customer&return_to=checkout-');
+    $this->getJson($url)->assertUnauthorized()->assertExactJson(['sign_in' => true]);
     $this->withSession(['marketplace_identity' => $buyer->id]);
     $status = $this->getJson($url)->assertOk()->assertExactJson(['finished' => false, 'card_state' => 'card_ready']);
     expect($status->headers->get('Cache-Control'))->toContain('private', 'no-store');
@@ -3250,6 +3263,107 @@ test('marketplace saved cards use one platform customer and private per-view ses
     expect($row->fresh()->status)->not->toBe('card_held')->and($state->captures)->toBe(0);
     $this->get($url)->assertDontSee('customerSessionClientSecret');
 });
+
+test('an interrupted card checkout returns only the original buyer and browser to the existing attempt', function (string $case) {
+    extract(marketStudioPilot($this));
+    config(['marketplace.stripe_platform.saved_cards' => true, 'marketplace.basket_design_preview' => true]);
+    $otherBuyer = $f['identity'];
+    foreach ([$buyer, $otherBuyer] as $member) {
+        \App\Models\Marketplace\IdentityFactor::create(['identity_id' => $member->id, 'version' => 1,
+            'password_hash' => \Illuminate\Support\Facades\Hash::make('checkout-test-only')]);
+    }
+    $this->withSession(['marketplace_factor_version' => 1]);
+    marketPilotReviewFixture();
+    $this->post($base.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => $group])->assertRedirect('/cart');
+    $uuid = (string) Str::uuid();
+    $url = $base.'/checkout/'.$uuid;
+    $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
+    $attempt = Checkout::sole();
+    $oneTime = $case === 'one-time shopper';
+    $paymentQuery = $oneTime ? '?payment=one-time' : '';
+    $ready = $url.$paymentQuery;
+    $bankReturn = $ready.($oneTime ? '&' : '?').'returned=1';
+    if ($oneTime) {
+        $this->get($ready.'&payment_intent_client_secret=pi_sample_secret_fixture')
+            ->assertRedirect($bankReturn)->assertHeader('Referrer-Policy', 'no-referrer');
+        sellerPilotExport($this, 'card-one-time-before-sign-in', $ready);
+    }
+    $deadline = $attempt->expires_at;
+    $this->postJson($url.'/check-access')->assertOk();
+    if ($case === 'original shopper') {
+        $bag = session('marketplace_cart');
+        $this->withSession(['marketplace_identity' => $otherBuyer->id])->get($base.'/cart')->assertOk()
+            ->assertSeeText('Switch account')->assertDontSee($uuid)->assertDontSee('$12.84');
+        sellerPilotExport($this, 'card-wrong-account-bag', $base.'/cart');
+        $bagLogin = $base.'/account?role=customer&return_to=bag';
+        $this->post($base.'/account/logout', ['return_to' => 'bag'])->assertStatus(303)->assertRedirect($bagLogin);
+        $this->get($bagLogin)->assertOk()->assertSeeText('Sign in to return to your bag.')->assertDontSee($uuid);
+        sellerPilotExport($this, 'card-bag-sign-in', $bagLogin);
+        $this->post($base.'/account/password', ['role' => 'customer', 'return_to' => 'bag',
+            'email' => $buyer->email, 'password' => 'checkout-test-only'])->assertRedirect($base.'/cart');
+        $this->get($base.'/cart')->assertOk()->assertSeeText('Resume checkout')->assertSee($url)->assertSee('$12.84');
+        sellerPilotExport($this, 'card-original-account-bag', $base.'/cart');
+        expect(session('marketplace_cart'))->toBe($bag);
+    }
+    $this->post($base.'/account/logout')->assertRedirect('/');
+    $this->getJson($url)->assertUnauthorized()->assertExactJson(['sign_in' => true]);
+    $this->postJson($url.'/check-access')->assertUnauthorized();
+    $this->post($url.'/refresh')->assertNotFound();
+    $this->get($url, ['Purpose' => 'prefetch'])->assertNotFound();
+    $signedOutBag = $this->get($base.'/cart')->assertOk()->assertSeeText('Sign in to continue')->assertSee($url)
+        ->assertDontSee('customerSessionClientSecret')->assertDontSee('pi_order_secret_test')->assertDontSee('$12.84');
+    $signinPage = $ready.($oneTime ? '&' : '?').'payment_intent_client_secret=pi_sample_secret_fixture';
+    if ($case === 'original shopper') {
+        expect(preg_match('/href="([^"]+)">Sign in to continue<\/a>/', $signedOutBag->getContent(), $link))->toBe(1);
+        expect($link[1])->toBe($url);
+        $signinPage = $link[1];
+    }
+    $signin = $this->get($signinPage)->assertRedirectContains('/account?role=customer&return_to=checkout-');
+    $location = $signin->headers->get('Location');
+    expect($location)->not->toContain($uuid, 'pi_sample_secret_fixture');
+    parse_str(parse_url($location, PHP_URL_QUERY), $intent);
+    $this->get($location)->assertOk()->assertSeeText('Sign in to continue your checkout.')
+        ->assertDontSee('cuss_fixture_secret')->assertDontSee('pi_order_secret_test')->assertDontSeeText('Wick Trimmer');
+    if ($case === 'original shopper') {
+        sellerPilotExport($this, 'card-sign-in', $location);
+        sellerPilotExport($this, 'card-signed-out-bag', $base.'/cart');
+    } elseif ($oneTime) {
+        sellerPilotExport($this, 'card-one-time-sign-in', $location);
+    }
+    expect($state->sessions ?? [])->toHaveCount(0)->and($attempt->fresh()->provider_cart)->not->toHaveKey('pilot_approvals');
+
+    $member = $case === 'other shopper' ? $otherBuyer : $buyer;
+    if ($case === 'other browser') {
+        $this->withSession(['marketplace_cart_owner' => Str::random(64)]);
+    } elseif ($case === 'expired handoff') {
+        $this->travel(11)->minutes();
+    }
+    $result = $this->post($base.'/account/password', [...$intent, 'email' => $member->email, 'password' => 'checkout-test-only']);
+    if ($case === 'original shopper' || $oneTime) {
+        $result->assertRedirect($bankReturn);
+        $this->get($bankReturn)->assertOk()->assertDontSee('customerSessionClientSecret');
+        sellerPilotExport($this, $oneTime ? 'card-one-time-reauthenticated' : 'card-reauthenticated', $bankReturn);
+        $this->post($url.'/refresh'.$paymentQuery)->assertRedirect($ready);
+        $page = $this->get($ready)->assertOk()->assertSeeText('$12.84');
+        if ($oneTime) {
+            $page->assertDontSee('customerSessionClientSecret')->assertSeeText('Use a card for this order only.');
+            expect($state->sessions ?? [])->toHaveCount(0);
+        } else {
+            $page->assertSee('customerSessionClientSecret');
+        }
+        sellerPilotExport($this, $oneTime ? 'card-one-time-signed-back-in' : 'card-signed-back-in', $ready);
+        $this->get($location)->assertRedirect($base.'/cart');
+    } else {
+        $result->assertRedirect($base.'/cart');
+        if ($case !== 'expired handoff') {
+            $this->get($url)->assertNotFound();
+        }
+        expect($state->sessions ?? [])->toHaveCount(0);
+    }
+    expect($attempt->fresh()->expires_at->equalTo($deadline))->toBeTrue()
+        ->and($attempt->fresh()->status)->toBe('card_ready')->and(Checkout::count())->toBe(1)
+        ->and($shop->deltas)->toBe([-1])->and($state->captures)->toBe(0)->and(Order::count())->toBe(0);
+})->with(['original shopper', 'one-time shopper', 'other shopper', 'other browser', 'expired handoff']);
 
 test('a failed optional Stripe customer setup keeps a one-time payment and its original reservation on retry', function () {
     extract(marketStudioPilot($this));
@@ -3394,7 +3508,7 @@ test('native card pilot voids stale or missing preflight holds before capture', 
     }
     if ($case === 'logged out') {
         $this->post('https://marketsandmakers.test/account/logout')->assertRedirect('/');
-        $this->postJson($url.'/check-access')->assertNotFound();
+        $this->postJson($url.'/check-access')->assertUnauthorized();
     }
     if ($case !== 'approval gap') {
         marketCardAuthorize($state);

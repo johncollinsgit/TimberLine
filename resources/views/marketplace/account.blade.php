@@ -55,6 +55,8 @@
                 'orders' => 'Sign in to see your orders.',
                 'receipt' => 'Sign in to see your receipt.',
                 'again' => 'Shop again · Check today’s prices and availability.',
+                'checkout' => 'Sign in to continue your checkout.',
+                'bag' => 'Sign in to return to your bag.',
                 'following' => 'You’ll return to Following.',
                 default => 'You’ll return to the discussion.',
             } }}</p>

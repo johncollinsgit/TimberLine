@@ -17,7 +17,7 @@ assert.match(new URL(checkout).pathname, /^\/checkout\/[\da-f-]{36}$/);
 const offlineCard = `
 window.Stripe = key => {
     if (!key.startsWith('pk_test_')) throw Error('Expected synthetic test configuration.');
-    let ready;
+    let ready, loaderror;
     const handlers = {};
     window.walletTest = {handlers, submits: 0, failures: 0, confirmations: 0};
     const state = window.walletTest;
@@ -49,10 +49,14 @@ window.Stripe = key => {
     const elements = {
         async submit() { state.submits++; return {}; },
         create: (type, options) => type === 'expressCheckout' ? express(options) : ({
-            on(event, callback) { if (event === 'ready') ready = callback; },
+            on(event, callback) {
+                if (event === 'ready') ready = callback;
+                if (event === 'loaderror') loaderror = callback;
+            },
             mount(selector) {
                 if (type !== 'payment') throw Error('Expected a payment element.');
                 if (options.layout?.defaultCollapsed !== false || options.wallets?.link !== 'never') throw Error('Open the card fields without Link.');
+                if (state.saved && window.testSavedError) return loaderror();
                 // Approximate the space the provider needs without collecting any card data.
                 const grid = document.createElement('div');
                 grid.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;font-family:system-ui,sans-serif';
@@ -98,12 +102,13 @@ window.Stripe = key => {
         elements: options => {
             if (!options.clientSecret.startsWith('pi_order_secret_')) throw Error('Expected the checkout fixture.');
             state.saved = options.customerSessionClientSecret?.startsWith('cuss_fixture_secret_');
+            state.intent = options.clientSecret.split('_secret_')[0];
             return elements;
         },
         async confirmPayment(options) {
             state.confirmations++;
             const expectedEmail = document.getElementById('mm-email').readOnly ? 'invited@example.test' : 'buyer@example.test';
-            if (options.elements !== elements || options.confirmParams.return_url !== location.href ||
+            if (options.elements !== elements || options.confirmParams.return_url !== location.origin + location.pathname + location.search ||
                 options.confirmParams.payment_method_data.billing_details.email !== expectedEmail) {
                 window.invalidCardOptions = true;
             }
@@ -135,15 +140,62 @@ async function check(engine, browser, width) {
     page.on('pageerror', error => errors.push(error.message));
     let screen = 'entry';
     let resumeStatus = 200;
-    let cardUnavailable = false, testWallet, pilotChecks = 0, approvePilot = true;
+    let resumeLogin = false;
+    let accountSwitch = null;
+    const returnedUrl = html('reauthenticated').match(/id="mm-refresh" action="([^"]+)\/refresh"/)[1];
+    const oneTimeUrl = html('one-time-reauthenticated').match(/id="mm-refresh" action="([^"]+)\/refresh\?payment=one-time"/)[1];
+    const resumePath = () => screen === 'one-time-return' ? oneTimeUrl : returnedUrl;
+    const resumeSuffix = () => screen === 'one-time-return' ? '?payment=one-time' : '';
+    const bankReturn = () => resumePath() + resumeSuffix() + (resumeSuffix() ? '&' : '?') + 'returned=1';
+    const resumeRequests = [];
+    const bagUrl = origin + '/cart';
+    const bagLogin = origin + '/account?role=customer&return_to=bag';
+    const continuation = html('sign-in').match(/name="return_to" value="(checkout-[a-f0-9]{24})"/)[1];
+    const checkoutLogin = origin + '/account?role=customer&return_to=' + continuation;
+    let cardUnavailable = false, savedElementUnavailable = false, testWallet, pilotChecks = 0, approvePilot = true;
     await context.route('**/*', async route => {
         const request = route.request();
         const url = new URL(request.url());
         if (url.href === 'https://js.stripe.com/clover/stripe.js') {
             if (cardUnavailable) return route.abort();
-            return route.fulfill({ contentType: 'application/javascript', body: 'window.testWallet = ' + JSON.stringify(testWallet) + ';' + offlineCard });
+            return route.fulfill({contentType:'application/javascript', body:`window.testWallet = ${JSON.stringify(testWallet)}; window.testSavedError = ${savedElementUnavailable};` + offlineCard});
         }
         if (url.origin !== origin) return route.abort();
+        // Intercepted POSTs cannot follow normal redirects in these offline browser runs.
+        const navigate = destination => route.fulfill({
+            contentType:'text/html', body:'<script>location.replace('+JSON.stringify(destination)+')</script>',
+        });
+        if (accountSwitch && request.isNavigationRequest()) {
+            if (url.pathname === '/account/logout' && request.method() === 'POST') {
+                assert.equal(new URLSearchParams(request.postData()).get('return_to'),'bag');
+                assert.equal(accountSwitch,'wrong');
+                accountSwitch = 'signed-out';
+                return navigate(bagLogin);
+            }
+            if (url.href === bagLogin) {
+                return route.fulfill({contentType:'text/html',body:html('bag-sign-in')});
+            }
+            if (url.pathname === '/account/password' && request.method() === 'POST') {
+                assert.equal(new URLSearchParams(request.postData()).get('return_to'),'bag');
+                assert.equal(accountSwitch,'signed-out');
+                accountSwitch = 'original';
+                return navigate(bagUrl);
+            }
+            if (url.href === bagUrl) {
+                return route.fulfill({contentType:'text/html',body:html(accountSwitch === 'wrong' ? 'wrong-account-bag' : 'original-account-bag')});
+            }
+        }
+        if (resumeLogin && request.method() === 'POST') {
+            if (url.pathname === '/account/password') {
+                resumeRequests.push('sign in');
+                assert.match(new URLSearchParams(request.postData()).get('return_to'), /^checkout-[a-f0-9]{24}$/);
+                return navigate(bankReturn());
+            }
+            if (url.href === resumePath() + '/refresh' + resumeSuffix()) {
+                resumeRequests.push('refresh');
+                return navigate(resumePath() + resumeSuffix());
+            }
+        }
         if (url.pathname.endsWith('/check-access') && request.method() === 'POST') {
             assert(request.headers()['x-csrf-token']);
             pilotChecks++;
@@ -155,11 +207,40 @@ async function check(engine, browser, width) {
             return route.fulfill({ status: 204 });
         }
         if (request.method() !== 'GET') return route.abort();
+        if (screen === 'saved' && resumeLogin && request.isNavigationRequest()) {
+            if (url.href === returnedUrl && resumeStatus === 401) return navigate(checkoutLogin);
+            if (url.href === checkoutLogin) return route.fulfill({contentType:'text/html',body:html('sign-in')});
+        }
         if (screen === 'saved' && url.href === savedUrl && request.headers().accept === 'application/json') {
             return route.fulfill({status:resumeStatus,json:resumeStatus === 200 ? {finished:false,card_state:'card_ready'} : {}});
         }
+        if (screen === 'saved' && resumeLogin && url.href === savedUrl && request.isNavigationRequest()) {
+            return route.fulfill({contentType:'text/html',body:html('sign-in')});
+        }
+        if (resumeLogin && url.href === bankReturn()) {
+            return route.fulfill({contentType:'text/html',body:html(screen === 'one-time-return' ? 'one-time-reauthenticated' : 'reauthenticated')});
+        }
+        const returned = screen !== 'one-time-return' || resumeStatus === 200;
+        if (resumeLogin && returned && url.href === resumePath() + resumeSuffix()) {
+            if (request.headers().accept === 'application/json') {
+                return route.fulfill({json:{finished:false,card_state:'card_ready'}});
+            }
+            return route.fulfill({contentType:'text/html',body:html(screen === 'one-time-return' ? 'one-time-signed-back-in' : 'signed-back-in')});
+        }
+        if (screen === 'one-time-return' && url.pathname === new URL(oneTimeUrl).pathname) {
+            if (request.headers().accept === 'application/json') {
+                return route.fulfill({status:resumeStatus,json:resumeStatus === 200 ? {finished:false,card_state:'card_ready'} : {}});
+            }
+            if (resumeLogin && url.search === '?payment=one-time') {
+                return route.fulfill({contentType:'text/html',body:html('one-time-sign-in')});
+            }
+            return route.fulfill({contentType:'text/html',body:html('one-time-before-sign-in')});
+        }
         if (screen === 'saved' && url.pathname === '/cart') {
-            return route.fulfill({contentType:'text/html',body:'<h1>Shopping bag</h1>'});
+            return route.fulfill({contentType:'text/html',body:html('signed-out-bag')});
+        }
+        if (screen === 'saved' && url.href === savedUrl+'?payment=one-time') {
+            return route.fulfill({contentType:'text/html',body:html('one-time')});
         }
 
         if (url.pathname === new URL(checkout).pathname || url.href === studio || (screen === 'saved' && url.href === savedUrl)) {
@@ -457,6 +538,58 @@ async function check(engine, browser, width) {
     assert.equal(posts.length, savedPosts+1);
     assert.equal(pilotChecks, 5);
     assert(!await page.evaluate(() => window.invalidCardOptions));
+    await page.goto(savedUrl);
+    await page.evaluate(() => window.showTestCard());
+    resumeStatus = 401;
+    await restoreCheckout();
+    const signIn = resume.getByRole('link',{name:'Sign in to continue'});
+    await signIn.waitFor();
+    assert.equal(new URL(await signIn.getAttribute('href'), savedUrl).href, savedUrl);
+    assert.ok((await signIn.boundingBox()).height>=44);
+    assert.ok(await resume.getByText('You’re signed out').isVisible());
+    assert.ok(await page.locator('.card-body').evaluate(el=>el.hidden && el.inert));
+    assert.ok(await pay.isHidden());
+    assert.equal(await page.evaluate(()=>window.walletTest.confirmations),0);
+    if (engine==='chromium' && process.env.CHECKOUT_SIGN_IN_OUTPUT) {
+        await page.evaluate(()=>document.fonts.ready);
+        await page.screenshot({path:process.env.CHECKOUT_SIGN_IN_OUTPUT+'-prompt-'+width+'.png',animations:'disabled'});
+    }
+    resumeLogin = true;
+    await page.goto(bagUrl);
+    const bagContinue = page.getByRole('link',{name:'Sign in to continue',exact:true});
+    assert.equal(await bagContinue.getAttribute('href'),returnedUrl);
+    assert.ok((await bagContinue.boundingBox()).height>=44);
+    assert.equal(await page.getByText('$12.84',{exact:true}).count(),0);
+    if (engine==='chromium' && process.env.CHECKOUT_SIGN_IN_OUTPUT) {
+        await page.evaluate(()=>document.fonts.ready);
+        await page.screenshot({path:process.env.CHECKOUT_SIGN_IN_OUTPUT+'-bag-entry-'+width+'.png',fullPage:true,animations:'disabled'});
+    }
+    await bagContinue.click();
+    await page.waitForURL(checkoutLogin);
+    await page.getByText('Sign in to continue your checkout.',{exact:true}).waitFor();
+    assert.ok(await page.locator('input[name=return_to]').first().inputValue().then(value=>/^checkout-[a-f0-9]{24}$/.test(value)));
+    assert.equal(await page.locator('#mm-email').count(),0);
+    if (engine==='chromium' && process.env.CHECKOUT_SIGN_IN_OUTPUT) {
+        await page.evaluate(()=>document.fonts.ready);
+        await page.screenshot({path:process.env.CHECKOUT_SIGN_IN_OUTPUT+'-form-'+width+'.png',animations:'disabled'});
+    }
+    const signInForm = page.locator('form[action$="/account/password"]');
+    await signInForm.locator('[name=email]').fill('invited@example.test');
+    await signInForm.locator('[name=password]').fill('checkout-test-only');
+    resumeStatus = 200;
+    await signInForm.getByRole('button',{name:'Sign in',exact:true}).click();
+    await page.waitForURL(returnedUrl);
+    await page.waitForFunction(() => typeof window.showTestCard === 'function');
+    await page.evaluate(() => window.showTestCard());
+    await page.locator('[data-offline-saved]').waitFor();
+    assert.ok(await page.getByRole('button',{name:'Place order · $12.84'}).isEnabled());
+    assert.equal(await page.evaluate(()=>window.walletTest.confirmations),0);
+    assert.deepEqual(resumeRequests,['sign in','refresh']);
+    if (engine==='chromium' && process.env.CHECKOUT_SIGN_IN_OUTPUT) {
+        await page.evaluate(()=>document.fonts.ready);
+        await page.screenshot({path:process.env.CHECKOUT_SIGN_IN_OUTPUT+'-restored-'+width+'.png',animations:'disabled'});
+    }
+    resumeLogin = false;
     // An expired or switched member must lose the old order and card controls.
     await page.goto(savedUrl);
     await page.evaluate(() => window.showTestCard());
@@ -464,8 +597,35 @@ async function check(engine, browser, width) {
     await restoreCheckout();
     await page.waitForURL(origin+'/cart');
     assert.equal(await page.locator('[data-offline-saved]').count(),0);
+    if (engine==='chromium' && process.env.CHECKOUT_SIGN_IN_OUTPUT) {
+        await page.evaluate(()=>document.fonts.ready);
+        await page.screenshot({path:process.env.CHECKOUT_SIGN_IN_OUTPUT+'-bag-'+width+'.png',animations:'disabled'});
+    }
     assert.equal(posts.length,savedPosts+1);
     assert.equal(pilotChecks,5);
+
+    accountSwitch = 'wrong';
+    await page.goto(bagUrl);
+    const switchAccount = page.getByRole('button',{name:'Switch account',exact:true});
+    await switchAccount.waitFor();
+    assert.ok((await switchAccount.boundingBox()).height>=44);
+    if (engine==='chromium' && process.env.CHECKOUT_SIGN_IN_OUTPUT) {
+        await page.evaluate(()=>document.fonts.ready);
+        await page.screenshot({path:process.env.CHECKOUT_SIGN_IN_OUTPUT+'-switch-account-'+width+'.png',fullPage:true,animations:'disabled'});
+    }
+    await switchAccount.click();
+    await page.waitForURL(bagLogin);
+    await page.getByText('Sign in to return to your bag.',{exact:true}).waitFor();
+    await signInForm.locator('[name=email]').fill('invited@example.test');
+    await signInForm.locator('[name=password]').fill('checkout-test-only');
+    await signInForm.getByRole('button',{name:'Sign in',exact:true}).click();
+    await page.waitForURL(bagUrl);
+    const resumedBag = page.getByRole('link',{name:'Resume checkout',exact:true});
+    await resumedBag.waitFor();
+    assert.equal(await resumedBag.getAttribute('href'),returnedUrl);
+    assert.equal(await page.getByText('$12.84',{exact:true}).count(),1);
+    assert.equal(posts.length,savedPosts+1);
+    accountSwitch = null;
 
     // The SDK can stay busy through a bank challenge or a dropped connection.
     // Checking the existing attempt must never confirm it again.
@@ -523,6 +683,82 @@ async function check(engine, browser, width) {
     assert(await pay.isDisabled());
     await nextPost(null, () => page.evaluate(() => window.walletTest.handlers.cancel()));
     assert.equal(await page.evaluate(() => window.walletTest.confirmations), 0);
+
+    screen = 'saved';
+    savedElementUnavailable = true;
+    await page.goto(savedUrl);
+    const oneTime = page.getByRole('link',{name:'Pay with a new card',exact:true});
+    await oneTime.waitFor();
+    const sameIntent = await page.evaluate(()=>window.walletTest.intent);
+    assert.ok((await oneTime.boundingBox()).height>=44);
+    assert.equal(await page.evaluate(()=>window.walletTest.confirmations),0);
+    const priorPosts = posts.length;
+    const priorChecks = pilotChecks;
+    if (engine==='chromium' && process.env.CARD_RECOVERY_OUTPUT) {
+        await page.evaluate(()=>document.fonts.ready);
+        await page.screenshot({path:process.env.CARD_RECOVERY_OUTPUT+'-unavailable-'+width+'.png',animations:'disabled'});
+    }
+    await oneTime.click();
+    await page.waitForURL(savedUrl+'?payment=one-time');
+    await page.evaluate(()=>window.showTestCard());
+    await page.getByRole('textbox',{name:'Card number'}).waitFor();
+    assert.equal(await page.locator('[data-offline-saved]').count(),0);
+    assert.equal(await page.getByLabel('Save for next time').count(),0);
+    const savedAgain = page.getByRole('link',{name:'Try saved cards again'});
+    assert.equal(await savedAgain.getAttribute('href'),savedUrl);
+    assert.ok((await savedAgain.boundingBox()).height >= 44);
+    assert.equal(await page.evaluate(()=>window.walletTest.intent),sameIntent);
+    assert.equal(await page.evaluate(()=>window.walletTest.confirmations),0);
+    assert.equal(await pay.innerText(),'Place order · $12.84');
+    assert.ok(await page.getByRole('button',{name:'Test applePay'}).isVisible());
+    assert.equal(posts.length,priorPosts);
+    assert.equal(pilotChecks,priorChecks);
+    if (engine==='chromium' && process.env.CARD_RECOVERY_OUTPUT) {
+        await page.evaluate(()=>document.fonts.ready);
+        await page.screenshot({path:process.env.CARD_RECOVERY_OUTPUT+'-one-time-'+width+'.png',animations:'disabled'});
+    }
+
+    screen = 'one-time-return';
+    savedElementUnavailable = false;
+    const requestedOneTime = oneTimeUrl + '?payment=one-time';
+    const previousResumeRequests = resumeRequests.length;
+    await page.goto(requestedOneTime);
+    await page.evaluate(()=>window.showTestCard());
+    const beforeIntent = await page.evaluate(()=>window.walletTest.intent);
+    resumeStatus = 401;
+    await restoreCheckout();
+    await signIn.waitFor();
+    assert.equal(new URL(await signIn.getAttribute('href'), requestedOneTime).href, requestedOneTime);
+    resumeLogin = true;
+    await signIn.click();
+    await page.getByText('Sign in to continue your checkout.',{exact:true}).waitFor();
+    resumeStatus = 200;
+    await signInForm.locator('[name=email]').fill('invited@example.test');
+    await signInForm.locator('[name=password]').fill('checkout-test-only');
+    await signInForm.getByRole('button',{name:'Sign in',exact:true}).click();
+    await page.waitForURL(requestedOneTime);
+    await page.waitForFunction(() => typeof window.showTestCard === 'function');
+    await page.evaluate(()=>window.showTestCard());
+    await page.getByRole('textbox',{name:'Card number'}).waitFor();
+    assert.equal(await page.locator('[data-offline-saved]').count(),0);
+    assert.equal(await page.getByLabel('Save for next time').count(),0);
+    assert.equal(await page.evaluate(()=>window.walletTest.intent),beforeIntent);
+    assert.equal(await page.evaluate(()=>window.walletTest.confirmations),0);
+    assert.deepEqual(resumeRequests.slice(previousResumeRequests), ['sign in','refresh']);
+    assert.equal(posts.length,priorPosts);
+    assert.equal(pilotChecks,priorChecks);
+    assert.equal(await pay.innerText(),'Place order · $12.84');
+    assert.ok(await pay.isEnabled());
+    assert.ok(await page.getByRole('button',{name:'Test applePay'}).isVisible());
+    if (engine==='chromium' && process.env.CARD_RECOVERY_OUTPUT) {
+        await page.evaluate(()=>document.fonts.ready);
+        await page.screenshot({path:process.env.CARD_RECOVERY_OUTPUT+'-signed-back-in-'+width+'.png',animations:'disabled'});
+    }
+    await pay.click();
+    await page.getByText('Offline decline',{exact:true}).waitFor();
+    assert.equal(pilotChecks,priorChecks+1);
+    assert.equal(posts.length,priorPosts);
+    assert(!await page.evaluate(()=>window.invalidCardOptions));
     assert.deepEqual(errors, []);
     await context.close();
 }
