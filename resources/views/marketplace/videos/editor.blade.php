@@ -189,9 +189,14 @@
         </div>
         @if(in_array($video->status, ['approved','unlisted']))<p class="studio-warning">Saving any edit removes this version from Watch and disables its shared link until the new edit is approved.</p>@endif
         <p data-studio-warning role="alert" hidden></p>
-            <div data-upload-panel hidden><progress max="100" aria-label="Video upload progress"></progress> <span role="status" aria-live="polite"></span>
-                <button type="button" class="button secondary compact" data-retry-upload hidden>Retry upload</button>
-                <a class="button secondary compact" data-reopen-editor hidden href="{{ $video->exists ? route('marketplace.public.maker.videos.edit', [$maker->id, $video->id]) : route('marketplace.public.maker.videos.new', ['id' => $maker->id] + ($video->format === 'long' ? ['format' => 'long'] : [])) }}">Reopen editor</a>
+            <div data-upload-panel hidden>
+                <progress max="100" aria-label="Video upload progress"></progress>
+                <div class="studio-upload-status">
+                    <span role="status" aria-live="polite"></span>
+                    <button type="button" class="button secondary compact" data-pause-upload hidden>Pause upload</button>
+                    <button type="button" class="button secondary compact" data-retry-upload hidden>Retry upload</button>
+                    <a class="button secondary compact" data-reopen-editor hidden href="{{ $video->exists ? route('marketplace.public.maker.videos.edit', [$maker->id, $video->id]) : route('marketplace.public.maker.videos.new', ['id' => $maker->id] + ($video->format === 'long' ? ['format' => 'long'] : [])) }}">Reopen editor</a>
+                </div>
             </div>
 
         <div class="studio-actions">

@@ -3,7 +3,7 @@ import {createServer, type IncomingMessage} from 'node:http';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {once} from 'node:events';
-import {join} from 'node:path';
+import {extname, join, resolve, sep} from 'node:path';
 
 async function readBytes(req: IncomingMessage) {
     const chunks: Buffer[] = [];
@@ -11,7 +11,7 @@ async function readBytes(req: IncomingMessage) {
     return Buffer.concat(chunks);
 }
 
-async function checkRecovery(page: Page, raw: boolean) {
+async function checkRecovery(page: Page, raw: boolean, interruption: 'disconnect' | 'pause' | 'timeout' = 'disconnect', capture?: string) {
     const video = Buffer.concat([readFileSync('public/images/public-site/everbranch-studio-hero-loop.mp4'), Buffer.alloc(1400000)]);
     const sha256 = (input: Uint8Array | string) => createHash('sha256').update(input).digest('hex');
     const parts = new Map<number, Buffer>();
@@ -22,6 +22,9 @@ async function checkRecovery(page: Page, raw: boolean) {
     let interrupted = false;
     let fingerprint = '';
     const uploadPaths: string[] = [];
+    const publicRoot = resolve('public') + sep;
+    const mediaTypes: Record<string, string> = {'.avif':'image/avif','.css':'text/css','.jpg':'image/jpeg','.png':'image/png',
+        '.svg':'image/svg+xml','.webp':'image/webp','.woff2':'font/woff2'};
     let origin: string;
 
     // Read requests from the actual wire. WebKit debugging APIs omit binary file parts.
@@ -35,6 +38,17 @@ async function checkRecovery(page: Page, raw: boolean) {
             if (/^\/build\/assets\/[\w.-]+\.(css|js)$/.test(path)) {
                 res.writeHead(200, {'Content-Type':path.endsWith('.js') ? 'application/javascript' : 'text/css'}).end(readFileSync(join('public',path)));
                 return;
+            }
+            if (/^\/(?:images\/marketplace|brand)\/[\w./-]+$/.test(path)) {
+                const file = resolve('public', '.'+path);
+                const mime = mediaTypes[extname(file)];
+                if (file.startsWith(publicRoot) && mime) {
+                    try {
+                        const asset = readFileSync(file);
+                        res.writeHead(200, {'Content-Type':mime}).end(asset);
+                    } catch { res.writeHead(404).end(); }
+                    return;
+                }
             }
             if (req.method !== 'POST') {
                 res.writeHead(404).end();
@@ -60,7 +74,11 @@ async function checkRecovery(page: Page, raw: boolean) {
                     return;
                 }
                 parts.set(i, part);
-                if (visits.length === 1) { req.socket.destroy(); return; }
+                // The server has the bytes, even if the browser never receives the acknowledgement.
+                if (visits.length === 1) {
+                    if (interruption === 'disconnect') req.socket.destroy();
+                    return;
+                }
             } else if (path.endsWith('/finish')) {
                 expect(sha256(Buffer.concat([...parts.values()]))).toBe(sha256(video));
                 expect(sha256([...parts.values()].map(sha256).join(''))).toBe(fingerprint);
@@ -96,10 +114,30 @@ async function checkRecovery(page: Page, raw: boolean) {
     origin = 'http://127.0.0.1:' + address.port;
     try {
         page.on('pageerror', error => errors.push(error.message));
+        if (interruption === 'timeout') await page.clock.install();
         await page.goto(origin+'/qa/video');
         await page.locator('[data-video-file]').setInputFiles({name:'workshop.mp4',mimeType:'video/mp4',buffer:video});
         await page.getByLabel('Title',{exact:true}).fill('Chunked video test');
         await page.getByRole('button',{name:'Save draft'}).click();
+        if (interruption !== 'disconnect') {
+            await expect.poll(() => parts.size).toBe(1);
+            if (interruption === 'pause') {
+                const pause = page.getByRole('button',{name:'Pause upload',exact:true});
+                await expect(pause).toBeInViewport();
+                if (capture) await page.screenshot({path:capture+'-uploading.png',animations:'disabled',scale:'css'});
+                await pause.click();
+                await expect(page.getByText('Upload paused.',{exact:true})).toBeVisible();
+                const resume = page.getByRole('button',{name:'Resume upload',exact:true});
+                await expect(resume).toBeFocused();
+                await expect(page.getByLabel('Title',{exact:true})).toHaveValue('Chunked video test');
+                expect(visits).toEqual([0]);
+                expect(saved).toBe(false);
+                if (capture) await page.screenshot({path:capture+'-paused.png',animations:'disabled',scale:'css'});
+                await resume.click();
+            } else {
+                await page.clock.fastForward(45_001);
+            }
+        }
         await page.getByRole('link',{name:'Reopen editor'}).click();
         expect(parts.size).toBe(1);
         await expect(page.getByLabel('Title',{exact:true})).toHaveValue('Chunked video test');
@@ -108,14 +146,23 @@ async function checkRecovery(page: Page, raw: boolean) {
         await page.getByRole('button',{name:'Save draft'}).click();
         await expect.poll(() => errors.length ? errors.join('\n') : saved).toBe(true);
         await expect(page.getByText('Draft saved')).toBeVisible();
-        expect(visits).toEqual([0,0,1,1,2]);
-        expect(uploadPaths).toHaveLength(2);
+        expect(visits).toEqual(interruption === 'pause' ? [0,1,1,2] : [0,0,1,1,2]);
+        expect(uploadPaths).toHaveLength(interruption === 'pause' ? 3 : 2);
         expect(new Set(uploadPaths).size).toBe(1);
     } finally {
         server.closeAllConnections();
         await new Promise<void>(done => server.close(() => done()));
     }
 }
+
+test('a stalled upload can pause and resume from the parts already received', async ({page}, info) => {
+    const capture = process.env.MAKER_UPLOAD_CAPTURE;
+    await checkRecovery(page, true, 'pause', capture ? `${capture}-${info.project.name}` : undefined);
+});
+
+test('an upload request that never answers retries the same part after its timeout', async ({page}) => {
+    await checkRecovery(page, true, 'timeout');
+});
 
 for (const raw of [false, true]) {
     test(`maker video recovers details and retries an interrupted ${raw ? 'raw' : 'multipart'} upload`, async ({page}) => {

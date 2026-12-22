@@ -83,7 +83,9 @@ body:has(.mm-studio) .site-header .market-wordmark { width:7.5rem; }
 .mm-studio .studio-resume .button,.mm-studio [data-reopen-editor],.mm-studio [data-download-recording] { min-height:44px; }
 .mm-studio [data-needs-source] .studio-drop { min-height:44px; padding:.7rem; }
 .mm-studio [data-needs-source] .studio-drop :is(svg,small) { display:none; }
-.mm-studio [data-upload-panel] { position:sticky; bottom:5rem; z-index:4; border:1px solid var(--line); background:white; padding:1rem; border-radius:.8rem; }
+.mm-studio [data-upload-panel] { position:sticky; bottom:5rem; z-index:4; border:1px solid var(--line); background:white; padding:.65rem .8rem; border-radius:.8rem; }
+.mm-studio .studio-upload-status { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:.35rem .65rem; font-size:.9rem; }
+.mm-studio [data-upload-panel] .button { min-height:44px; }
 .mm-studio progress { width:100%; accent-color:var(--leaf); }
 .mm-studio .studio-warning,.mm-studio [role=alert] { padding:.75rem; color:#773611; background:#fef2df; border-radius:.5rem; }
 .studio-metrics { margin-top:1rem; overflow-x:auto; }

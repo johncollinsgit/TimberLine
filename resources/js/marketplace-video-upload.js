@@ -1,14 +1,33 @@
 const CHUNK = 1024 * 1024;
-const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function wait(ms, signal) {
+    signal.throwIfAborted();
+    return new Promise((resolve, reject) => {
+        const abort = () => {
+            clearTimeout(timer);
+            reject(signal.reason);
+        };
+        const timer = setTimeout(() => {
+            signal.removeEventListener('abort', abort);
+            resolve();
+        }, ms);
+        signal.addEventListener('abort', abort, {once:true});
+    });
+}
 
 async function digest(value) {
     const bytes = await crypto.subtle.digest('SHA-256', value);
     return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-async function uploadRequest(url, csrf, fields, retryNotice, method = 'POST', raw = false) {
+async function uploadRequest(url, csrf, fields, retryNotice, signal, raw = false) {
     let lastError;
     for (let attempt = 0; attempt < 4; attempt++) {
+        signal.throwIfAborted();
+        const request = new AbortController();
+        const abort = () => request.abort(signal.reason);
+        signal.addEventListener('abort', abort, {once:true});
+        const timeout = setTimeout(() => request.abort(new Error('The server did not respond.')), url.endsWith('/finish') ? 120_000 : 45_000);
         let delay = 500 * (2 ** attempt);
         try {
             const headers = {Accept: 'application/json', 'X-CSRF-TOKEN': csrf};
@@ -24,8 +43,11 @@ async function uploadRequest(url, csrf, fields, retryNotice, method = 'POST', ra
                     else if (value !== null && value !== undefined) body.append(key, String(value));
                 }
             }
-            const response = await fetch(url, {method, body, credentials: 'same-origin', headers});
-            const data = await response.json().catch(() => ({}));
+            const response = await fetch(url, {method:'POST', body, credentials:'same-origin', headers, signal:request.signal});
+            const data = await response.json().catch(() => {
+                request.signal.throwIfAborted();
+                return {};
+            });
             if (response.ok) return data;
             const message = Object.values(data.errors || {}).flat()[0] || data.message || 'The upload could not continue.';
             const error = Object.assign(new Error(message), {status: response.status});
@@ -34,12 +56,16 @@ async function uploadRequest(url, csrf, fields, retryNotice, method = 'POST', ra
             const retryAfter = Number(response.headers.get('Retry-After'));
             if (retryAfter > 0) delay = Math.max(delay, Math.min(retryAfter, 60) * 1000);
         } catch (error) {
+            signal.throwIfAborted();
             if (error.status) throw error;
-            lastError = error;
+            lastError = request.signal.aborted ? request.signal.reason : error;
+        } finally {
+            clearTimeout(timeout);
+            signal.removeEventListener('abort', abort);
         }
         if (attempt < 3) {
             retryNotice();
-            await wait(delay);
+            await wait(delay, signal);
         }
     }
     throw lastError || Error('The connection was interrupted.');
@@ -52,6 +78,7 @@ export function attachVideoUpload(editor, draft) {
     if (!panel || !tokenInput) return;
     const bar = panel.querySelector('progress');
     const notice = panel.querySelector('[role="status"]');
+    const pause = panel.querySelector('[data-pause-upload]');
     const retry = panel.querySelector('[data-retry-upload]');
     const reopen = panel.querySelector('[data-reopen-editor]');
     const base = editor.dataset.uploadUrl;
@@ -62,6 +89,7 @@ export function attachVideoUpload(editor, draft) {
     let prepared;
     let activeToken = tokenInput.value;
     let activeKey;
+    let upload;
     const inputRequired = file.required || (!editor.dataset.videoId && Boolean(activeToken));
 
     function display(text, progress) {
@@ -87,6 +115,7 @@ export function attachVideoUpload(editor, draft) {
     }
 
     file.addEventListener('change', discard);
+    pause.addEventListener('click', () => upload?.abort());
     retry.addEventListener('click', () => editor.requestSubmit(lastButton || editor.querySelector('button[name="action"]')));
 
     editor.addEventListener('submit', async event => {
@@ -107,9 +136,13 @@ export function attachVideoUpload(editor, draft) {
             return;
         }
         busy = true;
-        const frozen = [...editor.querySelectorAll('button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled)')];
+        upload = new AbortController();
+        const {signal} = upload;
+        const frozen = [...editor.querySelectorAll('button:not(:disabled):not([data-pause-upload]), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled)')];
         const restore = () => frozen.forEach(control => { control.disabled = false; });
         frozen.forEach(control => { control.disabled = true; });
+        pause.hidden = false;
+        retry.textContent = 'Retry upload';
         retry.hidden = true;
         reopen.hidden = true;
         lastButton = event.submitter;
@@ -117,12 +150,14 @@ export function attachVideoUpload(editor, draft) {
             if (!prepared || prepared.file !== source) {
                 const sums = [];
                 for (let offset = 0; offset < source.size; offset += CHUNK) {
+                    signal.throwIfAborted();
                     display('Checking video before upload…', Math.round(offset / source.size * 100));
                     sums.push(await digest(await source.slice(offset, offset + CHUNK).arrayBuffer()));
                 }
                 const fingerprint = await digest(new TextEncoder().encode(sums.join('')));
                 prepared = {file: source, sums, fingerprint};
             }
+            signal.throwIfAborted();
             const key = prepared.fingerprint;
             if (activeKey !== key || !activeToken) {
                 const legacyKey = ['maker-video-v1', base, editor.dataset.videoId || 'new', editor.elements.revision.value, key].join(':');
@@ -133,7 +168,7 @@ export function attachVideoUpload(editor, draft) {
             const url = base + '/' + activeToken;
             const retrying = () => display('Connection interrupted. Retrying the current request…', bar.value);
             const info = await uploadRequest(url, csrf, {size: source.size, fingerprint: prepared.fingerprint,
-                video_id: editor.dataset.videoId || null, revision: editor.elements.revision.value}, retrying);
+                video_id: editor.dataset.videoId || null, revision: editor.elements.revision.value}, retrying, signal);
             if (info.chunk_bytes !== CHUNK || !Number.isInteger(info.next_index) || info.next_index < 0 || info.next_index > prepared.sums.length) {
                 throw Error('The server returned an invalid upload position.');
             }
@@ -143,10 +178,10 @@ export function attachVideoUpload(editor, draft) {
                 const part = info.raw_chunks === true ? await slice.arrayBuffer() : slice;
                 const percent = Math.floor(index * CHUNK / source.size * 100);
                 display('Uploading video · ' + percent + '%', percent);
-                await uploadRequest(url + '/parts/' + index, csrf, {part, checksum: prepared.sums[index]}, retrying, 'POST', info.raw_chunks === true);
+                await uploadRequest(url + '/parts/' + index, csrf, {part, checksum: prepared.sums[index]}, retrying, signal, info.raw_chunks === true);
             }
             display('Verifying completed video…', 100);
-            const finished = await uploadRequest(url + '/finish', csrf, {}, retrying);
+            const finished = await uploadRequest(url + '/finish', csrf, {}, retrying, signal);
             if (finished.state !== 'ready' && finished.state !== 'applied') {
                 throw Error('The completed video could not be confirmed.');
             }
@@ -162,7 +197,11 @@ export function attachVideoUpload(editor, draft) {
             // If a submit handler or constraint prevented navigation, leave the form usable.
             file.disabled = false;
         } catch (error) {
-            if ([401, 403, 419].includes(error.status)) {
+            if (signal.aborted) {
+                display('Upload paused.', bar.value);
+                retry.textContent = 'Resume upload';
+                retry.hidden = false;
+            } else if ([401, 403, 419].includes(error.status)) {
                 display('Reopen the editor to check your sign-in and continue.', bar.value);
                 reopen.hidden = false;
             } else {
@@ -174,6 +213,9 @@ export function attachVideoUpload(editor, draft) {
             stagedSubmit = false;
             restore();
             busy = false;
+            upload = null;
+            pause.hidden = true;
+            if (signal.aborted) retry.focus({preventScroll:true});
         }
     });
 }
