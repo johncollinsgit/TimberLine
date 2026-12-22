@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
+use App\Services\Marketplace\MakerCircles;
+use App\Services\Marketplace\MakerCommunity;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\OrderEmailItem;
@@ -81,8 +83,9 @@ class NotificationController extends Controller
             ->whereIn('order_id', Order::forBuyer($identity)->where('test_mode', false)->select('id'))->pluck('order_id', 'id');
 
         $study = app(ReturnStudy::class)->choice($identity);
+        $circleAlerts = app(MakerCircles::class)->noticeTargets($identity, $items->getCollection(), app(MakerCommunity::class));
 
-        return response()->view('marketplace.notifications', compact('study', 'identity', 'videoAlerts', 'items', 'messages', 'shops', 'products', 'boothOrders'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.notifications', compact('study', 'identity', 'videoAlerts', 'circleAlerts', 'items', 'messages', 'shops', 'products', 'boothOrders'))->header('Cache-Control', 'private, no-store');
     }
 
     public function study(Request $request, MarketplaceAccess $access, ReturnStudy $study)
@@ -153,6 +156,23 @@ class NotificationController extends Controller
             'alerts' => $request->boolean('messages') ? 'messages' : 'all',
             'alerts_page' => $from['page'] ?? 1,
         ], 303)->withFragment('message-'.$params['message']);
+    }
+
+    public function openCircle(Request $request, MarketplaceAccess $access, MarketplaceNotifications $notifications, MakerCircles $circles, MakerCommunity $social, string $key)
+    {
+        $identity = $access->identity($request) ?? abort(403);
+        $page = $request->validate(['page' => 'nullable|integer|min:1|max:10000'])['page'] ?? 1;
+        $query = $notifications->inbox($identity)->where('event_key', $key)->where('kind', 'social_circle');
+        $notice = (clone $query)->first() ?? abort(404);
+        $target = $circles->noticeTargets($identity, collect([$notice]), $social)->get($key);
+        if (! $target) {
+            return to_route('marketplace.public.account.notifications', ['page' => $page > 1 ? $page : null], 303)
+                ->with('status', 'This circle invitation or membership is no longer available.');
+        }
+        $query->whereNull('read_at')->update(['read_at' => now()]);
+
+        return to_route('marketplace.public.social.circle', ['id' => $target['id'], 'alerts_page' => $page], 303)
+            ->withFragment($target['anchor']);
     }
 
     public function read(Request $request, MarketplaceAccess $access, MarketplaceNotifications $notifications, ?string $key = null)

@@ -34,7 +34,15 @@ class SocialController extends Controller
         $actors = $this->social->actors($viewer);
         $selected = $request->validate(['as' => 'nullable|string|max:48', 'q' => 'nullable|string|max:100']);
         $actor = $selected['as'] ?? $actors->keys()->first();
-        $circles = $this->groups->circles()->orderBy('name')->paginate(16, ['*'], 'circles')->withQueryString();
+        $directory = $this->groups->circles()->orderBy('name')->orderBy('id');
+        $seats = $this->groups->seatsFor($actors);
+        $personalCircleIds = (clone $seats)->select('circle_id');
+        $yourCircles = (clone $directory)->whereIn('id', clone $personalCircleIds)
+            ->paginate(8, ['*'], 'your_circles')->withQueryString()->fragment('circles');
+        $yourSeats = $seats->whereIn('circle_id', $yourCircles->pluck('id'))->get()->groupBy('circle_id');
+        $moderatedIds = $yourSeats->filter(fn ($seats) => $seats->contains(fn ($seat) => $seat->status === 'member' && $seat->moderator))->keys();
+        $requestCounts = $this->groups->requestCounts($moderatedIds, $this->social);
+        $circles = $directory->whereNotIn('id', $personalCircleIds)->paginate(16, ['*'], 'circles')->withQueryString()->fragment('circles');
         $founders = Maker::whereIn('id', $circles->pluck('founder_maker_id'))->get(['id', 'name', 'slug', 'image_url', 'status', 'private_details'])->keyBy('id');
         $search = trim($selected['q'] ?? '');
         $people = collect();
@@ -82,7 +90,7 @@ class SocialController extends Controller
             ->when(! empty($choices['posts']), fn ($q) => $q->orderByRaw('CASE WHEN id IN ('.implode(',', array_fill(0, count($choices['posts']), '?')).') THEN 0 ELSE 1 END', $choices['posts']))
             ->latest('published_at')->limit(30)->get(['id', 'body', 'published_at']) : collect();
 
-        return view('marketplace.social.hub', compact('privateBlocks', 'choices', 'pinnedProduct', 'incoming', 'covers', 'highlights', 'cover', 'founderPhotos', 'discovery', 'founders', 'viewer', 'actors', 'actor', 'circles', 'people', 'edges', 'names', 'invitations', 'prefs', 'search'));
+        return view('marketplace.social.hub', compact('privateBlocks', 'choices', 'pinnedProduct', 'incoming', 'covers', 'highlights', 'cover', 'founderPhotos', 'discovery', 'founders', 'viewer', 'actors', 'actor', 'circles', 'people', 'edges', 'names', 'invitations', 'prefs', 'search', 'yourCircles', 'yourSeats', 'requestCounts'));
     }
 
     private function covers(CommunityPhotography $photos): array
@@ -105,6 +113,7 @@ class SocialController extends Controller
             'public_portrait' => 'nullable|file|mimes:jpeg,jpg,png,webp|max:4096|dimensions:max_width=6000,max_height=6000',
             'remove_portrait' => 'sometimes|boolean',
             'spotlight_id' => 'nullable|integer|min:1',
+            'return_circle' => 'nullable|integer|min:1',
             'recognition' => 'sometimes|boolean', 'discoverable' => 'sometimes|boolean', 'share_passport' => 'sometimes|boolean', 'share_activity' => 'sometimes|boolean',
             'notify_circle' => 'sometimes|boolean', 'notify_recommendation' => 'sometimes|boolean', 'notify_friend' => 'sometimes|boolean']);
         $values = ['public_name' => $data['public_name'] ?? null, 'share_passport' => $request->boolean('discoverable') && $request->boolean('share_passport')];
@@ -152,6 +161,10 @@ class SocialController extends Controller
 
         if ($values['discoverable'] && $request->input('after') === 'preview') {
             return redirect()->route('marketplace.public.social.profile', ['person', $viewer->id, 'visitor' => 1]);
+        }
+        if (! empty($data['return_circle']) && $this->groups->circles()->where('id', $data['return_circle'])->exists()) {
+            return redirect()->route('marketplace.public.social.circle', $data['return_circle'])
+                ->withFragment('circle-membership')->with('status', 'Community preferences saved.');
         }
 
         return redirect()->route('marketplace.public.social.hub')->with('status', 'Community preferences saved.');
@@ -260,6 +273,7 @@ class SocialController extends Controller
                 $names->put($kind.':'.$actorId, $name);
             }
         }
+        $requests = $moderators->isEmpty() ? collect() : $seats->where('status', 'requested')->intersectByKeys($names);
         $memberMakerIds = $active->where('actor_kind', 'maker')->pluck('actor_id');
         $memberMakers = Maker::whereIn('id', $memberMakerIds)->where('status', 'approved')->get(['id', 'name', 'slug', 'image_url', 'status', 'private_details'])->keyBy('id');
         $markets = Market::where('status', 'published')->where('ends_at', '>=', now())->whereHas('makers', fn ($q) => $q->whereIn('marketplace_makers.id', $memberMakerIds)
@@ -268,7 +282,9 @@ class SocialController extends Controller
             ->orderByDesc('published_at')->orderByDesc('id')->paginate(12);
         $recommendations = DB::table('marketplace_circle_posts as cp')->join('marketplace_makers as m', 'm.id', '=', 'cp.recommended_maker_id')
             ->where('m.status', 'approved')->whereIn('cp.entry_id', $posts->pluck('id'))->get(['cp.entry_id', 'm.name', 'm.slug'])->keyBy('entry_id');
-        $query = $request->validate(['find' => 'nullable|string|max:100']);
+        $query = $request->validate(['find' => 'nullable|string|max:100', 'alerts_page' => 'nullable|integer|min:1|max:10000']);
+        $alertsBack = $viewer && isset($query['alerts_page'])
+            ? route('marketplace.public.account.notifications', ['page' => $query['alerts_page'] > 1 ? $query['alerts_page'] : null]) : null;
         $find = trim($query['find'] ?? '');
         $matching = '%'.addcslashes($find, '%_\\').'%';
         $choices = ($postActors->isNotEmpty() || $moderators->isNotEmpty()) ? Maker::where('status', 'approved')->when($find !== '', fn ($q) => $q->where('name', 'like', $matching))->orderBy('name')->limit(50)->pluck('name', 'id') : collect();
@@ -281,7 +297,7 @@ class SocialController extends Controller
         $founder = $memberMakers->get($circle->founder_maker_id);
         $cover = $photography->maker($founder) ?? $photography->craft('ceramics');
 
-        return view('marketplace.social.circle', compact('cover', 'memberMakers', 'find', 'reported', 'invitePeople', 'circle', 'viewer', 'actors', 'seats', 'active', 'moderators', 'postActors', 'names', 'markets', 'posts', 'recommendations', 'choices'));
+        return view('marketplace.social.circle', compact('cover', 'memberMakers', 'find', 'reported', 'invitePeople', 'circle', 'viewer', 'actors', 'seats', 'active', 'moderators', 'postActors', 'names', 'markets', 'posts', 'recommendations', 'choices', 'requests', 'alertsBack'));
     }
 
     public function change(Request $request, int $id)
@@ -289,7 +305,12 @@ class SocialController extends Controller
         $data = $request->validate(['actor' => 'required|string|max:48', 'action' => 'required|in:join,leave,accept,approve,invite,remove,promote', 'target' => ['nullable', 'regex:/^(maker|person):[1-9][0-9]{0,17}$/D']]);
         $this->groups->change($this->viewer($request), $id, $data['actor'], $data['action'], $data['target'] ?? null, $this->social);
 
-        return back()->with('status', 'Circle membership updated.');
+        return back()->with('status', match ($data['action']) {
+            'join' => 'Membership request saved.',
+            'accept' => 'You joined the circle.',
+            'approve' => 'Membership approved.',
+            default => 'Circle membership updated.',
+        });
     }
 
     public function moderate(Request $request, int $id)

@@ -53,6 +53,7 @@
         @elseif(isset($context['return_to']) && $role === 'customer' && !$followMaker)
             <p class="account-entry-note">{{ match (Str::before($context['return_to'], '-')) {
                 'orders' => 'Sign in to see your orders.',
+                'circle' => 'Sign in to return to the circle.',
                 'receipt' => 'Sign in to see your receipt.',
                 'again' => 'Shop again · Check today’s prices and availability.',
                 'review', 'reviewed' => 'Sign in to return to your review.',

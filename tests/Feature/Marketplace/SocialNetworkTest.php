@@ -3,6 +3,7 @@
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Order;
@@ -11,6 +12,8 @@ use App\Services\Marketplace\MakerSupporters;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
@@ -87,12 +90,28 @@ test('circle members approve public membership before posting a moderated photo 
     $circle = DB::table('marketplace_circles')->first();
     $url = $this->network.'/circles/'.$circle->id;
     $this->get($url)->assertOk()->assertSee('Upstate artisans')->assertSee('Manage circle members');
-    $this->withSession(['marketplace_identity' => $this->fan->id])->post($this->network.'/preferences', ['public_name' => 'Clay friend', 'discoverable' => 1])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $this->fan->id])->post($this->network.'/preferences', ['public_name' => 'Clay friend', 'discoverable' => 1, 'notify_circle' => 1])->assertRedirect();
     $this->post($url.'/members', ['actor' => $fanActor, 'action' => 'join'])->assertRedirect();
+    $this->post($url.'/members', ['actor' => $fanActor, 'action' => 'join'])->assertRedirect();
+    $this->get($this->network)->assertOk()->assertSeeInOrder(['Your circles', 'Upstate artisans', 'Request pending', 'Browse circles'])
+        ->assertDontSeeText('1 request');
+    $this->get($url)->assertOk()->assertSeeText('Request pending')->assertDontSeeText('Membership requests');
     $form = ['circle_id' => $circle->id, 'actor' => 'customer', 'request_key' => (string) Str::uuid(), 'body' => 'Hand thrown mugs.', 'recommended_maker_id' => $this->maker->id,
         'photo' => UploadedFile::fake()->image('mug.jpg'), 'alt' => 'A blue glazed mug'];
     $this->post('https://circle.test/community/posts', $form)->assertForbidden();
-    $this->withSession(['marketplace_identity' => $this->owner->id])->post($url.'/members', ['actor' => $makerActor, 'action' => 'approve', 'target' => $fanActor])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $this->owner->id])->get($this->network)
+        ->assertOk()->assertSeeInOrder(['Your circles', 'Upstate artisans', '1 request', 'Browse circles']);
+    $this->get($url)->assertOk()->assertSeeInOrder(['Membership requests', 'Clay friend', 'Approve', 'Circle discussion']);
+    $approval = ['actor' => $makerActor, 'action' => 'approve', 'target' => $fanActor];
+    $this->post($url.'/members', $approval)->assertRedirect();
+    $this->post($url.'/members', $approval)->assertRedirect();
+    $notice = DB::table('marketplace_customer_notifications')->where(['identity_id' => $this->fan->id, 'kind' => 'social_circle', 'subject_id' => $circle->id])->sole();
+    $open = 'https://circle.test/account/notifications/'.$notice->event_key.'/circle';
+    $this->withSession(['marketplace_identity' => $this->fan->id])->get('https://circle.test/account/notifications')
+        ->assertOk()->assertSeeText('Open discussion')->assertSee($open);
+    $this->post($open)->assertStatus(303)->assertRedirect($url.'?alerts_page=1#discussion');
+    $this->get($this->network)->assertOk()->assertSeeInOrder(['Your circles', 'Upstate artisans', 'Member', 'Browse circles'])
+        ->assertDontSeeText('Request pending');
     $this->withSession(['marketplace_identity' => $this->fan->id])->post('https://circle.test/community/posts', $form)->assertRedirect();
     $entry = CommunityEntry::sole();
     expect($entry->status)->toBe('pending')->and($entry->public_name)->toBe('Clay friend');
@@ -101,6 +120,34 @@ test('circle members approve public membership before posting a moderated photo 
     $this->withSession(['marketplace_identity' => $this->fan->id])->post($url.'/moderation', ['actor' => $fanActor, 'entry' => $entry->id])->assertForbidden();
     $this->withSession(['marketplace_identity' => $this->owner->id])->post($url.'/moderation', ['actor' => $makerActor, 'entry' => $entry->id])->assertRedirect();
     $this->get($url)->assertDontSee('Hand thrown mugs.');
+});
+
+test('circle request details stay with moderators while members can turn off approval alerts', function (): void {
+    $circles = app(\App\Services\Marketplace\MakerCircles::class);
+    $circle = $circles->create($this->maker->id, 'Market ceramics', 'A spot for local potters.');
+    $url = $this->network.'/circles/'.$circle;
+    $other = Identity::create(['email' => 'other@social.test', 'active' => true]);
+    foreach ([$this->fan, $other] as $identity) {
+        DB::table('marketplace_social_people')->insert(['identity_id' => $identity->id, 'discoverable' => true,
+            'public_name' => 'Potter '.$identity->id, 'notify_circle' => false]);
+    }
+    $actor = 'person:'.$this->fan->id;
+    $makerActor = 'maker:'.$this->maker->id;
+    $this->withSession(['marketplace_identity' => $this->fan->id])->post($url.'/members', ['actor' => $actor, 'action' => 'join'])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $other->id])->get($this->network)
+        ->assertOk()->assertDontSeeText('Your circles')->assertDontSeeText('Request pending');
+    $this->get($url)->assertOk()->assertDontSee('Potter '.$this->fan->id)->assertDontSeeText('Membership requests');
+    $this->post($url.'/members', ['actor' => 'person:'.$other->id, 'action' => 'approve', 'target' => $actor])->assertForbidden();
+    $this->post($url.'/members', ['actor' => 'person:'.$other->id, 'action' => 'join'])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $this->owner->id])
+        ->post($url.'/members', ['actor' => $makerActor, 'action' => 'approve', 'target' => $actor])->assertRedirect();
+    $this->post($url.'/members', ['actor' => $makerActor, 'action' => 'remove', 'target' => 'person:'.$other->id])->assertRedirect();
+    $this->assertDatabaseHas('marketplace_circle_members', ['circle_id' => $circle, 'actor_kind' => 'person', 'actor_id' => $other->id, 'status' => 'removed']);
+    $this->assertDatabaseHas('marketplace_circle_members', ['circle_id' => $circle, 'actor_kind' => 'person', 'actor_id' => $this->fan->id, 'status' => 'member']);
+    $this->assertDatabaseMissing('marketplace_customer_notifications', ['identity_id' => $this->fan->id, 'kind' => 'social_circle']);
+    $this->withSession(['marketplace_identity' => $this->fan->id])
+        ->post($url.'/members', ['actor' => $actor, 'action' => 'leave'])->assertRedirect();
+    $this->get($this->network)->assertOk()->assertDontSeeText('Your circles');
 });
 
 test('supporter recognition respects opted in names, refund removal, test mode and self activity', function (): void {
@@ -123,6 +170,105 @@ test('supporter recognition respects opted in names, refund removal, test mode a
     $line->update(['refunded_quantity' => 0]);
     $this->withSession(['marketplace_identity' => $this->fan->id])->post($this->network.'/preferences', ['public_name' => 'Peach friend'])->assertRedirect();
     expect($supporters->forMaker($this->maker))->toBeEmpty();
+});
+
+test('a circle invitation opens only its recipient’s current seat and returns to the notification page', function (): void {
+    config(['marketplace.basket_design_preview' => true]);
+    $fixtures = getenv('CIRCLE_ALERT_FIXTURES');
+    if ($fixtures) {
+        $this->withVite();
+    }
+    $capture = function (string $name, $page) use ($fixtures) {
+        if ($fixtures) {
+            $dir = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($dir);
+            file_put_contents($dir.'/circle-alert-'.$name.'.html', $page->getContent());
+        }
+
+        return $page;
+    };
+    $this->maker->update(['image_url' => '/images/marketplace/categories/ceramics.jpg']);
+    $circle = app(\App\Services\Marketplace\MakerCircles::class)->create($this->maker->id, 'Upstate potters', 'Share work from your studio.');
+    $otherCircle = app(\App\Services\Marketplace\MakerCircles::class)->create($this->maker->id, 'Saturday makers', 'Meet at the next market.');
+    $url = $this->network.'/circles/'.$circle;
+    $inbox = 'https://circle.test/account/notifications';
+    $as = 'person:'.$this->fan->id;
+    $maker = 'maker:'.$this->maker->id;
+    $signin = 'https://circle.test/account?role=customer&return_to=circle-'.$circle;
+    $capture('guest', $this->get($url)->assertOk()->assertSee($signin)->assertSeeText('Sign in to join'));
+    $capture('signin', $this->get($signin)->assertOk()->assertSeeText('Sign in to return to the circle.'));
+    IdentityFactor::create(['identity_id' => $this->fan->id, 'version' => 1, 'password_hash' => Hash::make('circle-fixture-password')]);
+    $this->post('https://circle.test/account/password', ['role' => 'customer', 'return_to' => 'circle-'.$circle,
+        'email' => $this->fan->email, 'password' => 'circle-fixture-password'])->assertRedirect($url.'#circle-membership');
+    $this->get($signin)->assertRedirect($url.'#circle-membership');
+    $setup = $this->network.'?return_circle='.$circle.'#preferences';
+    $capture('setup', $this->get($url)->assertOk()->assertSee($setup)->assertSeeText('Set up your community profile'));
+    $capture('profile', $this->get($setup)->assertOk()->assertSee('name="return_circle" value="'.$circle.'"', false));
+    $this->post($this->network.'/preferences', ['return_circle' => $circle, 'public_name' => 'Clay friend',
+        'discoverable' => 1, 'notify_circle' => 1])->assertRedirect($url.'#circle-membership');
+    $capture('eligible', $this->get($url)->assertOk()->assertSee('value="join"', false));
+    $this->assertDatabaseMissing('marketplace_circle_members', ['circle_id' => $circle, 'actor_kind' => 'person', 'actor_id' => $this->fan->id]);
+
+    $this->withSession(['marketplace_identity' => $this->owner->id, 'marketplace_factor_version' => $this->owner->factor_version]);
+    foreach ([$circle, $otherCircle] as $id) {
+        $this->post($this->network.'/circles/'.$id.'/members', ['actor' => $maker, 'target' => $as, 'action' => 'invite'])->assertRedirect();
+    }
+    $notices = DB::table('marketplace_customer_notifications')->where('identity_id', $this->fan->id)->where('kind', 'social_circle');
+    $key = (clone $notices)->where('subject_id', $circle)->sole()->event_key;
+    $action = $inbox.'/'.$key.'/circle';
+    DB::table('marketplace_customer_notifications')->insert(array_map(fn ($n) => [
+        'identity_id' => $this->fan->id, 'event_key' => hash('sha256', 'circle-inbox-padding:'.$n),
+        'kind' => 'social_friend', 'subject_id' => $this->owner->id, 'message' => 'Friendship update.', 'created_at' => now()->addMinute(),
+    ], range(1, 20)));
+    $this->post($action, ['page' => 2])->assertNotFound();
+    $this->withSession(['marketplace_identity' => null])->post($action)->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->fan->id, 'marketplace_factor_version' => 1]);
+    $notifications = $this->get($inbox.'?page=2')->assertOk()->assertSeeText('Membership invitation')->assertSee($action);
+    $capture('notice', $notifications);
+    if ($fixtures && ($baseline = getenv('CIRCLE_ALERT_BASELINE_VIEW'))) {
+        $dir = storage_path('framework/testing/basket-review');
+        file_put_contents($dir.'/circle-alert-before.html', view()->file($baseline, $notifications->baseResponse->original->getData())->render());
+    }
+    $this->post($action, ['page' => 2])->assertStatus(303)->assertRedirect($url.'?alerts_page=2#circle-seat-person-'.$this->fan->id);
+    expect((clone $notices)->where('subject_id', $circle)->sole()->read_at)->not->toBeNull()
+        ->and((clone $notices)->where('subject_id', $otherCircle)->sole()->read_at)->toBeNull();
+    $capture('invitation', $this->get($url.'?alerts_page=2')->assertOk()->assertSee($inbox.'?page=2')
+        ->assertSee('id="circle-seat-person-'.$this->fan->id.'"', false)->assertSee('value="accept"', false));
+    $this->assertDatabaseHas('marketplace_circle_members', ['circle_id' => $circle, 'actor_kind' => 'person', 'actor_id' => $this->fan->id, 'status' => 'invited']);
+    $this->from($url.'?alerts_page=2')->post($url.'/members', ['actor' => $as, 'action' => 'accept'])->assertRedirect($url.'?alerts_page=2');
+    $capture('accepted', $this->get($url.'?alerts_page=2')->assertOk()->assertSeeText('Share with the circle'));
+    $capture('member-notice', $this->get($inbox.'?page=2')->assertOk()->assertSeeText('Open discussion'));
+    $this->post($action, ['page' => 2])->assertStatus(303)->assertRedirect($url.'?alerts_page=2#discussion');
+
+    $this->post($url.'/members', ['actor' => $as, 'action' => 'leave'])->assertRedirect();
+    $this->get($inbox.'?page=2')->assertOk()->assertSeeText('This circle invitation or membership is no longer available.')
+        ->assertDontSee($action);
+    $this->post($action, ['page' => 2])->assertStatus(303)->assertRedirect($inbox.'?page=2');
+    $this->maker->update(['status' => 'suspended']);
+    $this->get($signin)->assertRedirect($this->network);
+});
+
+test('a maker invitation follows the active shop owner and honors circle notification preferences', function (): void {
+    $circle = app(\App\Services\Marketplace\MakerCircles::class)->create($this->maker->id, 'Local studio circle', 'Meet the artists.');
+    $recipientShop = Maker::create(['slug' => 'thread-studio', 'name' => 'Thread Studio', 'city' => 'Easley', 'story' => 'Handwoven goods.', 'status' => 'approved']);
+    $recipient = Membership::create(['maker_id' => $recipientShop->id, 'identity_id' => $this->fan->id, 'active' => true, 'role' => 'owner']);
+    $muted = Identity::create(['email' => 'muted-circle@example.test', 'active' => true]);
+    Membership::create(['maker_id' => $recipientShop->id, 'identity_id' => $muted->id, 'active' => true, 'role' => 'owner']);
+    DB::table('marketplace_social_people')->insert(['identity_id' => $muted->id, 'public_name' => 'Textile fan', 'discoverable' => true, 'notify_circle' => false]);
+    $url = $this->network.'/circles/'.$circle;
+    $this->withSession(['marketplace_identity' => $this->owner->id])->post($url.'/members', [
+        'actor' => 'maker:'.$this->maker->id, 'target' => 'maker:'.$recipientShop->id, 'action' => 'invite',
+    ])->assertRedirect();
+    $notice = DB::table('marketplace_customer_notifications')->where('kind', 'social_circle')->sole();
+    expect((int) $notice->identity_id)->toBe($this->fan->id);
+    $inbox = 'https://circle.test/account/notifications';
+    $read = $inbox.'/'.$notice->event_key.'/circle';
+    $this->withSession(['marketplace_identity' => $this->fan->id])->get($inbox)->assertOk()
+        ->assertSeeText('Membership invitation · Thread Studio')->assertSee($read);
+    $recipient->update(['active' => false]);
+    $this->get($inbox)->assertOk()->assertDontSee($read);
+    $this->post($read)->assertNotFound();
+    expect(DB::table('marketplace_customer_notifications')->where('event_key', $notice->event_key)->sole()->read_at)->toBeNull();
 });
 
 test('only mutual friends whose friendship disclosures are shared on both sides are shown', function (): void {

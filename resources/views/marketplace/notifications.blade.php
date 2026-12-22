@@ -143,6 +143,13 @@
                                 <span>Qty {{ $product['quantity'] }}@if($product['line_total_cents'] !== null) · {{ \App\Services\Marketplace\MarketCloseout::money($product['line_total_cents']) }}@endif</span>
                             </div>
                         </div>
+                    @elseif($item->kind === 'social_circle')
+                        @if($circleAlert = $circleAlerts->get($item->event_key))
+                            <p><strong>{{ $circleAlert['name'] }}</strong></p>
+                            <p>{{ $circleAlert['invited'] ? 'Membership invitation' : 'Circle membership' }}@if($circleAlert['profile']) · {{ $circleAlert['profile'] }}@endif</p>
+                        @else
+                            <p>This circle invitation or membership is no longer available.</p>
+                        @endif
                     @else
                         <p>{{ in_array($item->kind, ['video_question', 'video_reply'], true) ? 'This discussion is no longer available.' : $item->message }}</p>
                     @endif
@@ -175,7 +182,12 @@
                     @elseif($item->kind === 'application_review')
                         <a class="text-link" href="{{ route('marketplace.public.applications.manage', $item->subject_id) }}#review">Review applications</a>
                     @elseif($item->kind === 'social_circle')
-                        <a class="text-link" href="{{ route('marketplace.public.social.circle',$item->subject_id) }}">Open circle</a>
+                        @if($circleAlert)
+                            <form method="post" action="{{ route('marketplace.public.account.notifications.circle', $item->event_key) }}">
+                                @csrf<input type="hidden" name="page" value="{{ $items->currentPage() }}">
+                                <button class="button notice-action" type="submit">{{ $circleAlert['invited'] ? 'View invitation' : 'Open discussion' }}</button>
+                            </form>
+                        @endif
                     @elseif($item->kind === 'social_friend')
                         <a class="text-link" href="{{ route('marketplace.public.social.hub') }}">Your friends</a>
                     @elseif($item->kind === 'social_recommendation')
