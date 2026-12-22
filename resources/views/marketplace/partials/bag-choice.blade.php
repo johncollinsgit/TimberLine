@@ -19,5 +19,10 @@
         @include('marketplace.pickup.attendance', ['eventSelected' => true])
         <label class="check"><input type="checkbox" name="accept" value="1" required> I agree to these pickup terms.</label>
     @endif
-    <button class="button secondary wide">{{ $destination['target']==='shipping' ? 'Ship this item' : 'Choose pickup' }}</button>
+    @if(isset($destination['previous_quantity']))
+        <p>{{ $destination['quantity'] }} of {{ $destination['previous_quantity'] }} available with this option.</p>
+        <button @class(['button', 'secondary' => empty($primaryChoice), 'wide'])>{{ $destination['target'] === 'shipping' ? 'Ship' : 'Pick up' }} {{ $destination['quantity'] }} instead</button>
+    @else
+        <button class="button secondary wide">{{ $destination['target']==='shipping' ? 'Ship this item' : 'Choose pickup' }}</button>
+    @endif
 </form>

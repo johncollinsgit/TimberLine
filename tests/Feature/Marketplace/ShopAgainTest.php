@@ -277,6 +277,75 @@ test('receipt eligibility is checked again on submit', function (): void {
     }
 });
 
+test('an expired repeat pickup can switch to the available shipping quantity after fresh confirmation', function (): void {
+    [, , $offer, $group] = shopAgainEvent($this->maker, $this->tool, $this->seller);
+    $payload = shopAgainForm($this->get($this->again)->assertOk());
+    $payload['items'][$this->line->id] = array_replace($payload['items'][$this->line->id], [
+        'quantity' => 2, 'group' => $group, 'accepted' => [$group => '1'],
+    ]);
+    $this->post($this->again, $payload)->assertRedirect($this->bag);
+    $shipping = $this->tool->levels()->where('shopify_location_gid', 'eb:shipping:'.$this->maker->id);
+    $shipping->update(['quantity' => 1]);
+
+    $this->travelTo(app(EventPickupOffers::class)->offerCutoff($offer), function () use ($shipping, $group): void {
+        $key = $this->tool->id.':'.$group;
+        if (getenv('BASKET_PREVIEW_FIXTURES')) {
+            $this->withVite();
+            shopAgainCapture('delivery-smaller', $this->get($this->bag)->assertOk());
+            $this->withoutVite();
+        }
+        $page = $this->get($this->bag)->assertOk()->assertSee('Ship 1 instead')->assertDontSee('Secure checkout');
+        $options = $page->viewData('delivery')['items'][$key]['options'];
+        expect($options)->toHaveCount(1);
+        expect($options[0]['lines'][0])->toMatchArray(['target' => 'shipping', 'quantity' => 1, 'previous_quantity' => 2]);
+        $choice = ['choice' => $options[0]['token']];
+        $shipping->update(['quantity' => 0]);
+        $this->postJson($this->base.'/cart/delivery', $choice)->assertUnprocessable()->assertJsonValidationErrors('choice');
+        expect(session('marketplace_cart')[$key])->toMatchArray(['quantity' => 2, 'group' => $group]);
+
+        $shipping->update(['quantity' => 1]);
+        $this->post($this->base.'/cart/delivery', $choice + ['quantity' => 99])->assertRedirect('/cart');
+        $this->postJson($this->base.'/cart/delivery', $choice)->assertUnprocessable()->assertJsonValidationErrors('choice');
+        expect(session('marketplace_cart'))->toBe([$this->tool->id.':shipping' => [
+            'listing_id' => $this->tool->id, 'quantity' => 1, 'group' => 'shipping',
+        ]]);
+        $bag = $this->get($this->bag)->assertOk()->assertSee('Ship to you')->assertSee('Before tax')->assertSee('Secure checkout');
+        if (getenv('BASKET_PREVIEW_FIXTURES')) {
+            $this->withVite();
+            shopAgainCapture('delivery-shipping', $this->get($this->bag)->assertOk());
+            $this->withoutVite();
+        }
+        expect($bag->viewData('groups')['shipping']['subtotal_cents'])->toBe(1500);
+        expect($this->order->fresh()->total_cents)->toBe(1400);
+        expect(Checkout::count())->toBe(1);
+        Http::assertNothingSent();
+    });
+});
+
+test('a smaller market pickup keeps its current terms and requires the shopper to accept them', function (): void {
+    [, $market, $offer, $group] = shopAgainEvent($this->maker, $this->tool, $this->seller);
+    $payload = shopAgainForm($this->get($this->again)->assertOk());
+    $payload['items'][$this->line->id]['quantity'] = 3;
+    $this->post($this->again, $payload)->assertRedirect($this->bag);
+    $key = $this->tool->id.':shipping';
+    $this->tool->levels()->where('shopify_location_gid', 'eb:shipping:'.$this->maker->id)->update(['quantity' => 0]);
+
+    $page = $this->get($this->bag)->assertOk()->assertSee('Pick up 2 instead')->assertSee('I agree to these pickup terms.');
+    $choice = ['choice' => $page->viewData('delivery')['items'][$key]['options'][0]['token']];
+    $this->postJson($this->base.'/cart/delivery', $choice)->assertUnprocessable()->assertJsonValidationErrors('accept');
+    $market->update(['address' => '300 Market Street, Easley, SC']);
+    $this->postJson($this->base.'/cart/delivery', $choice + ['accept' => '1'])->assertUnprocessable()->assertJsonValidationErrors('choice');
+    expect(session('marketplace_cart')[$key])->toMatchArray(['quantity' => 3, 'group' => 'shipping']);
+
+    $fresh = $this->get($this->bag)->assertOk()->assertSee('300 Market Street');
+    $token = $fresh->viewData('delivery')['items'][$key]['options'][0]['token'];
+    $this->post($this->base.'/cart/delivery', ['choice' => $token, 'accept' => '1'])->assertRedirect('/cart');
+    expect(session('marketplace_cart')[$this->tool->id.':'.$group])->toMatchArray([
+        'quantity' => 2, 'group' => $group, 'agreement' => app(EventPickupOffers::class)->agreement($offer),
+    ]);
+    Http::assertNothingSent();
+});
+
 test('all selected items are reviewed together and a separate bag line survives every attempt', function (): void {
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
         $this->withVite();

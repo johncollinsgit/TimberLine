@@ -31,7 +31,7 @@
 .bag .change{flex-basis:100%;order:2}
 .bag .line-controls .link{order:2}
 @media (max-width:430px) {
-    .bag .cart-line>div:has(+strong) .line-controls { margin-inline-end:-34px }
+    .bag .cart-line:not(:has(.change[open]))>div:has(+strong) .line-controls { margin-inline-end:-34px }
     .bag .line-controls:has(.quantity) .text-button { min-width:44px }
     .bag .line-controls:has(.quantity) .text-button span { display:none }
 }
@@ -112,6 +112,7 @@
             $blocked = isset($delivery['blocked'][$key]);
             $price = $prices[$key] ?? null;
             $hold = $holds->get($key);
+            $hasImmediateReplacement = false;
             // The bag keeps its original quantities until payment settles. Only confirmed changes update the checkout snapshot.
             $ownCard = ($hold?->snapshot['manual_card'] ?? false) && (!$hold->identity_id || $hold->identity_id === $delivery['viewer']?->id);
             $retained = $ownCard ? array_column($hold->snapshot['lines'], null, 'cart_key') : [];
@@ -146,6 +147,8 @@
                         $photo = $saved['images'][0] ?? $item->images[0] ?? null;
                         $offerId = $row['review'] ? null : ($row['current']['offer_id'] ?? null);
                         $adjustable = !$hold && $row['maximum'] > 0 && (!$row['review'] || $row['maximum'] < $quantity);
+                        $oneReplacement = count($row['options']) === 1 && isset($row['options'][0]['lines'][0]['previous_quantity']);
+                        $hasImmediateReplacement = $hasImmediateReplacement || $oneReplacement;
                     @endphp
                     <div class="cart-line">
                         @if($photo)<img src="{{ $photo }}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">@endif
@@ -160,7 +163,15 @@
                                 @include('marketplace.pickup.deadline', ['until' => \Illuminate\Support\Carbon::parse($row['current']['cutoff_at']), 'formatted' => $row['current']['cutoff']])
                             @endif
                             @if($row['review'])
-                                <p role="alert">{{ $adjustable ? 'Only '.$row['maximum'].' available.' : 'Review delivery. This selection changed or sold out.' }}</p>
+                                <p role="alert">
+                                    @if($oneReplacement)
+                                        {{ $shipping ? 'Your shipping option is unavailable.' : 'Your pickup option is unavailable.' }}
+                                    @elseif($adjustable)
+                                        Only {{ $row['maximum'] }} available.
+                                    @else
+                                        Review delivery. This selection changed or sold out.
+                                    @endif
+                                </p>
                             @endif
                             @unless($hold)
                                 <div class="line-controls">
@@ -180,7 +191,7 @@
                                             </button>
                                         </form>
                                     @endif
-                                    @if($row['options'] || isset($row['current']['terms']))
+                                    @if(!$oneReplacement && ($row['options'] || isset($row['current']['terms'])))
                                         <details class="change">
                                             <summary>{{ $row['options'] ? ($shipping ? 'Pickup options' : 'Change delivery') : 'Pickup terms' }}</summary>
                                             @if(isset($row['current']['terms']) && !$row['review'])<p>{{ $row['current']['terms'] }}</p>@endif
@@ -209,6 +220,9 @@
                             </strong>
                         @endif
                     </div>
+                    @if($oneReplacement && !$hold)
+                        @include('marketplace.partials.bag-choice', ['choice' => $row['options'][0], 'primaryChoice' => true])
+                    @endif
                 @endforeach
             </div>
             <div class="summary">
@@ -227,7 +241,9 @@
                             <a class="button wide" href="{{ route('marketplace.public.account') }}">Sign in</a>
                         @endunless
                     @elseif($blocked)
-                        <p class="fine-print">Choose another delivery option or remove the unavailable item.</p>
+                        @unless($hasImmediateReplacement)
+                            <p class="fine-print">Choose another delivery option or remove the unavailable item.</p>
+                        @endunless
                     @elseif($rated && $shipping && $checkoutReady)
                         @include('marketplace.partials.fedex-quote')
                     @else

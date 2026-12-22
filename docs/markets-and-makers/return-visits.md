@@ -260,6 +260,8 @@ Set REVIEW_DISCOVERY_FIXTURES=1 when running ProductReviewsTest to exercise the 
 
 Apply the RSVP choices and application alert migrations before enabling these paths. MARKETPLACE_MARKET_REMINDERS and MARKETPLACE_SHOP_AGAIN default to off. Required transactional pickup reminders also depend on the existing order mail configuration and scheduler. Verify mail and callback delivery in an authorized environment before enabling the pickup rollout. Private screenshots and in-memory delivery tests do not establish live readiness.
 
+If a delivery option becomes unavailable after a repeat item enters the bag, offer another eligible option even when it can supply fewer units. Show the new quantity on the action. Recheck stock and any new pickup terms on submission. A stale choice leaves the bag intact. The shopper reviews current shipping and tax and confirms payment in checkout.
+
 ### Signed-out shoppers opening an order
 
 An Orders, receipt or Shop again link keeps its destination through sign-in. Only the view name and numeric order reference travel with sign-in. Check the signed-in buyer again before redirecting. A missing or unrelated receipt opens the buyer’s own Orders with a neutral notice. Older guest receipts remain viewable by the verified buyer. They cannot start Shop again. The separate Shopify receipt flow remains unchanged.
