@@ -74,6 +74,14 @@ A local rendering of the signed-in card window used real Stripe.js, sandbox Paym
 
 The wallet element rejected a row limit combined with disabled overflow. Keep overflow automatic with a row limit. Keep the card form expanded and Link out of both elements. Require a matching sandbox publishable key for the same platform that creates the intent. Only accept sessions that confirm saving for on-session use, removal and explicit redisplay. Otherwise fall back to one-time entry. These checks do not verify a real device wallet, a full deployed sign-in cycle, live money or production availability.
 
+## Back to a Short from a private question
+
+When a shopper opens a featured product from a Short, the product question and the sent conversation offer **Back to video**. Cancel reopens the selected product with its return link. Returning rechecks the clip edition and refreshes the tagged item in the shop drawer. Close it to continue the video. The existing Community or Watch return path retains the feed position. A private question stays separate from public video comments.
+
+Only a same-tab transition from the product into the matching maker conversation carries playback. Each handoff expires in one minute and contains only the public product path, maker ID and existing clip playback information. No message text, recipient contact details or private message IDs are copied into storage or shared URLs. There is no return prompt on ordinary inbox visits. Browsers that disable tab storage still allow normal messaging.
+
+Build assets and run BasketWatchTest with BASKET_PREVIEW_FIXTURES=1. Set CLIP_QUESTION_ONLY=1 and run `node scripts/qa/marketplace-basket-watch.mjs` to exercise the Short, follow, cancellation, private send, return and original feed position using isolated pages and a local test video.
+
 ## Opening video notifications
 
 Show only the public display name and an excerpt of the current approved comment. Use the video's maker image if available. The notification list and its open action both check the recipient's inbox, current membership, blocks, edition, publication, playable media and comment settings. Messages stay separate. The open action is a CSRF-protected POST. The server chooses the target from the notice, clears that single unread flag and redirects to the existing public discussion URL. No notification key or account information goes into the shared URL. If the discussion disappears while the list is open, return to notifications with a short explanation. The public discussion permalink retains its existing behavior.

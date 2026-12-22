@@ -16,6 +16,8 @@
 .mm-chat .back-link{display:inline-flex;align-items:center;font-size:1rem;min-height:44px}
 @media(max-width:480px){.mm-chat .button{width:100%;min-height:46px}.mm-chat .chat-entry{flex-wrap:wrap;gap:.4rem}.mm-chat .chat-entry>span:first-child{flex:1 1 9rem}}
 .mm-chat.chat-room{width:min(42rem,100% - 24px);margin:clamp(10px,3vw,30px) auto 24px;padding:clamp(10px,2.5vw,19px);border:1px solid #dde4da;border-radius:22px;background:#fffefa;color:#173e30}
+.mm-chat .chat-video:not([hidden]){display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;margin:8px 0;border-radius:12px;background:#e9efe4;color:#193e2f;font-weight:600;font-size:.94rem;text-decoration:none}
+.mm-chat .chat-video:hover{background:#dfead9}
 .mm-chat .chat-header{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:6px;padding-bottom:10px;border-bottom:1px solid #dfe7de}
 .mm-chat .chat-icon{display:inline-grid;place-items:center;background:transparent;color:#234c3b;border:0;border-radius:50%;cursor:pointer;padding:0;width:44px;height:44px;min-height:44px;min-width:44px}
 .mm-chat .chat-icon:hover{background:#eaf1e6}

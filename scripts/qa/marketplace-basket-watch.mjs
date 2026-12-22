@@ -311,6 +311,121 @@ async function checkClipSignIn(page, origin, engine) {
 }
 
 
+// Use the existing loopback movie and isolated BasketWatchTest pages.
+async function checkQuestionReturn(page, origin, engine) {
+    const body = name => html('short-question-'+name).replaceAll('https://marketsandmakers.test',origin);
+    const path = '/products/speckled-cup';
+    const room = '/account/makers/1/messages';
+    const output = process.env.CLIP_QUESTION_OUTPUT;
+    const baseline = process.env.CLIP_QUESTION_BEFORE;
+    const draft = 'Can you make a matching saucer?';
+    const follow = page.getByRole('button',{name:'Follow & ask about this item'});
+    let followed = false, sends = 0;
+    const posts = [];
+    const render = (route,name) => route.fulfill({contentType:'text/html',body:body(name)});
+    await page.route(origin+'/watch/2',route=>render(route,'clip'));
+    await page.route(origin+'/watch/2/shop',route=>route.fulfill({json:{html:body('drawer')}}));
+    await page.route(origin+path,route=>render(route,followed?'following':'product'));
+    await page.route(origin+room+'*',route=>{
+        const req = route.request();
+        if (req.method()==='POST') {
+            const data = new URLSearchParams(req.postData());
+            posts.push(data);
+            if (data.get('action')==='follow_to_chat') {
+                followed = true;
+                return route.continue();
+            }
+            sends++;
+            return route.continue();
+        }
+        return render(route,req.url().includes('product=')?'draft':'sent');
+    });
+
+    const drawer = page.locator('[data-current] [data-sheet=shop][open]');
+    const row = drawer.locator('[data-clip-product]').first();
+    const back = page.getByRole('link',{name:'Back to video',exact:true});
+    const video = page.locator('[data-current] video[data-watch-player]');
+    const post = page.locator('#post-video-2');
+    for (const [width,height] of [[390,844],[1440,900],[320,680],[768,1024]]) {
+        async function capture(name) {
+            await page.evaluate(async()=>{await document.fonts.ready;await Promise.allSettled([...document.images].filter(i=>i.getBoundingClientRect().height).map(i=>i.decode()))});
+            assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+            if (output && engine===chromium) await page.screenshot({path:output+'-'+name+'-'+width+'.png',animations:'disabled'});
+        }
+        followed = false;
+        sends = 0;
+        posts.length = 0;
+        await page.setViewportSize({width,height});
+        await page.goto(origin+'/stories');
+        await page.evaluate(()=>document.fonts.ready);
+        await post.locator('.post-clip').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+        await page.waitForTimeout(200);
+        const position = await post.boundingBox();
+        await post.locator('.post-clip').click();
+        await playing(page);
+        const second = await video.evaluate(async v => {
+            v.pause();
+            v.currentTime = Math.min(v.duration/2, 3.5);
+            await new Promise(resolve => v.addEventListener('seeked',resolve,{once:true}));
+            return v.currentTime;
+        });
+        await page.locator('[data-current] [data-clip-cues]').click();
+        await row.locator('.clip-shop-row').click();
+        await back.waitFor();
+        await follow.click();
+        const text = page.locator('.mm-ask-item textarea');
+        await text.waitFor();
+        assert.equal(new URL(page.url()).searchParams.get('product'),'listing:1');
+        assert.equal(posts[0].get('action'),'follow_to_chat');
+        assert.equal(sends,0);
+        await capture('draft');
+        if (!baseline) assert.equal(await back.evaluate(a=>a.href),origin+'/watch/2');
+        await page.getByRole('link',{name:'Cancel',exact:true}).click();
+        await page.waitForURL(origin+path);
+        if (!baseline) await back.waitFor();
+        await page.getByRole('link',{name:'Ask about this item'}).click();
+        await text.fill(draft);
+        await page.evaluate(()=>{
+            document.addEventListener('submit',()=>{
+                sessionStorage.setItem('qa:handoff',sessionStorage.getItem('marketplace:clip-to-item') || '');
+            },{once:true});
+        });
+        await page.getByRole('button',{name:'Send question'}).click();
+        await page.locator('.chat-body').filter({hasText:draft}).waitFor();
+        assert.equal(sends,1);
+        assert.equal(posts[1].get('body'),draft);
+        assert.equal(posts[1].get('product'),'listing:1');
+        assert.equal(posts.length,2);
+        const handedOff = await page.evaluate(()=>{
+            const saved = sessionStorage.getItem('qa:handoff');
+            sessionStorage.removeItem('qa:handoff');
+            return saved;
+        });
+        if (!baseline) assert.equal(JSON.parse(handedOff).submitted,true);
+        assert.ok(!handedOff.includes(draft) && !handedOff.includes('request_id'));
+        await capture('sent');
+        if (baseline) continue;
+        assert.equal(await back.evaluate(a=>a.href),origin+'/watch/2');
+        assert.ok((await back.boundingBox()).height>=44);
+        await back.click();
+        await page.waitForURL(origin+'/watch/2');
+        await row.waitFor();
+        assert.match(await row.innerText(), /Speckled cup/);
+        await page.waitForFunction(t=>{
+            const v = document.querySelector('[data-current] video[data-watch-player]');
+            return v?.paused && Math.abs(v.currentTime-t)<0.15;
+        }, second);
+        await drawer.locator('.clip-close').click();
+        assert.equal(await video.evaluate(v=>v.paused),true);
+        await page.locator('[data-watch-back]').click();
+        await page.waitForURL(origin+'/stories#post-video-2');
+        await page.waitForFunction(y=>Math.abs(document.querySelector('#post-video-2').getBoundingClientRect().top-y)<4,position.y);
+        assert.ok(!await page.evaluate(value=>JSON.stringify(sessionStorage).includes(value),draft));
+        await page.goto(origin+room);
+        assert.equal(await back.count(),0);
+    }
+}
+
 // Browser handoff only. CustomerFavoritesTest exercises the real authentication and database writes.
 async function checkGuestReturn(page, origin, engine) {
     const local = name => html('tagged-'+name).replaceAll('https://marketsandmakers.test', origin);
@@ -510,6 +625,19 @@ for (const engine of [chromium, webkit]) {
     let resumedPanel;
     const server = createServer((req, res) => {
         // Use the loopback server for a real form redirect across both browser engines.
+        if (process.env.CLIP_QUESTION_ONLY && req.method==='POST' && req.url==='/account/makers/1/messages') {
+            let form = '';
+            req.on('data', part => {form += part;});
+            return req.on('end', () => {
+                const follow = new URLSearchParams(form).get('action')==='follow_to_chat';
+                res.writeHead(303, {Location:req.url+(follow?'?product=listing%3A1':'')}).end();
+            });
+        }
+        if (process.env.CLIP_QUESTION_ONLY && req.method==='GET' && /^\/account\/makers\/1\/messages(?:\?|$)/.test(req.url)) {
+            const view = req.url.includes('product=') ? 'draft' : 'sent';
+            res.writeHead(200, {'Content-Type':'text/html; charset=utf-8'});
+            return res.end(html('short-question-'+view).replaceAll('https://marketsandmakers.test',origin));
+        }
         if (req.method === 'POST' && req.url === '/account/password') {
             let form = '';
             req.on('data', part => { form += part; });
@@ -588,6 +716,13 @@ for (const engine of [chromium, webkit]) {
                 assert.deepEqual(errors, []);
                 await page.close();
                 console.log(engine.name(), 'tagged item passed');
+                break;
+            }
+            if (process.env.CLIP_QUESTION_ONLY) {
+                await checkQuestionReturn(page, origin, engine);
+                assert.deepEqual(errors, []);
+                await page.context().close();
+                console.log(engine.name(), 'Short question return at four widths passed');
                 break;
             }
             if (mode === 'save') await page.addInitScript(() => Object.defineProperty(navigator, 'connection', {value:{saveData:true}}));
