@@ -90,6 +90,8 @@ Build assets and run BasketWatchTest with BASKET_PREVIEW_FIXTURES=1. Set CLIP_QU
 
 **Open message** on a private shop alert goes to the exact incoming question or reply, including messages on older pages. The alert keeps message text and the shopper’s name private. On open, resolve the existing notice key in the signed-in recipient’s conversation and confirm current shop ownership when opening as a maker. The conversation highlights the message and clears that alert after rendering it. **Back to alerts** restores the selected filter and page. Existing invitations still open the thread, and a deleted message or lost permission returns to alerts with a short explanation.
 
+**Reply to question** in a maker’s inbox keeps the original item with the answer. The shopper can open **View question** from that answer to jump to the original message, even after the conversation spans several pages. The link stays inside the private conversation and leaves other alerts unread.
+
 Run MakerConversationsTest for an older reply, a prefetched page, retries, separate unread counts and lost access. BasketWatchTest covers the item-linked question and the separate return to video.
 
 ## Opening video notifications

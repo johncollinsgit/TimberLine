@@ -88,6 +88,14 @@ class MakerConversations
             if ($product && ! $fromMaker) {
                 app(ConversationProducts::class)->attach($message->id, $id, $maker, $product, $data['quantity'] ?? null);
             }
+            if ($fromMaker && isset($data['reply_to'])) {
+                $products = app(ConversationProducts::class);
+                $question = $products->question($maker, $id, $data['reply_to']);
+                if (! $question) {
+                    throw ValidationException::withMessages(['body' => 'This question is no longer available. Choose a question or send a new message.']);
+                }
+                $products->attachReply($message->id, $data['reply_to'], $question);
+            }
             $this->pair($shopper, $maker)->update(['updated_at' => $now]);
             app(MarketplaceNotifications::class)->conversation($shopper, $maker, $id, $message->id, $fromMaker);
         }, 3);
