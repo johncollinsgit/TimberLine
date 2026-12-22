@@ -21,6 +21,8 @@ Use **Everbranch → Markets & Makers HQ → Daily review & pilot checklist**. T
 
 ## Record launch evidence
 
+Use **Makers → Review applications** to review pending maker profiles in submission order. Approving a page makes it public and adds a private notice that takes its active owners back to Shop setup. Review payment eligibility separately in **Seller readiness**.
+
 Each of the three launch areas has eight checks. Open a check, choose its environment and record the date the work occurred. A stage marked **Checked** means the reviewer inspected the referenced evidence. Every stage listed under that check needs a separate review. A sandbox review cannot fill a live evidence slot. Deferred checks remain open.
 
 Only record live evidence from separately authorized work. A complete checklist documents staff assessments. It cannot prove settlement, confirm a backup has been restored, approve a launch, send a campaign or enable checkout. Review the underlying evidence, open blockers, latest release and specific seller methods before any launch decision.

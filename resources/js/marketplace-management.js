@@ -124,7 +124,7 @@ function urlState(values, push = false) {
 }
 function syncProfileLinks() {
     const current = new URL(location.href);
-    const limits = { q: 160, status: 40, detail: 80, from: 10, to: 10, maker: 20, customer: 254, include_test: 1 };
+    const limits = { q: 160, status: 40, detail: 80, from: 10, to: 10, maker: 20, customer: 254, include_test: 1, review: 1, maker_page: 10 };
     document.querySelectorAll('[data-mm-profile-link], [data-mm-directory-back]').forEach(link => {
         const target = new URL(link.href, location.href);
         if (target.origin !== current.origin) return;
