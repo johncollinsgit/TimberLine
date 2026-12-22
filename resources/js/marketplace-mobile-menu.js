@@ -28,6 +28,7 @@ for (const photo of document.querySelectorAll('.shop-maker-photo > img:not(.shop
 }
 
 if (document.querySelector('[data-share-post], [data-local-ad]')) import('./marketplace-feed.js');
+if (document.querySelector('[data-story-drafts]')) import('./marketplace-story-drafts-list.js');
 
 for (const menu of document.querySelectorAll('[data-market-menu], [data-footer-menu], .market-options')) {
     const toggle = menu.querySelector('summary');
