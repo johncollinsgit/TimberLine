@@ -1,11 +1,3 @@
-## Maker & Basket · Organizer setup
-
-Search by market name, town or venue. Selecting a date shows its name and address before you enter private verification details. Unlisted markets have a separate form. **Your requests** opens after submission and shows the review status. Approved organizers can open the market dashboard from there.
-
-## Maker & Basket · Find a booth · December 22, 2026
-
-Use **Find a booth** beside Directions and search by maker or booth number. Exact labels appear first. On market day, a maker saved on that device with a confirmed booth moves up the roster.
-
 ## Maker & Basket · Blocking a profile · December 21, 2026
 
 Use **Profile options** on a shopper’s page to block them. A private shopper can do this without setting a public name. **Friends** lists profiles you blocked and lets you unblock them. Threads and Shorts show only the comments available to the signed-in viewer. Counts, badges and links follow that same rule.
@@ -13,10 +5,6 @@ Use **Profile options** on a shopper’s page to block them. A private shopper c
 ## Maker & Basket · Return from a Shopify checkout · December 21, 2026
 
 Shoppers can check a payment after a link expires, see the item option and refund amount, then open the maker’s current products. A maker selling only through Shopify now has a working product section on mobile.
-
-## Maker & Basket · Booth links on maker profiles · December 22, 2026
-
-The next confirmed appearance can open the maker’s booth directly from Overview. The Markets tab uses the same links for later dates and moves cancelled dates into a separate section without directions or planning buttons.
 
 ## Maker & Basket · Past market pages · December 21, 2026
 
@@ -63,6 +51,8 @@ Guests can sign in from Following or browse makers. After sign-in, shoppers retu
 
 - Keep the space offer and booth assignment in reach. Collapse application answers and private scoring separately.
 - Return to the same application after a decision or validation error. Use the same chevron for expandable sections.
+- Find a listed market by name, town or venue. **Your requests** keeps the organizer’s current review status and market dashboard link in reach.
+- Open **Find a booth** beside Directions to search confirmed makers by name or booth. A maker’s next confirmed appearance links directly to the same booth. Cancelled dates omit directions and planning actions.
 
 ## Maker & Basket · Returning to an order · December 22, 2026
 
