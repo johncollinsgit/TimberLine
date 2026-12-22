@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Audit;
+use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\PickupLocation;
@@ -201,7 +202,7 @@ class MakerController extends Controller
     {
         $maker = $access->maker($request, $id);
         try {
-            $this->saveListing($request, $maker, $catalog);
+            $listing = $this->saveListing($request, $maker, $catalog);
         } catch (ValidationException $error) {
             $editing = $request->integer('listing_id');
             $target = route('marketplace.public.maker.dashboard', array_filter(['id' => $id, 'tab' => 'products', 'detail' => $editing ? 'product-'.$editing : null]));
@@ -209,12 +210,24 @@ class MakerController extends Controller
             throw $error->errorBag('listing')->redirectTo($target.($editing ? '#edit-product-'.$editing : '#new-product'));
         }
 
+        if ($request->filled('submission_id')) {
+            $target = route('marketplace.public.maker.dashboard', [
+                'id' => $maker->id, 'tab' => 'products', 'detail' => 'product-'.$listing->id,
+            ], false).'#product-'.$listing->id;
+            if ($request->expectsJson()) {
+                return response()->json(['url' => $target])->header('Cache-Control', 'private, no-store');
+            }
+
+            return redirect()->to($target, 303);
+        }
+
         return back()->with('status', 'Listing saved for review.');
     }
 
-    private function saveListing(Request $request, Maker $maker, MarketplaceCatalog $catalog): void
+    private function saveListing(Request $request, Maker $maker, MarketplaceCatalog $catalog): Listing
     {
         $data = $request->validate([
+            'submission_id' => 'nullable|uuid|prohibits:listing_id',
             'listing_id' => 'nullable|integer', 'title' => 'required|string|max:160', 'variant_label' => 'nullable|string|max:160',
             'category' => 'required|string|max:80', 'description' => 'required|string|max:10000', 'price' => ['required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'],
             'shipping' => 'nullable|boolean', 'pickup_location_ids' => 'nullable|array|max:10', 'pickup_location_ids.*' => 'integer', 'lead_time' => 'nullable|string|max:160',
@@ -239,7 +252,13 @@ class MakerController extends Controller
         $data['photos'] = $photos;
         $data['images'] = ($photos || $images) ? $images : ($listing?->images ?? []);
         $data['shipping'] = $request->boolean('shipping');
-        $catalog->save($maker, $data, $listing);
+        if ($submission = $data['submission_id'] ?? null) {
+            unset($data['submission_id'], $data['price'], $data['image_urls']);
+
+            return $catalog->submitOnce($maker, $data, $submission);
+        }
+
+        return $catalog->save($maker, $data, $listing);
     }
 
     public function pause(Request $request, int $id, int $listingId, MarketplaceAccess $access, MarketplaceShopify $shopify)

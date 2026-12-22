@@ -565,3 +565,52 @@ it('lets an owner submit a phone photo for review without changing an import pre
     $capture('saved', $products);
     $this->get($products)->assertOk()->assertSeeText('Ash mug');
 });
+it('reopens the first saved product after a retry without duplicating its photos', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    $base = Str::beforeLast($this->url, '/bring');
+    $products = $base.'?tab=products';
+    $capture = function ($page, string $step) {
+        if ($label = getenv('PRODUCT_SAVE_CAPTURE')) {
+            $folder = storage_path('framework/testing/marketplace-bring');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($folder);
+            file_put_contents($folder.'/save-'.$label.'-'.$step.'.html', $page->getContent());
+        }
+    };
+    if (getenv('PRODUCT_SAVE_CAPTURE')) {
+        $this->withVite();
+    }
+    $capture($this->get($products)->assertOk(), 'form');
+    \Illuminate\Support\Facades\Storage::fake('public');
+    $photo = fn () => UploadedFile::fake()->createWithContent('cup.jpg', file_get_contents(public_path('images/marketplace/categories/ceramics.jpg')));
+    $draft = ['submission_id' => (string) Str::uuid(), 'title' => 'Ash mug', 'price' => '29.50', 'description' => 'Wheel thrown',
+        'category' => 'Pottery', 'shipping' => '1'];
+    $this->from($products)->post($base.'/listings', [...$draft, 'shipping' => '0', 'photos' => [$photo()]])->assertSessionHasErrorsIn('listing', 'shipping');
+    expect(Listing::count())->toBe(0);
+    $invalid = $this->get($products)->assertOk();
+    $capture($invalid, 'invalid');
+    $ui = ['Accept' => 'application/json'];
+    $this->post($base.'/listings', [...$draft, 'shipping' => '0', 'photos' => [$photo()]], $ui)
+        ->assertUnprocessable()->assertJsonValidationErrors('shipping');
+    expect(Listing::count())->toBe(0);
+    $saved = $this->from($products)->post($base.'/listings', $draft + ['photos' => [$photo()]], $ui);
+    $listing = Listing::sole();
+    $target = $products.'&detail=product-'.$listing->id.'#product-'.$listing->id;
+    $saved->assertOk()->assertExactJson(['url' => Str::after($target, 'https://marketsandmakers.test')]);
+    expect($saved->headers->get('Cache-Control'))->toContain('private', 'no-store');
+    $invalid->assertSee('value="'.$draft['submission_id'].'"', false);
+    $this->post($base.'/listings', $draft + ['photos' => [$photo()], 'variant_label' => null, 'lead_time' => null, 'image_urls' => null])
+        ->assertStatus(303)->assertRedirect($target);
+    $this->post($base.'/listings', $draft + ['photos' => [$photo()]], $ui)
+        ->assertOk()->assertExactJson(['url' => Str::after($target, 'https://marketsandmakers.test')]);
+    $result = $this->get($target)->assertOk()->assertSeeText('Ash mug')->assertSee('In review · Hidden from the shop', false);
+    $capture($result, 'result');
+    $this->post($base.'/listings', [...$draft, 'title' => 'Changed after saving', 'photos' => [$photo()]])
+        ->assertSessionHasErrorsIn('listing', 'submission_id');
+    $this->post($base.'/listings', [...$draft, 'title' => 'Changed after saving', 'photos' => [$photo()]], $ui)
+        ->assertUnprocessable()->assertJsonValidationErrors('submission_id');
+    expect(Listing::count())->toBe(1)->and(Listing::sole()->title)->toBe('Ash mug')
+        ->and(Operation::where('kind', 'mm_product_submission')->count())->toBe(1)
+        ->and(\Illuminate\Support\Facades\Storage::disk('public')->allFiles())->toHaveCount(1);
+    $this->flushSession();
+    $this->get('https://marketsandmakers.test/products/'.$listing->slug)->assertNotFound();
+});

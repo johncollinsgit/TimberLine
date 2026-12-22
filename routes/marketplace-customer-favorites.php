@@ -8,6 +8,7 @@ Route::post('/shop/store/{selection}/save', [\App\Http\Controllers\Marketplace\S
 Route::post('/maker/{id}/selected-catalog/{selection}/fulfillment', [\App\Http\Controllers\Marketplace\SelectedCatalogController::class, 'enableOrders'])->whereNumber(['id', 'selection'])->middleware('throttle:12,1')->name('selected-catalog.fulfillment');
 Route::get('/account/favorites', [CustomerFavoritesController::class, 'index'])->name('account.favorites');
 Route::get('/account/notifications', [NotificationController::class, 'index'])->name('account.notifications');
+Route::get('/account/notifications/preferences', [NotificationController::class, 'preferences'])->name('account.notifications.preferences');
 Route::get('/account/notifications/counts', [NotificationController::class, 'counts'])->middleware('throttle:60,1,mm-inbox-counts')->name('account.notifications.counts');
 Route::post('/account/notifications/return-study', [NotificationController::class, 'study'])
     ->middleware('throttle:12,1,mm-return-study')->name('account.notifications.study');
