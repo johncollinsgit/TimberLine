@@ -10,6 +10,10 @@ Shoppers can check a payment after a link expires, see the item option and refun
 
 After closing, use **Write a recap** on the organizer dashboard. A shopper can read an approved recap and visit the featured maker directly. A short roster skips the search and city filters. A single maker gets a full-width row. Past dates hide old booth assignments and pickup instructions.
 
+## Maker & Basket · Save an option from a Short · December 21, 2026
+
+**Back to video** returns a shopper to the featured item after signing in and saving. Shopify products and Shorts now show the same private save. The saved list includes the photo, option, price, maker and a direct Unsave action.
+
 ## Maker & Basket · Saved finds and Top 8 · December 21, 2026
 
 Open Saved, Liked or Top 8 directly. Each product links to its maker below the price. The private maker list shows its sharing status before the rankings and keeps the share and revoke controls together. The shared page omits private product choices and editing controls.
@@ -37,6 +41,15 @@ When a maker or organizer reopens an unfinished post that had a photo, the edito
 ## Maker & Basket · Following · December 21, 2026
 
 Guests can sign in from Following or browse makers. After sign-in, shoppers return to their latest posts or local suggestions. Existing follows stay saved when a block hides a shop. Shoppers can still unfollow it.
+
+## Maker & Basket · Returning to an order · December 22, 2026
+
+- Keep Orders, receipt and Shop again links through sign-in. Check access before showing purchase information.
+- Show the discounted item price in the native bag beside the original amount. Label the subtotal before savings.
+
+## Maker & Basket · Return to a discussion · December 22, 2026
+
+Signing in from a post now brings you back to its comment box or the heart you tapped. Sign-in never reacts for you. On wide screens the thread stays centered and the photo, name and comment controls share one row.
 
 ## Maker & Basket · Video notifications · December 21, 2026
 

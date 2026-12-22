@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Marketplace;
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Order;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MemberSession;
 use App\Services\Marketplace\ShopAgain;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -16,7 +17,11 @@ final class ShopAgainController extends Controller
     {
         abort_unless(config('marketplace.shop_again'), 404);
         $buyer = $access->identity($request);
-        abort_unless($buyer, 403);
+        if (! $buyer) {
+            abort_unless($request->isMethod('GET') && ! $request->expectsJson(), 403);
+
+            return MemberSession::orderSignIn('again-'.$id);
+        }
         $order = Order::forBuyer($buyer)->where('identity_id', $buyer->id)
             ->with('checkout', 'lines.maker', 'lines.eventPickup', 'lines.returns')->findOrFail($id);
         if (! $again->available($order, $buyer)) {

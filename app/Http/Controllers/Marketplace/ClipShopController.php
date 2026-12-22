@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Marketplace;
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\MakerVideo;
+use App\Services\Marketplace\CustomerFavorites;
 use App\Services\Marketplace\MakerProfile;
 use App\Services\Marketplace\MakerVideoCatalog;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\TaggedStoreOptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -32,9 +34,12 @@ class ClipShopController extends Controller
                 return ['tag' => $tag, 'card' => $card];
             })->filter();
 
+        $selections = TaggedStoreOptions::forTags($products->pluck('tag'));
         $viewer = app(MarketplaceAccess::class)->identity(request());
         $saveActions = [];
         if ($viewer) {
+            $bookmarks = $selections->isEmpty() ? collect() : app(CustomerFavorites::class)->savedSelections($viewer)
+                ->whereKey($selections->values()->all())->pluck('id');
             $slugs = Listing::publiclyVisible()->where('maker_id', $video->maker_id)
                 ->whereIn('id', $products->pluck('card.listing_id')->filter())->pluck('slug', 'id');
             $saved = DB::table('marketplace_product_preferences')->where('identity_id', $viewer->id)
@@ -53,12 +58,14 @@ class ClipShopController extends Controller
                 } else {
                     continue;
                 }
-                $saveActions[$tag->id] = ['url' => $url, 'active' => $saved->get($kind, collect())->contains('listing_id', $key)];
+                $active = $selections->has($tag->id) ? $bookmarks->contains($selections->get($tag->id))
+                    : $saved->get($kind, collect())->contains('listing_id', $key);
+                $saveActions[$tag->id] = compact('url', 'active');
             }
         }
 
         return response()->json([
-            'html' => view('marketplace.videos.clip-shop-items', compact('video', 'products', 'markets', 'saveActions'))->render(),
+            'html' => view('marketplace.videos.clip-shop-items', compact('video', 'products', 'markets', 'saveActions', 'selections'))->render(),
         ])->header('Cache-Control', 'private, no-store');
     }
 }

@@ -63,7 +63,7 @@ it('loads only live tagged products on demand and confirms public market attenda
     $this->view('marketplace.videos.clip-shop', ['video' => $this->clip])->assertSee('Clay Studio')
         ->assertSee('section=products')->assertDontSee('Handmade cup');
     $html = $this->getJson($this->shop)->assertOk()->json('html');
-    expect($html)->toContain('Handmade cup', '/cup.jpg', '/products/'.$tag->id, '$20.00', 'spring market', 'tomorrow market')
+    expect($html)->toContain('data-clip-destination="https://marketsandmakers.test/products/handmade-cup"', 'Handmade cup', '/cup.jpg', '/products/'.$tag->id, '$20.00', 'spring market', 'tomorrow market')
         ->not->toContain('Old name', 'past market', 'unconfirmed market', 'private market');
     expect(strpos($html, 'tomorrow market'))->toBeLessThan(strpos($html, 'spring market'));
     $cup->update(['stock_quantity' => 0]);

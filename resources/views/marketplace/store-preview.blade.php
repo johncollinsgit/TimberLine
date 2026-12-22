@@ -1,6 +1,7 @@
 @extends('marketplace.layout')
 @section('title', $row->title)
 @section('content')
+<a class="hosted-watch-back" data-shop-origin hidden href="{{ route('marketplace.public.shop') }}">Shop</a>
 <article class="page-shell narrow hosted-product store-selection" data-store-product="{{ $row->id }}">
     @if($gallery)
         <div class="store-gallery" data-store-gallery role="group" aria-label="Product photos">
@@ -28,18 +29,19 @@
         </div>
     @endif
     <div class="hosted-product-details">
-        <div class="hosted-product-maker">
+        <div class="hosted-product-maker" id="product-actions" data-item="store-{{ $row->id }}">
             <a class="text-link" href="{{ route('marketplace.public.maker', $row->maker->slug) }}">{{ $row->maker->name }}</a>
             @if($viewer)
-                <form action="{{ route('marketplace.public.selected-catalog.save', $row->id) }}" method="post">@csrf
+                <form data-product-choice action="{{ route('marketplace.public.selected-catalog.save', $row->id) }}" method="post">@csrf
                     <input type="hidden" name="selected" value="{{ $saved ? 0 : 1 }}">
-                    <button class="hosted-product-save" aria-pressed="{{ $saved ? 'true' : 'false' }}" aria-label="{{ $saved ? 'Remove from favorites' : 'Save product' }}">
+                    <button class="hosted-product-save" data-off="Save" data-on="Saved" data-label-off="Save product" data-label-on="Remove from favorites" aria-pressed="{{ $saved ? 'true' : 'false' }}" aria-label="{{ $saved ? 'Remove from favorites' : 'Save product' }}">
                         <svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20" fill="{{ $saved ? 'currentColor' : 'none' }}" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 2h12v16l-6-4.5L3 18z"/></svg>
-                        {{ $saved ? 'Saved' : 'Save' }}
+                        <span data-choice-label>{{ $saved ? 'Saved' : 'Save' }}</span>
                     </button>
+                    <small role="status"></small>
                 </form>
             @else
-                <a class="hosted-product-save" href="{{ route('marketplace.public.account') }}">Sign in to save</a>
+                <a class="hosted-product-save" data-item-login href="{{ route('marketplace.public.account', ['role'=>'customer', 'return_store'=>$row->id]) }}">Sign in to save</a>
             @endif
         </div>
         <div class="store-selection-title">
@@ -87,7 +89,14 @@
                 <button class="store-checkout-link">{{ $canShopPay ? 'Other payment methods' : 'Continue to Shopify checkout' }}</button>
                 <p class="fine-print">{{ $row->maker->name }} handles delivery and returns.</p>
             </form>
-        @else<p>Preview this find and save it to your favorites.</p>@endif
+        @else
+            <div class="store-preview-note">
+                <small>Preview only · Checkout unavailable</small>
+                @if($viewer)
+                    <a class="button secondary" href="{{ route('marketplace.public.account.favorites', ['view'=>'saved']) }}">View saved items</a>
+                @endif
+            </div>
+        @endif
     </div>
 </article>
 @endsection

@@ -96,6 +96,16 @@ Ask, Like and Report reopen the relevant control. The shopper must still type an
 
 Run BasketWatchTest with BASKET_PREVIEW_FIXTURES=1 after building Vite. CLIP_LOGIN_ONLY=1 runs the focused sign-in trips in scripts/qa/marketplace-basket-watch.mjs. CLIP_LOGIN_OUTPUT selects a local capture prefix. The player uses a synthetic clip and the browser intercepts account writes. Application tests verify real records in an isolated database.
 
+## Saving a connected store option from Shorts
+
+A public Shopify option uses one private favorite across the clip, product and saved list. The catalog source, maker, store domain and variant must match exactly one public selection. Unmatched video items keep their own tag. Older saved tags resolve to their current public selection without a write. Removing that option also clears matching older bookmarks for that shopper.
+
+Sign in to save returns to the selected store option. Signing in alone creates no preference or order. The shopper chooses Save, then Back to video restores the paused moment and rechecks the shop. A product opened from the saved list in another tab has no video history. Sold-out options can be removed from the saved list.
+
+The player records a short-lived same-tab return for product forms as well as preview links. The server still rechecks the product and handles the redirect. Playback details stay out of shared links and account callbacks.
+
+Build Vite and run BasketWatchTest, CommunityTest and VideoCommentsTest with `BASKET_PREVIEW_FIXTURES=1`. Run `node scripts/qa/marketplace-basket-watch.mjs` separately with `CLIP_LIVE_ONLY=1` for a native form redirect and `CLIP_STORE_ONLY=1` for the connected product. Both use loopback responses, a local video and simulated sign-in. The HTTP suite separately verifies session routing, the stored bookmark, other shoppers, removed options and the absence of public responses.
+
 ## Returning from a featured item
 
 The product drawer gives each reviewed option its own price, product button and private save. Save privately bookmarks that item. It does not follow the shop, add to the public discussion or select another finish. The listing links back to the video for same-site visits. Browser Back reopens the selected tag with a fresh check. A failed request offers a retry. A missing option leads back to the shop.
@@ -215,6 +225,14 @@ Run ProductReviewsTest, OrderFeedbackTest and CommunityTest in the isolated test
 
 Apply the RSVP choices and application alert migrations before enabling these paths. MARKETPLACE_MARKET_REMINDERS and MARKETPLACE_SHOP_AGAIN default to off. Required transactional pickup reminders also depend on the existing order mail configuration and scheduler. Verify mail and callback delivery in an authorized environment before enabling the pickup rollout. Private screenshots and in-memory delivery tests do not establish live readiness.
 
+### Signed-out shoppers opening an order
+
+An Orders, receipt or Shop again link keeps its destination through sign-in. Only the view name and numeric order reference travel with sign-in. Check the signed-in buyer again before redirecting. A missing or unrelated receipt opens the buyer’s own Orders with a neutral notice. Older guest receipts remain viewable by the verified buyer. They cannot start Shop again. The separate Shopify receipt flow remains unchanged.
+
+Returning to the review page refreshes the offer. Do not replay a submission, accept pickup terms, add merchandise or start checkout during sign-in. A priced native bag shows the current net amount beside the item, using the same line discounts as the summary. Held payments keep their frozen values.
+
+Build Vite, run ShopAgainTest with BASKET_PREVIEW_FIXTURES=1 and run node scripts/qa/marketplace-order-return.mjs. It checks the rendered password and email controls across phone, tablet and desktop. Server tests cover login retries, mailed links, ownership, paused ordering and refund changes.
+
 ### Reviewing a repeat purchase
 
 - New marketplace checkout lines record the source variant, Shopify variant when present and printed option label in the encrypted checkout snapshot. Receipt metadata is separate from provider requests and the retry fingerprint. A changed product name, changed option or older receipt without enough variant evidence sends the shopper to the current item. Plain items and older receipts with matching Shopify variant IDs remain supported. Existing receipts are never rewritten.
@@ -253,6 +271,12 @@ My posts checks the current product, confirmed maker and event date before offer
 Only the original author with current access to the same shop or event can change the pending text and links. Each edit gets its own draft in the current tab. Publishing or rejecting a stale version requires reopening the review queue. Retrying the same save keeps one post. After publication, My posts links directly to the comment or video reply on its current page. A superseded video edition loses that shortcut.
 
 Build Vite, run CommunityTest with STORY_REPAIR_FIXTURES=1, then run node scripts/qa/marketplace-story-repair.mjs. The browser check loads test HTML, edits, reloads and inspects the request. HTTP tests exercise real database writes, owner changes, retries and competing moderation.
+
+## Returning to a discussion
+
+A guest can sign in from a post, comment box or reply heart. After sign-in, check visibility and blocks for that member. A reply link recalculates the current page. An unavailable discussion returns to Community. Opening the destination does not add a reaction or submit a comment.
+
+To reproduce locally, build Vite assets, run CommunityTest with DISCUSSION_LOGIN_FIXTURES=1, then run `node scripts/qa/marketplace-discussion-login.mjs`. The browser follows a simulated sign-in using the rendered forms. HTTP tests cover password retries, email links, simulated Facebook signup and a repeated comment submission.
 
 ## Comments and recognition
 
