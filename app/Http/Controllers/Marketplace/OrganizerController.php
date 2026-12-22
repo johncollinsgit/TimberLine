@@ -160,7 +160,11 @@ class OrganizerController extends Controller
             ->orderBy('starts_at', $past ? 'desc' : 'asc')->orderBy('id')->paginate(10, page: $page)->appends($request->only('when'));
         $selected = isset($target) ? $markets->firstWhere('id', $target->id) : $markets->first();
         $attendance = $selected ? app(MarketLayout::class)->roster($selected) : collect();
-        $submitted = $selected ? MakerApplication::where('market_id', $selected->id)->where('status', 'submitted')->count() : 0;
+        $submitted = $selected && $selected->starts_at->isFuture() && in_array($selected->status, ['draft', 'published'], true)
+            ? MakerApplication::where('market_id', $selected->id)->where('status', 'submitted')->whereNotNull('submitted_at')
+                ->whereNotIn('maker_id', $identity->memberships()->where('active', true)->select('maker_id'))
+                ->get(['submission'])->reject(fn ($entry) => ($entry->submission['identity_id'] ?? null) === $identity->id)->count()
+            : 0;
         $rosters = DB::table('marketplace_market_makers as participation')->join('marketplace_makers as maker', 'maker.id', '=', 'participation.maker_id')
             ->where('participation.market_id', $selected?->id)->where('maker.status', 'approved')
             ->whereIn('participation.status', ['approved', 'applied', 'invited'])

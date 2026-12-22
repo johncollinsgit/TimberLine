@@ -58,7 +58,8 @@ it('renders live event tasks for one approved date and never shares another orga
     foreach (['Oak & Thread', 'Meadow Press', 'River Ceramics'] as $name) {
         $maker = Maker::create(['name' => $name, 'slug' => Str::slug($name), 'status' => 'approved', 'city' => 'Easley', 'story' => 'Local craft']);
         MakerApplication::create(['id' => MakerApplication::keyFor($market->id, $maker->id),
-            'market_id' => $market->id, 'maker_id' => $maker->id, 'status' => 'submitted', 'revision' => 1, 'submission' => []]);
+            'market_id' => $market->id, 'maker_id' => $maker->id, 'status' => 'submitted', 'revision' => 1,
+            'submitted_at' => now(), 'submission' => ['identity_id' => $this->other->id]]);
     }
     foreach (['Blue Ridge Glass', 'Autumn Wood', 'Forest Studio'] as $name) {
         VendorAccount::create(['market_id' => $market->id, 'status' => 'confirmed', 'name' => $name, 'fee_cents' => 3000, 'accepted_at' => now()]);
@@ -79,7 +80,8 @@ it('renders live event tasks for one approved date and never shares another orga
         'organizer.story', 'organizer.closeout', 'organizer.design'] as $action) {
         $page->assertSee(route('marketplace.public.'.$action, $market->id));
     }
-    $page->assertSee(route('marketplace.public.organizer.layout', $market->id).'#check-in');
+    $page->assertSee(route('marketplace.public.organizer.layout', $market->id).'#check-in')
+        ->assertSee(route('marketplace.public.applications.manage', ['marketId' => $market->id, 'queue' => 'review']).'#review');
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
         File::ensureDirectoryExists(storage_path('framework/testing/basket-review'));
         File::put(storage_path('framework/testing/basket-review/organizer.html'), $page->getContent());

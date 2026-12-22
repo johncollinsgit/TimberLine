@@ -16,7 +16,7 @@
         @php
             $details = $call->details;
         @endphp
-        <details class="paper" id="settings" @if(! $call->exists || $errors->any()) open @endif>
+        <details class="paper" id="settings" @if(! $call->exists || ($errors->any() && !request()->filled('application'))) open @endif>
             <summary>How makers join this date</summary>
             <p>Each date has its own settings. You can always keep an invitation roster for makers you’ve booked elsewhere. Changing modes keeps earlier submissions and offers.</p>
             <form method="post" class="form-grid" action="{{ route('marketplace.public.applications.configure', $market->id) }}" id="call-settings">
@@ -50,20 +50,29 @@
     @endif
     <section class="paper" id="review">
         <h2>Maker applications</h2>
-        @if($entries->isNotEmpty())
+        <nav class="review-queues" aria-label="Application queues">
+            @foreach(\App\Http\Controllers\Marketplace\ApplicationsController::QUEUES as $key => $label)
+                <a href="{{ route('marketplace.public.applications.manage', ['marketId' => $market->id, 'queue' => $key === 'all' ? null : $key]) }}#review"
+                    @if($key === 'all') aria-label="All applications ({{ $queueCounts[$key] }})" @endif
+                    @if($queue === $key) aria-current="page" @endif>{{ $label }} <span>{{ $queueCounts[$key] }}</span></a>
+            @endforeach
+        </nav>
+        @if($visible->isNotEmpty())
             <div class="form-grid review-filters">
+                @if($queue === 'all')
                 <label>Status<select id="call-state"><option value="">All applications</option>
                     @foreach($entries->pluck('status')->unique() as $state)<option value="{{ $state }}">{{ ucfirst($state) }} ({{ $entries->where('status', $state)->count() }})</option>@endforeach
                 </select></label>
+                @endif
                 <label>Find a shop<input type="search" id="call-search" placeholder="Name or category"></label>
             </div>
             <p id="call-empty" role="status" hidden>No applications match those filters.</p>
         @endif
-        @forelse($entries as $entry)
+        @forelse($visible as $entry)
             @php
                 $shop = $entry->maker;
                 $response = $entry->submission;
-                $mine = $owned->contains($entry->maker_id) || $response['identity_id'] === $identity->id;
+                $mine = $personal->contains($entry->maker_id);
                 $reviewable = in_array($entry->status, \App\Models\Marketplace\MakerApplication::REVIEWABLE, true);
                 $review = $entry->reviews[$identity->id] ?? [];
                 $selected = request()->integer('application') === $shop->id;
@@ -93,6 +102,9 @@
                             </div>
                         @endif
                         @if($entry->status === 'offered')<p>The maker must confirm before you can assign a booth.</p>@endif
+                        @if($selected && $nextApplication)
+                            <a class="button compact next-application" href="{{ route('marketplace.public.applications.manage', ['marketId' => $market->id, 'application' => $nextApplication, 'queue' => $queue]) }}#application-{{ $nextApplication }}">Next application</a>
+                        @endif
                         @if($canDecide)
                             @include('marketplace.applications.review-actions')
                         @endif
@@ -110,7 +122,7 @@
                 </div>
             </details>
         @empty
-            <p>Submitted applications will appear here.</p>
+            <p>{{ match($queue) { 'review' => 'No applications need your review.', 'follow-up' => 'No applications are waiting for follow-up.', default => 'Submitted applications will appear here.' } }}</p>
         @endforelse
     </section>
     @include('marketplace.applications.booths')
@@ -142,15 +154,15 @@
     }
     const search = document.querySelector('#call-search');
     const state = document.querySelector('#call-state');
-    if (search && state) {
+    if (search) {
         const filter = () => {
             const rows = [...document.querySelectorAll('#review [data-state]')];
-            rows.forEach(row => row.hidden = Boolean(state.value && state.value !== row.dataset.state)
+            rows.forEach(row => row.hidden = Boolean(state?.value && state.value !== row.dataset.state)
                 || !row.dataset.shop.toLowerCase().includes(search.value.trim().toLowerCase()));
             document.querySelector('#call-empty').hidden = rows.some(row => !row.hidden);
         };
         search.addEventListener('input', filter);
-        state.addEventListener('change', filter);
+        state?.addEventListener('change', filter);
     }
 })();
 </script>

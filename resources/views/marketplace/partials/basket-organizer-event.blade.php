@@ -2,7 +2,7 @@
     $published = $market->status === 'published' && ! $market->superseded_by_market_id;
     $cover = $published ? app(\App\Services\Marketplace\MarketCovers::class)->display($market, 'card') : null;
     $art = ! $cover || $cover['scope'] === 'artwork';
-    $applications = route('marketplace.public.applications.manage', $market->id);
+    $applications = route('marketplace.public.applications.manage', ['marketId' => $market->id, 'queue' => $submitted ? 'review' : null]).'#review';
     $missing = $attendance->sum('forms');
     $balance = $attendance->sum('balance');
     $actions = [
