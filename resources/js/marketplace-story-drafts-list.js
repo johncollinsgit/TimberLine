@@ -20,7 +20,8 @@ if (section) {
                     || draft.time < Date.now() - 86400000 || draft.time > Date.now()) return [];
                 const content = Object.entries(draft.values ?? {}).some(([name, value]) =>
                     name !== 'story_format' && typeof value === 'string' && value.trim());
-                if (!draft.hadPhoto && !content) return [];
+                const featuredMakers = Array.isArray(draft.values?.vendors) && draft.values.vendors.length > 0;
+                if (!draft.hadPhoto && !content && !featuredMakers) return [];
                 const format = formats.get(draft.values?.story_format) ?? (scope[1].startsWith('shop-') ? 'Quick post' : 'Market update');
                 return [{scope, template, draft, format}];
             }).sort((a, b) => b.draft.time - a.draft.time);

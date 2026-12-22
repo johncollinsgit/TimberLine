@@ -13,6 +13,9 @@ function rememberPlace(feed) {
         const page = post.dataset.feedPage || feed.dataset.feedPage;
         if (page === '1') url.searchParams.delete('posts');
         else url.searchParams.set('posts', page);
+        const cursor = post.dataset.feedCursor ?? feed.dataset.feedCursor;
+        if (cursor) url.searchParams.set('after', cursor);
+        else url.searchParams.delete('after');
         url.hash = post.id;
         const position = {id: post.id, top: post.getBoundingClientRect().top};
         try { history.replaceState({...history.state, makerFeed: position}, '', url); } catch { /* Native Back still works. */ }
@@ -81,7 +84,8 @@ export function mountFeed(feed, mountStage) {
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 12000);
         try {
-            const response = await fetch(pageUrl(next.href, page + 1), {
+            const requested = pageUrl(next.href, page + 1);
+            const response = await fetch(requested, {
                 headers: {Accept: 'application/json'}, credentials: 'same-origin', signal: controller.signal,
                 cache: 'no-store', redirect: 'error',
             });
@@ -100,6 +104,7 @@ export function mountFeed(feed, mountStage) {
                     document.getElementById(post.id) || batch.getElementById(post.id)) continue;
                 if (post.id === featured) post.classList.add('welcome-repeat');
                 post.dataset.feedPage = String(data.page);
+                post.dataset.feedCursor = requested.searchParams.get('after') ?? '';
                 post.querySelectorAll('[data-share-post]').forEach(mountShare);
                 post.querySelectorAll('[data-film-stage]').forEach(mountStage);
                 batch.append(post);

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Membership;
@@ -12,7 +13,9 @@ use App\Models\User;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -109,7 +112,13 @@ test('a shopper can review a collected item separately from private feedback and
     $this->get($manage)->assertNotFound();
     $save('other', $this->get($this->shop)->assertOk()->assertSee('Report review')->assertDontSee('Manage my review'));
     $this->flushSession();
-    $this->get($manage)->assertForbidden();
+    $this->get($manage)->assertRedirect($this->base.'/account?role=customer&return_to=reviewed-'.$review->id);
+    $this->getJson($manage)->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->vendor->id])
+        ->get($this->base.'/account?role=customer&return_to=reviewed-'.$review->id)->assertRedirect($this->base.'/account/orders');
+    $this->withSession($this->asBuyer)
+        ->get($this->base.'/account?role=customer&return_to=reviewed-'.$review->id)->assertRedirect($this->url);
+    $this->flushSession();
     $this->get($this->shop)->assertOk()->assertSee($review->body)->assertDontSee('Manage my review')->assertDontSee('MB-1042')->assertDontSee($this->buyer->email);
     $this->line->update(['refunded_quantity' => 2]);
     $this->withSession($this->asBuyer)->get($this->receipt)->assertOk()->assertDontSee('Review stamp earned')->assertSee('Your review');
@@ -153,6 +162,62 @@ test('the published review link follows its author to the right page after new r
     $this->get($this->shop.'?reviews=2')->assertOk()->assertSee($review->body)->assertDontSee('Manage my review');
 });
 
+test('shoppers can see the verified rating and find critical reviews without exposing other reviews', function (): void {
+    $fixture = getenv('REVIEW_DISCOVERY_FIXTURES');
+    if ($fixture) {
+        $this->withVite();
+    }
+    $capture = function (string $stage, $response) use ($fixture): void {
+        if ($fixture) {
+            $directory = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($directory);
+            File::put($directory.'/review-discovery-'.$stage.'.html', $response->getContent());
+        }
+    };
+    $this->withSession($this->asBuyer)->post($this->url, $this->payload)->assertRedirect();
+    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
+    $original = ProductReview::sole();
+    $peers = [];
+    foreach ([5, 5, 4, 4, 4, 2] as $index => $rating) {
+        $peer = Identity::create(['email' => 'reviewer-'.$index.'@example.test', 'active' => true]);
+        $peers[] = $peer;
+        $original->replicate()->fill([
+            'order_line_id' => 100 + $index, 'identity_id' => $peer->id, 'rating' => $rating,
+            'body' => 'Verified feedback '.$index, 'published_at' => now()->subSeconds(6 - $index),
+        ])->save();
+    }
+    $different = $this->product->replicate();
+    $different->fill(['slug' => 'other-cup', 'title' => 'Different cup'])->save();
+    foreach (['pending', 'hidden', 'different', 'inactive'] as $index => $state) {
+        $author = Identity::create(['email' => 'excluded-'.$index.'@example.test', 'active' => $state !== 'inactive']);
+        $original->replicate()->fill([
+            'order_line_id' => 120 + $index, 'identity_id' => $author->id, 'rating' => 1, 'body' => 'Excluded '.$state,
+            'status' => in_array($state, ['pending', 'hidden'], true) ? $state : 'published',
+            'listing_id' => $state === 'different' ? $different->id : $this->product->id,
+        ])->save();
+    }
+    $this->flushSession();
+    $page = $this->get($this->shop)->assertOk();
+    $capture('product', $page->assertSee('3.6 out of 5 from 7 verified buyer reviews')->assertSee('href="#product-reviews"', false)
+        ->assertDontSeeText('Excluded pending')->assertDontSeeText('Excluded hidden')->assertDontSeeText('Excluded different')->assertDontSeeText('Excluded inactive'));
+    $capture('filtered', $this->get($this->shop.'?review_rating=1')->assertOk()->assertSeeText($original->body)
+        ->assertDontSeeText('Verified feedback')->assertSeeText('1 star (1)')->assertSee('3.6 out of 5 from 7 verified buyer reviews'));
+    $this->get($this->shop.'?review_rating=3')->assertOk()->assertSeeText('No reviews with this rating.');
+    $this->get($this->shop.'?review_rating[]=1')->assertOk()->assertSee('3.6 out of 5 from 7 verified buyer reviews')->assertSeeText('Verified feedback');
+    $counts = $this->withSession($this->asBuyer)->get($this->shop.'?review_rating=5&review='.$original->id)->assertSeeText($original->body)
+        ->assertSeeText('Manage my review')->assertSee('3.6 out of 5 from 7 verified buyer reviews');
+    expect($counts->viewData('productReviewRating'))->toBeNull();
+    DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $this->buyer->id,
+        'high_id' => $peers[0]->id, 'high_blocked' => true]);
+    $this->get($this->shop.'?review_rating=5')->assertOk()->assertSee('3.3 out of 5 from 6 verified buyer reviews')
+        ->assertSeeText('5 stars (1)')->assertSeeText('Verified feedback 1')->assertDontSeeText('Verified feedback 0');
+    $this->get($this->base.'/products/other-cup')->assertOk()->assertSee('1.0 out of 5 from 1 verified buyer review')
+        ->assertDontSeeText('Verified feedback');
+    config(['marketplace.product_reviews' => false]);
+    $this->get($this->shop)->assertOk()->assertDontSee('review-jump')->assertDontSeeText('Verified buyer reviews');
+    Http::assertNothingSent();
+});
+
 test('all ratings receive identical recognition, including after partial refunds', function (int $rating): void {
     $this->withSession($this->asBuyer)->post($this->url, ['rating' => $rating] + $this->payload)->assertRedirect();
     $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
@@ -163,7 +228,9 @@ test('all ratings receive identical recognition, including after partial refunds
 })->with([1, 3, 5]);
 
 test('only the member on the order can submit or remove a review', function (): void {
-    $this->post($this->url, $this->payload)->assertForbidden();
+    $this->postJson($this->url, $this->payload)->assertForbidden();
+    $this->post($this->url, $this->payload)->assertStatus(303)
+        ->assertRedirect($this->base.'/account?role=customer&return_to=review-'.$this->order->id.'-'.$this->line->id);
     $this->withSession(['marketplace_identity' => $this->vendor->id])->get($this->url)->assertNotFound();
     $this->post($this->url, $this->payload)->assertNotFound();
     $this->delete($this->url)->assertNotFound();
@@ -172,6 +239,75 @@ test('only the member on the order can submit or remove a review', function (): 
     $this->get($this->receipt)->assertOk()->assertDontSee('Review item');
     $this->post($this->url, $this->payload)->assertNotFound();
     expect(ProductReview::count())->toBe(0);
+});
+
+test('the exact review reopens after sign-in and requires a new submission', function (string $method): void {
+    $fixture = getenv('BASKET_PREVIEW_FIXTURES');
+    if ($fixture) {
+        $this->withVite();
+    }
+    Mail::fake();
+    $account = $this->base.'/account';
+    $context = ['role' => 'customer', 'return_to' => 'review-'.$this->order->id.'-'.$this->line->id];
+    $login = $account.'?'.http_build_query($context);
+    $this->get($this->url)->assertRedirect($login);
+    $this->getJson($this->url)->assertForbidden();
+    $page = $this->get($login)->assertOk()->assertSee('Sign in to return to your review.')
+        ->assertSee('name="return_to" value="'.$context['return_to'].'"', false)
+        ->assertDontSee($this->order->number)->assertDontSee($this->line->title)->assertDontSee($this->buyer->email);
+    if ($fixture && $method === 'password') {
+        $directory = storage_path('framework/testing/basket-review');
+        File::ensureDirectoryExists($directory);
+        File::put($directory.'/review-signed-out-after.html', $page->getContent());
+    }
+    if ($method === 'password') {
+        IdentityFactor::create(['identity_id' => $this->buyer->id, 'version' => 1, 'password_hash' => Hash::make('fixture-password')]);
+        $fields = [...$context, 'email' => $this->buyer->email, 'password' => 'fixture-password'];
+        $this->from($login)->post($account.'/password', ['password' => 'try again'] + $fields)->assertRedirect($login);
+        $result = $this->post($account.'/password', $fields);
+    } else {
+        $this->post($account.'/link', [...$context, 'email' => $this->buyer->email, 'entry' => 'signin'])->assertRedirect($login);
+        $link = Mail::sent(\App\Mail\MarketplaceSignInMail::class)->sole()->signInUrl;
+        $this->flushSession();
+        $this->get($link)->assertOk()->assertSee('name="return_to" value="'.$context['return_to'].'"', false);
+        parse_str(parse_url($link, PHP_URL_QUERY), $fields);
+        $result = $this->post(strtok($link, '?'), ['role' => 'customer', ...$fields]);
+    }
+    $result->assertRedirect($this->url);
+    $this->get($this->url)->assertOk()->assertSee($this->line->title)->assertSee('Submit public review');
+    expect(ProductReview::count())->toBe(0);
+    $this->postJson($this->url, $this->payload + ['unrelated' => 1])->assertRedirect($this->url);
+    expect(ProductReview::sole()->status)->toBe('pending');
+})->with(['password', 'email']);
+
+test('returning to a review rechecks the member, order line and review availability', function (): void {
+    $account = $this->base.'/account?role=customer&return_to=';
+    $target = 'review-'.$this->order->id.'-'.$this->line->id;
+    $this->withSession(['marketplace_identity' => $this->vendor->id])
+        ->get($account.$target)->assertRedirect($this->base.'/account/orders');
+    $this->get($this->base.'/account/orders')->assertOk()->assertDontSee($this->order->number)->assertDontSee($this->line->title);
+    $this->withSession($this->asBuyer)->get($account.'review-'.$this->order->id.'-9999')->assertRedirect($this->receipt);
+    $this->line->update(['refunded_quantity' => $this->line->quantity]);
+    $this->get($account.$target)->assertRedirect($this->url);
+    $this->get($this->url)->assertOk()->assertSee('This item was fully refunded.')->assertDontSee('Submit public review');
+    $this->order->update(['identity_id' => null]);
+    $this->get($account.$target)->assertRedirect($this->receipt);
+    config(['marketplace.product_reviews' => false]);
+    $this->get($this->url)->assertNotFound();
+    expect(ProductReview::count())->toBe(0);
+});
+
+test('an expired review submission returns a fresh GET without saving the body or consent', function (): void {
+    app()->instance('env', 'local');
+    try {
+        $this->withSession($this->asBuyer)->post($this->url, $this->payload + ['_token' => 'expired'])
+            ->assertStatus(303)->assertRedirect($this->url)->assertSessionMissing('_old_input');
+        $this->postJson($this->url, $this->payload + ['_token' => 'expired'])->assertStatus(419);
+    } finally {
+        app()->instance('env', 'testing');
+    }
+    expect(ProductReview::count())->toBe(0);
+    $this->get($this->url)->assertOk()->assertSee('Submit public review')->assertDontSee($this->payload['body']);
 });
 
 test('a stale form cannot submit after a change in purchase or shop eligibility', function (): void {

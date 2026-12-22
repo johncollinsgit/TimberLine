@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 
 final class ReturnReport
 {
-    public function __construct(private ReturnStudy $study, private VerifiedPurchase $purchases, private MakerQuality $quality) {}
+    public function __construct(private ReturnStudy $study, private VerifiedPurchase $purchases, private MakerQuality $quality, private ConversationProducts $products) {}
 
     public function summary(): array
     {
@@ -19,7 +19,7 @@ final class ReturnReport
         $counts = array_fill_keys([
             'joined', 'visitors', 'day7', 'day28', 'back7', 'back28', 'buyers', 'repeatEligible', 'repeat',
             'paid', 'fulfilled', 'timed', 'onTime', 'refunded', 'issues', 'questions', 'answered', 'helpful',
-            'opened', 'muted', 'blocked', 'slots', 'new',
+            'opened', 'privateQuestions', 'privateAnswered', 'privateOpened', 'muted', 'blocked', 'slots', 'new',
         ], 0);
         $start = null;
         foreach (Operation::where('kind', ReturnStudy::KIND)->where('status', 'enrolled')
@@ -39,6 +39,17 @@ final class ReturnReport
                     ->orWhere(fn ($high) => $high->where('high_id', $member->id)->where('high_blocked', true)))->exists();
             $this->visits($counts, $data, $end);
             $this->questions($counts, $member, $data, $since, $end);
+            if (isset($data['private_replies'])) {
+                $private = $data['private_replies'];
+                $starts = $since->max(CarbonImmutable::parse($private['since'])->utc());
+                $windows = $this->products->replyWindows($member, array_keys($private['questions'] ?? []), $starts, $end);
+                $opens = $private['opens'] ?? [];
+                foreach ($windows as $replies) {
+                    $counts['privateQuestions']++;
+                    $counts['privateAnswered'] += (int) (bool) $replies;
+                    $counts['privateOpened'] += (int) (bool) array_intersect_key($opens, array_fill_keys($replies, true));
+                }
+            }
             $this->orders($counts, $member, $data, $since, $end);
         }
 

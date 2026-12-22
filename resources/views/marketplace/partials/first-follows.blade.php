@@ -6,6 +6,17 @@
         <input type="search" name="near" maxlength="100" value="{{ $near }}" placeholder="City or maker" aria-label="City or maker name">
         <button class="button secondary compact">Search</button>
     </form>
+    <details class="start-town" @if($errors->nearby->any()) open @endif>
+        <summary>Set your town</summary>
+        <form method="post" action="{{ route('marketplace.public.account.profile.town') }}">
+            @csrf
+            <label class="sr-only" for="following-town">Your town or city</label>
+            <input id="following-town" name="town" autocomplete="address-level2" required maxlength="100" placeholder="Your town or city"
+                @error('town', 'nearby') aria-invalid="true" aria-describedby="following-town-error" @enderror>
+            <button class="button secondary compact">Save town</button>
+        </form>
+        @error('town', 'nearby')<p class="start-town-error" role="alert" id="following-town-error">{{ $message }}</p>@enderror
+    </details>
     @forelse($makers as $maker)
         <div class="start-maker">
             <a href="{{ route('marketplace.public.maker', $maker->slug) }}">
@@ -30,9 +41,9 @@
     <div class="start-next">
         @if($near !== '')
             <a class="button secondary compact" data-clear href="{{ route('marketplace.public.stories', ['feed' => 'following', 'find' => 1]) }}">Clear search</a>
-        @elseif(!$posts->total())
+        @elseif($posts->isEmpty())
             <a class="button secondary compact" data-explore href="{{ route('marketplace.public.markets') }}">Explore markets</a>
         @endif
-        <a class="button compact" data-open-following @if($posts->total()) data-existing @else hidden @endif href="{{ route('marketplace.public.stories', ['feed' => 'following']) }}">See posts</a>
+        <a class="button compact" data-open-following @if($posts->isNotEmpty()) data-existing @else hidden @endif href="{{ route('marketplace.public.stories', ['feed' => 'following']) }}">See posts</a>
     </div>
 </section>

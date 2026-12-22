@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 
 class MemberSession
 {
-    public const SHOPPER_RETURN = '/^(?:following|orders|(?:comment|entry|receipt|again)-[1-9][0-9]{0,17})$/D';
+    public const SHOPPER_RETURN = '/^(?:following|orders|(?:comment|entry|receipt|again|reviewed)-[1-9][0-9]{0,17}|review-[1-9][0-9]{0,17}-[1-9][0-9]{0,17})$/D';
 
     public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_store', 'return_clip', 'return_to'];
 
@@ -82,9 +82,9 @@ class MemberSession
         return [];
     }
 
-    public static function orderSignIn(string $view): RedirectResponse
+    public static function orderSignIn(string $view, int $status = 302): RedirectResponse
     {
-        return redirect()->route('marketplace.public.account', ['role' => 'customer', 'return_to' => $view])
+        return redirect()->route('marketplace.public.account', ['role' => 'customer', 'return_to' => $view], $status)
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -94,17 +94,32 @@ class MemberSession
         if ($view === 'orders') {
             return redirect()->route('marketplace.public.account.orders');
         }
-        if (! $view || ! preg_match('/^(receipt|again)-([1-9][0-9]{0,17})$/D', $view, $match)) {
+        if ($view && preg_match('/^reviewed-([1-9][0-9]{0,17})$/D', $view, $match)) {
+            $line = config('marketplace.product_reviews') ? app(ProductReviews::class)->publishedAuthorLine($buyer, (int) $match[1]) : null;
+
+            return $line ? redirect()->route('marketplace.public.reviews.show', [$line->order_id, $line->id])
+                : redirect()->route('marketplace.public.account.orders')->with('status', 'That review isn’t available on this account.');
+        }
+        if (! $view || ! preg_match('/^(?:(receipt|again)-([1-9][0-9]{0,17})|review-([1-9][0-9]{0,17})-([1-9][0-9]{0,17}))$/D', $view, $match)) {
             return null;
         }
 
-        $order = Order::forBuyer($buyer)->find((int) $match[2], ['id', 'identity_id']);
+        $reviewLine = isset($match[4]) ? (int) $match[4] : null;
+        $order = Order::forBuyer($buyer)->find((int) ($match[3] ?? $match[2]), ['id', 'identity_id']);
         if (! $order) {
             return redirect()->route('marketplace.public.account.orders')
                 ->with('status', 'That order isn’t available on this account.');
         }
         if ($match[1] === 'again' && config('marketplace.shop_again') && $order->identity_id === $buyer->id) {
             return redirect()->route('marketplace.public.account.shop-again', $order->id);
+        }
+        if ($reviewLine !== null) {
+            if (config('marketplace.product_reviews') && (int) $order->identity_id === $buyer->id
+                && $order->lines()->whereKey($reviewLine)->exists()) {
+                return redirect()->route('marketplace.public.reviews.show', [$order->id, $reviewLine]);
+            }
+
+            return redirect()->route('marketplace.public.account.order', $order->id)->with('status', 'That review isn’t available for this order.');
         }
 
         return redirect()->route('marketplace.public.account.order', $order->id);
