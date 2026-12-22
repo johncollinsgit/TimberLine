@@ -6,7 +6,9 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Operation;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Ramsey\Uuid\Uuid;
 
 /** A private venue preference, independent of event RSVPs and marketing consent. */
@@ -71,6 +73,63 @@ final class MarketFollows
     public function venues(Identity $member): array
     {
         return array_keys($this->links($member));
+    }
+
+    private function dateKey(Market $date): string
+    {
+        return app(MarketPages::class)->venue($date) ?? 'market-'.$date->id;
+    }
+
+    public function suggestions(Identity $member, string $place, bool $explicit): Collection
+    {
+        $part = fn (string $value) => Str::lower(Str::squish($value));
+        [$city, $region] = array_pad(array_map($part, explode(',', $place, 2)), 2, '');
+        if (mb_strlen($city) < 2) {
+            return collect();
+        }
+        $blocked = app(MakerCommunity::class)->blockedPeople($member);
+        $dates = app(PublicDiscovery::class)->matchingMarkets($explicit ? $place : $city)
+            ->where(fn (Builder $query) => $query
+                ->whereHas('source', fn ($source) => $source->whereIn('venue_slug', array_keys(config('marketplace_venues', []))))
+                ->orWhereHas('organizers', fn ($organizer) => $organizer->where('status', 'approved')
+                    ->whereNotIn('identity_id', $blocked)
+                    ->whereHas('identity', fn ($identity) => $identity->where('active', true))))
+            ->with('source')->orderBy('starts_at')->orderBy('id')->limit(30)->get();
+        if (! $explicit) {
+            // A saved town matches a public address component, not part of another city or event title.
+            $dates = $dates->filter(function (Market $date) use ($city, $region, $part) {
+                $parts = array_map($part, explode(',', (string) $date->address));
+                $cityIndex = array_search($city, $parts, true);
+
+                return $cityIndex !== false && ($region === '' ||
+                    preg_replace('/\s+[0-9]{5}(?:-[0-9]{4})?$/D', '', $parts[$cityIndex + 1] ?? '') === $region);
+            });
+        }
+        if ($dates->isEmpty()) {
+            return collect();
+        }
+        app(MarketNotices::class)->attach($dates);
+        $dates = $dates->reject(fn ($date) => $date->hasCancellationNotice)->unique(fn ($date) => $this->dateKey($date))->take(2);
+        $covers = app(MarketCovers::class);
+        $covers->attach($dates);
+        $following = $this->venues($member);
+
+        return $dates->map(function (Market $date) use ($following, $covers) {
+            $key = $this->dateKey($date);
+
+            return [
+                'date' => $date, 'key' => $key, 'name' => config('marketplace_venues')[$key]['name'] ?? $date->name,
+                'following' => in_array($key, $following, true), 'cover' => $covers->display($date, 'card'),
+            ];
+        });
+    }
+
+    public function confirmSuggestion(string $venue, int $id): void
+    {
+        $date = app(PublicDiscovery::class)->matchingMarkets('')->with('source')->find($id);
+        abort_unless($date && $this->dateKey($date) === $venue, 410);
+        app(MarketNotices::class)->attach($date->newCollection([$date]));
+        abort_if($date->hasCancellationNotice, 410);
     }
 
     /** A venue follow applies to its public dates. An independent event follow applies to one date. */

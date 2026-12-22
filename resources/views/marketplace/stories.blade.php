@@ -56,7 +56,7 @@
                     <div class="following-tools">
                         <h2>Latest posts</h2>
                         <a class="button secondary compact" href="{{ route('marketplace.public.stories', ['feed' => 'following', 'find' => 1]) }}">
-                            @include('marketplace.partials.icon', ['name' => 'search']) Find makers
+                            @include('marketplace.partials.icon', ['name' => 'search']) Find makers &amp; markets
                         </a>
                     </div>
                 @endif

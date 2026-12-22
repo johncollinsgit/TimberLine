@@ -25,13 +25,18 @@ class PublicDiscovery
         return $this->matchingMakers($term)->orderBy('name')->orderBy('id')->simplePaginate($limit, page: $page);
     }
 
-    public function markets(string $term, int $page = 1, int $limit = 36): Paginator
+    public function matchingMarkets(string $term): Builder
     {
         $venues = MarketVenueSearch::matchingSlugs($term);
-        $rows = Market::whereNull('superseded_by_market_id')->where('status', 'published')->where('ends_at', '>=', now())
+
+        return Market::whereNull('superseded_by_market_id')->where('status', 'published')->where('ends_at', '>=', now())
             ->when($term !== '', fn ($q) => $q->where(fn ($q) => $q->whereLike('name', "%$term%")->orWhereLike('address', "%$term%")
-                ->when($venues, fn ($q) => $q->orWhereHas('source', fn ($source) => $source->whereIn('venue_slug', $venues)))))
-            ->with('source')->orderBy('starts_at')->orderBy('id')->simplePaginate($limit, page: $page);
+                ->when($venues, fn ($q) => $q->orWhereHas('source', fn ($source) => $source->whereIn('venue_slug', $venues)))));
+    }
+
+    public function markets(string $term, int $page = 1, int $limit = 36): Paginator
+    {
+        $rows = $this->matchingMarkets($term)->with('source')->orderBy('starts_at')->orderBy('id')->simplePaginate($limit, page: $page);
         $covers = app(MarketCovers::class);
         $covers->attach($rows->getCollection());
         app(MarketNotices::class)->attach($rows->getCollection());
