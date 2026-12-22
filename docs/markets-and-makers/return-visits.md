@@ -54,6 +54,12 @@ Stripe owns consent, saving for on-session use, choosing another card and remova
 
 Run NativeMarketplaceTest with MARKETPLACE_CONSOLE_FIXTURES=1 and the current Vite build, then `node scripts/qa/marketplace-card-window.mjs`. The browser uses offline controls. Separately verify an unchecked save box, decline and retry, a different shopper, re-entry after signing out, a subsequent purchase, removal and a bank challenge on the real sandbox form before enabling this feature.
 
+### Interrupted checkout
+
+For an idle payment form linked to a Stripe customer, switching apps or leaving the page conceals the checkout body. On return the original order status endpoint checks the session and buyer before revealing the form. A failed connection keeps it hidden and offers a retry. A different buyer returns to the bag. Only an active card-ready response with time remaining restores the form. This read cannot approve a pilot payment, create another Stripe session, renew stock or send a confirmation. An active wallet or bank confirmation follows the existing payment reconciliation path.
+
+Run the card window browser suite after exporting current fixtures. The offline payment stand-in exercises a simulated app switch, a cached page return, a temporary outage, retry and a rejected member. Validate a physical app switch and wallet handoff separately when testing a supported device. These tests leave the saved-card flag unchanged.
+
 ### Stripe form evidence, December 21, 2026
 
 A local rendering of the signed-in card window used real Stripe.js, sandbox PaymentIntents with manual capture and fresh Customer Sessions in the dedicated test account. The bag access and refresh responses were local fixtures. The save choice started clear. The first card declined. Explicit opt-in on retry produced an authorization. A fresh browser showed the saved Visa. Choosing another card and returning to Saved caused no authorization. Place order authorized a second test payment. Removal detached the card at Stripe and a fresh session showed no card. A separate test customer saw no saved method. A simulated 3D Secure challenge reached authorization with Save unchecked, and Stripe listed no attached card for that customer. All temporary authorizations were canceled and test customers removed. No funds were captured.
