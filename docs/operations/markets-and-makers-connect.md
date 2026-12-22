@@ -51,7 +51,9 @@ idempotency key during the retry window. Do not create a replacement recipient
 in the Dashboard or change the saved request to bypass the failure. If the
 request has expired, inspect the original request and account in Stripe before
 deciding how to continue. **Check status** reads the current state of an
-existing recipient and can recover a missed browser return.
+existing recipient and can recover a missed browser return. If the maker
+returns signed out, sign back in from the same browser to open that shop's
+payout setup. Check the status there before continuing.
 
 For Shopify-hosted sales, review the separate Shopify agreement and billing in
 the connected catalog. The legacy central Shopify cart retains its published

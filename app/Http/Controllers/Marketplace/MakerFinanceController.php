@@ -9,6 +9,7 @@ use App\Services\Marketplace\MakerPayoutProviderFailure;
 use App\Services\Marketplace\MakerPayoutStatements;
 use App\Services\Marketplace\MakerStripeOnboarding;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MemberSession;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -53,6 +54,16 @@ class MakerFinanceController extends Controller
 
     public function resume(Request $request, int $id, string $action, string $state): RedirectResponse
     {
+        abort_if($request->attributes->has('studio_maker'), 403);
+        if (! $this->access->identity($request)) {
+            // Keep only the requested shop. A fresh sign-in must never replay the Stripe callback.
+            $request->session()->forget("marketplace.payouts.$id");
+            $request->session()->put(MemberSession::PAYOUT_RETURN, ['maker' => $id, 'expires' => now()->addMinutes(30)->timestamp]);
+
+            return redirect()->route('marketplace.public.account', ['role' => 'maker'], 303)
+                ->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
+        }
+
         return $this->handoff($request, $id, $action, $state);
     }
 

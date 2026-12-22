@@ -41,6 +41,8 @@ class AccountController extends Controller
             $role = old('role');
         }
         $joinPath = array_search($role, self::PATHS, true);
+        $resumingPayouts = ! $identity && ! $joining && $role === 'maker'
+            && $request->session()->get(MemberSession::PAYOUT_RETURN.'.expires', 0) > now()->timestamp;
         $invitation = $joining && $role === 'maker' && $request->query('via') === 'invite';
         if ($invitation && ! $identity && ! $request->isMethod('HEAD') && ! $request->session()->has('mm_invite_visit')) {
             $market = $request->integer('event');
@@ -110,7 +112,7 @@ class AccountController extends Controller
         $interests = $categories->only(json_decode($profile?->interests ?? '[]', true));
         $passport = $identity ? app(MarketPassport::class)->forMember($identity) : null;
 
-        return response()->view('marketplace.account', compact('identity', 'activity', 'categories', 'interests', 'joining', 'role', 'joinPath', 'shops', 'makerHome', 'organizes', 'profile', 'followed', 'followedVenues', 'followMaker', 'returnItem', 'pendingProvider', 'passport'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.account', compact('identity', 'activity', 'categories', 'interests', 'joining', 'role', 'joinPath', 'shops', 'makerHome', 'organizes', 'profile', 'followed', 'followedVenues', 'followMaker', 'returnItem', 'pendingProvider', 'passport', 'resumingPayouts'))->header('Cache-Control', 'private, no-store');
     }
 
     public function sendForPath(Request $request, string $path)

@@ -50,6 +50,10 @@
     $needsHelp = in_array($setup, ['platform_blocked', 'expired', 'support', 'offline'], true)
         || in_array($feedbackKind, ['blocked', 'unavailable'], true);
     $canRecheck = in_array($setup, ['incomplete', 'ready', 'bank_schedule'], true);
+    $preferStatus = $feedbackKind === 'resumed' && $setup === 'incomplete';
+    if ($preferStatus) {
+        $copy = 'Check Stripe for the latest status.';
+    }
 @endphp
 
 <section id="earnings" class="mf-finances mf-dashboard" aria-labelledby="mf-title">
@@ -127,8 +131,11 @@
                     @if($action)
                         <form action="{{ route('marketplace.public.maker.payouts.open', $maker->id) }}" method="post">
                             @csrf
-                            <button type="submit" name="action" value="{{ $action }}" @class(['button', 'mf-button-secondary' => $helpFirst])>{{ $button }}</button>
-                            @if($canRecheck)
+                            @if($preferStatus)
+                                <button type="submit" name="action" value="check" class="button">Check status</button>
+                            @endif
+                            <button type="submit" name="action" value="{{ $action }}" @class(['button', 'mf-button-secondary' => $helpFirst || $preferStatus])>{{ $button }}</button>
+                            @if($canRecheck && !$preferStatus)
                                 <button type="submit" name="action" value="check" class="button mf-button-secondary">Check status</button>
                             @endif
                         </form>

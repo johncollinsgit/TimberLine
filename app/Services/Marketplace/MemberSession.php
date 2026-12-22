@@ -20,6 +20,8 @@ class MemberSession
 {
     public const SHOPPER_RETURN = '/^(?:following|orders|(?:comment|entry|receipt|again|reviewed)-[1-9][0-9]{0,17}|review-[1-9][0-9]{0,17}-[1-9][0-9]{0,17})$/D';
 
+    public const PAYOUT_RETURN = 'mm_payout_return';
+
     public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_store', 'return_clip', 'return_to'];
 
     /** A public slug carries the requested shop, never permission to manage it. */
@@ -219,6 +221,7 @@ class MemberSession
         $venueIntent = $request->session()->pull('mm_follow_venue');
         $contactIntent = $request->session()->pull('mm_contact_organizer');
         $application = $request->session()->pull('mm_application_return');
+        $payout = $request->session()->pull(self::PAYOUT_RETURN);
         if ($destination['security']) {
             return redirect()->route('marketplace.public.account.security');
         }
@@ -268,6 +271,16 @@ class MemberSession
         if ($destination['role'] === 'maker') {
             $workspaces = app(MakerWorkspaces::class);
             $shops = $workspaces->owned($identity);
+            if (($payout['expires'] ?? 0) > now()->timestamp && empty($destination['maker'])) {
+                $shop = $shops->where('status', 'approved')->find($payout['maker']);
+                if (! $shop) {
+                    return redirect()->route('marketplace.public.account')
+                        ->with('status', 'Use the account that owns the shop to resume payouts.');
+                }
+
+                return redirect()->route('marketplace.public.maker.dashboard', ['id' => $shop->id, 'tab' => 'earnings'])
+                    ->withFragment('payout-setup')->with('maker_payout_feedback', ['kind' => 'resumed', 'maker_id' => $shop->id]);
+            }
             // Require the same specific sign-in flow in this browser, never a user-supplied return URL.
             if ($application && MarketApplications::previewEnabled() && ($application['expires'] ?? 0) > now()->timestamp
                 && ! $request->session()->has('url.intended') && empty($destination['maker']) && empty($destination['follow_id'])
