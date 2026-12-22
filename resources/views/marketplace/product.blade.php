@@ -1,5 +1,13 @@
 @extends('marketplace.layout')
 @section('title', $listing->title)
+@section('public-share')
+    @include('marketplace.partials.share-preview', ['share' => [
+        'title' => $listing->title.(filled($listing->variant_label) ? ' · '.$listing->variant_label : ''),
+        'description' => filled($listing->description) ? $listing->description : 'From '.$listing->maker->name.'.',
+        'url' => route('marketplace.public.product', $listing->slug),
+        'images' => $listing->images ?? [],
+    ]])
+@endsection
 @section('content')
 <article class="market-shop shop-good">
     <nav aria-label="Product navigation" class="shop-good-path">

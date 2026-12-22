@@ -10,6 +10,9 @@
 <html lang="en"@if($basketEvent) data-basket-preview @endif>
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+@if($event)
+    @include('marketplace.partials.market-date-share', ['sharedDate' => $event, 'shareCover' => $photos[0] ?? $cover])
+@endif
 @if($basketEvent)
     <title>{{ $pageName }} · Maker &amp; Basket</title>
     @include('marketplace.partials.basket-head')

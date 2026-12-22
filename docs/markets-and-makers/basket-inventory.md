@@ -57,6 +57,8 @@ Paths below use `resources/views/marketplace/` for marketplace views and `app/Se
 
 ## Verification before moving customers
 
+Published products, maker profiles, market dates and playable video pages use subject-specific share cards. The canonical link stays on the original public origin and omits order, alert and sign-in context. The card uses a photo already approved for the page or the Maker & Basket fallback. Existing stored film titles and upload assets stay intact. Build Vite, run `BasketIdentityTest` with `MARKETPLACE_SHARE_FIXTURES=1`, then run `node scripts/qa/marketplace-share-cards.mjs` for the link previews and destinations.
+
 1. Compare shopper, maker and organizer screenshots on phone, tablet and desktop. Inspect the logo at actual header size, mid-transition, at rest and with reduced motion. Check focus, accessible names, wrapping, unread badges and layout stability.
 2. Keep compatibility cases in `CommunityLoginTest`, `MemberAuthenticatorTest`, `MarketplaceOrderEmailRenderingTest`, `MakerAgreementTest`, `RefundRecoveryTest`, `HostedShopifyCheckoutTest`, `EvergroveChannelInstallationTest`, `AppearanceCalendarTest`, `FieldHqTest` and `ModernForestryAppTest`. Exercise `public-navigation`, `maker-invite`, `studio-stories` and `management` in `tests/e2e/marketplace/`.
 3. Reconcile each remaining reference as visible copy, approved historic content, stable technical identity or a pending provider change. Check both actual domains after authorization. This source inventory alone establishes neither provider readiness nor a successful release.

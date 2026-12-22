@@ -1,11 +1,19 @@
 @extends('marketplace.layout')
 @section('title', $maker->name)
+@php
+    $cover = app(\App\Services\Marketplace\MakerProfile::class)->coverImage($maker) ?? ($storeGoods->first()['photo_url'] ?? null);
+@endphp
+@section('public-share')
+    @include('marketplace.partials.share-preview', ['share' => [
+        'title' => $maker->name, 'description' => filled($maker->story) ? $maker->story : 'Meet the maker and explore their shop.',
+        'url' => route('marketplace.public.maker', $maker->slug), 'images' => [$cover, $maker->image_url],
+    ]])
+@endsection
 @push('head') @vite('resources/js/marketplace-videos.js') @endpush
 @section('content')
 @php
     $photos = app(\App\Services\Marketplace\MakerProfile::class)->photos($maker);
     $portrait = $channelArt ? $channelArt.'-avatar.webp' : $maker->image_url;
-    $cover = app(\App\Services\Marketplace\MakerProfile::class)->coverImage($maker) ?? ($storeGoods->first()['photo_url'] ?? null);
     $picturedProducts = $listings->getCollection()->filter(fn ($product) => !empty($product->images[0]))->take(6);
     $communityUrl = route('marketplace.public.community.index', ['maker' => $maker->slug]);
     $makerUrl = route('marketplace.public.maker', $maker->slug);
