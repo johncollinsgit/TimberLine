@@ -45,21 +45,22 @@ final class MarketPages
     }
 
     /** Only publicly approved market participation is loaded by the caller. */
-    public function makers(Collection $dates, bool $single): Collection
+    public function makers(Collection $dates, bool $single, ?int $focusedMakerId = null): Collection
     {
         return $dates->flatMap(fn ($event) => $event->makers)->unique('id')->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
-            ->values()->map(function ($maker) use ($single) {
+            ->map(function ($maker) use ($single, $focusedMakerId) {
                 $photo = $maker->avatarUrl();
 
                 return [
                     'id' => $maker->id, 'i' => $maker->id, 'name' => $maker->name, 'slug' => $maker->slug,
                     'photo' => Str::startsWith((string) $photo, ['/images/', '/makers/', 'https://']) ? $photo : null,
                     'sub' => $single ? EventBooths::label($maker->pivot?->booth) : ($maker->city ?: 'Local maker'),
+                    'focused' => $focusedMakerId === $maker->id,
                     'detail' => Str::limit((string) $maker->story, 420),
                     'cat' => $maker->city ?? '', 'url' => null, 'approved' => true, 'unclaimed' => false,
                     'dates' => [],
                 ];
-            });
+            })->sortByDesc('focused')->values();
     }
 
     public function cover(?Market $market, string $address): array
