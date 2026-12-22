@@ -199,7 +199,7 @@ it('opens the exact answered review from a private alert after a newer request',
 
     $review = $this->url.'?review='.$older->id;
     $alerts = $this->base.'/account/notifications';
-    $this->get($alerts)->assertOk()->assertSee('Read review reply')
+    $this->get($alerts)->assertOk()->assertSee('Read reply')
         ->assertSee($review.'#quality-review')->assertDontSee($answer['answer'])->assertDontSee($this->payload['note']);
     $this->get($review)->assertOk()->assertSee('Review complete')->assertSee($answer['answer'])
         ->assertDontSee('Duplicate reply')->assertDontSee('Check the newest order.')->assertDontSee('Send for review');
@@ -210,9 +210,9 @@ it('opens the exact answered review from a private alert after a newer request',
 
     Membership::create(['identity_id' => $this->buyer->id, 'maker_id' => $this->maker->id, 'role' => 'owner', 'active' => true]);
     $this->withSession(['marketplace_identity' => $this->buyer->id])->get($review)->assertNotFound();
-    $this->get($alerts)->assertOk()->assertDontSee('Read review reply')->assertDontSee($answer['answer']);
+    $this->get($alerts)->assertOk()->assertDontSee('Read reply')->assertDontSee($answer['answer']);
     config(['marketplace.top_maker_preview' => false]);
-    $this->withSession($this->ownerSession)->get($alerts)->assertOk()->assertDontSee('Read review reply');
+    $this->withSession($this->ownerSession)->get($alerts)->assertOk()->assertDontSee('Read reply');
     $this->get($review)->assertNotFound();
     Http::assertNothingSent();
 });

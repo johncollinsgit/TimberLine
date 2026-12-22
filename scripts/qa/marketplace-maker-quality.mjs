@@ -75,7 +75,7 @@ for (const engine of [chromium, webkit]) {
             await page.getByText('Team reply',{exact:true}).evaluate(node => node.scrollIntoView({block:'center'}));
             await capture('answered');
             await page.goto(origin+'/account/notifications');
-            const review = page.getByRole('link',{name:'Read review reply',exact:true});
+            const review = page.getByRole('link',{name:'Read reply',exact:true});
             await review.waitFor();
             assert.equal(await page.getByText('The team verified the original pickup time.').count(),0);
             await review.scrollIntoViewIfNeeded();

@@ -12,8 +12,8 @@
             <div><dt>Fulfilled orders</dt><dd>{{ $score['orders'] }} of 10</dd></div>
             <div><dt>Independent shoppers</dt><dd>{{ $score['shoppers'] }} of 5</dd></div>
             <div>
-                <dt>Ready on time</dt>
-                <dd>{{ $score['timed'] && $score['timed'] === $score['orders'] ? floor(1000 * $score['onTime'] / $score['timed']) / 10 .'%' : 'Incomplete' }} · Goal 95%</dd>
+                <dt>Ready on time <span class="mq-target">95% target</span></dt>
+                <dd>{{ $score['timed'] && $score['timed'] === $score['orders'] ? floor(1000 * $score['onTime'] / $score['timed']) / 10 .'%' : 'Incomplete' }}</dd>
                 @if($score['orders'])
                     <dd class="mq-detail">
                         @if($score['timed']){{ $score['onTime'] }} of {{ $score['timed'] }} ready by market opening.@endif

@@ -33,6 +33,8 @@
     font-size: 15px;
 }
 .maker-quality dd { font-variant-numeric: tabular-nums; font-weight: 650; }
+.maker-quality dd:not(.mq-detail) { white-space: nowrap; text-align: end; }
+.maker-quality .mq-target { color: #506151; font-size: 13px; white-space: nowrap; }
 .mm-console .maker-quality :is(.mq-detail,details p,small) { grid-column: 1/-1; color: #506151; font-size: 14px; font-weight: 400; }
 .maker-quality summary { display: flex; justify-content: space-between; cursor:pointer; align-items: center; min-height: 50px; font-weight: 650; }
 .maker-quality summary::-webkit-details-marker { display: none; }
