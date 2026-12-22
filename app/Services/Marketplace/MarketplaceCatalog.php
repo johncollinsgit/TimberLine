@@ -94,7 +94,10 @@ class MarketplaceCatalog
         foreach ($pickupIds as $pickupId) {
             abort_unless(app(MarketplaceMarkets::class)->pickupAvailable($maker, $pickupId, $listing?->id ?? 0), 422, 'This maker is not approved for that market pickup, or its order cutoff has passed.');
         }
-        if (empty($data['shipping']) && $pickupIds === []) {
+        $canDeferDelivery = ! empty($data['defer_delivery']) && in_array($maker->status, ['pending', 'approved'], true)
+            && (! $listing || $listing->needsDeliverySetup());
+        $noDelivery = empty($data['shipping']) && $pickupIds === [];
+        if ($noDelivery && ! $canDeferDelivery) {
             throw ValidationException::withMessages(['shipping' => 'Offer shipping or an approved pickup location.']);
         }
         // Validate delivery before writing any uploaded files. Keep replacement
@@ -132,7 +135,17 @@ class MarketplaceCatalog
             $listing->approved_by = null;
         }
         try {
-            $listing->save();
+            if ($listing->exists && $noDelivery) {
+                DB::transaction(function () use ($listing) {
+                    $current = Listing::query()->lockForUpdate()->findOrFail($listing->id);
+                    if (! $current->needsDeliverySetup() || $current->revision !== $listing->getOriginal('revision')) {
+                        throw ValidationException::withMessages(['shipping' => 'This product changed. Open it again to review its delivery settings.']);
+                    }
+                    $listing->save();
+                });
+            } else {
+                $listing->save();
+            }
         } catch (\Throwable $error) {
             Storage::disk('public')->delete($uploaded);
             throw $error;

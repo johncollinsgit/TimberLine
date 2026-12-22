@@ -8,12 +8,13 @@ function attachPhotos(form) {
     const error = form.querySelector('[data-file-error]');
     const delivery = form.querySelector('.listing-delivery');
     const shipping = delivery.querySelector('[name=shipping]');
+    const canDeferDelivery = form.elements.namedItem('defer_delivery');
     const setup = delivery.querySelector('[data-pickup-setup]');
     const urls = () => links.value.split(/\r?\n/).filter(line => line.trim()).length;
     const message = text => { error.textContent = text; };
     function validateDelivery() {
         const hint = setup?.isConnected ? 'Choose US shipping or check for an approved pickup location.' : 'Choose shipping or a pickup location.';
-        shipping.setCustomValidity(delivery.querySelector(':checked') ? '' : hint);
+        shipping.setCustomValidity(canDeferDelivery || delivery.querySelector(':checked') ? '' : hint);
     }
     delivery.addEventListener('change', validateDelivery);
     validateDelivery();

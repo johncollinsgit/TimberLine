@@ -69,7 +69,7 @@
         </div>
         <footer><span data-mm-count role="status"></span>@if($sharedProducts->isNotEmpty())Up to 200 shared products updated in the last hour.@endif</footer>
     </div>
-    <details id="new-product" class="panel" @if($errors->listing->any() && !old('listing_id')) open @endif>
+    <details id="new-product" class="panel" @if(request()->boolean('new') || ($errors->listing->any() && !old('listing_id'))) open @endif>
         <summary>Add a product</summary>
         <div class="section-box">@include('marketplace.partials.listing-form',['editing'=>null])</div>
     </details>

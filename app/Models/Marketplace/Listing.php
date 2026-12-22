@@ -22,6 +22,12 @@ class Listing extends Model
         return ['images' => 'array', 'pickup_location_ids' => 'array', 'shipping' => 'boolean', 'price_cents' => 'integer', 'stock_quantity' => 'integer', 'revision' => 'integer', 'published_revision' => 'integer', 'synced_at' => 'datetime'];
     }
 
+    public function needsDeliverySetup(): bool
+    {
+        return $this->status === 'pending' && $this->published_revision === null
+            && ! $this->shipping && empty($this->pickup_location_ids);
+    }
+
     /** The purchased option must survive price changes without being silently substituted. */
     public function receiptOption(): array
     {

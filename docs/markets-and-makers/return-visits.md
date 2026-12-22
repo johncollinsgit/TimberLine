@@ -333,6 +333,8 @@ A heart likes one public comment or reply. It does not save the product, follow 
 
 From Bring your shop, an owner can open Add a product or preview a website. An existing store selection and any private import stay intact. A CSV export is a secondary, collapsed option, with its own permission and template.
 
+New makers can open the first product directly from Shop setup or their maker home while the profile is under review. Photos and product details can be saved as a private draft before choosing delivery. The product is eligible for review only after the maker adds shipping or an approved pickup location.
+
 The product editor puts photos first. A compatible phone can combine camera shots and library files, preview them locally and remove individual selections. Public image links remain optional. The six-image limit includes both sources. The server checks delivery and assignment before storing uploads. With JavaScript, a new product’s rejected submission keeps its fields and selected files in the open form. The standard form still restores text and asks for the files again.
 
 Submitting a new product opens its exact record. After a lost response, **Retry save** uses the same product, photos and submission ID. If sign-in expired, reopen it in a second tab and retry from the original form. The retry reads a fresh session token from Products before it submits. Processing the same submission twice returns the existing record and leaves its files intact. A listing stays hidden while awaiting first review.

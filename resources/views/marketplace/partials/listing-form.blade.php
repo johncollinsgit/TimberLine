@@ -1,5 +1,6 @@
 @php
     $editing = $editing ?? null;
+    $canDeferDelivery = in_array($maker->status, ['pending', 'approved'], true) && (!$editing || $editing->needsDeliverySetup());
     $restoring = $errors->listing->any() && (int) old('listing_id') === (int) $editing?->id;
     $value = fn ($key, $default = '') => $restoring ? (is_scalar(old($key)) ? old($key) : '') : $default;
     $selectedLocations = $restoring ? (array) old('pickup_location_ids', []) : ($editing?->pickup_location_ids ?? []);
@@ -12,6 +13,7 @@
 @endphp
 <form action="/maker/{{ $maker->id }}/listings" method="post" enctype="multipart/form-data" class="form-grid listing-entry" data-listing-entry>
     @csrf
+    @if($canDeferDelivery)<input type="hidden" name="defer_delivery" value="1">@endif
     @if($editing)
         <input type="hidden" name="listing_id" value="{{ $editing->id }}">
     @else
@@ -57,8 +59,12 @@
         <label>Variant<input name="variant_label" value="{{ $value('variant_label', $editing?->variant_label) }}" maxlength="160" placeholder="12 oz · Oat glaze"></label>
         <label>Prep time<input name="lead_time" value="{{ $value('lead_time', $editing?->lead_time) }}" maxlength="160" placeholder="Ships in 2–3 business days"></label>
     </details>
+    @if($canDeferDelivery)
+        <details class="full listing-delivery-options" @if($value('shipping', $editing?->shipping) || $selectedLocations || ($restoring && $errors->listing->hasAny(['shipping', 'pickup_location_ids']))) open @endif>
+            <summary>Delivery (optional for now)</summary>
+    @endif
     <fieldset class="full listing-delivery" id="listing-delivery-{{ $editing?->id ?? 'new' }}">
-        <legend>Delivery</legend>
+        <legend @class(['sr-only' => $canDeferDelivery])>Delivery</legend>
         <label class="check"><input type="checkbox" name="shipping" value="1" @checked($value('shipping', $editing?->shipping))> US shipping</label>
         @foreach($pickupOptions as $location)
             <label class="check"><input type="checkbox" name="pickup_location_ids[]" value="{{ $location->id }}" @checked(in_array($location->id, $selectedLocations))> Pickup at {{ $location->name }}</label>
@@ -79,6 +85,7 @@
             </div>
         @endif
     </fieldset>
+    @if($canDeferDelivery)</details>@endif
     <div class="full">
         @unless($editing)
             <div data-listing-save-feedback class="listing-save-feedback" role="alert" tabindex="-1" hidden>
@@ -89,7 +96,8 @@
             </div>
             <p data-listing-save-progress role="status"></p>
         @endunless
-        <button class="button" type="submit" data-listing-save>{{ $editing ? 'Save changes for review' : 'Submit listing for review' }}</button>
-        @if($editing)<p class="fine-print">Changes need review. Paid orders keep their original terms.</p>@endif
+        <button class="button" type="submit" data-listing-save>{{ $canDeferDelivery ? 'Save product' : ($editing ? 'Save changes for review' : 'Submit listing for review') }}</button>
+        @if($canDeferDelivery)<p class="fine-print">Private until you add delivery and we approve it.</p>
+        @elseif($editing)<p class="fine-print">Changes need review. Paid orders keep their original terms.</p>@endif
     </div>
 </form>

@@ -13,7 +13,7 @@
                 <small>{{ $source }}{{ !$operator && $listing->variant_label ? ' · '.$listing->variant_label : '' }} · {{ $listing->published_revision ? 'Published' : 'Not published' }}</small>
             </span>
         </span>
-        <span><span class="ms-pill">{{ ucfirst($listing->status) }}</span></span>
+        <span><span class="ms-pill">{{ $listing->needsDeliverySetup() ? 'Draft' : ucfirst($listing->status) }}</span></span>
         <span>{{ $shopifyStock ? 'Shopify stock' : number_format($listing->stock_quantity).' '.Str::plural('unit', $listing->stock_quantity) }}</span>
         <span class="ms-money">${{ number_format($listing->price_cents/100,2) }}</span>
     </summary>

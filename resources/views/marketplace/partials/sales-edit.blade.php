@@ -4,7 +4,7 @@
 @if($firstReview)
     <div class="listing-review-product">
         @include('marketplace.partials.sales-image', ['photo' => $listing->images[0] ?? null])
-        <div><h3>{{ $listing->title }}</h3><p role="status">In review · Hidden from the shop</p></div>
+        <div><h3>{{ $listing->title }}</h3><p role="status">{{ $listing->needsDeliverySetup() ? 'Private draft · Add delivery for review' : 'In review · Hidden from the shop' }}</p></div>
         <strong>${{ number_format($listing->price_cents / 100, 2) }}</strong>
     </div>
     <details class="listing-fees"><summary>Selling fees</summary>

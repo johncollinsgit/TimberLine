@@ -110,7 +110,8 @@ for (const engine of [chromium,webkit]) {
             await form.locator('[name=price]').fill('29.50');
             await form.locator('[name=category]').fill('Pottery');
             await form.locator('[name=description]').fill('Wheel thrown');
-            assert.equal(await form.evaluate(f=>f.checkValidity()),false);
+            assert.ok(await form.evaluate(f=>f.checkValidity()));
+            await form.getByText('Delivery (optional for now)', {exact:true}).click();
             const setup=form.locator('[data-pickup-setup]');
             assert.equal(await setup.locator('a[target="_blank"][rel="noopener"]').count(),2);
             const check=setup.getByRole('button',{name:'Check pickup locations'});
@@ -124,20 +125,20 @@ for (const engine of [chromium,webkit]) {
             await check.click();
             const pickup=form.getByLabel('Pickup at Saturday Market');
             await pickup.waitFor();
-            assert.equal(await form.evaluate(f=>f.checkValidity()),false);
+            assert.ok(await form.evaluate(f=>f.checkValidity()));
             await pickup.check();
             assert.ok(await form.evaluate(f=>f.checkValidity()));
             assert.equal(await form.locator('[name=title]').inputValue(),'Ash mug');
             assert.equal(await form.locator('[name=price]').inputValue(),'29.50');
             assert.deepEqual(await library.evaluate(input=>Array.from(input.files,f=>f.name)),['camera.jpg','new.webp']);
             assert.equal(writes.length,0);
-            await form.locator('.listing-options summary').click();
+            await form.getByText('Variant & prep time', {exact:true}).click();
             await form.locator('[name=variant_label]').fill('Oat');
-            await form.locator('.listing-options summary').click();
+            await form.getByText('Variant & prep time', {exact:true}).click();
             assert.equal(await form.evaluate(f=>f.checkValidity()),true);
             await page.locator('#new-product').evaluate(node=>node.scrollIntoView({block:'start',behavior:'instant'}));
             await capture('filled');
-            const cta=form.getByRole('button',{name:'Submit listing for review'});
+            const cta=form.getByRole('button',{name:'Save product'});
             await cta.scrollIntoViewIfNeeded();
             assert.ok(await cta.evaluate(el=>{
                 const box=el.getBoundingClientRect();

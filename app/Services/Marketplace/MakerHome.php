@@ -38,8 +38,9 @@ class MakerHome
         }
         $tasks = collect($tasks)->sortByDesc('urgent')->take(3)->values()->all();
         $stats = $this->week($maker);
+        $firstProduct = $maker->status === 'pending' && ! $maker->listings()->exists();
 
-        return compact('market', 'neighbor', 'neighborAtMarket', 'replies', 'conversation', 'orders', 'pickups', 'tasks', 'stats');
+        return compact('market', 'neighbor', 'neighborAtMarket', 'replies', 'conversation', 'orders', 'pickups', 'tasks', 'stats', 'firstProduct');
     }
 
     private function nextMarket(Maker $maker): ?Market

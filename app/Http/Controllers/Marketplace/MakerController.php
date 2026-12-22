@@ -123,7 +123,7 @@ class MakerController extends Controller
                 ->with('status', 'Application received. Choose what to bring while we review it.');
         }
 
-        return redirect()->route('marketplace.public.maker.setup', $maker->id)->with('status', 'Application received. Choose how you want to participate.');
+        return redirect()->route('marketplace.public.maker.setup', $maker->id)->with('status', 'Application received.');
     }
 
     public function dashboard(Request $request, int $id, MarketplaceAccess $access, MakerAgreement $agreement, MakerPlusDashboard $plus, MakerHome $daily)
@@ -221,7 +221,7 @@ class MakerController extends Controller
             return redirect()->to($target, 303);
         }
 
-        return back()->with('status', 'Listing saved for review.');
+        return back()->with('status', $listing->needsDeliverySetup() ? 'Product draft saved.' : 'Listing saved for review.');
     }
 
     private function saveListing(Request $request, Maker $maker, MarketplaceCatalog $catalog): Listing
@@ -231,6 +231,7 @@ class MakerController extends Controller
             'listing_id' => 'nullable|integer', 'title' => 'required|string|max:160', 'variant_label' => 'nullable|string|max:160',
             'category' => 'required|string|max:80', 'description' => 'required|string|max:10000', 'price' => ['required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'],
             'shipping' => 'nullable|boolean', 'pickup_location_ids' => 'nullable|array|max:10', 'pickup_location_ids.*' => 'integer', 'lead_time' => 'nullable|string|max:160',
+            'defer_delivery' => 'sometimes|accepted',
             'image_urls' => 'nullable|string|max:6000', 'photos' => 'nullable|array|max:6', 'photos.*' => 'image|mimes:jpg,jpeg,png,webp|max:8192',
         ]);
         $listing = empty($data['listing_id']) ? null : $maker->listings()->findOrFail($data['listing_id']);

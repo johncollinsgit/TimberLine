@@ -15,6 +15,7 @@ use App\Services\Marketplace\ShopImportWebsite;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 beforeEach(function () {
@@ -496,6 +497,55 @@ it('lets an owner submit a phone photo for review without changing an import pre
     $capture('saved', $products);
     $this->get($products)->assertOk()->assertSeeText('Ash mug');
 });
+
+it('opens the first product from shop setup and keeps it private until delivery is ready', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    Storage::fake('public');
+    $base = Str::beforeLast($this->url, '/bring');
+    $setup = $base.'/launch';
+    $products = $base.'?tab=products&new=1';
+    $capture = function ($page, string $name) {
+        if (getenv('FIRST_MAKER_PRODUCT_FIXTURES')) {
+            $directory = storage_path('framework/testing/marketplace-bring');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+            file_put_contents($directory.'/first-product-'.$name.'.html', $page->getContent());
+        }
+    };
+    if (getenv('FIRST_MAKER_PRODUCT_FIXTURES')) {
+        $this->withVite();
+    }
+    $capture($this->get($setup)->assertOk()->assertSeeText('Start with a product')->assertSee($products.'#new-product'), 'setup');
+    $this->get($base)->assertOk()->assertSee($products.'#new-product');
+    $entry = $this->get($products)->assertOk()->assertSee('name="defer_delivery"', false);
+    expect($entry->getContent())->toMatch('/<details id="new-product" class="panel"\s+open\b/');
+    $capture($entry, 'entry');
+
+    $data = ['title' => 'First ash mug', 'price' => '29.50', 'description' => 'Wheel thrown', 'category' => 'Pottery',
+        'defer_delivery' => '1', 'submission_id' => (string) Str::uuid()];
+    $photo = fn () => UploadedFile::fake()->createWithContent('cup.jpg', file_get_contents(public_path('images/marketplace/categories/ceramics.jpg')));
+    $save = fn () => $this->withHeader('Accept', 'application/json')->post($base.'/listings', $data + ['photos' => [$photo()]]);
+    $url = $save()->assertOk()->json('url');
+    $save()->assertOk()->assertJsonPath('url', $url);
+    $listing = Listing::sole();
+    expect($listing->needsDeliverySetup())->toBeTrue()->and($listing->stock_quantity)->toBe(0);
+    expect(Storage::disk('public')->allFiles())->toHaveCount(1);
+    $this->flushHeaders();
+    $capture($this->get('https://marketsandmakers.test'.$url)->assertOk()->assertSeeText('Private draft · Add delivery for review'), 'saved');
+    $this->get($setup)->assertOk()->assertDontSeeText('Start with a product');
+
+    $this->maker->update(['status' => 'approved']);
+    $operator = \App\Models\User::factory()->create();
+    expect(fn () => app(\App\Services\Marketplace\MarketplaceCatalog::class)->approve($listing->fresh(), $operator))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class, 'Complete product photos, details, and delivery options first.');
+    $this->get('https://marketsandmakers.test/products/'.$listing->slug)->assertNotFound();
+    unset($data['submission_id']);
+    $this->post($base.'/listings', $data + ['listing_id' => $listing->id, 'shipping' => '1'])
+        ->assertSessionHasNoErrors()->assertRedirect();
+    expect($listing->fresh()->shipping)->toBeTrue()->and($listing->fresh()->needsDeliverySetup())->toBeFalse();
+    $this->withSession(['marketplace_identity' => Identity::create(['email' => 'unrelated@example.test', 'active' => true])->id])
+        ->post($base.'/listings', $data + ['listing_id' => $listing->id])->assertForbidden();
+});
+
 it('reopens the first saved product after a retry without duplicating its photos', function () {
     config(['marketplace.basket_design_preview' => true]);
     $base = Str::beforeLast($this->url, '/bring');
