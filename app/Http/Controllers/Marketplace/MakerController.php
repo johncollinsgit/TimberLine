@@ -218,9 +218,15 @@ class MakerController extends Controller
             throw $error->errorBag('listing')->redirectTo($target.($editing ? '#edit-product-'.$editing : '#new-product'));
         }
 
-        if ($draftFlow) {
-            return to_route('marketplace.public.maker.dashboard', ['id' => $id, 'tab' => 'products', 'detail' => 'product-'.$listing->id])
-                ->withFragment('edit-product-'.$listing->id)
+        if ($draftFlow || $request->filled('submission_id')) {
+            $target = route('marketplace.public.maker.dashboard', [
+                'id' => $maker->id, 'tab' => 'products', 'detail' => 'product-'.$listing->id,
+            ], false).($draftFlow ? '#edit-product-' : '#product-').$listing->id;
+            if ($request->expectsJson()) {
+                return response()->json(['url' => $target])->header('Cache-Control', 'private, no-store');
+            }
+
+            return redirect()->to($target, $draftFlow ? 302 : 303)
                 ->with('status', $listing->status === 'draft' ? 'Private draft saved.' : 'Listing saved for review.');
         }
 
@@ -261,6 +267,7 @@ class MakerController extends Controller
     {
         $required = $draft ? 'nullable' : 'required';
         $data = $request->validate([
+            'submission_id' => 'nullable|uuid|prohibits:listing_id',
             'listing_id' => 'nullable|integer', 'title' => $required.'|string|max:160', 'variant_label' => 'nullable|string|max:160',
             'category' => $required.'|string|max:80', 'description' => $required.'|string|max:10000', 'price' => [$required, 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'],
             'shipping' => 'nullable|boolean', 'pickup_location_ids' => 'nullable|array|max:10', 'pickup_location_ids.*' => 'integer', 'lead_time' => 'nullable|string|max:160',
@@ -291,6 +298,11 @@ class MakerController extends Controller
         $data['photos'] = $photos;
         $data['images'] = ($photos || $images) ? $images : ($listing?->images ?? []);
         $data['shipping'] = $request->boolean('shipping');
+        if (! $draft && ($submission = $data['submission_id'] ?? null)) {
+            unset($data['submission_id'], $data['price'], $data['image_urls']);
+
+            return $catalog->submitOnce($maker, $data, $submission);
+        }
 
         return $catalog->save($maker, $data, $listing, $draft);
     }

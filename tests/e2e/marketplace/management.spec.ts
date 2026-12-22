@@ -282,9 +282,9 @@ test('all real operator sections and maker hash destinations remain usable',asyn
     const productForm=page.locator('#new-product');
     const productSummary=productForm.locator(':scope > summary');
     await expect(addProduct).toHaveAttribute('href','#new-product');
-    await expect(productSummary).toHaveAccessibleName('Add a product');
     await addProduct.click();
     await expect(productForm).toHaveAttribute('open','');
+    await expect(productSummary).toHaveAccessibleName('Add a product');
     await expect(productForm.locator('input[name=title]')).toBeVisible();
     expect(errors).toEqual([]);expect(writes).toEqual([]);
 });

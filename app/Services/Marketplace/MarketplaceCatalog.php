@@ -8,6 +8,7 @@ use App\Models\Marketplace\InventoryAllocation;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Membership;
+use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\User;
 use App\Models\WebsiteInventoryMovement;
@@ -17,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Ramsey\Uuid\Uuid;
 
 class MarketplaceCatalog
 {
@@ -28,6 +30,55 @@ class MarketplaceCatalog
             Audit::query()->create(['identity_id' => $identity->id, 'action' => 'maker.applied', 'subject_id' => $maker->id]);
 
             return $maker;
+        });
+    }
+
+    public const PRODUCT_SUBMISSION = 'mm_product_submission';
+
+    public function submitOnce(Maker $maker, array $data, string $submission): Listing
+    {
+        $pickupIds = array_values(array_unique(array_map('intval', $data['pickup_location_ids'] ?? [])));
+        sort($pickupIds);
+        $content = [
+            'title' => $data['title'], 'variant_label' => $data['variant_label'] ?? null,
+            'category' => $data['category'], 'description' => $data['description'], 'price_cents' => $data['price_cents'],
+            'shipping' => $data['shipping'], 'pickup_location_ids' => $pickupIds, 'lead_time' => $data['lead_time'] ?? null,
+            'images' => $data['images'],
+        ];
+        $content['photos'] = array_map(static function ($photo) {
+            $digest = hash_file('sha256', $photo->getRealPath());
+            if ($digest === false) {
+                throw ValidationException::withMessages(['photos' => 'Choose your photos again.']);
+            }
+
+            return $digest;
+        }, $data['photos']);
+        $fingerprint = hash('sha256', json_encode($content, JSON_THROW_ON_ERROR));
+        $key = Uuid::uuid5(Uuid::NAMESPACE_URL, 'mm:product:'.$maker->id.':'.strtolower($submission))->toString();
+
+        return DB::transaction(function () use ($maker, $data, $fingerprint, $key): Listing {
+            Maker::whereKey($maker->id)->lockForUpdate()->firstOrFail();
+            $saved = Operation::where('uuid', $key)->where('kind', self::PRODUCT_SUBMISSION)->where('subject_id', $maker->id)->first();
+            if ($saved) {
+                if ($saved->payload['fingerprint'] !== $fingerprint) {
+                    throw ValidationException::withMessages(['submission_id' => 'This form already saved a product. Open it from Products to make changes.']);
+                }
+
+                return $maker->listings()->findOrFail($saved->result['listing_id']);
+            }
+
+            $created = $this->save($maker, $data);
+            try {
+                Operation::create(['uuid' => $key, 'kind' => self::PRODUCT_SUBMISSION, 'status' => 'complete', 'subject_id' => $maker->id,
+                    'payload' => ['fingerprint' => $fingerprint], 'result' => ['listing_id' => $created->id]]);
+            } catch (\Throwable $error) {
+                // The transaction cannot commit. Remove only the files written by this attempt.
+                $uploads = array_diff($created->images, $data['images']);
+                Storage::disk('public')->delete(array_values(array_map(fn ($url) => Str::after($url, '/storage/'), $uploads)));
+                throw $error;
+            }
+
+            return $created;
         });
     }
 

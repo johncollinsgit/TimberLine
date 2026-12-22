@@ -14,11 +14,13 @@
 @endphp
 <form action="/maker/{{ $maker->id }}/listings" method="post" enctype="multipart/form-data" class="form-grid listing-entry" data-listing-entry @if(!$editing?->images) data-needs-photos @endif>
     @csrf
-    @if($editing)<input type="hidden" name="listing_id" value="{{ $editing->id }}">@endif
-    @if($privateDraft)<input type="hidden" name="draft_revision" value="{{ $editing->revision }}">@endif
-    @unless($editing)
-        <input type="hidden" name="draft_request" value="{{ $restoring && Str::isUuid(old('draft_request')) ? old('draft_request') : (string) Str::uuid() }}">
-    @endunless
+    @if($editing)
+        <input type="hidden" name="listing_id" value="{{ $editing->id }}">
+        @if($privateDraft)<input type="hidden" name="draft_revision" value="{{ $editing->revision }}">@endif
+    @else
+        <input type="hidden" name="submission_id" value="{{ $restoring && is_string(old('submission_id')) && Str::isUuid(old('submission_id')) ? old('submission_id') : (string) Str::uuid() }}">
+        <input type="hidden" name="draft_request" value="{{ $restoring && is_string(old('draft_request')) && Str::isUuid(old('draft_request')) ? old('draft_request') : (string) Str::uuid() }}">
+    @endif
     @if($restoring)
         <div class="notice error full" role="alert">
             <strong>Check your product</strong>
@@ -58,7 +60,7 @@
     <label class="full">Product title<input name="title" value="{{ $value('title', $editing?->title) }}" required maxlength="160" placeholder="Speckled stoneware mug"></label>
     @if($canDraft)
         <div class="full listing-draft-action">
-            <button class="button secondary" name="listing_action" value="draft" formnovalidate>Save private draft</button>
+            <button class="button secondary" type="submit" name="listing_action" value="draft" formnovalidate>Save private draft</button>
         </div>
     @endif
     <label>Price ($)<input type="number" inputmode="decimal" name="price" value="{{ $value('price', $editing && (!$privateDraft || $editing->price_cents) ? number_format($editing->price_cents/100, 2, '.', '') : '') }}" required min="0.01" step="0.01" max="99999.99" placeholder="32.00"></label>
@@ -92,7 +94,16 @@
         @endif
     </fieldset>
     <div class="full listing-save-actions">
-        <button class="button" name="listing_action" value="submit">{{ $editing && !$privateDraft ? 'Save changes for review' : 'Submit listing for review' }}</button>
+        @if($canDraft)
+            <div data-listing-save-feedback class="listing-save-feedback" role="alert" tabindex="-1" hidden>
+                <strong></strong>
+                <ul hidden></ul>
+                <a data-listing-reopen href="{{ route('marketplace.public.maker.dashboard', ['id' => $maker->id, 'tab' => 'products']) }}" target="_blank" rel="noopener" class="button secondary compact" hidden>Open Products in a new tab</a>
+                <a data-listing-sign-in href="{{ route('marketplace.public.account', ['role' => 'maker', 'maker' => $maker->slug]) }}" target="_blank" rel="noopener" class="button secondary compact" hidden>Sign in</a>
+            </div>
+            <p data-listing-save-progress role="status"></p>
+        @endif
+        <button class="button" type="submit" name="listing_action" value="submit" data-listing-save>{{ $editing && !$privateDraft ? 'Save changes for review' : 'Submit listing for review' }}</button>
         @if($editing && !$privateDraft)<p class="fine-print">Changes need review. Paid orders keep their original terms.</p>@endif
     </div>
 </form>
