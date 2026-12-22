@@ -75,6 +75,9 @@ class MemberSession
             return ['return_clip' => $clip];
         }
         $view = $intent['return_to'] ?? null;
+        if ($view === 'posts') {
+            return ['return_to' => $view];
+        }
         if (is_string($view) && preg_match(self::SHOPPER_RETURN, $view)) {
             return ['return_to' => $view];
         }
@@ -93,6 +96,9 @@ class MemberSession
     {
         if ($view === 'orders') {
             return redirect()->route('marketplace.public.account.orders');
+        }
+        if ($view === 'posts') {
+            return to_route('marketplace.public.community.mine');
         }
         if (! $view || ! preg_match('/^(receipt|again)-([1-9][0-9]{0,17})$/D', $view, $match)) {
             return null;

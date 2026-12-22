@@ -20,7 +20,7 @@
     if ($revision) $scope .= '-edit-'.$revision->id.'-'.$version;
     $defaults = [
         'request_key' => $revision?->request_key, 'body' => $revision?->body, 'heading' => $saved['title'] ?? null,
-        'product' => $saved['product'] ?? null, 'market' => $saved['event'] ?? null,
+        'product' => $saved['product'] ?? null, 'market' => $saved['event'] ?? null, 'video_ref' => $saved['video_ref'] ?? null,
         'vendor' => $saved['vendor'] ?? null, 'story_format' => $saved['format'] ?? null,
     ];
     $retry = old('draft_scope') === $scope;
@@ -31,6 +31,7 @@
     $confirmedRecapCount = $past ? count(array_intersect($recapSelected, $vendors->keys()->all())) : 0;
     $recapLimit = \App\Services\Marketplace\StudioStories::RECAP_MAKER_LIMIT;
     $selectedMarket = (int) $prior('market', $market ?? 0);
+    $selectedVideo = $prior('video_ref');
     $key = $prior('request_key');
     $name = $writingForShop ? $maker->name : $event->name;
     $back = $writingForShop ? route('marketplace.public.maker.dashboard', $maker->id) : route('marketplace.public.organizer.dashboard', ['date' => $event->id, 'when' => $past ? 'past' : null]);
@@ -114,8 +115,10 @@
                 </div>
                 <div class="studio-photo" data-photo-fields>
                     <img data-photo-preview hidden alt="Selected photo">
-                    <label>Describe your photo<input name="alt" maxlength="200" value="{{ $prior('alt') }}" placeholder="What’s in the picture?"></label>
-                    <button type="button" class="studio-btn" data-remove-photo hidden>Remove photo</button>
+                    <div class="studio-photo-details">
+                        <label>Describe your photo<input name="alt" maxlength="200" value="{{ $prior('alt') }}" placeholder="What’s in the picture?"></label>
+                        <button type="button" class="studio-btn" data-remove-photo hidden>Remove photo</button>
+                    </div>
                 </div>
             @endif
             @if(!$direct && $past && ($vendors->isNotEmpty() || $recapSelected))
@@ -151,24 +154,43 @@
                 <span class="sr-only">Your update</span>
                 <textarea name="body" rows="3" maxlength="{{ $writingForShop && !$thanks ? 12000 : 3000 }}" placeholder="{{ $thanks ? 'Who made your day?' : ($writingForShop ? 'What’s new in your studio?' : 'What would you like to share?') }}">{{ $prior('body', $thanks ? 'Thank you, '.$neighbor->name.'!' : '') }}</textarea>
             </label>
-            @if($writingForShop && !$thanks && ($products->isNotEmpty() || $events->isNotEmpty()))
+            @if($writingForShop && !$thanks && ($products->isNotEmpty() || $events->isNotEmpty() || $videos->isNotEmpty() || $selectedVideo))
                 <div class="studio-picks">
                     @if($products->isNotEmpty())
-                        <label>Link a product<select name="product">
+                        <label data-product-fallback>Link a product<select name="product">
                             <option value="">No product</option>
                             @foreach($products as $code => $product)
-                                <option value="{{ $code }}" @selected($code === $prior('product'))>{{ $product['label'] }}</option>
+                                <option value="{{ $code }}" @selected($code === $prior('product'))
+                                    data-photo="{{ $product['photo'] ?? '' }}" data-price="{{ $product['price'] ?? '' }}"
+                                    data-source="{{ $product['source'] ?? '' }}">{{ $product['label'] }}</option>
                             @endforeach
                         </select></label>
+                        <button hidden class="studio-product-field" type="button" aria-haspopup="dialog" data-pick-product>
+                            <span>Link a product</span>
+                            <span class="studio-choice"><span data-choice-text>No product</span>
+                                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                            </span>
+                        </button>
                     @endif
                     @if($events->isNotEmpty())
-                        <label>Link a market<select name="market">
+                        <label data-market-picker>Link a market<select name="market">
                             <option value="">No market</option>
                             @foreach($events as $eventId => $date)
                                 <option value="{{ $eventId }}" data-label="{{ $date['label'] }}" @selected($eventId === $selectedMarket)>{{ $date['option'] }}</option>
                             @endforeach
                         </select></label>
                         <small aria-live="polite" data-market-label>{{ $events->get($selectedMarket)['label'] ?? '' }}</small>
+                    @endif
+                    @if($videos->isNotEmpty() || $selectedVideo)
+                        <label data-video-picker>Link a video<select name="video_ref">
+                            <option value="">No video</option>
+                            @if($selectedVideo && !$videos->has($selectedVideo))
+                                <option value="{{ $selectedVideo }}" selected>Video unavailable</option>
+                            @endif
+                            @foreach($videos as $reference => $video)
+                                <option value="{{ $reference }}" @selected($reference === $selectedVideo)>{{ $video->format === 'short' ? 'Short' : 'Video' }} · {{ $video->title }}</option>
+                            @endforeach
+                        </select></label>
                     @endif
                 </div>
             @endif
@@ -178,6 +200,9 @@
         </div>
     </form>
 </section>
+@if($writingForShop && !$thanks && $products->isNotEmpty())
+    @include('marketplace.community.product-picker')
+@endif
 @push('scripts')
-    @include('marketplace.community.story-draft')
+    @vite('resources/js/marketplace-story-draft.js')
 @endpush

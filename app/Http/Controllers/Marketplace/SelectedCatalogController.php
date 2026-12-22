@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\ChannelVariant;
+use App\Models\Marketplace\CommunityEntry;
 use App\Services\Marketplace\HostedShopPay;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceHostedShopify;
@@ -18,14 +19,29 @@ class SelectedCatalogController extends Controller
 {
     public function visit(Request $request, int $selection, ShopifySelectedCatalog $catalog)
     {
-        $row = ChannelVariant::publiclyVisible()->findOrFail($selection);
-        $catalog->refresh($row->id);
-        $row = ChannelVariant::publiclyVisible()->findOrFail($row->id);
-        abort_unless($row->snapshot['available'], 410, 'This variant is sold out at the maker’s store.');
+        $viewer = app(MarketplaceAccess::class)->identity($request);
+        $story = null;
+        if ($request->filled('story')) {
+            $story = CommunityEntry::visible()->forParticipant($viewer)->whereNull('parent_id')
+                ->where('actor_kind', 'maker')->findOrFail($request->integer('story'));
+            abort_unless(($story->story_context['product'] ?? null) === 'selection:'.$selection, 404);
+        }
+        $lookup = fn () => ChannelVariant::publiclyVisible()
+            ->when($story, fn ($query) => $query->where('maker_id', $story->maker_id))->find($selection);
+        $row = $lookup();
+        if ($row) {
+            $catalog->refresh($row->id);
+            $row = $lookup();
+        }
+        // A shopper may have opened the feed before the maker withdrew the option.
+        if ($story && ! ($row?->snapshot['available'] ?? false)) {
+            return redirect()->route('marketplace.public.community.show', $story->id);
+        }
+        abort_unless($row, 404);
+        abort_unless($row->snapshot['available'] ?? false, 410, 'This variant is sold out at the maker’s store.');
 
         $canBuy = app(\App\Services\Marketplace\StoreOrderChannels::class)->ready($row);
         $canShopPay = $canBuy && MarketplaceHostedShopify::offersShopPay($row);
-        $viewer = app(MarketplaceAccess::class)->identity($request);
         $saved = $viewer && app(\App\Services\Marketplace\CustomerFavorites::class)->savedSelections($viewer)->whereKey($row->id)->exists();
 
         $options = ChannelVariant::publiclyVisible()->where($row->only([

@@ -35,6 +35,7 @@ export default defineConfig(() => ({
         'resources/js/marketplace-install.js',
         'resources/js/website-shop-pay.js',
         'resources/js/marketplace-management.js',
+        'resources/js/marketplace-story-draft.js',
         'resources/js/marketplace-organizer-desk.js',
         'resources/js/marketplace-buyer-orders.js',
         'resources/js/app.js',

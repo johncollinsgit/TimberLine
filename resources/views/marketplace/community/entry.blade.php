@@ -2,7 +2,7 @@
     $storyLikes = (int) $entry->likes_count;
     $storyComments = (int) $entry->replies_count;
 @endphp
-<article class="community-entry{{ $entry->parent_id ? ' community-reply' : '' }}" id="community-{{ $entry->id }}">
+<article class="community-entry{{ $entry->parent_id ? ' community-reply' : '' }}" id="community-{{ $entry->id }}" @if(isset($entry->story_context['video_ref'])) data-watch-card @endif>
     <header class="community-byline">
         @if(isset($profilePerson))
             @include('marketplace.social.shopper-avatar', ['person'=>$profilePerson])

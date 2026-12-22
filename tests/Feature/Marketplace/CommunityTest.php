@@ -5,6 +5,7 @@ use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\CommunityPhoto;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Market;
@@ -13,7 +14,10 @@ use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 beforeEach(function (): void {
@@ -122,6 +126,37 @@ describe('maker workspace posts', function (): void {
             expect(CommunityEntry::sole()->status)->toBe('pending')->and(CommunityPhoto::sole()->alt)->toBe('Blue bowls');
         })->with(['maker', 'organizer']);
 
+        it('returns to the member’s own post drafts after signing in from an expired editor', function (string $role) {
+            config(['marketplace.basket_design_preview' => true]);
+            $chooser = $this->community.'/mine';
+            $account = $this->market.'/account';
+            $context = ['role' => 'customer', 'return_to' => 'posts'];
+            $login = $account.'?'.http_build_query($context);
+            $editor = $role === 'maker' ? $this->compose : $this->storyRoute;
+            $member = $role === 'maker' ? $this->shopper : $this->other;
+            $unrelated = $role === 'maker' ? $this->storyRoute : $this->compose;
+            IdentityFactor::create(['identity_id' => $member->id, 'version' => 1, 'password_hash' => Hash::make('studio-fixture-password')]);
+            $this->withSession(['marketplace_identity' => null])->get($editor)->assertRedirect($login);
+            $this->get($chooser)->assertRedirect($login);
+            $this->getJson($editor)->assertForbidden();
+            if (getenv('STUDIO_RECOVERY_FIXTURES')) {
+                $this->withVite();
+            }
+            $page = $this->get($login)->assertOk()->assertSee('Sign in to continue your draft.')
+                ->assertSee('name="return_to" value="posts"', false);
+            if (getenv('STUDIO_RECOVERY_FIXTURES')) {
+                $path = storage_path('framework/testing/basket-review');
+                \Illuminate\Support\Facades\File::ensureDirectoryExists($path);
+                file_put_contents($path.'/studio-'.$role.'-signin.html', $page->getContent());
+            }
+            $this->post($account.'/password', $context + ['email' => $member->email, 'password' => 'studio-fixture-password'])->assertRedirect($chooser);
+            $this->get($chooser)->assertOk()->assertSee('Unsent posts');
+            $this->get($editor)->assertOk();
+            $this->get($unrelated)->assertForbidden();
+            $this->get($login)->assertRedirect($chooser);
+            $this->assertDatabaseCount('marketplace_community_entries', 0);
+        })->with(['maker', 'organizer']);
+
         it('repairs a pending introduction without approving a stale version or losing the post', function () {
             $this->withSession(['marketplace_identity' => $this->other->id])->post($this->storyRoute, [...$this->intro, 'body' => 'Meet Clay Studio this Saturday.'])->assertRedirect();
             $entry = CommunityEntry::sole();
@@ -222,6 +257,178 @@ describe('maker workspace posts', function (): void {
             $this->get($thread)->assertOk()->assertSeeText('Booth 9')->assertDontSeeText('Booth B4')->assertDontSeeText('Breakfast bowl');
             $this->event->update(['status' => 'cancelled']);
             $this->get($thread)->assertOk()->assertDontSeeText('Market details')->assertDontSeeText('Booth 9');
+        });
+
+        it('links only the makers own published video revision and keeps the post when it changes', function () {
+            config(['marketplace.basket_design_preview' => true]);
+            $disk = Storage::fake('marketplace_video');
+            $make = function (string $title, array $fields = []) use ($disk) {
+                $file = 'render/'.Str::slug($title).'.mp4';
+                $disk->put($file, 'isolated video fixture');
+                $disk->put($file.'.jpg', file_get_contents(public_path('images/marketplace/categories/ceramics.jpg')));
+
+                return MakerVideo::create([...[
+                    'maker_id' => $this->maker->id, 'title' => $title, 'format' => 'short', 'source_path' => 'raw/'.$file,
+                    'source_type' => 'video/mp4', 'render_path' => $file, 'status' => 'approved', 'publish_at' => now(), 'revision' => 2,
+                ], ...$fields]);
+            };
+            $capture = function ($page, string $name) {
+                if (getenv('STORY_VIDEO_FIXTURES')) {
+                    $path = storage_path('framework/testing/basket-review');
+                    \Illuminate\Support\Facades\File::ensureDirectoryExists($path);
+                    file_put_contents($path.'/story-video-'.$name.'.html', $page->getContent());
+                }
+            };
+            if (getenv('STORY_VIDEO_FIXTURES')) {
+                $this->withVite();
+                $capture($this->get($this->compose)->assertOk()->assertDontSeeText('Link a video'), 'before');
+            }
+            $clip = $make('Glazing the breakfast bowl');
+            $film = $make('From clay to kiln', ['format' => 'long']);
+            $later = $make('Scheduled clip', ['publish_at' => now()->addDay()]);
+            $draft = $make('Private clip', ['status' => 'draft']);
+            $missing = $make('Missing render', ['render_path' => 'render/missing.mp4']);
+            $outside = Maker::create(['slug' => 'other-kiln', 'name' => 'Other Kiln', 'city' => 'Easley', 'story' => 'Local clay.', 'status' => 'approved']);
+            $foreign = $make('Other shop clip', ['maker_id' => $outside->id]);
+            $unlisted = $make('Unlisted clip', ['status' => 'unlisted']);
+            $page = $this->get($this->compose)->assertOk()->assertSeeText('Glazing the breakfast bowl')->assertSeeText('From clay to kiln');
+            $capture($page, 'editor');
+            foreach ([$later, $draft, $missing, $foreign, $unlisted] as $unavailable) {
+                $page->assertDontSeeText($unavailable->title);
+                $this->post($this->compose, [...$this->journal, 'video_ref' => $unavailable->id.':2'])->assertSessionHasErrors('video_ref');
+            }
+            $this->post($this->compose, [...$this->journal, 'video_ref' => $clip->id.':1'])->assertSessionHasErrors('video_ref');
+            $this->post($this->compose, [...$this->journal, 'video_ref' => 'https://outside.test/film'])->assertSessionHasErrors('video_ref');
+            expect(CommunityEntry::count())->toBe(0);
+            $story = [...$this->journal, 'video_ref' => $clip->id.':2',
+                'body' => 'I dip each breakfast bowl twice before it goes into the kiln. The oatmeal glaze comes out a little different every time.'];
+            $this->post($this->compose, $story)->assertRedirect($this->community.'/mine');
+            $this->post($this->compose, $story)->assertRedirect($this->community.'/mine');
+            $post = CommunityEntry::sole();
+            $thread = $this->community.'/posts/'.$post->id;
+            $short = $this->market.'/watch/'.$clip->id.'?story_revision=2';
+            expect($post->story_context['video_ref'])->toBe($clip->id.':2');
+            $this->withSession(['marketplace_identity' => $this->other->id])->get($thread)->assertNotFound();
+            $this->actingAs($this->operator)->post($this->review.'/'.$post->id, ['action' => 'approve'])->assertRedirect();
+            session()->forget('status');
+            $capture($this->get($thread)->assertOk()->assertSee($short)->assertSeeText('Watch Short')
+                ->assertSeeText('Breakfast bowl')->assertSeeText('Booth B4'), 'post');
+            $capture($this->get($this->market.'/stories')->assertOk()->assertSee($short), 'feed');
+            $capture($this->get($short)->assertOk()->assertSee('data-clips')->assertSeeText($clip->title), 'short');
+            $poster = $this->market.'/watch/'.$clip->id.'/poster.jpg?story_revision=2';
+            $this->get($poster)->assertOk();
+            $this->withSession(['marketplace_identity' => $this->shopper->id]);
+            $this->post($this->compose, [...$story, 'story_format' => 'update', 'body' => 'A tour of our kiln.', 'request_key' => (string) Str::uuid(),
+                'video_ref' => $film->id.':2'])->assertRedirect();
+            $waiting = CommunityEntry::latest('id')->firstOrFail();
+            expect($waiting->status)->toBe('pending');
+            $film->update(['revision' => 3]);
+            $this->post($this->review.'/'.$waiting->id, ['action' => 'approve'])->assertConflict();
+            $this->get($this->compose.'?revise='.$waiting->id)->assertOk()->assertSeeText('Video unavailable');
+            $repair = ['request_key' => $waiting->request_key, 'edit_entry' => $waiting->id, 'story_version' => 0,
+                'story_format' => 'update', 'body' => 'A tour of our kiln.'];
+            $this->post($this->compose, [...$story, ...$repair, 'video_ref' => $film->id.':3'])->assertRedirect();
+            $this->post($this->review.'/'.$waiting->id, ['action' => 'approve', 'story_version' => 1])->assertRedirect();
+            $long = $this->market.'/watch/'.$film->id.'?story_revision=3';
+            $capture($this->get($this->community.'/posts/'.$waiting->id)->assertOk()->assertSee($long)->assertSeeText('Watch video'), 'long-post');
+            $capture($this->get($long)->assertOk()->assertSeeText($film->title), 'long');
+            $clip->update(['revision' => 3]);
+            $capture($this->get($thread)->assertOk()->assertSeeText('The oatmeal glaze comes out a little different every time.')
+                ->assertDontSee($short)->assertDontSeeText('Watch Short'), 'withdrawn');
+            $this->get($short)->assertNotFound();
+            $this->get($poster)->assertNotFound();
+        });
+
+        it('keeps the featured Shopify option with its maker, photo and current price from draft through reopening', function () {
+            Http::fake();
+            $tenant = \App\Models\Tenant::create(['name' => 'Clay shop', 'slug' => 'clay-shop']);
+            $this->maker->update(['tenant_id' => $tenant->id]);
+            $shop = \App\Models\ShopifyStore::create(['tenant_id' => $tenant->id, 'shop_domain' => 'clay.myshopify.com',
+                'store_key' => 'clay', 'store_role' => 'retail', 'installed_at' => now(), 'access_token' => 'synthetic']);
+            $make = function (string $finish, int $id) use ($shop) {
+                return \App\Models\Marketplace\ChannelVariant::create(['maker_id' => $this->maker->id, 'shopify_store_id' => $shop->id,
+                    'shop_domain' => $shop->shop_domain, 'product_id' => '100024', 'variant_id' => (string) $id, 'inventory_item_id' => '7'.$id,
+                    'title' => 'Stoneware cup', 'checked_at' => now(), 'visible' => true,
+                    'snapshot' => ['option' => $finish, 'price_cents' => 2400, 'available' => true,
+                        'stock' => 73381, 'photo' => '/images/marketplace/categories/ceramics.jpg']]);
+            };
+            $cup = $make('Oat', 926171);
+            $other = $make('Moss', 926172);
+            $other->update(['snapshot' => [...$other->snapshot, 'price_cents' => 2800]]);
+            $stale = $make('Old glaze', 926173);
+            $stale->update(['checked_at' => now()->subHours(2)]);
+            $hidden = $make('Hidden finish', 926174);
+            $hidden->update(['visible' => false]);
+            $sold = $make('Sold finish', 926175);
+            $sold->update(['snapshot' => [...$sold->snapshot, 'available' => false]]);
+            $foreign = $make('Other shop finish', 926176);
+            $seller = Maker::create(['slug' => 'elsewhere', 'name' => 'Other shop', 'city' => 'Easley', 'status' => 'approved', 'story' => 'Other pots']);
+            $foreign->update(['maker_id' => $seller->id]);
+            $capture = function ($response, string $name) {
+                if (getenv('STORY_PRODUCT_FIXTURES')) {
+                    $dir = storage_path('framework/testing/basket-review');
+                    \Illuminate\Support\Facades\File::ensureDirectoryExists($dir);
+                    file_put_contents($dir.'/story-product-'.$name.'.html', $response->getContent());
+                }
+            };
+            if (getenv('STORY_PRODUCT_FIXTURES')) {
+                $this->withVite();
+                config(['marketplace.basket_design_preview' => true]);
+            }
+            $editor = $this->get($this->compose)->assertOk();
+            $capture($editor, 'editor');
+            $post = [...$this->note, 'story_format' => 'update', 'body' => 'Oat glaze is back from the kiln.', 'product' => 'selection:'.$cup->id];
+            $this->post($this->compose, [...$post, 'product' => null, 'request_key' => (string) Str::uuid()])->assertRedirect();
+            $plain = CommunityEntry::sole();
+            $this->actingAs($this->operator)->post($this->review.'/'.$plain->id, ['action' => 'approve'])->assertRedirect();
+            $capture($this->get($this->community.'/posts/'.$plain->id)->assertOk(), 'plain');
+            $editor->assertSeeText('Stoneware cup · Oat')->assertSeeText('Stoneware cup · Moss')->assertSeeText('Breakfast bowl')
+                ->assertDontSee('926171')->assertDontSee('73381')->assertDontSee('clay.myshopify.com');
+            foreach ([$foreign, $hidden, $sold, $stale] as $invalid) {
+                $editor->assertDontSee($invalid->snapshot['option']);
+                $this->post($this->compose, [...$post, 'product' => 'selection:'.$invalid->id])->assertSessionHasErrors('product');
+            }
+            $this->post($this->compose, $post)->assertRedirect($this->community.'/mine');
+            $this->post($this->compose, $post)->assertRedirect($this->community.'/mine');
+            $entry = CommunityEntry::where('status', 'pending')->sole();
+            expect($entry->story_context)->toBe(['format' => 'update', 'product' => $post['product']]);
+            $review = $this->review.'/'.$entry->id;
+            $thread = $this->community.'/posts/'.$entry->id;
+            $url = $this->market.'/shop/store/'.$cup->id;
+            $this->get($this->compose.'?revise='.$entry->id)->assertSee('value="'.$post['product'].'" selected', false);
+            $cup->update(['snapshot' => [...$cup->snapshot, 'available' => false]]);
+            $this->post($review, ['action' => 'approve'])->assertConflict();
+            $this->get($this->community.'/mine')->assertSeeText('Fix post');
+            $this->get($thread)->assertNotFound();
+            $cup->update(['snapshot' => [...$cup->snapshot, 'available' => true, 'price_cents' => 2600]]);
+            $this->post($review, ['action' => 'approve'])->assertRedirect();
+            $this->get($this->community.'/mine')->assertOk();
+            $this->withSession(['marketplace_identity' => $this->other->id]);
+            $storyUrl = $url.'?story='.$entry->id;
+            $public = $this->get($thread)->assertOk()->assertSee($storyUrl)->assertSeeText('Stoneware cup · Oat')
+                ->assertSeeText('$26.00')->assertDontSeeText('$24.00')->assertDontSee('926171')->assertDontSee('73381')
+                ->assertDontSee('clay.myshopify.com')->assertDontSeeText('Moss');
+            $capture($public, 'post');
+            $this->get($this->market.'/stories')->assertSee($storyUrl);
+            $catalog = $this->mock(\App\Services\Marketplace\ShopifySelectedCatalog::class);
+            $this->get($url.'?story='.$plain->id)->assertNotFound();
+            $catalog->shouldReceive('refresh')->once()->with($cup->id);
+            $capture($this->get($storyUrl)->assertOk()->assertSeeText('Oat')->assertSeeText('$26.00'), 'item');
+            $catalog->shouldReceive('refresh')->once()->with($cup->id)->andReturnUsing(function () use ($cup) {
+                $cup->update(['snapshot' => [...$cup->snapshot, 'available' => false]]);
+            });
+            $this->get($storyUrl)->assertRedirect($thread);
+            $unavailable = $this->get($thread)->assertOk()->assertDontSee($url)->assertDontSeeText('Moss')
+                ->assertSeeText($post['body'])->assertSeeText('Shop Clay Studio');
+            $capture($unavailable, 'unavailable');
+            $cup->update(['visible' => false]);
+            $this->get($storyUrl)->assertRedirect($thread);
+            $this->get($url)->assertNotFound();
+            $this->get($thread)->assertDontSee($url)->assertDontSeeText('$26.00');
+            $cup->update(['visible' => true, 'snapshot' => [...$cup->snapshot, 'available' => true]]);
+            $shop->update(['installed_at' => null]);
+            $this->get($thread)->assertDontSee($url)->assertDontSeeText('Stoneware cup');
+            Http::assertNothingSent();
         });
 
         it('rejects foreign products, revoked links and invalid stock before publishing', function () {

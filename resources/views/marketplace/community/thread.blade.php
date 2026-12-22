@@ -1,9 +1,12 @@
 @extends('marketplace.layout')
+@if(isset($post->story_context['video_ref']))
+    @push('head') @vite('resources/js/marketplace-videos.js') @endpush
+@endif
 @section('title', 'Story and comments')
 @section('page-class', 'stories-page')
 @section('hide-footer', true)
 @section('content')
-<div class="page-shell community-page story-thread">
+<div class="page-shell community-page story-thread" data-watch-story>
     <a class="thread-back" href="{{ route('marketplace.public.stories') }}#community-{{ $post->id }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'next']) {{ ($basketPreview ?? false) ? 'Community' : 'Stories' }}</a>
     <h1 class="sr-only">Story and comments</h1>
     @include('marketplace.community.entry', ['entry' => $post, 'fullStory' => true])

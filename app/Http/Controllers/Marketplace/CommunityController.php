@@ -18,6 +18,7 @@ use App\Services\Marketplace\MakerUpdates;
 use App\Services\Marketplace\MarketCovers;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
+use App\Services\Marketplace\MemberSession;
 use App\Services\Marketplace\StudioStories;
 use App\Services\Marketplace\TopComment;
 use App\Services\Marketplace\VideoComments;
@@ -127,7 +128,7 @@ class CommunityController extends Controller
     {
         $viewer = $this->access->identity($request);
         if (! $viewer) {
-            return redirect()->route('marketplace.public.account');
+            return MemberSession::orderSignIn('posts');
         }
         $entries = CommunityEntry::where('identity_id', $viewer->id)->with('photo')->latest('id')->paginate(15);
 
@@ -145,15 +146,23 @@ class CommunityController extends Controller
 
     public function makerUpdate(Request $request, int $id, MakerUpdates $updates)
     {
+        $viewer = $this->access->identity($request);
+        if (! $viewer) {
+            abort_if($request->expectsJson(), 403);
+
+            return MemberSession::orderSignIn('posts');
+        }
         $maker = $this->access->maker($request, $id);
         abort_unless($maker->status === 'approved', 403);
+        abort_unless($this->authors->choices($viewer)->has('maker:'.$id), 403);
 
-        $viewer = $this->access->identity($request);
-        abort_unless($viewer && $this->authors->choices($viewer)->has('maker:'.$id), 403);
+        $revision = $this->stories->editor($request, $viewer, 'maker', $id);
+        $selectedVideo = old('video_ref', $revision?->story_context['video_ref'] ?? null);
 
         return view('marketplace.maker-update', [
-            'revision' => $this->stories->editor($request, $viewer, 'maker', $id),
+            'revision' => $revision,
             'maker' => $maker, 'viewer' => $viewer, 'studio' => MakerVideo::invited($id), 'products' => $this->stories->products($maker),
+            'videos' => $request->filled('neighbor') ? collect() : $this->stories->videos($maker, is_string($selectedVideo) ? $selectedVideo : null),
             ...$updates->context($request, $maker),
         ]);
     }
@@ -171,6 +180,7 @@ class CommunityController extends Controller
 
             return $this->receipt($item);
         }
+        $request->validate(['video_ref' => 'prohibited']);
         $this->submit($request, $photos, null, $context['footer']);
 
         return redirect()->route('marketplace.public.maker.dashboard', $id)->with('status', 'Update submitted for review.');
@@ -179,7 +189,11 @@ class CommunityController extends Controller
     public function organizerStory(Request $request, int $id)
     {
         $viewer = $this->access->identity($request);
-        abort_unless($viewer, 403);
+        if (! $viewer) {
+            abort_if($request->expectsJson(), 403);
+
+            return MemberSession::orderSignIn('posts');
+        }
         $event = $this->stories->organizer($viewer, $id);
 
         return view('marketplace.community.organizer-story', [

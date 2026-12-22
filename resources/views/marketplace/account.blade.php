@@ -54,6 +54,7 @@
             <p class="account-entry-note">{{ match (Str::before($context['return_to'], '-')) {
                 'orders' => 'Sign in to see your orders.',
                 'receipt' => 'Sign in to see your receipt.',
+                'posts' => 'Sign in to continue your draft.',
                 'again' => 'Shop again · Check today’s prices and availability.',
                 'following' => 'You’ll return to Following.',
                 default => 'You’ll return to the discussion.',

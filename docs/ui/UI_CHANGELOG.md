@@ -18,6 +18,10 @@ After closing, use **Write a recap** on the organizer dashboard. A shopper can r
 
 Open Saved, Liked or Top 8 directly. Each product links to its maker below the price. The private maker list shows its sharing status before the rankings and keeps the share and revoke controls together. The shared page omits private product choices and editing controls.
 
+## Maker & Basket · Shop a post · December 21, 2026
+
+**Link a product** now opens a searchable list with thumbnail, finish and price. Makers can change or remove the selection before review. Shoppers see the current price and **View product** on the post. If that option sells out, the post offers the maker’s shop.
+
 ## Maker & Basket · Returning to checkout · December 21, 2026
 
 An idle checkout linked to a Stripe customer hides the order summary, email and payment controls when you leave the tab. Returning rechecks the signed-in buyer and the existing checkout. A connection problem offers **Try again** and **Back to bag**. Trying again checks access only. **Place order** still requires a separate action.
