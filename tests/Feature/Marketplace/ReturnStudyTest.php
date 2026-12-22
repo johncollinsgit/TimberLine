@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Marketplace\Audit;
+use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\EventPickupLine;
 use App\Models\Marketplace\Identity;
@@ -12,6 +13,8 @@ use App\Models\Marketplace\Order;
 use App\Models\Marketplace\Store;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Marketplace\ChannelPrivacy;
+use App\Services\Marketplace\MarketplaceHostedShopify;
 use App\Services\Marketplace\ReturnReport;
 use App\Services\Marketplace\ReturnStudy;
 use Illuminate\Routing\RouteCollection;
@@ -178,10 +181,60 @@ it('shows a private HQ report without customer data and excludes reversed and te
     ($this->capture)($this->report, 'report');
     $this->get($this->report)->assertOk()->assertSee('Bought again within 60 days')->assertSee('1 of 3')
         ->assertDontSee('Private damaged parcel')->assertDontSee($this->buyer->email)->assertDontSee('MB-1')->assertSee('Unknown');
+    $partiallyRefunded = $repeat->order;
+    $partiallyRefunded->update(['status' => 'partially_refunded']);
+    $repeat->update(['refunded_quantity' => 1]);
+    expect(($this->stats)())->toMatchArray(['repeat' => 1, 'fulfilled' => 2, 'refunded' => 2]);
+    $partiallyRefunded->update(['fulfillment_details' => ['unallocated_refunds' => ['fixture']]]);
+    expect(($this->stats)())->toMatchArray(['repeat' => 0, 'fulfilled' => 1, 'refunded' => 2]);
+    $partiallyRefunded->update(['fulfillment_details' => []]);
     $repeat->update(['refunded_quantity' => 2]);
     expect(($this->stats)())->toMatchArray(['repeat' => 0, 'fulfilled' => 1, 'refunded' => 2]);
     Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->buyer->id, 'active' => false, 'role' => 'owner']);
     expect(($this->stats)())->toMatchArray(['paid' => 0, 'repeatEligible' => 0]);
+});
+
+it('reports only confirmed Shopify handoffs in the study window without treating them as repeat marketplace purchases', function () {
+    $this->freezeSecond();
+    ($this->enroll)();
+    $this->travel(3)->days();
+    $snapshot = ['mode' => 'live', 'maker_id' => $this->maker->id, 'domain' => 'fixture-shop.myshopify.com'];
+    $record = function (int $id, array $checkout = [], array $receipt = []) use ($snapshot) {
+        return Checkout::create($checkout + [
+            'uuid' => Str::uuid(), 'session_hash' => 'fixture', 'identity_id' => $this->buyer->id,
+            'provider' => MarketplaceHostedShopify::PROVIDER, 'group_key' => 'shop:'.$this->maker->id,
+            'status' => 'paid', 'paid_at' => now(), 'expires_at' => now()->addDay(), 'provider_order_gid' => 'gid://shopify/Order/'.$id,
+            'snapshot' => $snapshot, 'provider_cart' => ['receipt' => $receipt + [
+                'number' => 'PRIVATE-HANDOFF-'.$id, 'test' => false, 'fee_cents' => 75, 'gross_cents' => 1200,
+                'refund_cents' => 0, 'merchandise_cents' => 1200, 'units' => 1, 'fulfillment' => 'FULFILLED',
+            ]],
+        ]);
+    };
+    $record(1);
+    $record(1, ['provider_order_gid' => ChannelPrivacy::orderReferences('gid://shopify/Order/1')[0]]);
+    $record(2, ['status' => 'partially_refunded'], ['refund_cents' => 500, 'merchandise_cents' => 700, 'fulfillment' => 'UNFULFILLED']);
+    $record(3, ['status' => 'refunded'], ['refund_cents' => 1200, 'merchandise_cents' => 0, 'units' => 0]);
+    $record(4, [], ['fulfillment' => null]);
+    $record(5, [], ['test' => true]);
+    $record(6, [], ['fee_cents' => null]);
+    $record(7, ['paid_at' => now()->subDays(4)]);
+    $record(8, ['paid_at' => now()->addDay()]);
+    $record(9, ['identity_id' => $this->vendor->id]);
+    $record(10, ['group_key' => 'shop:9999']);
+    $record(11, ['snapshot' => ['mode' => 'test', ...\Illuminate\Support\Arr::except($snapshot, 'mode')]]);
+    $staffShop = Maker::create(['name' => 'Staff Shop', 'slug' => 'staff-shop', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Internal fixture']);
+    Membership::create(['maker_id' => $staffShop->id, 'identity_id' => $this->buyer->id, 'role' => 'owner', 'active' => false]);
+    $record(12, ['group_key' => 'shop:'.$staffShop->id, 'snapshot' => [...$snapshot, 'maker_id' => $staffShop->id]]);
+    expect(($this->stats)())->toMatchArray(['shopifyPaid' => 4, 'shopifyRefunded' => 2, 'shopifyRetained' => 3,
+        'shopifyWithStatus' => 2, 'shopifyFulfilled' => 1, 'buyers' => 0, 'repeatEligible' => 0, 'repeat' => 0]);
+    expect(($this->state)()->payload)->toHaveKeys(['since'])->and(count(($this->state)()->payload))->toBe(1);
+    $this->actingAs($this->operator)->get($this->report)->assertOk()->assertSeeText('Shopify handoffs')->assertSeeText('0 marketplace buyers')
+        ->assertSeeText('2 of 3')->assertSeeText('1 of 2')->assertDontSee('PRIVATE-HANDOFF')->assertDontSee('fixture-shop.myshopify.com')
+        ->assertDontSee($this->buyer->email);
+    ($this->capture)($this->report, 'shopify');
+    $this->post($this->manage, ['enabled' => 0, 'version' => $this->study->choice($this->buyer)['version']])->assertRedirect($this->inbox);
+    expect(($this->stats)())->toMatchArray(['shopifyPaid' => 0, 'shopifyFulfilled' => 0]);
+    Http::assertNothingSent();
 });
 
 it('measures one invited cohort across different first visits, questions, mutes and orders', function () {

@@ -28,7 +28,9 @@ for (const engine of [chromium, webkit]) {
                     return html(form.get('enabled')==='1'?'joined':'choice');
                 }
                 if(url.pathname==='/account/notifications') return html('choice');
-                if(url.pathname==='/marketplace/operations/hq/return-visits') return html(url.searchParams.has('orders')?'report':'cohort');
+                if(url.pathname==='/marketplace/operations/hq/return-visits') {
+                    return html(url.searchParams.has('orders') ? 'report' : url.searchParams.has('shopify') ? 'shopify' : 'cohort');
+                }
                 if(url.pathname==='/marketplace/operations/hq') return html(url.searchParams.has('before')?'before':'hq');
                 const path=resolve('public','.'+url.pathname);
                 if (!path.startsWith(root+sep)) return route.abort();
@@ -60,7 +62,7 @@ for (const engine of [chromium, webkit]) {
             await page.locator('.return-report').waitFor();
             await capture('report');
             const rows=page.locator('.return-report details');
-            assert.equal(await rows.count(),4);
+            assert.equal(await rows.count(),5);
             for(const detail of await rows.all()){
                 await detail.locator('summary').click();
                 assert.ok(await detail.locator('p').isVisible());
@@ -70,6 +72,16 @@ for (const engine of [chromium, webkit]) {
             await page.goto(staff+'/marketplace/operations/hq/return-visits?orders=1');
             await page.getByText('Orders with refunds',{exact:true}).scrollIntoViewIfNeeded();
             await capture('orders');
+            await page.goto(staff+'/marketplace/operations/hq/return-visits?shopify=1');
+            const shopify = page.locator('article').filter({has:page.getByRole('heading',{name:'Shopify handoffs',exact:true})});
+            await shopify.getByText('Confirmed paid receipts',{exact:true}).waitFor();
+            assert.deepEqual(await shopify.locator('dd').allTextContents().then(rows=>rows.map(row=>row.replace(/\s+/g,' ').trim())),
+                ['4','50% 2 of 4','66.7% 2 of 3','50% 1 of 2']);
+            await shopify.scrollIntoViewIfNeeded();
+            await capture('shopify');
+            await shopify.locator('summary').click();
+            assert.ok(await shopify.getByText(/most recent status Shopify supplied/).isVisible());
+            await capture('shopify-details');
             await page.getByRole('link',{name:'Back to HQ'}).click();
             await results.waitFor();
             assert.deepEqual(errors,[]);

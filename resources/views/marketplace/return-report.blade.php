@@ -15,8 +15,8 @@
 .return-report :is(small,p){color:#536559;font-size:14px;font-weight:400}
 .return-report .report-grid details{padding:0;margin:6px 0 0;border:none;background:transparent}
 .return-report summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;cursor:pointer;font-size:14px;font-weight:600}
-.return-report summary::after{content:'+';font-size:21px}
-.return-report details[open] summary::after{content:'−'}
+.return-report summary::after{content:'';width:10px;height:10px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;flex:none;transform:rotate(45deg);margin:0 4px 4px 10px}
+.return-report details[open] summary::after{transform:rotate(225deg);margin-bottom:0}
 .return-report summary::-webkit-details-marker{display:none}
 .return-report .report-grid article{padding-bottom:8px}
 </style>
@@ -28,19 +28,25 @@
             ['Returned within 7 days', 'back7', 'day7'],
             ['Returned within 28 days', 'back28', 'day28'],
             ['Bought again within 60 days', 'repeat', 'repeatEligible'],
-        ], 'We count a later UTC day after the first visit, and a second fulfilled order after the first qualifying purchase. Only complete windows count.'],
+        ], 'We count a later UTC day after the first visit. The 60-day rate uses a second fulfilled marketplace order with paid items the shopper kept. Only complete windows count.'],
         ['Video questions', [
             ['Maker answered in 48 hours', 'answered', 'questions'],
             ['No maker answer in 48 hours', $counts['questions'] - $counts['answered'], 'questions'],
             ['Shopper opened the reply', 'opened', 'answered'],
             ['Shopper liked a timely answer', 'helpful', 'questions'],
         ], 'Public shopper comments with a question mark get 48 hours for an answer from the featured maker. An open means the asker loaded that reply. A like is the shopper’s signal that it helped.'],
-        ['Orders', [
+        ['Marketplace orders', [
             ['Ready by market opening', 'onTime', 'timed'],
             ['Orders with timing evidence', 'timed', 'fulfilled'],
             ['Orders with refunds', 'refunded', 'paid'],
             ['Order problems reported', 'issues', 'paid'],
         ], 'Each order counts once. Shipping and missing pickup times stay outside the on-time rate. Refunds include partial item refunds. Problems come from the private order help form.'],
+        ['Shopify handoffs', [
+            ['Confirmed paid receipts', 'shopifyPaid', null],
+            ['Receipts with refunds', 'shopifyRefunded', 'shopifyPaid'],
+            ['Orders with fulfillment status', 'shopifyWithStatus', 'shopifyRetained'],
+            ['Marked fulfilled by Shopify', 'shopifyFulfilled', 'shopifyWithStatus'],
+        ], 'These totals use confirmed receipts for checkouts started by study members. Fulfillment is the most recent status Shopify supplied for receipts with paid items remaining.'],
         ['Discovery and alerts', [
             ['New shops in suggestions', 'new', 'slots'],
             ['Video alerts muted', 'muted', 'joined'],
@@ -54,7 +60,7 @@
         <a class="button secondary" href="{{ route('marketplace.operator.hq') }}">Back to HQ</a>
         <div style="flex-basis:100%">
             @if($start)
-                <p>{{ $counts['joined'] }} joined · {{ $counts['visitors'] }} visited · {{ $counts['buyers'] }} bought</p>
+                <p>{{ $counts['joined'] }} joined · {{ $counts['visitors'] }} visited · {{ $counts['buyers'] }} marketplace {{ Str::plural('buyer', $counts['buyers']) }}</p>
                 <small>Since {{ $start->format('M j, Y') }} · First 90 days per member</small>
             @else
                 <p>No members have joined the shopping study.</p>
@@ -69,10 +75,12 @@
                     @foreach($rows as [$label,$numerator,$denominator])
                         @php
                             $number = is_int($numerator) ? $numerator : $counts[$numerator];
-                            $total = $counts[$denominator];
+                            $total = $denominator === null ? null : $counts[$denominator];
                         @endphp
                         <div><dt>{{ $label }}</dt><dd>
-                            @if($total)
+                            @if($total === null && $counts['joined'])
+                                {{ $number }}
+                            @elseif($total)
                                 {{ round(100 * $number / $total, 1) }}%
                                 <small>{{ $number }} of {{ $total }}</small>
                             @else
