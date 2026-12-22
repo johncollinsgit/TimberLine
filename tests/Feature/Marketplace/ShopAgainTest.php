@@ -4,6 +4,7 @@ use App\Mail\MarketplaceSignInMail;
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\IdentityFactor;
+use App\Models\Marketplace\InventoryLevel;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
@@ -432,6 +433,71 @@ test('event pickup requires fresh terms, valid quantities and an open deadline a
         ->and($delivery['current']['cutoff_at'])->toBe($options[$group]['cutoff_at'])
         ->and($delivery['review'])->toBeFalse()->and($delivery['maximum'])->toBe(2)
         ->and($bag->viewData('prices')[$group]['discount'])->toBe(300);
+    Http::assertNothingSent();
+});
+
+test('a repeat buyer can recover a bag when market pickup changes and fewer units are available', function (): void {
+    [, $market, $offer, $group] = shopAgainEvent($this->maker, $this->tool, $this->seller);
+    $this->tool->update(['shipping' => false]);
+    $page = $this->get($this->again)->assertOk();
+    $payload = shopAgainForm($page);
+    $payload['items'][$this->line->id] = array_replace($payload['items'][$this->line->id], [
+        'group' => $group, 'quantity' => 2, 'accepted' => [$group => '1'],
+    ]);
+    $this->post($this->again, $payload)->assertRedirect($this->bag);
+    $key = $this->tool->id.':'.$group;
+    $original = session('marketplace_cart')[$key];
+    expect($original)->toMatchArray(['quantity' => 2, 'agreement' => app(EventPickupOffers::class)->agreement($offer)]);
+    $this->get($this->bag)->assertOk()->assertSeeText('Secure checkout');
+    $market->update(['address' => '300 Market Street, Easley, SC']);
+    $this->tool->update(['price_cents' => 1600]);
+    InventoryLevel::where('listing_id', $this->tool->id)->where('shopify_location_gid', 'eb:'.$group)->update(['quantity' => 1]);
+
+    $bag = $this->get($this->bag)->assertOk()->assertSeeText('Only 1 available.')
+        ->assertSeeText('300 Market Street, Easley, SC')->assertSeeText('Confirm pickup for 1')->assertDontSeeText('Secure checkout');
+    $choice = $bag->viewData('delivery')['items'][$key]['options'][0];
+    expect($choice['lines'][0])->toMatchArray(['quantity' => 1, 'previous_quantity' => 2, 'target' => $group]);
+    $this->postJson($this->bag.'/delivery', ['choice' => $choice['token']])->assertUnprocessable()->assertJsonValidationErrors('accept');
+    $request = ['choice' => $choice['token'], 'accept' => 1];
+    $this->travelTo(app(EventPickupOffers::class)->offerCutoff($offer), function () use ($request): void {
+        $this->postJson($this->bag.'/delivery', $request)->assertUnprocessable()->assertJsonValidationErrors('choice');
+    });
+    expect(session('marketplace_cart')[$key])->toBe($original);
+
+    $this->post($this->bag.'/delivery', $request)->assertRedirect('/cart');
+    $updated = session('marketplace_cart')[$key];
+    expect($updated)->toMatchArray(['quantity' => 1, 'agreement' => $choice['lines'][0]['agreement']])
+        ->and($updated['agreement'])->not->toBe($original['agreement']);
+    $this->postJson($this->bag.'/delivery', $request)->assertUnprocessable()->assertJsonValidationErrors('choice');
+    expect(session('marketplace_cart')[$key])->toBe($updated);
+    $this->get($this->bag)->assertOk()->assertSeeText('Secure checkout')->assertSeeText('$14.40')->assertDontSeeText('Confirm pickup for 1');
+    expect(Order::count())->toBe(1)->and(Checkout::count())->toBe(1)->and(StockReservation::count())->toBe(0);
+    Http::assertNothingSent();
+});
+
+test('expired pickup can move fewer units to shipping without moving another bag line', function (): void {
+    [, , $offer, $group] = shopAgainEvent($this->maker, $this->tool, $this->seller);
+    $payload = shopAgainForm($this->get($this->again)->assertOk());
+    $payload['items'][$this->line->id] = array_replace($payload['items'][$this->line->id], [
+        'group' => $group, 'quantity' => 2, 'accepted' => [$group => '1'],
+    ]);
+    $this->post($this->again, $payload)->assertRedirect($this->bag);
+    $this->post($this->bag.'/add', ['listing_id' => $this->other->id, 'quantity' => 1, 'group' => 'shipping'])->assertRedirect('/cart');
+    $otherKey = $this->other->id.':shipping';
+    $other = session('marketplace_cart')[$otherKey];
+    InventoryLevel::where('listing_id', $this->tool->id)->where('shopify_location_gid', 'eb:shipping:'.$this->maker->id)->update(['quantity' => 1]);
+
+    $this->travelTo(app(EventPickupOffers::class)->offerCutoff($offer));
+    $pickupKey = $this->tool->id.':'.$group;
+    $page = $this->get($this->bag)->assertOk()->assertSeeText('Choose shipping for 1')->assertDontSeeText('Confirm pickup for 1');
+    $choice = $page->viewData('delivery')['items'][$pickupKey]['options'][0];
+    $this->post($this->bag.'/delivery', ['choice' => $choice['token']])->assertRedirect('/cart');
+    expect(session('marketplace_cart'))->not->toHaveKey($pickupKey)
+        ->and(session('marketplace_cart')[$otherKey])->toBe($other)
+        ->and(session('marketplace_cart')[$this->tool->id.':shipping'])->toBe([
+            'listing_id' => $this->tool->id, 'quantity' => 1, 'group' => 'shipping',
+        ]);
+    $this->get($this->bag)->assertOk()->assertSeeText('2 items')->assertSeeText('Secure checkout');
     Http::assertNothingSent();
 });
 

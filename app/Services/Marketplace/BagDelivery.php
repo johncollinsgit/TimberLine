@@ -122,6 +122,7 @@ final class BagDelivery
         $lines = collect($groups)->pluck('lines')->collapse();
         $context = $this->context($request, $lines->pluck('listing'), array_keys($groups));
         ['held' => $held, 'viewer' => $viewer] = $context;
+        $native = config('marketplace.checkout_provider') === 'everbranch';
         foreach ($lines as $line) {
             $key = $line['key'];
             $listing = $line['listing'];
@@ -136,6 +137,12 @@ final class BagDelivery
             }
             $items[$key] = ['current' => $current, 'held' => $heldHere, 'maximum' => $maximum, 'review' => ! $heldHere && (! $current || $changed),
                 'days' => MakerShippingSetup::prepDays($listing), 'options' => []];
+            if ($native && ! $heldHere && ! $current && $line['quantity'] > 1) {
+                // A new location or set of terms can be valid for fewer units.
+                // Offer that quantity explicitly so the shopper can approve both changes together.
+                [$smaller] = $this->available($listing, 1, null, $context);
+                $options += $smaller;
+            }
             foreach ($options as $target => $option) {
                 if (in_array($target, $held, true)) {
                     continue;
@@ -144,11 +151,17 @@ final class BagDelivery
                 if (! $same && isset($cart[$listing->id.':'.$target])) {
                     continue;
                 }
-                $option += ['target' => $target, 'key' => $key, 'maker' => $listing->maker->name, 'title_item' => $listing->title, 'quantity' => $line['quantity']];
-                if (isset($option['agreement'])) {
+                $quantity = min($line['quantity'], $option['limit'] ?? $line['quantity']);
+                $reduced = $quantity < $line['quantity'];
+                unset($option['limit']);
+                $option += ['target' => $target, 'key' => $key, 'maker' => $listing->maker->name, 'title_item' => $listing->title, 'quantity' => $quantity];
+                if ($reduced) {
+                    $option['previous_quantity'] = $line['quantity'];
+                }
+                if (isset($option['agreement']) && ! $reduced) {
                     $all[$target][] = $option;
                 }
-                if (! $same || $changed) {
+                if (! $same || $changed || $reduced) {
                     $items[$key]['options'][] = $this->bundle([$option]);
                 }
             }
@@ -212,12 +225,17 @@ final class BagDelivery
             $entry = $cart[$option['key']];
             $checkout->requireEditable($request, $entry['group']);
             $checkout->requireEditable($request, $option['target']);
-            $listing = \App\Models\Marketplace\Listing::findOrFail($entry['listing_id']);
+            $listing = Listing::findOrFail($entry['listing_id']);
             $selection = array_filter(array_intersect_key($option, ['agreement' => true, 'ask_id' => true]));
+            $quantity = $option['quantity'];
             $this->launch->guard($listing, $option['target']);
-            $this->offers->termsFor($listing, $option['target'], $entry['quantity'], $plan['viewer'], $selection);
+            if (isset($option['previous_quantity']) && ! app(ExternalOrderStores::class)->available($listing, $quantity)) {
+                throw ValidationException::withMessages(['choice' => 'Availability changed. Review delivery again.']);
+            }
+            $this->offers->termsFor($listing, $option['target'], $quantity, $plan['viewer'], $selection);
             unset($cart[$option['key']],$entry['agreement'],$entry['ask_id']);
             $entry['group'] = $option['target'];
+            $entry['quantity'] = $quantity;
             $cart[$listing->id.':'.$entry['group']] = [...$entry, ...$selection];
         }
         $request->session()->put('marketplace_cart', $cart);

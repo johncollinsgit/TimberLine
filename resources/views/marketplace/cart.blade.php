@@ -43,6 +43,15 @@
 .bag .option{padding:8px 10px;border:1px solid #d8e1d7;border-radius:10px;margin:0 0 6px;font-size:15px;background:#f7f9f5}
 .bag .option label{font-size:14px;min-height:44px;align-items:center}
 .bag .option input{flex:none}
+.bag .cart-line:has(>.bag-recovery){display:grid;grid-template-columns:minmax(0,1fr)}
+.bag .cart-line:has(>img):has(>.bag-recovery){grid-template-columns:auto minmax(0,1fr)}
+.bag .cart-line>.bag-recovery{display:grid;grid-column:1/-1;gap:6px;max-width:600px}
+.bag .bag-recovery .option{margin:0}
+.bag .option .button{margin-top:4px}
+.bag .bag-recovery .recovery-terms{margin:4px 0 0;padding:0}
+.bag .bag-recovery .recovery-terms>summary{display:flex;align-items:center;gap:10px;min-height:44px;margin:0;padding:0;font-weight:600}
+.bag .recovery-terms>summary::after{content:"";width:9px;height:9px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+.bag .recovery-terms[open]>summary::after{transform:translateY(2px) rotate(225deg)}
 .bag .button{min-height:48px;padding:10px 14px;font-size:16px;font-weight:600;border-radius:10px}
 .bag .change .option p{font-size:14px;line-height:1.35;margin:4px 0}
 .bag .fine-print{margin:6px 0;line-height:1.4;font-size:13px}
@@ -65,7 +74,10 @@
 .bag .legal a { text-decoration:underline }
 .bag .hosted .button, .bag .hosted .hosted-pay-options { width:100%; margin-top:8px }
 @media (min-width:830px) {
+    .page-shell.bag:has([data-delivery-review]):not(:has(.group:not([data-delivery-review]),.hosted)){max-width:850px}
     .bag .group { display:grid; grid-template-columns:minmax(0,1fr) minmax(320px,40%); gap:26px; align-items:start }
+    .bag .group[data-delivery-review]{display:block}
+    .bag .cart-line:has(>img)>.bag-recovery{grid-column:2}
     .bag .summary { padding:0 0 0 24px; border-top:0; border-left:1px solid var(--line) }
     .bag .hosted .button, .bag .hosted .hosted-pay-options { width:min(100%,360px) }
 }
@@ -107,7 +119,7 @@
                 $first = $hold->snapshot['pickup'] ?? $first;
             }
         @endphp
-        <section class="panel group" aria-labelledby="delivery-{{ $loop->index }}">
+        <section class="panel group" aria-labelledby="delivery-{{ $loop->index }}" @if($blocked) data-delivery-review @endif>
             <div>
                 <div class="group-heading">
                     @include('marketplace.partials.maker-glyph', ['glyph' => $shipping ? 'orders' : 'pin'])
@@ -133,7 +145,7 @@
                         $makerSaving = $hold ? (($saved['maker_sale']['discount_unit_cents'] ?? 0) * $quantity) : ($price['maker_savings'][$item->id] ?? 0);
                         $photo = $saved['images'][0] ?? $item->images[0] ?? null;
                         $offerId = $row['review'] ? null : ($row['current']['offer_id'] ?? null);
-                        $adjustable = !$hold && $row['maximum'] > 0 && (!$row['review'] || $row['maximum'] < $quantity);
+                        $adjustable = !$hold && !$row['review'] && $row['maximum'] > 0;
                     @endphp
                     <div class="cart-line">
                         @if($photo)<img src="{{ $photo }}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">@endif
@@ -148,7 +160,7 @@
                                 @include('marketplace.pickup.deadline', ['until' => \Illuminate\Support\Carbon::parse($row['current']['cutoff_at']), 'formatted' => $row['current']['cutoff']])
                             @endif
                             @if($row['review'])
-                                <p role="alert">{{ $adjustable ? 'Only '.$row['maximum'].' available.' : 'Review delivery. This selection changed or sold out.' }}</p>
+                                <p role="alert">{{ $row['maximum'] > 0 && $row['maximum'] < $quantity ? 'Only '.$row['maximum'].' available.' : ($row['current'] ? 'Pickup details changed.' : 'This delivery option is unavailable.') }}</p>
                             @endif
                             @unless($hold)
                                 <div class="line-controls">
@@ -168,7 +180,7 @@
                                             </button>
                                         </form>
                                     @endif
-                                    @if($row['options'] || isset($row['current']['terms']))
+                                    @if(!$row['review'] && ($row['options'] || isset($row['current']['terms'])))
                                         <details class="change">
                                             <summary>{{ $row['options'] ? ($shipping ? 'Pickup options' : 'Change delivery') : 'Pickup terms' }}</summary>
                                             @if(isset($row['current']['terms']) && !$row['review'])<p>{{ $row['current']['terms'] }}</p>@endif
@@ -190,20 +202,28 @@
                                 </div>
                             @endunless
                         </div>
-                        @if(!$hold || $saved)
+                        @if(!$row['review'] && (!$hold || $saved))
                             <strong>
                                 @if($lineSaving)<del><span class="sr-only">Before savings </span>${{ number_format($lineTotal / 100, 2) }}</del><span class="sr-only">After savings </span>@endif
                                 ${{ number_format(($lineTotal - $lineSaving) / 100, 2) }}
                             </strong>
                         @endif
+                        @if($row['review'] && $row['options'])
+                            <div class="bag-recovery">
+                                @foreach($row['options'] as $choice)
+                                    @include('marketplace.partials.bag-choice', ['recovery' => true])
+                                @endforeach
+                            </div>
+                        @endif
                     </div>
                 @endforeach
             </div>
+            @unless($blocked)
             <div class="summary">
                 @if($hold)
                     @include('marketplace.partials.bag-resume')
                 @else
-                    @if(!$price || $shipping || !empty($price['shipping']) || !empty($price['discount']) || $blocked || isset($delivery['pilot_issue'][$key]))
+                    @if(!$price || $shipping || !empty($price['shipping']) || !empty($price['discount']) || isset($delivery['pilot_issue'][$key]))
                         <div class="amount"><span>{{ !empty($price['discount']) ? 'Items before savings' : 'Items subtotal' }}</span><span>${{ number_format($group['subtotal_cents'] / 100, 2) }}</span></div>
                     @endif
                     @if(!empty($price['discount']))
@@ -214,8 +234,6 @@
                         @unless($delivery['viewer'])
                             <a class="button wide" href="{{ route('marketplace.public.account') }}">Sign in</a>
                         @endunless
-                    @elseif($blocked)
-                        <p class="fine-print">Choose another delivery option or remove the unavailable item.</p>
                     @elseif($rated && $shipping && $checkoutReady)
                         @include('marketplace.partials.fedex-quote')
                     @else
@@ -243,6 +261,7 @@
                     @endif
                 @endif
             </div>
+            @endunless
         </section>
     @endforeach
     @if($groups)
