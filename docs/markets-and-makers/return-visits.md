@@ -10,6 +10,7 @@ This is the product plan for the period between market days. Keep the [invited p
 - Community posts, photos and replies have moderation. Approved maker and organizer identities, friends, circles, sharing controls, private alerts and revocable Top 8 shares already exist. A contribution can stay pending or be removed.
 - Market Passport counts personal milestones for verified pickups, Top 8 makers and saved finds. MarketPerks checks separate event eligibility, funding evidence, commitments and redemption. A regular studio purchase cannot automatically redeem an event benefit.
 - The order-level buy-again question is private. Never republish that answer as a review. The existing card checkout uses Stripe Elements, eligible wallets and a separate eligible merchant Shopify checkout.
+- New organizer inbox alerts name the maker and market and open the exact application. Earlier alerts still open the event’s application list.
 
 [Compare maker posts](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/changes/studio-write/m) · [Market introductions](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/changes/studio-intro/m) · [Friends and privacy](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/changes/studio-request/m)
 
