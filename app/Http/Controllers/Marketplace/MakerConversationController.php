@@ -119,6 +119,8 @@ class MakerConversationController extends Controller
     public function shopperThread(Request $request, int $id)
     {
         if (! $shopper = $this->access->identity($request)) {
+            abort_if($request->hasAny(['bring_item', 'product']), 403);
+
             return app(ConversationSignIn::class)->start($request, 'shopper', $id);
         }
         $maker = Maker::findOrFail($id);

@@ -2,10 +2,12 @@
 
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\IdentityFactor;
+use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Membership;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
@@ -302,27 +304,49 @@ it('opens the exact private question and answer after newer messages without cle
 });
 
 it('reopens the exact message after password sign-in without putting message references in the login link', function () {
-    ($this->asMember)($this->buyer)->post($this->account, ['action' => 'follow_to_chat'])->assertRedirect();
-    $this->post($this->account, ($this->message)('Does the print come framed?'))->assertRedirect();
+    config(['marketplace.basket_design_preview' => true]);
+    if (getenv('MARKETPLACE_INBOX_RETURN_FIXTURES') === '1') {
+        $this->withVite();
+    }
+    $capture = function ($response, string $name) {
+        if (getenv('MARKETPLACE_INBOX_RETURN_FIXTURES') === '1') {
+            $directory = storage_path('framework/testing/marketplace-messages');
+            File::ensureDirectoryExists($directory);
+            File::put($directory.'/inbox-return-'.$name.'.html', $response->getContent());
+        }
+    };
+    $listing = Listing::create(['maker_id' => $this->shop->id, 'slug' => 'oak-print', 'title' => 'Oak print',
+        'category' => 'Art', 'description' => 'Woodland print', 'images' => [], 'price_cents' => 3200,
+        'stock_quantity' => 4, 'status' => 'approved']);
+    $product = ['product' => 'listing:'.$listing->id];
+    $preview = $this->account.'?'.http_build_query($product);
+    ($this->asMember)($this->buyer)->post($this->account, ['action' => 'follow_to_chat'] + $product)->assertRedirect($preview);
+    $this->post($this->account, ['action' => 'product_send', 'stamp' => $this->get($preview)->viewData('question')['stamp'],
+        'request_id' => (string) Str::uuid(), 'body' => 'Does the print come framed?'] + $product)->assertSessionHasNoErrors()->assertRedirect($this->account);
     $thread = DB::table('marketplace_maker_conversations')->sole();
     $question = DB::table('marketplace_maker_messages')->sole()->id;
     $room = $this->workspace.'/messages/'.$thread->id;
-    ($this->asMember)($this->owner)->post($room, ($this->message)('Yes, it comes with an oak frame.'))->assertRedirect();
+    ($this->asMember)($this->owner)->post($room, ($this->message)('Yes, it comes with an oak frame.') + ['reply_to' => $question])
+        ->assertSessionHasNoErrors()->assertRedirect($room);
     $reply = DB::table('marketplace_maker_messages')->max('id');
     foreach ([$this->buyer, $this->owner, $this->other] as $identity) {
         IdentityFactor::create(['identity_id' => $identity->id, 'version' => 1, 'password_hash' => Hash::make('private-message-fixture')]);
     }
     $shopperLink = $this->account.'?message='.$reply.'&alerts=messages&alerts_page=2';
     $makerLink = $room.'?message='.$question;
-    $login = function ($target) {
-        $prompt = $this->withSession(['marketplace_identity' => null])->get($target);
+    $linkedReply = $this->account.'?reply='.$reply;
+    $login = function ($target, ?string $fixture = null) use ($capture) {
+        $prompt = $this->withSession(['marketplace_identity' => null, 'marketplace_factor_version' => null])->get($target);
         $prompt->assertRedirect()->assertHeader('Referrer-Policy', 'no-referrer');
         $location = $prompt->headers->get('Location');
         parse_str(parse_url($location, PHP_URL_QUERY), $query);
         expect(array_keys($query))->toBe(['role', 'return_to'])
             ->and($query['return_to'])->toMatch('/^inbox-[A-Za-z0-9]{24}$/D');
-        $this->get($location)->assertOk()->assertSeeText('Sign in to open your messages.')
+        $page = $this->get($location)->assertOk()->assertSeeText('Sign in to open your messages.')
             ->assertDontSeeText('Yes, it comes with an oak frame.');
+        if ($fixture) {
+            $capture($page, $fixture);
+        }
 
         return $query;
     };
@@ -330,17 +354,21 @@ it('reopens the exact message after password sign-in without putting message ref
         $context + ['email' => $actor->email, 'password' => 'private-message-fixture']);
 
     $shopper = $login($shopperLink);
-    $maker = $login($makerLink);
+    $maker = $login($makerLink, 'maker-signin');
     expect($shopper['return_to'])->not->toBe($maker['return_to']);
     $signIn($shopper, $this->buyer)->assertRedirect($shopperLink.'#message-'.$reply);
     $this->get($shopperLink)->assertOk()->assertSeeText('Yes, it comes with an oak frame.')->assertSee('messages=1&amp;page=2', false);
     $this->withSession(['marketplace_identity' => null, 'marketplace_factor_version' => null]);
     $signIn($maker, $this->owner)->assertRedirect($makerLink.'#message-'.$question);
-    $this->get($makerLink)->assertOk()->assertSeeText('Does the print come framed?');
+    $capture($this->get($makerLink.'#message-'.$question)->assertOk()->assertSeeText('Does the print come framed?'), 'maker-thread');
     $this->withSession(['marketplace_identity' => null, 'marketplace_factor_version' => null]);
     $signIn($maker, $this->owner)->assertRedirect($this->host.'/account/messages');
     $signIn($login($shopperLink), $this->other)->assertRedirect($this->host.'/account/messages');
     $this->get($this->host.'/account/messages')->assertDontSeeText('Yes, it comes with an oak frame.');
+    $signIn($login($linkedReply, 'shopper-signin'), $this->buyer)->assertRedirect($linkedReply.'#message-'.$reply);
+    $capture($this->get($linkedReply)->assertOk()->assertSeeText('Reply to your question')
+        ->assertSee('id="message-'.$reply.'" class="chat-received chat-focused"', false), 'shopper-thread');
+    $signIn($login($linkedReply), $this->other)->assertRedirect($this->host.'/account/messages');
     expect(DB::table('marketplace_maker_messages')->count())->toBe(2);
     Mail::assertNothingSent();
 });

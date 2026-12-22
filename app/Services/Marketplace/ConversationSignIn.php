@@ -24,6 +24,7 @@ final class ConversationSignIn
         $intents[$key] = [
             'destination' => $destination, 'maker' => $maker, 'thread' => $thread,
             'message' => max(0, $request->integer('message')), 'question' => max(0, $request->integer('question')),
+            'reply' => max(0, $request->integer('reply')),
             'messages' => $request->boolean('messages'), 'new' => $request->boolean('new'),
             'alerts' => in_array($request->query('alerts'), ['all', 'messages'], true) ? $request->query('alerts') : null,
             'page' => max(1, min($request->integer('page', 1), 10000)),
@@ -72,7 +73,8 @@ final class ConversationSignIn
         }
         $message = $intent['message'];
         $question = $asMaker ? 0 : $intent['question'];
-        if (! $thread && ($asMaker || $message || $question
+        $reply = $asMaker ? 0 : ($intent['reply'] ?? 0);
+        if (! $thread && ($asMaker || $message || $question || $reply
             || ! Maker::where('status', 'approved')->whereKey($maker)->exists()
             || ! $this->conversations->follow($reader->id, $maker)->exists())) {
             return $fallback();
@@ -90,11 +92,16 @@ final class ConversationSignIn
                 return $fallback();
             }
             $params['question'] = $question;
+        } elseif ($reply) {
+            if (! app(ConversationProducts::class)->originalForReply($maker, $thread->id, $reply)) {
+                return $fallback();
+            }
+            $params['reply'] = $reply;
         }
 
         $response = to_route($route, $params)->header('Referrer-Policy', 'no-referrer');
-        if ($message || $question) {
-            $response->withFragment('message-'.($message ?: $question));
+        if ($focus = ($message ?: ($question ?: $reply))) {
+            $response->withFragment('message-'.$focus);
         }
 
         return $response;

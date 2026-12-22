@@ -9,7 +9,7 @@
     $previousDay = null;
     $sameDraft = (int) old('reply_to') === ($reply ? $replyId : 0);
 @endphp
-@if($questionFocus || $replyFocus)
+@if($focused)
     @push('scripts')
         <script>
             window.addEventListener('load', () => requestAnimationFrame(() => {

@@ -91,6 +91,10 @@ class MemberSession
     /** Resolve only a view. Prior quantities, pricing, terms and checkout actions never travel through sign-in. */
     public static function orderReturn(Identity $buyer, ?string $view): ?RedirectResponse
     {
+        if ($view && str_starts_with($view, 'inbox-')) {
+            return app(ConversationSignIn::class)->restore(request(), $buyer, $view);
+        }
+
         if ($view === 'orders') {
             return redirect()->route('marketplace.public.account.orders');
         }
@@ -308,9 +312,6 @@ class MemberSession
         }
 
         if ($destination['role'] === 'customer' && ($community = self::shopperIntent($destination)['return_to'] ?? null)) {
-            if ($conversation = app(ConversationSignIn::class)->restore($request, $identity, $community)) {
-                return $conversation;
-            }
             if ($orderPage = self::orderReturn($identity, $community)) {
                 return $orderPage;
             }

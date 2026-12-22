@@ -98,6 +98,8 @@ The original question shows **View latest reply** when the shop has answered tha
 
 Opening an inbox, alert list or private thread while signed out prompts for sign-in. The original browser keeps a short-lived destination for the exact message, product question or linked reply. After sign-in, check the shopper’s own thread or the maker’s current ownership before opening it. The sign-in URL carries only a temporary handle. An expired handle, different browser or account without access opens that account’s own inbox.
 
+Build Vite and run `MakerConversationsTest` with `MARKETPLACE_INBOX_RETURN_FIXTURES=1`, then run `node scripts/qa/marketplace-inbox-return.mjs` to verify the sign-in form and focused message in shopper and maker views at phone, tablet and desktop widths.
+
 Run MakerConversationsTest for an older reply, a prefetched page, retries, separate unread counts and lost access. BasketWatchTest covers the item-linked question and the separate return to video.
 
 ## Opening video notifications

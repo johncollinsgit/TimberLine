@@ -58,8 +58,7 @@ class AccountController extends Controller
         $followMaker = ! $identity && $request->boolean('follow') ? $this->returnMaker($request) : null;
         $intent = MemberSession::shopperIntent($request->only(MemberSession::SHOPPER_DESTINATIONS));
         if ($identity && ! $joining && $role === 'customer' && ! $request->hasAny(['maker', 'security'])
-            && ($orderPage = app(\App\Services\Marketplace\ConversationSignIn::class)->restore($request, $identity, $intent['return_to'] ?? null)
-                ?? MemberSession::orderReturn($identity, $intent['return_to'] ?? null))) {
+            && ($orderPage = MemberSession::orderReturn($identity, $intent['return_to'] ?? null))) {
             return $orderPage;
         }
         $returnItem = null;
