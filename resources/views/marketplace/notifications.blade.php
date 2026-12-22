@@ -69,7 +69,7 @@
                             </span>
                             <span class="notice-chat-summary">
                                 <strong>{{ $sender?->name ?? 'Private message' }}</strong>
-                                <span>{{ $toShop ? $item->message : 'Sent you a message' }}</span>
+                                <span>{{ !$toShop && $item->message === \App\Services\Marketplace\MarketplaceNotifications::SHOPPER_CHAT_MESSAGE ? 'Sent you a message' : $item->message }}</span>
                                 <time datetime="{{ $created->toIso8601String() }}">{{ $created->diffInSeconds(now()) < 60 ? 'Just now' : $created->diffForHumans() }}</time>
                             </span>
                             <span class="notice-chat-label">Open message</span>

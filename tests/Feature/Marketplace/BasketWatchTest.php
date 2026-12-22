@@ -4,6 +4,7 @@ use App\Mail\MarketplaceSignInMail;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerMessage;
 use App\Models\Marketplace\MakerVideo;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\File;
@@ -128,13 +129,13 @@ it('can lead with a Short without duplicating clips or exposing removed renders'
     $this->get($this->origin.'/watch')->assertOk()->assertDontSee('data-watch-index')->assertDontSee('data-watch-lead');
 });
 
-it('keeps a question started from a Short private through follow, review and a single send', function () {
+it('keeps Short product questions private through follow, retry and the exact reply alert', function () {
     Mail::fake();
     ($this->film)('Opening scene', ['format' => 'long']);
     $clip = ($this->film)('Along the stalls');
     $maker = $clip->maker;
     $owner = Identity::create(['email' => 'studio@example.test', 'active' => true]);
-    $viewer = Identity::create(['email' => 'guest@example.test', 'active' => true]);
+    $viewer = Identity::create(['email' => 'guest@example.test', 'name' => 'Private shopper name', 'active' => true]);
     \App\Models\Marketplace\Membership::create(['maker_id' => $maker->id, 'identity_id' => $owner->id, 'role' => 'owner', 'active' => true]);
     \App\Models\Marketplace\Store::create(['tenant_id' => \App\Models\Tenant::create(['name' => 'Test market', 'slug' => 'private-clip'])->id,
         'name' => 'Test market', 'host' => 'marketsandmakers.test', 'verified_at' => now()]);
@@ -170,6 +171,47 @@ it('keeps a question started from a Short private through follow, review and a s
     $this->assertDatabaseCount('marketplace_maker_messages', 1);
     $this->assertDatabaseCount('marketplace_community_entries', 0);
     $this->assertDatabaseCount('marketplace_product_preferences', 0);
+    $firstQuestion = MakerMessage::sole();
+    $moss = $maker->listings()->create(['slug' => 'speckled-cup-moss', 'title' => $cup->title, 'variant_label' => 'Moss',
+        'category' => 'Ceramics', 'description' => 'Hand thrown.', 'price_cents' => 2400,
+        'images' => ['/images/marketplace/categories/ceramics.jpg'], 'status' => 'approved', 'stock_quantity' => 2]);
+    $clip->tags()->create(['product_key' => 'marketplace:'.$moss->id, 'label' => 'Moss cup', 'start_seconds' => 0, 'end_seconds' => 15]);
+    expect($this->getJson($base.'/shop')->assertOk()->json('html'))->toContain($moss->slug);
+    $mossKey = 'listing:'.$moss->id;
+    $mossDraft = $this->get($thread.'?'.http_build_query(['product' => $mossKey]))->assertOk();
+    $mossBody = 'Can you show me the inside of the green glaze?';
+    $this->post($thread, ['action' => 'product_send', 'product' => $mossKey, 'stamp' => $mossDraft->viewData('question')['stamp'],
+        'request_id' => (string) \Illuminate\Support\Str::uuid(), 'body' => $mossBody])->assertRedirect($thread);
+    $secondQuestion = MakerMessage::latest('id')->firstOrFail();
+    $room = $this->origin.'/maker/'.$maker->id.'/messages/'.$firstQuestion->conversation_id;
+    $alerts = $this->origin.'/account/notifications';
+    $pages['maker-alerts'] = $this->withSession(['marketplace_identity' => $owner->id])->get($alerts)->assertOk()
+        ->assertSeeText('Question about Speckled cup (Oat)')->assertSeeText('Question about Speckled cup (Moss)')
+        ->assertDontSeeText($body)->assertDontSeeText($mossBody)->assertDontSeeText($viewer->name)->getContent();
+
+    $mossReply = 'The inside has a glossy green glaze.';
+    $oatReply = 'An oat glaze saucer is available.';
+    $this->post($room, ['action' => 'send', 'reply_to' => $secondQuestion->id,
+        'request_id' => (string) \Illuminate\Support\Str::uuid(), 'body' => $mossReply])->assertRedirect($room);
+    $mossAnswer = MakerMessage::latest('id')->firstOrFail();
+    $this->post($room, ['action' => 'send', 'reply_to' => $firstQuestion->id,
+        'request_id' => (string) \Illuminate\Support\Str::uuid(), 'body' => $oatReply])->assertRedirect($room);
+
+    $pages['buyer-alerts'] = $this->withSession(['marketplace_identity' => $viewer->id])->get($alerts)->assertOk()
+        ->assertSeeText('Reply about Speckled cup (Oat)')->assertSeeText('Reply about Speckled cup (Moss)')
+        ->assertDontSeeText($mossReply)->assertDontSeeText($oatReply)->getContent();
+    $openMoss = $alerts.'/'.hash('sha256', 'shopper_chat:'.$mossAnswer->id).'/message';
+    $alertReply = $thread.'?message='.$mossAnswer->id.'&alerts=all&alerts_page=1#message-'.$mossAnswer->id;
+    $this->post($openMoss)->assertRedirect($alertReply);
+    $pages['moss-answer'] = $this->get($alertReply)->assertOk()->assertSeeText($mossReply)
+        ->assertSee('id="message-'.$mossAnswer->id.'" class="chat-received chat-focused"', false)->getContent();
+
+    $other = Identity::create(['email' => 'another-shopper@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $other->id])->get($alerts)->assertOk()->assertDontSeeText('Reply about');
+    $this->post($openMoss)->assertRedirect($alerts);
+    $this->assertDatabaseCount('marketplace_community_entries', 0);
+    $this->assertDatabaseCount('marketplace_product_preferences', 0);
+
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
         $dir = storage_path('framework/testing/basket-review');
         File::ensureDirectoryExists($dir);

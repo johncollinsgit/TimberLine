@@ -85,8 +85,10 @@ class MakerConversations
             ]);
             $message = MakerMessage::create(['conversation_id' => $id, 'from_maker' => $fromMaker, 'request_id' => $data['request_id'],
                 'body' => $data['body'], 'created_at' => $now]);
+            $productTitle = null;
             if ($product && ! $fromMaker) {
                 app(ConversationProducts::class)->attach($message->id, $id, $maker, $product, $data['quantity'] ?? null);
+                $productTitle = $product['title'];
             }
             if ($fromMaker && isset($data['reply_to'])) {
                 $products = app(ConversationProducts::class);
@@ -95,9 +97,10 @@ class MakerConversations
                     throw ValidationException::withMessages(['body' => 'This question is no longer available. Choose a question or send a new message.']);
                 }
                 $products->attachReply($message->id, $data['reply_to'], $question);
+                $productTitle = $question['title'];
             }
             $this->pair($shopper, $maker)->update(['updated_at' => $now]);
-            app(MarketplaceNotifications::class)->conversation($shopper, $maker, $id, $message->id, $fromMaker);
+            app(MarketplaceNotifications::class)->conversation($shopper, $maker, $id, $message->id, $fromMaker, $productTitle);
 
             return $message->id;
         }, 3);
