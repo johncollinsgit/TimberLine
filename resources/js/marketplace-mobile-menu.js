@@ -6,11 +6,13 @@ import './marketplace-choices.js';
 import './marketplace-pickup-clock.js';
 
 import {productReturn, questionReturn} from './marketplace-product-return.js';
+import {mountRepeatReturn} from './marketplace-repeat-review.js';
 
 const originLink = document.querySelector('[data-shop-origin]');
 if (originLink) productReturn(originLink);
 const questionLink = document.querySelector('[data-question-video]');
 if (questionLink) questionReturn(questionLink);
+mountRepeatReturn();
 
 // Failed storefront photos can fail before this module or after lazy loading.
 for (const photo of document.querySelectorAll('.shop-maker-photo > img:not(.shop-card-mark)')) {
