@@ -139,6 +139,7 @@ it('restricts access and preserves a private human review across refreshes and r
     ($this->fixture)($this->tools, 'before');
     config(['marketplace.top_maker_preview' => true]);
     $this->withSession(['marketplace_identity' => $this->buyer->id])->get($this->url)->assertForbidden();
+    $this->get($this->url.'/timing/'.$this->order->id)->assertForbidden();
     $this->post($this->url, $this->payload)->assertForbidden();
     $this->withSession($this->ownerSession)->get($this->tools)->assertOk()->assertSee('Top Maker');
     $this->get($this->url)->assertSee('Timing unavailable for 1 order')->assertDontSee('0 of 0');
@@ -148,16 +149,30 @@ it('restricts access and preserves a private human review across refreshes and r
     ($this->fixture)($this->tools, 'tools');
     ($this->fixture)($this->url, 'score');
     $this->get($this->url)->assertOk()->assertSee('What counts?')->assertDontSee($this->buyer->email);
-    $this->post($this->url, $this->payload)->assertRedirect($this->url);
+    $timingUrl = $this->url.'/timing';
+    $detail = $timingUrl.'/'.$this->order->id;
+    $selected = $this->url.'?order='.$this->order->id;
+    $timing = $this->get($timingUrl.'?number=MM-PRIVATE')->assertOk()->assertSee('MM-PRIVATE');
+    expect($timing->headers->hasCacheControlDirective('no-store'))->toBeTrue();
+    $this->get($timingUrl.'?number=MM-P')->assertOk()->assertDontSee('MM-PRIVATE');
+    $this->get($detail)->assertOk()->assertSee('Ready after market opening')->assertDontSee($this->buyer->email);
+    $this->get($selected)->assertOk()->assertSee('name="order_id" value="'.$this->order->id.'"', false);
+    ($this->fixture)($timingUrl, 'timing-list');
+    ($this->fixture)($detail, 'timing-detail');
+    ($this->fixture)($selected, 'timing-appeal');
+    $this->post($this->url, $this->payload + ['order_id' => $this->order->id])->assertRedirect($this->url);
     $this->post($this->url, ['request_key' => Str::uuid()->toString()] + $this->payload)->assertRedirect();
     $appeal = Operation::where('kind', MakerQuality::APPEAL)->sole();
     expect($appeal->payload['score']['onTime'])->toBe(0);
+    expect($appeal->payload['timing_order'])->toMatchArray(['number' => 'MM-PRIVATE', 'result' => 'Late']);
+    expect($appeal->payload['timing_order']['lines'][0])->toMatchArray(['title' => 'Green mug', 'state' => 'late']);
     $this->get($this->url)->assertSee('Review requested')->assertDontSee('Send for review');
+    $this->get($detail)->assertOk()->assertSee($this->url.'#quality-review')->assertSee('View review status')->assertDontSee('Request a review');
     ($this->fixture)($this->url, 'pending');
     $answer = ['answer' => 'We confirmed the first ready time was five minutes after opening.'];
     $reply = $this->queue.'/'.$appeal->id;
     $this->actingAs(User::factory()->create())->post($reply, $answer)->assertForbidden();
-    $this->actingAs($this->operator)->get($this->queue)->assertOk()->assertSee($this->payload['note']);
+    $this->actingAs($this->operator)->get($this->queue)->assertOk()->assertSee($this->payload['note'])->assertSee('Ready after market opening');
     ($this->fixture)($this->queue, 'queue');
     $this->post($reply, $answer)->assertRedirect();
     $this->post($reply, ['answer' => 'Overwrite'])->assertRedirect();
@@ -167,7 +182,23 @@ it('restricts access and preserves a private human review across refreshes and r
     ($this->fixture)($this->url, 'answered');
     expect(Operation::where('kind', MakerQuality::APPEAL)->count())->toBe(1);
     Membership::create(['identity_id' => $this->buyer->id, 'maker_id' => $this->maker->id, 'role' => 'owner', 'active' => true]);
-    $this->withSession(['marketplace_identity' => $this->buyer->id])->get($this->url)->assertDontSee($answer['answer'])->assertDontSee($this->payload['note']);
+    $this->withSession(['marketplace_identity' => $this->buyer->id])->get($this->url)->assertDontSee($answer['answer'])->assertDontSee($this->payload['note'])->assertDontSee('MM-PRIVATE');
+});
+
+it('shows unavailable timing reasons and keeps an order from being attached outside the maker’s eligible records', function () {
+    $other = $this->line->replicate()->fill(['maker_id' => 999, 'provider_line_gid' => 'other-maker-line', 'title' => 'Other maker item']);
+    $other->save();
+    $detail = $this->url.'/timing/'.$this->order->id;
+    $this->withSession($this->ownerSession)->get($detail)->assertOk()->assertSee('Shipping timing is outside this preview')->assertDontSee('Other maker item');
+    $this->order->update(['group_key' => 'pickup:studio']);
+    $this->get($detail)->assertOk()->assertSee('Shop pickup timing is outside this preview');
+    qualityPickup($this->line);
+    $this->line->eventPickup->update(['private_details' => ['alternative_terms' => ['starts_at' => now()]]]);
+    $this->get($detail)->assertOk()->assertSee('Pickup arrangements changed');
+    $this->line->update(['refunded_quantity' => 2]);
+    $this->get($detail)->assertNotFound();
+    $this->from($this->url.'?order='.$this->order->id)->post($this->url, $this->payload + ['order_id' => $this->order->id])->assertSessionHasErrors('order_id');
+    expect(Operation::where('kind', MakerQuality::APPEAL)->exists())->toBeFalse();
 });
 
 it('credits the question author’s like only for a visible reply on the current video edition', function () {

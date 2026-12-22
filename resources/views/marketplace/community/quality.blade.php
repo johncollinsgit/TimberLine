@@ -11,6 +11,12 @@
             <p>{{ $appeal->payload['note'] }}</p>
             <strong>At submission</strong>
             <p>{{ $score['orders'] }} orders · {{ $score['shoppers'] }} shoppers · {{ $score['onTime'] }} of {{ $score['timed'] }} timed orders ready on time · {{ $score['weeks'] }} helpful weeks</p>
+            @if($reviewedOrder = $appeal->payload['timing_order'] ?? null)
+                <div class="mq-context">
+                    <strong>{{ $reviewedOrder['number'] }}</strong><span>{{ $reviewedOrder['result'] }}</span>
+                </div>
+                @include('marketplace.partials.quality-timing', ['timingOrder' => $reviewedOrder])
+            @endif
             <form method="post" action="{{ route('marketplace.operator.quality.answer', $appeal->id) }}">
                 @csrf
                 <label>Reply to the shop owner
