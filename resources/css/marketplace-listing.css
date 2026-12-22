@@ -36,6 +36,8 @@
 .mm-console #products:has(#new-product[open]) > [data-empty-shop] { display:none }
 .mm-console #products:has(#new-product[open]) > .ms-title .ms-primary { display:none }
 .mm-console #new-product { margin-inline:auto }
+.mm-console .listing-preview-action {margin-block:8px}
+.mm-console .listing-preview-action .button {min-height:44px}
 .mm-console .bring .bring-connections a.button { text-align:center }
 @media(min-width:900px) {
     .mm-console .ms-products:has(>[data-empty-shop]) { max-width:980px; margin-inline:auto }

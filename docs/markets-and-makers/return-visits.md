@@ -287,6 +287,10 @@ A heart likes one public comment or reply. It does not save the product, follow 
 - Open a video discussion with the winner first. Resolve reply notifications using the same ordering even across pages. Keep story comment links chronological and link to the winner if it falls on another page. When a like changes the winner, update the link and badge together, including likes made in the photo viewer. Preserve photo discussions, reporting and withdrawal.
 - For local browser checks, build the app, run BasketWatchTest, VideoCommentsTest and CommunityTest with BASKET_PREVIEW_FIXTURES=1, then run node scripts/qa/marketplace-basket-watch.mjs. The browser uses local pages and simulated responses. Separate HTTP tests verify persistence, identity, moderation and ranking.
 
+## Preview a product privately
+
+Preview product shows the listing’s photos, price and description privately before publication. The preview uses the existing storefront layout and gallery, checks shop permissions, and returns to the exact product record. Checkout, saves, reviews and photo sharing are excluded from the preview.
+
 ## Bringing the first product
 
 From Bring your shop, an owner can open Add a product or preview a website. An existing store selection and any private import stay intact. A CSV export is a secondary, collapsed option, with its own permission and template.

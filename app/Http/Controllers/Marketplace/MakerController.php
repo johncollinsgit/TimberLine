@@ -242,6 +242,18 @@ class MakerController extends Controller
         $catalog->save($maker, $data, $listing);
     }
 
+    public function previewProduct(Request $request, int $id, int $listingId, MarketplaceAccess $access)
+    {
+        $maker = $access->maker($request, $id);
+        $listing = $maker->listings()->findOrFail($listingId)->setRelation('maker', $maker);
+        $previewBack = route('marketplace.public.maker.dashboard', ['id' => $id, 'tab' => 'products', 'detail' => 'product-'.$listingId]);
+
+        return response()->view('marketplace.product', compact('listing', 'previewBack'))
+            ->header('Cache-Control', 'private, no-store')
+            ->header('Referrer-Policy', 'no-referrer')
+            ->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
     public function pause(Request $request, int $id, int $listingId, MarketplaceAccess $access, MarketplaceShopify $shopify)
     {
         $listing = $access->maker($request, $id)->listings()->findOrFail($listingId);
