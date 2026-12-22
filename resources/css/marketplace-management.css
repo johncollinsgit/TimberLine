@@ -177,6 +177,15 @@ body.mm-console { --forest:#183e32; --ink:#233a32; --muted:#61736a; --line:#e3e7
 .mm-main summary::-webkit-details-marker { display:none; }
 .mm-main .mm-record>summary::after,.mm-more-tools>summary::after { content:'+'; font:500 21px/1 var(--sans); margin-inline-start:auto; color:var(--forest); }
 .mm-main .mm-record[open]>summary::after,.mm-more-tools[open]>summary::after { content:'−'; }
+.mm-main :is(.maker-application-row,.maker-status)>summary::after {
+    content:''; width:12px; height:12px; flex-shrink:0; margin-inline:4px;
+    border:solid currentColor; border-width:0 2.5px 2.5px 0; transform:rotate(-45deg);
+}
+.mm-main :is(.maker-application-row,.maker-status)[open]>summary::after { content:''; transform:rotate(45deg); }
+.mm-main .maker-status>summary { display:flex; align-items:center; justify-content:space-between; min-height:44px; list-style:none; }
+.mm-main .maker-status>summary::-webkit-details-marker { display:none; }
+.mm-main .maker-application-row .preserve-lines,.mm-main .maker-application-row .fine-print { margin:0 0 8px; }
+.mm-main .maker-application-row .fine-print { margin-top:8px; }
 .mm-main .mm-shop-tools { display:flex; align-items:center; gap:0 14px; flex-wrap:wrap; }
 .mm-main .mm-shop-tools a { min-height:44px; display:inline-flex; align-items:center; }
 .mm-more-tools>summary { display:flex; align-items:center; min-height:44px; font-size:14px; font-weight:600; }
