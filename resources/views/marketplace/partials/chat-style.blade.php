@@ -60,7 +60,12 @@
 .mm-chat .chat-sent{justify-self:end;border-radius:17px 17px 5px;background:#1d503d;color:#fff}
 .mm-chat .mm-conversation-history time{display:inline-block;float:right;padding:5px 0 0 .6rem;font-size:.75rem;line-height:1.35;color:#516157}
 .mm-chat .chat-sent time{color:#d7e7dd}
-.mm-chat .chat-compose{display:flex;align-items:end;gap:6px;background:white;border:1px solid #bacbbb;border-radius:26px;margin:10px 0 0;padding:4px}
+.mm-chat .chat-compose{display:flex;flex-wrap:wrap;align-items:end;gap:6px;background:white;border:1px solid #bacbbb;border-radius:26px;margin:10px 0 0;padding:4px}
+.mm-chat .chat-reply-context{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;flex-basis:100%;padding:0 10px;border-bottom:1px solid #dce5da;color:#284438;font-size:.88rem}
+.mm-chat .chat-reply-context a,.mm-chat .chat-question-action{display:inline-flex;align-items:center;min-height:44px;color:#234c3b;font-weight:650;text-underline-offset:3px}
+.mm-chat .chat-question-action{align-self:start;text-decoration:none;border:1px solid #cad7cb;border-radius:10px;padding:0 10px}
+.mm-chat .chat-body:has(+ .chat-question-action){display:block;margin-bottom:5px}
+.mm-chat .chat-question-action:hover{background:#eaf1e6}
 .mm-chat .chat-compose:focus-within{outline:2px solid #38735a;outline-offset:2px}
 .mm-chat .chat-compose textarea{display:block;field-sizing:content;resize:none;flex:1;min-width:0;min-height:44px;max-height:8rem;font-size:1rem;line-height:22px;box-sizing:border-box;padding:11px 4px 11px 12px;border:none;outline:none;background:transparent;color:#193b2e;box-shadow:none}
 .mm-chat .chat-compose .chat-send{background:#1d503d;color:white}

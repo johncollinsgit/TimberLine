@@ -7,6 +7,7 @@
     $canClose = $thread && !$thread->stopped_at;
     $portrait = $maker->avatarUrl();
     $previousDay = null;
+    $sameDraft = (int) old('reply_to') === ($reply ? $replyId : 0);
 @endphp
 @include('marketplace.partials.chat-style')
 <div class="mm-chat chat-room">
@@ -63,7 +64,7 @@
             </section>
         @endif
     </div>
-    @if($focused)
+    @if($focused && !$questionFocus)
         <a class="chat-alert-return" href="{{ route('marketplace.public.account.notifications', $alertFilters) }}">Back to alerts</a>
     @endif
     @unless($fromMaker)
@@ -97,8 +98,15 @@
         @endif
         <form method="post" action="{{ $endpoint }}" class="chat-compose">@csrf
             <input type="hidden" name="action" value="send">
-            <input type="hidden" name="request_id" value="{{ old('request_id', (string) Str::uuid()) }}">
-            <textarea id="chat-reply" aria-label="Your message" placeholder="Write a message…" name="body" rows="1" required maxlength="2000">{{ old('body') }}</textarea>
+            <input type="hidden" name="request_id" value="{{ $sameDraft ? old('request_id', (string) Str::uuid()) : (string) Str::uuid() }}">
+            @if($reply)
+                <input type="hidden" name="reply_to" value="{{ $replyId }}">
+                <div class="chat-reply-context">
+                    <span>Replying about <strong>{{ $reply['title'] }}</strong></span>
+                    <a href="{{ route('marketplace.public.maker.conversation', [$maker->id, $thread->id]) }}" aria-label="Cancel reply">Cancel</a>
+                </div>
+            @endif
+            <textarea id="chat-reply" aria-label="Your message" placeholder="Write a message…" name="body" rows="1" required maxlength="2000">{{ $sameDraft ? old('body') : '' }}</textarea>
             <button class="chat-icon chat-send" aria-label="Send message" title="Send message">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="16" height="14" rx="2"/><path d="m7 7 7 5 7-5M1 9h2M2 13h1M1 17h2"/></svg>
             </button>
@@ -132,11 +140,16 @@
                         @endif
                         <li id="message-{{ $message->id }}" class="{{ $sent ? 'chat-sent' : 'chat-received' }}{{ $focused === $message->id ? ' chat-focused' : '' }}" @if($focused === $message->id) tabindex="-1" @endif>
                             <span class="chat-author">{{ $sent ? 'You' : ($fromMaker ? $displayName : $maker->name) }}</span>
-                            @if($focused === $message->id)<span class="chat-focus-label">From your alerts</span>@endif
+                            @if($focused === $message->id)<span class="chat-focus-label">{{ $questionFocus ? 'Original question' : 'From your alerts' }}</span>@endif
                             @isset($products[$message->id])
                                 @include('marketplace.partials.conversation-items', ['cards'=>[$products[$message->id]]])
                             @endisset
                             <span class="chat-body">{{ $message->body }}</span>
+                            @if($fromMaker && !$sent && $canSend && $replyId !== $message->id && isset($products[$message->id]))
+                                <a class="chat-question-action" href="{{ route('marketplace.public.maker.conversation', [$maker->id, $thread->id, 'reply_to' => $message->id]) }}#chat-reply">Reply to question</a>
+                            @elseif(!$fromMaker && !$sent && ($original = $products[$message->id]['question_message_id'] ?? null))
+                                <a class="chat-question-action" href="{{ route('marketplace.public.account.maker-messages', [$maker->id, 'question' => $original]) }}#message-{{ $original }}">View question</a>
+                            @endif
                             <time datetime="{{ $date->toIso8601String() }}" title="{{ $date->format('M j, Y g:i A T') }}">{{ $date->format('g:i A') }}</time>
                         </li>
                     @endforeach

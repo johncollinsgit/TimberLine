@@ -240,13 +240,19 @@ class MakerConversationController extends Controller
 
             return;
         }
-        $data = $request->validate(['request_id' => 'required|uuid', 'body' => 'required|string|max:2000']);
+        $data = $request->validate([
+            'request_id' => 'required|uuid', 'body' => 'required|string|max:2000',
+            'reply_to' => $fromMaker ? 'nullable|integer|min:1' : 'prohibited',
+        ]);
         $this->conversations->send($shopper, $maker, $fromMaker, $data);
     }
 
     private function thread(Identity $reader, Maker $maker, int $shopper, ?object $thread, bool $fromMaker, ?object $follow, ?array $marketRequest = null, ?array $question = null)
     {
-        [$messages, $focused] = $thread ? $this->history(request(), $thread->id, $fromMaker) : [null, null];
+        $references = app(ConversationProducts::class);
+        $questionId = $thread && ! $fromMaker && ! request()->has('message') ? request()->integer('question') : 0;
+        $questionFocus = $questionId && $references->question($maker->id, $thread->id, $questionId) ? $questionId : null;
+        [$messages, $focused] = $thread ? $this->history(request(), $thread->id, $fromMaker, $questionFocus) : [null, null];
         if ($thread && ! request()->isMethod('HEAD') && ! request()->prefetch()) {
             $incoming = $messages->getCollection()->filter(fn ($message) => $message->from_maker !== $fromMaker);
             $seen = ($focused ? $incoming->where('id', $focused) : $incoming)->pluck('id')->all();
@@ -257,25 +263,28 @@ class MakerConversationController extends Controller
         $canSend = ! $thread?->stopped_at && $maker->status === 'approved' && $follow
             && Identity::whereKey($shopper)->where('active', true)->exists();
 
-        $products = $thread ? app(ConversationProducts::class)->forMessages($maker, $thread->id, $messages->pluck('id')) : [];
+        $products = $thread ? $references->forMessages($maker, $thread->id, $messages->pluck('id')) : [];
+        $replyId = $fromMaker && $canSend ? request()->integer('reply_to') : 0;
+        $reply = $replyId ? $references->question($maker->id, $thread->id, $replyId) : null;
 
         $alertFilters = [
             'messages' => request()->query('alerts') === 'messages' ? 1 : null,
             'page' => max(1, min(request()->integer('alerts_page', 1), 10000)),
         ];
 
-        $response = $this->page('maker-conversation', compact('maker', 'thread', 'fromMaker', 'follow', 'messages', 'name', 'displayName', 'canSend', 'marketRequest', 'question', 'products', 'focused', 'alertFilters'));
+        $response = $this->page('maker-conversation', compact('maker', 'thread', 'fromMaker', 'follow', 'messages', 'name', 'displayName', 'canSend', 'marketRequest', 'question', 'products', 'focused', 'alertFilters', 'questionFocus', 'reply', 'replyId'));
 
         // The ordinary product question uses a same-origin referrer for its same-tab video return.
         return $focused ? $response->header('Referrer-Policy', 'no-referrer') : $response;
     }
 
-    private function history(Request $request, int $thread, bool $fromMaker): array
+    private function history(Request $request, int $thread, bool $fromMaker, ?int $questionFocus): array
     {
         $size = 30;
         $query = MakerMessage::where('conversation_id', $thread);
         $focus = $request->integer('message');
-        if ($focus > 0 && (clone $query)->whereKey($focus)->where('from_maker', ! $fromMaker)->exists()) {
+        if ($questionFocus || ($focus > 0 && (clone $query)->whereKey($focus)->where('from_maker', ! $fromMaker)->exists())) {
+            $focus = $questionFocus ?? $focus;
             // Give ranking and pagination the same upper bound if a message arrives mid-request.
             $query->where('id', '<=', (clone $query)->max('id'));
             $page = intdiv((clone $query)->where('id', '>', $focus)->count(), $size) + 1;
