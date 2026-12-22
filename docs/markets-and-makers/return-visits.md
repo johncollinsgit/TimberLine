@@ -74,7 +74,7 @@ If the shopper needs to sign in again, the original browser offers **Sign in to 
 
 An in-progress confirmation shows a payment status message and offers **Check payment status** after 12 seconds. That action starts reconciliation for the same checkout once. A late provider response cannot send a second status request from that page. If the payment countdown reaches zero while the wallet sheet is open, leave the sheet in place. Closing it or trying to confirm after expiry checks the original order without offering a fresh payment.
 
-If the saved-card form fails to load, **Pay with a new card** opens one-time card entry using the original payment and total. The switch does not start a new reservation or payment confirmation. A return link can retry the saved-card form. Both paths use the same ownership, expiry, provider and payment checks.
+If the saved-card form fails to load, **Pay with a new card** opens one-time card entry using the original payment and total. One-time entry stays selected through sign-in, payment status checks and bank verification. The handoff keeps only the checkout reference and the payment choice in the original browser session. Use **Try saved cards again** to switch back. Neither choice extends the reservation or submits an order.
 
 Run the card window browser suite after exporting current fixtures. The offline payment stand-in exercises a simulated app switch, a cached page return, a temporary outage, retry and a rejected member. Validate a physical app switch and wallet handoff separately when testing a supported device. These tests leave the saved-card flag unchanged.
 

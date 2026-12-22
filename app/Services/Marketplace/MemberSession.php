@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 
 class MemberSession
 {
-    public const SHOPPER_RETURN = '/^(?:following|orders|checkout-[a-f0-9]{24}|(?:comment|entry|receipt|again)-[1-9][0-9]{0,17})$/D';
+    public const SHOPPER_RETURN = '/^(?:following|orders|(?:comment|entry|receipt|again)-[1-9][0-9]{0,17})$/D';
 
     public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_store', 'return_clip', 'return_to'];
 
@@ -75,7 +75,7 @@ class MemberSession
             return ['return_clip' => $clip];
         }
         $view = $intent['return_to'] ?? null;
-        if (is_string($view) && preg_match(self::SHOPPER_RETURN, $view)) {
+        if (self::validShopperReturn($view)) {
             return ['return_to' => $view];
         }
 
@@ -110,9 +110,16 @@ class MemberSession
         return redirect()->route('marketplace.public.account.order', $order->id);
     }
 
+    private const CHECKOUT_RETURN = '/^checkout-([a-f0-9]{24})$/D';
+
+    public static function validShopperReturn(mixed $view): bool
+    {
+        return is_string($view) && (preg_match(self::SHOPPER_RETURN, $view) || preg_match(self::CHECKOUT_RETURN, $view));
+    }
+
     public static function checkoutReturn(Request $request, Identity $buyer, ?string $view): ?RedirectResponse
     {
-        if ($view && preg_match('/^checkout-([a-f0-9]{24})$/D', $view, $match)) {
+        if ($view && preg_match(self::CHECKOUT_RETURN, $view, $match)) {
             return app(MarketplaceCheckoutResume::class)->finish($request, $buyer, $match[1]);
         }
 

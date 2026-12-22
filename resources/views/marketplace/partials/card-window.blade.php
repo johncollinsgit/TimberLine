@@ -8,7 +8,7 @@
     $money = fn($cents) => '$'.number_format($cents/100, 2);
     $action = route('marketplace.public.checkout.cancel', $attempt->uuid);
     $oneTimeCard = $oneTimeCard ?? false;
-    $paymentPage = route('marketplace.public.checkout.status', ['uuid' => $attempt->uuid, 'payment' => $oneTimeCard ? 'one-time' : null]);
+    $paymentPage = route('marketplace.public.checkout.status', ['uuid' => $attempt->uuid, 'payment' => $oneTimeCard ? 'one-time' : null], false);
 @endphp
 @push('head')
 <meta name="referrer" content="no-referrer">
@@ -82,7 +82,7 @@
     #mm-card .card-time time { color:var(--leaf); font-weight:600 }
     #mm-card .fine-print { margin:-4px 0 14px; font-size:13px; line-height:1.5; color:var(--muted) }
     #mm-card-error:not(:empty) { margin:10px 0; color:#953a1e; font-weight:600 }
-    #mm-card .card-retry-saved { display:inline-flex; align-items:center; min-height:44px; margin-bottom:8px; color:var(--leaf) }
+    #mm-card .card-retry-saved { margin-top:8px; }
     #mm-stripe { min-height:160px }
     #mm-stripe[data-returning] { min-height:0 }
     #mm-express:not([data-available]) { height:0; overflow:hidden; visibility:hidden }
@@ -148,7 +148,7 @@
         <section id="mm-resume" aria-labelledby="mm-resume-title" hidden>
             <h2 id="mm-resume-title" role="status">Checking checkout…</h2>
             <button type="button" class="button" hidden>Try again</button>
-            <a class="button" data-checkout-sign-in href="{{ route('marketplace.public.checkout.status', $attempt->uuid) }}" hidden>Sign in to continue</a>
+            <a class="button" data-checkout-sign-in href="{{ $paymentPage }}" hidden>Sign in to continue</a>
             <a class="button secondary" href="{{ route('marketplace.public.cart') }}">Back to bag</a>
         </section>
     @endif
@@ -229,7 +229,7 @@
     </form>
 @endif
 @if($pay)<div class="card-main">@endif
-<form method="post" id="mm-refresh" action="{{ route('marketplace.public.checkout.refresh', $attempt->uuid) }}">
+<form method="post" id="mm-refresh" action="{{ route('marketplace.public.checkout.refresh', ['uuid' => $attempt->uuid, 'payment' => $oneTimeCard ? 'one-time' : null]) }}">
     @csrf
     @unless($editable || $pay)<button class="button">Check again</button>@endunless
 </form>
@@ -265,7 +265,6 @@
         </div>
         @if($oneTimeCard)
             <p class="fine-print" role="status">Use a card for this order only.</p>
-            <a class="card-retry-saved" href="{{ route('marketplace.public.checkout.status', $attempt->uuid) }}">Try saved cards again</a>
         @elseif(isset($card['stripe_customer']) && empty($customerSession))
             <p class="fine-print" role="status">Saved cards unavailable. Enter a card for this order.</p>
         @endif
@@ -278,6 +277,9 @@
             </svg>
             Place order · {{ $money($totals['total']) }}
         </button>
+        @if($oneTimeCard)
+            <a class="button secondary card-retry-saved" href="{{ route('marketplace.public.checkout.status', $attempt->uuid) }}">Try saved cards again</a>
+        @endif
         <button type="button" class="button" id="mm-card-status" hidden>Check payment status</button>
         @if(!empty($customerSession))
             <a class="button" href="{{ route('marketplace.public.checkout.status', ['uuid' => $attempt->uuid, 'payment' => 'one-time']) }}" id="mm-one-time" hidden>Pay with a new card</a>
@@ -298,6 +300,7 @@
     <script src="https://js.stripe.com/clover/stripe.js"></script>
     <script>
     (() => {
+        const paymentPage = new URL(@js($paymentPage), location.origin).href;
         const error = document.getElementById('mm-card-error');
         const form = document.getElementById('mm-card');
         const check = document.getElementById('mm-refresh');
@@ -363,13 +366,13 @@
             if (oneTime) oneTime.hidden = false;
         };
         if (new URLSearchParams(location.search).has('returned')) {
-            history.replaceState({}, '', location.pathname);
+            history.replaceState({}, '', paymentPage);
             checkPayment();
             return;
         }
         // A restored tab must recheck the current shopper before revealing the payment form.
         // Only the read-only order status is used here. Never create a payment approval.
-        let signInRequired = () => location.replace(location.pathname);
+        let signInRequired = () => location.replace(paymentPage);
         if (resume) {
             const body = form.closest('.card-body');
             const message = resume.querySelector('h2');
@@ -407,7 +410,7 @@
                     const state = await response.json();
                     if (pending !== controller || document.hidden) return;
                     if (!state.card_state) throw new Error();
-                    if (state.card_state !== 'card_ready' || remaining() <= 0) return location.replace(location.pathname);
+                    if (state.card_state !== 'card_ready' || remaining() <= 0) return location.replace(paymentPage);
                     resume.hidden = true;
                     body.hidden = body.inert = false;
                     retry();
@@ -424,7 +427,7 @@
             document.addEventListener('visibilitychange', () => document.hidden ? suspend() : reopen());
             window.addEventListener('pagehide', suspend);
             window.addEventListener('pageshow', event => {
-                if (event.persisted && (submitting || sheetOpen)) return location.replace(location.pathname);
+                if (event.persisted && (submitting || sheetOpen)) return location.replace(paymentPage);
                 reopen();
             });
             again.addEventListener('click', reopen);
@@ -440,7 +443,7 @@
                 if (submitting && state.card_state === 'checking') return;
                 if (response.status === 404 || (state.card_state && state.card_state !== 'card_ready')) {
                     clearInterval(poll);
-                    location.replace(response.status === 404 ? '/cart' : location.pathname);
+                    location.replace(response.status === 404 ? '/cart' : paymentPage);
                 }
             } catch {}
         }, 10000);
@@ -536,7 +539,7 @@
                 }
                 if ([403,404,409,419].includes(response.status)) {
                     wallet?.paymentFailed();
-                    location.replace([409,419].includes(response.status) ? location.pathname : '/cart');
+                    location.replace([409,419].includes(response.status) ? paymentPage : '/cart');
                     return;
                 }
                 if (!response.ok || (await response.json()).approved !== true) throw new Error();
@@ -558,7 +561,7 @@
             }, 12000);
             try {
                 const result = await stripe.confirmPayment({elements, redirect:'if_required', confirmParams:{
-                    return_url:location.origin + location.pathname,
+                    return_url:paymentPage,
                     payment_method_data:{billing_details:{email:email.value.trim()}}
                 }});
                 if (reconciling) return;
@@ -651,7 +654,7 @@
                 try {
                     const response = await fetch(location.pathname,{headers:{Accept:'application/json'},cache:'no-store'});
                     const state = response.ok ? await response.json() : {};
-                    if (state.finished || (state.card_state && state.card_state !== @js($paused ? 'paused' : $attempt->status))) location.replace(location.pathname);
+                    if (state.finished || (state.card_state && state.card_state !== @js($paused ? 'paused' : $attempt->status))) location.replace(@js($paymentPage));
                 } catch {}
             }, 4000);
         }

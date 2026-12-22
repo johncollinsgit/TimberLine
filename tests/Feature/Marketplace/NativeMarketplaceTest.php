@@ -3279,6 +3279,15 @@ test('an interrupted card checkout returns only the original buyer and browser t
     $url = $base.'/checkout/'.$uuid;
     $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
     $attempt = Checkout::sole();
+    $oneTime = $case === 'one-time shopper';
+    $paymentQuery = $oneTime ? '?payment=one-time' : '';
+    $ready = $url.$paymentQuery;
+    $bankReturn = $ready.($oneTime ? '&' : '?').'returned=1';
+    if ($oneTime) {
+        $this->get($ready.'&payment_intent_client_secret=pi_sample_secret_fixture')
+            ->assertRedirect($bankReturn)->assertHeader('Referrer-Policy', 'no-referrer');
+        sellerPilotExport($this, 'card-one-time-before-sign-in', $ready);
+    }
     $deadline = $attempt->expires_at;
     $this->postJson($url.'/check-access')->assertOk();
     $this->post($base.'/account/logout')->assertRedirect('/');
@@ -3286,7 +3295,7 @@ test('an interrupted card checkout returns only the original buyer and browser t
     $this->postJson($url.'/check-access')->assertUnauthorized();
     $this->post($url.'/refresh')->assertNotFound();
     $this->get($url, ['Purpose' => 'prefetch'])->assertNotFound();
-    $signin = $this->get($url.'?payment_intent_client_secret=pi_sample_secret_fixture')->assertRedirectContains('/account?role=customer&return_to=checkout-');
+    $signin = $this->get($ready.($oneTime ? '&' : '?').'payment_intent_client_secret=pi_sample_secret_fixture')->assertRedirectContains('/account?role=customer&return_to=checkout-');
     $location = $signin->headers->get('Location');
     expect($location)->not->toContain($uuid, 'pi_sample_secret_fixture');
     parse_str(parse_url($location, PHP_URL_QUERY), $intent);
@@ -3295,6 +3304,8 @@ test('an interrupted card checkout returns only the original buyer and browser t
     if ($case === 'original shopper') {
         sellerPilotExport($this, 'card-sign-in', $location);
         sellerPilotExport($this, 'card-signed-out-bag', $base.'/cart');
+    } elseif ($oneTime) {
+        sellerPilotExport($this, 'card-one-time-sign-in', $location);
     }
     expect($state->sessions ?? [])->toHaveCount(0)->and($attempt->fresh()->provider_cart)->not->toHaveKey('pilot_approvals');
 
@@ -3305,13 +3316,19 @@ test('an interrupted card checkout returns only the original buyer and browser t
         $this->travel(11)->minutes();
     }
     $result = $this->post($base.'/account/password', [...$intent, 'email' => $member->email, 'password' => 'checkout-test-only']);
-    if ($case === 'original shopper') {
-        $result->assertRedirect($url.'?returned=1');
-        $this->get($url.'?returned=1')->assertOk()->assertDontSee('customerSessionClientSecret');
-        sellerPilotExport($this, 'card-reauthenticated', $url.'?returned=1');
-        $this->post($url.'/refresh')->assertRedirect($url);
-        $this->get($url)->assertOk()->assertSee('customerSessionClientSecret')->assertSeeText('$12.84');
-        sellerPilotExport($this, 'card-signed-back-in', $url);
+    if ($case === 'original shopper' || $oneTime) {
+        $result->assertRedirect($bankReturn);
+        $this->get($bankReturn)->assertOk()->assertDontSee('customerSessionClientSecret');
+        sellerPilotExport($this, $oneTime ? 'card-one-time-reauthenticated' : 'card-reauthenticated', $bankReturn);
+        $this->post($url.'/refresh'.$paymentQuery)->assertRedirect($ready);
+        $page = $this->get($ready)->assertOk()->assertSeeText('$12.84');
+        if ($oneTime) {
+            $page->assertDontSee('customerSessionClientSecret')->assertSeeText('Use a card for this order only.');
+            expect($state->sessions ?? [])->toHaveCount(0);
+        } else {
+            $page->assertSee('customerSessionClientSecret');
+        }
+        sellerPilotExport($this, $oneTime ? 'card-one-time-signed-back-in' : 'card-signed-back-in', $ready);
         $this->get($location)->assertRedirect($base.'/cart');
     } else {
         $result->assertRedirect($base.'/cart');
@@ -3323,7 +3340,7 @@ test('an interrupted card checkout returns only the original buyer and browser t
     expect($attempt->fresh()->expires_at->equalTo($deadline))->toBeTrue()
         ->and($attempt->fresh()->status)->toBe('card_ready')->and(Checkout::count())->toBe(1)
         ->and($shop->deltas)->toBe([-1])->and($state->captures)->toBe(0)->and(Order::count())->toBe(0);
-})->with(['original shopper', 'other shopper', 'other browser', 'expired handoff']);
+})->with(['original shopper', 'one-time shopper', 'other shopper', 'other browser', 'expired handoff']);
 
 test('a failed optional Stripe customer setup keeps a one-time payment and its original reservation on retry', function () {
     extract(marketStudioPilot($this));

@@ -484,6 +484,7 @@ class StorefrontController extends Controller
     public function progress(Request $request, string $uuid, MarketplaceCheckout $checkout)
     {
         $attempt = Checkout::query()->where('uuid', $uuid)->where('session_hash', $checkout->owner($request))->firstOrFail();
+        $paymentChoice = \App\Services\Marketplace\MarketplaceCardWindow::paymentChoice($attempt, $request->query('payment'));
         $viewer = app(MarketplaceAccess::class)->identity($request);
         if ($attempt->identity_id && (int) $attempt->identity_id !== $viewer?->id) {
             $resume = app(\App\Services\Marketplace\MarketplaceCheckoutResume::class);
@@ -493,14 +494,14 @@ class StorefrontController extends Controller
             }
             abort_unless($request->isMethod('GET') && ! $request->prefetch(), 404);
 
-            return $resume->start($request, $attempt);
+            return $resume->start($request, $attempt, $paymentChoice);
         }
         if ($attempt->snapshot['manual_card'] ?? false) {
             if ($attempt->status === 'cancelled') {
                 app(\App\Services\Marketplace\MarketplaceFedEx::class)->retireQuote($request, $attempt);
             }
             if ($request->has('payment_intent_client_secret')) {
-                return redirect()->route('marketplace.public.checkout.status', [$uuid, 'returned' => 1])
+                return redirect()->route('marketplace.public.checkout.status', [$uuid, 'payment' => $paymentChoice, 'returned' => 1])
                     ->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
             }
         }
@@ -540,7 +541,7 @@ class StorefrontController extends Controller
         }
 
         $customerSession = null;
-        $oneTimeCard = $request->query('payment') === 'one-time' && isset($attempt->provider_cart['stripe_customer']);
+        $oneTimeCard = $paymentChoice === 'one-time';
         if (! $oneTimeCard && ! $checking && ! $paused && ! $request->has('returned') && $attempt->status === 'card_ready'
             && isset($attempt->provider_cart['stripe_customer']) && $attempt->expires_at->isFuture()) {
             $customerSession = app(\App\Services\Marketplace\MarketplaceSavedCards::class)
