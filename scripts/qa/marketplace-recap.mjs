@@ -1,0 +1,100 @@
+// Build Vite and run CommunityTest with RECAP_FIXTURES=1. No outside requests.
+import { chromium, webkit } from '@playwright/test';
+import { readFileSync, statSync } from 'node:fs';
+import { resolve, sep } from 'node:path';
+import assert from 'node:assert/strict';
+
+const origin = 'https://community-market.test';
+const root = resolve('public');
+const date = '/markets/spring-market';
+const message = 'Thanks for joining us at the pottery table.';
+for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+        for (const width of [320, 390, 768, 1440]) {
+            const page = await browser.newPage({viewport:{width,height:width < 600 ? 844 : 930}, hasTouch:true, serviceWorkers:'block'});
+            page.setDefaultTimeout(5000);
+            const submissions = [], errors = [];
+            page.on('pageerror', error => errors.push(error.message));
+            let claimed = true;
+            await page.route('**/*', async route => {
+                const request = route.request(), url = new URL(request.url());
+                if (url.origin !== origin) return route.abort();
+                const show = name => route.fulfill({contentType:'text/html', body:readFileSync('storage/framework/testing/basket-review/recap-' + name + '.html')});
+                if (request.method() === 'POST') {
+                    assert.match(url.pathname, /^\/organizer\/markets\/\d+\/story$/);
+                    const data = await new Response(request.postDataBuffer(), {headers:{'content-type':request.headers()['content-type']}}).formData();
+                    submissions.push(data);
+                    return route.fulfill({contentType:'text/html',body:'<p>Fixture received</p>'});
+                }
+                if (url.pathname === '/organizer') return show('dashboard');
+                if (/^\/organizer\/markets\/\d+\/story$/.test(url.pathname)) return show('editor');
+                if (url.pathname === date) return show(claimed ? 'guide' : 'standard');
+                if (/^\/community\/posts\/\d+$/.test(url.pathname)) return show('post');
+                if (url.pathname === '/makers/cedar') return show('shop');
+                const file = resolve(root, '.' + url.pathname);
+                if (!file.startsWith(root+sep) || !statSync(file,{throwIfNoEntry:false})?.isFile()) return route.abort();
+                return route.fulfill({path:file});
+            });
+            async function fit() {
+                await page.waitForLoadState('load');
+                await page.evaluate(() => document.fonts.ready);
+                assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),page.url());
+            }
+            await page.goto(origin+'/organizer?when=past');
+            await page.getByRole('link',{name:'Write a recap'}).first().tap();
+            const editor = page.locator('[data-studio-post]');
+            await editor.waitFor();
+            await fit();
+            const maker = editor.locator('[name=vendor]');
+            const id = await maker.locator('option',{hasText:'Clay Studio'}).getAttribute('value');
+            assert.ok(id);
+            await maker.selectOption(id);
+            await editor.locator('[name=body]').fill(message);
+            await page.reload();
+            assert.equal(await maker.inputValue(),id);
+            assert.equal(await editor.locator('[name=body]').inputValue(),message);
+            await editor.getByRole('button',{name:'Submit for review'}).tap();
+            await page.getByText('Fixture received').waitFor();
+            assert.equal(submissions.length,1);
+            const data = submissions[0];
+            assert.equal(data.get('vendor'),id);
+            assert.equal(data.get('story_format'),'recap');
+            assert.equal(data.get('body'),message);
+            assert.ok(data.get('request_key'));
+            // The PHP test approves the exact fixture, then renders the public views.
+            await page.goto(origin+date);
+            await fit();
+            const recap = page.getByRole('link',{name:'Read recap'});
+            const visit = page.locator('#directory .visit-maker');
+            for (const item of [recap, visit]) assert((await item.boundingBox()).height >= 44);
+            const save = page.locator('#grid .fav');
+            const saveRect = await save.boundingBox(), visitRect = await visit.boundingBox();
+            assert(visitRect.y + visitRect.height <= page.viewportSize().height);
+            assert(saveRect.y + saveRect.height <= visitRect.y || saveRect.x + saveRect.width <= visitRect.x);
+            await save.tap();
+            assert.equal(await save.getAttribute('aria-pressed'), 'true');
+            await recap.tap();
+            await page.getByText(message).waitFor();
+            await fit();
+            const followDate = page.locator('.studio-links a[href$="/markets/spring-market"]');
+            assert.equal(await page.getByText('Booth B4',{exact:false}).count(),0);
+            await page.locator('.studio-links a[href$="/makers/cedar"]').tap();
+            await page.waitForURL(origin+'/makers/cedar');
+            await page.goBack();
+            await followDate.tap();
+            await page.waitForURL(origin+date);
+            await visit.tap();
+            await page.waitForURL(origin+'/makers/cedar');
+            claimed = false;
+            await page.goto(origin+date);
+            await fit();
+            assert.equal(await recap.count(),0);
+            await page.locator('a.board-maker').tap();
+            await page.waitForURL(origin+'/makers/cedar');
+            assert.deepEqual(errors,[]);
+            console.log(engine.name(),width,'passed');
+            await page.close();
+        }
+    } finally { await browser.close(); }
+}

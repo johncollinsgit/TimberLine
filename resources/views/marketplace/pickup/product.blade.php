@@ -166,5 +166,5 @@
     @endif
 @else
     @if(!isset($prepDays) && filled($listing->lead_time))<p><strong>Maker’s estimate</strong> · {{ $listing->lead_time }}</p>@endif
-    <p>Online ordering is unavailable for this product. You can save it to your favorites.</p>
+    <p>Online ordering is unavailable.</p>
 @endif

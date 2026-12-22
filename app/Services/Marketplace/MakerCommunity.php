@@ -55,10 +55,29 @@ class MakerCommunity
             ->keyBy(fn ($edge) => (int) $edge->low_id === $id ? $edge->high_id : $edge->low_id);
     }
 
+    /** Block in either direction, independent of public friendship settings. */
+    public function blockedPeople(Identity $viewer): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('marketplace_friendships')->where('actor_kind', 'person')
+            ->where(fn ($q) => $q->where('low_id', $viewer->id)->orWhere('high_id', $viewer->id))
+            ->where(fn ($q) => $q->where('low_blocked', true)->orWhere('high_blocked', true))
+            ->selectRaw('case when low_id = ? then high_id else low_id end', [$viewer->id]);
+    }
+
+    public function blockedShops(Identity $viewer, bool $excludeOwn = false): \Illuminate\Database\Eloquent\Builder
+    {
+        return Membership::select('maker_id')->whereNotNull('maker_id')->where('active', true)
+            ->where(fn ($q) => $q->whereIn('identity_id', $this->blockedPeople($viewer))
+                ->when($excludeOwn, fn ($members) => $members->orWhere('identity_id', $viewer->id)));
+    }
+
     public function friendship(Identity $viewer, string $actor, int $other, string $action): void
     {
         DB::transaction(function () use ($viewer, $actor, $other, $action): void {
-            [$kind,$id] = $this->actingAs($viewer, $actor);
+            // Private members can manage only their own blocks without opting into discovery.
+            [$kind,$id] = in_array($action, ['block', 'unblock'], true) && $actor === 'person:'.$viewer->id
+                ? ['person', $viewer->id]
+                : $this->actingAs($viewer, $actor);
             abort_if($id === $other, 422);
             $pair = ['actor_kind' => $kind, 'low_id' => min($id, $other), 'high_id' => max($id, $other)];
             // Both directions lock in the same order, including first contact.

@@ -22,17 +22,7 @@
         @if($viewer && !$ownProfile)
             <details class="sp-options">
                 <summary aria-label="Profile options"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary>
-                @foreach($connections as $actorKey => $connection)
-                    <details class="sp-safety">
-                        <summary>{{ $connection['edge']?->accepted ? 'Remove or block' : 'Block profile' }}</summary>
-                        <form class="stack" method="post" action="{{ route('marketplace.public.social.friend',[$kind,$target]) }}">
-                            @csrf<input type="hidden" name="actor" value="{{ $actorKey }}">
-                            @if($connection['edge']?->accepted)<button class="button secondary compact" name="action" value="remove">Remove friend</button>@endif
-                            <small>Blocking clears this connection and stops new friend requests.</small>
-                            <button class="button secondary compact" name="action" value="block">Block profile</button>
-                        </form>
-                    </details>
-                @endforeach
+                @include('marketplace.social.block-person')
                 @include('marketplace.social.report',['reportKind'=>$kind,'reportId'=>$target])
             </details>
         @endif

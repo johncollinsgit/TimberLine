@@ -15,7 +15,7 @@ for (const engine of [chromium, webkit]) {
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
         page.setDefaultTimeout(5000);
-        let requests, choices;
+        let requests, choices, signedIn;
         await page.route('**/*', async route => {
             const request = route.request();
             const url = new URL(request.url());
@@ -33,32 +33,55 @@ for (const engine of [chromium, webkit]) {
                 if (requests.length === 1) return route.abort(); // Lost confirmation after the save.
                 return route.fulfill({json:{selected}});
             }
+            const render = name => route.fulfill({contentType:'text/html; charset=utf-8', body:pageHtml(name)});
+            if (url.pathname === '/account' && url.search === '?role=customer&return_to=following') return render('login');
+            if (url.pathname === '/account/password' && request.method() === 'POST') {
+                const form = new URLSearchParams(request.postData());
+                assert.equal(form.get('return_to'), 'following');
+                assert.equal(form.get('role'), 'customer');
+                assert.equal(form.has('follow'), false);
+                signedIn = true;
+                // A browser follows an intercepted 303 outside Playwright's routes. Keep the next request on fixtures.
+                return route.fulfill({contentType:'text/html',body:'<script>location.replace("/stories?feed=following")</script>'});
+            }
             if (request.method() !== 'GET') return route.abort();
             if (url.pathname === '/stories' && url.searchParams.get('feed') === 'following') {
+                if (!signedIn) return render('guest');
                 const near = url.searchParams.get('near');
                 const find = url.searchParams.get('find') === '1';
                 const name = near === 'Easley' ? 'easley' : near === 'River' && find ? 'existing' :
                     choices.size === 2 ? (find ? 'more' : 'two') : choices.size ? 'stream' : 'following';
-                return route.fulfill({contentType:'text/html; charset=utf-8', body:pageHtml(name)});
+                return render(name);
             }
             const path = resolve(assets, '.' + decodeURIComponent(url.pathname));
             if (path.startsWith(assets + sep) && statSync(path,{throwIfNoEntry:false})?.isFile()) return route.fulfill({path});
             return route.abort();
         });
         for (const width of [320,390,768,1440]) {
+            signedIn = false;
             requests = [];
             choices = new Set();
             await page.setViewportSize({width, height:844});
             const check = async stage => {
                 await page.evaluate(() => document.fonts.ready);
                 assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-                assert.ok(await page.locator('.start-maker button, .start-next a:visible, .following-tools a').evaluateAll(nodes =>
+                assert.ok(await page.locator('.following-welcome a, .start-maker button, .start-next a:visible, .following-tools a').evaluateAll(nodes =>
                     nodes.every(node => node.offsetHeight >= 44 && node.getBoundingClientRect().right <= innerWidth + 1)));
                 if (engine === chromium && process.env.FOLLOW_OUTPUT) {
                     await page.screenshot({path:process.env.FOLLOW_OUTPUT+'-'+stage+'-'+width+'.png', animations:'disabled'});
                 }
             };
             await page.goto(base);
+            await check('guest');
+            await page.locator('.following-welcome').getByRole('link',{name:'Sign in'}).tap();
+            await page.locator('input[type=password]').waitFor();
+            await check('login');
+            await page.locator('input[type=email]').fill('neighbor@example.test');
+            await page.locator('input[type=password]').fill('local-fixture-only');
+            await page.getByRole('button',{name:'Sign in', exact:true}).tap();
+            await page.waitForURL(base);
+            await page.locator('[data-first-follow]').waitFor();
+            assert.equal(requests.length,0);
             const see = page.getByRole('link',{name:'See posts', exact:true});
             const field = page.getByRole('searchbox',{name:'City or maker name'});
             const search = async term => {

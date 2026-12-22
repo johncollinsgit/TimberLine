@@ -1,6 +1,6 @@
 <section class="upcoming {{ $event ? 'single-date' : '' }}" aria-labelledby="next">
     <div class="uphead">
-        <h2 id="next">{{ $event ? 'Market date' : 'Upcoming markets' }} @if(!$event && $dates->isNotEmpty())<span>{{ $dates->first()->starts_at->timezone($dates->first()->timezone)->year }}</span>@endif</h2>
+        <h2 id="next">{{ $event ? ($pastDate ? 'Past market' : 'Market date') : 'Upcoming markets' }} @if(!$event && $dates->isNotEmpty())<span>{{ $dates->first()->starts_at->timezone($dates->first()->timezone)->year }}</span>@endif</h2>
         @if(!$event && ($profile['calendar_url'] || $dates->isNotEmpty()))
             <a data-calendar href="{{ $profile['calendar_url'] ?? '#calendar' }}" target="_blank" rel="noopener">Full calendar</a>
         @endif

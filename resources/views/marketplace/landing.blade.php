@@ -47,7 +47,7 @@
                 @if($identity)
                     <nav class="home-personal" aria-label="Your shortcuts">
                         <a href="{{ route('marketplace.public.account.orders') }}">My Orders</a>
-                        <a href="{{ route('marketplace.public.account.favorites') }}">Saved Finds</a>
+                        <a href="{{ route('marketplace.public.account.favorites', ['view' => 'saved']) }}">Saved Finds</a>
                     </nav>
                 @else
                     <a class="home-region" href="{{ route('marketplace.public.markets') }}#map">@include('marketplace.partials.icon', ['name'=>'pin']) Upstate SC &middot; Western NC &middot; North GA</a>

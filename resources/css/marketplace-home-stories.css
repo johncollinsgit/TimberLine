@@ -367,3 +367,11 @@
 @media (max-width:360px){.start-maker form {flex-basis:84px}.start-maker form .button {font-size:.86rem}}
 @media (max-width:700px){.start-follow{margin:12px;padding:14px}}
 @media (max-width:360px){.start-follow .button{padding-inline:10px}.start-maker .craft-avatar{height:42px;width:42px}}
+
+.following-welcome {overflow:hidden;border:1px solid var(--line);border-radius:16px;background:var(--white)}
+.following-welcome img {display:block;width:100%;height:clamp(155px,47vw,276px);object-fit:cover;object-position:50% 32%}
+.following-welcome > div {display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:clamp(14px,3vw,24px)}
+.following-welcome :is(h2,p) {grid-column:1/-1;margin:0;text-wrap:balance}
+.following-welcome h2 {font:500 clamp(21px,5vw,28px)/1.15 var(--market-display)}
+.following-welcome p {margin-bottom:8px;color:var(--muted);line-height:1.4}
+.following-welcome .button {min-height:46px;padding:10px 6px;border-radius:10px;text-align:center}

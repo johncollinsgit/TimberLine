@@ -48,6 +48,12 @@
     html[data-basket-preview] .mm-paying .card-head { background:var(--mb-white); color:var(--mb-olive); border-bottom:1px solid var(--mb-line) }
     html[data-basket-preview] .mm-paying .card-head .basket-lockup .market-wordmark { height:42px; width:auto }
     .mm-paying .card-body { max-width:var(--checkout-width); margin:auto }
+    .mm-paying .card-body[hidden],.mm-paying #mm-resume [hidden],.mm-paying #mm-resume[hidden] { display:none }
+    .mm-paying .mm-receipt .panel:has(#mm-resume:not([hidden])) { background:var(--mb-ivory,#fbf8f1) }
+    #mm-resume { display:grid; gap:12px; padding:32px 20px; max-width:420px; margin:auto; text-align:center }
+    #mm-resume::before { content:''; height:100px; background:url('/images/marketplace/welcome/blue-ridge.webp') center 58%/cover; border-radius:14px }
+    #mm-resume h2 { margin:0; font:500 24px/1.2 var(--market-display,Georgia,serif) }
+    #mm-resume .button { margin:0; width:100%; min-height:48px; border-radius:10px }
     .mm-paying .card-main { min-width:0; padding:22px var(--inset) 10px }
     .mm-paying .mm-receipt #mm-review { margin:0; min-width:0 }
     .mm-paying #mm-review .card-photo { background:#fff; border:1px solid var(--line) }
@@ -133,6 +139,13 @@
         </div>
     </header>
     <h1 class="sr-only">Secure checkout</h1>
+    @if(isset($card['stripe_customer']))
+        <section id="mm-resume" aria-labelledby="mm-resume-title" hidden>
+            <h2 id="mm-resume-title" role="status">Checking checkout…</h2>
+            <button type="button" class="button" hidden>Try again</button>
+            <a class="button secondary" href="{{ route('marketplace.public.cart') }}">Back to bag</a>
+        </section>
+    @endif
     <div class="card-body">
 @else
     <h1>{{ $paused ? 'Checkout paused' : ($editable ? ($preview ? 'Review changes' : 'Order placed') : 'Checking payment') }}</h1>
@@ -285,10 +298,12 @@
         const mounted = performance.now();
         const remaining = () => Number(clock.dataset.left)*1000 - Math.max(elapsed+performance.now()-mounted, Date.now()-started);
         let submitting = false;
+        const resume = document.getElementById('mm-resume');
+        const locked = () => resume && !resume.hidden;
         const updateClock = () => {
             const left = Math.max(0, Math.ceil(remaining()/1000));
             clock.textContent = Math.floor(left/60) + ':' + String(left%60).padStart(2,'0');
-            if (left) return;
+            if (left || locked()) return;
             clearInterval(ticker);
             button.disabled = true;
             express.inert = true;
@@ -318,7 +333,63 @@
             check.submit();
             return;
         }
+        // A restored tab must recheck the current shopper before revealing saved cards.
+        // Only the read-only order status is used here. Never create a payment approval.
+        if (resume) {
+            const body = form.closest('.card-body');
+            const message = resume.querySelector('h2');
+            const again = resume.querySelector('button');
+            let pending;
+            const conceal = () => {
+                if (sheetOpen || submitting) return;
+                pending?.abort();
+                pending = null;
+                body.inert = body.hidden = true;
+                resume.hidden = false;
+                again.hidden = true;
+                message.textContent = 'Checking checkout…';
+            };
+            const reopen = async () => {
+                if (!locked() || document.hidden || pending) return;
+                const controller = new AbortController();
+                pending = controller;
+                const timeout = setTimeout(() => controller.abort(), 8000);
+                again.hidden = true;
+                message.textContent = 'Checking checkout…';
+                try {
+                    const response = await fetch(location.pathname, {
+                        headers:{Accept:'application/json'}, cache:'no-store', redirect:'error', signal:controller.signal
+                    });
+                    if (pending !== controller) return;
+                    if ([401,403,404,419].includes(response.status)) return location.replace('/cart');
+                    if (!response.ok) throw new Error();
+                    const state = await response.json();
+                    if (pending !== controller || document.hidden) return;
+                    if (!state.card_state) throw new Error();
+                    if (state.card_state !== 'card_ready' || remaining() <= 0) return location.replace(location.pathname);
+                    resume.hidden = true;
+                    body.hidden = body.inert = false;
+                    updateClock();
+                } catch {
+                    if (pending !== controller) return;
+                    message.textContent = 'Can’t reconnect to checkout';
+                    again.hidden = false;
+                } finally {
+                    clearTimeout(timeout);
+                    if (pending === controller) pending = null;
+                }
+            };
+            document.addEventListener('visibilitychange', () => document.hidden ? conceal() : reopen());
+            window.addEventListener('pagehide', conceal);
+            window.addEventListener('pageshow', event => {
+                if (event.persisted && (submitting || sheetOpen)) return location.replace(location.pathname);
+                reopen();
+            });
+            again.addEventListener('click', reopen);
+            if (document.hidden) conceal();
+        }
         const poll = setInterval(async () => {
+            if (locked()) return;
             try {
                 const response = await fetch(location.pathname,{headers:{Accept:'application/json'},cache:'no-store'});
                 const state = response.ok ? await response.json() : {};
@@ -369,7 +440,7 @@
 
         // Every method confirms the same reserved, server-quoted PaymentIntent.
         const confirmOrder = async (wallet = null) => {
-            if (submitting) return;
+            if (submitting || locked()) return;
             if (remaining() <= 0) {
                 wallet?.paymentFailed();
                 return updateClock();
@@ -454,7 +525,7 @@
             });
             wallets.on('loaderror', hideWallets);
             wallets.on('click', event => {
-                if (submitting || sheetOpen || remaining() <= 0) return event.reject();
+                if (submitting || locked() || sheetOpen || remaining() <= 0) return event.reject();
                 sheetOpen = true;
                 button.disabled = true;
                 event.resolve({});

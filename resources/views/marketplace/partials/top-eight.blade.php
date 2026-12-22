@@ -11,8 +11,9 @@
             </a>
             @if($editable)
                 <div class="top-eight-controls">
+                    @if($makers->count() > 1)
                     <form method="post" action="{{ route('marketplace.public.account.top-eight.maker', $maker->slug) }}">
-                        @csrf<input type="hidden" name="from" value="favorites"><input type="hidden" name="action" value="rank">
+                        @csrf<input type="hidden" name="from" value="favorites"><input type="hidden" name="action" value="rank"><input type="hidden" name="view" value="makers">
                         <label>
                             <span class="sr-only">Position for {{ $maker->name }}</span>
                             <select name="position">
@@ -23,8 +24,9 @@
                         </label>
                         <button class="text-button">Move<span class="sr-only"> {{ $maker->name }}</span></button>
                     </form>
+                    @endif
                     <form method="post" action="{{ route('marketplace.public.account.top-eight.maker', $maker->slug) }}">
-                        @csrf<input type="hidden" name="from" value="favorites"><input type="hidden" name="action" value="remove">
+                        @csrf<input type="hidden" name="from" value="favorites"><input type="hidden" name="action" value="remove"><input type="hidden" name="view" value="makers">
                         <button class="text-button">Remove<span class="sr-only"> {{ $maker->name }}</span></button>
                     </form>
                 </div>

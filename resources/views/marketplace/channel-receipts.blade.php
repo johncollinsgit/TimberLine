@@ -1,10 +1,23 @@
 @extends('marketplace.layout')
-@section('title', 'Store receipts')
+@section('title', 'Shopify receipts')
+@push('head')
+    <link rel="stylesheet" href="/images/marketplace/basket/store-receipts.css">
+@endpush
 @section('content')
-<main class="page-shell narrow"><h1>Your store receipts</h1>
+<div class="store-proof">
+    <header>
+        <h1>Shopify receipts</h1>
+        <a class="button secondary" href="{{ route($signedIn ? 'marketplace.public.account.orders' : 'marketplace.public.cart') }}">{{ $signedIn ? 'Orders' : 'My bag' }}</a>
+    </header>
     @forelse($receipts as $checkout)
-        <a class="order-summary panel" href="{{ route('marketplace.public.channel.receipt', $checkout->uuid) }}"><strong>{{ $checkout->snapshot['title'] }}</strong><span>{{ $checkout->snapshot['maker'] }} · {{ $checkout->paid_at ? str($checkout->status)->replace('_', ' ')->ucfirst() : 'Awaiting payment confirmation' }}</span></a>
-    @empty<p>Purchases you start with a connected Shopify maker appear here.</p>@endforelse
+        @include('marketplace.partials.store-receipt', ['detail' => false])
+    @empty
+        <div class="sr-card sr-empty">
+            <img src="/images/marketplace/basket/basket.svg" width="64" height="64" alt="">
+            <h2>No Shopify checkouts yet</h2>
+            <a class="button" href="{{ route('marketplace.public.shop') }}">Explore the shop</a>
+        </div>
+    @endforelse
     {{ $receipts->links('marketplace.partials.pagination') }}
-</main>
+</div>
 @endsection

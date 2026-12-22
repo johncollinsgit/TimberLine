@@ -3204,10 +3204,17 @@ test('marketplace saved cards use one platform customer and private per-view ses
         ])
         ->and(json_encode($row->fresh()->provider_cart))->not->toContain('cuss_fixture')
         ->and($state->captures)->toBe(0);
+    config(['marketplace.basket_design_preview' => true]);
     sellerPilotExport($this, 'card-saved', $url);
+    $priorSessions = count($state->sessions);
     $this->withSession(['marketplace_identity' => $f['identity']->id])->get($url)->assertNotFound();
+    $this->getJson($url)->assertNotFound();
     $this->withSession(['marketplace_identity' => null])->get($url)->assertNotFound();
+    $this->getJson($url)->assertNotFound();
     $this->withSession(['marketplace_identity' => $buyer->id]);
+    $status = $this->getJson($url)->assertOk()->assertExactJson(['finished' => false, 'card_state' => 'card_ready']);
+    expect($status->headers->get('Cache-Control'))->toContain('private', 'no-store');
+    expect(count($state->sessions))->toBe($priorSessions)->and($state->captures)->toBe(0);
     $state->sessionOwner = 'cus_unrelated';
     $this->get($url)->assertOk()->assertDontSee('customerSessionClientSecret')->assertSeeText('Saved cards unavailable.');
     unset($state->sessionOwner);

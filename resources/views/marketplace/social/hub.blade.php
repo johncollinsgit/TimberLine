@@ -51,6 +51,16 @@
     </section>
     @if($viewer)
         <section id="connections" data-network-panel><h2 class="sr-only">Your connections</h2>
+            @if($privateBlocks->isNotEmpty())
+                <h3>Blocked profiles</h3>
+                @foreach($privateBlocks as $id => $label)
+                    <form class="community-entry network-person" method="post" action="{{ route('marketplace.public.social.friend', ['person', $id]) }}">
+                        @csrf<input type="hidden" name="actor" value="person:{{ $viewer->id }}">
+                        <strong>{{ $label }}</strong>
+                        <button class="button secondary compact" name="action" value="unblock">Unblock</button>
+                    </form>
+                @endforeach
+            @endif
             @if($actors->count()>1)<nav class="feed-tabs" aria-label="Choose a profile">@foreach($actors as $key=>$label)<a href="{{ route('marketplace.public.social.hub',['as'=>$key]) }}#connections" @if($key===$actor) aria-current="page" @endif>{{ $label }}</a>@endforeach</nav>@endif
             @if($actor)
                 @php([$kind,$ownId]=explode(':',$actor))

@@ -13,7 +13,7 @@
 @endphp
 @if($videos->isNotEmpty())
 <div class="watch-channel clip-room" data-clips data-watch-library>
-    <a class="clip-back" href="{{ $back }}" aria-label="Back to Watch" title="Back to Watch" @if($basketPreview ?? false) data-watch-back @endif>
+    <a class="clip-back" href="{{ $noticeBack ?? $back }}" aria-label="{{ $noticeBack ? 'Back to notifications' : 'Back to Watch' }}" title="{{ $noticeBack ? 'Back to notifications' : 'Back to Watch' }}" @if($basketPreview ?? false) data-watch-back @endif>
         @include('marketplace.videos.viewer-logo')
     </a>
     <dialog class="clip-sheet" aria-label="Video library" data-clip-library>
@@ -84,7 +84,7 @@
                 </dialog>
                 <dialog class="clip-sheet" data-sheet="more" aria-label="Video details">
                     <form method="dialog"><button class="clip-close" aria-label="Close">×</button></form>
-                    <h2>{{ $video->title }}</h2>
+                    <h2><span data-report-heading>Report this video</span><span>{{ $video->title }}</span></h2>
                     @include('marketplace.videos.views')
                     @if($description !== '')<p class="preserve-lines">{{ $description }}</p>@endif
                     @include('marketplace.videos.transcript', ['clipSuffix' => '-'.$video->id])
@@ -93,7 +93,7 @@
                     @if(app(\App\Services\Marketplace\MarketplaceAccess::class)->identity(request()))
                         @include('marketplace.social.report', ['reportKind' => 'video', 'reportId' => $video->id])
                     @else
-                        <a class="clip-option" href="{{ route('marketplace.public.account') }}">Sign in to report this video</a>
+                        <a class="clip-option" data-clip-login href="{{ route('marketplace.public.account', ['role' => 'customer', 'return_clip' => $video->id.'-report']) }}">Sign in to report this video</a>
                     @endif
                 </dialog>
             </article>

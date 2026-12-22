@@ -11,6 +11,7 @@ use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class MarketplaceNotifications
@@ -34,15 +35,32 @@ class MarketplaceNotifications
             ->where(fn ($q) => $q->where('kind', '!=', 'pickup_booth')->orWhereIn('subject_id',
                 OrderLine::select('id')->whereIn('order_id', Order::forBuyer($identity)->where('test_mode', false)->select('id'))))
             ->where(fn ($q) => $q->whereNotIn('kind', ['video_question', 'video_reply'])
-                ->orWhereIn('subject_id', VideoComments::visible()->select('id')
-                    ->whereNotExists(fn ($edges) => $edges->from('marketplace_friendships as edge')
-                        ->where('edge.actor_kind', 'person')->where(fn ($x) => $x->where('low_blocked', true)->orWhere('high_blocked', true))
-                        ->where(fn ($x) => $x->where(fn ($left) => $left->where('edge.low_id', $identity->id)
-                            ->whereColumn('edge.high_id', 'marketplace_community_entries.identity_id'))
-                            ->orWhere(fn ($right) => $right->where('edge.high_id', $identity->id)
-                                ->whereColumn('edge.low_id', 'marketplace_community_entries.identity_id'))))))
+                ->orWhereIn('subject_id', VideoComments::visible()->forParticipant($identity)->select('id')))
             ->where(fn ($q) => $q->whereNotIn('kind', ['community_like', 'community_reply', 'social_recommendation'])
-                ->orWhereIn('subject_id', CommunityEntry::visible()->select('id')));
+                ->orWhereIn('subject_id', CommunityEntry::visible()->forParticipant($identity)->select('id')));
+    }
+
+    /** Only attach public excerpts to the matching recipient's already-scoped inbox rows. */
+    public function videoDiscussions(Identity $identity, Collection $inbox): Collection
+    {
+        $notices = $inbox->filter(fn ($row) => in_array($row->kind, ['video_reply', 'video_question'], true)
+            || ($row->kind === 'community_review' && $row->event_key === $this->deliveryKey('community_review', $row->subject_id.':published')));
+        if ($notices->isEmpty()) {
+            return collect();
+        }
+
+        $entries = VideoComments::visible()->forParticipant($identity)->whereKey($notices->pluck('subject_id'))
+            ->with('video.maker:id,name,slug,image_url')
+            ->get(['id', 'video_id', 'identity_id', 'parent_id', 'body', 'public_name'])->keyBy('id');
+
+        return $notices->keyBy('event_key')->map(function ($notice) use ($entries, $identity) {
+            $entry = $entries->get($notice->subject_id);
+            if (! $entry || ($notice->kind === 'community_review' && $entry->identity_id !== $identity->id)) {
+                return null;
+            }
+
+            return $entry->video->commentsEnabled() && $entry->video->isPlayable() ? $entry : null;
+        })->filter();
     }
 
     /** One aggregate for the bell and inbox, scoped again for the active shop's tab. */

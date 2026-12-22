@@ -1,3 +1,51 @@
+## Maker & Basket · Blocking a profile · December 21, 2026
+
+Use **Profile options** on a shopper’s page to block them. A private shopper can do this without setting a public name. **Friends** lists profiles you blocked and lets you unblock them. Threads and Shorts show only the comments available to the signed-in viewer. Counts, badges and links follow that same rule.
+
+## Maker & Basket · Return from a Shopify checkout · December 21, 2026
+
+Shoppers can check a payment after a link expires, see the item option and refund amount, then open the maker’s current products. A maker selling only through Shopify now has a working product section on mobile.
+
+## Maker & Basket · Past market pages · December 21, 2026
+
+After closing, use **Write a recap** on the organizer dashboard. A shopper can read an approved recap and visit the featured maker directly. A short roster skips the search and city filters. A single maker gets a full-width row. Past dates hide old booth assignments and pickup instructions.
+
+## Maker & Basket · Saved finds and Top 8 · December 21, 2026
+
+Open Saved, Liked or Top 8 directly. Each product links to its maker below the price. The private maker list shows its sharing status before the rankings and keeps the share and revoke controls together. The shared page omits private product choices and editing controls.
+
+## Maker & Basket · Returning to checkout · December 21, 2026
+
+An idle checkout linked to a Stripe customer hides the order summary, email and payment controls when you leave the tab. Returning rechecks the signed-in buyer and the existing checkout. A connection problem offers **Try again** and **Back to bag**. Trying again checks access only. **Place order** still requires a separate action.
+
+## Maker & Basket · Published reviews · December 21, 2026
+
+**View my public review** opens the shopper’s own contribution, even after newer reviews push it to another page. **Manage my review** takes the author back to private controls. Other signed-in shoppers can still report the review. The author sees why a fully refunded item has no private stamp. Private support and removal controls use chevrons.
+
+## Maker & Basket · Shop again · December 21, 2026
+
+When the last pickup option closes on an open page, the item leaves the subtotal. **Visit shop** replaces the expired controls. If other items are available, the shopper can confirm the new subtotal with **Add remaining items**. The pickup terms use a chevron.
+
+## Maker & Basket · Photo recovery · December 21, 2026
+
+When a maker or organizer reopens an unfinished post that had a photo, the editor shows **Reattach** and **Skip photo**. Editing text and refreshing again keep the reminder. The author can still submit a text-only post after choosing Skip photo. Market details wrap more evenly on phones.
+
+## Maker & Basket · Following · December 21, 2026
+
+Guests can sign in from Following or browse makers. After sign-in, shoppers return to their latest posts or local suggestions. Existing follows stay saved when a block hides a shop. Shoppers can still unfollow it.
+
+## Maker & Basket · Video notifications · December 21, 2026
+
+Shoppers and makers can see who replied, the video title and an excerpt. Read reply and Open question lead directly to the approved entry and clear just that notice. The player's Back button returns to the originating page of notifications. A private message still opens the inbox. Approved video contributions have a direct View comment or View your reply action. Video alert controls use a chevron and less space.
+
+## Maker & Basket · Sign in from Shorts · December 21, 2026
+
+Guests can return to their Short after signing in to follow a maker, ask a question, like a video or report it. The Follow confirmation names the maker. Ask opens the comment box. Like opens the action menu with the heart focused. Report opens the private form. Back to Community keeps the originating post in view for same-tab visits.
+
+## Maker & Basket · Return to a featured item · December 21, 2026
+
+The sign-in button on a product keeps its selected option. The account page names the item and finish. After sign-in the shopper sees Like and Save, with Back to video for a same-tab visit from a Short. Login alone creates no favorite. If the maker withdraws the product, the shopper returns to Shop.
+
 ## Maker & Basket · Public identity and internal trial · December 21, 2026
 
 The approved theme uses the original marketplace account and links. Install icons, social cards, emails and saved invitation QR codes carry the same mark. The offline cache keeps only the two generic invitations and public artwork, manifests and fallback page. The public rollout is independent from the alternate hostname and checkout settings.

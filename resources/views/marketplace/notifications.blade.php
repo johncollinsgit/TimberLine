@@ -20,7 +20,7 @@
         @if(session('video_alerts_result'))<p role="status">{{ session('video_alerts_result') }}</p>@endif
         <details class="notice-video">
             <summary>Video alerts · {{ $identity->video_notices_muted_at ? 'Off' : 'On' }}</summary>
-            <p>Get a notice here when someone comments on your shop’s video or replies to your comment.</p>
+            <p>Comments on your videos and replies to your comments.</p>
             <form method="post" action="{{ route('marketplace.public.account.notifications.video-alerts') }}">
                 @csrf
                 <button class="button compact secondary" name="enabled" value="{{ $identity->video_notices_muted_at ? 1 : 0 }}">
@@ -81,6 +81,37 @@
                 </li>
                 @continue
             @endif
+            @if($entry = $videoAlerts->get($item->event_key))
+                @php
+                    [$heading, $action] = match ($item->kind) {
+                        'video_reply' => [$entry->public_name.' replied', 'Read reply'],
+                        'video_question' => [$entry->public_name.' commented', 'Open question'],
+                        default => $entry->parent_id ? ['Your reply is live', 'View your reply'] : ['Your comment is live', 'View comment'],
+                    };
+                    $created = \Illuminate\Support\Carbon::parse($item->created_at);
+                @endphp
+                <li class="notice-discussion" id="video-notice-{{ $entry->id }}">
+                    <div class="notice-film">
+                        @if($photo = $entry->video->maker->avatarUrl())
+                            <img alt="" width="54" height="54" loading="lazy" src="{{ $photo }}" referrerpolicy="no-referrer">
+                        @else
+                            <span class="notice-camera" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/></svg></span>
+                        @endif
+                        <div>
+                            <strong>@unless($item->read_at)<span class="notice-dot" aria-label="Unread" role="img"></span>@endunless{{ $heading }}</strong>
+                            <span>{{ $entry->video->title }}</span>
+                        </div>
+                    </div>
+                    <p>{{ Str::limit(Str::squish($entry->body), 120, '…') }}</p>
+                    <form method="post" action="{{ route('marketplace.public.account.notifications.discussion', $item->event_key) }}">
+                        @csrf
+                        <input type="hidden" name="page" value="{{ $items->currentPage() }}">
+                        <time datetime="{{ $created->toIso8601String() }}">{{ $created->diffInSeconds(now()) < 60 ? 'Just now' : $created->diffForHumans() }}</time>
+                        <button class="button compact">{{ $action }}</button>
+                    </form>
+                </li>
+                @continue
+            @endif
             <li>
                 <div>
                     @unless($item->read_at)<small class="notice-unread">Unread</small>@endunless
@@ -96,7 +127,7 @@
                             </div>
                         </div>
                     @else
-                        <p>{{ $item->message }}</p>
+                        <p>{{ in_array($item->kind, ['video_question', 'video_reply'], true) ? 'This discussion is no longer available.' : $item->message }}</p>
                     @endif
                     @php($created = \Illuminate\Support\Carbon::parse($item->created_at))
                     <time datetime="{{ $created->toIso8601String() }}">{{ $created->diffInSeconds(now()) < 60 ? 'Just now' : $created->diffForHumans() }}</time>
@@ -142,10 +173,10 @@
                         <a class="text-link" href="{{ route('marketplace.public.pickup.maker', $item->maker_id) }}#arrangements">Review pickup arrangements</a>
                     @elseif($item->kind === 'pickup_ask')
                         <a class="text-link" href="{{ route('marketplace.public.pickup.asks') }}">View pickup requests</a>
-                    @elseif(in_array($item->kind, ['video_question', 'video_reply'], true))
-                        <a class="button compact" href="{{ route('marketplace.public.watch.discussion', $item->subject_id) }}">{{ $item->kind === 'video_reply' ? 'Read reply' : 'Open question' }}</a>
                     @elseif(in_array($item->kind, ['community_like', 'community_reply'], true))
                         <a class="text-link" href="{{ route('marketplace.public.community.permalink', $item->subject_id) }}">View conversation</a>
+                    @elseif(in_array($item->kind, ['video_question', 'video_reply'], true))
+                        <a class="text-link" href="{{ route('marketplace.public.watch') }}">Browse videos</a>
                     @elseif($item->kind === 'community_review')
                         <a class="text-link" href="{{ route('marketplace.public.community.mine') }}">Your contributions</a>
                     @else
@@ -165,7 +196,7 @@
         @endforelse
     </ul>
     {{ $items->links('marketplace.partials.pagination') }}
-    @if($items->isNotEmpty())
+    @if($items->hasPages() || $items->contains(fn ($notice) => !$notice->read_at))
         <form class="notice-read" method="post" action="{{ route('marketplace.public.account.notifications.read-all') }}">
             @csrf
             @if($messages)<input type="hidden" name="messages" value="1">@endif

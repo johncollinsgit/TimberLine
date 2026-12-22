@@ -94,14 +94,17 @@ class CustomerFavorites
         return $ids->map(fn (int $id) => $approved->get($id))->filter()->values();
     }
 
-    public function changeMaker(Identity $identity, Maker $maker, string $action, ?int $position): void
+    public function changeMaker(Identity $identity, Maker $maker, string $action, ?int $position, bool $shared = false): void
     {
-        DB::transaction(function () use ($identity, $maker, $action, $position): void {
+        DB::transaction(function () use ($identity, $maker, $action, $position, $shared): void {
             $list = $this->lockedList($identity);
             $ids = $this->makers($list)->pluck('id')->all();
             $current = array_search($maker->id, $ids, true);
 
             if ($action === 'add' && $current === false) {
+                if ($shared !== ($list->share_key !== null)) {
+                    throw ValidationException::withMessages(['maker' => 'Your sharing setting changed. Check Your Top 8 before adding this maker.']);
+                }
                 if (count($ids) >= 8) {
                     throw ValidationException::withMessages(['maker' => 'Your Top 8 is full. Remove a maker before adding another.']);
                 }

@@ -2,7 +2,7 @@
     @include('marketplace.partials.mobile-navigation', ['marketRoot' => rtrim(route('marketplace.public.home'), '/'), 'theater' => true])
     <div class="cinema-brand">
         @if($backToWatch ?? false)
-            <a class="cinema-round" href="{{ route('marketplace.public.watch') }}" aria-label="Back to Watch" @if($basketPreview ?? false) data-watch-back @endif>@include('marketplace.videos.theater-icon', ['icon' => 'back'])</a>
+            <a class="cinema-round" href="{{ $noticeBack ?? route('marketplace.public.watch') }}" aria-label="{{ !empty($noticeBack) ? 'Back to notifications' : 'Back to Watch' }}" @if($basketPreview ?? false) data-watch-back @endif>@include('marketplace.videos.theater-icon', ['icon' => 'back'])</a>
         @endif
         <a href="{{ route('marketplace.public.home') }}" aria-label="{{ ($basketPreview ?? false) ? 'Maker and Basket home' : 'Markets and Makers home' }}">
             @if($basketPreview ?? false)

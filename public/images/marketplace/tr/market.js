@@ -76,8 +76,15 @@ function draw(){
  saved.setAttribute('aria-pressed',only)
  saved.querySelector('span').textContent='Saved'+(favorites.size?' ('+favorites.size+')':'')
  more.hidden=results.length<=limit
- if(!makers.length){grid.innerHTML='<p class="empty">The maker lineup has yet to be announced.</p>';return}
- grid.innerHTML=results.slice(0,limit).map(m=>'<article class="card"><a href="'+prefix+safe(m.slug)+'" data-maker="'+m.i+'"><div class="frame">'+photo(m)+'</div><h3>'+safe(m.name)+'</h3><p>'+safe(m.sub)+'</p></a>'+fav(m)+'</article>').join('')||'<div class="empty">'+(only&&!favorites.size?'Tap a heart to save a maker on this device.':'No matches. Try another product or category.')+'</div>'
+ if(!makers.length){
+  grid.innerHTML=document.body.hasAttribute('data-past-date')
+    ? '<p class="empty"><a class="primary" href="/makers">Find makers</a></p>'
+    : '<p class="empty">The maker lineup has yet to be announced.</p>'
+  return
+ }
+ const visit=m=>document.body.hasAttribute('data-past-date')&&m.approved
+  ? '<a class="visit-maker" href="/makers/'+encodeURIComponent(m.slug)+'" aria-label="Visit '+safe(m.name)+'">Visit maker</a>' : ''
+ grid.innerHTML=results.slice(0,limit).map(m=>'<article class="card"><a href="'+prefix+safe(m.slug)+'" data-maker="'+m.i+'"><div class="frame">'+photo(m)+'</div><h3>'+safe(m.name)+'</h3><p>'+safe(m.sub)+'</p></a>'+fav(m)+visit(m)+'</article>').join('')||'<div class="empty">'+(only&&!favorites.size?'Tap a heart to save a maker on this device.':'No matches. Try another product or category.')+'</div>'
 }
 function filter(){limit=18;draw()}
 function reset(on=false){only=on;q.value='';cat.value='';filter()}
