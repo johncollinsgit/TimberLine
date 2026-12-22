@@ -12,6 +12,7 @@
     @php
         $pastDate = ! $market->ends_at->isFuture();
         $canVisit = !$pastDate && !$market->hasCancellationNotice;
+        $boothFinder = \App\Services\Marketplace\EventBooths::canBrowse($market);
         $start = $market->starts_at->timezone($market->timezone);
         $end = $market->ends_at->timezone($market->timezone);
         $dates = $start->isSameDay($end)
@@ -49,6 +50,7 @@
                 <p>{{ $market->address }}</p>
                 <a class="button" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ rawurlencode($market->address) }}">Get directions</a>
             @endif
+            @if($boothFinder)<a class="button secondary" href="#directory">Find a booth</a>@endif
             @if($canVisit)
                 @php($planner = app(\App\Services\Marketplace\MarketplaceAccess::class)->identity(request()))
                 @include('marketplace.partials.going', ['going'=>$planner && DB::table('marketplace_market_rsvps')->where(['identity_id'=>$planner->id,'market_id'=>$market->id])->exists()])
@@ -83,13 +85,26 @@
             @unless($pastDate || ($basketPreview ?? false) || $market->hasCancellationNotice)
                 @include('marketplace.applications.invitation', ['market' => $market])
             @endunless
-            <section class="panel" id="directory"><h2>Meet the makers</h2>
-                @forelse($roster as $maker)
-                    <a class="board-maker" @if($focusedMaker?->is($maker)) data-focused-maker @endif href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong>@unless($pastDate || $market->hasCancellationNotice)<small>{{ \App\Services\Marketplace\EventBooths::label($maker->pivot->booth) }}</small>@endunless</span></a>
-                @empty
-                    @if($pastDate)<a class="button secondary" href="{{ route('marketplace.public.makers') }}">Find makers</a>
-                    @else<p>The maker lineup has yet to be announced.</p>@endif
-                @endforelse
+            <section class="panel" id="directory" tabindex="-1"><h2>Meet the makers</h2>
+                @if($boothFinder)
+                    @push('head')<link rel="stylesheet" href="/images/marketplace/basket/booth-search.css">@endpush
+                    <div data-booth-search hidden>
+                        <input type="search" aria-label="Search maker or booth" placeholder="Maker or booth">
+                        <p data-no-booths role="status" hidden>No makers match that search.</p>
+                    </div>
+                    <script type="module" src="/images/marketplace/basket/booth-search.js"></script>
+                @endif
+                <div data-booth-results>
+                    @forelse($roster as $maker)
+                        @php($label = \App\Services\Marketplace\EventBooths::label($maker->pivot->booth))
+                        <a class="board-maker" @if($focusedMaker?->is($maker)) data-focused-maker @endif
+                            @if($boothFinder) data-booth="{{ $label !== 'Booth pending' ? $label : '' }}" @endif
+                            href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong>@unless($pastDate || $market->hasCancellationNotice)<small>{{ $label }}</small>@endunless</span></a>
+                    @empty
+                        @if($pastDate)<a class="button secondary" href="{{ route('marketplace.public.makers') }}">Find makers</a>
+                        @else<p>The maker lineup has yet to be announced.</p>@endif
+                    @endforelse
+                </div>
                 @if(!$pastDate && $market->pickup_location_id && !$market->hasCancellationNotice)
                     <h3>Reserve for event pickup</h3>
                     @include('marketplace.partials.event-pickup-details')

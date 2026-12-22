@@ -1,0 +1,4 @@
+.event-guide #directory { scroll-margin-top:1rem; }
+.event-guide [data-booth-search] input { min-height:44px; margin:0 0 8px; font-size:16px; }
+.event-guide [data-booth-results] [hidden] { display:none !important; }
+.event-guide [data-no-booths] { margin:4px 0 10px; }
