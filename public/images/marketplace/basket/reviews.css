@@ -54,7 +54,7 @@
 .review-page .write-review textarea { resize:vertical; min-height:105px; width:100%; font-size:16px; padding:12px; }
 .review-page .write-review .review-consent { display:flex; flex-direction:row; gap:10px; align-items:center; min-height:50px; font-size:.92rem; font-weight:500; line-height:1.4; }
 .review-page .review-consent input { width:22px; height:22px; min-height:0; flex:none; margin:0; accent-color:var(--review-green); }
-.review-page .write-review .button { width:100%; min-height:48px; }
+.review-page :is(.write-review .button,.review-edit) { width:100%; min-height:48px; }
 .review-page .review-help,.review-entry .review-manage { margin-top:10px; }
 .review-entry .review-manage { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:6px 14px; color:var(--review-green); border-radius:10px; background:#edf3ea; font-size:.92rem; font-weight:600; text-decoration:none; }
 .review-page .review-refund { display:block; margin-top:6px; line-height:1.4; color:var(--review-sub); }

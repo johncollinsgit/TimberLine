@@ -59,6 +59,7 @@ beforeEach(function (): void {
     $this->shop = $this->base.'/products/cup';
     $this->queue = 'https://app.reviews.test/marketplace/operations/community';
     $this->decide = fn () => $this->queue.'/product-reviews/'.ProductReview::sole()->id;
+    $this->revision = fn () => ['revision' => ProductReview::sole()->latestDecision?->id ?? 0];
     $this->payload = ['rating' => 1, 'body' => 'The handle was too small for me.', 'public_review' => '1'];
     $this->asBuyer = ['marketplace_identity' => $this->buyer->id];
 });
@@ -94,8 +95,8 @@ test('a shopper can review a collected item separately from private feedback and
     $save('pending', $this->get($this->url)->assertOk()->assertSee('Awaiting moderation')->assertDontSee('stamp earned'));
     $this->get($this->shop)->assertOk()->assertDontSee($review->body);
     $this->actingAs($this->operator)->get($this->queue)->assertOk()->assertSee($review->body);
-    $this->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
-    $this->post(($this->decide)(), ['action' => 'publish'])->assertConflict();
+    $this->post(($this->decide)(), ['action' => 'publish'] + ($this->revision)())->assertRedirect();
+    $this->post(($this->decide)(), ['action' => 'publish'] + ($this->revision)())->assertConflict();
     $this->withSession($this->asBuyer);
     $save('published', $this->get($this->url)->assertOk()->assertSee('Review stamp earned')->assertSee('View my public review')->assertSee('?review='.$review->id.'#product-review-'.$review->id));
     $page = $this->get($this->receipt)->assertOk()->assertSee('Your review')->assertSee('Remove answer');
@@ -127,7 +128,7 @@ test('the published review link follows its author to the right page after new r
         $this->withVite();
     }
     $this->withSession($this->asBuyer)->post($this->url, $this->payload)->assertRedirect();
-    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
+    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'] + ($this->revision)())->assertRedirect();
     $review = ProductReview::sole();
     $focused = $this->shop.'?review='.$review->id;
     $peer = Identity::create(['email' => 'peer@example.test', 'active' => true]);
@@ -155,7 +156,7 @@ test('the published review link follows its author to the right page after new r
 
 test('all ratings receive identical recognition, including after partial refunds', function (int $rating): void {
     $this->withSession($this->asBuyer)->post($this->url, ['rating' => $rating] + $this->payload)->assertRedirect();
-    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
+    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'] + ($this->revision)())->assertRedirect();
     $this->line->update(['refunded_quantity' => 1]);
     $this->withSession($this->asBuyer)->get($this->receipt)->assertOk()->assertSee('Review stamp earned');
     $this->post($this->url, ['rating' => $rating] + $this->payload)->assertRedirect();
@@ -207,10 +208,10 @@ test('a maker report cannot suppress a critical review and only an operator can 
     $decision = ($this->decide)();
     $report = $this->base.'/product-reviews/'.ProductReview::sole()->id.'/report';
     $this->actingAs(User::factory()->create(['is_active' => true, 'email_verified_at' => now()]))
-        ->post($decision, ['action' => 'publish'])->assertForbidden();
+        ->post($decision, ['action' => 'publish'] + ($this->revision)())->assertForbidden();
     $this->post($report, ['reason' => 'spam'])->assertNotFound();
-    $this->actingAs($this->operator)->postJson($decision, ['action' => 'reject', 'reason' => 'low_rating'])->assertUnprocessable();
-    $this->post($decision, ['action' => 'publish'])->assertRedirect();
+    $this->actingAs($this->operator)->postJson($decision, ['action' => 'reject', 'reason' => 'low_rating'] + ($this->revision)())->assertUnprocessable();
+    $this->post($decision, ['action' => 'publish'] + ($this->revision)())->assertRedirect();
     $this->withSession(['marketplace_identity' => $this->vendor->id]);
     $this->postJson($report, ['reason' => 'low_rating'])->assertUnprocessable();
     $this->post($report, ['reason' => 'spam'])->assertRedirect();
@@ -218,19 +219,19 @@ test('a maker report cannot suppress a critical review and only an operator can 
     expect(ProductReviewReport::sole()->reason)->toBe('spam');
     $this->get($this->shop)->assertOk()->assertSee($this->payload['body']);
     $this->get($this->queue.'?filter=reported')->assertOk()->assertSee('Dismiss reports')->assertSee($this->payload['body']);
-    $this->post($decision, ['action' => 'dismiss'])->assertRedirect();
+    $this->post($decision, ['action' => 'dismiss'] + ($this->revision)())->assertRedirect();
     expect(ProductReviewReport::sole()->resolved_at)->not->toBeNull();
-    $this->postJson($decision, ['action' => 'hide'])->assertUnprocessable();
-    $this->post($decision, ['action' => 'hide', 'reason' => 'privacy'])->assertRedirect();
+    $this->postJson($decision, ['action' => 'hide'] + ($this->revision)())->assertUnprocessable();
+    $this->post($decision, ['action' => 'hide', 'reason' => 'privacy'] + ($this->revision)())->assertRedirect();
     $this->get($this->shop)->assertDontSee($this->payload['body']);
     $this->withSession($this->asBuyer)->get($this->url)->assertSee('Personal information')->assertDontSee('Review stamp earned');
-    $this->post($decision, ['action' => 'publish'])->assertConflict();
+    $this->post($decision, ['action' => 'publish'] + ($this->revision)())->assertConflict();
     expect(DB::table('marketplace_audits')->where('action', 'like', 'product_review.%')->count())->toBe(3);
 });
 
 test('published reviews are scoped to the item, author and visible viewer relationships', function (): void {
     $this->withSession($this->asBuyer)->post($this->url, ['body' => 'Great <b>glaze</b>'] + $this->payload)->assertRedirect();
-    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
+    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'] + ($this->revision)())->assertRedirect();
     $this->product->replicate()->fill(['slug' => 'other'])->save();
     $this->get($this->base.'/products/other')->assertOk()->assertDontSee('Verified buyer reviews');
     $this->withSession(['marketplace_identity' => $this->vendor->id])->get($this->shop)->assertOk()
@@ -244,19 +245,71 @@ test('published reviews are scoped to the item, author and visible viewer relati
     $this->get($this->shop)->assertOk()->assertDontSee('Verified buyer reviews');
 });
 
+test('the original shopper can correct a moderated review without duplicating it or bypassing moderation', function (string $action) {
+    $captures = getenv('BASKET_PREVIEW_FIXTURES') && $action === 'hide';
+    $save = function (string $key, $response) use ($captures) {
+        if ($captures) {
+            $dir = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($dir);
+            File::put($dir.'/review-correction-'.$key.'.html', $response->getContent());
+        }
+    };
+    if ($captures) {
+        $this->withVite();
+    }
+    $this->withSession($this->asBuyer)->post($this->url, $this->payload)->assertRedirect();
+    $id = ProductReview::sole()->id;
+    $decision = ($this->decide)();
+    $first = ($this->revision)();
+    $this->actingAs($this->operator);
+    if ($action === 'hide') {
+        $this->post($decision, ['action' => 'publish'] + $first)->assertRedirect();
+    }
+    $this->post($decision, ['action' => $action, 'reason' => 'privacy'] + ($this->revision)())->assertRedirect();
+    $moderated = ($this->revision)();
+    $edited = ['body' => 'I found the handle too small for everyday use.'] + $moderated + $this->payload;
+
+    $edit = $this->url.'?edit=1';
+    $this->withSession(['marketplace_identity' => $this->vendor->id])->get($edit)->assertNotFound();
+    $this->postJson($this->url, $edited)->assertNotFound();
+    $this->withSession($this->asBuyer);
+    $save('status', $this->get($this->url)->assertOk()->assertSee('Edit and resubmit')->assertDontSee('Review stamp earned'));
+    $save('edit', $this->get($edit)->assertOk()->assertSee('Personal information')->assertSee('Resubmit review')
+        ->assertSee($this->payload['body'])->assertSee('name="revision" value="'.$moderated['revision'].'"', false));
+    $this->post($this->url, array_diff_key($edited, ['public_review' => true]))->assertRedirect($edit)->assertSessionHasErrors('public_review');
+    $this->get($edit)->assertOk()->assertSee($edited['body']);
+
+    $this->line->update(['refunded_quantity' => $action === 'hide' ? 0 : 2]);
+    $this->product->update(['status' => 'archived']);
+    $this->postJson($this->url, $edited)->assertUnprocessable()->assertJsonValidationErrors('review');
+    $this->product->update(['status' => 'approved']);
+    $this->post($this->url, $edited)->assertRedirect($this->url);
+    $this->post($this->url, $edited)->assertRedirect($this->url);
+    expect(ProductReview::sole()->only(['id', 'rating', 'status', 'body']))->toBe([
+        'id' => $id, 'rating' => 1, 'status' => 'pending', 'body' => $edited['body'],
+    ]);
+    $save('pending', $this->get($this->url)->assertOk()->assertSee('Awaiting moderation')->assertDontSee('Review stamp earned'));
+    $this->get($this->shop)->assertDontSee($edited['body'])->assertDontSee($this->payload['body']);
+    $this->post($decision, ['action' => 'publish'] + $first)->assertConflict();
+    $this->get($this->queue)->assertOk()->assertSee('Revised by shopper')->assertSee($edited['body'])->assertDontSee($this->payload['body']);
+    $this->post($decision, ['action' => 'publish'] + ($this->revision)())->assertRedirect();
+    $this->get($this->shop)->assertSee($edited['body'])->assertDontSee($this->payload['body']);
+    expect(substr_count($this->get($this->receipt)->getContent(), 'Review stamp earned'))->toBe($action === 'hide' ? 1 : 0);
+})->with(['hide', 'reject']);
+
 test('withdrawal before moderation cannot be undone by a stale publish or duplicate submit', function (): void {
     $this->withSession($this->asBuyer)->post($this->url, $this->payload)->assertRedirect();
     $this->delete($this->url)->assertRedirect();
     $this->delete($this->url)->assertRedirect();
     $this->postJson($this->url, $this->payload)->assertUnprocessable();
-    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertConflict();
+    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'] + ($this->revision)())->assertConflict();
     expect(ProductReview::sole()->status)->toBe('withdrawn');
 });
 
 test('a later refund leaves the decision on an already submitted review independent', function (): void {
     $this->withSession($this->asBuyer)->post($this->url, $this->payload)->assertRedirect();
     $this->line->update(['refunded_quantity' => 2]);
-    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
+    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'] + ($this->revision)())->assertRedirect();
     $this->get($this->shop)->assertOk()->assertSee($this->payload['body']);
     $this->withSession($this->asBuyer)->get($this->url)->assertOk()->assertDontSee('stamp earned');
 });
@@ -294,7 +347,7 @@ test('a private line report and a one-star review have separate recipients and i
         ->and(ProductReview::count())->toBe(0);
     $this->post($this->url, $this->payload + $report)->assertRedirect($this->url);
     $this->get($this->url)->assertSeeText('Awaiting moderation')->assertSeeText('Report a problem privately')->assertDontSee($report['message']);
-    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
+    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'] + ($this->revision)())->assertRedirect();
     $this->get($this->shop)->assertOk()->assertSeeText($this->payload['body'])->assertDontSee($report['message'])->assertDontSee('MB-1042');
     $this->get($this->url)->assertSee('Review stamp earned')->assertDontSee($report['message']);
     Http::assertNothingSent();

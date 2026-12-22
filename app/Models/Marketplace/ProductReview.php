@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class ProductReview extends Model
 {
@@ -40,6 +41,13 @@ class ProductReview extends Model
     public function reports(): HasMany
     {
         return $this->hasMany(ProductReviewReport::class, 'review_id');
+    }
+
+    public function latestDecision(): HasOne
+    {
+        return $this->hasOne(Audit::class, 'subject_id')->ofMany(['id' => 'max'], fn ($audits) => $audits->whereIn('action', [
+            'product_review.publish', 'product_review.reject', 'product_review.hide', 'product_review.dismiss', 'product_review.revise',
+        ]));
     }
 
     public function scopeVisibleTo(Builder $query, ?Identity $viewer): Builder

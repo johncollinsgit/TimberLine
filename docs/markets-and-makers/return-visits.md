@@ -222,6 +222,10 @@ The private walkthrough uses a one-star example. It shows actual screens rendere
 
 ### Release and verification
 
+When a product review is declined or hidden, its verified author can choose **Edit and resubmit** from the receipt’s review page. The editor shows the reason, keeps the rating and text, and asks for fresh public consent. The replacement stays private until an operator approves it. The review keeps its original purchase and review ID. A retry keeps one submission, and an operator viewing older text must reopen the queue before deciding. Fully refunded purchases can still correct a previously verified review. The stamp remains tied to an eligible purchase and carries no cash value. Private order help uses the separate support form.
+
+Build Vite, run `ProductReviewsTest` with `BASKET_PREVIEW_FIXTURES=1`, then run `node scripts/qa/marketplace-product-reviews.mjs`. The browser follows the receipt, review and correction forms with isolated fixtures. The HTTP tests exercise saved state, consent, wrong-account access, second moderation, stale forms and refund eligibility.
+
 The additive migration creates marketplace_product_reviews and marketplace_product_review_reports. Apply it before enabling MARKETPLACE_PRODUCT_REVIEWS. The flag defaults to false, independently of the brand preview. Keep it off in production pending review. Turning it off retains data. The marketplace checkout, financial settings and production DNS are unchanged.
 
 Run ProductReviewsTest, OrderFeedbackTest and CommunityTest in the isolated test environment. With a current asset build, set BASKET_PREVIEW_FIXTURES=1 for the tests, then run node scripts/qa/marketplace-product-reviews.mjs and node scripts/qa/marketplace-pickup-passport.mjs. The HTTP tests perform the writes. The browser checks use the resulting local HTML and capture form submissions without sending them to a provider. Keep fixture HTML local.
