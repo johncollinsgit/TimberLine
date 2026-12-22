@@ -9,11 +9,11 @@
 @endpush
 @section('content')
 @php
-    $compactReceipt = ($basketPreview ?? false) && (!empty($progress) || $shopAgain);
     $checkoutLines = collect($order->checkout?->snapshot['lines'] ?? [])->keyBy('listing_id');
     $shippingOnly = collect($order->shipping_refunds ?? [])->whereNotNull('operation_uuid');
     $booths = app(\App\Services\Marketplace\EventBooths::class)->forOrders(collect([$order]));
     $isPickup = str_starts_with($order->group_key, 'pickup:');
+    $compactReceipt = ($basketPreview ?? false) && ($isPickup || $shopAgain);
     $pickup = $isPickup ? $order->pickupDetails() : [];
     $savedLocation = !empty($order->fulfillment_details['pickup']) || !empty($order->checkout?->snapshot['pickup']);
     $lines = $isPickup ? $order->lines->sortByDesc(fn ($line) => $order->canShowPickupCode($line)) : $order->lines;
@@ -21,7 +21,7 @@
 <div @class(['page-shell narrow order-detail', 'pickup-receipt' => $isPickup, 'mb-receipt' => $compactReceipt])>
 <header class="receipt-heading">
     <div><h1>Order {{ $order->number }}</h1>
-        @if($compactReceipt)<span>{{ $order->created_at->copy()->timezone('America/New_York')->format('M j, Y') }}</span>@endif
+        @if($compactReceipt)<span>{{ $order->created_at->copy()->timezone('America/New_York')->format('M j, Y') }}{{ $order->test_mode ? ' · Test order' : '' }}</span>@endif
     </div>
     <a href="{{ route('marketplace.public.account.orders') }}">All orders</a>
 </header>

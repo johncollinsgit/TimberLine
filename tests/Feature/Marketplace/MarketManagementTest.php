@@ -78,7 +78,7 @@ test('a private Market Passport counts real collections once and shares only opt
     $prefs = ['public_name' => 'Local collector', 'discoverable' => 1];
     $this->withSession(['marketplace_identity' => $member->id])->post($social.'/preferences', $prefs)->assertRedirect();
     $sale = marketTestSale($f)->refresh();
-    $sale->update(['identity_id' => $member->id, 'group_key' => 'pickup:1']);
+    $sale->update(['identity_id' => $member->id, 'group_key' => 'pickup:1', 'shipping_allocated_at' => now()]);
     $this->get($account)->assertOk()->assertSeeText('Market Passport')->assertSeeText('0 verified pickups');
     $sale->lines()->update(['fulfillment_status' => 'fulfilled', 'fulfilled_at' => now()]);
     $copy = $sale->lines()->first()->replicate();

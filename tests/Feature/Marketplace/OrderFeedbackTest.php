@@ -243,3 +243,36 @@ test('no pickup stamps for shipping, guest matches, self-purchases, tests or unc
     Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->buyer->id, 'role' => 'owner', 'active' => true]);
     $reject();
 });
+
+test('a collected receipt and Passport pause recognition until its refund or return is resolved', function (): void {
+    config(['marketplace.basket_design_preview' => true]);
+    $this->withSession($this->asBuyer);
+    $this->order->update(['group_key' => 'pickup:4']);
+    $account = $this->base.'/account';
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+        $directory = storage_path('framework/testing/basket-review');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+    }
+    $verified = $this->get($this->receipt)->assertOk()->assertSee('1 pickup');
+    $this->get($account)->assertOk()->assertSee('1 verified pickup');
+    $refund = Operation::create(['uuid' => (string) Str::uuid(), 'kind' => 'native_refund', 'status' => 'sending',
+        'subject_id' => $this->line->id, 'payload' => []]);
+    $held = $this->get($this->receipt)->assertOk()->assertSee('Report a problem')->assertSee('Total paid')
+        ->assertSee('mb-receipt')->assertDontSee('class="pickup-progress"', false);
+    $this->get($account)->assertOk()->assertSee('0 verified pickups');
+    if (isset($directory)) {
+        file_put_contents($directory.'/pickup-verified.html', $verified->getContent());
+        file_put_contents($directory.'/pickup-held.html', $held->getContent());
+    }
+
+    $refund->update(['status' => 'failed']);
+    $return = $this->line->returns()->create(['request_key' => (string) Str::uuid(), 'quantity' => 1,
+        'buyer_message' => 'A cup was chipped.', 'status' => 'requested']);
+    $this->get($this->receipt)->assertOk()->assertDontSee('class="pickup-progress"', false);
+    $return->update(['status' => 'declined']);
+    $this->order->update(['status' => 'partially_refunded']);
+    $this->line->update(['refunded_quantity' => 1]);
+    $this->get($this->receipt)->assertOk()->assertSee('1 pickup');
+    $this->get($account)->assertOk()->assertSee('1 verified pickup');
+});
