@@ -344,6 +344,10 @@ class AccountController extends Controller
     {
         $sessions->clear($request);
 
+        if ($request->input('return_to') === 'bag') {
+            return MemberSession::orderSignIn('bag', 303);
+        }
+
         return redirect('/');
     }
 

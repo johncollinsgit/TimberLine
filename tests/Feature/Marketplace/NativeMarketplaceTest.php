@@ -2,6 +2,7 @@
 
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\InventoryLevel;
 use App\Models\Marketplace\LedgerEntry;
 use App\Models\Marketplace\Listing;
@@ -20,6 +21,7 @@ use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceNativeCheckout;
 use App\Services\Marketplace\MarketplacePilotReview;
 use App\Services\Marketplace\MarketplaceRates;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -3265,6 +3267,46 @@ test('a failed optional Stripe customer setup keeps a one-time payment and its o
     $this->get($url)->assertOk()->assertDontSee('customerSessionClientSecret')->assertSee('pi_order_secret_test');
     expect($state->intent)->not->toHaveKeys(['customer', 'setup_future_usage'])
         ->and($state->customers)->toHaveCount(1)->and($shop->deltas)->toBe([-1]);
+});
+
+test('a saved-card shopper returns to the same checkout after signing in again', function (): void {
+    extract(marketStudioPilot($this));
+    config(['marketplace.stripe_platform.saved_cards' => true, 'marketplace.basket_design_preview' => true]);
+    marketPilotReviewFixture();
+    $password = 'checkout-fixture-only';
+    foreach ([$buyer, $f['identity']] as $member) {
+        IdentityFactor::create(['identity_id' => $member->id, 'version' => 1, 'password_hash' => Hash::make($password)]);
+    }
+    $this->withSession(['marketplace_factor_version' => 1]);
+    $uuid = (string) Str::uuid();
+    $url = $base.'/checkout/'.$uuid;
+    $bag = $base.'/cart';
+    $signIn = $base.'/account?role=customer&return_to=bag';
+    $credentials = ['password' => $password, 'role' => 'customer', 'return_to' => 'bag'];
+    $this->post($base.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => $group])->assertRedirect('/cart');
+    $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
+    $this->get($url)->assertOk()->assertSee('cuss_fixture_secret_1');
+
+    $this->post($base.'/account/logout')->assertRedirect('/');
+    $this->getJson($url)->assertNotFound();
+    sellerPilotExport($this, 'card-return-guest', $bag);
+    $this->get($bag)->assertOk()->assertSee('Sign in to continue')->assertSee($signIn)->assertDontSee($uuid)->assertDontSee('$12.84');
+    $this->get($signIn)->assertOk()->assertSee('You’ll return to your bag')->assertSee('name="return_to" value="bag"', false);
+    sellerPilotExport($this, 'card-return-sign-in', $signIn);
+    $this->post($base.'/account/password', $credentials + ['email' => $f['identity']->email])->assertRedirect($bag);
+    $this->get($bag)->assertOk()->assertSee('Switch account')->assertDontSee($uuid)->assertDontSee('$12.84');
+    sellerPilotExport($this, 'card-return-switch', $bag);
+    $this->get($url)->assertNotFound();
+
+    $this->post($base.'/account/logout', ['return_to' => 'bag'])->assertStatus(303)->assertRedirect($signIn);
+    $this->post($base.'/account/password', $credentials + ['email' => $buyer->email])->assertRedirect($bag);
+    $this->get($bag)->assertOk()->assertSee('Resume checkout')->assertSee($url)->assertSee('$12.84');
+    sellerPilotExport($this, 'card-return-owner', $bag);
+    expect($state->sessions)->toHaveCount(1)->and($state->customers)->toHaveCount(1)->and($state->captures)->toBe(0);
+    $this->get($url)->assertOk()->assertSee('Place order')->assertSee('cuss_fixture_secret_2')->assertDontSee('cuss_fixture_secret_1');
+    sellerPilotExport($this, 'card-return-payment', $url);
+    expect(Checkout::sole()->status)->toBe('card_ready')->and(Order::count())->toBe(0)
+        ->and($state->customers)->toHaveCount(1)->and($state->captures)->toBe(0);
 });
 
 test('the studio pilot holds the last Shopify trimmer once through a native card checkout', function (string $outcome, ?string $wallet = null) {

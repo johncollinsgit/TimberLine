@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 
 class MemberSession
 {
-    public const SHOPPER_RETURN = '/^(?:following|orders|(?:comment|entry|receipt|again|reviewed)-[1-9][0-9]{0,17}|review-[1-9][0-9]{0,17}-[1-9][0-9]{0,17})$/D';
+    public const SHOPPER_RETURN = '/^(?:bag|following|orders|(?:comment|entry|receipt|again|reviewed)-[1-9][0-9]{0,17}|review-[1-9][0-9]{0,17}-[1-9][0-9]{0,17})$/D';
 
     public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_store', 'return_clip', 'return_to'];
 
@@ -91,6 +91,9 @@ class MemberSession
     /** Resolve only a view. Prior quantities, pricing, terms and checkout actions never travel through sign-in. */
     public static function orderReturn(Identity $buyer, ?string $view): ?RedirectResponse
     {
+        if ($view === 'bag') {
+            return redirect()->route('marketplace.public.cart');
+        }
         if ($view === 'orders') {
             return redirect()->route('marketplace.public.account.orders');
         }
