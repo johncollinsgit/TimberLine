@@ -11,7 +11,17 @@ final class VerifiedPurchase
 
     public function eligibleOrder(Order $order): bool
     {
-        return $order->status === 'paid' && $order->test_mode === false && $order->total_cents > 0
+        return $order->status === 'paid' && $this->verifiedPayment($order);
+    }
+
+    public function eligibleRetainedOrder(Order $order): bool
+    {
+        return in_array($order->status, ['paid', 'partially_refunded'], true) && $this->verifiedPayment($order);
+    }
+
+    private function verifiedPayment(Order $order): bool
+    {
+        return $order->test_mode === false && $order->total_cents > 0
             && ! $order->review_required && empty($order->fulfillment_details['unallocated_refunds'])
             && ! $this->orders->financialReviewPending($order);
     }
