@@ -268,3 +268,11 @@ Build the app and run BringShopTest with MAKER_PHOTO_FIXTURES=1, then run node s
 Catalog connected means a maker can choose products. The Shopify checkout row shows Test only for a development store and Off when paid access is unavailable or the specific installation is outside the launch selection. Check eligibility opens seller setup. It is never a promise that an item can be bought. Review Shopify billing is offered for supported paid stores. Choosing Shop Pay does not enable marketplace sales, accept commission terms or change billing. Existing per-item, stock, ownership and checkout checks still apply.
 
 Build the assets and run EvergroveChannelInstallationTest with MARKETPLACE_CONSOLE_FIXTURES=1, then run node scripts/qa/marketplace-shopify-settings.mjs. The isolated test changes a preference and verifies the checkout status stays separate.
+
+### Personal blocks in discussions
+
+A personal block works in both directions while signed in. Filter authors and the parents of replies before pagination in Community, the photo viewer and Shorts. Recheck discussion links, photos, reply alerts and likes. If the top comment is hidden, leave its badge out. Keep the same winner for everyone else. Recheck the parent before publishing a pending reply.
+
+Private members can manage their own personal blocks from a public profile and the Friends tab without enabling discovery. Unblocking leaves prior friendships disconnected. Public content remains available to guests. Authors retain their own history and withdrawal controls. Moderator review and maker-to-maker connections have separate permissions.
+
+Build Vite, run CommunityTest, SocialNetworkTest and VideoCommentsTest with BLOCK_FIXTURES=1, then run node scripts/qa/marketplace-blocks.mjs. PHP covers persistence, visibility, blocked submissions and unblocking. The browser submits to isolated fixtures and checks the controls and the return to Friends on four screen widths.

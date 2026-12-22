@@ -33,6 +33,9 @@
     @elseif($ownProfile && $kind === 'person' && ! $preview)
         <a class="button secondary" href="{{ route('marketplace.public.account') }}#market-passport">View your private Market Passport</a>
     @endif
+    @if($person && $viewer && !$ownProfile && !$preview && $connections->isEmpty())
+        @include('marketplace.social.block-person')
+    @endif
     @foreach($connections as $actorKey=>$connection)
         <div class="community-entry"><p>Connecting as {{ $connection['label'] }}</p>
         @include('marketplace.social.friend-form',['actorKey'=>$actorKey,'targetId'=>$target,'edge'=>$connection['edge']])
