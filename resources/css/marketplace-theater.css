@@ -6,6 +6,7 @@ body.cinema-page, .stories-stream > .craft-post.story-video {
     background:var(--paper);color:var(--ink);
 }
 .cinema-page #main {max-width:none;margin:0;padding:0}
+.cinema-page .notice[role=status] {background:#e7ebdf;color:#234134}
 .cinema {font:15px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif;color:var(--ink)}
 .cinema :where(a,button,summary){color:inherit;cursor:pointer;text-decoration:none;-webkit-tap-highlight-color:transparent}
 .cinema :is(h1,h2,h3) {font-family:inherit;color:inherit;line-height:1.2;letter-spacing:-.032em}
