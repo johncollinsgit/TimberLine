@@ -27,22 +27,31 @@
         ['Coming back', [
             ['Returned within 7 days', 'back7', 'day7'],
             ['Returned within 28 days', 'back28', 'day28'],
-            ['Bought again within 60 days', 'repeat', 'repeatEligible'],
-        ], 'We count a later UTC day after the first visit, and a second fulfilled order after the first qualifying purchase. Only complete windows count.'],
+            ['Repeat order fulfilled within 60 days', 'repeat', 'repeatEligible'],
+        ], 'Visits count on a later UTC day. Only complete windows count. The second purchase must be placed and fulfilled within 60 days, with paid items the shopper kept.'],
         ['Maker replies', [
             ['Video answer within 48 hours', 'answered', 'questions'],
             ['Video question unanswered after 48 hours', $counts['questions'] - $counts['answered'], 'questions'],
             ['Video reply opened', 'opened', 'answered'],
-            ['Timely video answer liked', 'helpful', 'questions'],
+            ['Answered video questions with a like', 'helpful', 'answered'],
             ['Private answer within 48 hours', 'privateAnswered', 'privateQuestions'],
+            ['Private question unanswered after 48 hours', $counts['privateQuestions'] - $counts['privateAnswered'], 'privateQuestions'],
             ['Private reply opened', 'privateOpened', 'privateAnswered'],
-        ], 'Public video questions and private product questions are counted separately. Private totals include only opted-in shoppers and replies linked to their question. An open means the shopper loaded that reply.'],
-        ['Orders', [
+        ], 'Likes must come from the shopper who asked. Private totals include only opted-in shoppers and replies linked to their question. An open means the shopper loaded that reply.'],
+        ['Marketplace orders', [
             ['Ready by market opening', 'onTime', 'timed'],
-            ['Orders with timing evidence', 'timed', 'fulfilled'],
+            ['Market pickups with ready-time evidence', 'timed', 'marketPickups'],
+            ['Collected in pickup window', 'collectedOnTime', 'collectionTimed'],
+            ['Market pickups with handoff evidence', 'collectionTimed', 'marketPickups'],
             ['Orders with refunds', 'refunded', 'paid'],
             ['Order problems reported', 'issues', 'paid'],
-        ], 'Each order counts once. Shipping and missing pickup times stay outside the on-time rate. Refunds include partial item refunds. Problems come from the private order help form.'],
+        ], 'Timing coverage uses orders marked collected at a market. On-time rates require the original schedule and a recorded time. Refunds and problem reports cover all marketplace orders.'],
+        ['Shopify handoffs', [
+            ['Confirmed paid receipts', 'shopifyPaid', null],
+            ['Receipts with refunds', 'shopifyRefunded', 'shopifyPaid'],
+            ['Orders with fulfillment status', 'shopifyWithStatus', 'shopifyRetained'],
+            ['Marked fulfilled by Shopify', 'shopifyFulfilled', 'shopifyWithStatus'],
+        ], 'These totals use confirmed receipts for checkouts started by study members. Fulfillment is the most recent status Shopify supplied for receipts with paid items remaining.'],
         ['Discovery and alerts', [
             ['New shops in suggestions', 'new', 'slots'],
             ['Video alerts muted', 'muted', 'joined'],
@@ -56,7 +65,7 @@
         <a class="button secondary" href="{{ route('marketplace.operator.hq') }}">Back to HQ</a>
         <div style="flex-basis:100%">
             @if($start)
-                <p>{{ $counts['joined'] }} joined · {{ $counts['visitors'] }} visited · {{ $counts['buyers'] }} bought</p>
+                <p>{{ $counts['joined'] }} joined · {{ $counts['visitors'] }} visited · {{ $counts['buyers'] }} marketplace {{ Str::plural('buyer', $counts['buyers']) }}</p>
                 <small>Since {{ $start->format('M j, Y') }} · First 90 days per member</small>
             @else
                 <p>No members have joined the shopping study.</p>
@@ -71,10 +80,12 @@
                     @foreach($rows as [$label,$numerator,$denominator])
                         @php
                             $number = is_int($numerator) ? $numerator : $counts[$numerator];
-                            $total = $counts[$denominator];
+                            $total = $denominator === null ? null : $counts[$denominator];
                         @endphp
                         <div><dt>{{ $label }}</dt><dd>
-                            @if($total)
+                            @if($total === null && $counts['joined'])
+                                {{ $number }}
+                            @elseif($total)
                                 {{ round(100 * $number / $total, 1) }}%
                                 <small>{{ $number }} of {{ $total }}</small>
                             @else

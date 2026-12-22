@@ -6,11 +6,18 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 final class ReturnReport
 {
-    public function __construct(private ReturnStudy $study, private VerifiedPurchase $purchases, private MakerQuality $quality, private ConversationProducts $products) {}
+    public function __construct(
+        private ReturnStudy $study,
+        private VerifiedPurchase $purchases,
+        private MakerQuality $quality,
+        private ConversationProducts $products,
+        private PurchaseHistory $history,
+    ) {}
 
     public function summary(): array
     {
@@ -18,8 +25,9 @@ final class ReturnReport
         $members = Identity::whereIn('id', $this->study->invited())->where('active', true)->get()->keyBy('id');
         $counts = array_fill_keys([
             'joined', 'visitors', 'day7', 'day28', 'back7', 'back28', 'buyers', 'repeatEligible', 'repeat',
-            'paid', 'fulfilled', 'timed', 'onTime', 'refunded', 'issues', 'questions', 'answered', 'helpful',
+            'paid', 'fulfilled', 'marketPickups', 'timed', 'onTime', 'collectionTimed', 'collectedOnTime', 'refunded', 'issues', 'questions', 'answered', 'helpful',
             'opened', 'privateQuestions', 'privateAnswered', 'privateOpened', 'muted', 'blocked', 'slots', 'new',
+            'shopifyPaid', 'shopifyRetained', 'shopifyWithStatus', 'shopifyFulfilled', 'shopifyRefunded',
         ], 0);
         $start = null;
         foreach (Operation::where('kind', ReturnStudy::KIND)->where('status', 'enrolled')
@@ -50,7 +58,9 @@ final class ReturnReport
                     $counts['privateOpened'] += (int) (bool) array_intersect_key($opens, array_fill_keys($replies, true));
                 }
             }
-            $this->orders($counts, $member, $data, $since, $end);
+            $shops = $member->memberships()->pluck('maker_id');
+            $this->orders($counts, $member, $data, $since, $end, $shops);
+            $this->shopifyOrders($counts, $member, $since, $end, $shops);
         }
 
         return ['counts' => $counts, 'start' => $start, 'now' => $now];
@@ -109,14 +119,13 @@ final class ReturnReport
         }
     }
 
-    private function orders(array &$counts, Identity $member, array $data, CarbonImmutable $since, CarbonImmutable $end): void
+    private function orders(array &$counts, Identity $member, array $data, CarbonImmutable $since, CarbonImmutable $end, Collection $shops): void
     {
-        $shops = $member->memberships()->pluck('maker_id');
         $orders = Order::forBuyer($member)->where('identity_id', $member->id)->where('test_mode', false)
             ->where('review_required', false)->whereIn('status', ['paid', 'partially_refunded', 'refunded'])
             ->where('total_cents', '>', 0)->whereBetween('created_at', [$since, $end])
             ->with(['lines.maker', 'lines.eventPickup', 'lines.returns'])->orderBy('created_at')->orderBy('id')->get();
-        $first = null;
+        $first = $deadline = null;
         $again = false;
         foreach ($orders as $order) {
             $lines = $order->lines->whereNotIn('maker_id', $shops);
@@ -126,9 +135,15 @@ final class ReturnReport
             $counts['paid']++;
             $counts['issues'] += (int) isset($data['issues'][$order->id]);
             $counts['refunded'] += (int) ($order->status !== 'paid' || $lines->contains(fn ($line) => $line->refunded_quantity > 0));
-            $kept = $lines->filter(fn ($line) => $line->quantity > $line->refunded_quantity);
-            if ($kept->isEmpty() || ! $this->purchases->eligibleOrder($order)
-                || ! $kept->every(fn ($line) => $this->purchases->eligibleLine($line) && $line->fulfilled_at->lte($end))) {
+            $kept = $lines->filter(fn ($line) => $line->quantity > $line->refunded_quantity && $line->netMerchandiseCents() > 0);
+            if ($kept->isEmpty() || ! $this->purchases->eligibleRetainedOrder($order)) {
+                continue;
+            }
+            // The coverage denominator includes orders marked collected even when the handoff time is missing.
+            if ($kept->every(fn ($line) => $line->eventPickup?->status === 'collected' && $line->fulfilled_at?->lte($end))) {
+                $counts['marketPickups']++;
+            }
+            if (! $kept->every(fn ($line) => $this->purchases->eligibleLine($line) && $line->fulfilled_at->lte($end))) {
                 continue;
             }
             $counts['fulfilled']++;
@@ -137,16 +152,76 @@ final class ReturnReport
                 $counts['timed']++;
                 $counts['onTime'] += (int) $ready;
             }
+            $collected = $this->pickupHandoff($kept, $end);
+            if ($collected !== null) {
+                $counts['collectionTimed']++;
+                $counts['collectedOnTime'] += (int) $collected;
+            }
             if (! $first) {
                 $first = $order->created_at->toImmutable();
+                $deadline = $first->addDays(60);
                 $counts['buyers']++;
-            } elseif ($order->created_at->gt($first) && $order->created_at->lte($first->addDays(60))) {
+            } elseif ($order->created_at->gt($first) && $order->created_at->lte($deadline) && $kept->max('fulfilled_at')->lte($deadline)) {
                 $again = true;
             }
         }
-        if ($first && $first->addDays(60)->lte($end)) {
+        if ($deadline?->lte($end)) {
             $counts['repeatEligible']++;
             $counts['repeat'] += (int) $again;
+        }
+    }
+
+    private function pickupHandoff(Collection $kept, CarbonImmutable $end): ?bool
+    {
+        $onTime = true;
+        foreach ($kept as $line) {
+            $pickup = $line->eventPickup;
+            $start = $pickup?->terms['starts_at'] ?? null;
+            $finish = $pickup?->terms['ends_at'] ?? null;
+            if ($pickup?->status !== 'collected' || ! $pickup->collected_at?->lte($end)
+                || isset($pickup->private_details['alternative_terms'])
+                || ! is_string($start) || ! CarbonImmutable::canBeCreatedFromFormat($start, DATE_ATOM)
+                || ! is_string($finish) || ! CarbonImmutable::canBeCreatedFromFormat($finish, DATE_ATOM)) {
+                return null;
+            }
+            $from = CarbonImmutable::parse($start);
+            $until = CarbonImmutable::parse($finish);
+            if ($from->gte($until)) {
+                return null;
+            }
+            $onTime = $onTime && $pickup->collected_at->betweenIncluded($from, $until);
+        }
+
+        return $onTime;
+    }
+
+    private function shopifyOrders(array &$counts, Identity $member, CarbonImmutable $since, CarbonImmutable $end, Collection $shops): void
+    {
+        $seen = [];
+        $checkouts = $this->history->hostedCheckouts($member)->whereBetween('paid_at', [$since, $end])
+            ->whereIn('status', ['paid', 'partially_refunded', 'refunded'])->latest('paid_at')->latest('id')->cursor();
+        foreach ($checkouts as $checkout) {
+            $receipt = $checkout->provider_cart['receipt'] ?? [];
+            $maker = (int) ($checkout->snapshot['maker_id'] ?? 0);
+            $domain = $checkout->snapshot['domain'] ?? '';
+            $stored = $checkout->provider_order_gid;
+            $raw = $checkout->provider_cart['order_gid'] ?? $stored;
+            $reference = is_string($raw) && str_starts_with($raw, 'gid://shopify/Order/') ? ChannelPrivacy::orderReferences($raw)[0] : $stored;
+            $key = $domain.'|'.$reference;
+            if ($maker < 1 || $shops->contains($maker) || $checkout->group_key !== 'shop:'.$maker
+                || ! $domain || ! $reference || isset($seen[$key]) || ($checkout->snapshot['mode'] ?? null) !== 'live'
+                || ($receipt['test'] ?? null) !== false || ! isset($receipt['fee_cents']) || ($receipt['gross_cents'] ?? 0) <= 0) {
+                continue;
+            }
+
+            $seen[$key] = true;
+            $counts['shopifyPaid']++;
+            $counts['shopifyRefunded'] += (int) ($checkout->status !== 'paid' || ($receipt['refund_cents'] ?? 0) > 0);
+            if ($checkout->status !== 'refunded' && ($receipt['merchandise_cents'] ?? 0) > 0 && ($receipt['units'] ?? 0) > 0) {
+                $counts['shopifyRetained']++;
+                $counts['shopifyWithStatus'] += (int) filled($receipt['fulfillment'] ?? null);
+                $counts['shopifyFulfilled'] += (int) (($receipt['fulfillment'] ?? null) === 'FULFILLED');
+            }
         }
     }
 }
