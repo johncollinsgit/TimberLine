@@ -76,6 +76,8 @@ For an idle payment form linked to a Stripe customer, switching apps or leaving 
 
 An in-progress confirmation shows a payment status message and offers **Check payment status** after 12 seconds. That action starts reconciliation for the same checkout once. A late provider response cannot send a second status request from that page. If the payment countdown reaches zero while the wallet sheet is open, leave the sheet in place. Closing it or trying to confirm after expiry checks the original order without offering a fresh payment.
 
+Adding to the bag, starting checkout, verifying access, checking status and canceling each have their own rate limit. A shopper can still check a payment or cancel it after reaching the limit for starting checkout.
+
 Run the card window browser suite after exporting current fixtures. The offline payment stand-in exercises a simulated app switch, a cached page return, a temporary outage, retry and a rejected member. Validate a physical app switch and wallet handoff separately when testing a supported device. These tests leave the saved-card flag unchanged.
 
 ### Stripe form evidence, December 21, 2026
@@ -83,6 +85,12 @@ Run the card window browser suite after exporting current fixtures. The offline 
 A local rendering of the signed-in card window used real Stripe.js, sandbox PaymentIntents with manual capture and fresh Customer Sessions in the dedicated test account. The bag access and refresh responses were local fixtures. The save choice started clear. The first card declined. Explicit opt-in on retry produced an authorization. A fresh browser showed the saved Visa. Choosing another card and returning to Saved caused no authorization. Place order authorized a second test payment. Removal detached the card at Stripe and a fresh session showed no card. A separate test customer saw no saved method. A simulated 3D Secure challenge reached authorization with Save unchecked, and Stripe listed no attached card for that customer. All temporary authorizations were canceled and test customers removed. No funds were captured.
 
 The wallet element rejected a row limit combined with disabled overflow. Keep overflow automatic with a row limit. Keep the card form expanded and Link out of both elements. Require a matching sandbox publishable key for the same platform that creates the intent. Only accept sessions that confirm saving for on-session use, removal and explicit redisplay. Otherwise fall back to one-time entry. These checks do not verify a real device wallet, a full deployed sign-in cycle, live money or production availability.
+
+### Marketplace checkout sandbox evidence, December 22, 2026
+
+The application routes ran against a disposable database and the dedicated Markets & Makers Stripe sandbox. A buyer signed in, opened a $12.84 pickup checkout, retried a decline on the same intent, and authorized with on-session saving. After canceling, signing out and signing back in, the buyer reopened checkout with the same Stripe customer and authorized the saved card again. Removing the card left a fresh Customer Session with an empty list. A one-time card authorization left the list empty. A second signed-in shopper could not open or approve the first shopper’s checkout, and received a separate customer with an empty list.
+
+Stripe confirmed four canceled intents, zero captured, and removal of both test customers. The app rendered the private payment form with real sandbox Customer Sessions. This run used Stripe test payment methods for confirmation and fixtures for inventory and tax. The earlier Stripe.js exercise covers the provider controls, and physical wallet and deployed checkout acceptance remain separate.
 
 ## Back to a Short from a private question
 
