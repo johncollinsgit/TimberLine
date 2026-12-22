@@ -103,14 +103,19 @@
                         <span data-pick-label>Add photo</span>
                         <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-rules">
                     </label>
+                    <label class="studio-btn studio-choose" data-camera-tool hidden>
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6.5h4l2-3h6l2 3h4a1 1 0 0 1 1 1V20H2V7.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>
+                        <span>Camera</span>
+                        <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" aria-describedby="photo-rules">
+                    </label>
                     <button type="button" class="studio-btn" data-skip-photo hidden>Skip photo</button>
                     @if($writingForShop && $studio && !$thanks)
                         <a class="studio-btn" href="{{ route('marketplace.public.maker.videos.new', $maker->id) }}">
                             <svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="3"/><path d="m16 10 6-3v10l-6-3"/></svg>
-                            <span>Create a Short</span>
+                            <span aria-hidden="true">Short</span><span class="sr-only">Create a Short</span>
                         </a>
                     @endif
-                    <span class="sr-only" id="photo-rules">JPEG, PNG or WebP up to 4 MB</span>
+                    <span class="sr-only" id="photo-rules">JPEG, PNG or WebP up to 4 MB after preparation</span>
                 </div>
                 <div class="studio-photo" data-photo-fields>
                     <img data-photo-preview hidden alt="Selected photo">
