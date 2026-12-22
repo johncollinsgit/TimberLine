@@ -7,8 +7,11 @@ import {resolve, sep} from 'node:path';
 
 const assets = resolve('public');
 const output = process.env.BASKET_PREVIEW_OUTPUT;
+const sessionOnly = process.env.REPEAT_SESSION_ONLY === '1';
 if (output) mkdirSync(output, {recursive:true});
-const html = Object.fromEntries(['before','receipt','form','bag','event','multi','stale','revised','closed','only','partial','shop','companion','companion-bag'].map(name =>
+const fixtures = ['before','receipt','form','bag','event','multi','stale','revised','closed','only','partial','shop','companion','companion-bag'];
+if (sessionOnly) fixtures.push('session-original','session-before','session-login','session-fresh');
+const html = Object.fromEntries(fixtures.map(name =>
     [name, readFileSync('storage/framework/testing/basket-review/again-' + name + '.html', 'utf8')]));
 const again = new URL(html.receipt.match(/href="([^"]+\/orders\/\d+\/shop-again)"/)[1]);
 const order = again.href.slice(0, -'/shop-again'.length);
@@ -18,7 +21,7 @@ for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
         const cases = [320, 390, 768, 1440].flatMap(width =>
-            ['regular','only','partial'].map(scenario => ({width,scenario})));
+            (sessionOnly ? ['session'] : ['regular','only','partial']).map(scenario => ({width,scenario})));
         for (const {width,scenario} of cases) {
             // Each width advances past the pickup deadline. Isolate its clock in a fresh context.
             const page = await browser.newPage({viewport:{width, height:844}, hasTouch:true, reducedMotion:'reduce', serviceWorkers:'block'});
@@ -27,6 +30,9 @@ for (const engine of [chromium, webkit]) {
             let state = 'before';
             let companionBag = false;
             const submissions = [];
+            const signIn = new URL('/account', again);
+            signIn.search = 'role=customer&return_to=again-'+again.pathname.split('/').at(-2);
+            const moveTo = (route, url) => route.fulfill({contentType:'text/html',body:`<script>location.replace(${JSON.stringify(url)})</script>`});
             page.setDefaultTimeout(5000);
             page.on('pageerror', error => errors.push(error.message));
             await page.route('**/*', route => {
@@ -35,7 +41,18 @@ for (const engine of [chromium, webkit]) {
                 if (request.isNavigationRequest()) {
                     if (request.method() === 'POST' && url.href === again.href) {
                         submissions.push(new URLSearchParams(request.postData()));
+                        if (scenario === 'session' && submissions.length === 1) return moveTo(route, signIn.href);
                         return route.fulfill({contentType:'text/html', body:html.bag.replace('</body>','<p>Selection captured</p></body>')});
+                    }
+                    if (scenario === 'session' && url.href === signIn.href) {
+                        return route.fulfill({contentType:'text/html',body:html['session-login']});
+                    }
+                    if (scenario === 'session' && request.method() === 'POST' && url.pathname === '/account/password') {
+                        const fields = new URLSearchParams(request.postData());
+                        assert.equal(fields.get('return_to'),signIn.searchParams.get('return_to'));
+                        assert.ok([...fields.keys()].every(key => !key.startsWith('items[') && key !== 'attempt'));
+                        state = 'session-fresh';
+                        return moveTo(route, again.href);
                     }
                     const name = url.href === again.origin+'/makers/cedar-grove-studio?section=products' ? 'shop'
                         : url.pathname === '/products/cedar-pine-soy-candle' ? 'companion'
@@ -74,7 +91,8 @@ for (const engine of [chromium, webkit]) {
                 const small = await page.locator('.shop-again label:visible,.shop-again summary:visible,.shop-again .button:visible,.shop-again input[type=number]:visible,a[href$="/shop-again"]:visible')
                     .evaluateAll(els => els.filter(e => e.offsetHeight < 44 || e.offsetWidth < 44).map(e => e.textContent.trim().slice(0,55) + ' ' + e.offsetWidth + 'x' + e.offsetHeight));
                 assert.deepEqual(small, [], label + ' ' + name + ' small touch targets ' + small);
-                if (output && engine === chromium && name !== 'multi') {
+                if (output && (scenario === 'session' ? engine.name() === (width < 600 ? 'webkit' : 'chromium') : engine === chromium)
+                    && name !== 'multi') {
                     await page.evaluate(() => window.scrollTo({top:0, behavior:'instant'}));
                     await page.screenshot({path:resolve(output, 'again-' + name + '-' + width + '.png'), fullPage:true, animations:'disabled'});
                 }
@@ -87,6 +105,41 @@ for (const engine of [chromium, webkit]) {
                 assert.equal(submissions.length, count + 1);
                 return submissions.at(-1);
             };
+
+            if (scenario === 'session') {
+                state = 'session-before';
+                await page.goto(again.href);
+                await page.getByText('Page Expired',{exact:true}).waitFor();
+                await check('before-session');
+                state = 'session-original';
+                await page.reload();
+                const terms = page.locator('[data-agree]');
+                await quantity.fill('2');
+                await terms.check();
+                await submit.tap();
+                await page.waitForURL(signIn.href);
+                await page.getByLabel('Email address').fill('shopper@example.test');
+                await page.getByLabel('Password',{exact:true}).fill('repeat-fixture-password');
+                await page.getByRole('button',{name:'Sign in',exact:true}).click();
+                await page.waitForURL(again.href);
+                await page.getByText('Choices restored. Review today’s prices and delivery.',{exact:true}).waitFor();
+                await page.getByText('300 Market Street, Easley, SC',{exact:true}).waitFor();
+                await summary(2, '$32.40');
+                assert.equal(await terms.isChecked(),false);
+                await check('after-session');
+                await submit.tap();
+                assert.equal(submissions.length,1);
+                const acceptance = await terms.getAttribute('name');
+                await terms.check();
+                const sent = await send();
+                assert.notEqual(sent.get('attempt'),submissions[0].get('attempt'));
+                assert.equal(sent.get(acceptance),'1');
+                assert.equal(submissions.length,2);
+                assert.deepEqual(errors,[]);
+                await page.close();
+                console.log(label, 'expired review and new pickup agreement passed');
+                continue;
+            }
 
             if (scenario !== 'regular') {
                 state = scenario;

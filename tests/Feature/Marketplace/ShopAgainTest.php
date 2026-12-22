@@ -24,6 +24,7 @@ use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceHostedShopify;
 use App\Services\Marketplace\MarketplaceRates;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
@@ -253,7 +254,9 @@ test('only the signed-in buyer may open or submit an order', function (): void {
     $this->flushSession();
     $this->getJson($this->again)->assertForbidden();
     $this->getJson($this->receipt)->assertForbidden();
-    $this->post($this->again, $payload)->assertForbidden();
+    $this->postJson($this->again, $payload)->assertForbidden();
+    $this->post($this->again, $payload)
+        ->assertRedirect($this->base.'/account?role=customer&return_to=again-'.$this->order->id)->assertStatus(303);
     $this->withSession(['marketplace_identity' => $this->seller->id])->get($this->again)->assertNotFound();
     $this->post($this->again, $payload)->assertNotFound();
     $this->order->update(['identity_id' => null]);
@@ -443,6 +446,65 @@ test('event pickup requires fresh terms, valid quantities and an open deadline a
         ->and($delivery['current']['cutoff_at'])->toBe($options[$group]['cutoff_at'])
         ->and($delivery['review'])->toBeFalse()->and($delivery['maximum'])->toBe(2)
         ->and($bag->viewData('prices')[$group]['discount'])->toBe(300);
+    Http::assertNothingSent();
+});
+
+test('an expired repeat order form returns to a fresh review without replaying the add or its pickup consent', function (): void {
+    [, $market, , $group] = shopAgainEvent($this->maker, $this->tool, $this->seller);
+    $this->order->update(['group_key' => $group]);
+    $this->post($this->bag.'/add', ['listing_id' => $this->candle->id, 'quantity' => 1, 'group' => 'shipping'])->assertRedirect();
+    $cart = session('marketplace_cart');
+    $this->app->instance(ValidateCsrfToken::class, new class(app(), app('encrypter')) extends ValidateCsrfToken
+    {
+        protected function runningUnitTests()
+        {
+            return false;
+        }
+    });
+    $this->withSession(['_token' => 'current-review-token']);
+    $old = $this->get($this->again)->assertOk()->assertSee('$13.50 each');
+    shopAgainCapture('session-original', $old);
+    $payload = shopAgainForm($old) + ['_token' => 'expired-review-token'];
+    $line = $this->line->id;
+    $payload['items'][$line]['quantity'] = 2;
+    $payload['items'][$line]['accepted'] = [$group => '1'];
+    $this->tool->update(['price_cents' => 1800]);
+    $market->update(['address' => '300 Market Street, Easley, SC']);
+    $resume = $this->again.'?session_expired=1';
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        config(['marketplace.shop_again' => false]);
+        shopAgainCapture('session-before', $this->post($this->again, $payload)->assertStatus(419));
+        config(['marketplace.shop_again' => true]);
+    }
+    $this->post($this->again, $payload)->assertRedirect($resume)->assertStatus(303)
+        ->assertHeader('Cache-Control', 'no-store, private')->assertSessionMissing('_old_input');
+    $this->postJson($this->again, $payload)->assertStatus(419);
+    $this->post($this->bag.'/add', ['_token' => 'expired-review-token'])->assertStatus(419);
+    $this->get($resume)->assertOk()->assertSee('Your page expired.')->assertSee('$16.20 each');
+    expect(session('marketplace_cart'))->toBe($cart);
+
+    IdentityFactor::create(['identity_id' => $this->buyer->id, 'version' => 1, 'password_hash' => Hash::make('repeat-fixture-password')]);
+    $target = ['role' => 'customer', 'return_to' => 'again-'.$this->order->id];
+    $account = $this->base.'/account';
+    $login = $account.'?'.http_build_query($target);
+    $this->withSession(['marketplace_identity' => null])->get($resume)->assertRedirect($login);
+    shopAgainCapture('session-login', $this->get($login)->assertOk());
+    $this->post($account.'/password', $target + ['email' => $this->buyer->email, 'password' => 'repeat-fixture-password',
+        '_token' => session()->token()])->assertRedirect($this->again);
+    $fresh = $this->get($this->again)->assertOk()->assertSee('300 Market Street')->assertSee('$16.20 each');
+    shopAgainCapture('session-fresh', $fresh);
+    $items = shopAgainForm($fresh) + ['_token' => session()->token()];
+    $items['items'][$line]['quantity'] = 2;
+    expect($items['attempt'])->not->toBe($payload['attempt'])
+        ->and($items['items'][$line]['offers'][$group])->not->toBe($payload['items'][$line]['offers'][$group]);
+    $this->postJson($this->again, $items)->assertUnprocessable()->assertJsonValidationErrors('items');
+    expect(session('marketplace_cart'))->toBe($cart);
+    $items['items'][$line]['accepted'] = [$group => '1'];
+    $this->post($this->again, $items)->assertRedirect($this->bag);
+    $this->get($this->bag)->assertOk()->assertSee('Added to your bag.');
+    expect(session('marketplace_cart'))->toHaveCount(2)
+        ->and(session('marketplace_cart')[$this->tool->id.':'.$group]['quantity'])->toBe(2)
+        ->and(Order::count())->toBe(1)->and(StockReservation::count())->toBe(0);
     Http::assertNothingSent();
 });
 

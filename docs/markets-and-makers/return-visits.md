@@ -247,6 +247,8 @@ An Orders, receipt or Shop again link keeps its destination through sign-in. Onl
 
 Returning to the review page refreshes the offer. Do not replay a submission, accept pickup terms, add merchandise or start checkout during sign-in. A priced native bag shows the current net amount beside the item, using the same line discounts as the summary. Held payments keep their frozen values.
 
+If a Shop again form expires before Add to bag, the old POST is rejected and the browser opens a fresh review. Sign in again if prompted. The same tab restores quantities and delivery choices still offered to this buyer. Review today’s price, then accept current pickup terms and submit again. A rejected form does not change the bag. Run the Shop again browser suite with `REPEAT_SESSION_ONLY=1` to verify the interrupted form and fresh confirmation.
+
 Build Vite, run ShopAgainTest with BASKET_PREVIEW_FIXTURES=1 and run node scripts/qa/marketplace-order-return.mjs. It checks the rendered password and email controls across phone, tablet and desktop. Server tests cover login retries, mailed links, ownership, paused ordering and refund changes.
 
 ### Reviewing a repeat purchase

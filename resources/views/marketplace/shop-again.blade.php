@@ -19,7 +19,9 @@
         <p class="repeat-change" role="alert">{{ $errors->repeat->first() }}</p>
     @endif
     @unless($ready)<p class="notice">Checkout is paused. You can still visit the shops below.</p>@endunless
-    <p class="repeat-resumed" data-repeat-resumed role="status" hidden>Choices restored. Review today’s prices and delivery.</p>
+    <p class="repeat-resumed" data-repeat-resumed role="status" @unless($sessionExpired) hidden @endunless>
+        @if($sessionExpired)Your page expired. Review the current choices before adding to your bag.@endif
+    </p>
     <form action="{{ route('marketplace.public.account.shop-again', $order->id) }}" method="post" autocomplete="off"
         data-shop-again data-repeat-draft="{{ $draftKey }}" data-repeat-owner="{{ $draftOwner }}" @if($review !== null) data-repeat-revised @endif>
         @csrf

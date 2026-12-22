@@ -18,9 +18,9 @@ final class ShopAgainController extends Controller
         abort_unless(config('marketplace.shop_again'), 404);
         $buyer = $access->identity($request);
         if (! $buyer) {
-            abort_unless($request->isMethod('GET') && ! $request->expectsJson(), 403);
+            abort_unless(($request->isMethod('GET') || $request->isMethod('POST')) && ! $request->expectsJson(), 403);
 
-            return MemberSession::orderSignIn('again-'.$id);
+            return MemberSession::orderSignIn('again-'.$id)->setStatusCode($request->isMethod('POST') ? 303 : 302);
         }
         $order = Order::forBuyer($buyer)->where('identity_id', $buyer->id)
             ->with('checkout', 'lines.maker', 'lines.eventPickup', 'lines.returns')->findOrFail($id);
@@ -33,7 +33,8 @@ final class ShopAgainController extends Controller
         $draftKey = $draftOwner.':'.$order->id;
         if ($request->isMethod('GET')) {
             return response()->view('marketplace.shop-again', $again->page($request, $order, $buyer)
-                + ['attempt' => (string) Str::uuid(), 'review' => $request->session()->pull($reviewKey), 'draftOwner' => $draftOwner, 'draftKey' => $draftKey])
+                + ['attempt' => (string) Str::uuid(), 'review' => $request->session()->pull($reviewKey),
+                    'draftOwner' => $draftOwner, 'draftKey' => $draftKey, 'sessionExpired' => $request->boolean('session_expired')])
                 ->header('Cache-Control', 'private, no-store');
         }
 

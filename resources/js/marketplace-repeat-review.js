@@ -36,7 +36,11 @@ export function mountRepeatDraft(form, cards) {
             });
         }
     }
-    if (restored) document.querySelector('[data-repeat-resumed]').hidden = false;
+    if (restored) {
+        const banner = document.querySelector('[data-repeat-resumed]');
+        banner.textContent = 'Choices restored. Review today’s prices and delivery.';
+        banner.hidden = false;
+    }
     form.querySelectorAll('[data-agree]').forEach(agreement => { agreement.checked = false; });
 
     const save = () => {
