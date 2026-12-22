@@ -126,6 +126,27 @@ class NotificationController extends Controller
         ]);
     }
 
+    public function openMessage(Request $request, MarketplaceAccess $access, MarketplaceNotifications $notifications, string $key)
+    {
+        $identity = $access->identity($request) ?? abort(403);
+        $from = $request->validate(['page' => 'nullable|integer|min:1|max:10000']);
+        $alerts = $from + ($request->boolean('messages') ? ['messages' => 1] : []);
+        $destination = $notifications->conversationDestination($identity, $key);
+        if (! $destination) {
+            return to_route('marketplace.public.account.notifications', $alerts, 303)->with('status', 'This message is no longer available.');
+        }
+
+        [$route, $params] = $destination;
+        if (! isset($params['message'])) {
+            return to_route($route, $params, 303);
+        }
+
+        return to_route($route, $params + [
+            'alerts' => $request->boolean('messages') ? 'messages' : 'all',
+            'alerts_page' => $from['page'] ?? 1,
+        ], 303)->withFragment('message-'.$params['message']);
+    }
+
     public function read(Request $request, MarketplaceAccess $access, MarketplaceNotifications $notifications, ?string $key = null)
     {
         $identity = $access->identity($request);

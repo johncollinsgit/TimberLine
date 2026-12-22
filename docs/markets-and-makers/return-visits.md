@@ -70,6 +70,8 @@ Run NativeMarketplaceTest with MARKETPLACE_CONSOLE_FIXTURES=1 and the current Vi
 
 For an idle payment form linked to a Stripe customer, switching apps or leaving the page conceals the checkout body. On return the original order status endpoint checks the session and buyer before revealing the form. A failed connection keeps it hidden and offers a retry. A different buyer returns to the bag. Only an active card-ready response with time remaining restores the form. This read cannot approve a pilot payment, create another Stripe session, renew stock or send a confirmation. An active wallet or bank confirmation follows the existing payment reconciliation path.
 
+An in-progress confirmation shows a payment status message and offers **Check payment status** after 12 seconds. That action starts reconciliation for the same checkout once. A late provider response cannot send a second status request from that page. If the payment countdown reaches zero while the wallet sheet is open, leave the sheet in place. Closing it or trying to confirm after expiry checks the original order without offering a fresh payment.
+
 Run the card window browser suite after exporting current fixtures. The offline payment stand-in exercises a simulated app switch, a cached page return, a temporary outage, retry and a rejected member. Validate a physical app switch and wallet handoff separately when testing a supported device. These tests leave the saved-card flag unchanged.
 
 ### Stripe form evidence, December 21, 2026
@@ -84,7 +86,15 @@ When a shopper opens a featured product from a Short, the product question and t
 
 Only a same-tab transition from the product into the matching maker conversation carries playback. Each handoff expires in one minute and contains only the public product path, maker ID and existing clip playback information. No message text, recipient contact details or private message IDs are copied into storage or shared URLs. There is no return prompt on ordinary inbox visits. Browsers that disable tab storage still allow normal messaging.
 
+A shopper can open the item question before the product's JavaScript has loaded. The thread restores the Short only when the referrer, recent same-tab clip handoff and the question's item agree.
+
 Build assets and run BasketWatchTest with BASKET_PREVIEW_FIXTURES=1. Set CLIP_QUESTION_ONLY=1 and run `node scripts/qa/marketplace-basket-watch.mjs` to exercise the Short, follow, cancellation, private send, return and original feed position using isolated pages and a local test video.
+
+**Open message** on a private shop alert goes to the exact incoming question or reply, including messages on older pages. The alert keeps message text and the shopper’s name private. On open, resolve the existing notice key in the signed-in recipient’s conversation and confirm current shop ownership when opening as a maker. The conversation highlights the message and clears that alert after rendering it. **Back to alerts** restores the selected filter and page. Existing invitations still open the thread, and a deleted message or lost permission returns to alerts with a short explanation.
+
+**Reply to question** in a maker’s inbox keeps the original item with the answer. The shopper can open **View question** from that answer to jump to the original message, even after the conversation spans several pages. The link stays inside the private conversation and leaves other alerts unread.
+
+Run MakerConversationsTest for an older reply, a prefetched page, retries, separate unread counts and lost access. BasketWatchTest covers the item-linked question and the separate return to video.
 
 ## Opening video notifications
 

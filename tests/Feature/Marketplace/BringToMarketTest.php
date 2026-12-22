@@ -200,6 +200,36 @@ it('keeps the selected product and price on the exact question after reload with
     }
     $this->listing->update(['status' => 'pending']);
     $this->get($room)->assertOk()->assertSeeText('River bowl (Blue)')->assertDontSee($photo)->assertDontSeeText('View product');
+
+    $reply = ['action' => 'send', 'body' => 'Yes, it is food safe.', 'request_id' => (string) Str::uuid(), 'reply_to' => $message->id];
+    $ordinary = MakerMessage::where('id', '!=', $message->id)->sole();
+    $this->get($room.'?reply_to='.$message->id)->assertSeeText('Replying about')->assertSeeText('River bowl (Blue)');
+    $this->post($room, [...$reply, 'reply_to' => $ordinary->id])->assertSessionHasErrors('body');
+    $this->assertDatabaseCount('marketplace_maker_messages', 2);
+    $this->post($room, $reply)->assertSessionHasNoErrors()->assertRedirect($room);
+    $this->post($room, $reply)->assertRedirect($room);
+    $this->assertDatabaseCount('marketplace_maker_messages', 3);
+
+    ($this->asMember)($this->buyer)->post($this->account, $reply)->assertSessionHasErrors('reply_to');
+    $questionUrl = $this->account.'?question='.$message->id;
+    $this->get($this->account)->assertSeeText('View question')->assertSee($questionUrl.'#message-'.$message->id);
+    ($this->asMember)($this->other)->get($questionUrl)->assertNotFound();
+    foreach (range(1, 31) as $number) {
+        MakerMessage::create([
+            'conversation_id' => $message->conversation_id, 'from_maker' => true,
+            'request_id' => (string) Str::uuid(), 'body' => 'Follow-up '.$number, 'created_at' => now(),
+        ]);
+    }
+    ($this->asMember)($this->buyer)->get($this->account)->assertDontSeeText('Is this food safe?');
+    $this->get($questionUrl)->assertOk()->assertSeeText('Original question')->assertSeeText('Is this food safe?')
+        ->assertSeeText('River bowl (Blue)')->assertDontSeeText('From your alerts')->assertHeader('Referrer-Policy', 'no-referrer');
+    $this->get($this->account.'?question='.$ordinary->id)->assertDontSeeText('Original question');
+
+    ($this->asMember)($this->other)->post($this->host.'/makers/'.$this->shop->slug.'/follow', ['following' => 1])->assertRedirect();
+    $this->post($this->account, ['action' => 'send', 'body' => 'A different conversation', 'request_id' => (string) Str::uuid()])->assertRedirect();
+    $this->get($questionUrl)->assertOk()->assertDontSeeText('Is this food safe?')->assertDontSeeText('Original question');
+    $otherRoom = $this->host.'/maker/'.$this->shop->id.'/messages/'.MakerMessage::latest('id')->firstOrFail()->conversation_id;
+    ($this->asMember)($this->owner)->post($otherRoom, $reply)->assertSessionHasErrors('body');
     Mail::assertNothingOutgoing();
 });
 
