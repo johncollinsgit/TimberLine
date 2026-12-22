@@ -91,19 +91,22 @@ class StorefrontController extends Controller
             $starting = $following && $identity && $posts->onFirstPage()
                 && ($posts->total() === 0 || $request->query('find') === '1');
             $near = $starting ? trim($request->validate(['near' => 'nullable|string|max:100'])['near'] ?? '') : '';
-            $makers = $starting ? $feed->firstFollows($identity, $near)
+            $town = $starting ? $feed->suggestionTown($identity) : '';
+            $hasTown = $town !== '';
+            $makers = $starting ? $feed->firstFollows($identity, $near, $town)
                 : Maker::query()->where('status', 'approved')
                     ->when($identity, fn ($q) => $q->whereNotIn('id', app(MakerCommunity::class)->blockedShops($identity)))
                     ->when($following, fn ($query) => $query->whereIn('id', DB::table('marketplace_maker_follows')
                         ->where('identity_id', $identity?->id ?? 0)->select('maker_id')))
                     ->orderBy('name')->orderBy('id')->limit(4)->get();
+            $hasLocalMakers = $hasTown && $makers->contains(fn (Maker $maker) => strcasecmp((string) $maker->city, $town) === 0);
             if (config('marketplace.return_study_members') && $posts->total() === 0 && $starting && $near === '' && $makers->isNotEmpty()) {
                 $request->attributes->set('study_suggestions', ['slots' => $makers->count(), 'new' => $makers->where('new_nearby', true)->count()]);
             }
             $localAd = ! $following && $posts->onFirstPage() && $posts->isNotEmpty()
                 ? app(\App\Services\Marketplace\MarketplaceLocalAds::class)->placement($request) : null;
             $authors = $identity ? app(\App\Services\Marketplace\CommunityAuthors::class)->postChoices($identity) : collect();
-            $response = response()->view('marketplace.stories', $data + compact('makers', 'localAd', 'authors', 'starting', 'near'));
+            $response = response()->view('marketplace.stories', $data + compact('makers', 'localAd', 'authors', 'starting', 'near', 'hasTown', 'hasLocalMakers'));
         }
 
         return $response->header('Cache-Control', 'private, no-store')->header('Vary', 'Accept');

@@ -8,6 +8,7 @@ use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplacePortrait;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class CustomerProfileController extends Controller
 {
@@ -41,6 +42,31 @@ class CustomerProfileController extends Controller
         });
 
         return redirect()->to(route('marketplace.public.account').'#profile')->with('status', 'Your profile is saved.');
+    }
+
+    public function saveTown(Request $request, MarketplaceAccess $access)
+    {
+        $identity = $access->identity($request);
+        abort_unless($identity, 403);
+        $destination = route('marketplace.public.stories', ['feed' => 'following', 'find' => 1]).'#local-town';
+        try {
+            $data = $request->validateWithBag('followingTown', [
+                'action' => 'required|in:save,clear',
+                'town' => 'exclude_unless:action,save|required|string|max:100',
+            ]);
+        } catch (ValidationException $error) {
+            throw $error->redirectTo($destination);
+        }
+
+        DB::transaction(function () use ($identity, $data): void {
+            $shopper = Identity::whereKey($identity->id)->where('active', true)->lockForUpdate()->firstOrFail();
+            DB::table('marketplace_customer_profiles')->updateOrInsert(
+                ['identity_id' => $shopper->id],
+                ['town' => $data['action'] === 'save' ? trim($data['town']) : null],
+            );
+        });
+
+        return redirect()->to($destination)->with('status', $data['action'] === 'save' ? 'Town saved for suggestions.' : 'Town cleared.');
     }
 
     public function photo(Request $request, MarketplaceAccess $access)

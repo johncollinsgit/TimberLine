@@ -28,6 +28,8 @@ if (config('marketplace.host')) {
     Route::domain(config('marketplace.host'))->middleware(MarketplacePublicHost::class)->name('marketplace.public.')->group(function (): void {
         Route::get('/', [StorefrontController::class, 'home'])->name('home');
         Route::get('/stories', [StorefrontController::class, 'index'])->name('stories');
+        Route::post('/stories/town', [\App\Http\Controllers\Marketplace\CustomerProfileController::class, 'saveTown'])
+            ->middleware('throttle:12,1,mm-following-town')->name('stories.town');
         Route::get('/api/v1/browse', [\App\Http\Controllers\Marketplace\GuestBrowseController::class, '__invoke'])->middleware('throttle:90,1,mm-browse')->name('guest.browse');
         Route::get('/market-feed', [\App\Http\Controllers\Marketplace\MarketController::class, 'feed'])->name('market-feed');
         Route::get('/makers', [StorefrontController::class, 'makers'])->name('makers');

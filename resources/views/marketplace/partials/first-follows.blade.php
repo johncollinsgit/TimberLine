@@ -6,6 +6,27 @@
         <input type="search" name="near" maxlength="100" value="{{ $near }}" placeholder="City or maker" aria-label="City or maker name">
         <button class="button secondary compact">Search</button>
     </form>
+    <details class="start-town" data-local-town id="local-town" @if($errors->getBag('followingTown')->any())open @endif>
+        <summary>{{ $hasTown ? 'Change town' : 'Choose town' }}</summary>
+        <p>Your town stays private.</p>
+        <form method="post" action="{{ route('marketplace.public.stories.town') }}">
+            @csrf
+            <label class="sr-only" for="following-town">Town</label>
+            <input id="following-town" name="town" autocomplete="address-level2" maxlength="100" placeholder="Town"
+                   value="{{ $errors->getBag('followingTown')->any() && is_string(old('town')) ? old('town') : '' }}" required>
+            <button class="button compact" name="action" value="save">Save town</button>
+        </form>
+        @error('town', 'followingTown')<p class="start-town-error" role="alert">{{ $message }}</p>@enderror
+        @if($hasTown)
+            <form method="post" action="{{ route('marketplace.public.stories.town') }}" class="start-town-clear">
+                @csrf
+                <button class="button secondary compact" name="action" value="clear">Clear saved town</button>
+            </form>
+        @endif
+    </details>
+    @if($near === '' && $hasTown && !$hasLocalMakers && $makers->isNotEmpty())
+        <p class="start-town-fallback">No local makers to suggest yet.</p>
+    @endif
     @forelse($makers as $maker)
         <div class="start-maker">
             <a href="{{ route('marketplace.public.maker', $maker->slug) }}">

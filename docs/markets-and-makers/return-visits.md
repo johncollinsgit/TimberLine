@@ -50,6 +50,8 @@ Guests can browse makers or sign in to return to Following. The fixed destinatio
 
 Following opens local suggestions when empty. A shopper can follow several makers, undo a selection or retry an interrupted request. See posts and the Following tab open the chronological feed. Find makers returns to the picker. Default suggestions skip existing follows. A direct search shows existing follows as checked. No private town is added to the URL. The desktop sidebar links to the member’s followed shops. Without JavaScript each follow opens Following immediately.
 
+Choose or clear a town from Find makers. Save only the existing private profile town. Keep the public profile town independent. The saved value stays out of feed HTML and URLs. One-off searches do not change it. If there are no town matches, show general suggestions and say so. Choosing a town does not follow anyone or reorder the Following feed.
+
 Run HomeStoriesTest with BASKET_PREVIEW_FIXTURES=1 after building Vite, then run node scripts/qa/marketplace-following.mjs. The HTTP suite verifies persistence and visibility across sessions. Chromium and WebKit exercise the generated pages with local responses, including a lost confirmation and a retry.
 
 ## Saved cards in native checkout

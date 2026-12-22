@@ -85,11 +85,15 @@ class MarketplaceFeed
         return compact('after', 'slot', 'image', 'caption');
     }
 
-    public function firstFollows(Identity $viewer, string $term): Collection
+    public function suggestionTown(Identity $viewer): string
+    {
+        return trim((string) DB::table('marketplace_customer_profiles')->where('identity_id', $viewer->id)->value('town'));
+    }
+
+    public function firstFollows(Identity $viewer, string $term, ?string $town = null): Collection
     {
         // Rank by the member's town without placing it in a link or returning it to the browser.
-        $town = $term === '' ? trim((string) DB::table('marketplace_customer_profiles')
-            ->where('identity_id', $viewer->id)->value('town')) : '';
+        $town = $term === '' ? ($town ?? $this->suggestionTown($viewer)) : '';
         $following = DB::table('marketplace_maker_follows')->select('maker_id')->where('identity_id', $viewer->id);
         $makers = app(PublicDiscovery::class)->matchingMakers($term)
             ->when($term === '', fn ($query) => $query->whereNotIn('id', $following))
