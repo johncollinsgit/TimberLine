@@ -70,7 +70,12 @@ for (const engine of [chromium, webkit]) {
                 await detail.locator('summary').click();
             }
             await page.goto(staff+'/marketplace/operations/hq/return-visits?orders=1');
-            await page.getByText('Orders with refunds',{exact:true}).scrollIntoViewIfNeeded();
+            const orders = page.locator('article').filter({has:page.getByRole('heading',{name:'Marketplace orders',exact:true})});
+            const collected = orders.getByText('Collected in pickup window',{exact:true});
+            await collected.scrollIntoViewIfNeeded();
+            const valueFor = label => orders.getByText(label,{exact:true}).locator('xpath=following-sibling::dd').innerText();
+            assert.equal((await valueFor('Collected in pickup window')).replace(/\s+/g,' ').trim(),'100% 1 of 1');
+            assert.equal((await valueFor('Orders with pickup timing evidence')).replace(/\s+/g,' ').trim(),'50% 1 of 2');
             await capture('orders');
             await page.goto(staff+'/marketplace/operations/hq/return-visits?shopify=1');
             const shopify = page.locator('article').filter({has:page.getByRole('heading',{name:'Shopify handoffs',exact:true})});

@@ -20,7 +20,7 @@ final class ReturnReport
         $members = Identity::whereIn('id', $this->study->invited())->where('active', true)->get()->keyBy('id');
         $counts = array_fill_keys([
             'joined', 'visitors', 'day7', 'day28', 'back7', 'back28', 'buyers', 'repeatEligible', 'repeat',
-            'paid', 'fulfilled', 'timed', 'onTime', 'refunded', 'issues', 'questions', 'answered', 'helpful',
+            'paid', 'fulfilled', 'timed', 'onTime', 'collectionTimed', 'collectedOnTime', 'refunded', 'issues', 'questions', 'answered', 'helpful',
             'opened', 'muted', 'blocked', 'slots', 'new', 'shopifyPaid', 'shopifyRetained', 'shopifyWithStatus', 'shopifyFulfilled', 'shopifyRefunded',
         ], 0);
         $start = null;
@@ -108,7 +108,7 @@ final class ReturnReport
             ->where('review_required', false)->whereIn('status', ['paid', 'partially_refunded', 'refunded'])
             ->where('total_cents', '>', 0)->whereBetween('created_at', [$since, $end])
             ->with(['lines.maker', 'lines.eventPickup', 'lines.returns'])->orderBy('created_at')->orderBy('id')->get();
-        $first = null;
+        $first = $deadline = null;
         $again = false;
         foreach ($orders as $order) {
             $lines = $order->lines->whereNotIn('maker_id', $shops);
@@ -129,17 +129,47 @@ final class ReturnReport
                 $counts['timed']++;
                 $counts['onTime'] += (int) $ready;
             }
+            $collected = $this->pickupHandoff($kept, $end);
+            if ($collected !== null) {
+                $counts['collectionTimed']++;
+                $counts['collectedOnTime'] += (int) $collected;
+            }
             if (! $first) {
                 $first = $order->created_at->toImmutable();
+                $deadline = $first->addDays(60);
                 $counts['buyers']++;
-            } elseif ($order->created_at->gt($first) && $order->created_at->lte($first->addDays(60))) {
+            } elseif ($order->created_at->gt($first) && $order->created_at->lte($deadline) && $kept->max('fulfilled_at')->lte($deadline)) {
                 $again = true;
             }
         }
-        if ($first && $first->addDays(60)->lte($end)) {
+        if ($deadline?->lte($end)) {
             $counts['repeatEligible']++;
             $counts['repeat'] += (int) $again;
         }
+    }
+
+    private function pickupHandoff(Collection $kept, CarbonImmutable $end): ?bool
+    {
+        $onTime = true;
+        foreach ($kept as $line) {
+            $pickup = $line->eventPickup;
+            $start = $pickup?->terms['starts_at'] ?? null;
+            $finish = $pickup?->terms['ends_at'] ?? null;
+            if ($pickup?->status !== 'collected' || ! $pickup->collected_at?->lte($end)
+                || isset($pickup->private_details['alternative_terms'])
+                || ! is_string($start) || ! CarbonImmutable::canBeCreatedFromFormat($start, DATE_ATOM)
+                || ! is_string($finish) || ! CarbonImmutable::canBeCreatedFromFormat($finish, DATE_ATOM)) {
+                return null;
+            }
+            $from = CarbonImmutable::parse($start);
+            $until = CarbonImmutable::parse($finish);
+            if ($from->gte($until)) {
+                return null;
+            }
+            $onTime = $onTime && $pickup->collected_at->betweenIncluded($from, $until);
+        }
+
+        return $onTime;
     }
 
     private function shopifyOrders(array &$counts, Identity $member, CarbonImmutable $since, CarbonImmutable $end, Collection $shops): void

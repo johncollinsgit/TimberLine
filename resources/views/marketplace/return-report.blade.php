@@ -27,8 +27,8 @@
         ['Coming back', [
             ['Returned within 7 days', 'back7', 'day7'],
             ['Returned within 28 days', 'back28', 'day28'],
-            ['Bought again within 60 days', 'repeat', 'repeatEligible'],
-        ], 'We count a later UTC day after the first visit. The 60-day rate uses a second fulfilled marketplace order with paid items the shopper kept. Only complete windows count.'],
+            ['Repeat order fulfilled within 60 days', 'repeat', 'repeatEligible'],
+        ], 'We count a later UTC day after the first visit. The next marketplace order must be fulfilled within 60 days of the first purchase. Only complete windows and paid items the shopper kept count.'],
         ['Video questions', [
             ['Maker answered in 48 hours', 'answered', 'questions'],
             ['No maker answer in 48 hours', $counts['questions'] - $counts['answered'], 'questions'],
@@ -37,10 +37,12 @@
         ], 'Public shopper comments with a question mark get 48 hours for an answer from the featured maker. An open means the asker loaded that reply. A like is the shopper’s signal that it helped.'],
         ['Marketplace orders', [
             ['Ready by market opening', 'onTime', 'timed'],
-            ['Orders with timing evidence', 'timed', 'fulfilled'],
+            ['Orders with a ready time', 'timed', 'fulfilled'],
+            ['Collected in pickup window', 'collectedOnTime', 'collectionTimed'],
+            ['Orders with pickup timing evidence', 'collectionTimed', 'fulfilled'],
             ['Orders with refunds', 'refunded', 'paid'],
             ['Order problems reported', 'issues', 'paid'],
-        ], 'Each order counts once. Shipping and missing pickup times stay outside the on-time rate. Refunds include partial item refunds. Problems come from the private order help form.'],
+        ], 'Ready means the items were ready by market opening. Collected compares recorded handoff times with the original pickup window. Shipping, rearranged pickups and missing times stay outside these rates.'],
         ['Shopify handoffs', [
             ['Confirmed paid receipts', 'shopifyPaid', null],
             ['Receipts with refunds', 'shopifyRefunded', 'shopifyPaid'],
