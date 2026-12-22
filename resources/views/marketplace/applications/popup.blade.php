@@ -32,8 +32,8 @@
         #maker-application .shop-details{border-radius:.65rem;background:#edf1e9;padding:.2rem .7rem}
         #maker-application .shop-details summary{list-style:none;display:flex;align-items:center;gap:8px;font-size:.95rem;line-height:1.4;min-height:44px;padding:0}
         #maker-application .shop-details summary::-webkit-details-marker{display:none}
-        #maker-application .shop-details summary::after{content:'+';font-size:22px;margin-left:auto}
-        #maker-application .shop-details[open] summary::after{content:'−'}
+        #maker-application .shop-details summary::after{content:'';width:9px;height:9px;flex:none;border:solid currentColor;border-width:0 2px 2px 0;margin:0 4px 4px auto;transform:rotate(45deg)}
+        #maker-application .shop-details[open] summary::after{margin-bottom:0;transform:rotate(225deg)}
         #maker-application .shop-details summary span{font-weight:400;color:#43584d}
         #maker-application .shop-details>label{display:block;margin:.35rem 0 .7rem}
         #maker-application .samples{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,6.25rem),1fr));gap:.55rem;margin:.35rem 0}

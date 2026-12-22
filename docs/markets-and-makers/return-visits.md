@@ -26,6 +26,8 @@ This is the product plan for the period between market days. Keep the [invited p
 
 ### Organizer decisions and booth assignment
 
+After saving a draft in Find an event, use **Continue draft** on the same card to reopen the form with its saved answers. The dialog still offers a full-page view. Submitted applications and drafts from closed events open their status page.
+
 Open an application to offer a space. Application answers and organizer-only scoring each have their own section. After saving or correcting a decision, return to the same application. The maker sees only the decision and their message. Confirming adds the maker to the roster. Assign booth then opens the confirmed maker’s row on the map. Only the organizer can save an assignment.
 
 ### Top Maker private pilot
