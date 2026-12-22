@@ -247,6 +247,7 @@ it('shows a private HQ report without customer data and excludes reversed and te
         $line = $order->lines()->create(['maker_id' => $this->maker->id, 'listing_id' => 1, 'provider_line_gid' => 'fixture-'.$n, 'title' => 'Cup',
             'quantity' => 2, 'unit_price_cents' => 1000, 'maker_unit_cents' => 925, 'rate_id' => 1, 'fulfillment_status' => 'fulfilled', 'fulfilled_at' => now(), 'refunded_quantity' => $n === 3 ? 2 : 0]);
         if ($n === 1) {
+            $firstPurchase = $order->created_at->toImmutable();
             $args = ['order_id' => $order->id, 'request_id' => Str::uuid()->toString(), 'topic' => 'Orders', 'message' => 'Private damaged parcel'];
             $this->postJson($this->base.'/help', $args)->assertCreated();
             $this->post($this->base.'/help', $args)->assertRedirect();
@@ -284,8 +285,11 @@ it('shows a private HQ report without customer data and excludes reversed and te
     expect(($this->stats)())->toMatchArray(['collectionTimed' => 0, 'collectedOnTime' => 0]);
     $pickup->update(['terms' => $terms]);
     $secondHandoff = $repeat->fulfilled_at;
-    $repeat->update(['fulfilled_at' => $repeat->order->created_at->copy()->addDays(60)]);
+    $repeat->update(['fulfilled_at' => $firstPurchase->addDays(60)->addSecond()]);
     expect(($this->stats)())->toMatchArray(['repeatEligible' => 1, 'repeat' => 0, 'fulfilled' => 2]);
+    $repeat->order->update(['created_at' => $firstPurchase]);
+    $repeat->update(['fulfilled_at' => $firstPurchase->addDays(60)]);
+    expect(($this->stats)())->toMatchArray(['repeatEligible' => 1, 'repeat' => 1, 'fulfilled' => 2]);
     $repeat->update(['fulfilled_at' => $secondHandoff]);
     $partiallyRefunded = $repeat->order;
     $partiallyRefunded->update(['status' => 'partially_refunded']);

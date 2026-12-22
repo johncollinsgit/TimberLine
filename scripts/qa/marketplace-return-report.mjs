@@ -85,6 +85,11 @@ for (const engine of [chromium, webkit]) {
             assert.equal((await valueFor('Collected in pickup window')).replace(/\s+/g,' ').trim(),'100% 1 of 1');
             assert.equal((await valueFor('Market pickups with handoff evidence')).replace(/\s+/g,' ').trim(),'100% 1 of 1');
             await capture('orders');
+            await page.goto(staff+'/marketplace/operations/hq/return-visits');
+            const liked = page.getByText('Answered video questions with a like',{exact:true}).locator('..');
+            assert.match(await liked.innerText(), /66\.7%\s+4 of 6/);
+            await liked.scrollIntoViewIfNeeded();
+            await capture('video-answers');
             await page.goto(staff+'/marketplace/operations/hq/return-visits?private=1');
             const privateRows=page.locator('.return-report article').filter({hasText:'Private answer within 48 hours'});
             assert.match(await privateRows.innerText(), /Private answer within 48 hours\s+33.3%\s+1 of 3/);
