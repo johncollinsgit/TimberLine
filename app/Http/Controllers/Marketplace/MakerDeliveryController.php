@@ -59,7 +59,7 @@ class MakerDeliveryController extends Controller
         $item = null;
         $values = [];
         if (in_array($step, ['items', 'review'], true)) {
-            $listings = $maker->listings()->with('levels')->orderBy('title')->orderBy('id')->get();
+            $listings = $maker->listings()->where('status', '!=', 'draft')->with('levels')->orderBy('title')->orderBy('id')->get();
             if ($step === 'items' && $request->filled('listing')) {
                 $item = $listings->firstWhere('id', $request->integer('listing'));
                 abort_unless($item, 404);
@@ -259,7 +259,7 @@ class MakerDeliveryController extends Controller
         if (($method !== 'clear') && (($method !== 'pickup' && ! $setup['shipping']) || ($method !== 'shipping' && ! $setup['pickup']))) {
             throw ValidationException::withMessages(['plan' => 'Turn on this delivery method in shop settings first.']);
         }
-        $listings = $maker->listings()->whereKey($ids)->orderBy('id')->lockForUpdate()->get();
+        $listings = $maker->listings()->where('status', '!=', 'draft')->whereKey($ids)->orderBy('id')->lockForUpdate()->get();
         abort_unless($listings->count() === count($ids), 422);
         foreach ($listings as $listing) {
             if (! MakerShippingSetup::plannable($listing, $setup) || $listing->revision !== (int) $data['choices'][$listing->id]) {
@@ -288,7 +288,7 @@ class MakerDeliveryController extends Controller
         if (array_diff($ids, array_keys($setup['items']))) {
             throw ValidationException::withMessages(['targets' => 'Choose measured options from this shop.']);
         }
-        $selected = $maker->listings()->whereIn('id', $ids)->where('shipping', true)->whereNull('shopify_product_gid')
+        $selected = $maker->listings()->where('status', '!=', 'draft')->whereIn('id', $ids)->where('shipping', true)->whereNull('shopify_product_gid')
             ->orderBy('id')->lockForUpdate()->get(['id', 'revision']);
         if ($selected->count() !== count($ids) || $selected->contains(fn ($listing) => $listing->revision !== (int) $targets[$listing->id])) {
             throw ValidationException::withMessages(['targets' => 'An option changed. Refresh and check your selection.']);
@@ -304,7 +304,7 @@ class MakerDeliveryController extends Controller
     private function listing(Maker $maker, Request $request): Listing
     {
         $request->validate(['listing' => 'required|integer|min:1', 'listing_revision' => 'required|integer|min:0']);
-        $item = $maker->listings()->lockForUpdate()->findOrFail($request->integer('listing'));
+        $item = $maker->listings()->where('status', '!=', 'draft')->lockForUpdate()->findOrFail($request->integer('listing'));
         abort_unless($item->revision === $request->integer('listing_revision'), 409, 'This option changed. Refresh and review it again.');
 
         return $item;

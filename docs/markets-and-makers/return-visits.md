@@ -305,6 +305,8 @@ From Bring your shop, an owner can open Add a product or preview a website. An e
 
 The product editor puts photos first. A compatible phone can combine camera shots and library files, preview them locally and remove individual selections. Public image links remain optional. The six-image limit includes both sources. The server checks delivery and assignment before storing uploads. A successful submission enters review. A failed server submission restores the text and requests the files again.
 
+**Save private draft** accepts a title or a photo before price, description and delivery are complete. The draft appears in Products and opens in the same shop after signing in on another device. Draft uploads are stored privately and served only to the shop. Repeating a draft creation opens the original product. Completing and submitting the draft moves it into the existing review flow with its photos. A stale edit cannot replace a newer draft.
+
 Build the app and run BringShopTest with MAKER_PHOTO_FIXTURES=1, then run node scripts/qa/marketplace-maker-intake.mjs. The browser check feeds files into both controls and inspects the submitted multipart request. The HTTP test verifies actual private listing state, scoped storage and preservation of a separate import. Physical camera capture requires a device.
 
 ## Return from a Shopify receipt

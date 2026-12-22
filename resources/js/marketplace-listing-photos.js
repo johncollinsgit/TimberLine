@@ -92,7 +92,7 @@ function attachPhotos(form) {
     function validateCount() {
         const count = input.files.length + urls();
         const reason = count > 6 ? 'Use up to six photos, including links.' :
-            !count && !form.elements.listing_id ? 'Add a photo or a photo link.' : '';
+            !count && form.hasAttribute('data-needs-photos') ? 'Add a photo or a photo link.' : '';
         input.setCustomValidity(reason);
         message(count > 6 ? reason : '');
     }

@@ -15,6 +15,7 @@ use App\Services\Marketplace\ShopImportWebsite;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 beforeEach(function () {
@@ -495,4 +496,49 @@ it('lets an owner submit a phone photo for review without changing an import pre
     \Illuminate\Support\Facades\Storage::disk('public')->assertExists(Str::after($listing->images[0], '/storage/'));
     $capture('saved', $products);
     $this->get($products)->assertOk()->assertSeeText('Ash mug');
+});
+
+it('saves a private photo draft once and submits the same product after delivery is complete', function () {
+    $base = Str::beforeLast($this->url, '/bring');
+    $url = $base.'/listings';
+    Storage::fake('local');
+    Storage::fake('public');
+    $photo = fn () => UploadedFile::fake()->createWithContent('cup.jpg', file_get_contents(public_path('images/marketplace/categories/ceramics.jpg')));
+    $request = ['listing_action' => 'draft', 'draft_request' => (string) Str::uuid(), 'title' => 'Blue cup'];
+    $this->from($base.'?tab=products')->post($url, $request)->assertSessionHasNoErrors()->assertRedirect();
+    $draft = Listing::sole();
+    $edit = $base.'?tab=products&detail=product-'.$draft->id.'#edit-product-'.$draft->id;
+    $this->post($url, $request + ['photos' => [$photo()]])->assertRedirect($edit);
+    expect($draft->fresh()->images)->toBeEmpty();
+
+    $patch = ['listing_id' => $draft->id, 'draft_revision' => $draft->revision];
+    $this->post($url, $patch + ['listing_action' => 'draft', 'title' => 'Blue glaze cup', 'photos' => [$photo()]])->assertRedirect($edit);
+    $draft->refresh();
+    expect(Listing::count())->toBe(1)->and($draft->status)->toBe('draft')->and($draft->price_cents)->toBe(0);
+    $private = $draft->images[0];
+    Storage::disk('local')->assertExists($private);
+    expect(Storage::disk('public')->allFiles())->toBeEmpty();
+    $photoUrl = $draft->editorImages()[0];
+    $media = $this->get($photoUrl)->assertOk();
+    expect($media->headers->hasCacheControlDirective('no-store'))->toBeTrue();
+    $this->get($edit)->assertOk()->assertSee($photoUrl)->assertSeeText('Save private draft');
+    $this->get('https://marketsandmakers.test/products/'.$draft->slug)->assertNotFound();
+    $this->post($url, $patch + ['listing_action' => 'draft', 'title' => 'Stale edit'])->assertConflict();
+
+    $other = Identity::create(['email' => 'other@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $other->id])->get($photoUrl)->assertForbidden();
+    $this->post($url, ['listing_id' => $draft->id, 'draft_revision' => $draft->revision, 'listing_action' => 'submit'])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->owner->id]);
+    $details = ['listing_id' => $draft->id, 'draft_revision' => $draft->revision, 'listing_action' => 'submit',
+        'title' => 'Blue glaze cup', 'price' => '18.00', 'description' => 'Thrown by hand', 'category' => 'Pottery'];
+    $this->post($url, $details)->assertRedirect($edit)->assertSessionHasErrors(['shipping'], errorBag: 'listing');
+    Storage::disk('local')->assertExists($private);
+    expect(Storage::disk('public')->allFiles())->toBeEmpty();
+    $this->post($url, $details + ['shipping' => 1])->assertRedirect($edit)->assertSessionHasNoErrors();
+    $draft->refresh();
+    expect(Listing::count())->toBe(1)->and($draft->status)->toBe('pending')->and($draft->price_cents)->toBe(1800);
+    Storage::disk('public')->assertExists(Str::after($draft->images[0], '/storage/'));
+    Storage::disk('local')->assertMissing($private);
+    $this->get($photoUrl)->assertNotFound();
+    $this->get('https://marketsandmakers.test/products/'.$draft->slug)->assertNotFound();
 });

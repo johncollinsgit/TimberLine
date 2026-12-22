@@ -8,7 +8,7 @@
             @if($maker->status === 'approved')
                 <a class="ms-action" href="{{ route('marketplace.public.selected-catalog',$maker->id) }}">Manage Shopify</a>
             @endif
-            <a class="ms-action ms-primary" href="#new-product">Add a product +</a>
+            <a class="ms-action ms-primary" href="#new-product">Add a product</a>
         </div>
     </div>
     @if($canPlanMarkets && (int) session('shop_imported') === $maker->id)
@@ -19,7 +19,7 @@
     @endif
     <div class="ms-sheet" @if($listings->isEmpty() && $sharedProducts->isEmpty()) data-empty-shop @endif>
         @include('marketplace.partials.sales-toolbar', [
-            'label'=>'products', 'views'=> ['shared'=>'Shopify', 'approved'=>'Approved', 'pending'=>'Pending', 'paused'=>'Paused'],
+            'label'=>'products', 'views'=> ['shared'=>'Shopify', 'draft'=>'Drafts', 'approved'=>'Approved', 'pending'=>'Pending', 'paused'=>'Paused'],
             'sorts'=>['name-asc'=>'Title A–Z','name-desc'=>'Title Z–A','amount-asc'=>'Lowest price','amount-desc'=>'Highest price','count-asc'=>'Lowest stock','count-desc'=>'Highest stock'],
             'columns'=>['Product', 'Status', 'Inventory', 'Price'],
         ])
@@ -70,7 +70,7 @@
         <footer><span data-mm-count role="status"></span>@if($sharedProducts->isNotEmpty())Up to 200 shared products updated in the last hour.@endif</footer>
     </div>
     <details id="new-product" class="panel" @if($errors->listing->any() && !old('listing_id')) open @endif>
-        <summary>Add a product</summary>
+        <summary>Add a product @include('marketplace.partials.listing-chevron')</summary>
         <div class="section-box">@include('marketplace.partials.listing-form',['editing'=>null])</div>
     </details>
     <nav class="ms-actions" aria-label="Selling">
