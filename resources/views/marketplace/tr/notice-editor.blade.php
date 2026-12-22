@@ -2,6 +2,9 @@
     $today = now($noticeZone)->toDateString();
     $selectedDate = old('notice_for', $notice['target'] ?? '');
     $expires = $notice['until'] ?? ($isVenue ? $today : $market->ends_at->copy()->timezone($noticeZone)->toDateString());
+    $isCancellation = old('notice_type', $notice['type'] ?? 'update') === 'cancelled';
+    $persistentCancellation = ($notice['type'] ?? null) !== 'cancelled' || ($notice['keep_closed'] ?? false);
+    $hideExpiry = $isCancellation && $persistentCancellation;
 @endphp
 <details class="customize-block" @if($errors->has('notice_*')) open @endif>
     <summary>
@@ -10,6 +13,7 @@
         @if($notice)<span class="posted">Active</span>@endif
     </summary>
     <div class="customize-fields">
+        <input type="hidden" name="notice_keep_closed" value="{{ $persistentCancellation ? 1 : 0 }}">
         <label>Message
             <textarea rows="2" name="notice_text" maxlength="180" placeholder="A short update for visitors">{{ old('notice_text', $notice['text'] ?? '') }}</textarea>
         </label>
@@ -35,10 +39,10 @@
                     </select>
                 </label>
             @endif
-            <label>Show through
+            <label data-notice-expiry @if($hideExpiry)hidden @endif>Show through
                 <input type="date" name="notice_until" min="{{ $today }}" value="{{ old('notice_until', $expires) }}">
             </label>
-            <small data-notice-warning>Local market time. A date notice ends when the event ends.</small>
+            <small data-notice-warning>{{ $hideExpiry ? 'Applications and booth changes stay closed until you clear this notice. Manage existing bookings separately.' : 'Local market time. A date notice ends when the event ends.' }}</small>
             <button type="button" data-clear-notice>Clear announcement</button>
         </div>
     </div>

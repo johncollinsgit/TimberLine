@@ -21,15 +21,17 @@
         const empty = !text.value.trim();
         form.querySelector('[data-notice-settings]').hidden = empty;
         const cancelled = type.value === 'cancelled';
+        const keepClosed = cancelled && form.elements.notice_keep_closed?.value === '1';
         if (applies) applies.required = cancelled && !empty;
-        until.required = !empty;
-        until.disabled = empty;
+        until.required = !empty && !keepClosed;
+        until.disabled = empty || keepClosed;
+        form.querySelector('[data-notice-expiry]').hidden = keepClosed;
         sample.hidden = empty;
         sample.dataset.kind = type.value;
         sample.querySelector('strong').textContent = type.selectedOptions[0].textContent.trim();
         sample.querySelector('span').textContent = text.value.trim();
-        form.querySelector('[data-notice-warning]').textContent = cancelled
-            ? 'This posts a notice only. Manage the event separately to cancel bookings or notify vendors.'
+        form.querySelector('[data-notice-warning]').textContent = keepClosed
+            ? 'Applications and booth changes stay closed until you clear this notice. Manage existing bookings separately.'
             : 'Local market time. A date notice ends when the event ends.';
     }
     if (applies) applies.onchange = () => {

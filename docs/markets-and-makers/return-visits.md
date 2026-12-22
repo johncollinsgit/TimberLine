@@ -284,6 +284,8 @@ Apply the RSVP choices and application alert migrations before enabling these pa
 
 A published cancellation keeps the date, applications and assigned booth history accessible. The application desk rejects offers and booth edits from previously opened forms. The vendor reminder worker rechecks the notice before sending. A booth payment that arrives late is recorded without confirming the maker for the canceled date. The public guide retains the cancellation and removes visit actions.
 
+New cancellations posted from the announcement editor stay in the date’s history until the organizer clears or replaces the notice. An earlier display deadline cannot reopen application intake or booth assignment for those cancellations. Existing timed notices, weather and schedule announcements keep their chosen expiration.
+
 ### Signed-out shoppers opening an order
 
 An Orders, receipt or Shop again link keeps its destination through sign-in. Only the view name and numeric order reference travel with sign-in. Check the signed-in buyer again before redirecting. A missing or unrelated receipt opens the buyer’s own Orders with a neutral notice. Older guest receipts remain viewable by the verified buyer. They cannot start Shop again. The separate Shopify receipt flow remains unchanged.

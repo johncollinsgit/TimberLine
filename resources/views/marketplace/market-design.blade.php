@@ -143,5 +143,5 @@
         </details>
     @endif
 </main>
-<script src="/images/marketplace/tr/editor.js?v=3"></script>
+<script src="/images/marketplace/tr/editor.js?v=4"></script>
 </body></html>

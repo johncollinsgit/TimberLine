@@ -3,8 +3,8 @@
 require __DIR__.'/../../vendor/autoload.php';
 $app = require __DIR__.'/../../bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-$database = str_replace('\\', '/', (string) config('database.connections.sqlite.database'));
-if (! app()->environment('testing') || config('database.default') !== 'sqlite' || ! str_contains($database, '/codex-money-flow-')) {
+$fixtureDirectory = basename(dirname(config('database.connections.sqlite.database')));
+if (! app()->environment('testing') || config('database.default') !== 'sqlite' || ! str_starts_with($fixtureDirectory, 'codex-money-flow-')) {
     throw new RuntimeException('Disposable money-flow browser database only.');
 }
 $owner = App\Models\User::factory()->create(['name' => 'Fictional Flow Owner', 'email' => 'flow@fixture.invalid', 'email_verified_at' => now(), 'is_active' => true, 'password' => Illuminate\Support\Facades\Hash::make('Fictional-flow-only-2028!')]);

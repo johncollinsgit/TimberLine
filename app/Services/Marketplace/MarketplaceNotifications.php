@@ -29,6 +29,8 @@ class MarketplaceNotifications
                 MarketOrganizer::select('market_id')->where('identity_id', $identity->id)->where('status', 'approved')))
             ->where(fn ($q) => $q->whereNull('maker_id')->orWhereIn('maker_id', Membership::select('maker_id')
                 ->where('identity_id', $identity->id)->where('role', 'owner')->where('active', true)))
+            ->where(fn ($q) => $q->where('kind', '!=', 'buyer_order_message')->orWhereIn('subject_id',
+                Order::forBuyer($identity)->where('status', 'paid')->where('review_required', false)->where('test_mode', false)->select('id')))
             ->where(fn ($q) => $q->where('kind', '!=', 'maker_booth')->orWhereExists(fn ($roster) => $roster->selectRaw('1')
                 ->from('marketplace_market_makers as roster')->join('marketplace_markets as market', 'market.id', '=', 'roster.market_id')
                 ->whereColumn('roster.market_id', 'marketplace_customer_notifications.subject_id')
@@ -36,8 +38,6 @@ class MarketplaceNotifications
                 ->where('roster.status', 'approved')->where('market.status', 'published')
                 ->whereIn('roster.maker_id', Maker::where('status', 'approved')->select('id'))
                 ->whereNull('market.superseded_by_market_id')->where('market.ends_at', '>', now())))
-            ->where(fn ($q) => $q->where('kind', '!=', 'buyer_order_message')->orWhereIn('subject_id',
-                Order::forBuyer($identity)->where('status', 'paid')->where('review_required', false)->where('test_mode', false)->select('id')))
             ->where(fn ($q) => $q->whereNotIn('kind', ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option', 'return_update'])->orWhereIn('subject_id',
                 Order::select('id')->where('email_hash', hash('sha256', $identity->email))))
             ->where(fn ($q) => $q->where('kind', '!=', 'pickup_booth')->orWhereIn('subject_id',

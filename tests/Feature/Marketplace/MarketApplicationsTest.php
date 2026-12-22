@@ -705,8 +705,15 @@ test('a canceled date keeps organizer history and rejects decisions and booth ch
     $open = $this->get($target)->assertOk()->assertSeeText('Offer a space')->assertSeeText('Save booth');
     $capture($open, 'open');
 
-    DB::transaction(fn () => app(MarketNotices::class)->save('market:'.$this->market->id, $this->market->id,
-        ['notice_text' => 'Weather closure', 'notice_type' => 'cancelled'], false));
+    $editor = $this->host.'/organizer/markets/'.$this->market->id.'/design';
+    $this->get($editor)->assertOk()->assertSee('name="notice_keep_closed" value="1"', false);
+    $this->post($editor, ['notice_text' => 'Weather closure', 'notice_type' => 'cancelled', 'notice_keep_closed' => '1',
+        'notice_until' => now($this->market->timezone)->toDateString()])->assertRedirect()->assertSessionHasNoErrors();
+    $notice = Operation::where('kind', 'market_announcement')->sole();
+    expect($notice->payload['expires'])->toBe($this->market->ends_at->timestamp);
+    // Display metadata cannot reopen the date after the organizer has chosen to keep it closed.
+    $notice->update(['payload' => [...$notice->payload, 'expires' => now()->addHours(4)->timestamp]]);
+    $this->travel(2)->days();
 
     $closed = $this->get($target)->assertOk();
     $capture($closed, 'closed');
@@ -731,6 +738,9 @@ test('a canceled date keeps organizer history and rejects decisions and booth ch
     $shopper = $this->get($this->host.'/markets/'.$this->market->slug)->assertOk()->assertSeeText('Canceled date')
         ->assertDontSeeText('Add to Google Calendar')->assertDontSeeText('Shop this market')->assertDontSeeText('Get directions');
     $capture($shopper, 'shopper');
+
+    DB::transaction(fn () => app(MarketNotices::class)->save('market:'.$this->market->id, $this->market->id, [], true));
+    $this->withSession($this->org)->get($target)->assertOk()->assertSeeText('Offer a space')->assertSeeText('Save booth');
 });
 
 test('only fully paid confirmed booths enter the opt-in event estimate with the applicable cap', function () {
