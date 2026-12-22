@@ -14,6 +14,8 @@ use Illuminate\Validation\ValidationException;
 
 final class StudioStories
 {
+    public const RECAP_MAKER_LIMIT = 4;
+
     public function organizer(Identity $identity, int $marketId): Market
     {
         abort_unless(MarketOrganizer::where('identity_id', $identity->id)->where('market_id', $marketId)
@@ -28,10 +30,10 @@ final class StudioStories
     }
 
     /** Select only public display fields from the confirmed roster. */
-    public function vendors(Market $market, ?int $makerId = null): Collection
+    public function vendors(Market $market, int|array|null $makerIds = null): Collection
     {
         return $market->makers()->wherePivot('status', 'approved')->where('marketplace_makers.status', 'approved')
-            ->when($makerId !== null, fn ($q) => $q->where('marketplace_makers.id', $makerId))
+            ->when($makerIds !== null, fn ($q) => $q->whereIn('marketplace_makers.id', (array) $makerIds))
             ->orderBy('marketplace_makers.name')->get(['marketplace_makers.id', 'name', 'slug', 'marketplace_makers.image_url'])
             ->mapWithKeys(fn ($maker) => [$maker->id => [
                 'name' => $maker->name, 'slug' => $maker->slug, 'photo' => $maker->avatarUrl(),
@@ -103,14 +105,29 @@ final class StudioStories
         $input = $request->validate([
             'story_format' => 'required|in:introduction,recap,update',
             'vendor' => 'required_if:story_format,introduction|nullable|integer|min:1',
+            'vendors' => 'prohibited_unless:story_format,recap|prohibits:vendor|array|list|max:'.self::RECAP_MAKER_LIMIT,
+            'vendors.*' => 'required|integer|min:1|distinct',
             'product' => 'prohibited', 'market' => 'prohibited',
-        ]);
+        ], ['vendors.max' => 'Choose up to '.self::RECAP_MAKER_LIMIT.' featured makers.']);
         $kind = $input['story_format'];
         $ended = ! $market->ends_at->isFuture();
         if (($kind === 'recap') !== $ended) {
             throw ValidationException::withMessages(['story_format' => 'The market date changed. Open the date again to choose a post.']);
         }
         $vendor = $request->integer('vendor');
+        $makers = array_map('intval', $input['vendors'] ?? []);
+        if ($makers) {
+            if ($this->vendors($market, $makers)->count() !== count($makers)) {
+                throw ValidationException::withMessages(['vendors' => 'Choose confirmed makers for this market date.']);
+            }
+            // Continue to accept and replay the original single-maker recap payload.
+            if (count($makers) === 1) {
+                return ['format' => $kind, 'event' => $market->id, 'vendor' => $makers[0]];
+            }
+            sort($makers, SORT_NUMERIC);
+
+            return ['format' => $kind, 'event' => $market->id, 'vendors' => $makers];
+        }
         if ($vendor && ! $this->vendors($market, $vendor)->has($vendor)) {
             throw ValidationException::withMessages(['vendor' => 'Choose a confirmed maker for this market.']);
         }
@@ -178,11 +195,16 @@ final class StudioStories
         if (! $ended && $story['format'] === 'recap') {
             return $links;
         }
-        if ($organizer && $vendor) {
-            $links['vendor'] = [
-                'action' => 'Visit maker', 'label' => $vendor['name'], 'photo' => $vendor['photo'],
-                'url' => route('marketplace.public.maker', $vendor['slug']),
-            ];
+        if ($organizer) {
+            $featured = isset($story['vendors']) && $story['format'] === 'recap'
+                ? $this->vendors($event, $story['vendors'])->mapWithKeys(fn ($shop, $id) => ['vendor:'.$id => $shop])
+                : collect($vendor ? ['vendor' => $vendor] : []);
+            foreach ($featured as $key => $maker) {
+                $links[$key] = [
+                    'action' => 'Visit maker', 'label' => $maker['name'], 'photo' => $maker['photo'],
+                    'url' => route('marketplace.public.maker', $maker['slug']),
+                ];
+            }
         }
         $links['event'] = [
             'date' => $event->dateLabel(), 'market' => $event->name, 'ended' => $ended, 'action' => $ended ? 'Past market' : 'Market details',
@@ -211,6 +233,9 @@ final class StudioStories
         }
         if (isset($entry->story_context['vendor']) && ! isset($links['vendor'])) {
             return 'This maker is no longer confirmed.';
+        }
+        if (collect($entry->story_context['vendors'] ?? [])->contains(fn ($id) => ! isset($links['vendor:'.$id]))) {
+            return 'A featured maker is no longer confirmed. Check your recap.';
         }
         if (isset($entry->story_context['event']) && ! isset($links['event'])) {
             return 'This market link is unavailable.';
