@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Mail\MarketplaceSignInMail;
+use App\Models\Marketplace\ChannelVariant;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\LoginLink;
@@ -55,9 +56,19 @@ class AccountController extends Controller
             $pendingProvider = null;
         }
         $followMaker = ! $identity && $request->boolean('follow') ? $this->returnMaker($request) : null;
-        $item = MemberSession::shopperIntent($request->only(MemberSession::SHOPPER_DESTINATIONS))['return_item'] ?? null;
-        $returnItem = $item && ! $identity && $role === 'customer' && ! $request->hasAny(['maker', 'security'])
-            ? Listing::publiclyVisible()->find($item, ['title', 'variant_label']) : null;
+        $intent = MemberSession::shopperIntent($request->only(MemberSession::SHOPPER_DESTINATIONS));
+        $returnItem = null;
+        if (! $identity && $role === 'customer' && ! $request->hasAny(['maker', 'security'])) {
+            if (isset($intent['return_item'])) {
+                $returnItem = Listing::publiclyVisible()->find($intent['return_item'], ['title', 'variant_label']);
+            } elseif (isset($intent['return_store'])) {
+                $option = ChannelVariant::publiclyVisible()->find($intent['return_store']);
+                if ($option?->snapshot['available'] ?? false) {
+                    $label = $option->snapshot['option'] ?? null;
+                    $returnItem = (object) ['title' => $option->title, 'variant_label' => $label === 'Default Title' ? null : $label];
+                }
+            }
+        }
         $organizerInvitation = $joining && $role === 'market' && in_array($request->query('via'), [OrganizerInvites::LINK['via'], 'organizer_invite'], true)
             && ! $request->hasAny(['claim_market', 'action']);
         if ($organizerInvitation && ! $identity) {
@@ -181,7 +192,7 @@ class AccountController extends Controller
 
             return ['role' => 'customer', ...$shopper, ...($maker ? ['maker' => $maker->slug, 'follow' => 1] : [])];
         }
-        if ((isset($shopper['return_item']) || isset($shopper['return_to'])) && $request->input('role') === 'customer') {
+        if ((isset($shopper['return_item']) || isset($shopper['return_store']) || isset($shopper['return_to'])) && $request->input('role') === 'customer') {
             return ['role' => 'customer', ...$shopper];
         }
 

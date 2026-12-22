@@ -42,7 +42,15 @@ class CustomerFavorites
 
     public function saveSelection(Identity $identity, int $selection, bool $selected): void
     {
-        $this->setProductKey($identity, $selection, 'selection', $selected);
+        DB::transaction(function () use ($identity, $selection, $selected) {
+            $this->setProductKey($identity, $selection, 'selection', $selected);
+            // Older Shorts saved a tag instead. Clear its aliases only on an explicit shopper action.
+            $aliases = $this->savedTagSelections($identity)->filter(fn ($id) => $id === $selection)->keys();
+            if ($aliases->isNotEmpty()) {
+                DB::table('marketplace_product_preferences')->where(['identity_id' => $identity->id, 'kind' => 'video_tag'])
+                    ->whereIn('listing_id', $aliases)->delete();
+            }
+        });
     }
 
     public function saveTag(Identity $identity, int $tag, bool $selected): void
@@ -57,11 +65,20 @@ class CustomerFavorites
             ->whereIn('id', DB::table('marketplace_product_preferences')->where(['identity_id' => $identity->id, 'kind' => 'video_tag'])->select('listing_id'));
     }
 
-    public function savedSelections(Identity $identity)
+    public function savedTagSelections(Identity $identity): Collection
     {
+        return TaggedStoreOptions::forTags($this->savedTags($identity)->where('product_key', 'like', 'shopify:%')
+            ->get(['id', 'video_id', 'product_key']));
+    }
+
+    public function savedSelections(Identity $identity, ?Collection $aliases = null)
+    {
+        $legacy = $aliases ?? $this->savedTagSelections($identity);
+
         return \App\Models\Marketplace\ChannelVariant::publiclyVisible()->with('maker')
-            ->whereIn('id', DB::table('marketplace_product_preferences')
-                ->where(['identity_id' => $identity->id, 'kind' => 'selection'])->select('listing_id'));
+            ->where(fn ($query) => $query->whereIn('id', DB::table('marketplace_product_preferences')
+                ->where(['identity_id' => $identity->id, 'kind' => 'selection'])->select('listing_id'))
+                ->orWhereIn('id', $legacy->values()));
     }
 
     private function setProductKey(Identity $identity, int $id, string $kind, bool $selected): void

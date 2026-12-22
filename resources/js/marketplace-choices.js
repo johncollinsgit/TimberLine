@@ -33,6 +33,10 @@ document.addEventListener('submit', async event => {
             if (choice.closest('.clip-quick')) {
                 choice.setAttribute('aria-label', label);
                 choice.title = label;
+            } else if (choice.querySelector('[data-choice-label]')) {
+                choice.querySelector('[data-choice-label]').textContent = label;
+                choice.setAttribute('aria-label', selected ? choice.dataset.labelOn : choice.dataset.labelOff);
+                choice.querySelector('svg')?.setAttribute('fill', selected ? 'currentColor' : 'none');
             } else {
                 choice.textContent = label;
             }

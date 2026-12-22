@@ -4,6 +4,11 @@
     $deferred = !empty($card['check_on_click']);
     $label = $card['label'] ?? $tag->label;
     $option = $card['variant'] ?? '';
+    $destination = match ($card['lane'] ?? null) {
+        'marketplace' => $card['href'] ?? null,
+        'maker_store' => isset($selections[$tag->id]) ? route('marketplace.public.selected-catalog.visit', $selections[$tag->id]) : null,
+        default => null,
+    };
     $action = $deferred ? 'Check availability' : match ($card['lane'] ?? null) {
         'maker_quote' => 'Request a quote',
         'marketplace' => 'View product',
@@ -25,7 +30,8 @@
         @if(!$live && $preview)
             <a class="clip-shop-row" href="{{ $preview }}" aria-describedby="clip-item-{{ $tag->id }}">{{ $action }}</a>
         @else
-            <form method="post" action="{{ route('marketplace.public.watch.shop', [$video->id, $tag->id]) }}">
+            <form method="post" action="{{ route('marketplace.public.watch.shop', [$video->id, $tag->id]) }}"
+                @if($destination) data-clip-destination="{{ $destination }}" @endif>
                 @csrf
                 <button class="clip-shop-row" type="submit" aria-describedby="clip-item-{{ $tag->id }}">{{ $action }}</button>
             </form>
