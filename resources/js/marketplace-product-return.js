@@ -28,11 +28,12 @@ function watchOrigin() {
     return {path:url.pathname + url.search + url.hash, place:origin.place};
 }
 
-export function leavingClip(anchor, playback) {
-    const item = new URL(anchor.href);
-    if (item.origin === location.origin && /^\/products\/[^/]+$/.test(item.pathname)) {
-        put({step:'product', path:item.pathname, playback:{...playback, origin:watchOrigin()}});
-    }
+export function leavingClip(trigger, playback) {
+    // Live items submit a form for a fresh availability check. This hint never directs the request.
+    const target = trigger.href || trigger.dataset.clipDestination || trigger.action;
+    const item = new URL(target, location.href);
+    if (item.origin !== location.origin || !/^\/(?:products\/[^/]+|shop\/goods\/[^/]+\/[^/]+|shop\/store\/\d+|watch\/\d+\/products\/\d+)$/.test(item.pathname)) return;
+    put({step:'product', path:item.pathname, playback:{...playback, origin:watchOrigin()}});
 }
 
 const sameTab = e => !(e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey);
@@ -110,15 +111,19 @@ export function productReturn(link) {
     if (direct) {
         const visit = take('product');
         if (visit?.path === location.pathname) playback = visit.playback;
-        const login = actions?.querySelector('[data-item-login]');
-        if (login && playback) login.addEventListener('click', event => {
-            if (sameTab(event)) put({step:'login', item, playback}, 1200);
+        // Switching a store option replaces the whole product, including its login link.
+        if (playback) document.addEventListener('click', event => {
+            if (!sameTab(event)) return;
+            const login = event.target.closest('#product-actions [data-item-login]');
+            const current = login?.closest('#product-actions').dataset.item;
+            if (current) put({step:'login', item:current, playback}, 1200);
         });
     } else if (location.hash === '#product-actions' && actions?.querySelector('[data-product-choice]')) {
         const visit = take('login');
         if (visit?.item === item) playback = visit.playback;
     }
     if (!direct && !playback) return;
+    link.hidden = false;
     link.textContent = 'Back to video';
     link.classList.add('button', 'compact', 'secondary');
     link.href = direct ? ref.href : '/watch/' + playback.clip;

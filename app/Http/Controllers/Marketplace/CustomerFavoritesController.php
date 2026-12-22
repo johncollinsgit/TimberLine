@@ -30,8 +30,9 @@ class CustomerFavoritesController extends Controller
         $makers = $this->favorites->makers($list);
         $saved = $this->favorites->products($identity, 'saved');
         $liked = $this->favorites->products($identity, 'liked');
-        $selections = $this->favorites->savedSelections($identity)->orderBy('title')->paginate(8, ['*'], 'selections')->withQueryString();
-        $taggedProducts = $this->favorites->savedTags($identity)->latest('id')->paginate(8, ['*'], 'tags')->withQueryString();
+        $aliases = $this->favorites->savedTagSelections($identity);
+        $selections = $this->favorites->savedSelections($identity, $aliases)->orderBy('title')->paginate(8, ['*'], 'selections')->withQueryString();
+        $taggedProducts = $this->favorites->savedTags($identity)->whereNotIn('id', $aliases->keys())->latest('id')->paginate(8, ['*'], 'tags')->withQueryString();
         $savedReferrals = $savedReferralIds->map(fn (int $id) => $referrals->get($id))->filter()->values();
         $savedCount = $saved->total() + $selections->total() + $taggedProducts->total() + $savedReferrals->count();
         $view = match ($request->query('view')) {

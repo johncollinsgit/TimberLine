@@ -43,7 +43,7 @@ class CommunityLoginController extends Controller
     {
         $request->session()->forget('marketplace_facebook_email');
         $driver = $this->driver($provider, $request->input('role') === 'customer');
-        $intent = $request->validate(['role' => 'nullable|in:maker,market,customer', 'entry' => 'nullable|in:signin,signup', 'maker' => 'nullable|string|max:160', 'follow' => 'nullable|boolean', 'claim_market' => 'nullable|integer|min:1', 'market' => 'nullable|integer|min:1', 'return_item' => 'nullable|integer|min:1', 'return_clip' => 'nullable|string|max:30', 'return_to' => 'nullable|in:following']);
+        $intent = $request->validate(['role' => 'nullable|in:maker,market,customer', 'entry' => 'nullable|in:signin,signup', 'maker' => 'nullable|string|max:160', 'follow' => 'nullable|boolean', 'claim_market' => 'nullable|integer|min:1', 'market' => 'nullable|integer|min:1', 'return_item' => 'nullable|integer|min:1', 'return_store' => 'nullable|integer|min:1', 'return_clip' => 'nullable|string|max:30', 'return_to' => ['nullable', 'string', 'regex:'.MemberSession::COMMUNITY_RETURN]]);
         if (($intent['role'] ?? null) === 'market' && $request->input('action') === 'propose') {
             $intent['action'] = 'propose';
         }

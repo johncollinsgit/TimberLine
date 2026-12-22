@@ -225,6 +225,17 @@ it('keeps each tagged option attached to its private save and its own product pa
         ->assertSeeText('Unsave product')->assertSeeText('Like product')->assertDontSeeText('Moss');
     $saved = $this->getJson($base.'/shop')->assertOk()->json('html');
     expect(substr_count($saved, '>Saved privately</button>'))->toBe(1);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        config(['marketplace.checkout_provider' => 'everbranch']);
+        $tenant = \App\Models\Tenant::create(['name' => 'Marketplace', 'slug' => 'market-store']);
+        \App\Models\Marketplace\Store::create(['tenant_id' => $tenant->id, 'name' => 'Market', 'host' => 'marketsandmakers.test', 'verified_at' => now()]);
+        $this->mock(\App\Services\Marketplace\MarketplaceRates::class)->shouldReceive('accepted')->andReturnTrue();
+        $this->mock(\App\Services\Marketplace\MarketplaceCheckout::class)->shouldReceive('blockers')->andReturn([]);
+        $live = $this->withSession(['marketplace_identity' => null])->getJson($base.'/shop')->assertOk()->json('html');
+        expect($live)->toContain('data-clip-destination="'.$this->origin.'/products/cup-oat"');
+        File::put($directory.'/tagged-live.html', $live);
+        $this->post($base.'/products/2')->assertStatus(303)->assertRedirect($this->origin.'/products/cup-oat');
+    }
     $cup->update(['stock_quantity' => 0]);
     $unavailable = $this->getJson($base.'/shop')->assertOk()->json('html');
     expect($unavailable)->not->toContain('cup-oat');
@@ -305,3 +316,99 @@ it('rechecks the Short and rejects mismatched follow destinations when consuming
     $this->assertDatabaseMissing('marketplace_maker_follows', ['maker_id' => $clip->maker_id]);
     Http::assertNothingSent();
 })->with(['other maker', 'unpublished', 'missing file']);
+
+it('shares a private Shopify option between the Short, its product page and favorites', function () {
+    ($this->film)('Long film', ['format' => 'long']);
+    $video = ($this->film)('Along the stalls');
+    $maker = $video->maker;
+    $tenant = \App\Models\Tenant::create(['name' => 'Clay shop', 'slug' => 'clay-shop']);
+    $maker->update(['tenant_id' => $tenant->id]);
+    $domain = 'field-notes.myshopify.com';
+    $store = \App\Models\ShopifyStore::create(['tenant_id' => $tenant->id, 'shop_domain' => $domain, 'store_key' => 'retail',
+        'store_role' => 'retail', 'access_token' => 'retail-fixture', 'installed_at' => now()]);
+    $row = \App\Models\Marketplace\ChannelVariant::create(['maker_id' => $maker->id, 'shopify_store_id' => $store->id,
+        'shop_domain' => $domain, 'product_id' => '90', 'variant_id' => '87', 'inventory_item_id' => '108', 'title' => 'Stoneware cup',
+        'checked_at' => now(), 'visible' => true, 'snapshot' => ['price_cents' => 2400, 'option' => 'Oat', 'photo' => '/images/marketplace/categories/ceramics.jpg', 'available' => true]]);
+    $source = \App\Models\Marketplace\VideoCatalogSource::create(['maker_id' => $maker->id, 'provider' => 'shopify', 'reference' => $domain,
+        'credentials' => [], 'selections' => [87 => ['label' => 'Stoneware cup', 'variant' => 'Oat']]]);
+    $tag = $video->tags()->create(['product_key' => 'shopify:'.$source->id.':87', 'label' => 'Stoneware cup', 'start_seconds' => 0, 'end_seconds' => 10]);
+    cache()->put('mm-video-variant:'.$source->id.':87', ['label' => 'Stoneware cup', 'variant' => 'Oat',
+        'available' => true, 'price' => '$24.00', 'href' => 'https://'.$domain.'/products/cup'], 300);
+    $buyer = Identity::create(['email' => 'pottery@example.test', 'active' => true]);
+    $other = Identity::create(['email' => 'other@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $buyer->id]);
+    $catalog = $this->mock(\App\Services\Marketplace\ShopifySelectedCatalog::class);
+    $catalog->shouldReceive('refresh')->with($row->id);
+    $watch = $this->origin.'/watch/'.$video->id;
+    $handoff = $watch.'/products/'.$tag->id;
+    $product = $this->origin.'/shop/store/'.$row->id;
+    $capture = getenv('BASKET_PREVIEW_FIXTURES');
+    if ($capture) {
+        $this->withVite();
+    }
+    $save = function ($name, $body) use ($capture) {
+        if ($capture) {
+            $dir = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($dir);
+            File::put($dir.'/connected-'.$name.'.html', $body);
+        }
+    };
+    $this->withSession(['marketplace_identity' => null]);
+    $moss = $row->replicate();
+    $moss->fill(['variant_id' => '88', 'inventory_item_id' => '109', 'snapshot' => [...$row->snapshot, 'option' => 'Moss']])->save();
+    $catalog->shouldReceive('refresh')->with($moss->id);
+    $save('moss', $this->get($this->origin.'/shop/store/'.$moss->id)->assertOk()->assertSee('return_store='.$moss->id)->getContent());
+    $save('guest', $this->get($product)->assertOk()->assertSee('return_store='.$row->id)->assertSee('data-store-options', false)->getContent());
+    $account = $this->origin.'/account';
+    $save('login', $this->get($account.'?role=customer&return_store='.$row->id)->assertOk()
+        ->assertSeeText('Stoneware cup · Oat')->assertSee('name="return_store" value="'.$row->id.'"', false)->getContent());
+    $save('preview', $this->get($watch)->assertOk()->getContent());
+    $save('browse', $this->getJson($watch.'/shop')->assertOk()->json('html'));
+    $intent = ['role' => 'customer', 'email' => $buyer->email, 'password' => 'example-local', 'return_store' => $row->id];
+    IdentityFactor::create(['identity_id' => $buyer->id, 'version' => 1, 'password_hash' => Hash::make('example-local')]);
+    $this->post($account.'/password', $intent)->assertRedirect($product.'#product-actions');
+    $this->assertDatabaseCount('marketplace_product_preferences', 0);
+    $save('film', $this->get($watch)->assertOk()->assertSee('data-clip-destination="'.$product.'"', false)->getContent());
+    $save('shop', $this->getJson($watch.'/shop')->assertOk()->json('html'));
+    $this->post($handoff)->assertRedirect($handoff);
+    $this->get($handoff)->assertRedirect($product);
+    $save('product', $this->get($product)->assertOk()->getContent());
+    $this->postJson($handoff.'/save', ['selected' => true])->assertExactJson(['selected' => true]);
+    $save('saved', $this->getJson($watch.'/shop')->assertOk()->json('html'));
+    $save('bookmarked', ($page = $this->get($product)->assertOk())->getContent());
+    $save('favorites', $this->get($this->origin.'/account/favorites?view=saved')->assertOk()->getContent());
+    $page->assertSee('aria-label="Remove from favorites"', false);
+    $this->assertDatabaseHas('marketplace_product_preferences', ['identity_id' => $buyer->id, 'listing_id' => $row->id, 'kind' => 'selection']);
+    $this->postJson($product.'/save', ['selected' => false])->assertExactJson(['selected' => false]);
+    expect($this->getJson($watch.'/shop')->json('html'))->not->toContain('>Saved privately</button>');
+    $this->postJson($product.'/save', ['selected' => true])->assertExactJson(['selected' => true]);
+    expect($this->getJson($watch.'/shop')->json('html'))->toContain('>Saved privately</button>');
+    $this->withSession(['marketplace_identity' => $other->id, 'marketplace_factor_version' => 0])
+        ->get($product)->assertSee('aria-label="Save product"', false)->assertDontSee('aria-label="Remove from favorites"', false);
+    expect($this->getJson($watch.'/shop')->json('html'))->not->toContain('>Saved privately</button>');
+    $this->withSession(['marketplace_identity' => $buyer->id, 'marketplace_factor_version' => 1])->postJson($handoff.'/save', ['selected' => false])->assertOk();
+    $this->assertDatabaseCount('marketplace_product_preferences', 0);
+
+    // An old video-only save should have one visible entry even if the product was also saved.
+    $favorites = app(\App\Services\Marketplace\CustomerFavorites::class);
+    $favorites->saveTag($buyer, $tag->id, true);
+    $this->get($product)->assertSee('aria-label="Remove from favorites"', false);
+    expect($this->getJson($watch.'/shop')->json('html'))->toContain('>Saved privately</button>');
+    $this->get($this->origin.'/account/favorites')->assertOk()->assertViewHas('savedCount', 1)->assertSee($product)
+        ->assertSeeText('Stoneware cup · Oat')->assertSeeText('$24.00');
+    $row->refresh()->update(['snapshot' => [...$row->snapshot, 'available' => false]]);
+    $this->get($this->origin.'/account/favorites')->assertSeeText('Sold out')->assertDontSee('href="'.$product.'"', false);
+    $this->assertDatabaseHas('marketplace_product_preferences', ['kind' => 'video_tag', 'identity_id' => $buyer->id]);
+    $this->post($product.'/save', ['selected' => false, 'from' => 'favorites'])
+        ->assertRedirect($this->origin.'/account/favorites?view=saved');
+    $this->assertDatabaseCount('marketplace_product_preferences', 0);
+    $source->update(['reference' => 'other.myshopify.com']);
+    expect(\App\Services\Marketplace\TaggedStoreOptions::forTags(collect([$tag])))->toBeEmpty();
+    $row->update(['visible' => false, 'snapshot' => [...$row->snapshot, 'available' => true]]);
+    $this->withSession(['marketplace_identity' => null])->post($account.'/password', $intent)->assertRedirect($this->origin.'/shop');
+    $this->postJson($product.'/save', ['selected' => true])->assertNotFound();
+    $this->assertDatabaseCount('marketplace_product_preferences', 0);
+    $this->assertDatabaseCount('marketplace_community_entries', 0);
+    $this->assertDatabaseCount('marketplace_customer_notifications', 0);
+    Http::assertNothingSent();
+});

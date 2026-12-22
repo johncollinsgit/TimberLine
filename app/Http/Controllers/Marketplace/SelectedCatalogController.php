@@ -45,6 +45,14 @@ class SelectedCatalogController extends Controller
         $row = ChannelVariant::publiclyVisible()->findOrFail($selection);
         app(\App\Services\Marketplace\CustomerFavorites::class)->saveSelection($viewer, $row->id, $request->boolean('selected'));
 
+        if ($request->expectsJson()) {
+            return response()->json(['selected' => $request->boolean('selected')])->header('Cache-Control', 'private, no-store');
+        }
+
+        if ($request->input('from') === 'favorites') {
+            return redirect()->route('marketplace.public.account.favorites', ['view' => 'saved']);
+        }
+
         return redirect()->route('marketplace.public.selected-catalog.visit', $selection);
     }
 

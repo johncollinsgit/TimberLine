@@ -1,4 +1,4 @@
-<form class="stack community-form" method="post" action="{{ $replyTo ? route('marketplace.public.community.reply', $replyTo->id) : route('marketplace.public.community.store') }}" enctype="multipart/form-data">
+<form @if($replyTo) id="add-comment" tabindex="-1" @endif class="stack community-form" method="post" action="{{ $replyTo ? route('marketplace.public.community.reply', $replyTo->id) : route('marketplace.public.community.store') }}" enctype="multipart/form-data">
     @csrf<input type="hidden" name="request_key" value="{{ old('request_key', (string) Str::uuid()) }}">
     @if($authors->count() > 1)
         <label>Post as<select name="actor">@foreach($authors as $key => $author)<option value="{{ $key }}" @selected(old('actor', $preferredActor ?? 'customer') === $key)>{{ $author['name'] }}</option>@endforeach</select></label>
