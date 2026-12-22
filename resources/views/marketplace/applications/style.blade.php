@@ -6,6 +6,8 @@
 .mm-call .paper>:last-child{margin-bottom:0}
 .mm-call summary{cursor:pointer;padding:.45rem 0;font-weight:700}
 .mm-call .call-note{border-left:3px solid #b55e32;padding:.5rem 1rem;white-space:pre-line;max-width:68ch}
+.mm-call .call-booth{display:flex;align-items:center;gap:10px;padding:10px 12px;margin:8px 0 10px;border:1px solid #d2ddcf;border-radius:10px;background:#edf2e8;line-height:1.35;scroll-margin-top:6rem}
+.mm-call .call-booth strong,.mm-call .call-booth small{display:block}
 .mm-call .call-line{padding:1rem 0;border-top:1px solid #ded9c9}
 .mm-call .call-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.8rem}
 .mm-call .call-options label,.mm-call .check{display:flex;align-items:flex-start;gap:.7rem;cursor:pointer}

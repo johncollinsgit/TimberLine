@@ -143,6 +143,8 @@
                                 <span>Qty {{ $product['quantity'] }}@if($product['line_total_cents'] !== null) · {{ \App\Services\Marketplace\MarketCloseout::money($product['line_total_cents']) }}@endif</span>
                             </div>
                         </div>
+                    @elseif($item->kind === 'application_result' && str_ends_with($item->message, ' · '.\App\Models\Marketplace\MakerApplication::STATES['offered']))
+                        <p>{{ Str::beforeLast($item->message, ' · '.\App\Models\Marketplace\MakerApplication::STATES['offered']) }} · Space offered</p>
                     @else
                         <p>{{ in_array($item->kind, ['video_question', 'video_reply'], true) ? 'This discussion is no longer available.' : $item->message }}</p>
                     @endif
@@ -170,6 +172,8 @@
                         <a class="text-link" href="{{ route('marketplace.public.markets', ['market' => $item->subject_id]) }}">View market</a>
                     @elseif($item->kind === 'vendor_reminder')
                         <a class="text-link" href="{{ route('marketplace.public.vendor.show', $item->subject_id) }}">Review booth details</a>
+                    @elseif($item->kind === 'maker_booth')
+                        <a class="notice-action" href="{{ route('marketplace.public.applications.apply', ['marketId' => $item->subject_id, 'maker' => $item->maker_id]) }}#your-booth">View booth</a>
                     @elseif($item->kind === 'application_result')
                         <a class="text-link" href="{{ route('marketplace.public.applications.apply', ['marketId' => $item->subject_id, 'maker' => $item->maker_id]) }}">View application</a>
                     @elseif($item->kind === 'application_review')

@@ -131,7 +131,7 @@ for (const engine of [chromium, webkit]) {
             await page.waitForURL(application);
             await page.getByText('Booth A5', {exact:true}).waitFor();
             await page.goto(makerApply);
-            await page.getByText(/booth A5/).first().waitFor();
+            await page.getByText('Booth A5',{exact:true}).waitFor();
             assert.equal(await page.getByText('Internal note', {exact:true}).count(), 0);
             assert.deepEqual(errors, []);
         }

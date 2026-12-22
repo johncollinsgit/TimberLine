@@ -48,7 +48,8 @@ for (const engine of [chromium, webkit]) {
                     else if (url.pathname === '/before-qa') body = fixture('before');
                     else if (url.pathname === apply.pathname) body = assigned ? fixture('maker-confirmed') : offer;
                     else if (url.pathname === review.pathname) {
-                        if (url.searchParams.get('queue') === 'follow-up') body = fixture('follow-up');
+                        if (url.searchParams.has('booth_maker')) body = fixture('assign');
+                        else if (url.searchParams.get('queue') === 'follow-up') body = fixture('follow-up');
                         else if (url.searchParams.get('queue') === 'review') body = url.searchParams.has('application') ? fixture('next') : available;
                         else body = url.searchParams.has('application') ? assign : fixture('all');
                     }
@@ -115,7 +116,7 @@ for (const engine of [chromium, webkit]) {
             assert.equal(await list.locator('.review-entry:visible').count(), 1);
             await page.goto(apply.href);
             await page.getByRole('button', {name:'Confirm my attendance'}).click();
-            await page.getByText(/Your booth assignment will appear here/).waitFor();
+            await page.getByText('Booth pending',{exact:true}).waitFor();
             assert.equal(actions[1][1].get('action'), 'confirm');
             await page.goto(review.origin + review.pathname + '?application=' + makerId + '#application-' + makerId);
             await first.getByRole('link', {name:'Assign booth'}).click();
@@ -126,7 +127,7 @@ for (const engine of [chromium, webkit]) {
             assert.equal(actions[2][1].get('maker_id'), makerId);
             assert.equal(actions[2][1].get('booth'), 'A4');
             await page.goto(apply.href);
-            await page.getByText(/Find your space at booth A4/).waitFor();
+            await page.getByText('Booth A4',{exact:true}).waitFor();
             await capture('maker-booth');
             assert.deepEqual(errors, []);
             await page.close();

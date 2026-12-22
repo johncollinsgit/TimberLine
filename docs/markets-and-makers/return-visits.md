@@ -40,6 +40,8 @@ Saving or moving a booth returns the organizer to the same maker, confirms the b
 
 Build the Vite assets and run `MarketApplicationsTest` with `REVIEW_CAPTURE=booth-return`, then run `node scripts/qa/marketplace-booth-assignment.mjs` for phone and desktop interaction checks. The HTTP test verifies the saved assignment, denied access and public lineup.
 
+Assigning, moving or clearing a confirmed maker’s booth refreshes one in-app notification for that shop and date. **View booth** opens the maker’s current assignment. An unchanged save keeps the notification’s read status. The link follows the roster, including dates without online pickup, and the notification is hidden when participation ends. Application email and text choices still apply to application decisions.
+
 ### Top Maker private pilot
 
 The optional `MARKETPLACE_TOP_MAKER_PREVIEW` flag defaults to false. Approved owners can open More → Top Maker when enabled. Only the shop owner and authorized operations team can review progress or a correction request. The private pilot grants no public badge, money, discount or search boost. Establish timing coverage and review the impact on shipping and studio pickup shops before considering any award.

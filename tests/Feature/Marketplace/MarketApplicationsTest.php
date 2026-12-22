@@ -433,7 +433,7 @@ test('an encrypted draft, review, offer and separate maker confirmation produce 
     $this->withSession($this->org)->post($this->manage.'/booths', $booth)->assertSessionHasNoErrors();
     $this->postJson($this->manage.'/booths', $booth)->assertConflict();
     $this->get($this->manage)->assertOk()->assertSee('A4 · current')->assertSee('0 fully paid, confirmed booths')->assertSee('$0.00');
-    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSee('booth A4');
+    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSeeText('Booth A4');
     $this->post($this->host.'/maker/'.$this->shop->id.'/markets', ['market_id' => $this->market->id, 'action' => 'withdraw'])->assertRedirect();
     expect(MakerApplication::sole()->status)->toBe('withdrawn');
 });
@@ -493,7 +493,9 @@ test('a decision returns to the same application and keeps public feedback separ
     $this->post($this->manage.'/booths', [...$booth, 'previous' => 'A4', 'booth' => 'A5'])->assertRedirect($boothTarget);
     $capture($this->get($boothTarget)->assertOk()->assertSeeText('Booth A5 saved.'), 'reassigned');
     $capture($this->get($target)->assertOk()->assertSeeText('Booth A5')->assertSeeText('Edit booth'), 'updated-review');
-    $capture($this->withSession($this->owner)->get($this->apply)->assertOk()->assertSee('booth A5')->assertDontSee('Internal note'), 'maker-booth');
+    $capture($this->withSession($this->owner)->get($this->apply)->assertOk()->assertSeeText('Booth A5')->assertDontSee('Internal note'), 'maker-booth');
+    $this->get($this->host.'/account/notifications')->assertOk()
+        ->assertSeeText('Space offered')->assertDontSeeText('awaiting your confirmation')->assertSeeText('Booth updated');
     $this->get($boothTarget)->assertNotFound();
     $this->flushSession();
     $this->get($this->host.'/markets/'.$this->market->slug)->assertOk()->assertSeeText('Linwood Studio')
@@ -562,15 +564,46 @@ test('organizer queues separate decisions from follow-up and keep the next appli
     $this->get($queue)->assertNotFound();
     $capture('maker-offer', $this->get($this->apply)->assertOk()->assertSeeInOrder(['Confirm my attendance', 'What you submitted']));
     $this->post($this->submit, ['action' => 'confirm', 'revision' => 2])->assertSessionHasNoErrors();
-    $capture('maker-unassigned', $this->get($this->apply)->assertOk()->assertSeeText('Your booth assignment will appear here.'));
-    $boothView = $this->manage.'?application='.$this->shop->id.'#application-'.$this->shop->id;
+    $capture('maker-unassigned', $this->get($this->apply)->assertOk()->assertSeeText('Booth pending'));
+    $boothView = $this->manage.'?booth_maker='.$this->shop->id.'#booth-maker-'.$this->shop->id;
     $this->withSession($this->org);
-    $capture('assign', $this->get($boothView)->assertOk()->assertSeeTextInOrder(['Assign booth', 'Application answers']));
+    $capture('assign', $this->get($boothView)->assertOk()->assertSeeText('Back to application'));
     $this->post($this->manage.'/booths', [
         'maker_id' => $this->shop->id, 'revision' => 1, 'booth' => 'A4',
     ])->assertSessionHasNoErrors();
     $capture('assigned', $this->get($boothView)->assertOk()->assertSee('A4 · current'));
-    $capture('maker-confirmed', $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSee('booth A4'));
+    $capture('maker-confirmed', $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSeeText('Booth A4'));
+});
+
+test('confirmed makers get one booth alert for the current assignment even on a market without pickup', function () {
+    $alerts = $this->host.'/account/notifications';
+    $boothPage = $this->apply.'?maker='.$this->shop->id.'#your-booth';
+    $this->market->makers()->attach($this->shop->id, ['status' => 'approved']);
+    $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertSessionHasNoErrors();
+    $first = ['maker_id' => $this->shop->id, 'revision' => 1, 'booth' => 'A2'];
+    $this->post($this->manage.'/booths', $first)->assertRedirect($this->manage.'?booth_maker='.$this->shop->id.'#booth-maker-'.$this->shop->id)->assertSessionHasNoErrors();
+    $this->get($alerts)->assertOk()->assertDontSeeText('Booth updated');
+    $notices = fn () => DB::table('marketplace_customer_notifications')->where('kind', 'maker_booth');
+    $notice = $notices()->sole();
+    expect($notice->identity_id)->toBe($this->member->id);
+    $this->withSession($this->owner)->get($alerts)->assertOk()->assertSee('Paper fair · Linwood Studio · Booth updated')->assertSee($boothPage);
+    $this->get($this->apply)->assertOk()->assertSee('id="your-booth"', false)->assertSeeText('Booth A2');
+    $this->post($alerts.'/'.$notice->event_key.'/read')->assertRedirect();
+    expect($notices()->sole()->read_at)->not->toBeNull();
+
+    $this->withSession($this->org)->post($this->manage.'/booths', $first + ['previous' => 'A2'])->assertSessionHasNoErrors();
+    expect($notices()->sole()->read_at)->not->toBeNull();
+    $this->post($this->manage.'/booths', array_replace($first, ['previous' => 'A2', 'booth' => 'A4']))->assertSessionHasNoErrors();
+    $this->postJson($this->manage.'/booths', $first)->assertConflict();
+    expect($notices()->sole()->event_key)->toBe($notice->event_key)
+        ->and($notices()->sole()->read_at)->toBeNull();
+    $this->withSession($this->owner)->get($boothPage)->assertOk()->assertSeeText('Booth A4')->assertDontSeeText('Booth A2');
+
+    $this->withSession($this->org)->post($this->manage.'/booths', array_replace($first, ['previous' => 'A4', 'booth' => '']))->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSeeText('Booth pending')->assertDontSeeText('Booth A4');
+    $this->market->makers()->updateExistingPivot($this->shop->id, ['status' => 'withdrawn']);
+    $this->get($alerts)->assertOk()->assertDontSeeText('Booth updated');
+    $this->get($this->apply)->assertOk()->assertDontSee('id="your-booth"', false);
 });
 
 test('a cancellation notice closes intake even for a form loaded while the date was open', function () {
