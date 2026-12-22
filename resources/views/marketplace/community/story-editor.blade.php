@@ -72,7 +72,7 @@
                         <div><strong>{{ $featured['name'] }}</strong>@if($featured['booth'])<small>{{ $featured['booth'] }}</small>@endif</div>
                     </div>
                 @else
-                    <strong role="status">{{ $past ? 'This market has ended.' : 'This maker is no longer confirmed.' }}</strong>
+                    <strong role="status">{{ $event->hasCancellationNotice ? 'This market date was canceled.' : ($past ? 'This market has ended.' : 'This maker is no longer confirmed.') }}</strong>
                     <a class="studio-btn" href="{{ route('marketplace.public.organizer.story', $event->id) }}">{{ $past ? 'Write a recap' : ($vendors->isEmpty() ? 'Write a market update' : 'Choose another maker') }}</a>
                 @endif
             @elseif($thanks)

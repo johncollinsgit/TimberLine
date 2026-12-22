@@ -184,7 +184,8 @@ class CommunityController extends Controller
 
         return view('marketplace.community.organizer-story', [
             'revision' => $this->stories->editor($request, $viewer, 'market', $id),
-            'viewer' => $viewer, 'event' => $event, 'vendors' => $this->stories->vendors($event),
+            'viewer' => $viewer, 'event' => $event,
+            'vendors' => $event->hasCancellationNotice ? collect() : $this->stories->vendors($event),
             'introduction' => $request->has('introduce') ? $request->integer('introduce') : null,
         ]);
     }
