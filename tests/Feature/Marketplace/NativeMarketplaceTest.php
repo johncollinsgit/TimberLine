@@ -251,6 +251,51 @@ test('native checkout reserves only allocated stock and pays the dedicated merch
         ->assertOk()->assertSee('Ready in five days')->assertDontSee('Ready in September');
 });
 
+test('new shipping orders keep their original item estimate in the selected time zone', function (): void {
+    config(['marketplace.basket_design_preview' => true]);
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2027-04-10 00:45:00 UTC'));
+    $f = nativeMarketFixture();
+    $setup = ['shipping_timezone' => 'America/Los_Angeles', 'processing_days' => 5, 'processing_days_by_listing' => [$f['listing']->id => 2]];
+    $f['maker']->update(['private_details' => ['delivery' => $setup]]);
+    $refunds = [];
+    $state = 'complete';
+    nativeMarketFake($f, $refunds, $state);
+    $checkout = nativeMarketBegin($this, $f);
+    expect($checkout->snapshot['lines'][0]['shipping_estimate'])->toBe([
+        'version' => 1, 'weekdays' => 2, 'timezone' => 'America/Los_Angeles',
+    ]);
+    expect(\App\Services\Marketplace\MakerShippingSetup::shipBy($checkout, $checkout->snapshot['lines'][0]))->toBeNull();
+    $f['maker']->update(['private_details' => ['delivery' => ['shipping_timezone' => 'America/New_York', 'processing_days' => 7]]]);
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2027-04-10 01:05:00 UTC'));
+    $order = app(MarketplaceNativeCheckout::class)->reconcile($checkout);
+    $checkout->refresh();
+    $snapshot = $checkout->snapshot;
+    $line = $snapshot['lines'][0];
+    $estimate = \App\Services\Marketplace\MakerShippingSetup::shipBy($checkout, $line);
+    expect($estimate?->format('Y-m-d H:i:s T'))->toBe('2027-04-13 23:59:59 PDT');
+    $buyer = Identity::create(['email' => 'buyer@native.example.test', 'active' => true]);
+    $receipt = 'https://marketsandmakers.test/account/orders/'.$order->id;
+    $this->withSession(['marketplace_identity' => $buyer->id])->get($receipt)->assertOk()
+        ->assertSeeText('Estimated ship date')->assertSeeText('Preparing to ship')
+        ->assertSee('datetime="2027-04-13"', false)->assertDontSeeText('7 business days');
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $legacy = $snapshot;
+        unset($legacy['lines'][0]['shipping_estimate']);
+        $checkout->update(['snapshot' => $legacy]);
+        sellerPilotExport($this, 'ship-estimate-receipt-before', $receipt);
+        $checkout->update(['snapshot' => $snapshot]);
+    }
+    sellerPilotExport($this, 'ship-estimate-receipt-after', $receipt);
+    expect($checkout->fresh()->snapshot)->toBe($snapshot);
+});
+
+test('a same-day shipping estimate rolls a weekend payment to the next weekday', function (): void {
+    $checkout = new Checkout(['group_key' => 'shipping', 'paid_at' => '2027-04-10 22:10:00']);
+    $line = ['shipping_estimate' => ['version' => 1, 'weekdays' => 0, 'timezone' => 'America/New_York']];
+    expect(\App\Services\Marketplace\MakerShippingSetup::shipBy($checkout, $line)?->format('Y-m-d H:i:s T'))->toBe('2027-04-12 23:59:59 EDT');
+    expect(\App\Services\Marketplace\MakerShippingSetup::shipBy($checkout, ['lead_time' => 'Same day']))->toBeNull();
+});
+
 test('bag quantity changes keep the original delivery and recover from double clicks and changed stock', function (): void {
     $base = 'https://marketsandmakers.test';
     $f = nativeMarketFixture();

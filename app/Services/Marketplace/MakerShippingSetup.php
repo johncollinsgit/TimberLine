@@ -2,12 +2,26 @@
 
 namespace App\Services\Marketplace;
 
+use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
+use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 
 final class MakerShippingSetup
 {
+    public const SHIPPING_ZONES = [
+        'America/New_York' => 'Eastern',
+        'America/Chicago' => 'Central',
+        'America/Denver' => 'Mountain',
+        'America/Phoenix' => 'Arizona',
+        'America/Los_Angeles' => 'Pacific',
+        'America/Anchorage' => 'Alaska',
+        'America/Adak' => 'Aleutian Islands',
+        'Pacific/Honolulu' => 'Hawaii',
+        'America/Puerto_Rico' => 'Atlantic',
+    ];
+
     /** Keep existing launch signatures stable. Exclude the suggestion when editing saved settings. */
     public static function forMaker(Maker $maker, bool $suggestPrepDays = true): array
     {
@@ -39,6 +53,35 @@ final class MakerShippingSetup
         }
 
         return $days ? $days.' business '.($days === 1 ? 'day' : 'days') : 'Same day';
+    }
+
+    public static function shippingEstimate(Listing $listing): ?array
+    {
+        $zone = $listing->maker?->private_details['delivery']['shipping_timezone'] ?? null;
+        $days = self::prepDays($listing);
+        if (! is_string($zone) || ! isset(self::SHIPPING_ZONES[$zone]) || $days === null || $days < 0 || $days > 90) {
+            return null;
+        }
+
+        return ['version' => 1, 'weekdays' => $days, 'timezone' => $zone];
+    }
+
+    /** Read only the checkout’s original settings and confirmed payment timestamp. */
+    public static function shipBy(?Checkout $checkout, ?array $line): ?CarbonImmutable
+    {
+        $estimate = $line['shipping_estimate'] ?? null;
+        if ($checkout?->group_key !== 'shipping' || ! $checkout->paid_at || ! is_array($estimate)
+            || ($estimate['version'] ?? null) !== 1) {
+            return null;
+        }
+        $days = $estimate['weekdays'] ?? null;
+        $zone = $estimate['timezone'] ?? null;
+        if (! is_int($days) || $days < 0 || $days > 90 || ! is_string($zone) || ! isset(self::SHIPPING_ZONES[$zone])) {
+            return null;
+        }
+        $start = $checkout->paid_at->toImmutable()->timezone($zone);
+
+        return $start->addWeekdays($days === 0 && $start->isWeekend() ? 1 : $days)->endOfDay();
     }
 
     public static function plannable(Listing $listing, array $setup): bool

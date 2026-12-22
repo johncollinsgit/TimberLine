@@ -11,6 +11,7 @@
         && !request()->attributes->has('studio_maker') && filter_var($address, FILTER_VALIDATE_EMAIL)
         && hash_equals((string)$sale->email_hash, hash('sha256', strtolower($address)));
     $item = collect($sale->checkout?->snapshot['lines'] ?? [])->firstWhere('listing_id', $line->listing_id);
+    $shipBy = \App\Services\Marketplace\MakerShippingSetup::shipBy($sale->checkout, $item);
 @endphp
 <div class="mm-record-body od-card" @if($contactable) data-with-contact @endif>
     <div class="od-work">
@@ -49,7 +50,7 @@
                 </div>
             @endif
             @if(filled($item['lead_time'] ?? null) && ($delivery || $line->fulfillment_status === 'unfulfilled'))
-                <div data-prep-estimate>@include('marketplace.partials.order-estimate', ['leadTime'=>$item['lead_time']])</div>
+                <div data-prep-estimate>@include('marketplace.partials.order-estimate', ['leadTime'=>$item['lead_time'], 'shipBy'=>$shipBy])</div>
             @endif
             @if($line->fulfillment_status !== 'fulfilled' && $quantity > 0 && !app(\App\Services\Marketplace\MarketplaceLabels::class)->active($line))
                 @if($delivery)

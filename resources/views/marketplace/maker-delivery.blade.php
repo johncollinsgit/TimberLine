@@ -46,6 +46,8 @@
 .delivery :is(small,p){color:#536158;font-weight:400;line-height:1.32}
 .delivery small{display:block;font-size:.87rem}
 .delivery .compact-group{display:grid}
+.delivery .ship-zone{display:grid;grid-template-columns:minmax(0,1fr) minmax(156px,48%);align-items:center;gap:8px}
+.delivery .ship-zone select{width:100%;min-width:0}
 .delivery .rule{border-top:1px solid #e1e6de;padding-top:.35rem}
 .delivery :is([data-pickup],[data-shipment],.compact-group){gap:.28rem}
 .delivery [hidden]{display:none!important}
@@ -170,6 +172,15 @@
                     @endforeach
                 </fieldset>
             @endforeach
+            <label class="ship-zone">Ship-from time zone
+                <select name="shipping_timezone">
+                    <option value="">Prep time only</option>
+                    @foreach(\App\Services\Marketplace\MakerShippingSetup::SHIPPING_ZONES as $zone => $label)
+                        <option value="{{ $zone }}" @selected($field('shipping_timezone', $setup['shipping_timezone'] ?? null) === $zone)>{{ $label }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <small>Ship-date estimates use weekdays in your time zone.</small>
             <small>The return address may appear on your shipping label.</small>
             <button class="button">Save addresses</button>
         </form>
