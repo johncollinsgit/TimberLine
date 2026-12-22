@@ -150,11 +150,11 @@ Build Vite and run BasketWatchTest, ClipShopTest, CustomerFavoritesTest, VideoCo
 
 ## Shorts questions and replies
 
-In a Short, Ask opens the discussion without leaving the player. The consent checkbox and Send button appear while composing. The public name is optional. Expand community rules for details. A successful submission shows its moderation status and offers My contributions or Back to video. Drafts stay in the open page only. Closing and reopening the sheet keeps unsent text. Reloading the page discards it.
+In a Short, Ask opens the discussion without leaving the player. The consent checkbox and Send button appear while composing. The public name is optional. Expand community rules for details. A successful submission shows its moderation status and offers My contributions or Back to video. Closing and reopening the sheet keeps unsent text in the open page. If a send is interrupted, the same tab can restore it for 20 minutes after a reload or sign-in. Only the original account and video edition can restore it. The shopper must confirm the rules again and can discard the draft.
 
 Keep the request key until confirmation. A retry with different text, author, parent, public name or edition cannot silently succeed. Approval, hiding, withdrawal, member blocks and alert preferences remain server decisions. A reply notification points to the specific answer even when newer comments have pushed it to another page.
 
-Build Vite and run BasketWatchTest and VideoCommentsTest with BASKET_PREVIEW_FIXTURES=1, then run `node scripts/qa/marketplace-basket-watch.mjs`. Use only disposable test data. Browser checks simulate an interrupted send and return to a server-rendered, approved answer. HTTP tests exercise the actual writes and moderation. No live alerts are sent.
+Build Vite and run BasketWatchTest and VideoCommentsTest with BASKET_PREVIEW_FIXTURES=1, then run `node scripts/qa/marketplace-basket-watch.mjs`. Use only disposable test data. CLIP_COMMENT_RECOVERY_ONLY=1 runs the interrupted send, reload, account and edition checks. HTTP tests exercise the actual writes and moderation. No live alerts are sent.
 
 ## Shop rewards and marketplace sales
 

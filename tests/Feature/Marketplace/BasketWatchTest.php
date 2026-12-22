@@ -76,6 +76,34 @@ it('opens a player before the Shorts shelf and links the same films from Communi
     Http::assertNothingSent();
 });
 
+it('scopes interrupted Short comments to the current shopper and edition', function (): void {
+    ($this->film)('Long film', ['format' => 'long']);
+    $clip = ($this->film)('Studio questions');
+    $path = $this->origin.'/watch/'.$clip->id;
+    $member = Identity::create(['email' => 'commenter@example.test', 'active' => true]);
+    $other = Identity::create(['email' => 'other-commenter@example.test', 'active' => true]);
+    $this->get($path)->assertOk()->assertDontSee('data-comment-scope', false);
+    $export = function (Identity $viewer, string $name) use ($path): string {
+        if (getenv('BASKET_PREVIEW_FIXTURES')) {
+            $this->withVite();
+        }
+        $body = $this->withSession(['marketplace_identity' => $viewer->id])->get($path)->assertOk()->getContent();
+        expect(preg_match('/data-comment-scope="([a-f0-9]{64})"/', $body, $match))->toBe(1);
+        if (getenv('BASKET_PREVIEW_FIXTURES')) {
+            $directory = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($directory);
+            File::put($directory.'/watch-retry-'.$name.'.html', $body);
+        }
+
+        return $match[1];
+    };
+    $original = $export($member, 'member');
+    expect($export($member, 'returning'))->toBe($original);
+    expect($export($other, 'other'))->not->toBe($original);
+    $clip->update(['revision' => $clip->revision + 1]);
+    expect($export($member, 'edited'))->not->toBe($original);
+});
+
 it('keeps the Shorts action row and shop drawer in sync for the current shopper only', function () {
     ($this->film)('First film', ['format' => 'long']);
     $clip = ($this->film)('Along the stalls');

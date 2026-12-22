@@ -272,6 +272,8 @@
 .clip-room .film-comments [data-replying]:not([hidden]) { padding:0; font-size:14px; margin-bottom:6px; background:transparent }
 .clip-room [data-comment-receipt] { display:grid; grid-template-columns:1fr 1fr; gap:8px }
 .clip-room [data-comment-receipt] [role=status] { grid-column:1/-1; background:transparent; padding:0 0 8px }
+.clip-room .film-restored:not([hidden]) { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; padding:4px 8px; border-radius:8px; background:var(--paper) }
+.clip-room .film-restored [role=status] { padding:0; background:transparent }
 .clip-room .film-comments [data-comment-error] { padding:6px 0 12px; font-size:14px; color:#803b2f }
 .clip-room [data-comment-error] span { display:block; margin-bottom:4px }
 @media(max-width:1120px) {

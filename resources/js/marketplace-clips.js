@@ -8,6 +8,7 @@ import {mountTranscript} from './marketplace-transcript.js';
 import {shortsPlayback} from './marketplace-shorts-playback.js';
 import {rememberClipLogin, watchArrival} from './marketplace-product-return.js';
 import {bindProductTag, openClipShop, rememberClipProduct, takeClipProduct} from './marketplace-clip-products.js';
+import {restoreClipComment} from './marketplace-clip-community.js';
 
 const icons = {
     share:'M14 9V4L22 12L14 20V15Q7 15 2 21Q2 10 14 9Z',
@@ -279,6 +280,7 @@ export function mountClips(root, recordPlay) {
 
     function register(frame) {
         mountStoryActions(frame);
+        restoreClipComment(frame);
         const i=frames.length;
         ids.add(frame.dataset.clipId);
         frames.push(frame);

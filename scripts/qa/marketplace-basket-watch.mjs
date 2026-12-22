@@ -16,6 +16,83 @@ const routes = new Map([
 const playing = page => page.waitForFunction(() => [...document.querySelectorAll('video[data-watch-player]')]
     .some(video => !video.paused && video.currentTime > 0));
 
+async function checkCommentRecovery(page, origin, engine) {
+    const url = origin + '/watch/2';
+    let fixture = 'member';
+    const submitted = [];
+    await page.route(url, route => route.fulfill({
+        contentType:'text/html; charset=UTF-8', body:html('watch-retry-'+fixture).replaceAll('https://marketsandmakers.test', origin),
+    }));
+    await page.route(url+'/comments', async route => {
+        const req = route.request();
+        const form = await new Response(req.postDataBuffer(),{headers:{'content-type':req.headers()['content-type']}}).formData();
+        submitted.push(form);
+        if (submitted.length % 2 === 1) return route.abort();
+        return route.fulfill({json:{status:'pending',next_key: '2d3fe7d2-4107-4cf1-92f8-3772559adcef'}});
+    });
+    const form = page.locator('[data-current] [data-sheet=comment][open] [data-public-comment]');
+    const body = form.locator('textarea');
+    const consent = form.getByRole('checkbox', {name:'I agree to the community rules'});
+    const send = form.getByRole('button', {name:'Send',exact:true});
+    const open = async member => {
+        fixture = member;
+        await page.goto(url);
+        await page.locator('[data-current] .clip-quick [data-ask-clip]').click();
+        await form.waitFor();
+    };
+    for (const width of [390,1440]) {
+        const sample = 'Which clay did you use?';
+        await page.setViewportSize({width,height:width < 500 ? 844 : 940});
+        await open('member');
+        await body.fill(sample);
+        await consent.check();
+        await send.click();
+        await form.getByText('Couldn’t confirm. Retry the same message.').waitFor();
+        const key = submitted.at(-1).get('request_key');
+        const pending = await form.evaluate(element => JSON.parse(sessionStorage.getItem('marketplace-short-comment:'+element.dataset.commentScope)));
+        assert.equal(pending.request_key,key);
+        assert.ok(!('promise' in pending) && !('_token' in pending));
+        if (engine === chromium && process.env.CLIP_COMMENT_OUTPUT) {
+            await page.screenshot({path:process.env.CLIP_COMMENT_OUTPUT+'-interrupted-'+width+'.png',animations:'disabled'});
+        }
+        for (const state of ['other','edited']) {
+            await open(state);
+            assert.equal(await body.inputValue(),'');
+            assert.equal(await form.getByText('Unconfirmed comment restored.').isVisible(),false);
+        }
+        await open('returning');
+        await form.getByText('Unconfirmed comment restored.').waitFor();
+        assert.equal(await body.inputValue(),sample);
+        assert.equal(await form.locator('[name=request_key]').inputValue(),key);
+        assert.equal(await consent.isChecked(),false);
+        assert.ok(await form.getByRole('button',{name:'Discard draft'}).isVisible());
+        const attempts = submitted.length;
+        await send.click();
+        assert.equal(submitted.length,attempts);
+        if (engine === chromium && process.env.CLIP_COMMENT_OUTPUT) {
+            await page.screenshot({path:process.env.CLIP_COMMENT_OUTPUT+'-restored-'+width+'.png',animations:'disabled'});
+        }
+        await consent.check();
+        await send.click();
+        await page.getByText('Sent for review',{exact:true}).waitFor();
+        assert.equal(submitted.at(-1).get('request_key'),key);
+        assert.equal(submitted.at(-1).get('body'),sample);
+        assert.equal(await form.evaluate(element => sessionStorage.getItem('marketplace-short-comment:'+element.dataset.commentScope)),null);
+    }
+
+    await open('member');
+    await body.fill('A different question to discard.');
+    await consent.check();
+    await send.click();
+    await form.getByText('Couldn’t confirm. Retry the same message.').waitFor();
+    const abandoned = submitted.at(-1).get('request_key');
+    await open('returning');
+    await form.getByRole('button',{name:'Discard draft'}).click();
+    assert.equal(await body.inputValue(),'');
+    assert.notEqual(await form.locator('[name=request_key]').inputValue(),abandoned);
+    assert.equal(await form.evaluate(element => sessionStorage.getItem('marketplace-short-comment:'+element.dataset.commentScope)),null);
+}
+
 async function checkShortActions(page, origin) {
     let attempts = 0;
     await page.route(origin + '/watch/2', route => route.fulfill({
@@ -875,6 +952,13 @@ for (const engine of [chromium, webkit]) {
                 assert.deepEqual(errors, []);
                 await page.context().close();
                 console.log(engine.name(), 'Short question return at four widths passed');
+                break;
+            }
+            if (process.env.CLIP_COMMENT_RECOVERY_ONLY) {
+                await checkCommentRecovery(page, origin, engine);
+                assert.deepEqual(errors, []);
+                await context.close();
+                console.log(engine.name(), 'interrupted comment restored without reusing consent');
                 break;
             }
             if (mode === 'save') await page.addInitScript(() => Object.defineProperty(navigator, 'connection', {value:{saveData:true}}));
