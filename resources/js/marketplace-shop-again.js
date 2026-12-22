@@ -1,5 +1,6 @@
 import '../css/marketplace-shop-again.css';
 import './marketplace-pickup-clock.js';
+import {mountRepeatDraft} from './marketplace-repeat-review.js';
 
 const money = new Intl.NumberFormat('en-US', {style:'currency', currency:'USD'});
 const form = document.querySelector('[data-shop-again]');
@@ -78,6 +79,12 @@ if (submit) {
     form.addEventListener('change', update);
     // The shared clock handles background tabs and server time. Never choose a replacement for the buyer.
     new MutationObserver(update).observe(form, {subtree:true, attributeFilter:['data-closed']});
-    window.addEventListener('pageshow', update);
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) location.reload();
+        else update();
+    });
+    mountRepeatDraft(form, cards);
     update();
+} else if (form) {
+    mountRepeatDraft(form, []);
 }
