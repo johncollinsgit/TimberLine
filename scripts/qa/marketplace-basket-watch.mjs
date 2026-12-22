@@ -321,11 +321,19 @@ async function checkQuestionReturn(page, origin, engine) {
     const draft = 'Can you make a matching saucer?';
     const follow = page.getByRole('button',{name:'Follow & ask about this item'});
     let followed = false, sends = 0;
+    let skipProductModule = false;
     const posts = [];
     const render = (route,name) => route.fulfill({contentType:'text/html',body:body(name)});
     await page.route(origin+'/watch/2',route=>render(route,'clip'));
     await page.route(origin+'/watch/2/shop',route=>route.fulfill({json:{html:body('drawer')}}));
-    await page.route(origin+path,route=>render(route,followed?'following':'product'));
+    await page.route(origin+path,route=>{
+        if (!skipProductModule) return render(route,followed?'following':'product');
+        skipProductModule = false;
+        const product = body('product');
+        const serverRendered = product.replace(/<script\b[^>]*src="[^"]*\/marketplace-mobile-menu-[\w-]+\.js"[^>]*><\/script>/,'');
+        assert.notEqual(serverRendered,product);
+        return route.fulfill({contentType:'text/html',body:serverRendered});
+    });
     await page.route(origin+room+'*',route=>{
         const req = route.request();
         if (req.method()==='POST') {
@@ -370,14 +378,17 @@ async function checkQuestionReturn(page, origin, engine) {
             return v.currentTime;
         });
         await page.locator('[data-current] [data-clip-cues]').click();
+        const earlyQuestion = !baseline && width===1440;
+        skipProductModule = earlyQuestion;
         await row.locator('.clip-shop-row').click();
-        await back.waitFor();
+        if (!earlyQuestion) await back.waitFor();
         await follow.click();
         const text = page.locator('.mm-ask-item textarea');
         await text.waitFor();
         assert.equal(new URL(page.url()).searchParams.get('product'),'listing:1');
         assert.equal(posts[0].get('action'),'follow_to_chat');
         assert.equal(sends,0);
+        assert.equal(skipProductModule,false);
         await capture('draft');
         if (!baseline) assert.equal(await back.evaluate(a=>a.href),origin+'/watch/2');
         await page.getByRole('link',{name:'Cancel',exact:true}).click();

@@ -1,10 +1,16 @@
 # Maker & Basket domain rollout
 
-The [design review](maker-and-basket.md) keeps `marketsandmakers.com` as the sole marketplace origin. The proposed additional address is `makerandbasket.com`. Its public redirect is **off by default**. This change provisions no DNS, certificate, store or customer account.
+The [design review](maker-and-basket.md) keeps `marketsandmakers.com` as the storefront, account and integration origin. The approved alternate address at `makerandbasket.com` redirects public landing pages through Cloudflare.
 
-John approved adding the new apex after protected checks, merge and deployment of the approved theme. Confirm the original site serves the new identity first. Keep customer accounts and provider flows on the original host. No wildcard or new maker subdomains. An edge redirect can handle public discovery without changing the origin binding. On that route, use a proxied DNS record for the apex with a reserved placeholder origin, an active managed certificate and temporary redirect to a fixed HTTPS host. Only redirect public navigation. Never send signed parameters or bodies to another origin. Verify the destination, TLS and both hostnames, and roll back the added rule and record independently if necessary. This is separate from the optional Laravel alias below.
+## Live Cloudflare route
 
-## What the application alias does
+John approved the alternate apex after protected checks and deployment of the theme. The Cloudflare Single Redirect handles standalone GET and HEAD requests to the home, shop, makers, markets, stories, market feed, watch, sell and seller fees pages. It preserves the path and strips incoming fragments with an empty destination fragment. The rule skips requests with a query, authorization header or body. Always use the original domain for orders, sign-in, signed email links and provider callbacks.
+
+The [fallback Worker](../../cloudflare/maker-basket-public-fallback/src/index.mjs) serves a static 404 on unmatched requests. Bind it to the exact apex path pattern `makerandbasket.com/*`, with failure mode set to Fail closed. Keep its production `workers.dev` endpoint, preview URLs and request logging off. Keep the existing proxied apex record and its managed TLS certificate. This route does not add subdomains, forward request data or change the original site's configuration.
+
+Run `node --test cloudflare/maker-basket-public-fallback/entry.test.mjs` before changing the Worker and `node cloudflare/maker-basket-public-fallback/verify.mjs` after deployment. The live verifier checks the redirect on all nine pages, the static rejection paths and the original home, shop and sign-in. The redirect runs independently of the Worker. Rolling back the Worker restores the previous fallback behavior, which can time out. Withdrawing the alternate address entirely is a separate DNS and redirect change.
+
+## Optional application alias
 
 With the alias enabled, a shopper opening `https://makerandbasket.com/shop` receives a temporary 302 to `https://marketsandmakers.com/shop#`. The empty fragment clears any incoming fragment. The response sets no session cookie, requests no caching or indexing, and suppresses the referrer.
 
@@ -12,7 +18,7 @@ With the alias enabled, a shopper opening `https://makerandbasket.com/shop` rece
 - Return 404 for query strings, request bodies, authorization headers and other paths or methods handled by the alias. Share campaign links, invitations, login, carts, orders and checkout only on the primary. Keep provider callbacks and webhooks there too.
 - Redirect only while the marketplace is enabled and the verified store, configuration and home route all use `marketsandmakers.com`. Any store or managed website claiming the new hostname blocks the redirect. The bridge grants no marketplace access on the new address.
 
-## Before any traffic change
+## Before moving the alias to the application
 
 1. Obtain John's approval for the design and domain work. Verify ownership and check for existing domain bindings with the [workspace and domain runbook](../operations/markets-and-makers.md#workspace-domain-and-access). Resolve any conflict before proceeding. Keep `MARKETPLACE_VERIFIED_HOST=marketsandmakers.com` and the existing tenant, store and session settings.
 2. After explicit DNS approval, provision HTTPS for the exact new apex. Keep `www` and wildcard hosts out of scope. Pass the original host, scheme and request URI unchanged through the trusted edge. Reject other methods and avoid serving local files, health checks or cached pages on this hostname.
