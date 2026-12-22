@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 
 class MemberSession
 {
-    public const SHOPPER_RETURN = '/^(?:following|orders|(?:comment|entry|receipt|again)-[1-9][0-9]{0,17})$/D';
+    public const SHOPPER_RETURN = '/^(?:following|orders|(?:comment|entry|receipt|again(?:-session)?)-[1-9][0-9]{0,17})$/D';
 
     public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_store', 'return_clip', 'return_to'];
 
@@ -94,7 +94,7 @@ class MemberSession
         if ($view === 'orders') {
             return redirect()->route('marketplace.public.account.orders');
         }
-        if (! $view || ! preg_match('/^(receipt|again)-([1-9][0-9]{0,17})$/D', $view, $match)) {
+        if (! $view || ! preg_match('/^(receipt|again|again-session)-([1-9][0-9]{0,17})$/D', $view, $match)) {
             return null;
         }
 
@@ -103,8 +103,9 @@ class MemberSession
             return redirect()->route('marketplace.public.account.orders')
                 ->with('status', 'That order isn’t available on this account.');
         }
-        if ($match[1] === 'again' && config('marketplace.shop_again') && $order->identity_id === $buyer->id) {
-            return redirect()->route('marketplace.public.account.shop-again', $order->id);
+        if ($match[1] !== 'receipt' && config('marketplace.shop_again') && $order->identity_id === $buyer->id) {
+            return to_route('marketplace.public.account.shop-again', ['id' => $order->id]
+                + ($match[1] === 'again-session' ? ['session_expired' => 1] : []));
         }
 
         return redirect()->route('marketplace.public.account.order', $order->id);

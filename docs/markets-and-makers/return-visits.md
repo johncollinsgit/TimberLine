@@ -94,6 +94,8 @@ Build assets and run BasketWatchTest with BASKET_PREVIEW_FIXTURES=1. Set CLIP_QU
 
 **Reply to question** in a maker’s inbox keeps the original item with the answer. The shopper can open **View question** from that answer to jump to the original message, even after the conversation spans several pages. The link stays inside the private conversation and leaves other alerts unread.
 
+The original question shows **View latest reply** when the shop has answered that specific question. It opens the linked reply on its actual history page. An ordinary chat message does not become an answer. If the latest reply is removed, the question links to the previous linked reply when one exists. Opening an unavailable reply leaves other alerts unread. Build Vite and run `BringToMarketTest` with `MARKETPLACE_LINKED_REPLY_FIXTURES=1`, then run `node scripts/qa/marketplace-linked-replies.mjs` to check the two directions on phone and desktop.
+
 Run MakerConversationsTest for an older reply, a prefetched page, retries, separate unread counts and lost access. BasketWatchTest covers the item-linked question and the separate return to video.
 
 ## Opening video notifications
@@ -245,6 +247,8 @@ An Orders, receipt or Shop again link keeps its destination through sign-in. Onl
 
 Returning to the review page refreshes the offer. Do not replay a submission, accept pickup terms, add merchandise or start checkout during sign-in. A priced native bag shows the current net amount beside the item, using the same line discounts as the summary. Held payments keep their frozen values.
 
+If a Shop again form expires before Add to bag, the old POST is rejected and the browser opens a fresh review. Sign in again if prompted. The same tab restores quantities and delivery choices still offered to this buyer, including edits made on a revised review. Review today’s price, then accept current pickup terms and submit again. A rejected form does not change the bag. Run the Shop again browser suite with `REPEAT_SESSION_ONLY=1` to verify the interrupted form and fresh confirmation.
+
 Build Vite, run ShopAgainTest with BASKET_PREVIEW_FIXTURES=1 and run node scripts/qa/marketplace-order-return.mjs. It checks the rendered password and email controls across phone, tablet and desktop. Server tests cover login retries, mailed links, ownership, paused ordering and refund changes.
 
 ### Reviewing a repeat purchase
@@ -275,7 +279,7 @@ No automatic Facebook or Instagram feed has been enabled in Community.
 
 ## Returning after a market
 
-At the scheduled end time the organizer can submit a recap with an optional confirmed maker. The event keeps its local date, approved lineup, maker pages, market posts and existing follow action. Both event layouts stop showing booth numbers, calendar and visit prompts, pickup deadlines and order instructions. No reservation or fulfillment record changes. The event directory heart still saves to this device.
+At the scheduled end time the organizer can submit a recap with up to four confirmed makers from that exact date. The chooser remembers selections in the unsent draft. The event keeps its local date, approved lineup, maker pages, market posts and existing follow action. Both event layouts stop showing booth numbers, calendar and visit prompts, pickup deadlines and order instructions. No reservation or fulfillment record changes. The event directory heart still saves to this device.
 
 The recap shortcut selects the latest published, unreported top-level recap for the exact date from an active account that still represents the market. It respects blocks in either direction. The shortcut stays hidden for a cancellation notice, a date moved into the future or an unlisted date. The shared link goes to the original discussion and the featured maker opens their current shop.
 

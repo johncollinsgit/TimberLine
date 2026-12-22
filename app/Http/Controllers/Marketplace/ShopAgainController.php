@@ -20,9 +20,12 @@ final class ShopAgainController extends Controller
         abort_unless(config('marketplace.shop_again'), 404);
         $buyer = $access->identity($request);
         if (! $buyer) {
-            abort_unless($request->isMethod('GET') && ! $request->expectsJson(), 403);
+            abort_unless(($request->isMethod('GET') || $request->isMethod('POST')) && ! $request->expectsJson(), 403);
 
-            return MemberSession::orderSignIn('again-'.$id);
+            $expired = $request->isMethod('POST') || $request->boolean('session_expired');
+
+            return MemberSession::orderSignIn(($expired ? 'again-session-' : 'again-').$id)
+                ->setStatusCode($request->isMethod('POST') ? 303 : 302);
         }
         $order = Order::forBuyer($buyer)->where('identity_id', $buyer->id)
             ->with('checkout', 'lines.maker', 'lines.eventPickup', 'lines.returns')->findOrFail($id);
@@ -42,6 +45,7 @@ final class ShopAgainController extends Controller
             return response()->view('marketplace.shop-again', $again->page($request, $order, $buyer)
                 + ['attempt' => (string) Str::uuid(), 'reviewId' => $savedReview ? $reviewId : null,
                     'draftOwner' => $draftOwner, 'draftKey' => $reviewId === null ? $draftKey : $draftKey.':'.$reviewId,
+                    'submittedDraftKey' => $draftKey.':submitted', 'sessionExpired' => $request->boolean('session_expired'),
                     'review' => $reviewId === null ? null : ($savedReview['items'] ?? []),
                     'reviewNotice' => $reviewId === null ? null : ($savedReview['notice'] ?? 'This review expired. Choose what you’d like to add.')])
                 ->header('Cache-Control', 'private, no-store');

@@ -19,9 +19,13 @@
         <p class="repeat-change" role="alert">{{ $reviewNotice }}</p>
     @endif
     @unless($ready)<p class="notice">Checkout is paused. You can still visit the shops below.</p>@endunless
-    <p class="repeat-resumed" data-repeat-resumed role="status" hidden>Choices restored. Review today’s prices and delivery.</p>
+    <p class="repeat-resumed" data-repeat-resumed role="status" @unless($sessionExpired) hidden @endunless>
+        @if($sessionExpired)Your page expired. Review the current choices before adding to your bag.@endif
+    </p>
     <form action="{{ route('marketplace.public.account.shop-again', ['id' => $order->id, 'review' => $reviewId]) }}" method="post" autocomplete="off"
-        data-shop-again data-repeat-draft="{{ $draftKey }}" data-repeat-owner="{{ $draftOwner }}" @if($review !== null && $reviewId === null) data-repeat-expired @endif>
+        data-shop-again data-repeat-draft="{{ $draftKey }}" data-repeat-owner="{{ $draftOwner }}"
+        data-repeat-submitted="{{ $submittedDraftKey }}" @if($sessionExpired) data-repeat-session-expired @endif
+        @if($review !== null && $reviewId === null) data-repeat-expired @endif>
         @csrf
         <input type="hidden" name="attempt" value="{{ $attempt }}">
         <div class="repeat-items">

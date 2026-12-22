@@ -97,8 +97,19 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->respond(function (\Symfony\Component\HttpFoundation\Response $response, Throwable $exception, Request $request) {
             if ($response->getStatusCode() !== 419
                 || ! $request->isMethod('POST')
-                || $request->expectsJson()
-                || ! $request->routeIs('proposals.unlock', 'proposals.accept', 'proposals.checkout')
+                || $request->expectsJson()) {
+                return $response;
+            }
+
+            if ($request->routeIs('marketplace.public.account.shop-again') && config('marketplace.shop_again')
+                && preg_match('/^[1-9][0-9]{0,17}$/D', (string) $request->route('id'))) {
+                // Discard the rejected form. The fresh GET checks ownership and rebuilds every offer.
+                return redirect()->to(route('marketplace.public.account.shop-again', [
+                    'id' => $request->route('id'), 'session_expired' => 1,
+                ], false), 303)->header('Cache-Control', 'no-store, private');
+            }
+
+            if (! $request->routeIs('proposals.unlock', 'proposals.accept', 'proposals.checkout')
                 || ! in_array(strtolower($request->getHost()), (array) config('evergrove.hosts', []), true)) {
                 return $response;
             }

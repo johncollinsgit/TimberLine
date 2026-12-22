@@ -1,7 +1,7 @@
 const drafts = 'marketplace:repeat-review:';
 const visit = 'marketplace:repeat-visit';
 const lifetime = 20 * 60 * 1000;
-const reviewPath = /^\/account\/orders\/[1-9]\d*\/shop-again(?:\?review=[\da-f-]{36})?$/i;
+const reviewPath = /^\/account\/orders\/[1-9]\d*\/shop-again(?:\?(?:review=[\da-f-]{36}|session_expired=1))?$/i;
 
 function read(key) {
     try {
@@ -19,7 +19,8 @@ function keep(key, value) {
 
 export function mountRepeatDraft(form, cards) {
     const key = drafts + form.dataset.repeatDraft;
-    const saved = read(key);
+    const submitted = drafts + form.dataset.repeatSubmitted;
+    const saved = (form.hasAttribute('data-repeat-session-expired') ? read(submitted) : undefined) ?? read(key);
     let restored = false;
     if (saved && !form.hasAttribute('data-repeat-expired')) {
         for (const card of cards) {
@@ -36,7 +37,11 @@ export function mountRepeatDraft(form, cards) {
             });
         }
     }
-    if (restored && !document.querySelector('.repeat-change')) document.querySelector('[data-repeat-resumed]').hidden = false;
+    if (restored && !document.querySelector('.repeat-change')) {
+        const banner = document.querySelector('[data-repeat-resumed]');
+        banner.textContent = 'Choices restored. Review today’s prices and delivery.';
+        banner.hidden = false;
+    }
     form.querySelectorAll('[data-agree]').forEach(agreement => { agreement.checked = false; });
 
     const save = () => {
@@ -48,10 +53,11 @@ export function mountRepeatDraft(form, cards) {
             },
         ]));
         keep(key, {rows});
+        return rows;
     };
     form.addEventListener('input', save);
     form.addEventListener('change', save);
-    form.addEventListener('submit', save);
+    form.addEventListener('submit', () => keep(submitted, {rows:save()}));
     form.addEventListener('click', event => {
         const link = event.target.closest('a[data-repeat-visit], .repeat-product a.order-maker-link');
         if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target) return;
