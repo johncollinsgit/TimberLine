@@ -28,6 +28,8 @@ This is the product plan for the period between market days. Keep the [invited p
 
 Open an application to offer a space. Application answers and organizer-only scoring each have their own section. After saving or correcting a decision, return to the same application. The maker sees only the decision and their message. Confirming adds the maker to the roster. Assign booth then opens the confirmed maker’s row on the map. Only the organizer can save an assignment.
 
+Assigning, moving or clearing a confirmed maker’s booth refreshes one in-app notification for that shop and date. **View booth** opens the maker’s current assignment. An unchanged save keeps the notification’s read status. The link follows the roster, including dates without online pickup, and the notification is hidden when participation ends. Application email and text choices still apply to application decisions.
+
 ### Top Maker private pilot
 
 The optional `MARKETPLACE_TOP_MAKER_PREVIEW` flag defaults to false. Approved owners can open More → Top Maker when enabled. Only the shop owner and authorized operations team can review progress or a correction request. The private pilot grants no public badge, money, discount or search boost. Establish timing coverage and review the impact on shipping and studio pickup shops before considering any award.

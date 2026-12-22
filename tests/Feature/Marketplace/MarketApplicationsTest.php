@@ -394,7 +394,7 @@ test('an encrypted draft, review, offer and separate maker confirmation produce 
     $this->withSession($this->org)->post($this->manage.'/booths', $booth)->assertSessionHasNoErrors();
     $this->post($this->manage.'/booths', $booth)->assertConflict();
     $this->get($this->manage)->assertOk()->assertSee('A4 · current')->assertSee('0 fully paid, confirmed booths')->assertSee('$0.00');
-    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSee('booth A4');
+    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSeeText('Booth A4');
     $this->post($this->host.'/maker/'.$this->shop->id.'/markets', ['market_id' => $this->market->id, 'action' => 'withdraw'])->assertRedirect();
     expect(MakerApplication::sole()->status)->toBe('withdrawn');
 });
@@ -434,7 +434,40 @@ test('a decision returns to the same application and keeps public feedback separ
     $confirmed = $this->withSession($this->org)->get($target)->assertOk()->assertSeeInOrder(['Assign booth', 'Application answers', 'Letterpress stationery']);
     $capture($confirmed, 'confirmed');
     $this->post($this->manage.'/booths', ['maker_id' => $this->shop->id, 'revision' => 1, 'booth' => 'A4'])->assertSessionHasNoErrors();
-    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSee('booth A4')->assertDontSee('Internal note');
+    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSeeText('Booth A4')->assertDontSee('Internal note');
+    $this->get($this->host.'/account/notifications')->assertOk()
+        ->assertSeeText('Space offered')->assertDontSeeText('awaiting your confirmation')->assertSeeText('Booth updated');
+});
+
+test('confirmed makers get one booth alert for the current assignment even on a market without pickup', function () {
+    $alerts = $this->host.'/account/notifications';
+    $boothPage = $this->apply.'?maker='.$this->shop->id.'#your-booth';
+    $this->market->makers()->attach($this->shop->id, ['status' => 'approved']);
+    $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertSessionHasNoErrors();
+    $first = ['maker_id' => $this->shop->id, 'revision' => 1, 'booth' => 'A2'];
+    $this->post($this->manage.'/booths', $first)->assertRedirect($this->manage.'#booths')->assertSessionHasNoErrors();
+    $this->get($alerts)->assertOk()->assertDontSeeText('Booth updated');
+    $notices = fn () => DB::table('marketplace_customer_notifications')->where('kind', 'maker_booth');
+    $notice = $notices()->sole();
+    expect($notice->identity_id)->toBe($this->member->id);
+    $this->withSession($this->owner)->get($alerts)->assertOk()->assertSee('Paper fair · Linwood Studio · Booth updated')->assertSee($boothPage);
+    $this->get($this->apply)->assertOk()->assertSee('id="your-booth"', false)->assertSeeText('Booth A2');
+    $this->post($alerts.'/'.$notice->event_key.'/read')->assertRedirect();
+    expect($notices()->sole()->read_at)->not->toBeNull();
+
+    $this->withSession($this->org)->post($this->manage.'/booths', $first + ['previous' => 'A2'])->assertSessionHasNoErrors();
+    expect($notices()->sole()->read_at)->not->toBeNull();
+    $this->post($this->manage.'/booths', array_replace($first, ['previous' => 'A2', 'booth' => 'A4']))->assertSessionHasNoErrors();
+    $this->post($this->manage.'/booths', $first)->assertConflict();
+    expect($notices()->sole()->event_key)->toBe($notice->event_key)
+        ->and($notices()->sole()->read_at)->toBeNull();
+    $this->withSession($this->owner)->get($boothPage)->assertOk()->assertSeeText('Booth A4')->assertDontSeeText('Booth A2');
+
+    $this->withSession($this->org)->post($this->manage.'/booths', array_replace($first, ['previous' => 'A4', 'booth' => '']))->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSeeText('Booth pending')->assertDontSeeText('Booth A4');
+    $this->market->makers()->updateExistingPivot($this->shop->id, ['status' => 'withdrawn']);
+    $this->get($alerts)->assertOk()->assertDontSeeText('Booth updated');
+    $this->get($this->apply)->assertOk()->assertDontSee('id="your-booth"', false);
 });
 
 test('a cancellation notice closes intake even for a form loaded while the date was open', function () {
