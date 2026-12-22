@@ -1,3 +1,7 @@
+## Maker & Basket · Answer a video question · December 21, 2026
+
+A shop owner can choose **Reply as maker** on a Short or longer video. Check the quoted question and shop name, or switch to Yourself. Close one reply and start another without carrying over text or consent. **Resume reply** brings the draft back while the page stays open. Sending keeps the player in place.
+
 ## Maker & Basket · Blocking a profile · December 21, 2026
 
 Use **Profile options** on a shopper’s page to block them. A private shopper can do this without setting a public name. **Friends** lists profiles you blocked and lets you unblock them. Threads and Shorts show only the comments available to the signed-in viewer. Counts, badges and links follow that same rule.

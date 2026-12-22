@@ -419,6 +419,38 @@ test('pinning a much older comment preserves a direct link on either side of a p
     }
 });
 
+it('offers shop replies only to the active owner of the featured maker and rechecks that role on send', function (string $format) {
+    $this->film->update(['format' => $format]);
+    $studio = $this->maker->replicate();
+    $studio->fill(['name' => 'Also clay', 'slug' => 'also-clay'])->save();
+    $owner = ['identity_id' => $this->other->id, 'role' => 'owner', 'active' => true];
+    Membership::create([...$owner, 'maker_id' => $studio->id]);
+    ($this->asMember)($this->shopper)->post($this->postUrl, $this->question)->assertRedirect();
+    $question = CommunityEntry::sole();
+    $this->actingAs($this->operator)->post($this->review.'/'.$question->id, ['action' => 'approve'])->assertRedirect();
+
+    ($this->asMember)($this->other)->get($this->page)->assertSee('data-reply-to="'.$question->id.'"', false)
+        ->assertDontSee('data-reply-actor', false);
+    $membership = Membership::create([...$owner, 'maker_id' => $this->maker->id]);
+    $actor = 'maker:'.$this->maker->id;
+    $this->get($this->page)->assertSee('data-reply-actor="'.$actor.'"', false)
+        ->assertDontSee('data-reply-actor="maker:'.$studio->id.'"', false)->assertSeeText('Reply as maker');
+    $reply = [...$this->question, 'reply_to' => $question->id, 'actor' => $actor,
+        'request_key' => (string) Str::uuid(), 'body' => 'Carolina red clay.'];
+    $membership->update(['active' => false]);
+    $this->postJson($this->postUrl, $reply)->assertForbidden();
+    $this->get($this->page)->assertDontSee('data-reply-actor', false);
+    $this->assertDatabaseCount('marketplace_community_entries', 1);
+    $membership->update(['active' => true]);
+    $this->postJson($this->postUrl, $reply)->assertOk()->assertJsonPath('status', 'pending');
+    $this->postJson($this->postUrl, $reply)->assertOk();
+    $answer = CommunityEntry::where('parent_id', $question->id)->sole();
+    expect($answer->public_name)->toBe('Clay studio')->and($answer->maker_id)->toBe($this->maker->id);
+    $this->post($this->review.'/'.$answer->id, ['action' => 'approve'])->assertRedirect();
+    ($this->asMember)($this->shopper)->get($this->page)->assertSeeText($answer->body)->assertSeeText('Clay studio');
+    Http::assertNothingSent();
+})->with(['short', 'long']);
+
 it('opens only the signed-in recipient’s video notice, keeps other notices unread and returns to the same page', function (string $format) {
     $this->film->update(['format' => $format]);
     Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->other->id, 'role' => 'owner', 'active' => true]);
@@ -435,8 +467,17 @@ it('opens only the signed-in recipient’s video notice, keeps other notices unr
     $this->get($alerts.'?messages=1')->assertDontSee($open)->assertDontSeeText($question->body);
     expect($notices->inbox($this->other)->where('event_key', $event->event_key)->sole()->read_at)->toBeNull();
     $location = $this->post($open, ['page' => 3])->assertStatus(303)->headers->get('Location');
-    $this->get($location)->assertOk()->assertSee($alerts.'?page=3#video-notice-'.$question->id, false)
+    if (getenv('BASKET_PREVIEW_FIXTURES') && $format === 'long') {
+        config(['marketplace.basket_design_preview' => true]);
+        $this->withVite();
+    }
+    $discussion = $this->get($location)->assertOk()->assertSee($alerts.'?page=3#video-notice-'.$question->id, false)
         ->assertSee('data-focus-answer', false)->assertSee('Back to notifications')->assertDontSee($event->event_key);
+    if (getenv('BASKET_PREVIEW_FIXTURES') && $format === 'long') {
+        $directory = storage_path('framework/testing/basket-review');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+        file_put_contents($directory.'/video-alert-long.html', $discussion->getContent());
+    }
     expect($notices->inbox($this->other)->where('event_key', $event->event_key)->sole()->read_at)->not->toBeNull();
     $this->post($this->postUrl, [...$this->question, 'reply_to' => $question->id, 'actor' => 'maker:'.$this->maker->id,
         'request_key' => (string) Str::uuid(), 'body' => 'Carolina red clay.'])->assertRedirect();

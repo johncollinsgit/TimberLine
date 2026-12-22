@@ -102,7 +102,13 @@ Run the guest browser case with CLIP_GUEST_ONLY=1 and set GUEST_OUTPUT to a loca
 
 Build Vite and run BasketWatchTest, ClipShopTest, CustomerFavoritesTest, VideoCommentsTest and CommunityTest with BASKET_PREVIEW_FIXTURES=1. Run node scripts/qa/marketplace-basket-watch.mjs to test the return trip in Chromium and WebKit with a local video and rendered pages. CLIP_ITEM_ONLY=1 selects the product flow. CLIP_ITEM_OUTPUT sets the capture prefix. The isolated application tests cover the underlying preference, response and visibility rules.
 
-## Shorts questions and replies
+## Video questions and replies
+
+On a video from a shop you actively own, **Reply as maker** selects that shop. The reply composer shows the question and the public author. You can still select Yourself. Other viewers start with a personal reply. The server checks current authority, blocks, the video edition and the parent again at submission. Only an approved reply can alert the shopper.
+
+Each unfinished comment or reply keeps its text, public name, author, consent choice and retry key separately in the open page. Close a reply to return to the original comment. **Resume reply** reopens that question’s draft. Leaving or refreshing the page clears drafts. A long video stays in place while sending and offers **Write another** after confirmation.
+
+Run VideoCommentsTest with BASKET_PREVIEW_FIXTURES=1 after a Vite build. Then run node scripts/qa/marketplace-video-alerts.mjs. It uses local pages and a synthetic film to check questions, separate drafts, interrupted delivery, reply alerts and paused playback. The application tests cover persistence, loss of shop permissions, duplicate requests and moderation.
 
 In a Short, Ask opens the discussion without leaving the player. The consent checkbox and Send button appear while composing. The public name is optional. Expand community rules for details. A successful submission shows its moderation status and offers My contributions or Back to video. Drafts stay in the open page only. Closing and reopening the sheet keeps unsent text. Reloading the page discards it.
 
