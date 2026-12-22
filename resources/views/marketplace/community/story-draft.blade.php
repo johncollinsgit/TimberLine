@@ -11,6 +11,7 @@
     const expected = input('photo_expected');
     const createShort = form.querySelector('.studio-tools a');
     let missingLinks = false;
+    let missingProduct = false;
     const image = form.querySelector('[data-photo-preview]');
     const resume = form.querySelector('[data-resume]');
     const storageKey = 'mm:story:' + input('draft_scope').value;
@@ -78,7 +79,8 @@
     function showRecovery(restored = false) {
         const missingPhoto = expected?.value === '1' && !photo.files.length;
         const message = missingPhoto ? 'Your draft is missing its photo.' : restored ? 'Draft restored.' : '';
-        notice([message, missingLinks ? 'Check your links and post type.' : ''].filter(Boolean).join(' '));
+        const productWarning = missingProduct && !input('product')?.value ? 'Product unavailable. Choose another or post without it.' : '';
+        notice([message, productWarning, missingLinks ? 'Check your links and post type.' : ''].filter(Boolean).join(' '));
     }
 
     function restore() {
@@ -101,7 +103,8 @@
                 const field = input(name);
                 if (!field || (field.type === 'hidden' && field.value !== value) ||
                     (field.options && !Array.from(field.options).some(o => o.value === value))) {
-                    missingLinks = true;
+                    if (name === 'product' && value) missingProduct = true;
+                    else missingLinks = true;
                     continue;
                 }
                 field.value = value;
@@ -124,6 +127,12 @@
     preview();
     form.addEventListener('input', () => { format(); save(); });
     form.addEventListener('change', () => { format(); save(); });
+    input('product')?.addEventListener('change', () => {
+        if (missingProduct) {
+            missingProduct = false;
+            showRecovery();
+        }
+    });
     photo?.addEventListener('change', () => { preview(); showRecovery(); });
     function clearPhoto() {
         photo.value = alt.value = '';

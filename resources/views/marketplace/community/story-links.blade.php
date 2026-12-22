@@ -29,6 +29,16 @@
                 </a>
                 @continue
             @endif
+            @if(isset($destination['price']))
+                <a class="studio-product" href="{{ $destination['url'] }}">
+                    @if(!empty($destination['photo']))
+                        <img src="{{ $destination['photo'] }}" alt="" width="58" height="58" loading="lazy" referrerpolicy="no-referrer">
+                    @endif
+                    <span>{{ $destination['label'] }}<b>{{ $destination['price'] }}</b></span>
+                    <strong>{{ $destination['action'] }}</strong>
+                </a>
+                @continue
+            @endif
             <a href="{{ $destination['url'] }}">
                 @if(!empty($destination['photo']))<img src="{{ $destination['photo'] }}" width="38" height="38" alt="" loading="lazy">@endif
                 <span>{{ $destination['label'] }}</span><strong>{{ $destination['action'] }}</strong>

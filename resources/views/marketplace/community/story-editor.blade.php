@@ -133,12 +133,20 @@
             @if($writingForShop && !$thanks && ($products->isNotEmpty() || $events->isNotEmpty()))
                 <div class="studio-picks">
                     @if($products->isNotEmpty())
-                        <label>Link a product<select name="product">
+                        <label data-product-fallback>Link a product<select name="product">
                             <option value="">No product</option>
                             @foreach($products as $code => $product)
-                                <option value="{{ $code }}" @selected($code === $prior('product'))>{{ $product['label'] }}</option>
+                                <option value="{{ $code }}" @selected($code === $prior('product'))
+                                    data-photo="{{ $product['photo'] ?? '' }}" data-price="{{ $product['price'] ?? '' }}"
+                                    data-source="{{ $product['source'] ?? '' }}">{{ $product['label'] }}</option>
                             @endforeach
                         </select></label>
+                        <button hidden class="studio-product-field" type="button" aria-haspopup="dialog" data-pick-product>
+                            <span>Link a product</span>
+                            <span class="studio-choice"><span data-choice-text>No product</span>
+                                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                            </span>
+                        </button>
                     @endif
                     @if($events->isNotEmpty())
                         <label>Link a market<select name="market">
@@ -157,6 +165,9 @@
         </div>
     </form>
 </section>
+@if($writingForShop && !$thanks && $products->isNotEmpty())
+    @include('marketplace.community.product-picker')
+@endif
 @push('scripts')
     @include('marketplace.community.story-draft')
 @endpush

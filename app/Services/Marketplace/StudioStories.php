@@ -2,6 +2,7 @@
 
 namespace App\Services\Marketplace;
 
+use App\Models\Marketplace\ChannelVariant;
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
@@ -56,11 +57,34 @@ final class StudioStories
         if ($only === null || str_starts_with($only, 'marketplace:')) {
             $items = Listing::publiclyVisible()->where('maker_id', $maker->id)->where('stock_quantity', '>', 0)
                 ->when($only !== null, fn ($q) => $q->whereKey((int) substr($only, 12)))
-                ->orderBy('title')->get(['id', 'slug', 'title', 'variant_label'])
+                ->orderBy('title')->get(['id', 'slug', 'title', 'variant_label', 'images', 'price_cents'])
                 ->mapWithKeys(fn ($item) => ['marketplace:'.$item->id => [
                     'label' => implode(' · ', array_filter([$item->title, $item->variant_label])),
                     'url' => route('marketplace.public.product', $item->slug),
+                    'photo' => is_string($item->images[0] ?? null) ? $item->images[0] : null,
+                    'price' => '$'.number_format($item->price_cents / 100, 2),
                 ]]);
+        }
+        if ($only === null || str_starts_with($only, 'selection:')) {
+            // A post points to the shared option, never to the cheapest sibling or a supplied URL.
+            $rows = ChannelVariant::publiclyVisible()->where('maker_id', $maker->id)
+                ->when($only !== null, fn ($q) => $q->whereKey((int) substr($only, 10)))
+                ->orderBy('title')->orderBy('id')->get(['id', 'title', 'snapshot']);
+            foreach ($rows as $row) {
+                $snapshot = $row->snapshot;
+                $cents = $snapshot['price_cents'] ?? null;
+                if (! ($snapshot['available'] ?? false) || ! is_int($cents) || $cents < 0 || blank($row->title)) {
+                    continue;
+                }
+                $option = $snapshot['option'] ?? null;
+                $items->put('selection:'.$row->id, [
+                    'label' => $row->title.(filled($option) && $option !== 'Default Title' ? ' · '.$option : ''),
+                    'url' => route('marketplace.public.selected-catalog.visit', $row->id),
+                    'photo' => $snapshot['photo'] ?? null,
+                    'price' => '$'.number_format($cents / 100, 2),
+                    'source' => 'Shopify',
+                ]);
+            }
         }
         if ($only === null || str_starts_with($only, 'editorial:')) {
             foreach (app(EditorialShopCatalog::class)->reviewedFor($maker) as $item) {
@@ -69,6 +93,9 @@ final class StudioStories
                     $items->put($id, [
                         'label' => implode(' · ', array_filter([$item['title'], $item['variant_label'] ?? null])),
                         'url' => route('marketplace.public.shop.good', [$maker->slug, $item['slug']]),
+                        'photo' => $item['photo_url'] ?? null,
+                        'price' => isset($item['price_cents'])
+                            ? (($item['price_is_from'] ?? false) ? 'From ' : '').'$'.number_format($item['price_cents'] / 100, 2) : null,
                     ]);
                 }
             }
@@ -82,7 +109,7 @@ final class StudioStories
         $input = $request->validate([
             'story_format' => 'required|in:update,journal',
             'heading' => 'required_if:story_format,journal|nullable|string|max:120',
-            'product' => ['nullable', 'string', 'regex:/^(marketplace|editorial):[1-9][0-9]{0,17}$/D'],
+            'product' => ['nullable', 'string', 'regex:/^(marketplace|editorial|selection):[1-9][0-9]{0,17}$/D'],
             'market' => 'nullable|integer|min:1',
             'neighbor' => 'prohibited',
         ]);
@@ -155,7 +182,17 @@ final class StudioStories
         if ($shop?->status === 'approved' && isset($story['product'])) {
             $product = $this->products($shop, $story['product'])->get($story['product']);
             if ($product) {
+                if ($entry->status === 'published' && str_starts_with($story['product'], 'selection:')) {
+                    $product['url'] = route('marketplace.public.selected-catalog.visit', [
+                        'selection' => (int) substr($story['product'], 10), 'story' => $entry->id,
+                    ]);
+                }
                 $links['product'] = ['action' => 'View product', ...$product];
+            } elseif ($entry->status === 'published' && str_starts_with($story['product'], 'selection:')) {
+                $links['shop'] = [
+                    'label' => 'Option unavailable', 'action' => 'Shop '.$shop->name,
+                    'url' => route('marketplace.public.maker', ['slug' => $shop->slug, 'section' => 'products']).'#maker-goods',
+                ];
             }
         }
         if (! isset($story['event'])) {

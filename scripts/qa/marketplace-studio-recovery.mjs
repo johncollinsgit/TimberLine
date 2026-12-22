@@ -52,7 +52,8 @@ for (const engine of before ? [chromium] : [chromium,webkit]) {
                 const field = name => form.locator('[name='+name+']');
                 const upload = () => field('photo').setInputFiles(resolve(assets,'images/marketplace/categories/ceramics.jpg'));
                 if (role==='maker') {
-                    await field('product').selectOption({index:1});
+                    await form.locator('[data-pick-product]').click();
+                    await page.locator('[data-product-picker] [data-results] button').first().click();
                     await field('market').selectOption({index:1});
                 } else await field('vendor').selectOption({index:1});
                 const key = await field('request_key').inputValue();

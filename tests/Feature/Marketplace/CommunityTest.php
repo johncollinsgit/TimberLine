@@ -12,6 +12,7 @@ use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
@@ -206,6 +207,98 @@ describe('maker workspace posts', function (): void {
             $this->get($thread)->assertOk()->assertSeeText('Booth 9')->assertDontSeeText('Booth B4')->assertDontSeeText('Breakfast bowl');
             $this->event->update(['status' => 'cancelled']);
             $this->get($thread)->assertOk()->assertDontSeeText('Market details')->assertDontSeeText('Booth 9');
+        });
+
+        it('keeps the featured Shopify option with its maker, photo and current price from draft through reopening', function () {
+            Http::fake();
+            $tenant = \App\Models\Tenant::create(['name' => 'Clay shop', 'slug' => 'clay-shop']);
+            $this->maker->update(['tenant_id' => $tenant->id]);
+            $shop = \App\Models\ShopifyStore::create(['tenant_id' => $tenant->id, 'shop_domain' => 'clay.myshopify.com',
+                'store_key' => 'clay', 'store_role' => 'retail', 'installed_at' => now(), 'access_token' => 'synthetic']);
+            $make = function (string $finish, int $id) use ($shop) {
+                return \App\Models\Marketplace\ChannelVariant::create(['maker_id' => $this->maker->id, 'shopify_store_id' => $shop->id,
+                    'shop_domain' => $shop->shop_domain, 'product_id' => '100024', 'variant_id' => (string) $id, 'inventory_item_id' => '7'.$id,
+                    'title' => 'Stoneware cup', 'checked_at' => now(), 'visible' => true,
+                    'snapshot' => ['option' => $finish, 'price_cents' => 2400, 'available' => true,
+                        'stock' => 73381, 'photo' => '/images/marketplace/categories/ceramics.jpg']]);
+            };
+            $cup = $make('Oat', 926171);
+            $other = $make('Moss', 926172);
+            $other->update(['snapshot' => [...$other->snapshot, 'price_cents' => 2800]]);
+            $stale = $make('Old glaze', 926173);
+            $stale->update(['checked_at' => now()->subHours(2)]);
+            $hidden = $make('Hidden finish', 926174);
+            $hidden->update(['visible' => false]);
+            $sold = $make('Sold finish', 926175);
+            $sold->update(['snapshot' => [...$sold->snapshot, 'available' => false]]);
+            $foreign = $make('Other shop finish', 926176);
+            $seller = Maker::create(['slug' => 'elsewhere', 'name' => 'Other shop', 'city' => 'Easley', 'status' => 'approved', 'story' => 'Other pots']);
+            $foreign->update(['maker_id' => $seller->id]);
+            $capture = function ($response, string $name) {
+                if (getenv('STORY_PRODUCT_FIXTURES')) {
+                    $dir = storage_path('framework/testing/basket-review');
+                    \Illuminate\Support\Facades\File::ensureDirectoryExists($dir);
+                    file_put_contents($dir.'/story-product-'.$name.'.html', $response->getContent());
+                }
+            };
+            if (getenv('STORY_PRODUCT_FIXTURES')) {
+                $this->withVite();
+                config(['marketplace.basket_design_preview' => true]);
+            }
+            $editor = $this->get($this->compose)->assertOk();
+            $capture($editor, 'editor');
+            $post = [...$this->note, 'story_format' => 'update', 'body' => 'Oat glaze is back from the kiln.', 'product' => 'selection:'.$cup->id];
+            $this->post($this->compose, [...$post, 'product' => null, 'request_key' => (string) Str::uuid()])->assertRedirect();
+            $plain = CommunityEntry::sole();
+            $this->actingAs($this->operator)->post($this->review.'/'.$plain->id, ['action' => 'approve'])->assertRedirect();
+            $capture($this->get($this->community.'/posts/'.$plain->id)->assertOk(), 'plain');
+            $editor->assertSeeText('Stoneware cup · Oat')->assertSeeText('Stoneware cup · Moss')->assertSeeText('Breakfast bowl')
+                ->assertDontSee('926171')->assertDontSee('73381')->assertDontSee('clay.myshopify.com');
+            foreach ([$foreign, $hidden, $sold, $stale] as $invalid) {
+                $editor->assertDontSee($invalid->snapshot['option']);
+                $this->post($this->compose, [...$post, 'product' => 'selection:'.$invalid->id])->assertSessionHasErrors('product');
+            }
+            $this->post($this->compose, $post)->assertRedirect($this->community.'/mine');
+            $this->post($this->compose, $post)->assertRedirect($this->community.'/mine');
+            $entry = CommunityEntry::where('status', 'pending')->sole();
+            expect($entry->story_context)->toBe(['format' => 'update', 'product' => $post['product']]);
+            $review = $this->review.'/'.$entry->id;
+            $thread = $this->community.'/posts/'.$entry->id;
+            $url = $this->market.'/shop/store/'.$cup->id;
+            $this->get($this->compose.'?revise='.$entry->id)->assertSee('value="'.$post['product'].'" selected', false);
+            $cup->update(['snapshot' => [...$cup->snapshot, 'available' => false]]);
+            $this->post($review, ['action' => 'approve'])->assertConflict();
+            $this->get($this->community.'/mine')->assertSeeText('Fix post');
+            $this->get($thread)->assertNotFound();
+            $cup->update(['snapshot' => [...$cup->snapshot, 'available' => true, 'price_cents' => 2600]]);
+            $this->post($review, ['action' => 'approve'])->assertRedirect();
+            $this->get($this->community.'/mine')->assertOk();
+            $this->withSession(['marketplace_identity' => $this->other->id]);
+            $storyUrl = $url.'?story='.$entry->id;
+            $public = $this->get($thread)->assertOk()->assertSee($storyUrl)->assertSeeText('Stoneware cup · Oat')
+                ->assertSeeText('$26.00')->assertDontSeeText('$24.00')->assertDontSee('926171')->assertDontSee('73381')
+                ->assertDontSee('clay.myshopify.com')->assertDontSeeText('Moss');
+            $capture($public, 'post');
+            $this->get($this->market.'/stories')->assertSee($storyUrl);
+            $catalog = $this->mock(\App\Services\Marketplace\ShopifySelectedCatalog::class);
+            $this->get($url.'?story='.$plain->id)->assertNotFound();
+            $catalog->shouldReceive('refresh')->once()->with($cup->id);
+            $capture($this->get($storyUrl)->assertOk()->assertSeeText('Oat')->assertSeeText('$26.00'), 'item');
+            $catalog->shouldReceive('refresh')->once()->with($cup->id)->andReturnUsing(function () use ($cup) {
+                $cup->update(['snapshot' => [...$cup->snapshot, 'available' => false]]);
+            });
+            $this->get($storyUrl)->assertRedirect($thread);
+            $unavailable = $this->get($thread)->assertOk()->assertDontSee($url)->assertDontSeeText('Moss')
+                ->assertSeeText($post['body'])->assertSeeText('Shop Clay Studio');
+            $capture($unavailable, 'unavailable');
+            $cup->update(['visible' => false]);
+            $this->get($storyUrl)->assertRedirect($thread);
+            $this->get($url)->assertNotFound();
+            $this->get($thread)->assertDontSee($url)->assertDontSeeText('$26.00');
+            $cup->update(['visible' => true, 'snapshot' => [...$cup->snapshot, 'available' => true]]);
+            $shop->update(['installed_at' => null]);
+            $this->get($thread)->assertDontSee($url)->assertDontSeeText('Stoneware cup');
+            Http::assertNothingSent();
         });
 
         it('rejects foreign products, revoked links and invalid stock before publishing', function () {
