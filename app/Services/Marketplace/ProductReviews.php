@@ -6,6 +6,7 @@ use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Order;
+use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\ProductReview;
 use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Support\Collection;
@@ -49,6 +50,17 @@ final class ProductReviews
             return [$line->id => ['review' => $review, 'stamp' => $retained && $review?->status === 'published'
                 && (int) $line->maker_id === (int) $review->maker_id && (int) $line->listing_id === (int) $review->listing_id]];
         });
+    }
+
+    public function publishedAuthorLine(Identity $buyer, int $review): ?OrderLine
+    {
+        $entry = ProductReview::visibleTo($buyer)->where('identity_id', $buyer->id)->find($review);
+        if (! $entry) {
+            return null;
+        }
+
+        return OrderLine::whereHas('order', fn ($order) => $order->forBuyer($buyer)->where('identity_id', $buyer->id))
+            ->where('maker_id', $entry->maker_id)->where('listing_id', $entry->listing_id)->find($entry->order_line_id);
     }
 
     public function form(Identity $buyer, int $orderId, int $lineId, bool $lock = false): array

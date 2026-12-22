@@ -97,8 +97,17 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->respond(function (\Symfony\Component\HttpFoundation\Response $response, Throwable $exception, Request $request) {
             if ($response->getStatusCode() !== 419
                 || ! $request->isMethod('POST')
-                || $request->expectsJson()
-                || ! $request->routeIs('proposals.unlock', 'proposals.accept', 'proposals.checkout')
+                || $request->expectsJson()) {
+                return $response;
+            }
+
+            if ($request->routeIs('marketplace.public.reviews.store') && config('marketplace.product_reviews')) {
+                // Open a fresh form after an expired session. Keep the failed POST out of session storage.
+                return redirect()->to(route('marketplace.public.reviews.show', [$request->route('orderId'), $request->route('lineId')], false), 303)
+                    ->header('Cache-Control', 'private, no-store');
+            }
+
+            if (! $request->routeIs('proposals.unlock', 'proposals.accept', 'proposals.checkout')
                 || ! in_array(strtolower($request->getHost()), (array) config('evergrove.hosts', []), true)) {
                 return $response;
             }

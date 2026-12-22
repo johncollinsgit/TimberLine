@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Identity;
-use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\ProductReview;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MemberSession;
 use App\Services\Marketplace\ProductReviews;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -16,10 +16,16 @@ class ProductReviewController extends Controller
 {
     public function __construct(private MarketplaceAccess $access, private ProductReviews $reviews) {}
 
-    private function member(Request $request): Identity
+    private function viewer(Request $request): ?Identity
     {
         abort_unless(config('marketplace.product_reviews'), 404);
-        $member = $this->access->identity($request);
+
+        return $this->access->identity($request);
+    }
+
+    private function member(Request $request): Identity
+    {
+        $member = $this->viewer($request);
         abort_unless($member, 403);
 
         return $member;
@@ -27,10 +33,13 @@ class ProductReviewController extends Controller
 
     public function manage(Request $request, int $review)
     {
-        $buyer = $this->member($request);
-        $entry = ProductReview::visibleTo($buyer)->where('identity_id', $buyer->id)->findOrFail($review);
-        $line = OrderLine::whereHas('order', fn ($order) => $order->forBuyer($buyer)->where('identity_id', $buyer->id))
-            ->where('maker_id', $entry->maker_id)->where('listing_id', $entry->listing_id)->findOrFail($entry->order_line_id);
+        $buyer = $this->viewer($request);
+        if (! $buyer && ! $request->expectsJson()) {
+            return MemberSession::orderSignIn('reviewed-'.$review);
+        }
+        abort_unless($buyer, 403);
+        $line = $this->reviews->publishedAuthorLine($buyer, $review);
+        abort_unless($line, 404);
 
         return redirect()->route('marketplace.public.reviews.show', [$line->order_id, $line->id])
             ->header('Cache-Control', 'private, no-store');
@@ -38,19 +47,31 @@ class ProductReviewController extends Controller
 
     public function show(Request $request, int $orderId, int $lineId)
     {
-        $member = $this->member($request);
+        $member = $this->viewer($request);
+        if (! $member && ! $request->expectsJson()) {
+            return MemberSession::orderSignIn('review-'.$orderId.'-'.$lineId);
+        }
+        abort_unless($member, 403);
         $data = $this->reviews->form($member, $orderId, $lineId);
         $review = $data['entry']['review'] ?? null;
         $product = $review?->status === 'published' && ProductReview::visibleTo($member)->whereKey($review->id)->exists()
             ? $review->listing : null;
 
-        return response()->view('marketplace.reviews.form', $data + ['product' => $product, 'restoreDraft' => $request->session()->get('review_attempt') === [$member->id, $orderId, $lineId]])
+        return response()->view('marketplace.reviews.form', $data + [
+            'product' => $product,
+            'draftKey' => hash_hmac('sha256', 'product-review:'.$member->id.':'.$orderId.':'.$lineId, config('app.key')),
+            'restoreDraft' => $request->session()->get('review_attempt') === [$member->id, $orderId, $lineId],
+        ])
             ->header('Cache-Control', 'private, no-store');
     }
 
     public function store(Request $request, int $orderId, int $lineId)
     {
-        $buyer = $this->member($request);
+        $buyer = $this->viewer($request);
+        if (! $buyer && ! $request->expectsJson()) {
+            return MemberSession::orderSignIn('review-'.$orderId.'-'.$lineId, 303);
+        }
+        abort_unless($buyer, 403);
         try {
             $data = $request->validate(['rating' => 'required|integer|between:1,5', 'body' => 'required|string|max:1500',
                 'public_review' => 'accepted'], ['public_review.accepted' => 'Confirm you want to share a public review.']);
@@ -60,7 +81,8 @@ class ProductReviewController extends Controller
                 throw $exception;
             }
 
-            return back()->withErrors($exception->errors())->withInput($request->only('rating', 'body'))
+            return redirect()->route('marketplace.public.reviews.show', [$orderId, $lineId], 303)
+                ->withErrors($exception->errors())->withInput($request->only('rating', 'body'))
                 ->with('review_attempt', [$buyer->id, $orderId, $lineId]);
         }
 
