@@ -56,7 +56,7 @@
             ['New shops in suggestions', 'new', 'slots'],
             ['Video alerts muted', 'muted', 'joined'],
             ['Members blocking someone', 'blocked', 'joined'],
-        ], 'The first set of Following suggestions each day counts once per member. Alert and block totals reflect current settings.'],
+        ], 'The first set of Following suggestions each day counts once per member. Each member with all video alerts off or a muted video counts once. Block totals reflect current settings.'],
     ];
 @endphp
 <section class="return-report">

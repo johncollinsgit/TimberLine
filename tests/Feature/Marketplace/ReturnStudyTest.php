@@ -378,10 +378,14 @@ it('measures one invited cohort across different first visits, questions, mutes 
         $this->withSession(['marketplace_identity' => $person->id])->get($this->base.'/stories')->assertOk();
     }
     $people[3]->update(['video_notices_muted_at' => now()]);
+    $videoPreferences = app(\App\Services\Marketplace\VideoAlertPreferences::class);
+    $videoPreferences->set($people[3], $film->id, false);
+    $videoPreferences->set($people[4], $film->id, false);
+    $videoPreferences->set($this->vendor, $film->id, false);
     DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $people[0]->id, 'high_id' => $people[6]->id, 'high_blocked' => true]);
     $this->travel(20)->days();
     expect(($this->stats)())->toMatchArray(['joined' => 8, 'visitors' => 8, 'day7' => 8, 'back7' => 4, 'day28' => 8, 'back28' => 6,
-        'questions' => 8, 'answered' => 6, 'helpful' => 4, 'opened' => 5, 'muted' => 1, 'blocked' => 1, 'new' => 5, 'slots' => 8]);
+        'questions' => 8, 'answered' => 6, 'helpful' => 4, 'opened' => 5, 'muted' => 2, 'blocked' => 1, 'new' => 5, 'slots' => 8]);
     $this->actingAs($this->operator)->get($this->report)->assertOk()->assertSee('83.3%')->assertSee('5 of 6')->assertDontSee('top rack');
     ($this->capture)($this->report, 'cohort');
 });
