@@ -8,6 +8,7 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\StoreLink;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Ramsey\Uuid\Uuid;
@@ -76,10 +77,15 @@ class PurchaseHistory
         $this->notes($customer)->where('uuid', $uuid)->firstOrFail()->delete();
     }
 
+    public function hostedCheckouts(Identity $customer): Builder
+    {
+        return Checkout::where('provider', MarketplaceHostedShopify::PROVIDER)->where('identity_id', $customer->id)
+            ->whereNotNull('paid_at')->whereNotNull('provider_order_gid');
+    }
+
     public function storeReceipts(Identity $customer): iterable
     {
-        $checkouts = Checkout::where('provider', MarketplaceHostedShopify::PROVIDER)->where('identity_id', $customer->id)
-            ->whereIn('status', ['paid', 'partially_refunded'])->whereNotNull('paid_at')->whereNotNull('provider_order_gid')
+        $checkouts = $this->hostedCheckouts($customer)->whereIn('status', ['paid', 'partially_refunded'])
             ->latest('paid_at')->cursor();
         foreach ($checkouts as $checkout) {
             $receipt = $checkout->provider_cart['receipt'] ?? [];

@@ -330,6 +330,43 @@ describe('maker workspace posts', function (): void {
             $this->get($start)->assertOk()->assertSeeText('Write a recap')->assertDontSeeText('Submit for review')->assertDontSee('Booth B4');
         });
 
+        it('lets an organizer correct a pending introduction when the market is canceled', function () {
+            if (getenv('BOOTH_LINK_FIXTURES')) {
+                $this->withVite();
+                config(['marketplace.basket_design_preview' => true]);
+            }
+            $this->withSession(['marketplace_identity' => $this->other->id])
+                ->post($this->storyRoute, $this->intro)->assertRedirect();
+            $entry = CommunityEntry::sole();
+            app(\App\Services\Marketplace\MarketNotices::class)
+                ->save('market:'.$this->event->id, $this->event->id, ['notice_text' => 'Closed for storms.', 'notice_type' => 'cancelled'], false);
+
+            $this->get($this->storyRoute.'?introduce='.$this->maker->id)->assertOk()
+                ->assertSeeText('This market date was canceled.')->assertSeeText('Write a market update')->assertDontSeeText('Submit for review');
+            $this->post($this->storyRoute, [...$this->intro, 'request_key' => (string) Str::uuid()])->assertSessionHasErrors('story_format');
+            $mine = $this->get($this->community.'/mine')->assertOk()->assertSeeText('Fix post')->assertSeeText('Share a market update instead.');
+            $review = $this->review.'/'.$entry->id;
+            $this->actingAs($this->operator)->post($review, ['action' => 'approve'])->assertConflict();
+            $editor = $this->get($this->storyRoute.'?revise='.$entry->id)->assertOk()->assertSeeText($entry->body)
+                ->assertSee('name="story_format" value="update"', false)->assertDontSee('name="vendor"', false);
+            if (getenv('BOOTH_LINK_FIXTURES')) {
+                $path = storage_path('framework/testing/basket-review');
+                \Illuminate\Support\Facades\File::ensureDirectoryExists($path);
+                \Illuminate\Support\Facades\File::put($path.'/booth-link-cancelled-mine.html', $mine->getContent());
+                \Illuminate\Support\Facades\File::put($path.'/booth-link-cancelled-editor.html', $editor->getContent());
+            }
+
+            $update = [...$this->intro, 'edit_entry' => $entry->id, 'story_version' => 0, 'story_format' => 'update',
+                'body' => 'We will announce a new date soon.'];
+            $this->post($this->storyRoute, $update)->assertRedirect($this->community.'/mine');
+            expect(CommunityEntry::sole()->id)->toBe($entry->id);
+            expect($entry->refresh()->story_context)->not->toHaveKey('vendor');
+            $this->post($review, ['action' => 'approve', 'story_version' => 1])->assertRedirect();
+            $this->withSession(['marketplace_identity' => $this->shopper->id])
+                ->get($this->community.'/posts/'.$entry->id)->assertOk()
+                ->assertSeeText('Market canceled')->assertSeeText($update['body'])->assertDontSeeText('Find booth');
+        });
+
         it('lets a shopper find the latest confirmed booth from a published introduction', function () {
             config(['marketplace.basket_design_preview' => true]);
             \Illuminate\Support\Facades\Http::preventStrayRequests();
@@ -380,10 +417,20 @@ describe('maker workspace posts', function (): void {
 
             $notice = app(\App\Services\Marketplace\MarketNotices::class);
             $notice->save('market:'.$this->event->id, $this->event->id, ['notice_text' => 'Closed for storms.', 'notice_type' => 'cancelled'], false);
-            $this->get($thread)->assertOk()->assertSeeText('Market details')->assertDontSeeText('Find booth')->assertDontSeeText('Booth C12');
+            $cancelledPost = $this->get($thread)->assertOk()->assertSeeText('Market canceled')->assertSeeText('Original post')
+                ->assertSeeText('Market details')->assertSee($eventUrl, false)->assertDontSee($boothLink, false)
+                ->assertDontSeeText('Find booth')->assertDontSeeText('Visit maker')->assertDontSeeText('Booth C12');
+            $capture($cancelledPost, 'cancelled-post');
             $cancelled = $this->get($focusUrl)->assertOk()->assertSeeText('Closed for storms.')->assertDontSeeText('Booth C12');
+            $capture($this->get($eventUrl)->assertOk()->assertSeeText('Closed for storms.'), 'cancelled-date');
             expect($cancelled->viewData('makers')->first()['slug'])->toBe($first->slug);
+            CommunityPhoto::create(['entry_id' => $entry->id, 'alt' => 'Clay Studio', 'jpeg' => base64_encode('fixture')]);
+            $this->event->makers()->updateExistingPivot($this->maker->id, ['booth' => null]);
+            $this->getJson($this->community.'/entries/'.$entry->id)->assertOk()
+                ->assertJsonPath('caption', 'This market date was canceled.');
+            $this->event->makers()->updateExistingPivot($this->maker->id, ['booth' => 'C12']);
             $notice->save('market:'.$this->event->id, $this->event->id, [], true);
+            $this->get($thread)->assertOk()->assertSeeText('Find booth')->assertDontSeeText('Market canceled');
 
             \App\Models\Marketplace\MarketOrganizer::where('market_id', $this->event->id)->update(['status' => 'declined']);
             $fallback = $this->get($focusUrl)->assertOk()->assertViewIs('marketplace.market-event')
