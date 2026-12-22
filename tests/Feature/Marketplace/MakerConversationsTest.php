@@ -31,6 +31,7 @@ beforeEach(function () {
     $this->workspace = $this->host.'/maker/'.$this->shop->id;
     $this->asMember = fn ($who) => $this->withSession(['marketplace_identity' => $who->id]);
     $this->message = fn ($body) => ['action' => 'send', 'request_id' => (string) Str::uuid(), 'body' => $body];
+    $this->alert = fn ($kind, $event) => $this->host.'/account/notifications/'.hash('sha256', $kind.':'.$event).'/message';
 });
 
 it('keeps follows anonymous until the shopper shares a discoverable name with this shop', function () {
@@ -94,7 +95,8 @@ it('keeps private messages and unread receipts scoped to the viewer, shop and ro
     $room = $this->workspace.'/messages/'.$id;
     ($this->asMember)($this->owner)->get($inbox)->assertOk()->assertSeeText('Shop inboxes')->assertSeeText('1 unread')->assertDontSeeText($note['body']);
     $this->get($audience)->assertOk()->assertSeeText('1 unread')->assertSeeText('Private shopper')->assertDontSeeText('Private buyer');
-    $this->get($this->host.'/account/notifications')->assertOk()->assertSee($room)->assertDontSeeText($note['body']);
+    $this->get($this->host.'/account/notifications')->assertOk()
+        ->assertSee(($this->alert)('maker_chat', DB::table('marketplace_maker_messages')->sole()->id))->assertDontSeeText($note['body']);
     ($this->asMember)($this->other)->get($room)->assertForbidden();
     $this->get($inbox)->assertDontSeeText($this->shop->name);
     ($this->asMember)($this->owner)->get($room)->assertOk()->assertSeeText($note['body']);
@@ -240,16 +242,60 @@ it('shows message notifications and scoped badges and clears only the requested 
     $room = $this->workspace.'/messages/'.$id;
     ($this->asMember)($this->owner)->get($notifications)->assertOk()->assertSeeText('Inbox · 1 unread')->assertSee($filtered)->assertSee('Notifications, 2 unread');
     $this->get($audience)->assertSee('aria-label="1 unread message"', false);
-    $this->get($filtered)->assertOk()->assertSee($room)->assertDontSeeText('Courier note')->assertDontSeeText('A customer followed');
+    $this->get($filtered)->assertOk()->assertSee(($this->alert)('maker_chat', DB::table('marketplace_maker_messages')->sole()->id))
+        ->assertDontSeeText('Courier note')->assertDontSeeText('A customer followed');
     $this->get($room)->assertDontSee('aria-label="1 unread message"', false)->assertSee('Notifications, 1 unread');
     $this->post($room, ($this->message)('Private reply'))->assertRedirect();
-    ($this->asMember)($this->buyer)->get($filtered)->assertSee($this->account)->assertSeeText($this->shop->name)->assertDontSeeText('Private reply')->assertDontSee($room);
+    ($this->asMember)($this->buyer)->get($filtered)->assertSee(($this->alert)('shopper_chat', DB::table('marketplace_maker_messages')->max('id')))
+        ->assertSeeText($this->shop->name)->assertDontSeeText('Private reply')->assertDontSee($room);
     $this->get($inbox)->assertSeeText('1 unread');
     $this->post($this->account, ($this->message)('New note'))->assertRedirect();
     ($this->asMember)($this->owner)->post($notifications.'/read', ['messages' => 1])->assertRedirect($filtered);
     $this->get($inbox)->assertDontSeeText('1 unread')->assertSee('Notifications, 1 unread');
     ($this->asMember)($this->buyer)->get($inbox)->assertSeeText('1 unread');
     $this->get($this->account)->assertDontSee('Notifications, 1 unread');
+    Mail::assertNothingSent();
+});
+
+it('opens the exact private question and answer after newer messages without clearing someone else’s alerts', function () {
+    $notices = $this->host.'/account/notifications';
+    $conversations = app(\App\Services\Marketplace\MakerConversations::class);
+    ($this->asMember)($this->buyer)->post($this->account, ['action' => 'follow_to_chat'])->assertRedirect();
+    $this->post($this->account, ($this->message)('Can I pick up the oak print at the market?'))->assertRedirect();
+    $thread = DB::table('marketplace_maker_conversations')->sole();
+    $question = DB::table('marketplace_maker_messages')->sole()->id;
+    $room = $this->workspace.'/messages/'.$thread->id;
+    ($this->asMember)($this->owner)->post($room, ($this->message)('Yes, I’ll bring the oak print to booth 5.'))->assertRedirect();
+    $reply = DB::table('marketplace_maker_messages')->max('id');
+    for ($i = 1; $i <= 34; $i++) {
+        $conversations->send($this->buyer->id, $this->shop->id, $i % 2 === 0, ($this->message)('Later message '.$i));
+    }
+
+    $buyerAlert = ($this->alert)('shopper_chat', $reply);
+    $makerAlert = ($this->alert)('maker_chat', $question);
+    $where = fn ($actor, $kind) => DB::table('marketplace_customer_notifications')
+        ->where('identity_id', $actor->id)->where('kind', $kind)->whereNull('read_at');
+    $buyerDestination = $this->account.'?message='.$reply.'&alerts=messages&alerts_page=2#message-'.$reply;
+    ($this->asMember)($this->other)->post($buyerAlert)->assertRedirect($notices)->assertSessionHas('status', 'This message is no longer available.');
+    ($this->asMember)($this->buyer)->post($makerAlert)->assertRedirect($notices);
+    $count = $where($this->buyer, 'shopper_chat')->count();
+    $this->post($buyerAlert, ['messages' => 1, 'page' => 2])->assertRedirect($buyerDestination)->assertStatus(303);
+    expect($where($this->buyer, 'shopper_chat')->count())->toBe($count);
+    $this->get($buyerDestination, ['Purpose' => 'prefetch'])->assertOk();
+    expect($where($this->buyer, 'shopper_chat')->count())->toBe($count);
+    $this->get($buyerDestination)->assertOk()->assertSeeText('Yes, I’ll bring the oak print to booth 5.')
+        ->assertSee('id="message-'.$reply.'" class="chat-received chat-focused"', false)->assertDontSeeText('Later message 34')
+        ->assertSee('messages=1&amp;page=2', false)->assertHeader('Referrer-Policy', 'no-referrer');
+    $this->get($buyerDestination)->assertOk();
+    expect($where($this->buyer, 'shopper_chat')->count())->toBe($count - 1);
+
+    $makerDestination = $room.'?message='.$question.'&alerts=all&alerts_page=1#message-'.$question;
+    ($this->asMember)($this->owner)->post($makerAlert)->assertRedirect($makerDestination);
+    $this->get($makerDestination)->assertOk()->assertSeeText('Can I pick up the oak print at the market?')
+        ->assertSee('id="message-'.$question.'" class="chat-received chat-focused"', false);
+    Membership::where('maker_id', $this->shop->id)->update(['active' => false]);
+    $this->post($makerAlert)->assertRedirect($notices);
+    $this->get($makerDestination)->assertForbidden();
     Mail::assertNothingSent();
 });
 

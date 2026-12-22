@@ -5,6 +5,7 @@
     <header class="studio-mine-head">
         <h1>My posts</h1><a class="button compact secondary" href="{{ route('marketplace.public.stories') }}">Browse stories</a>
     </header>
+    @include('marketplace.community.unsent-posts')
     @if(session('story_receipt'))
         @push('scripts')
             <script>
@@ -59,7 +60,7 @@
                 </details>
             @endif
         </article>
-    @empty<p>Your submitted posts and comments will appear here.</p>@endforelse
+    @empty<p>No submitted posts yet.</p>@endforelse
     {{ $entries->links('marketplace.partials.pagination') }}
 </div>
 @endsection

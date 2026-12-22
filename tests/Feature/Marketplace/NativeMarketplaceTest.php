@@ -2763,7 +2763,11 @@ test('native card pilot stops stale form, direct-link and retry after eligibilit
         'signed out' => $this->withSession(['marketplace_identity' => null]),
         'different buyer' => $this->withSession(['marketplace_identity' => $f['identity']->id]),
     };
-    if (in_array($case, ['signed out', 'different buyer'], true)) {
+    if ($case === 'signed out') {
+        $this->get($url)->assertRedirectContains('/account?role=customer&return_to=checkout-');
+        $this->getJson($url)->assertUnauthorized()->assertExactJson(['sign_in' => true]);
+        $this->postJson($recheck)->assertUnauthorized();
+    } elseif ($case === 'different buyer') {
         $this->get($url)->assertNotFound();
         $this->postJson($recheck)->assertNotFound();
     } else {
@@ -3207,7 +3211,16 @@ test('marketplace saved cards use one platform customer and private per-view ses
     config(['marketplace.basket_design_preview' => true]);
     sellerPilotExport($this, 'card-saved', $url);
     $priorSessions = count($state->sessions);
+    $priorIntent = $row->provider_payment_ref;
+    $priorExpiry = $row->expires_at->timestamp;
+    $oneTime = $url.'?payment=one-time';
+    $this->get($oneTime)->assertOk()->assertSeeText('Use a card for this order only.')->assertSeeText('Try saved cards again')
+        ->assertSee('pi_order_secret_test')->assertDontSee('customerSessionClientSecret')->assertSeeText('$12.84');
+    sellerPilotExport($this, 'card-one-time', $oneTime);
+    expect(count($state->sessions))->toBe($priorSessions)->and($row->fresh()->provider_payment_ref)->toBe($priorIntent)
+        ->and($row->fresh()->expires_at->timestamp)->toBe($priorExpiry)->and($shop->deltas)->toBe([-1]);
     $this->withSession(['marketplace_identity' => $f['identity']->id])->get($url)->assertNotFound();
+    $this->get($oneTime)->assertNotFound();
     $this->getJson($url)->assertNotFound();
     $this->withSession(['marketplace_identity' => null])->get($url)->assertRedirectContains('/account?role=customer&return_to=checkout-');
     $this->getJson($url)->assertUnauthorized()->assertExactJson(['sign_in' => true]);

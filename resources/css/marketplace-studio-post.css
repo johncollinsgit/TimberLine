@@ -57,6 +57,15 @@
 .studio-post .studio-fields,.studio-post .studio-tools { min-width:0; max-width:100% }
 .studio-mine .studio-mine-head,.network-banner { display:flex; justify-content:space-between; align-items:center; gap:10px; margin:0 0 12px }
 .studio-mine .studio-mine-head h1,.network-home .network-banner h1 { font-size:clamp(24px,4vw,32px); margin:0 }
+.studio-drafts { margin-block:0 14px; border:1px solid #d7ddcf; border-radius:15px; background:#fffefb; color:#143b30 }
+.studio-drafts header { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:12px 14px; border-radius:14px 14px 0 0; background:#e8ede2 }
+.studio-drafts h2 { font:650 16px/1.25 var(--sans); margin:0 }
+.studio-drafts ul { list-style:none; padding:0; margin:0 }
+.studio-drafts li { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:10px; padding:10px 14px }
+.studio-drafts li+li { border-top:1px solid #dde2d6 }
+.studio-drafts :is(strong,small) { display:block; overflow-wrap:anywhere }
+.studio-drafts small { color:#43584d; line-height:1.35 }
+.studio-drafts li .button { min-height:44px; padding:8px 12px; border-radius:10px; font-size:14px }
 .studio-mine .studio-withdraw summary,.friend-controls summary,.network-members>summary,.network-style>summary { display:list-item; padding:12px; min-height:46px; cursor:pointer; font-size:15px; line-height:1.4; color:#193e31; font-weight:600 }
 .studio-mine .studio-withdraw small,.friend-controls details small { display:block; margin:0 0 8px; font-size:14px }
 .studio-mine .studio-withdraw summary,.friend-controls details summary { color:#853b28 }

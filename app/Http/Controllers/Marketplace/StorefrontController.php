@@ -26,6 +26,7 @@ use App\Services\Marketplace\MarketplaceNativeCheckout;
 use App\Services\Marketplace\MarketplacePilotAccess;
 use App\Services\Marketplace\MarketplaceShopCategories;
 use App\Services\Marketplace\PublicDiscovery;
+use App\Services\Marketplace\ShopAgain;
 use App\Services\Marketplace\ShopifyVideoAttribution;
 use App\Services\Marketplace\StoreProductCards;
 use App\Services\Marketplace\VideoEngagement;
@@ -381,6 +382,8 @@ class StorefrontController extends Controller
             'shopGroups' => app(HostedShopBag::class)->groups($request),
             'shopPayReady' => $native && app(\App\Services\Marketplace\MarketplaceWallet::class)->ready(),
             'paypalReady' => $native && $checkoutReady && app(\App\Services\Marketplace\MarketplacePayPal::class)->ready(),
+            'repeatOwner' => config('marketplace.shop_again') && ($buyer = app(MarketplaceAccess::class)->identity($request))
+                ? ShopAgain::draftOwner($buyer) : null,
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -537,7 +540,8 @@ class StorefrontController extends Controller
         }
 
         $customerSession = null;
-        if (! $checking && ! $paused && ! $request->has('returned') && $attempt->status === 'card_ready'
+        $oneTimeCard = $request->query('payment') === 'one-time' && isset($attempt->provider_cart['stripe_customer']);
+        if (! $oneTimeCard && ! $checking && ! $paused && ! $request->has('returned') && $attempt->status === 'card_ready'
             && isset($attempt->provider_cart['stripe_customer']) && $attempt->expires_at->isFuture()) {
             $customerSession = app(\App\Services\Marketplace\MarketplaceSavedCards::class)
                 ->session($attempt, $viewer);
@@ -546,7 +550,7 @@ class StorefrontController extends Controller
             $paused = ! $checking && $attempt->status === 'card_ready' && ! app(MarketplacePilotAccess::class)->canOffer($attempt);
         }
 
-        return response()->view('marketplace.checkout-status', compact('customerSession', 'attempt', 'choices', 'remaining', 'canViewOrder', 'paused', 'checking', 'makerNames'))
+        return response()->view('marketplace.checkout-status', compact('customerSession', 'oneTimeCard', 'attempt', 'choices', 'remaining', 'canViewOrder', 'paused', 'checking', 'makerNames'))
             ->header('Cache-Control', 'private, no-store');
     }
 

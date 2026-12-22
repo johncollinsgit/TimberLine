@@ -9,6 +9,7 @@
 }
 .shop-again header { margin-bottom:16px; }
 .shop-again .repeat-change { margin:0 0 12px; padding:10px 12px; font-size:.94rem; line-height:1.4; background:#fcf0d7; color:#654319; border-radius:10px; }
+.shop-again .repeat-resumed { margin:0 0 12px; color:#405a49; font-size:.92rem; }
 .repeat-terms summary { display:flex; justify-content:space-between; align-items:center; font-weight:600; cursor:pointer; }
 .repeat-terms summary::-webkit-details-marker { display:none; }
 .repeat-terms summary::after { content:''; width:10px; height:10px; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(45deg); margin:0 5px 5px 10px; }

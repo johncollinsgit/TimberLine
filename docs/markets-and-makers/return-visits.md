@@ -72,6 +72,10 @@ For an idle payment form linked to a Stripe customer, switching apps or leaving 
 
 If the shopper needs to sign in again, the original browser offers **Sign in to continue**. The handoff lasts ten minutes and carries an opaque handle through sign-in. It resolves only for the original buyer, cart, and marketplace store. Reconcile the same payment before opening its form. The original deadline still governs the reservation and the shopper must explicitly confirm any new card attempt. A different buyer or browser returns to the bag.
 
+An in-progress confirmation shows a payment status message and offers **Check payment status** after 12 seconds. That action starts reconciliation for the same checkout once. A late provider response cannot send a second status request from that page. If the payment countdown reaches zero while the wallet sheet is open, leave the sheet in place. Closing it or trying to confirm after expiry checks the original order without offering a fresh payment.
+
+If the saved-card form fails to load, **Pay with a new card** opens one-time card entry using the original payment and total. The switch does not start a new reservation or payment confirmation. A return link can retry the saved-card form. Both paths use the same ownership, expiry, provider and payment checks.
+
 Run the card window browser suite after exporting current fixtures. The offline payment stand-in exercises a simulated app switch, a cached page return, a temporary outage, retry and a rejected member. Validate a physical app switch and wallet handoff separately when testing a supported device. These tests leave the saved-card flag unchanged.
 
 ### Stripe form evidence, December 21, 2026
@@ -86,7 +90,15 @@ When a shopper opens a featured product from a Short, the product question and t
 
 Only a same-tab transition from the product into the matching maker conversation carries playback. Each handoff expires in one minute and contains only the public product path, maker ID and existing clip playback information. No message text, recipient contact details or private message IDs are copied into storage or shared URLs. There is no return prompt on ordinary inbox visits. Browsers that disable tab storage still allow normal messaging.
 
+A shopper can open the item question before the product's JavaScript has loaded. The thread restores the Short only when the referrer, recent same-tab clip handoff and the question's item agree.
+
 Build assets and run BasketWatchTest with BASKET_PREVIEW_FIXTURES=1. Set CLIP_QUESTION_ONLY=1 and run `node scripts/qa/marketplace-basket-watch.mjs` to exercise the Short, follow, cancellation, private send, return and original feed position using isolated pages and a local test video.
+
+**Open message** on a private shop alert goes to the exact incoming question or reply, including messages on older pages. The alert keeps message text and the shopper’s name private. On open, resolve the existing notice key in the signed-in recipient’s conversation and confirm current shop ownership when opening as a maker. The conversation highlights the message and clears that alert after rendering it. **Back to alerts** restores the selected filter and page. Existing invitations still open the thread, and a deleted message or lost permission returns to alerts with a short explanation.
+
+**Reply to question** in a maker’s inbox keeps the original item with the answer. The shopper can open **View question** from that answer to jump to the original message, even after the conversation spans several pages. The link stays inside the private conversation and leaves other alerts unread.
+
+Run MakerConversationsTest for an older reply, a prefetched page, retries, separate unread counts and lost access. BasketWatchTest covers the item-linked question and the separate return to video.
 
 ## Opening video notifications
 
@@ -244,7 +256,10 @@ Build Vite, run ShopAgainTest with BASKET_PREVIEW_FIXTURES=1 and run node script
 - New marketplace checkout lines record the source variant, Shopify variant when present and printed option label in the encrypted checkout snapshot. Receipt metadata is separate from provider requests and the retry fingerprint. A changed product name, changed option or older receipt without enough variant evidence sends the shopper to the current item. Plain items and older receipts with matching Shopify variant IDs remain supported. Existing receipts are never rewritten.
 - Rebuild choices using the current offer, available quantity and local deadline. A previous pickup or delivery method that is no longer offered leaves delivery unselected. A failed offer check carries only selected lines, quantities and delivery choices to the next review for this member and receipt. It never carries old agreements. A shopper must review any revised pickup terms. For invalid quantities, show the required action in place of a partial subtotal. The merchandise subtotal stays visible while the shopper chooses delivery.
 - Offer one optional item from the same maker when a compatible refill has current inventory and delivery. For example, a named scent with a cotton wick can accompany a wick trimmer, and a handmade soap bar can accompany a soap dish. Suggestions never enter the bag automatically.
+- A shopper can open an item or maker from the review and use **Back to Shop again**. The same tab remembers selected products, quantities and delivery choices for 20 minutes for that account and receipt. A new review shows current prices and availability. A closed pickup loses its selection, and an open pickup needs fresh acceptance. The tab keeps no prices, offer tokens, acceptance or payment details in the draft. A successful add clears the draft.
 - Build assets, run `ShopAgainTest` with `BASKET_PREVIEW_FIXTURES=1`, then run `node scripts/qa/marketplace-shop-again.mjs`. The redirected stale-price example changes a candle holder’s price after the shopper selects three and omits a trimmer. Verify the new subtotal and exactly one bag line. Also exercise a moved market, a closed deadline and a fresh explicit shipping choice.
+
+If a shopper adds the suggested item to their bag, **Resume Shop again** returns to the same receipt and choices. The bag keeps the suggestion as a separate item. The review recomputes its prices and pickup details, and the shopper confirms the current pickup terms before adding any more items.
 
 ### Pickup email verification
 
