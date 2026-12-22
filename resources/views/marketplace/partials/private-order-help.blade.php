@@ -4,10 +4,20 @@
     $sameForm = (string) old('order_id') === (string) $order->id
         && (string) old('order_line_id') === (string) $helpLine?->id;
     $supportBrand = ($basketPreview ?? false) ? 'Maker & Basket' : 'Markets & Makers';
+    $helpPage = $forReview ? route('marketplace.public.reviews.show', [$order->id, $helpLine->id])
+        : route('marketplace.public.account.order', $order->id);
+    $helpScope = hash_hmac('sha256', 'order-help:'.session('marketplace_identity').':'.$order->id.':'.$helpLine?->id, config('app.key'));
 @endphp
+@push('head')
+<style>
+.order-help-actions {display:grid;gap:8px}
+.order-help-actions:has([data-order-help-sign-in]:not([hidden])) {grid-template-columns:repeat(2,minmax(0,1fr))}
+.order-help-actions .button {display:flex;align-items:center;justify-content:center;width:100%;min-height:44px}
+</style>
+@endpush
 <details class="order-problem" @if($sameForm) open @endif>
     <summary>{{ ($compactReceipt ?? false) ? 'Report a problem' : 'Report a problem privately' }}</summary>
-    <form class="stack" method="post" action="{{ route('marketplace.public.help.send') }}" data-private-order-help>
+    <form class="stack" method="post" action="{{ route('marketplace.public.help.send') }}" data-private-order-help="{{ $helpScope }}">
         @csrf
         <input type="hidden" name="request_id" value="{{ (string) Str::uuid() }}">
         <input type="hidden" name="order_id" value="{{ $order->id }}">
@@ -17,7 +27,12 @@
             <textarea name="message" rows="3" required minlength="5" maxlength="3000" aria-describedby="support-privacy">{{ $sameForm && is_string(old('message')) ? old('message') : '' }}</textarea>
         </label>
         <small id="support-privacy">Only {{ $supportBrand }} support sees this message.</small>
-        <button type="submit" class="button compact">Send to support</button>
+        <div class="order-help-actions">
+            <div data-order-help-sign-in hidden>
+                <a class="button compact" href="{{ $helpPage }}" target="_blank" rel="noopener">Sign in</a>
+            </div>
+            <button type="submit" class="button compact">Send to support</button>
+        </div>
     </form>
     <p role="status" aria-live="polite" tabindex="-1" hidden></p>
 </details>
@@ -29,6 +44,36 @@
     const submit = form.querySelector('button');
     const message = form.elements.message;
     const status = form.nextElementSibling;
+    const recovery = form.querySelector('[data-order-help-sign-in]');
+    const signIn = recovery.querySelector('a');
+    const signInMessage = 'Your message is still here. Sign in, then return to this tab and try again.';
+    let needsSession = false;
+
+    async function reopenOrder(signal) {
+        const response = await fetch(signIn.href, {mode:'same-origin', redirect:'manual', cache:'no-store', signal});
+        if (response.status === 404) {
+            status.textContent = 'This order isn’t available to the signed-in account. Use the account that placed the order.';
+            return false;
+        }
+        if (response.type === 'opaqueredirect' || [401,403,419].includes(response.status)) {
+            status.textContent = signInMessage;
+            return false;
+        }
+        if (!response.ok) throw new Error();
+        const page = document.createElement('template');
+        page.innerHTML = await response.text();
+        const reopened = page.content.querySelector('[data-private-order-help]');
+        const token = reopened?.elements._token?.value;
+        if (!token || reopened.dataset.privateOrderHelp !== form.dataset.privateOrderHelp) {
+            status.textContent = signInMessage;
+            return false;
+        }
+        form.elements._token.value = token;
+        needsSession = false;
+        recovery.hidden = true;
+        return true;
+    }
+
     form.addEventListener('submit', async event => {
         event.preventDefault();
         if (submit.disabled) return;
@@ -40,6 +85,7 @@
         status.hidden = true;
         let sent = false;
         try {
+            if (needsSession && !await reopenOrder(request.signal)) return;
             const response = await fetch(form.action, {
                 method:'POST', mode:'same-origin', redirect:'error', signal:request.signal,
                 headers:{Accept:'application/json'}, body:new FormData(form),
@@ -58,7 +104,13 @@
             } else if (response.status === 422) {
                 status.textContent = 'Describe the problem in 5 to 3,000 characters.';
             } else if ([401,403,419].includes(response.status)) {
-                status.textContent = 'Your session expired. Sign in again before sending.';
+                needsSession = true;
+                recovery.hidden = false;
+                status.textContent = signInMessage;
+            } else if (response.status === 404) {
+                status.textContent = 'This order isn’t available to the signed-in account. Use the account that placed the order.';
+                needsSession = true;
+                recovery.hidden = false;
             } else if (response.status === 409) {
                 status.textContent = 'Your earlier message was received. Send these changes as a new request.';
                 form.elements.request_id.value = @json((string) Str::uuid());
@@ -67,7 +119,8 @@
                 throw new Error();
             }
         } catch {
-            status.textContent = 'We couldn’t confirm delivery. Retry with the same message.';
+            status.textContent = needsSession ? 'We couldn’t reopen this order. Check your connection and try again.'
+                : 'We couldn’t confirm delivery. Retry with the same message.';
         } finally {
             clearTimeout(timeout);
             if (!sent) {
@@ -76,8 +129,10 @@
                 if (submit.textContent === 'Sending…') submit.textContent = 'Try again';
             }
             status.hidden = false;
-            status.focus({preventScroll:true});
-            status.scrollIntoView({block:'nearest'});
+            submit.classList.toggle('secondary', needsSession);
+            const focus = needsSession ? signIn : status;
+            focus.focus({preventScroll:true});
+            focus.scrollIntoView({block:'nearest'});
         }
     });
 })();
