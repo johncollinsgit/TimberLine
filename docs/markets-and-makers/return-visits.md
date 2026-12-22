@@ -146,6 +146,8 @@ In a Short, Ask opens the discussion without leaving the player. The consent che
 
 Keep the request key until confirmation. A retry with different text, author, parent, public name or edition cannot silently succeed. Approval, hiding, withdrawal, member blocks and alert preferences remain server decisions. A reply notification points to the specific answer even when newer comments have pushed it to another page.
 
+Open **Video alerts** on a question or reply notification to mute that video's new comments and replies. **Notifications → Alert settings** lets a member restore individual videos, switch all video alerts on or off, or open text preferences. A mute applies to the video across editions and preserves follows, visible discussions, prior alerts and order messages. Restoring video alerts delivers future activity. The return study counts an enrolled member once if they have a mute or all video alerts switched off.
+
 Build Vite and run BasketWatchTest and VideoCommentsTest with BASKET_PREVIEW_FIXTURES=1, then run `node scripts/qa/marketplace-basket-watch.mjs`. Use only disposable test data. Browser checks simulate an interrupted send and return to a server-rendered, approved answer. HTTP tests exercise the actual writes and moderation. No live alerts are sent.
 
 ## Shop rewards and marketplace sales

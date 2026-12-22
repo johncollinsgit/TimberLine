@@ -22,6 +22,8 @@ final class ReturnReport
             'opened', 'privateQuestions', 'privateAnswered', 'privateOpened', 'muted', 'blocked', 'slots', 'new',
         ], 0);
         $start = null;
+        $videoMutes = Operation::where('kind', VideoAlertPreferences::KIND)->whereIn('subject_id', $members->keys())
+            ->distinct()->pluck('subject_id')->flip();
         foreach (Operation::where('kind', ReturnStudy::KIND)->where('status', 'enrolled')
             ->whereIn('subject_id', $members->keys())->lazyById(100) as $record) {
             $member = $members->get($record->subject_id);
@@ -33,7 +35,7 @@ final class ReturnReport
             $end = $since->addDays(90)->min($now);
             $start = $start ? $start->min($since) : $since;
             $counts['joined']++;
-            $counts['muted'] += (int) (bool) $member->video_notices_muted_at;
+            $counts['muted'] += (int) ($member->video_notices_muted_at !== null || $videoMutes->has($member->id));
             $counts['blocked'] += (int) DB::table('marketplace_friendships')->where('actor_kind', 'person')
                 ->where(fn ($q) => $q->where(fn ($low) => $low->where('low_id', $member->id)->where('low_blocked', true))
                     ->orWhere(fn ($high) => $high->where('high_id', $member->id)->where('high_blocked', true)))->exists();
