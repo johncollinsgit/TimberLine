@@ -14,6 +14,7 @@ const orderUrl = new URL(reviewUrl.href.split('/lines/')[0]);
 const productUrl = new URL('/products/cup', orderUrl);
 const accountUrl = new URL('/account', orderUrl);
 const historyUrl = new URL('/account/reviews', orderUrl);
+const alertsUrl = new URL('/account/notifications', orderUrl);
 const signInView = 'Sign in to return to your review.';
 
 for (const engine of [chromium, webkit]) {
@@ -23,7 +24,10 @@ for (const engine of [chromium, webkit]) {
         const errors = [];
         const submissions = [];
         const reports = [];
+        const draftSaves = [];
         let state = 'form';
+        let savedDraft = false;
+        let readAlert = false;
         let reviewLink;
         let authPosts = 0;
         page.setDefaultTimeout(5000);
@@ -64,12 +68,27 @@ for (const engine of [chromium, webkit]) {
                         return route.fulfill({contentType:'text/html',body:fixture('resumed-'+screen)});
                     }
                 }
+                if (url.pathname === reviewUrl.pathname + '/draft' && request.method() === 'POST') {
+                    draftSaves.push(new URLSearchParams(request.postData()));
+                    savedDraft = true;
+                    return route.fulfill({contentType:'text/html', body:'<script>location.replace('+JSON.stringify(reviewUrl.href)+')</script>'});
+                }
+                if (url.pathname.startsWith(alertsUrl.pathname + '/') && url.pathname.endsWith('/review') && request.method() === 'POST') {
+                    readAlert = true;
+                    return route.fulfill({contentType:'text/html', body:'<script>location.replace('+JSON.stringify(reviewUrl.href)+'+"?from=alert")</script>'});
+                }
+                if (url.pathname === alertsUrl.pathname) {
+                    return route.fulfill({contentType:'text/html', body:fixture(readAlert ? 'journey-inbox-read' : 'journey-inbox')});
+                }
+                if (url.pathname === reviewUrl.pathname && url.searchParams.get('from') === 'alert' && readAlert) {
+                    return route.fulfill({contentType:'text/html', body:fixture('journey-review')});
+                }
                 if (request.method() === 'POST') {
                     submissions.push([url.pathname, new URLSearchParams(request.postData())]);
                     if (url.pathname === reviewUrl.pathname) {
                         state = submissions.at(-1)[1].has('revision') ? 'correction-pending' : 'pending';
+                        savedDraft = false;
                     }
-                    if (url.pathname.endsWith('/report')) return route.fulfill({status:204});
                 }
                 if (state === 'correction-status' && url.pathname === reviewUrl.pathname && url.searchParams.has('edit')) {
                     return route.fulfill({contentType:'text/html', body:fixture('correction-edit')});
@@ -82,6 +101,10 @@ for (const engine of [chromium, webkit]) {
                     body = fixture('passport');
                 } else if (url.pathname === productUrl.pathname) {
                     body = fixture(state === 'other' ? 'other' : 'focused');
+                } else if (savedDraft && url.pathname === orderUrl.pathname) {
+                    body = fixture('journey-draft-receipt');
+                } else if (savedDraft && url.pathname === reviewUrl.pathname) {
+                    body = fixture('journey-draft');
                 } else {
                     body = url.pathname === orderUrl.pathname ? receipt : state === 'form' ? form : fixture(state);
                 }
@@ -102,6 +125,9 @@ for (const engine of [chromium, webkit]) {
         for (const width of [320, 390, 768, 1440]) {
             reports.length = 0;
             submissions.length = 0;
+            draftSaves.length = 0;
+            savedDraft = false;
+            readAlert = false;
             const capture = async stage => {
                 if (engine === chromium && process.env.REVIEW_OUTPUT) {
                     await page.waitForTimeout(250); // Let the browser's transient tap highlight fade.
@@ -190,16 +216,39 @@ for (const engine of [chromium, webkit]) {
             const submit = page.getByRole('button', {name:'Submit public review'});
             await submit.tap();
             assert.equal(submissions.length, 0);
+            await page.getByRole('button',{name:'Save draft', exact:true}).tap();
+            await page.getByText('Private draft',{exact:true}).waitFor();
+            assert.equal(draftSaves.length,1);
+            assert.equal(draftSaves[0].get('draft_action'),'save');
+            assert.equal(draftSaves[0].has('public_review'),false);
+            await page.getByRole('link',{name:'View order', exact:true}).tap();
+            await page.getByRole('link',{name:'Continue review'}).tap();
+            await page.getByText('Private draft',{exact:true}).waitFor();
+            assert.equal(await page.getByRole('checkbox').isChecked(),false);
+            assert.equal(await page.getByRole('radio',{name:'1 star',exact:true}).isChecked(),true);
+            assert.equal(await page.locator('#review-body').inputValue(),'The handle was too small for me.');
+            await fits();
+            await capture('draft-restored');
             await page.getByRole('checkbox').tap();
             await submit.tap();
             await page.getByText('Awaiting moderation').waitFor();
             await fits();
             const [[path, fields]] = submissions;
             assert.equal(path, reviewUrl.pathname);
-            assert.deepEqual([...fields.keys()].sort(), ['_token','body','public_review','rating']);
+            assert.deepEqual([...fields.keys()].sort(), ['_token','body','draft_version','public_review','rating']);
             assert.equal(fields.get('rating'), '1');
             assert.equal(fields.get('body'), 'The handle was too small for me.');
             state = 'published';
+            await page.goto(alertsUrl.href);
+            const notice = page.locator('li[id^="review-notice-"]');
+            assert.equal(await notice.getByRole('img',{name:'Unread'}).count(),1);
+            await notice.getByRole('button',{name:'View review'}).tap();
+            await page.getByText('Review stamp earned',{exact:false}).waitFor();
+            await fits();
+            await capture('from-alert');
+            await page.getByRole('link',{name:'Back to alerts'}).tap();
+            await notice.getByRole('button',{name:'View review'}).waitFor();
+            assert.equal(await notice.getByRole('img',{name:'Unread'}).count(),0);
             await page.goto(reviewUrl.href);
             await page.getByText('Review stamp earned', {exact:false}).waitFor();
             await page.getByRole('link', {name:'My reviews', exact:true}).tap();

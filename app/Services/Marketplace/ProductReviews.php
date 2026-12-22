@@ -37,12 +37,8 @@ final class ProductReviews
 
     public function publishedLineForBuyer(Identity $buyer, int $reviewId): ?OrderLine
     {
-        $review = ProductReview::visibleTo($buyer)->where('identity_id', $buyer->id)->find($reviewId);
-
-        return $review
-            ? $this->buyerLines($buyer)->where('maker_id', $review->maker_id)->where('listing_id', $review->listing_id)
-                ->find($review->order_line_id, ['id', 'order_id'])
-            : null;
+        return ProductReview::visibleTo($buyer)->ownedByBuyer($buyer)
+            ->with('orderLine:id,order_id')->find($reviewId)?->orderLine;
     }
 
     /** Called with an order already scoped by Order::forBuyer. A guest email match is insufficient. */
@@ -321,6 +317,9 @@ final class ProductReviews
                 'status' => $decision, 'reason' => $reason,
                 'published_at' => $action === 'publish' ? now() : $review->published_at,
             ]);
+            if ($action !== 'dismiss') {
+                app(MarketplaceNotifications::class)->productReviewDecided($review);
+            }
             $reports->update(['resolved_at' => now()]);
             Audit::create(['actor_user_id' => $operator, 'action' => 'product_review.'.$action,
                 'subject_id' => $id, 'details' => ['reason' => $reason]]);

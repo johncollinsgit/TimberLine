@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
+use App\Models\Marketplace\ProductReview;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\OrderEmailItem;
@@ -72,6 +73,17 @@ class NotificationController extends Controller
                 $product = OrderEmailItem::snapshot($order, $store, $lines->first());
                 if (($product['quantity'] ?? 0) > 0) {
                     $products[$notice->event_key] = $product;
+                }
+            }
+        }
+
+        $reviewNotices = $items->getCollection()->where('kind', 'product_review');
+        if ($reviewNotices->isNotEmpty()) {
+            $reviews = ProductReview::ownedByBuyer($identity)->whereKey($reviewNotices->pluck('subject_id')->all())
+                ->with('orderLine:id,title')->get(['id', 'order_line_id'])->keyBy('id');
+            foreach ($reviewNotices as $notice) {
+                if ($line = $reviews->get($notice->subject_id)?->orderLine) {
+                    $products[$notice->event_key] = ['title' => $line->title];
                 }
             }
         }

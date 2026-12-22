@@ -69,6 +69,88 @@ beforeEach(function (): void {
     $this->asBuyer = ['marketplace_identity' => $this->buyer->id];
 });
 
+test('a private alert opens the exact moderated review and marks only that alert read', function () {
+    if (getenv('REVIEW_ALERT_CAPTURE') || getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $capture = function ($page, string $step) {
+        $folder = storage_path('framework/testing/basket-review');
+        if ($variant = getenv('REVIEW_ALERT_CAPTURE')) {
+            File::ensureDirectoryExists($folder);
+            File::put($folder.'/review-alert-'.$variant.'-'.$step.'.html', $page->getContent());
+        }
+        if (getenv('BASKET_PREVIEW_FIXTURES')) {
+            File::ensureDirectoryExists($folder);
+            File::put($folder.'/review-journey-'.$step.'.html', $page->getContent());
+        }
+    };
+    $notifications = app(\App\Services\Marketplace\MarketplaceNotifications::class);
+    $alerts = $this->base.'/account/notifications';
+    $this->withSession($this->asBuyer)->post($this->url.'/draft', ['draft_action' => 'save', ...$this->payload])->assertRedirect($this->url);
+    $draft = Operation::where('kind', 'mm_product_review_draft')->sole();
+    $capture($this->get($this->receipt)->assertOk()->assertSeeText('Continue review'), 'draft-receipt');
+    $capture($this->get($this->url)->assertOk()->assertSeeText('Private draft'), 'draft');
+    $this->assertDatabaseCount('marketplace_product_reviews', 0);
+    expect($notifications->inbox($this->buyer)->count())->toBe(0);
+    $this->post($this->url, $this->payload + ['draft_version' => $draft->payload['version']])->assertRedirect($this->url);
+    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'] + ($this->revision)())->assertRedirect();
+    session()->forget('status');
+    $page = $this->get($alerts)->assertOk();
+    $capture($page, 'inbox');
+    $notice = $notifications->inbox($this->buyer)->where('kind', 'product_review')->sole();
+    $this->post(($this->decide)(), ['action' => 'publish'] + ($this->revision)())->assertConflict();
+    expect($notifications->inbox($this->buyer)->where('kind', 'product_review')->count())->toBe(1);
+    $otherKey = hash('sha256', 'another-notice');
+    DB::table('marketplace_customer_notifications')->insert(['identity_id' => $this->buyer->id, 'event_key' => $otherKey,
+        'kind' => 'community_review', 'subject_id' => 1, 'message' => 'Another notification', 'created_at' => now()]);
+    $page->assertSeeText('Your review is live')->assertSeeText($this->line->title)->assertSeeText('View review')
+        ->assertDontSee($this->payload['body'])->assertDontSee($this->buyer->email)->assertDontSee($this->order->number);
+    $action = $alerts.'/'.$notice->event_key.'/review';
+    $this->withSession(['marketplace_identity' => $this->vendor->id])->get($alerts)->assertOk()->assertDontSeeText('Your review is live');
+    $this->post($action)->assertStatus(303)->assertRedirect($alerts);
+    expect($notifications->inbox($this->buyer)->whereNotNull('read_at')->count())->toBe(0);
+    $this->withSession($this->asBuyer)->post($action, ['page' => 2])->assertStatus(303)->assertRedirect($this->url);
+    $review = $this->get($this->url)->assertOk()->assertSee($this->payload['body'])->assertSee('Back to alerts')
+        ->assertSee('?page=2#review-notice-'.$notice->event_key);
+    $capture($review, 'review');
+    expect($notifications->inbox($this->buyer)->whereNotNull('read_at')->sole()->event_key)->toBe($notice->event_key);
+    $capture($this->get($alerts)->assertOk(), 'inbox-read');
+    $history = $this->base.'/account/reviews';
+    $this->get($history)->assertOk()->assertSeeText('Stamp earned');
+    $this->line->update(['refunded_quantity' => $this->line->quantity]);
+    $this->get($this->url)->assertOk()->assertSeeText('No stamp for a fully refunded item');
+    $this->get($history)->assertOk()->assertSeeText('Stamp removed after full refund')->assertDontSeeText('Stamp earned');
+    $this->get($this->shop)->assertOk()->assertSeeText($this->payload['body']);
+    $this->post(($this->decide)(), ['action' => 'hide', 'reason' => 'privacy'] + ($this->revision)())->assertRedirect();
+    $replacement = $notifications->inbox($this->buyer)->where('kind', 'product_review')->sole();
+    expect($replacement->read_at)->toBeNull()->and($replacement->event_key)->not->toBe($notice->event_key);
+    $this->post($action)->assertStatus(303)->assertRedirect($alerts);
+    $this->get($alerts)->assertOk()->assertSeeText('Your review was removed from the shop')->assertDontSeeText($this->payload['body']);
+    $this->delete($this->url)->assertRedirect($this->receipt);
+    $this->get($alerts)->assertOk()->assertDontSeeText('Your review was removed from the shop');
+    expect($notifications->inbox($this->buyer)->where('kind', 'product_review')->count())->toBe(0);
+});
+
+test('rejection details stay in the private review and stale purchase access removes the inbox alert', function () {
+    $alerts = $this->base.'/account/notifications';
+    $notifications = app(\App\Services\Marketplace\MarketplaceNotifications::class);
+    $this->withSession($this->asBuyer)->post($this->url, $this->payload)->assertRedirect($this->url);
+    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'reject', 'reason' => 'privacy'] + ($this->revision)())->assertRedirect();
+    $notice = $notifications->inbox($this->buyer)->where('kind', 'product_review')->sole();
+    $action = $alerts.'/'.$notice->event_key.'/review';
+    $this->get($alerts)->assertOk()->assertSee('Your review wasn’t published', false)->assertDontSeeText('Personal information');
+    $this->post($action)->assertStatus(303)->assertRedirect($this->url);
+    $this->get($this->url)->assertOk()->assertSeeText('Personal information')->assertDontSeeText('Review stamp earned');
+    $this->get($this->shop)->assertOk()->assertDontSeeText($this->payload['body']);
+    config(['marketplace.product_reviews' => false]);
+    $this->post($action)->assertNotFound();
+    $this->get($alerts)->assertOk()->assertDontSee('Your review wasn’t published', false);
+    config(['marketplace.product_reviews' => true]);
+    $this->order->update(['email_hash' => hash('sha256', 'changed@example.test')]);
+    $this->get($alerts)->assertOk()->assertDontSee('Your review wasn’t published', false);
+    $this->post($action)->assertRedirect($alerts);
+});
+
 test('a shopper can review a collected item separately from private feedback and withdraw it', function (): void {
     $save = function ($key, $response) {
         if (getenv('BASKET_PREVIEW_FIXTURES')) {
@@ -166,7 +248,7 @@ test('a signed out review link restores only the selected item after sign in', f
     $existing = $destination === 'published';
     if ($existing) {
         $this->withSession($this->asBuyer)->post($this->url, $this->payload)->assertRedirect($this->url);
-        $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
+        $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'] + ($this->revision)())->assertRedirect();
     }
     $this->flushSession();
     $account = $this->base.'/account';
@@ -175,7 +257,19 @@ test('a signed out review link restores only the selected item after sign in', f
     $context = ['role' => 'customer', 'return_to' => $reference];
     $login = $account.'?'.http_build_query($context);
 
-    $forbidden = $this->post($this->url, $this->payload)->assertForbidden();
+    $this->post($this->url, $this->payload)->assertForbidden();
+    if ($method === 'password' && $destination === 'compose' && getenv('BASKET_PREVIEW_FIXTURES')) {
+        $middleware = \App\Http\Middleware\MarketplaceReviewSignIn::class;
+        $this->withoutMiddleware($middleware);
+        try {
+            $forbidden = $this->get($path)->assertForbidden();
+            $dir = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($dir);
+            File::put($dir.'/review-signed-out.html', $forbidden->getContent());
+        } finally {
+            $this->app->forgetInstance($middleware);
+        }
+    }
     $this->get($path.'?body=DoNotCarry&public_review=1')->assertRedirect($login)->assertHeader('Referrer-Policy', 'no-referrer');
     $view = $this->get($login)->assertOk()->assertSee('Sign in to return to your review.')
         ->assertSee('name="return_to" value="'.$reference.'"', false)
@@ -202,7 +296,6 @@ test('a signed out review link restores only the selected item after sign in', f
     if ($method === 'password' && getenv('BASKET_PREVIEW_FIXTURES')) {
         $dir = storage_path('framework/testing/basket-review');
         File::ensureDirectoryExists($dir);
-        file_put_contents($dir.'/review-signed-out.html', $forbidden->getContent());
         file_put_contents($dir.'/review-login-'.$destination.'.html', $view->getContent());
         file_put_contents($dir.'/review-resumed-'.$destination.'.html', $restored->getContent());
     }
@@ -221,7 +314,7 @@ test('review sign in does not disclose another purchase or a review that became 
         $this->get($this->url)->assertNotFound();
     } elseif ($case === 'withdrawn review') {
         $this->withSession($this->asBuyer)->post($this->url, $this->payload)->assertRedirect($this->url);
-        $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
+        $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'] + ($this->revision)())->assertRedirect();
         $reference = 'myreview-'.ProductReview::sole()->id;
         $this->withSession($this->asBuyer)->delete($this->url)->assertRedirect($this->receipt);
         $this->flushSession();

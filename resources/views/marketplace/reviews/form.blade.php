@@ -14,7 +14,11 @@
 <div class="review-page">
     <header>
         <h1>{{ $correcting ? 'Edit review' : ($entry && !$review ? 'Review item' : 'Your review') }}</h1>
-        <a class="button secondary" href="{{ route('marketplace.public.account.order', $order->id) }}">View order</a>
+        @if($returnNotice)
+            <a class="button secondary" href="{{ route('marketplace.public.account.notifications', ['page' => $returnNotice['page']]) }}#review-notice-{{ $returnNotice['key'] }}">Back to alerts</a>
+        @else
+            <a class="button secondary" href="{{ route('marketplace.public.account.order', $order->id) }}">View order</a>
+        @endif
     </header>
     <section class="review-sheet">
         <div class="review-item">
