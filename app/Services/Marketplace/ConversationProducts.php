@@ -97,6 +97,48 @@ final class ConversationProducts
         $this->store($message, array_replace($ref, ['quantity' => null, 'question_message_id' => $question]));
     }
 
+    public function originalForReply(int $maker, int $thread, int $message): ?int
+    {
+        $ref = $this->replyReferences($thread)->where('message.id', $message)->first()?->payload;
+        $question = (int) ($ref['question_message_id'] ?? 0);
+
+        return ($ref['thread_id'] ?? null) === $thread && ($ref['maker_id'] ?? null) === $maker
+            && $this->question($maker, $thread, $question) ? $question : null;
+    }
+
+    public function latestReplies(int $maker, int $thread, array $questionIds): array
+    {
+        if (! $questionIds) {
+            return [];
+        }
+
+        $pending = array_fill_keys($questionIds, true);
+        $replies = [];
+        $references = $this->replyReferences($thread)->where('message.id', '>', min($questionIds))->orderByDesc('message.id');
+        foreach ($references->cursor() as $row) {
+            $ref = $row->payload;
+            $question = $ref['question_message_id'] ?? null;
+            if (! isset($pending[$question]) || $ref['thread_id'] !== $thread || $ref['maker_id'] !== $maker) {
+                continue;
+            }
+            $replies[$question] = $row->subject_id;
+            unset($pending[$question]);
+            if (! $pending) {
+                break;
+            }
+        }
+
+        return $replies;
+    }
+
+    private function replyReferences(int $thread): \Illuminate\Database\Eloquent\Builder
+    {
+        return Operation::query()->join('marketplace_maker_messages as message', 'message.id', '=', 'marketplace_operations.subject_id')
+            ->where('message.conversation_id', $thread)->where('message.from_maker', true)
+            ->where('marketplace_operations.kind', self::KIND)->where('marketplace_operations.status', 'saved')
+            ->select(['marketplace_operations.subject_id', 'marketplace_operations.payload']);
+    }
+
     private function store(int $message, array $ref): void
     {
         Operation::create([
