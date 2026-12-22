@@ -52,6 +52,7 @@ window.Stripe = key => {
             on(event, callback) { if (event === 'ready') ready = callback; },
             mount(selector) {
                 if (type !== 'payment') throw Error('Expected a payment element.');
+                if (options.layout?.defaultCollapsed !== false || options.wallets?.link !== 'never') throw Error('Open the card fields without Link.');
                 // Approximate the space the provider needs without collecting any card data.
                 const grid = document.createElement('div');
                 grid.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;font-family:system-ui,sans-serif';
@@ -317,6 +318,7 @@ async function check(engine, browser, width) {
         assert.equal(walletOptions.emailRequired, screen !== 'studio');
         assert.equal(walletOptions.paymentMethods[method], 'auto');
         assert.equal(walletOptions.paymentMethods.link, 'never');
+        assert.deepEqual(walletOptions.layout, {maxColumns:2, maxRows:2, overflow:'auto'});
         assert((await wallet.boundingBox()).height >= 44);
         const before = posts.length;
         await wallet.click();

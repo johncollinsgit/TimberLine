@@ -31,7 +31,7 @@
     </div>
     @if($bulletins->isNotEmpty())
         <section class="organizer-dispatches" aria-labelledby="calendar-note-title">
-            <div class="organizer-dispatch-heading"><h2 id="calendar-note-title">From the Markets &amp; Makers calendar</h2></div>
+            <div class="organizer-dispatch-heading"><h2 id="calendar-note-title">From the {{ \App\Services\Marketplace\MarketplaceBrand::name() }} calendar</h2></div>
             <p>We collected these dates from public announcements. Organizers can claim a date to manage it and post updates.</p>
             <div class="organizer-post-grid discovery-grid">
                 @foreach($bulletins as $market)

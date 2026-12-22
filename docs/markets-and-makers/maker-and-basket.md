@@ -4,9 +4,11 @@
 
 Evergrove Software LLC owns the marketplace. Use **Powered by Everbranch** as a quiet endorsement. Maker & Basket is the new name for the existing Markets & Makers application. Preserve the [return-visit goals](return-visits.md), current permissions, accounts, stores, integrations, data, financial controls and protected release process.
 
-## Review before rollout
+## Approved public rollout
 
-John requested a working design review before any production switch. Keep production DNS, brand assets, sender identities, checkout gates and canonical links intact. Prepare `makerandbasket.com` as an additional domain and retain `marketsandmakers.com`. Domain ownership, binding, certificates and traffic changes need independent verification and John's approval. Keep the verified store tied to the same tenant.
+John approved the public identity and additional apex on December 21, 2026, after the design review and subject to protected tests and merge. The approved deployment enables Maker & Basket on the existing verified marketsandmakers.com store. MarketplaceBrand centralizes the production host, environment and rollback checks. Local preview stays independent. Keep checkout, payments, sender addresses, signed links, agreements, sessions and store ownership intact. The public release includes a branded manifest, icons, sharing image and email templates. The public layout omits the private preview’s indexing restriction. Check the [domain runbook](basket-domains.md) before routing traffic. No maker subdomains.
+
+For a brand rollback, set MARKETPLACE_BASKET_BRAND_LIVE=false, refresh cached configuration through the release process and verify the original site and sign-in links. DNS is independent of this switch.
 
 ## Design direction
 
@@ -85,7 +87,7 @@ Keep the same rounded frame and gap for adjacent studio, maker, market, product 
 
 Run HomeStoriesTest with BASKET_PREVIEW_FIXTURES=1 alongside the other browser fixtures. The basket preview browser check measures all four corners of each post and equal tab widths. It also rejects a stale feed, retries in Following and checks that earlier posts remain mounted and new interactions are available.
 
-When Following is empty, signed-in shoppers can find a maker by city or name and follow directly. Show up to four approved shops, prioritizing an exact match with the member’s optional town, then recent approvals. Omit the member’s own shops and shops associated with blocked members. Keep the stored town out of search fields and URLs. Once a maker is followed, replace suggestions with their newest posts first.
+When Following is empty, signed-in shoppers can find a maker by city or name and follow directly. Show up to four approved shops, prioritizing an exact match with the member’s optional town, then recent approvals. Omit the member’s own shops and shops associated with blocked members. Keep the stored town out of search fields and URLs. Keep suggestions in place while the shopper selects makers. After a confirmed follow, show See posts. Open the chronological feed on the next visit. Find makers returns to search, where existing follows have a check mark.
 
 ### Shopper profile in the local design preview
 

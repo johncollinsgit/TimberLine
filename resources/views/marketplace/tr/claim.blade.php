@@ -5,7 +5,7 @@
 <p>{{ $business->story }}</p>
 @if($member)
 <form method="post">@csrf
-<p>Request ownership as {{ $member->email }}. A Markets &amp; Makers admin will check your connection to this business before granting access.</p>
+<p>Request ownership as {{ $member->email }}. A {{ \App\Services\Marketplace\MarketplaceBrand::name() }} admin will check your connection to this business before granting access.</p>
 <label>Business website<input name="website" type="url" placeholder="https://example.com" value="{{ old('website') }}" maxlength="500"></label>
 <label>How can we verify your role?<textarea required name="evidence" minlength="15" maxlength="1500" rows="4" placeholder="Your role and a public business page or organizer reference. Leave out passwords and sensitive documents.">{{ old('evidence') }}</textarea></label>
 <button class="primary">Request admin review</button>

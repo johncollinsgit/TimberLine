@@ -1,8 +1,8 @@
 # Maker & Basket brand inventory
 
-[Design brief](maker-and-basket.md) · Baseline `f1ad1971587f94457b0f18c186316365908796bc` · Design review only
+[Design brief](maker-and-basket.md) · Baseline `f1ad1971587f94457b0f18c186316365908796bc` · Historical inventory
 
-**210 implementation files contain a brand, domain, identifier or visual reference.** Keep `marketsandmakers.com` working. Prepare `makerandbasket.com` separately. Review the new identity in isolation before changing customer-facing pages, production DNS, outbound mail or provider settings.
+**210 implementation files contain a brand, domain, identifier or visual reference.** Keep `marketsandmakers.com` working. Prepare `makerandbasket.com` separately. The snapshot predates the approved rollout. See [release scope and rollback](maker-and-basket.md#approved-public-rollout).
 
 ## What the scan found
 

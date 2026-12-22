@@ -49,7 +49,9 @@
         @if($joining)
             <p class="account-entry-note">{{ match ($role) {
                 'customer' => 'Follow the makers you love, plan market visits and keep your purchases together.',
-                'maker' => 'Connect your shop, then choose exactly which products to bring over.',
+                'maker' => ($basketPreview ?? false)
+                    ? 'Start with a product photo or bring products from an existing shop.'
+                    : 'Connect your shop, then choose exactly which products to bring over.',
                 'market' => 'Claim a market or propose a date. Your organizer access is verified before setup.',
                 default => 'One account can use more than one workspace.'
             } }}</p>

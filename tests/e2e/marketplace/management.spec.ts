@@ -454,6 +454,27 @@ test('maker directories keep private queries local, sort visible products and re
     expect(writes).toEqual([]);
 });
 
+test('an unfinished external application link only blocks saving in external mode', async ({page}) => {
+    await page.route('**/*', route => route.abort());
+    await page.setContent(fs.readFileSync('storage/framework/testing/marketplace-console/maker-demo-applications.html', 'utf8'));
+    const form = page.locator('#call-settings');
+    const external = form.locator('[name=mode][value=external]');
+    const link = form.locator('[name=url]');
+    await external.check();
+    await link.fill('example.org');
+    await expect(link).toHaveJSProperty('willValidate', true);
+    await expect(form.locator('input:invalid')).toHaveCount(1);
+    for (const mode of ['hosted', 'invite', 'listing']) {
+        await form.locator('[name=mode][value=' + mode + ']').check();
+        await expect(link).toBeHidden();
+        await expect(link).toBeDisabled();
+        expect(await form.evaluate((node: HTMLFormElement) => node.checkValidity() && !new FormData(node).has('url'))).toBe(true);
+    }
+    await external.check();
+    await expect(link).toBeEnabled();
+    await expect(link).toHaveValue('example.org');
+});
+
 test('shoppers read each maker’s own conversation, and organizers open dated vendor actions', async ({page}) => {
     const {errors,writes} = await fixture(page,'maker');
     await page.route('**/account/orders/*/shops/*/contact?inline=1', async route => {

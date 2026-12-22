@@ -23,7 +23,7 @@ function mountInstall(install) {
         if (install.hidden) {
             pending = null;
             install.open = false;
-            status.textContent = inApp ? '' : 'Markets & Makers is installed.';
+            status.textContent = inApp ? '' : (install.dataset.brand || 'The app') + ' is installed.';
         }
     }
     showState();

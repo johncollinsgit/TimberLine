@@ -35,17 +35,53 @@
 .story-thread #comments .community-reply .community-actions { margin:0; padding:0; min-height:0; border:none }
 .story-thread #comments .community-reply .story-report:not([open]) { top:0; right:0; background:none; border:0 }
 .story-thread #comments .community-reply .story-report summary { color:#62655f }
-.story-thread #comments .community-form { display:flex; flex-wrap:wrap; align-items:center; gap:4px 14px; padding:10px; border-radius:15px }
-.story-thread #comments .community-form > :is(label,details[open]) { flex:1 1 100%; min-width:0 }
+.story-thread #comments .community-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:center; gap:6px 8px; padding:10px 12px 8px; margin:0 0 12px; border-radius:15px }
+.story-thread #comments .community-form > :is(label,details[open]) { grid-column:1/-1; min-width:0 }
+.story-thread #comments .community-form :is(textarea,select,input:not([type=checkbox])) { min-width:0; width:100%; font-size:16px }
+.story-thread #comments .community-form details { padding:0; margin:0; border:0; min-width:0; overflow-wrap:anywhere }
+.story-thread #comments .community-form:has(details[open]) details { grid-column:1/-1 }
+.story-thread #comments .community-form details[open] label { margin-bottom:8px; font-size:14px }
+.story-thread #comments .community-form details[open] input[type=file] { font-size:13px }
 .story-thread #comments .community-form textarea { font-size:16px; min-height:54px; padding:11px; border-radius:12px }
-.story-thread #comments .community-form summary { min-height:44px; display:flex; align-items:center; gap:6px; font-size:13px }
-.story-thread #comments .community-form summary:before { content:"+"; font-size:19px }
-.story-thread #comments .community-form details[open] summary:before { content:"−" }
+.story-thread #comments .community-form summary { min-height:44px; display:flex; justify-content:center; align-items:center; gap:6px; font-size:13px; border-radius:10px; background:none; border:0; font-weight:600; padding:0 }
+.story-thread #comments .community-form details[open] summary { color:#23442e; background:#e5ecdf }
 .story-thread #comments .community-form > small { color:#5c655d; font-size:12px; margin-right:auto }
-.story-thread #comments .community-form > button { min-height:44px; padding:9px 14px; font-size:14px }
+.story-thread #comments .community-form > button { min-height:44px; padding:9px 10px; font-size:14px; width:100%; border-radius:24px }
 .story-thread #comments .community-reply .community-actions { align-items:center; gap:7px; padding-left:10px }
 .story-thread #comments .community-reply .reply-date { display:inline-flex; align-items:center; min-height:44px; font-size:12px; color:#5b635c; text-decoration:none }
 .story-thread #comments .community-reply .community-byline:not(:has(+ p)) { padding-bottom:9px; border-radius:16px }
 .story-thread #comments .community-reply .community-picture { width:fit-content; max-width:100% }
 .story-thread #comments .community-reply .community-photo { width:auto; max-width:100%; max-height:150px; border-radius:12px; margin:6px 0 0 }
 .story-thread [data-top-link][hidden] { display:none }
+.story-thread .thread-back { display:inline-flex; gap:3px; align-items:center; min-height:44px; font-weight:600; font-size:15px; color:#334d38; text-decoration:none }
+.thread-back .mh-icon { transform:rotate(180deg); stroke-width:2.6 }
+.story-thread > .community-entry { margin:0; padding:14px 14px 2px; border-radius:16px }
+.community-byline .thread-market { display:inline-grid; place-items:center; background:#f6ecda; color:#82482c }
+.story-thread > .community-entry > .community-actions { margin:0; padding:0; display:flex; align-items:center; justify-content:space-around; gap:0 }
+.story-thread > .community-entry > .community-actions > [role=status]:empty { display:none }
+.story-thread > .community-entry > .community-actions :is(.story-like,.story-comment,.story-share>summary) { display:flex; align-items:center; justify-content:center; gap:6px; min-height:44px; font-weight:550; font-size:14px }
+.story-thread > .community-entry > .community-actions .story-action-label { display:inline }
+.story-thread #comments { margin-top:12px }
+.story-thread #comments .inline-actions:first-child { margin:0 0 8px }
+.story-thread #comments .community-form label:has(select) { display:flex; flex-direction:row; gap:8px; align-items:center; color:#585c54; font-size:13px }
+.story-thread #comments .community-form select { flex:1; background-color:transparent; margin:0; padding: 0 26px 0 6px; min-height:44px; height:44px; border:none; font-weight:600 }
+.story-thread #comments .community-form textarea { margin:0; height:64px; background:#faf9f5; border-color:#e3dfd5 }
+.community-entry .lineup-note { margin-top:12px; line-height:1.35 }
+.community-entry .lineup-note strong { font-size:18px; letter-spacing:-.025em }
+.community-entry .lineup-note p { margin:2px 0 0; color:#57574d; font-size:15px }
+.community-entry .studio-original { margin:0; padding:0; border:0 }
+.community-entry .studio-original summary { display:inline-flex; align-items:center; gap:7px; list-style:none; cursor:pointer; color:#765038; font-size:13px; padding:0; min-height:44px }
+.studio-original summary::-webkit-details-marker { display:none }
+.studio-original summary:after { content:""; width:7px; height:7px; border:solid currentColor; border-width:0 2px 2px 0; transform:translateY(-2px) rotate(45deg) }
+.studio-original[open] summary:after { transform:translateY(2px) rotate(225deg) }
+.community-entry .studio-original + .studio-links { margin:0 0 8px }
+.community-entry .studio-links .lineup-date { flex-wrap:wrap; padding:12px; gap:10px; background:linear-gradient(90deg,#faf4e7 0%,#faf4e7eb 44%,#faf4e735),url('/images/marketplace/welcome/makers-meadow.webp') center 62%/cover; border-radius:12px }
+.lineup-date span { flex:1 1 154px; font-size:13px; color:#323b2f }
+.lineup-date span span { display:block }
+.lineup-date b { display:block; margin-bottom:3px; font-size:16px }
+.community-entry .studio-links .lineup-date strong { display:flex; align-items:center; padding:0 14px; background:#2d4635; color:white; min-height:44px; max-width:none; border-radius:24px }
+@media(max-width:360px) {
+    .story-thread > .community-entry > .community-actions .story-action-label { display:none }
+    .story-thread #comments .community-form summary { font-size:12px; gap:4px }
+    .community-entry .studio-links .lineup-date { background-image:linear-gradient(90deg,#faf4e7 0%,#faf4e7eb 55%,#faf4e760),url('/images/marketplace/welcome/makers-meadow.webp') }
+}

@@ -1,5 +1,9 @@
 @extends('marketplace.management-layout',['consoleRole'=>'maker','consoleTitle'=>'Shop setup','consoleTab'=>'launch','consoleContext'=>$maker->name,'consoleBase'=>'/maker/'.$maker->id])
 @section('title','Shop setup')
+@php
+    $sellingPaths = \App\Services\Marketplace\SellerLaunch::PATHS;
+    $sellingPaths['marketplace'] = \App\Services\Marketplace\MarketplaceBrand::name();
+@endphp
 @push('head')
 <style>
 
@@ -33,7 +37,7 @@
 .mm-console .setup-guide .path-grid input{width:16px;height:16px}
 .setup-guide .path-note{font-size:14px;line-height:1.35;color:#41564b;padding:3px 1px}
 .setup-guide .path-note span{display:none}
-@foreach(\App\Services\Marketplace\SellerLaunch::PATHS as $key=>$name)
+@foreach($sellingPaths as $key=>$name)
 .setup-guide .path-grid:has([value="{{ $key }}"]:checked)+.path-note #how-{{ $key }}{display:block}
 @endforeach
 @media(max-width:359px){.mm-console .setup-guide .path-grid .choice{font-size:14px;gap:5px;padding:5px 6px}}
@@ -48,11 +52,11 @@
     @if($maker->status==='pending')<p>Profile in review</p>@endif
     <section class="panel">
         <details @if(empty($plan['path'])) open @endif>
-            <summary class="setup-path"><b id="path-title">How you sell</b><span>{{ \App\Services\Marketplace\SellerLaunch::PATHS[$path] }}</span></summary>
+            <summary class="setup-path"><b id="path-title">How you sell</b><span>{{ $sellingPaths[$path] }}</span></summary>
             <form class="stack" method="post" data-path-choice>@csrf
                 <input type="hidden" name="revision" value="{{ $revision }}">
                 <div class="path-grid" role="radiogroup" aria-labelledby="path-title">
-                    @foreach(\App\Services\Marketplace\SellerLaunch::PATHS as $key=>$name)
+                    @foreach($sellingPaths as $key=>$name)
                         <label class="choice"><input type="radio" name="path" value="{{ $key }}" aria-describedby="how-{{ $key }}" @checked($key===$path)>{{ $name }}</label>
                     @endforeach
                 </div>

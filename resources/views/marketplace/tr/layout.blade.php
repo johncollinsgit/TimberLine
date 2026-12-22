@@ -14,7 +14,7 @@
 @include('marketplace.tr.theme')
 @stack('head')
 </head><body>
-<header><nav class="wrap"><a href="{{ route('marketplace.public.home') }}"><img src="/images/marketplace/markets-makers-wordmark.png?v=tent" alt="Markets & Makers"></a>
+<header><nav class="wrap"><a href="{{ route('marketplace.public.home') }}">@if($basketPreview ?? false)<img src="/images/marketplace/basket/cream.svg" alt="Maker &amp; Basket">@else<img src="/images/marketplace/markets-makers-wordmark.png?v=tent" alt="Markets & Makers">@endif</a>
 <span class="tagline">Find us between Saturdays</span>
 <a class="homeTR" href="{{ $homeUrl }}">Market home</a>
 @include('marketplace.tr.inbox')

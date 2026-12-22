@@ -99,15 +99,16 @@ final class MarketplaceSavedCards
             if (! $record || $this->customer($record, $checkout) !== $id) {
                 return null;
             }
-            // Stripe supplies the opt-in, existing-card selection, alternate card and removal UI.
+            // Only present a session that actually offers opt-in, on-session reuse and removal.
+            $features = [
+                'payment_method_save' => 'enabled', 'payment_method_save_usage' => 'on_session',
+                'payment_method_redisplay' => 'enabled', 'payment_method_allow_redisplay_filters' => ['always'],
+                'payment_method_remove' => 'enabled',
+            ];
             $response = $this->platform->forOrder($checkout->snapshot['merchant'])->timeout(6)
                 ->post('https://api.stripe.com/v1/customer_sessions', [
                     'customer' => $id,
-                    'components' => ['payment_element' => ['enabled' => 'true', 'features' => [
-                        'payment_method_save' => 'enabled', 'payment_method_save_usage' => 'on_session',
-                        'payment_method_redisplay' => 'enabled', 'payment_method_allow_redisplay_filters' => ['always'],
-                        'payment_method_remove' => 'enabled',
-                    ]]],
+                    'components' => ['payment_element' => ['enabled' => 'true', 'features' => $features]],
                 ]);
             $secret = $response->json('client_secret');
             if (! $response->successful() || $response->json('customer') !== $id
@@ -115,6 +116,15 @@ final class MarketplaceSavedCards
                 || ! is_int($response->json('expires_at')) || $response->json('expires_at') <= now()->timestamp
                 || ! is_string($secret) || blank($secret)) {
                 return null;
+            }
+
+            if ($response->json('components.payment_element.enabled') !== true) {
+                return null;
+            }
+            foreach ($features as $feature => $value) {
+                if ($response->json('components.payment_element.features.'.$feature) !== $value) {
+                    return null;
+                }
             }
 
             return $secret;

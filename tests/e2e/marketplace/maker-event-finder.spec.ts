@@ -57,6 +57,7 @@ test('maker can find a specific date, see offers and return through a date link'
         await expect(matches).toHaveCount(1);
         const image = matches.locator('img');
         await expect(image).toHaveAttribute('src', /categories\/vegetables\.jpg$/);
+        await expect(image).toHaveJSProperty('loading', 'eager');
         await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
         await matches.getByText('All 2 dates').click();
         await expect(matches.locator('.me-dates a')).toHaveCount(2);

@@ -287,6 +287,10 @@ export function mountClips(root, recordPlay) {
             const screen = frame.querySelector('.clip-screen');
             screen.style.setProperty('--clip-bottom', expanded ? getComputedStyle(card.closest('.clip-label')).paddingBottom : '');
             actions.inert=!expanded;
+            // Focus can scroll More to the top of the stack and hide its own menu.
+            if (expanded && i===current && !list.hasAttribute('data-scrolling') && list.scrollTop!==frame.offsetTop) {
+                list.scrollTop=frame.offsetTop;
+            }
             collapseActions=expanded?()=>setExpanded(false):undefined;
         }
         toggle.onclick=()=>setExpanded(actions.inert);
@@ -300,9 +304,6 @@ export function mountClips(root, recordPlay) {
             const action=button(which==='more'?'info':which,title);
             action.onclick=()=>open(which);
             actions.append(action);
-        }
-        for (const [index,item] of [...actions.children].entries()) {
-            item.style.setProperty('--step',actions.children.length-index);
         }
         const share=button('share','Share video');
         frame.querySelector('.clip-top').prepend(share);

@@ -78,9 +78,30 @@ it('opens Following with makers from the shopper’s town and then shows only th
     $this->post($follow, ['feed' => 'following', 'following' => 1])->assertRedirect($url.'#feed');
     $stream = $this->get($url)->assertOk()->assertSeeText($this->note->body)->assertDontSee('data-first-follow');
     $export($stream, 'stream');
+    $picker = $url.'&find=1';
+    $stream->assertSee('class="following-tools"', false)->assertSee('Find makers');
+    $this->get($picker)->assertOk()->assertSee('River Loom')->assertDontSee('data-feed-next')
+        ->assertDontSee($this->maker->name)->assertDontSeeText($this->note->body);
+    $this->get($picker.'&near=Example')->assertSee('start-added')->assertSee('Example Clay Studio')
+        ->assertDontSee('aria-label="Follow Example Clay Studio"', false);
     expect($stream->viewData('posts')->pluck('kind')->all())->toBe(['community', 'maker']);
     $this->note->replicate()->forceFill(['request_key' => Str::uuid(), 'body' => 'New mugs', 'published_at' => now()])->save();
     $this->get($url)->assertSeeInOrder(['New mugs', $this->note->body])->assertDontSee('data-first-follow');
+
+    $river = $this->base.'/makers/handwoven/follow';
+    foreach ([1, 1, 0, 1] as $selected) {
+        $this->postJson($river, ['feed' => 'following', 'following' => $selected])->assertOk()->assertExactJson(['selected' => (bool) $selected]);
+        expect(DB::table('marketplace_maker_follows')->where('identity_id', $this->customer->id)->count())->toBe(1 + $selected);
+    }
+    $this->flushSession();
+    $this->get($picker)->assertDontSee('data-first-follow')->assertDontSee('New mugs');
+    $this->withSession(['marketplace_identity' => $this->customer->id]);
+    $export($this->get($url)->assertOk()->assertSeeInOrder(['New mugs', $this->note->body, 'River Loom'])->assertDontSee('Meadow Stems'), 'two');
+    $export($this->get($picker)->assertOk()->assertSee('Meadow Stems')->assertDontSee('River Loom')->assertDontSee($this->maker->name), 'more');
+    $export($this->get($picker.'&near=River')->assertOk()->assertSee('start-added')->assertSee('River Loom'), 'existing');
+    $this->postJson($this->base.'/makers/candles/follow', ['following' => 1])->assertNotFound();
+    $this->flushSession();
+    $this->postJson($river, ['following' => 1])->assertForbidden();
     Http::assertNothingSent();
 });
 

@@ -6,6 +6,7 @@ use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Operation;
+use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\Store;
 use App\Models\Tenant;
 use App\Services\Marketplace\MakerPromise;
@@ -425,6 +426,40 @@ it('groups verified Shopify options across collections without publishing privat
     expect(ChannelVariant::where('visible', true)->count())->toBe(0);
 });
 
+it('welcomes first-time makers and labels native checkout for the active brand', function () {
+    $setup = route('marketplace.public.maker.setup', $this->maker->id);
+    foreach ([false, true] as $basket) {
+        config(['marketplace.basket_design_preview' => $basket]);
+        $this->withSession(['marketplace_identity' => null])->get('https://marketsandmakers.test/join/maker')
+            ->assertOk()->assertSeeText($basket ? 'Start with a product photo' : 'Connect your shop, then');
+        $this->withSession(['marketplace_identity' => $this->owner->id])->get($setup)->assertOk()
+            ->assertSee('value="marketplace"', false)
+            ->assertSee('>'.($basket ? 'Maker &amp; Basket' : 'Markets &amp; Makers').'</label>', false);
+    }
+});
+
+it('shows pickup setup only while this product lacks an eligible location', function () {
+    $products = Str::beforeLast($this->url, '/bring').'?tab=products';
+    config(['marketplace.basket_design_preview' => false]);
+    $this->get($products)->assertOk()->assertDontSee('data-pickup-setup');
+    config(['marketplace.basket_design_preview' => true]);
+    $this->get($products)->assertOk()->assertSee('data-pickup-setup')->assertSee('data-check-pickup')
+        ->assertSee(route('marketplace.public.maker.market-plan', $this->maker->id))
+        ->assertSee(route('marketplace.public.maker.delivery', $this->maker->id))
+        ->assertDontSee('name="pickup_location_ids[]"', false);
+    $this->get(route('marketplace.public.maker.market-plan', $this->maker->id))->assertOk();
+    $this->get(route('marketplace.public.maker.delivery', $this->maker->id))->assertOk();
+    PickupLocation::create(['name' => 'Saturday Market', 'address' => '100 Example Street, Easley, SC',
+        'instructions' => 'Meet at the tent.', 'shopify_location_gid' => 'eb:pickup:saturday', 'active' => true]);
+    $this->get($products)->assertOk()->assertDontSee('data-pickup-setup')->assertSeeText('Pickup at Saturday Market');
+    if (getenv('MAKER_PHOTO_FIXTURES')) {
+        $directory = storage_path('framework/testing/marketplace-bring');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+        $this->withVite();
+        file_put_contents($directory.'/pickup.html', $this->get($products)->assertOk()->getContent());
+    }
+});
+
 it('lets an owner submit a phone photo for review without changing an import preview', function () {
     $base = Str::beforeLast($this->url, '/bring');
     $products = $base.'?tab=products';
@@ -437,6 +472,7 @@ it('lets an owner submit a phone photo for review without changing an import pre
             $this->withoutVite();
         }
     };
+    config(['marketplace.basket_design_preview' => true]);
     $capture('intake', $this->url);
     $capture('empty', $products);
     $this->get($products)->assertOk()->assertSee('id="new-product"', false);

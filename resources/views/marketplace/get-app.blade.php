@@ -7,14 +7,14 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-    <title>{{ $organizerInvitation ? 'Organize a market' : ($organizerApp ? 'Organizer app' : 'Get the app') }} · Markets &amp; Makers</title>
+    <title>{{ $organizerInvitation ? 'Organize a market' : ($organizerApp ? 'Organizer app' : 'Get the app') }} · {{ \App\Services\Marketplace\MarketplaceBrand::name() }}</title>
     @include('marketplace.partials.share-preview', ['audience' => $appRole])
     @if($forOrganizers)
-        <meta name="description" content="Manage applications, booth assignments and vendor payments with Markets &amp; Makers.">
+        <meta name="description" content="Manage applications, booth assignments and vendor payments with {{ \App\Services\Marketplace\MarketplaceBrand::name() }}.">
     @else
-        <meta name="description" content="Watch local makers at work and find a market. Add Markets &amp; Makers to your home screen or look around first.">
+        <meta name="description" content="Watch local makers at work and find a market. Add {{ \App\Services\Marketplace\MarketplaceBrand::name() }} to your home screen or look around first.">
     @endif
-    <link rel="icon" type="image/png" href="/images/marketplace/app-192.png">
+    <link rel="icon" type="image/png" href="/images/marketplace/{{ ($basketPreview ?? false) ? 'basket/' : '' }}app-192.png">
     @unless($organizerInvitation)
         @include('marketplace.partials.app-head')
     @endunless
@@ -26,13 +26,13 @@
         <img src="/images/marketplace/welcome/{{ $forOrganizers ? 'market' : 'makers-meadow' }}.webp" alt="" fetchpriority="high">
     </div>
     <section aria-labelledby="app-name">
-        <img class="app-icon" width="84" height="84" src="/images/marketplace/app-192.png" alt="">
+        <img class="app-icon" width="84" height="84" src="/images/marketplace/{{ ($basketPreview ?? false) ? 'basket/' : '' }}app-192.png" alt="">
         @if($forOrganizers)
-            <span class="role-tag">Markets &amp; Makers</span>
+            <span class="role-tag">{{ \App\Services\Marketplace\MarketplaceBrand::name() }}</span>
             <h1 id="app-name">Run your market</h1>
             <p class="intro">Review applications, assign booths and see which vendors still owe fees or paperwork.</p>
         @else
-            <h1 id="app-name">Markets &amp; Makers</h1>
+            <h1 id="app-name">{{ \App\Services\Marketplace\MarketplaceBrand::name() }}</h1>
             <p class="intro">Find your next market, watch makers at work and see what’s for sale nearby.</p>
         @endif
         <div class="actions">
@@ -42,7 +42,7 @@
             <a class="explore" href="{{ route($forOrganizers ? 'marketplace.public.demo.market' : 'marketplace.public.home') }}">{{ $forOrganizers ? 'Try the market demo' : 'Explore first' }}</a>
         </div>
         @unless($forOrganizers)
-        <nav aria-label="Explore Markets and Makers">
+        <nav aria-label="Explore {{ \App\Services\Marketplace\MarketplaceBrand::name() }}">
             <a href="{{ route('marketplace.public.markets') }}">Markets</a>
             <a href="{{ route('marketplace.public.makers') }}">Makers</a>
             <a href="{{ route('marketplace.public.watch') }}">Watch</a>

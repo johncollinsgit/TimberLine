@@ -14,7 +14,7 @@
     @include('marketplace.partials.basket-head')
     <link rel="stylesheet" href="/images/marketplace/basket/event.css">
 @else
-<title>{{ $pageName }} · Markets & Makers</title>
+<title>{{ $pageName }} · {{ \App\Services\Marketplace\MarketplaceBrand::name() }}</title>
 @endif
 
 @if($brand['logo'])<link rel="icon" href="{{ $brand['logo'] }}">@endif
@@ -37,7 +37,7 @@
 <symbol id="tenticon" viewBox="0 0 24 24"><path d="M2 10l10-7 10 7H2Zm3 0v11m14-11v11M3 16h18v5H3Z"/></symbol><symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></symbol>
 <symbol id="fold" viewBox="0 0 24 24"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17m6-14v17"/></symbol>
 </svg>
-<header><nav class="wrap"><a href="{{ route('marketplace.public.home') }}">@if($basketEvent)@include('marketplace.partials.basket-wordmark')@else<img src="/images/marketplace/markets-makers-wordmark.png?v=tent" alt="Markets & Makers">@endif</a>
+<header><nav class="wrap"><a href="{{ route('marketplace.public.home') }}">@if($basketEvent)@include('marketplace.partials.basket-wordmark')@else<img src="{{ ($basketPreview ?? false) ? '/images/marketplace/basket/ink.svg' : '/images/marketplace/markets-makers-wordmark.png?v=tent' }}" alt="{{ \App\Services\Marketplace\MarketplaceBrand::name() }}">@endif</a>
 <span class="tagline">Find us between Saturdays</span>
 <a class="mediaLink" href="{{ $media }}">Media</a><button id="marketInfo" aria-haspopup="dialog">Market info</button>
 <button id="saved" aria-label="Saved makers"><svg><use href="#heart"/></svg><span>Saved</span></button>
@@ -152,6 +152,6 @@
 <dialog id="panel" aria-labelledby="title"></dialog>
 @include('marketplace.tr.chat-actions', ['rows' => $makers])
 <script>const makers = {{ Js::from($makers) }};</script>
-<script src="/images/marketplace/tr/market.js?v=market-guide-6"></script>
+<script src="/images/marketplace/tr/market.js?v=market-guide-7"></script>
 
 </body></html>

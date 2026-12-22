@@ -1,3 +1,27 @@
+## Maker & Basket · Public identity and internal trial · December 21, 2026
+
+The approved theme uses the original marketplace account and links. Install icons, social cards, emails and saved invitation QR codes carry the same mark. The offline cache keeps only the two generic invitations and public artwork, manifests and fallback page. The public rollout is independent from the alternate hostname and checkout settings.
+
+- The organizer dashboard groups date actions under Details, Invite, Roster and Pickups. Switching application modes drops inactive external links from validation.
+- The discussion view keeps photo and name actions together below a full-width reply. A market card shows the date and the next action.
+- Event search loads the first two visible covers immediately. Shorts actions fade in at their final touch positions and close when switching films. The legacy homepage retains its spoken navigation label.
+- Product likes and saves keep the route back to the video. Opening a basket item restores an eligible event pickup.
+- First-time makers can open pickup setup and check again without losing unsent product photos while the original tab stays open.
+
+## Marketplace · Organizer introductions and replies · December 21, 2026
+
+Open **Introduce** from the approved roster for a published date. The editor shows the maker’s photo and current booth. Each maker has a separate draft. The organizer can recover the text if the maker withdraws. The public story and photo viewer flag the lineup change. The roster now asks before removal.
+
+The reply form uses the full card width with optional name and photo controls. The photo permission stays unchecked. Test the organizer, interrupted draft and shopper views with `INTRO_FIXTURES=1` on CommunityTest after building Vite, then run `node scripts/qa/marketplace-introduction.mjs`.
+
+## Marketplace · Card and wallet form · December 21, 2026
+
+The native checkout opens the card fields immediately. Express Checkout can fit eligible Apple Pay and Google Pay options into two rows with automatic overflow. The Payment Element no longer offers Link alternatives in the card list. Saved cards remain opt-in behind the existing release flag.
+
+## Marketplace · Following · December 21, 2026
+
+Shoppers can follow several local makers without losing their place. See posts opens the newest updates first. Find makers reopens search. The desktop sidebar shows the shops the member follows and links to account management.
+
 ## Marketplace · Top comment across pages · December 21, 2026
 
 The Top comment link follows the current winner when a reader adds or removes a heart in a long discussion or a photo. When the winner is visible, the badge beside the name replaces the extra link.

@@ -1,8 +1,11 @@
-const version = 'mm-public-invite-v6';
+const basket = self.basketBrand === true;
+const version = 'mm-public-invite-v7-' + (basket ? 'basket' : 'market');
 const cards = ['/invite', '/invite/market'];
-const offline = '/images/marketplace/offline.html';
-const assets = [offline, '/images/marketplace/invite.webmanifest', '/images/marketplace/invite-market.webmanifest',
-    '/images/marketplace/markets-makers-wordmark.png','/images/marketplace/welcome/blue-ridge.webp','/images/marketplace/app-192.png','/images/marketplace/app-512.png'];
+const root = '/images/marketplace/' + (basket ? 'basket/' : '');
+const offline = root + 'offline.html';
+const assets = [offline, root + 'invite.webmanifest', root + 'invite-market.webmanifest',
+    root + (basket ? 'ink.svg' : 'markets-makers-wordmark.png'), '/images/marketplace/welcome/blue-ridge.webp',
+    root + 'app-192.png', root + 'app-512.png'];
 self.addEventListener('install', event => event.waitUntil((async () => {
     const cache = await caches.open(version);
     for (const path of cards) {

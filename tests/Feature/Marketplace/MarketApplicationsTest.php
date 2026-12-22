@@ -353,6 +353,20 @@ test('a date is listing only by default, can direct makers elsewhere and cannot 
     expect(MakerApplication::count())->toBe(0);
 });
 
+test('only external applications validate and save the application link', function (string $mode) {
+    $this->withSession($this->org)->post($this->manage.'/settings', [
+        'mode' => 'external', 'revision' => 0, 'url' => 'https://external.test/apply',
+    ])->assertSessionHasNoErrors();
+    $this->post($this->manage.'/settings', [
+        'mode' => $mode, 'revision' => 1, 'url' => 'example.org',
+    ])->assertSessionHasNoErrors();
+
+    $call = MarketCall::findOrFail($this->market->id);
+    expect($call->mode)->toBe($mode)
+        ->and($call->details)->not->toHaveKey('url');
+    $this->post($this->manage.'/settings', ['mode' => 'external', 'revision' => 2])->assertSessionHasErrors('url');
+})->with(['hosted', 'invite', 'listing']);
+
 test('an encrypted draft, review, offer and separate maker confirmation produce one roster entry and one booth', function () {
     $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertSessionHasNoErrors();
     $this->get($this->apply)->assertOk()->assertSee('Handmade only');

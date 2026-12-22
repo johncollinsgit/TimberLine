@@ -71,13 +71,12 @@
     @endforeach
 </nav>
 @if($submitted || $published)
-    <h2 class="mb-desk-heading">Next steps</h2>
     <div class="mb-next-task">
         @if($submitted)
-            <div><strong>{{ $submitted }} vendor {{ Str::plural('application', $submitted) }}</strong><span>{{ $market->name }}</span></div>
+            <div><strong>{{ $submitted }} vendor {{ Str::plural('application', $submitted) }}</strong></div>
             <a class="button compact" href="{{ $applications }}">Review</a>
         @else
-            <div><strong>{{ $past ? 'Write a recap' : 'Share a market story' }}</strong><span>{{ $market->name }}</span></div>
+            <div><strong>{{ $past ? 'Write a recap' : 'Market stories' }}</strong></div>
             <a class="button compact" href="{{ route('marketplace.public.organizer.story', $market->id) }}">New post</a>
         @endif
     </div>

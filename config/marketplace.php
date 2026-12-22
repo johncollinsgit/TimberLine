@@ -120,6 +120,8 @@ return [
     'return_study_members' => env('MARKETPLACE_RETURN_STUDY_MEMBERS', ''),
     'top_maker_preview' => env('MARKETPLACE_TOP_MAKER_PREVIEW', false) === true,
     'product_reviews' => env('MARKETPLACE_PRODUCT_REVIEWS', false) === true,
+    // Independent of DNS, provider settings, checkout and any locally enabled preview.
+    'basket_brand_live' => env('MARKETPLACE_BASKET_BRAND_LIVE', true) === true,
     'basket_design_preview' => env('MARKETPLACE_BASKET_DESIGN_PREVIEW', false) === true,
     'basket_alias_verified' => env('MARKETPLACE_BASKET_ALIAS_VERIFIED', false) === true,
     'google' => [

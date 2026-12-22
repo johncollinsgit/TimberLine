@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
-test('marketplace offline cache leaves buyer orders and receipts entirely to the network', async () => {
+for (const basketBrand of [false, true]) test('public invite offline cache excludes private data, basket=' + basketBrand, async () => {
     const origin = 'https://marketsandmakers.test';
     const listeners = {};
     const cached = [];
@@ -12,6 +12,7 @@ test('marketplace offline cache leaves buyer orders and receipts entirely to the
         URL,
         location: { origin },
         self: {
+            basketBrand,
             addEventListener: (key, fn) => { listeners[key] = fn; },
             skipWaiting: async () => {},
         },
@@ -29,8 +30,13 @@ test('marketplace offline cache leaves buyer orders and receipts entirely to the
     let installation;
     listeners.install({ waitUntil: work => { installation = work; } });
     await installation;
-    for (const path of ['/invite', '/invite/market', '/images/marketplace/invite.webmanifest', '/images/marketplace/invite-market.webmanifest']) {
+    const root = '/images/marketplace/' + (basketBrand ? 'basket/' : '');
+    for (const path of ['/invite', '/invite/market', root + 'invite.webmanifest', root + 'invite-market.webmanifest',
+        root + 'offline.html', root + (basketBrand ? 'ink.svg' : 'markets-makers-wordmark.png')]) {
         assert.ok(cached.includes(path));
+    }
+    for (const path of cached.filter(p => p.startsWith('/images/'))) {
+        assert.ok(readFileSync(new URL('../../public' + path, import.meta.url)).length);
     }
     assert.ok(cached.every(path => ['/invite', '/invite/market'].includes(path) || path.startsWith('/images/marketplace/')));
     for (const path of ['/account', '/account/orders', '/account/orders?page=2', '/account/orders/47', '/organizer/app/manifest', '/invite?market=31', '/invite/booth/42']) {

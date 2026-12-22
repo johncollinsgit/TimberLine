@@ -2501,6 +2501,8 @@ function marketCardSetup(): array
             }
 
             return Http::response(['customer' => $state->sessionOwner ?? $request['customer'], 'livemode' => $state->sessionLive ?? false,
+                'components' => ['payment_element' => ['enabled' => true,
+                    'features' => array_replace($request['components']['payment_element']['features'], $state->sessionChanges ?? [])]],
                 'expires_at' => now()->addMinutes(10)->timestamp, 'client_secret' => 'cuss_fixture_secret_'.count($state->sessions)]);
         }
         if ($path === '/v1/payment_intents') {
@@ -3212,6 +3214,17 @@ test('marketplace saved cards use one platform customer and private per-view ses
     $state->sessionLive = true;
     $this->get($url)->assertOk()->assertDontSee('customerSessionClientSecret');
     $state->sessionLive = false;
+    foreach ([
+        ['payment_method_save_usage' => 'off_session'],
+        ['payment_method_allow_redisplay_filters' => ['always', 'unspecified']],
+        ['payment_method_save' => 'disabled'],
+        ['payment_method_remove' => 'disabled'],
+    ] as $changes) {
+        $state->sessionChanges = $changes;
+        $this->get($url)->assertOk()->assertDontSee('customerSessionClientSecret')
+            ->assertSeeText('Saved cards unavailable.')->assertSee('pi_order_secret_test');
+    }
+    unset($state->sessionChanges);
     $state->sessionUnavailable = true;
     $this->get($url)->assertOk()->assertDontSee('customerSessionClientSecret')->assertSee('pi_order_secret_test');
     $state->sessionUnavailable = false;

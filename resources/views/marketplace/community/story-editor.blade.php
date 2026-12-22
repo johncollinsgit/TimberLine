@@ -1,15 +1,20 @@
 @php
     $thanks = $writingForShop && isset($neighbor);
     $past = !$writingForShop && $event->ends_at->isPast();
+    $direct = !$writingForShop && !$revision && isset($introduction);
+    $featured = $direct && !$past ? $vendors->get($introduction) : null;
     $formats = ['update' => 'Quick post'];
     if ($writingForShop) {
         $formats['journal'] = 'Studio journal';
+    } elseif ($direct) {
+        $formats = ['introduction' => 'Meet a maker'];
     } elseif ($past) {
         $formats = ['recap' => 'Market recap'];
     } elseif ($vendors->isNotEmpty()) {
         $formats = ['introduction' => 'Meet a maker'] + $formats;
     }
     $scope = $viewer->id.'-'.($writingForShop ? 'shop-'.$maker->id : 'event-'.$event->id).($thanks ? '-thanks-'.$neighbor->id : '');
+    if ($direct) $scope .= '-introduce-'.$introduction;
     $saved = $revision?->story_context ?? [];
     $version = $saved['version'] ?? 0;
     if ($revision) $scope .= '-edit-'.$revision->id.'-'.$version;
@@ -33,6 +38,9 @@
         @if($revision)
             <h1>Edit post</h1>
             <a class="studio-btn" href="{{ route('marketplace.public.community.mine') }}">My posts</a>
+        @elseif($direct)
+            <h1>Meet a maker</h1>
+            <a class="studio-btn" href="{{ $back }}">Dashboard</a>
         @else
             <h1>{{ $thanks ? 'Thank a neighbor' : ($writingForShop ? 'New post' : ($past ? 'Market recap' : 'Market story')) }}</h1>
             <a class="studio-btn" href="{{ $back }}">{{ $writingForShop ? 'Home' : 'Dashboard' }}</a>
@@ -52,7 +60,19 @@
             @unless($writingForShop)<span>{{ $event->dateLabel() }}</span>@endunless
         </div>
         <div class="studio-fields">
-            @if($thanks)
+            @if($direct)
+                <input type="hidden" name="story_format" value="introduction">
+                <input type="hidden" name="vendor" value="{{ $introduction }}">
+                @if($featured)
+                    <div class="studio-feature">
+                        @if($featured['photo'])<img width="52" height="52" alt="" src="{{ $featured['photo'] }}">@endif
+                        <div><strong>{{ $featured['name'] }}</strong>@if($featured['booth'])<small>{{ $featured['booth'] }}</small>@endif</div>
+                    </div>
+                @else
+                    <strong role="status">{{ $past ? 'This market has ended.' : 'This maker is no longer confirmed.' }}</strong>
+                    <a class="studio-btn" href="{{ route('marketplace.public.organizer.story', $event->id) }}">{{ $past ? 'Write a recap' : ($vendors->isEmpty() ? 'Write a market update' : 'Choose another maker') }}</a>
+                @endif
+            @elseif($thanks)
                 <input type="hidden" name="neighbor" value="{{ $neighbor->id }}">
                 <a class="studio-btn" href="{{ route('marketplace.public.maker', $neighbor->slug) }}">Visit {{ $neighbor->name }}</a>
             @elseif(count($formats) > 1)
@@ -65,6 +85,9 @@
                 <input type="hidden" name="story_format" value="{{ array_key_first($formats) }}">
             @endif
             <p data-resume role="status" hidden></p>
+            @if($direct && !$featured)
+                <label data-original hidden>Your draft<textarea name="body" readonly>{{ $prior('body') }}</textarea></label>
+            @else
             @if($revision)
                 @if($revision->photo)
                     <div class="studio-photo"><img src="{{ route('marketplace.public.community.photo', $revision->id) }}" alt="{{ $revision->photo->alt }}" data-kept-photo></div>
@@ -90,7 +113,7 @@
                     <button type="button" class="studio-btn" data-remove-photo hidden>Remove photo</button>
                 </div>
             @endif
-            @if(!$writingForShop && $vendors->isNotEmpty())
+            @if(!$direct && !$writingForShop && $vendors->isNotEmpty())
                 <label>Maker<select name="vendor">
                     <option value="">Choose a maker</option>
                     @foreach($vendors as $vendorId => $vendor)
@@ -128,6 +151,7 @@
             @endif
             <button class="button" type="submit">{{ $revision ? 'Save for review' : 'Submit for review' }}</button>
             <small class="studio-help">Public once approved</small>
+            @endif
         </div>
     </form>
 </section>

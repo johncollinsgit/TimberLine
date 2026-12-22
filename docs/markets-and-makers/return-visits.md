@@ -13,7 +13,7 @@ This is the product plan for the period between market days. Keep the [invited p
 
 [Compare maker posts](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/changes/studio-write/m) · [Market introductions](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/changes/studio-intro/m) · [Friends and privacy](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/changes/studio-request/m)
 
-[Posting and review](home-and-stories.md#posts-from-a-phone) now covers photo posts, journals, date-specific introductions, recaps and interruptions. The walkthrough uses isolated accounts and the changes retain existing access checks and posting restrictions.
+[Posting and review](home-and-stories.md#posts-from-a-phone) now covers photo posts, journals, date-specific introductions, recaps and interruptions. The approved roster opens a maker-specific introduction. Removing the maker keeps the discussion and market link while replacing directions with a lineup notice. The walkthrough uses isolated accounts and the changes retain existing access checks and posting restrictions.
 
 ## Delivery plan
 
@@ -36,6 +36,12 @@ The optional `MARKETPLACE_TOP_MAKER_PREVIEW` flag defaults to false. Approved ow
 
 For isolated UI checks, build the Vite assets, run MakerQualityTest with `MAKER_QUALITY_FIXTURES=1` and run `node scripts/qa/marketplace-maker-quality.mjs`. HTTP tests verify storage and authorization. Chromium and WebKit use isolated rendered pages with simulated responses.
 
+## Following local makers
+
+Following opens local suggestions when empty. A shopper can follow several makers, undo a selection or retry an interrupted request. See posts and the Following tab open the chronological feed. Find makers returns to the picker. Default suggestions skip existing follows. A direct search shows existing follows as checked. No private town is added to the URL. The desktop sidebar links to the member’s followed shops. Without JavaScript each follow opens Following immediately.
+
+Run HomeStoriesTest with BASKET_PREVIEW_FIXTURES=1 after building Vite, then run node scripts/qa/marketplace-following.mjs. The HTTP suite verifies persistence and visibility across sessions. Chromium and WebKit exercise the generated pages with local responses, including a lost confirmation and a retry.
+
 ## Saved cards in native checkout
 
 The optional `MARKETPLACE_SAVED_CARDS` flag defaults to false. Keep it off until an isolated Stripe account verifies the provider form and the owner authorizes launch. Preserve the current platform API version for existing PaymentIntents. Guest, hosted Shopify, and maker payout flows stay independent.
@@ -45,6 +51,12 @@ A signed-in shopper with a fresh native quote can use the [Payment Element with 
 Stripe owns consent, saving for on-session use, choosing another card and removal. Only explicitly redisplayable methods qualify. No default future usage, automatic confirmation or off-session charge. The buyer confirms the current total. The existing wallet, bank challenge, reservation, cancellation and webhook paths still apply.
 
 Run NativeMarketplaceTest with MARKETPLACE_CONSOLE_FIXTURES=1 and the current Vite build, then `node scripts/qa/marketplace-card-window.mjs`. The browser uses offline controls. Separately verify an unchecked save box, decline and retry, a different shopper, re-entry after signing out, a subsequent purchase, removal and a bank challenge on the real sandbox form before enabling this feature.
+
+### Stripe form evidence, December 21, 2026
+
+A local rendering of the signed-in card window used real Stripe.js, sandbox PaymentIntents with manual capture and fresh Customer Sessions in the dedicated test account. The bag access and refresh responses were local fixtures. The save choice started clear. The first card declined. Explicit opt-in on retry produced an authorization. A fresh browser showed the saved Visa. Choosing another card and returning to Saved caused no authorization. Place order authorized a second test payment. Removal detached the card at Stripe and a fresh session showed no card. A separate test customer saw no saved method. A simulated 3D Secure challenge reached authorization with Save unchecked, and Stripe listed no attached card for that customer. All temporary authorizations were canceled and test customers removed. No funds were captured.
+
+The wallet element rejected a row limit combined with disabled overflow. Keep overflow automatic with a row limit. Keep the card form expanded and Link out of both elements. Require a matching sandbox publishable key for the same platform that creates the intent. Only accept sessions that confirm saving for on-session use, removal and explicit redisplay. Otherwise fall back to one-time entry. These checks do not verify a real device wallet, a full deployed sign-in cycle, live money or production availability.
 
 ## Returning from a featured item
 

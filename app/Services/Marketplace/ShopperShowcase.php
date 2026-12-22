@@ -12,7 +12,7 @@ final class ShopperShowcase
 {
     public static function enabled(): bool
     {
-        return app()->environment('local', 'testing') && config('marketplace.basket_design_preview') === true;
+        return MarketplaceBrand::basket();
     }
 
     public static function eligible(int $id): Builder

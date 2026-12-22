@@ -205,7 +205,7 @@ class ApplicationsController extends Controller
         $identity = $this->identity($request);
         $data = $request->validate([
             'revision' => 'required|integer|min:0', 'mode' => ['required', Rule::in(array_keys(MarketCall::MODES))],
-            'url' => ['required_if:mode,external', 'nullable', 'url:https', 'max:1000', $this->publicUrl(...)],
+            'url' => ['exclude_unless:mode,external', 'required', 'url:https', 'max:1000', $this->publicUrl(...)],
             'closes_at' => 'nullable|date_format:Y-m-d\TH:i',
             'capacity' => 'nullable|integer|min:1|max:10000',
             'terms' => 'nullable|string|max:4000', 'categories' => 'nullable|string|max:500',

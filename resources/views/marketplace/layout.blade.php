@@ -18,7 +18,7 @@
     @unless($basketPreview ?? false)
         <link rel="icon" type="image/png" href="/images/marketplace/markets-makers-mark.png?v=tent">
     @endunless
-    @if($publicMarket && ! ($basketPreview ?? false))
+    @if($publicMarket && (! ($basketPreview ?? false) || \App\Services\Marketplace\MarketplaceBrand::live()))
         @include('marketplace.partials.app-head')
         @if(request()->routeIs('marketplace.public.home', 'marketplace.public.join*', 'marketplace.public.sell'))
             @include('marketplace.partials.share-preview', ['audience' => request()->routeIs('marketplace.public.sell') ? 'maker' : ($role ?? null)])

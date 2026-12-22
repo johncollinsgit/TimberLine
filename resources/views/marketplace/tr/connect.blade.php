@@ -14,7 +14,7 @@
         <section class="tr-choice">
             @if($business?->avatarUrl())<img src="{{ $business->avatarUrl() }}" alt="" referrerpolicy="no-referrer" width="52" height="52">@endif
             <h3>{{ $watching ? 'Notification on' : 'Be the first to know' }}</h3>
-            <p>Get one notification in Markets &amp; Makers when {{ $business ? 'this maker goes live' : 'the market has a verified organizer' }}.</p>
+            <p>Get one notification in {{ \App\Services\Marketplace\MarketplaceBrand::name() }} when {{ $business ? 'this maker goes live' : 'the market has a verified organizer' }}.</p>
             <form method="post">@csrf
                 @if($member)
                     <button class="{{ $watching?'outline':'primary' }}" name="action" value="{{ $watching?'stop':'notify' }}">{{ $watching?'Turn off notification':'Notify me' }}</button>
@@ -37,7 +37,7 @@
                     <p>Know the market team? Share a link to request verified access.</p>
                 @elseif($invitable)
                     <form method="post">@csrf
-                        <label><input type="checkbox" name="confirm" value="1" required> Send one Markets &amp; Makers invitation to the business email on file.</label>
+                        <label><input type="checkbox" name="confirm" value="1" required> Send one {{ \App\Services\Marketplace\MarketplaceBrand::name() }} invitation to the business email on file.</label>
                         <button class="primary" name="action" value="invite">Send invitation</button>
                     </form>
                 @elseif(!$member)
@@ -66,7 +66,7 @@
                 };
                 share.hidden = !navigator.share;
                 share.onclick = async () => {
-                    try { await navigator.share({title:'Join Markets & Makers',url:field.value}) }
+                    try { await navigator.share({title:'Join ' + @js(\App\Services\Marketplace\MarketplaceBrand::name()),url:field.value}) }
                     catch (e) { if (e.name !== 'AbortError') status.textContent = 'Copy the link to share it.' }
                 };
             })();

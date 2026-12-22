@@ -32,7 +32,7 @@ class MarketController extends Controller
     public function index(Request $request, MarketplaceAccess $access)
     {
         $filters = $this->discoveryFilters($request);
-        $overview = app()->environment('local', 'testing') && config('marketplace.basket_design_preview') === true;
+        $overview = \App\Services\Marketplace\MarketplaceBrand::basket();
         if ($overview && ! empty($filters['default_area'])) {
             $filters = ['area' => 'all'];
         }

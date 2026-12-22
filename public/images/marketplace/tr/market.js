@@ -1,3 +1,4 @@
+const guideTitle=document.title
 const guide=document.body.dataset, isTr=guide.directory==='Tr', marketName=guide.name, prefix='#/'+guide.directory+'/'
 const $=s=>document.querySelector(s), panel=$('#panel'), q=$('#q'),cat=$('#cat'),grid=$('#grid'),saved=$('#saved'),more=$('#more')
 const safe=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -90,7 +91,7 @@ function show(html,cls=''){
  if(!panel.open){lastFocus=document.activeElement;panel.showModal()}
  panel.scrollTop=0;panel.querySelector('.close').focus({preventScroll:true})
 }
-function closePanel(){if(panel.open)panel.close();document.title=marketName+' · Markets & Makers';if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true})}
+function closePanel(){if(panel.open)panel.close();document.title=guideTitle;if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true})}
 function go(path,replace=panel.open){
  const hash=path?prefix+path:''
  if(!path&&history.state?.tr){history.back();return}

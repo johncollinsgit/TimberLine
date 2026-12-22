@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
     <meta name="theme-color" content="#153e34">
-    <title>Travelers Rest Farmers Market · Markets &amp; Makers</title>
+    <title>Travelers Rest Farmers Market · {{ \App\Services\Marketplace\MarketplaceBrand::name() }}</title>
     <link rel="icon" href="/images/marketplace/app-192.png">
     @include('marketplace.trfm.style')
 </head>
@@ -13,7 +13,7 @@
     <main class="gate">
         <div class="gate-art"></div>
         <div class="gate-copy">
-            <img src="/images/marketplace/markets-makers-wordmark.png" width="165" alt="Markets & Makers">
+            <img src="{{ ($basketPreview ?? false) ? '/images/marketplace/basket/ink.svg' : '/images/marketplace/markets-makers-wordmark.png' }}" width="165" alt="{{ \App\Services\Marketplace\MarketplaceBrand::name() }}">
             <div class="label">Organizer preview</div>
             <h1>Travelers Rest<br>Farmers Market</h1>
             <p>Step inside the Christmas market at Trailblazer Park. Try the booth map, check in vendors and plan the day.</p>

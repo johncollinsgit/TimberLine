@@ -1,5 +1,6 @@
 import '../css/marketplace-stops.css';
 
+const basket = document.documentElement.hasAttribute('data-basket-preview');
 const key = 'mm-public-stops-v1';
 const limit = 24;
 const notice = 'Hours and locations can change. Check each event page before you go.';
@@ -213,7 +214,7 @@ export function attachMarketStops(root, showMap) {
 
     function guide() {
         return [
-            'Markets & Makers · My stops',
+            (basket ? 'Maker & Basket' : 'Markets & Makers') + ' · My stops',
             'Prepared ' + dateLabel(Date.now()) + '. ' + notice,
             ...stops.map((stop, i) => [
                 (i + 1) + '. ' + stop.title, stop.when, stop.address,
@@ -224,7 +225,7 @@ export function attachMarketStops(root, showMap) {
     find('save-stops').addEventListener('click', () => {
         const url = URL.createObjectURL(new Blob([guide()], {type: 'text/plain;charset=utf-8'}));
         const download = node('a');
-        download.download = 'Markets-and-Makers-stops.txt';
+        download.download = basket ? 'Maker-and-Basket-stops.txt' : 'Markets-and-Makers-stops.txt';
         download.href = url;
         download.click();
         setTimeout(() => URL.revokeObjectURL(url), 30000);

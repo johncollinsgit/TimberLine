@@ -92,6 +92,13 @@
     }
 
     restore();
+    const original = form.querySelector('[data-original]');
+    if (original) {
+        original.hidden = !body.value;
+        notice('');
+        form.addEventListener('submit', event => event.preventDefault());
+        return;
+    }
     preview();
     form.addEventListener('input', () => { format(); save(); });
     form.addEventListener('change', () => { format(); save(); });

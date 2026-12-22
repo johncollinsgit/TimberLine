@@ -89,6 +89,14 @@ function setupFinder(root) {
             }
             first.querySelector('.me-open').append(list);
         }
+        // Filtering and folding can bring a previously hidden, lazy cover to the top.
+        let promoted = 0;
+        for (const card of cards) {
+            if (card.hidden) continue;
+            const image = card.querySelector('.me-image img');
+            if (image) image.loading = 'eager';
+            if (++promoted === 2) break;
+        }
         empty.hidden = matches !== 0;
         count.textContent = matches + (matches === 1 ? ' date' : ' dates');
     }

@@ -21,7 +21,7 @@
         <summary>Share {{ $ownProfile && ! $preview ? 'my' : 'this' }} community profile</summary>
         <div class="stack">
             <label>Profile link<input type="url" readonly value="{{ route('marketplace.public.social.profile', [$kind, $target]) }}"></label>
-            <button class="button secondary compact" type="button" hidden data-title="{{ $name }} on Markets &amp; Makers">Share link</button>
+            <button class="button secondary compact" type="button" hidden data-title="{{ $name }} on {{ \App\Services\Marketplace\MarketplaceBrand::name() }}">Share link</button>
             <small role="status"></small>
         </div>
     </details>

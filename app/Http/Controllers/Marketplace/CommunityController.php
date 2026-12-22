@@ -83,12 +83,16 @@ class CommunityController extends Controller
         $viewer = $this->access->identity($request);
         $photo = CommunityEntry::forFeed($viewer)->whereHas('photo')->findOrFail($entry);
         $thread = $photo->parent_id ?? $photo->id;
+        $caption = $photo->body;
+        if (($photo->story_context['format'] ?? null) === 'introduction') {
+            $caption = $this->stories->lineupNotice($photo, $this->stories->links($photo)) ?? $caption;
+        }
         $top = TopComment::thread($thread);
         $comments = CommunityEntry::forFeed($viewer)->where('parent_id', $thread)
             ->orderBy('published_at')->orderBy('id')->paginate(self::COMMENTS_PER_PAGE);
 
         return response()->json([
-            'author' => $photo->public_name, 'caption' => $photo->body, 'date' => $photo->published_at?->toDateString(),
+            'author' => $photo->public_name, 'caption' => $caption, 'date' => $photo->published_at?->toDateString(),
             'likes' => $photo->likes_count, 'liked' => (bool) $photo->viewer_likes,
             'like' => $viewer && (! $photo->parent_id || $photo->identity_id !== $viewer->id || $photo->viewer_likes)
                 ? route('marketplace.public.community.like', $photo->id) : null,
@@ -181,6 +185,7 @@ class CommunityController extends Controller
         return view('marketplace.community.organizer-story', [
             'revision' => $this->stories->editor($request, $viewer, 'market', $id),
             'viewer' => $viewer, 'event' => $event, 'vendors' => $this->stories->vendors($event),
+            'introduction' => $request->has('introduce') ? $request->integer('introduce') : null,
         ]);
     }
 
