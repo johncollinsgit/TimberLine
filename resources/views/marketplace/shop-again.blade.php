@@ -28,6 +28,13 @@
         @if($review !== null && $reviewId === null) data-repeat-expired @endif>
         @csrf
         <input type="hidden" name="attempt" value="{{ $attempt }}">
+        @if($openCheckout)
+            <div class="repeat-open">
+                <p><strong>Checkout in progress</strong></p>
+                <a @class(['button', 'secondary' => $selectable->isNotEmpty()]) data-repeat-visit
+                    href="{{ route('marketplace.public.checkout.status', $openCheckout->uuid) }}">Open checkout</a>
+            </div>
+        @endif
         <div class="repeat-items">
             @forelse($items as $id => $item)
                 @php
@@ -125,6 +132,8 @@
                         </div>
                     @elseif($item['already'])
                         <p>Already in your bag.</p>
+                    @elseif($item['awaitingCheckout'])
+                        <p>Delivery on hold</p>
                     @elseif($maker?->status === 'approved')
                         <div class="repeat-missing">
                             <span>{{ $product && $ready ? 'No delivery available' : 'Unavailable' }}</span>
@@ -150,7 +159,7 @@
                 </div>
             @endif
             @if($hasBag)<a class="button secondary" href="{{ route('marketplace.public.cart') }}">View bag</a>@endif
-            @if($selectable->isEmpty() && !$hasBag)
+            @if($selectable->isEmpty() && !$hasBag && !$openCheckout)
                 <a class="button" href="{{ route('marketplace.public.shop') }}">Explore the shop</a>
             @endif
         </aside>

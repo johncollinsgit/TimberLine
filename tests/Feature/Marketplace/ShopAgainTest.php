@@ -397,6 +397,114 @@ test('a multi-item repeat review retains an explicit include control when only o
         ->assertSee('data-include name="items['.$second->id.'][include]"', false)->assertSee('No delivery available');
 });
 
+test('a repeat purchase can return to its own open checkout before starting over', function (): void {
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $owner = 'repeat-checkout-owner';
+    $this->withSession(['marketplace_cart_owner' => $owner]);
+    $original = shopAgainForm($this->get($this->again)->assertOk());
+    $hold = Checkout::create(['uuid' => Str::uuid(), 'session_hash' => hash('sha256', $owner), 'provider' => 'stripe',
+        'identity_id' => $this->buyer->id, 'group_key' => 'shipping', 'status' => 'unknown',
+        'snapshot' => ['lines' => []], 'expires_at' => now()->addMinutes(5)]);
+    $payment = $this->base.'/checkout/'.$hold->uuid;
+    $page = $this->get($this->again)->assertOk()->assertSeeText('Checkout in progress')->assertSeeText('Open checkout')
+        ->assertSee($payment)->assertSeeText('Delivery on hold')->assertDontSeeText('No delivery available')
+        ->assertDontSeeText('Ship to me')->assertDontSeeText('Add to bag')->assertDontSeeText('Explore the shop');
+    shopAgainCapture('held', $page);
+    shopAgainCapture('held-status', $this->get($payment)->assertOk()
+        ->assertSee('data-repeat-return', false)->assertSeeText('Checking your order.'));
+    $this->postJson($this->again, $original)->assertUnprocessable()->assertJsonValidationErrors('items');
+    expect(session('marketplace_cart', []))->toBe([]);
+
+    $this->withSession(['marketplace_cart_owner' => 'another-bag'])
+        ->get($this->again)->assertOk()->assertSeeText('Ship to me')->assertDontSee($payment);
+    $this->get($payment)->assertNotFound();
+    $this->withSession(['marketplace_cart_owner' => $owner]);
+    $hold->update(['identity_id' => $this->seller->id]);
+    $this->get($this->again)->assertOk()->assertDontSee($payment)->assertDontSeeText('Add to bag');
+    $this->get($payment)->assertNotFound();
+    $hold->update(['identity_id' => $this->buyer->id]);
+
+    [, , , $pickup] = shopAgainEvent($this->maker, $this->tool, $this->seller);
+    $alternative = $this->get($this->again)->assertOk()->assertSee($payment)->assertSeeText('Pickup · Saturday Market');
+    $line = $alternative->viewData('items')->get($this->line->id);
+    expect($line['preferred'])->toBeNull()->and(array_keys($line['options']))->toBe([$pickup]);
+    $selection = shopAgainForm($alternative);
+    $selection['items'][$this->line->id]['group'] = $pickup;
+    $this->postJson($this->again, $selection)->assertUnprocessable()->assertJsonValidationErrors('items');
+    $selection['items'][$this->line->id]['accepted'] = [$pickup => '1'];
+    $this->post($this->again, $selection)->assertRedirect($this->bag);
+    expect(array_keys(session('marketplace_cart')))->toBe([$this->tool->id.':'.$pickup])
+        ->and($hold->refresh()->status)->toBe('unknown');
+    $this->post($this->bag.'/remove', ['key' => $this->tool->id.':'.$pickup])->assertRedirect($this->bag);
+
+    $hold->update(['status' => 'cancelled']);
+    $this->tool->update(['price_cents' => 2000]);
+    $fresh = $this->get($this->again)->assertOk()->assertSeeText('$18.00 each')
+        ->assertSeeText('Ship to me')->assertDontSeeText('Open checkout');
+    shopAgainCapture('held-reopened', $fresh);
+    $this->postJson($this->again, $original)->assertUnprocessable()->assertJsonValidationErrors('items');
+    $this->post($this->again, shopAgainForm($fresh))->assertRedirect($this->bag);
+    expect(array_keys(session('marketplace_cart')))->toBe([$this->tool->id.':shipping'])
+        ->and(Order::count())->toBe(1)->and(Checkout::count())->toBe(2)->and(StockReservation::count())->toBe(0);
+    Http::assertNothingSent();
+});
+
+test('a pending pickup stays open while a shopper explicitly adds a differently delivered refill', function (): void {
+    [, , , $pickup] = shopAgainEvent($this->maker, $this->tool, $this->seller);
+    $this->tool->update(['shipping' => false]);
+    $this->order->update(['group_key' => $pickup]);
+    $owner = 'pickup-review-owner';
+    $this->withSession(['marketplace_cart_owner' => $owner]);
+    $hold = Checkout::create(['uuid' => Str::uuid(), 'session_hash' => hash('sha256', $owner), 'provider' => 'stripe',
+        'identity_id' => $this->buyer->id, 'group_key' => $pickup, 'status' => 'unknown',
+        'snapshot' => ['lines' => []], 'expires_at' => now()->addMinutes(5)]);
+
+    $page = $this->get($this->again)->assertOk()->assertSee($this->base.'/checkout/'.$hold->uuid)
+        ->assertSeeText('Delivery on hold')->assertSeeText('Pair it with a candle');
+    $payload = shopAgainForm($page);
+    expect($payload['items'])->toBe([]);
+    $this->postJson($this->again, $payload)->assertUnprocessable()->assertJsonValidationErrors('items');
+
+    $key = 'companion-'.$this->candle->id;
+    $offer = $page->viewData('items')->get($key)['options']['shipping']['token'];
+    $payload['items'][$key] = ['include' => '1', 'quantity' => 1, 'group' => 'shipping', 'offers' => ['shipping' => $offer]];
+    $this->candle->update(['price_cents' => 2600]);
+    $this->postJson($this->again, $payload)->assertUnprocessable()->assertJsonValidationErrors('items');
+    expect(session('marketplace_cart', []))->toBe([]);
+
+    $fresh = $this->get($this->again)->assertOk()->assertSee('$23.40');
+    $payload['attempt'] = $fresh->viewData('attempt');
+    $payload['items'][$key]['offers']['shipping'] = $fresh->viewData('items')->get($key)['options']['shipping']['token'];
+    $this->post($this->again, $payload)->assertRedirect($this->bag);
+    expect(array_keys(session('marketplace_cart')))->toBe([$this->candle->id.':shipping'])
+        ->and($hold->fresh()->status)->toBe('unknown')
+        ->and($this->line->fresh()->unit_price_cents)->toBe(1400)
+        ->and(Checkout::count())->toBe(2)->and(StockReservation::count())->toBe(0);
+    Http::assertNothingSent();
+});
+
+test('a repeat purchase opens the held delivery in the bag when it differs from the receipt', function (): void {
+    [, , , $pickup] = shopAgainEvent($this->maker, $this->tool, $this->seller);
+    $owner = 'changed-delivery-bag';
+    $cart = [$this->tool->id.':'.$pickup => ['listing_id' => $this->tool->id, 'quantity' => 1, 'group' => $pickup]];
+    $this->withSession(['marketplace_cart_owner' => $owner, 'marketplace_cart' => $cart]);
+    $hold = Checkout::create(['uuid' => Str::uuid(), 'session_hash' => hash('sha256', $owner), 'provider' => 'stripe',
+        'identity_id' => $this->buyer->id, 'group_key' => $pickup, 'status' => 'unknown',
+        'snapshot' => ['lines' => []], 'expires_at' => now()->addMinutes(5)]);
+
+    $page = $this->get($this->again)->assertOk()->assertSeeText('Already in your bag.')->assertSeeText('Open checkout')
+        ->assertSee($this->base.'/checkout/'.$hold->uuid);
+    shopAgainCapture('held-different', $page);
+    shopAgainCapture('held-different-status', $this->get($this->base.'/checkout/'.$hold->uuid)->assertOk());
+    expect($this->order->group_key)->toBe('shipping')->and(shopAgainForm($page)['items'])->toBe([]);
+    config(['marketplace.checkout_enabled' => false]);
+    $this->get($this->again)->assertOk()->assertSee($this->base.'/checkout/'.$hold->uuid);
+    expect(session('marketplace_cart'))->toBe($cart)->and(Checkout::count())->toBe(2);
+    Http::assertNothingSent();
+});
+
 test('retained quantities and a changed promotion need fresh choices and omitted items stay out', function (): void {
     $second = shopAgainPurchase($this->order, $this->other, 1200);
     $this->line->update(['quantity' => 3, 'refunded_quantity' => 1]);

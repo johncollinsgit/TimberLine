@@ -15,7 +15,7 @@ final class BagDelivery
 {
     public function __construct(private EventPickupOffers $offers, private SellerLaunch $launch, private MarketplaceAccess $access) {}
 
-    /** Fresh choices never inherit an old event agreement, allocation or shipping quote. */
+    /** Fresh choices and any existing checkouts in the same bag session. */
     public function forNewItems(Request $request, Collection $listings): array
     {
         $context = $this->context($request, $listings, []);
@@ -25,22 +25,23 @@ final class BagDelivery
             $selections[$listing->id] = $options;
         }
 
-        return $selections;
+        return ['options' => $selections, 'holds' => $context['holds']];
     }
 
     private function context(Request $request, Collection $listings, array $groups): array
     {
         $viewer = $this->access->identity($request);
-        $held = Checkout::where('session_hash', app(MarketplaceCheckout::class)->owner($request))
+        $holds = Checkout::where('session_hash', app(MarketplaceCheckout::class)->owner($request))
             ->whereIn('status', ['creating', 'sending', 'unknown', 'ready', ...MarketplaceCardWindow::OPEN, 'wallet_ready', 'wallet_session', 'wallet_submitting', 'wallet_submitted', 'wallet_unknown', 'paypal_ready', 'paypal_creating', 'paypal_approval', 'paypal_capture_sending', 'paypal_capture_unknown'])
-            ->pluck('group_key')->all();
+            ->orderBy('id')->get(['group_key', 'uuid', 'identity_id']);
+        $held = $holds->pluck('group_key')->all();
         $ids = $listings->flatMap(fn ($listing) => $listing->pickup_location_ids ?? [])->merge(
             collect($groups)->filter(fn ($group) => str_starts_with($group, 'pickup:'))->map(fn ($group) => (int) substr($group, 7))
         )->unique();
         $locations = PickupLocation::whereIn('id', $ids)->where('active', true)->get()->keyBy('id');
         $markets = Market::whereIn('pickup_location_id', $ids)->get()->keyBy('pickup_location_id');
 
-        return compact('viewer', 'held', 'locations', 'markets');
+        return compact('viewer', 'held', 'holds', 'locations', 'markets');
     }
 
     private function available(Listing $listing, int $quantity, ?string $from, array $context): array

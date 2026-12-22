@@ -83,13 +83,25 @@ final class ShopAgain
         $settings = app(MarketplaceAccess::class)->settings()->readiness ?? [];
         $eligible = $ready ? $listings->reject(fn ($listing) => in_array($listing->id, $inBag, true))
             ->filter(fn ($listing) => $this->canOrder($buyer, $listing)) : collect();
-        $choices = $this->delivery->forNewItems($request, $eligible);
-        $items = $lines->mapWithKeys(function (OrderLine $line) use ($order, $buyer, $listings, $choices, $inBag, $settings, $originals, $source) {
+        $delivery = $this->delivery->forNewItems($request, $eligible);
+        $choices = $delivery['options'];
+        $deliveryGroups = $eligible->map(fn ($listing) => [
+            ...($listing->shipping ? ['shipping'] : []),
+            ...array_map(fn ($id) => 'pickup:'.$id, $listing->pickup_location_ids ?? []),
+        ]);
+        $cartGroups = collect($cart)->whereInStrict('listing_id', $lines->pluck('listing_id')->all())->pluck('group');
+        $groups = $cartGroups->merge($deliveryGroups->flatten())->push($order->group_key);
+        $holds = $delivery['holds']->whereInStrict('group_key', $groups->all())
+            ->filter(fn ($attempt) => ! $attempt->identity_id || (int) $attempt->identity_id === $buyer->id)
+            ->keyBy('group_key');
+        $openCheckout = $holds->only($cartGroups->all())->last() ?? $holds->get($order->group_key) ?? $holds->last();
+        $items = $lines->mapWithKeys(function (OrderLine $line) use ($order, $buyer, $listings, $choices, $inBag, $settings, $originals, $source, $openCheckout, $deliveryGroups) {
             $listing = $listings->get($line->listing_id);
             $changed = $listing ? null : $originals->get($line->listing_id);
             $previousLabel = $source->get($line->listing_id)['receipt_option']['label'] ?? '';
             $options = $choices[$line->listing_id] ?? [];
             $already = $listing && in_array($listing->id, $inBag, true);
+            $awaitingCheckout = $openCheckout && in_array($openCheckout->group_key, $deliveryGroups->get($line->listing_id, []), true);
             $price = $listing ? $this->unitPrice($listing, $settings) : null;
             $units = $line->quantity - $line->refunded_quantity;
             $previous = (int) round(($line->unit_price_cents * $line->quantity - $line->discount_cents) / $line->quantity);
@@ -98,7 +110,7 @@ final class ShopAgain
                 $options = $this->signOffers($buyer, $order, $line->id, $listing, $price, $units, $options);
             }
 
-            return [$line->id => compact('listing', 'line', 'changed', 'previousLabel', 'already', 'price', 'previous', 'units', 'options', 'preferred')];
+            return [$line->id => compact('listing', 'line', 'changed', 'previousLabel', 'already', 'awaitingCheckout', 'price', 'previous', 'units', 'options', 'preferred')];
         });
         $suggestion = $ready ? $this->companion($request, $buyer, $lines, [...$inBag, ...$lines->pluck('listing_id')], $settings) : null;
         if ($suggestion) {
@@ -107,11 +119,11 @@ final class ShopAgain
             $items->put($key, [...$suggestion,
                 'options' => $this->signOffers($buyer, $order, $key, $listing, $suggestion['price'], 1, $suggestion['options']),
                 'line' => null, 'units' => 1, 'preferred' => null, 'previous' => null, 'previousLabel' => '',
-                'optional' => true,
+                'optional' => true, 'awaitingCheckout' => false,
             ]);
         }
 
-        return compact('items', 'ready', 'order') + ['hasBag' => $cart !== []];
+        return compact('items', 'ready', 'order', 'openCheckout') + ['hasBag' => $cart !== []];
     }
 
     private function signOffers(Identity $buyer, Order $order, int|string $key, Listing $listing, int $price, int $units, array $options): array
@@ -181,7 +193,7 @@ final class ShopAgain
                     && ! preg_match('/\b(?:snuffers?|tools?|trimmers?|dippers?|holders?|accessories|kits?|wax melts?|dishes|dish|savers?|dispensers?|molds?|moulds?|patterns?|blanks?)\b/i', $label);
             })
             ->filter(fn ($listing) => $this->canOrder($buyer, $listing))->take(8);
-        $options = $this->delivery->forNewItems($request, $candidates);
+        $options = $this->delivery->forNewItems($request, $candidates)['options'];
         $item = $candidates->first(fn ($listing) => ! empty($options[$listing->id]));
 
         return $item ? ['listing' => $item, 'price' => $this->unitPrice($item, $settings), 'heading' => $heading,
