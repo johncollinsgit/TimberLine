@@ -41,7 +41,15 @@
 .mm-call.call-response summary::after {content:'';width:10px;height:10px;flex:none;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);margin:0 4px 0 1px}
 .mm-call :is(#settings,.review-entry,.review-panel)[open]>summary::after,.mm-call.call-response details[open]>summary::after {transform:translateY(2px) rotate(225deg)}
 .mm-call #settings > summary {justify-content:space-between}
+.mm-call .review-queues {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 12px}
+.mm-call .review-queues a {display:flex;gap:5px;justify-content:center;align-items:center;text-align:center;
+    min-height:44px;padding:5px 6px;border:1px solid #ded9c9;border-radius:9px;color:#29483a;background:#fbfaf5;font-size:14px;line-height:1.15;text-decoration:none}
+.mm-call .review-queues a[aria-current=page] {background:#263f30;border-color:#263f30;color:#fffefa}
+.mm-call .review-queues a span {font-variant-numeric:tabular-nums;font-weight:700}
+.mm-call .review-body .next-application {margin-block:8px;min-height:44px}
 .mm-call .review-filters {margin-bottom:12px}
+.mm-call .review-filters > label:only-child {grid-column:1/-1}
+.mm-call .review-filters input[type=search] {width:100%;max-width:none;min-width:0}
 .mm-call .review-filters :is(input,select) {min-height:44px;font-size:16px}
 @media(max-width:580px){.mm-call .review-filters.form-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}}
 .mm-call .review-entry {border-top:1px solid #ded9c9}
@@ -56,7 +64,7 @@
 .mm-call .review-body form {margin:0}
 .mm-call .review-body :is(.button,select) {min-height:44px}
 .mm-call .review-body :is(select,textarea) {font-size:16px;width:100%;margin:3px 0 8px}
-.mm-call .review-panel {border-block-end:1px solid #ded9c9}
+.mm-call .review-body details.review-panel {margin:0;padding:0;border-block-end:1px solid #ded9c9}
 .mm-call .review-panel > summary {justify-content:space-between;font-size:14px}
 .mm-call .review-panel > :is(div,form) {padding-bottom:12px}
 .mm-call .review-body :is(.review-feedback,.review-capacity,.review-error) {margin:.55rem 0;font-size:.9rem}
@@ -67,6 +75,7 @@
 .mm-call #booths form {scroll-margin-top:6rem}
 .mm-call #booths form:target {outline:2px solid #506b53;outline-offset:3px;border-radius:8px}
 @media(max-width:480px){.mm-call .offer-space {width:100%}.mm-call .review-state {max-width:7rem}}
+@media(max-width:360px){.mm-call .review-queues a {font-size:13px;padding-inline:4px}.mm-call .review-body .next-application {width:100%}}
 .mm-call.call-response form.inline-actions {display:grid;grid-template-columns:1fr;gap:.25rem}
 .mm-call.call-response form.inline-actions>button {width:100%;font-size:1rem}
 .mm-call.call-response .paper {margin-block:.75rem}

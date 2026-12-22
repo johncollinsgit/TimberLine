@@ -2,11 +2,10 @@
     $published = $market->status === 'published' && ! $market->superseded_by_market_id;
     $cover = $published ? app(\App\Services\Marketplace\MarketCovers::class)->display($market, 'card') : null;
     $art = ! $cover || $cover['scope'] === 'artwork';
-    $applications = route('marketplace.public.applications.manage', $market->id);
     $missing = $attendance->sum('forms');
     $balance = $attendance->sum('balance');
     $actions = [
-        ['applications', 'Applications', $submitted ? $submitted.' to review' : 'None pending', $applications],
+        ['applications', $applicationsTitle, $needsApplicationSetup ? 'Listing only' : ($submitted ? $submitted.' to review' : 'None pending'), $applications],
         ['vendors', 'Vendors', $missing ? $missing.' missing '.Str::plural('form', $missing) : $confirmed->count().' confirmed', route('marketplace.public.organizer.vendors', $market->id)],
         ['map', 'Booth map', $confirmed->filter(fn ($row) => blank($row['booth']))->count().' to place', $map],
         ['check', 'Check-in', $confirmed->whereNotNull('arrived')->count().' of '.$confirmed->count().' here', $map.'#check-in'],

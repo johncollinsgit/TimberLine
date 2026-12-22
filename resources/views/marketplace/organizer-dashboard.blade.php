@@ -47,6 +47,12 @@
             $market = $selected;
             $confirmed = $attendance->where('confirmed', true);
             $map = route('marketplace.public.organizer.layout', $market->id);
+            $applications = route('marketplace.public.applications.manage', [
+                'marketId' => $market->id,
+                'queue' => $submitted ? 'review' : null,
+                'settings' => $needsApplicationSetup ? 1 : null,
+            ]).($needsApplicationSetup ? '#settings' : '#review');
+            $applicationsTitle = $needsApplicationSetup ? 'Set up applications' : 'Applications';
             $start = $market->starts_at->timezone($market->timezone);
             $end = $market->ends_at->timezone($market->timezone);
             $roster = $rosters->get($market->id, collect());
@@ -77,7 +83,7 @@
             <nav class="desk-links" aria-label="Run this date">
                 <a href="{{ $map }}"><strong>Booth map</strong><span>{{ $confirmed->filter(fn ($row) => blank($row['booth']))->count() }} to place</span></a>
                 <a href="{{ $map }}#check-in"><strong>Check-in</strong><span>{{ $confirmed->whereNotNull('arrived')->count() }} of {{ $confirmed->count() }} here</span></a>
-                <a href="{{ route('marketplace.public.applications.manage', $market->id) }}"><strong>Applications</strong><span>{{ $submitted }} to review</span></a>
+                <a href="{{ $applications }}"><strong>{{ $applicationsTitle }}</strong><span>{{ $needsApplicationSetup ? 'Listing only' : $submitted.' to review' }}</span></a>
                 <a href="{{ route('marketplace.public.organizer.vendors', $market->id) }}"><strong>Vendor desk</strong><span>{{ $attendance->sum('forms') }} missing forms</span></a>
                 <a href="{{ route('marketplace.public.organizer.payments', $market->id) }}"><strong>Booth payments</strong><span>{{ '$'.number_format($attendance->sum('balance')/100, 2) }} due</span></a>
                 <a href="{{ route('marketplace.public.organizer.messages', $market->id) }}"><strong>Messages</strong><span>Team &amp; vendors</span></a>

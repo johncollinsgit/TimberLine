@@ -2,6 +2,7 @@
 <form id="decision-{{ $shop->id }}" method="post" action="{{ route('marketplace.public.applications.review', [$market->id, $shop->id]) }}">
     @csrf
     <input type="hidden" name="revision" value="{{ $entry->revision }}">
+    <input type="hidden" name="queue" value="{{ $queue }}">
     @if($canOffer)<button class="button compact offer-space" name="action" value="offer">Offer a space</button>
     @elseif($reviewable)<p class="review-capacity">All spaces are held or confirmed.</p>@endif
     <details class="review-panel review-decisions" @if($reviewAction && $reviewAction !== 'score')open @endif>
@@ -23,6 +24,7 @@
         <form method="post" action="{{ route('marketplace.public.applications.review', [$market->id, $shop->id]) }}">
             @csrf
             <input type="hidden" name="revision" value="{{ $entry->revision }}">
+            <input type="hidden" name="queue" value="{{ $queue }}">
             <label>Your score<select name="score" required><option value="">Choose 1 to 5</option>
                 @foreach(range(1,5) as $score)<option @selected((int) ($reviewAction === 'score' ? old('score') : ($review['score'] ?? 0)) === $score)>{{ $score }}</option>@endforeach
             </select></label>

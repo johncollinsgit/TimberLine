@@ -23,6 +23,8 @@ use Illuminate\Validation\ValidationException;
 
 class ApplicationsController extends Controller
 {
+    public const QUEUES = ['review' => 'To review', 'follow-up' => 'Follow-up', 'all' => 'All'];
+
     public function __construct(private MarketplaceAccess $access, private MarketApplications $applications) {}
 
     private function identity(Request $request): Identity
@@ -195,8 +197,29 @@ class ApplicationsController extends Controller
         $reserved = $this->applications->reserved($marketId);
         $estimate = app(MarketPlan::class)->quote($marketId, $identity->id);
         $editable = in_array($market->status, ['draft', 'published'], true) && $market->ends_at->isFuture();
+        $personal = $entries->filter(fn ($entry) => $owned->contains($entry->maker_id) || ($entry->submission['identity_id'] ?? null) === $identity->id)
+            ->pluck('maker_id');
+        $queue = $request->query('queue');
+        $queue = is_string($queue) && isset(self::QUEUES[$queue]) ? $queue : 'all';
+        $groups = [
+            'review' => $editable && $market->starts_at->isFuture()
+                ? $entries->where('status', 'submitted')->whereNotIn('maker_id', $personal) : collect(),
+            'follow-up' => $entries->whereIn('status', ['offered', 'revision', 'waitlisted']),
+            'all' => $entries,
+        ];
+        $focused = $entries->firstWhere('maker_id', $request->integer('application'));
+        $visible = $groups[$queue]->values();
+        $nextApplication = null;
+        if ($focused && ! $visible->contains('maker_id', $focused->maker_id)) {
+            if ($queue === 'review') {
+                $nextApplication = $visible->first()?->maker_id;
+            }
+            $visible->prepend($focused);
+        }
+        $queueCounts = array_map(fn ($group) => $group->count(), $groups);
 
-        return response()->view('marketplace.applications.manage', compact('held', 'market', 'identity', 'call', 'entries', 'owned', 'roster', 'reserved', 'estimate', 'editable'))
+        return response()->view('marketplace.applications.manage', compact('held', 'market', 'identity', 'call', 'entries', 'personal',
+            'roster', 'reserved', 'estimate', 'editable', 'queue', 'queueCounts', 'visible', 'nextApplication'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -224,7 +247,9 @@ class ApplicationsController extends Controller
     public function review(Request $request, int $marketId, int $makerId)
     {
         $identity = $this->identity($request);
-        $target = route('marketplace.public.applications.manage', ['marketId' => $marketId, 'application' => $makerId]).'#application-'.$makerId;
+        $queue = $request->input('queue');
+        $target = route('marketplace.public.applications.manage', ['marketId' => $marketId, 'application' => $makerId,
+            'queue' => is_string($queue) && isset(self::QUEUES[$queue]) && $queue !== 'all' ? $queue : null]).'#application-'.$makerId;
         try {
             $data = $request->validate([
                 'revision' => 'required|integer|min:1', 'action' => 'required|in:score,offer,revision,waitlist,decline',
