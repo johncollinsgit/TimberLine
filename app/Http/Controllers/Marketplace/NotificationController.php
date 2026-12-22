@@ -10,6 +10,7 @@ use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\OrderEmailItem;
 use App\Services\Marketplace\ReturnStudy;
+use App\Services\Marketplace\VideoAlertPreferences;
 use App\Services\Marketplace\VideoComments;
 use Illuminate\Http\Request;
 
@@ -103,14 +104,36 @@ class NotificationController extends Controller
             ->with('study_result', $request->boolean('enabled') ? 'You joined the study.' : 'Your study data was deleted.');
     }
 
-    public function videoAlerts(Request $request, MarketplaceAccess $access)
+    public function preferences(Request $request, MarketplaceAccess $access, VideoAlertPreferences $preferences)
+    {
+        $identity = $access->identity($request);
+        if (! $identity) {
+            return redirect()->route('marketplace.public.account');
+        }
+        $id = $request->validate(['video' => 'nullable|integer|min:1'])['video'] ?? null;
+        $video = $id ? $preferences->video($identity, (int) $id) : null;
+        $videoMuted = $video && $preferences->isMuted($identity->id, $video->id);
+        // The list is on the settings overview. A focused video has just one mute control.
+        $muted = $id ? null : $preferences->mutedVideos($identity);
+
+        return response()->view('marketplace.notification-preferences', compact('identity', 'id', 'video', 'videoMuted', 'muted'))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function videoAlerts(Request $request, MarketplaceAccess $access, VideoAlertPreferences $preferences)
     {
         $identity = $access->identity($request) ?? abort(403);
-        $request->validate(['enabled' => 'required|boolean']);
+        $data = $request->validate(['enabled' => 'required|boolean', 'video' => 'nullable|integer|min:1', 'view' => 'nullable|in:video,settings']);
         $enabled = $request->boolean('enabled');
+        if ($video = ($data['video'] ?? null)) {
+            $preferences->set($identity, (int) $video, $enabled);
+
+            return to_route('marketplace.public.account.notifications.preferences', ($data['view'] ?? null) === 'video' ? ['video' => $video] : [], 303)
+                ->with('video_alerts_result', $enabled ? 'Video unmuted.' : 'Video muted.');
+        }
         $identity->update(['video_notices_muted_at' => $enabled ? null : now()]);
 
-        return redirect()->route('marketplace.public.account.notifications')
+        return to_route('marketplace.public.account.notifications.preferences', [], 303)
             ->with('video_alerts_result', $enabled ? 'Video alerts are on.' : 'Video alerts are off.');
     }
 
