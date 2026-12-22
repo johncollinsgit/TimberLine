@@ -72,6 +72,7 @@ export async function openClipShop(sheet, id) {
             row.hidden = row.querySelector('strong')?.textContent !== label;
         }
         items.prepend(selected);
+        sheet.classList.add('clip-spotlight-ready');
         if (document.activeElement === initialFocus) {
             selected.querySelector('button,a')?.focus({preventScroll:true});
             sheet.scrollTop = 0;
@@ -82,7 +83,7 @@ export async function openClipShop(sheet, id) {
     const clear = () => {
         request.abort();
         items.replaceWith(original);
-        sheet.classList.remove('clip-spotlight');
+        sheet.classList.remove('clip-spotlight', 'clip-spotlight-ready');
         sheet.removeEventListener('close', clear);
         closeShop.delete(sheet);
     };
