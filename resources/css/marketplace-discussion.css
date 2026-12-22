@@ -83,6 +83,16 @@
 .story-thread #comments .community-form [data-personal-name][hidden] + details { grid-column:1/-1 }
 .story-thread #comments .community-form [data-personal-name][hidden] + details:not([open]) summary { background:#f6f5f0 }
 
+@media (min-width:600px) {
+    .story-thread #comments .community-form:has([data-personal-name][hidden]):not(:has(details[open])) {
+        grid-template-columns:auto 1fr auto
+    }
+    .story-thread #comments .community-form [data-personal-name][hidden] + details:not([open]) { grid-column:1 }
+    .story-thread #comments .community-form [data-personal-name][hidden] + details:not([open]) summary { padding-inline:12px }
+    .story-thread #comments .community-form [data-personal-name][hidden] ~ small { margin:0 6px 0 auto }
+    .story-thread #comments .community-form [data-personal-name][hidden] ~ button { padding-inline:24px }
+}
+
 .community-entry .lineup-note { margin-top:12px; line-height:1.35 }
 .community-entry .lineup-note strong { font-size:18px; letter-spacing:-.025em }
 .community-entry .lineup-note p { margin:2px 0 0; color:#57574d; font-size:15px }

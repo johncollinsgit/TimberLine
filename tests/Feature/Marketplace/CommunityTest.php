@@ -696,6 +696,7 @@ describe('direct story answers', function () {
         $notices = app(\App\Services\Marketplace\MarketplaceNotifications::class);
         expect($notices->inbox($this->shopper)->count())->toBe(0);
         $this->get($this->path)->assertDontSee($reply->body);
+        $this->actingAs($this->operator)->get($this->review)->assertOk()->assertSee($this->question->body)->assertSee($reply->body);
         $this->actingAs($this->operator)->post($this->review.'/'.$reply->id, ['action' => 'approve'])->assertRedirect();
         $notices->communityReviewed($reply->fresh());
         $notice = $notices->inbox($this->shopper)->sole();

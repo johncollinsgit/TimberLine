@@ -77,6 +77,11 @@ for (const engine of [chromium, webkit]) {
             assert.equal(await form.locator('select option:checked').innerText(),'Spruce Studio');
             await page.evaluate(()=>window.scrollTo(0,0));
             await shot('writing');
+            if (width >= 768) {
+                const box = await form.boundingBox();
+                const send = await form.locator('button.button').boundingBox();
+                assert.ok(box.x + box.width - send.x - send.width < 24, 'Reply must align with the right edge');
+            }
             await page.goto(site+'/published');
             await page.getByRole('link',{name:'to Robin',exact:true}).waitFor();
             assert.equal(await page.getByLabel('Reply to Spruce Studio').count(),0);

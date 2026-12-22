@@ -20,7 +20,7 @@ class CommunityReviewController extends Controller
     public function index(Request $request)
     {
         $filter = $request->validate(['filter' => 'nullable|in:pending,reported,published'])['filter'] ?? 'pending';
-        $entries = CommunityEntry::with('photo')
+        $entries = CommunityEntry::with(['photo', 'question' => fn ($question) => $question->visible()->with('photo')])
             ->when($filter === 'reported', fn ($q) => $q->whereNotNull('reported_at')->where('status', 'published'), fn ($q) => $q->where('status', $filter))
             ->latest('id')->paginate(20)->withQueryString();
 

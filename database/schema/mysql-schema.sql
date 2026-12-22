@@ -6922,6 +6922,7 @@ CREATE TABLE `marketplace_community_entries` (
   `video_id` bigint unsigned DEFAULT NULL,
   `video_revision` int unsigned DEFAULT NULL,
   `story_context` json DEFAULT NULL,
+  `reply_to_id` bigint unsigned DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `mm_community_request` (`identity_id`,`request_key`),
   KEY `mm_community_feed` (`status`,`parent_id`,`published_at`),
@@ -16312,3 +16313,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (406,'2026_12_21_04
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (407,'2026_12_21_050000_create_marketplace_application_alerts',97);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (408,'2026_12_21_060000_add_marketplace_shopper_showcase',98);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (409,'2026_12_21_070000_add_marketplace_chat_message_target',99);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (410,'2026_12_22_010000_add_marketplace_comment_answers',100);
