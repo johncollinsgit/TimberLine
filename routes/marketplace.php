@@ -17,6 +17,7 @@ use App\Http\Controllers\Marketplace\WatchController;
 use App\Http\Controllers\Marketplace\WorkspaceController;
 use App\Http\Middleware\MarketplaceAppHost;
 use App\Http\Middleware\MarketplacePublicHost;
+use App\Http\Middleware\MarketplaceReviewSignIn;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/marketplace/preview', \App\Http\Controllers\Marketplace\AccountPreviewController::class)
@@ -252,11 +253,12 @@ if (config('marketplace.host')) {
         Route::match(['get', 'post'], '/account/orders/{id}/shop-again', \App\Http\Controllers\Marketplace\ShopAgainController::class)
             ->whereNumber('id')->middleware('throttle:30,1,mm-shop-again')->name('account.shop-again');
         Route::prefix('/account/orders/{orderId}/lines/{lineId}/review')->whereNumber(['orderId', 'lineId'])->group(function () {
-            Route::get('/', [ProductReviewController::class, 'show'])->name('reviews.show');
+            Route::get('/', [ProductReviewController::class, 'show'])->middleware(MarketplaceReviewSignIn::class)->name('reviews.show');
             Route::post('/', [ProductReviewController::class, 'store'])->middleware('throttle:12,1,mm-review')->name('reviews.store');
             Route::delete('/', [ProductReviewController::class, 'withdraw'])->middleware('throttle:12,1,mm-withdraw')->name('reviews.withdraw');
         });
-        Route::get('/account/reviews/{review}', [ProductReviewController::class, 'manage'])->whereNumber('review')->name('reviews.manage');
+        Route::get('/account/reviews/{review}', [ProductReviewController::class, 'manage'])->whereNumber('review')
+            ->middleware(MarketplaceReviewSignIn::class)->name('reviews.manage');
         Route::post('/product-reviews/{review}/report', [ProductReviewController::class, 'report'])->whereNumber('review')->middleware('throttle:12,1,mm-report-review')->name('reviews.report');
         Route::get('/sell', [MakerController::class, 'index'])->name('sell');
         Route::post('/sell', [MakerController::class, 'apply'])->middleware('throttle:5,60')->name('apply');

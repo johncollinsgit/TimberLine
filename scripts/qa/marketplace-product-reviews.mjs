@@ -12,6 +12,7 @@ const form = fixture('form');
 const reviewUrl = new URL(receipt.match(/href="([^"]+\/lines\/\d+\/review)"/)[1]);
 const orderUrl = new URL(reviewUrl.href.split('/lines/')[0]);
 const productUrl = new URL('/products/cup', orderUrl);
+const signInView = 'Sign in to return to your review.';
 
 for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
@@ -21,6 +22,8 @@ for (const engine of [chromium, webkit]) {
         const submissions = [];
         const reports = [];
         let state = 'form';
+        let reviewLink;
+        let authPosts = 0;
         page.setDefaultTimeout(5000);
         page.on('pageerror', error => errors.push(error.message));
         await page.route('**/*', async route => {
@@ -35,20 +38,45 @@ for (const engine of [chromium, webkit]) {
                 return route.fulfill({status:reports.length === 2 ? 200 : 201, json:{reference:'MM-810'}});
             }
             if (request.isNavigationRequest() && url.origin === orderUrl.origin) {
+                if (reviewLink) {
+                    const {path, login, screen} = reviewLink;
+                    const navigate = target => route.fulfill({
+                        contentType:'text/html', body:'<script>location.replace('+JSON.stringify(target)+')</script>',
+                    });
+                    if (url.href === path + '?before=1') {
+                        return route.fulfill({status:403,contentType:'text/html',body:fixture('signed-out')});
+                    }
+                    if (url.href === path && authPosts === 0) return navigate(login);
+                    if (url.href === login) {
+                        return route.fulfill({contentType:'text/html',body:fixture('login-'+screen)});
+                    }
+                    if (url.pathname === '/account/password' && request.method() === 'POST') {
+                        const fields = new URLSearchParams(request.postData());
+                        assert.equal(fields.get('return_to'), new URL(login).searchParams.get('return_to'));
+                        assert.equal(fields.has('body'), false);
+                        assert.equal(fields.has('public_review'), false);
+                        authPosts++;
+                        return navigate(reviewUrl.href);
+                    }
+                    if (url.href === reviewUrl.href && authPosts === 1) {
+                        return route.fulfill({contentType:'text/html',body:fixture('resumed-'+screen)});
+                    }
+                }
                 if (request.method() === 'POST') {
                     submissions.push([url.pathname, new URLSearchParams(request.postData())]);
                     if (url.pathname === reviewUrl.pathname) state = 'pending';
+                    if (url.pathname.endsWith('/report')) return route.fulfill({status:204});
                 }
                 const body = url.pathname === productUrl.pathname ? fixture(state === 'other' ? 'other' : 'focused') :
                     url.pathname === orderUrl.pathname ? receipt : state === 'form' ? form : fixture(state);
                 return route.fulfill({contentType:'text/html', body});
             }
             if (request.method() !== 'GET') return route.abort();
-            if (['xhr','fetch'].includes(request.resourceType())) return route.fulfill({json:{}});
             const file = resolve(assets, '.' + decodeURIComponent(url.pathname));
             if (file.startsWith(assets + sep) && statSync(file, {throwIfNoEntry:false})?.isFile()) {
                 return route.fulfill({path:file, headers:{'Access-Control-Allow-Origin':'*'}});
             }
+            if (['xhr','fetch'].includes(request.resourceType())) return route.fulfill({json:{}});
             return route.abort();
         });
         const fits = async () => {
@@ -66,6 +94,38 @@ for (const engine of [chromium, webkit]) {
             };
             state = 'form';
             await page.setViewportSize({width, height:844});
+            for (const screen of ['compose','published']) {
+                authPosts = 0;
+                const published = /href="([^"]+\/account\/reviews\/\d+)"/.exec(fixture('focused'))[1];
+                const reference = screen === 'published'
+                    ? 'myreview-'+new URL(published).pathname.split('/').at(-1)
+                    : 'review-'+orderUrl.pathname.split('/').at(-1)+'-'+reviewUrl.pathname.split('/').at(-2);
+                reviewLink = {
+                    path:screen === 'published' ? published : reviewUrl.href, screen,
+                    login:orderUrl.origin+'/account?role=customer&return_to='+reference,
+                };
+                if (screen === 'compose' && process.env.REVIEW_OUTPUT) {
+                    await page.goto(reviewLink.path+'?before=1');
+                    await capture('signed-out-before');
+                }
+                await page.goto(reviewLink.path);
+                await page.getByText(signInView,{exact:true}).waitFor();
+                await fits();
+                assert.equal(await page.getByText('Speckled stoneware cup').count(),0);
+                await capture('sign-in-'+screen);
+                const signIn = page.locator('form[action$="/account/password"]');
+                await signIn.locator('[name=email]').fill('buyer@example.test');
+                await signIn.locator('[name=password]').fill('review-local-example');
+                await signIn.getByRole('button',{name:'Sign in',exact:true}).tap();
+                await page.waitForURL(reviewUrl.href);
+                await page.getByText(screen === 'published' ? 'Review stamp earned' : 'Submit public review',{exact:false}).waitFor();
+                await fits();
+                assert.equal(authPosts,1);
+                assert.equal(submissions.length,0);
+                assert.equal(await page.locator('input[name=public_review]:checked').count(),0);
+                await capture('returned-'+screen);
+                reviewLink = null;
+            }
             await page.goto(orderUrl.href);
             await fits();
             const actions = page.locator('.review-pair');
@@ -145,6 +205,7 @@ for (const engine of [chromium, webkit]) {
             assert.equal(target.hash, '#product-review-' + target.searchParams.get('review'));
             await view.tap();
             await page.waitForURL(target.href);
+            await page.locator('dialog.mm-gallery').waitFor({state:'attached'});
             const own = page.locator('.review-entry:target');
             await own.getByText('The handle was too small for me.').waitFor();
             assert.equal(await own.getByText('Report review').count(),0);
@@ -162,6 +223,7 @@ for (const engine of [chromium, webkit]) {
             await fits();
             state = 'other';
             await page.goto(productUrl.href+'#product-reviews');
+            await page.locator('dialog.mm-gallery').waitFor({state:'attached'});
             assert.equal(await page.getByText('Manage my review').count(),0);
             assert.equal(await page.getByText(/fully refunded/).count(),0);
             await page.locator('.review-entry summary').tap();
@@ -176,7 +238,7 @@ for (const engine of [chromium, webkit]) {
             assert.equal(submissions[1][1].get('reason'), 'privacy');
         }
         assert.deepEqual(errors, []);
-        console.log(engine.name() + ' verified receipt, private report, retry, review, consent, moderation states and reporting at four widths');
+        console.log(engine.name() + ' verified review sign-in, receipt, private report, retry, consent, moderation states and reporting at four widths');
     } finally {
         await browser.close();
     }

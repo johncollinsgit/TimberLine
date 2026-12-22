@@ -22,6 +22,8 @@ class MemberSession
 
     public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_store', 'return_clip', 'return_to'];
 
+    private const REVIEW_RETURN = '/^(?:review-[1-9][0-9]{0,17}-[1-9][0-9]{0,17}|myreview-[1-9][0-9]{0,17})$/D';
+
     /** A public slug carries the requested shop, never permission to manage it. */
     public static function makerIntent(array $intent): array
     {
@@ -75,11 +77,28 @@ class MemberSession
             return ['return_clip' => $clip];
         }
         $view = $intent['return_to'] ?? null;
-        if (is_string($view) && preg_match(self::SHOPPER_RETURN, $view)) {
+        if (is_string($view) && (preg_match(self::SHOPPER_RETURN, $view) || preg_match(self::REVIEW_RETURN, $view))) {
             return ['return_to' => $view];
         }
 
         return [];
+    }
+
+    private static function reviewReturn(Identity $buyer, string $view): RedirectResponse
+    {
+        [$target, $id, $lineId] = array_pad(explode('-', $view), 3, null);
+        if (config('marketplace.product_reviews')) {
+            $reviews = app(ProductReviews::class);
+            if ($target === 'review' && $reviews->buyerHasLine($buyer, (int) $id, (int) $lineId)) {
+                return redirect()->route('marketplace.public.reviews.show', [(int) $id, (int) $lineId]);
+            }
+            if ($target === 'myreview' && ($line = $reviews->publishedLineForBuyer($buyer, (int) $id))) {
+                return redirect()->route('marketplace.public.reviews.show', [$line->order_id, $line->id]);
+            }
+        }
+
+        return redirect()->route('marketplace.public.account.orders')
+            ->with('status', 'That review isn’t available on this account.');
     }
 
     public static function orderSignIn(string $view): RedirectResponse
@@ -93,6 +112,9 @@ class MemberSession
     {
         if ($view === 'orders') {
             return redirect()->route('marketplace.public.account.orders');
+        }
+        if ($view && preg_match(self::REVIEW_RETURN, $view)) {
+            return self::reviewReturn($buyer, $view);
         }
         if (! $view || ! preg_match('/^(receipt|again)-([1-9][0-9]{0,17})$/D', $view, $match)) {
             return null;

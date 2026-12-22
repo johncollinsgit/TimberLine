@@ -1,6 +1,8 @@
 <?php
 
+use App\Mail\MarketplaceSignInMail;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Membership;
@@ -12,7 +14,9 @@ use App\Models\User;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -109,7 +113,7 @@ test('a shopper can review a collected item separately from private feedback and
     $this->get($manage)->assertNotFound();
     $save('other', $this->get($this->shop)->assertOk()->assertSee('Report review')->assertDontSee('Manage my review'));
     $this->flushSession();
-    $this->get($manage)->assertForbidden();
+    $this->getJson($manage)->assertForbidden();
     $this->get($this->shop)->assertOk()->assertSee($review->body)->assertDontSee('Manage my review')->assertDontSee('MB-1042')->assertDontSee($this->buyer->email);
     $this->line->update(['refunded_quantity' => 2]);
     $this->withSession($this->asBuyer)->get($this->receipt)->assertOk()->assertDontSee('Review stamp earned')->assertSee('Your review');
@@ -121,6 +125,84 @@ test('a shopper can review a collected item separately from private feedback and
     $this->get($this->shop)->assertOk()->assertDontSee($review->body);
     expect($review->fresh()->body)->toBeNull()->and(Operation::where('kind', 'mm_order_feedback')->sole()->payload['answer'])->toBe('no');
 });
+
+test('a signed out review link restores only the selected item after sign in', function (string $destination, string $method) {
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    Mail::fake();
+    $existing = $destination === 'published';
+    if ($existing) {
+        $this->withSession($this->asBuyer)->post($this->url, $this->payload)->assertRedirect($this->url);
+        $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
+    }
+    $this->flushSession();
+    $account = $this->base.'/account';
+    $reference = $existing ? 'myreview-'.ProductReview::sole()->id : 'review-'.$this->order->id.'-'.$this->line->id;
+    $path = $existing ? $account.'/reviews/'.ProductReview::sole()->id : $this->url;
+    $context = ['role' => 'customer', 'return_to' => $reference];
+    $login = $account.'?'.http_build_query($context);
+
+    $forbidden = $this->post($this->url, $this->payload)->assertForbidden();
+    $this->get($path.'?body=DoNotCarry&public_review=1')->assertRedirect($login)->assertHeader('Referrer-Policy', 'no-referrer');
+    $view = $this->get($login)->assertOk()->assertSee('Sign in to return to your review.')
+        ->assertSee('name="return_to" value="'.$reference.'"', false)
+        ->assertDontSee($this->buyer->email)->assertDontSee($this->line->title)->assertDontSee($this->order->number);
+    if ($method === 'password') {
+        IdentityFactor::create(['identity_id' => $this->buyer->id, 'version' => 1, 'password_hash' => Hash::make('review-local-example')]);
+        $this->from($login)->post($account.'/password', [...$context, 'email' => $this->buyer->email, 'password' => 'misspelled'])
+            ->assertRedirect($login);
+        $result = $this->post($account.'/password', [...$context, 'email' => $this->buyer->email, 'password' => 'review-local-example']);
+    } else {
+        $this->post($account.'/link', [...$context, 'email' => $this->buyer->email, 'entry' => 'signin'])->assertRedirect($login);
+        $link = Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl;
+        $this->flushSession();
+        $this->get($link)->assertOk()->assertSee('name="return_to" value="'.$reference.'"', false);
+        parse_str(parse_url($link, PHP_URL_QUERY), $fields);
+        $result = $this->post(strtok($link, '?'), ['role' => 'customer', ...$fields]);
+    }
+    $result->assertRedirect($this->url);
+    $restored = $this->get($this->url)->assertOk()->assertSee($this->line->title)
+        ->assertDontSee('DoNotCarry')->assertSee($existing ? 'Review stamp earned' : 'Submit public review');
+    expect(ProductReview::count())->toBe((int) $existing)
+        ->and(Operation::where('kind', 'mm_order_feedback')->count())->toBe(0);
+
+    if ($method === 'password' && getenv('BASKET_PREVIEW_FIXTURES')) {
+        $dir = storage_path('framework/testing/basket-review');
+        File::ensureDirectoryExists($dir);
+        file_put_contents($dir.'/review-signed-out.html', $forbidden->getContent());
+        file_put_contents($dir.'/review-login-'.$destination.'.html', $view->getContent());
+        file_put_contents($dir.'/review-resumed-'.$destination.'.html', $restored->getContent());
+    }
+})->with(['compose', 'published'])->with(['password', 'email']);
+
+test('review sign in does not disclose another purchase or a review that became unavailable', function (string $case) {
+    $account = $this->base.'/account';
+    $reference = 'review-'.$this->order->id.'-'.$this->line->id;
+    $member = $case === 'wrong shopper' ? $this->vendor : $this->buyer;
+    if ($case === 'wrong item') {
+        $reference = 'review-'.$this->order->id.'-9999';
+    } elseif ($case === 'guest purchase') {
+        $this->order->update(['identity_id' => null]);
+    } elseif ($case === 'reviews disabled') {
+        config(['marketplace.product_reviews' => false]);
+        $this->get($this->url)->assertNotFound();
+    } elseif ($case === 'withdrawn review') {
+        $this->withSession($this->asBuyer)->post($this->url, $this->payload)->assertRedirect($this->url);
+        $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
+        $reference = 'myreview-'.ProductReview::sole()->id;
+        $this->withSession($this->asBuyer)->delete($this->url)->assertRedirect($this->receipt);
+        $this->flushSession();
+    }
+    IdentityFactor::create(['identity_id' => $member->id, 'version' => 1, 'password_hash' => Hash::make('review-local-example')]);
+    $context = ['role' => 'customer', 'return_to' => $reference];
+    $this->post($account.'/password', [...$context, 'email' => $member->email, 'password' => 'review-local-example'])
+        ->assertRedirect($account.'/orders')->assertSessionHas('status', 'That review isn’t available on this account.');
+    if ($case === 'wrong shopper') {
+        $this->get($account.'/orders')->assertOk()->assertDontSee($this->line->title)->assertDontSee($this->order->number);
+        $this->get($this->url)->assertNotFound();
+    }
+})->with(['wrong shopper', 'wrong item', 'guest purchase', 'reviews disabled', 'withdrawn review']);
 
 test('the published review link follows its author to the right page after new reviews and blocks', function () {
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
