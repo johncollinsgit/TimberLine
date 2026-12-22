@@ -124,6 +124,28 @@ it('never spends the refund reserve on a maker or covers a missing reserve with 
         ->and(fn () => $this->control->assertSale('stripe'))->toThrow(HttpException::class);
 })->with([[16504, 99999, 1], [100000, 0, 50000], [-697, 50000, 17202], [16504, 49999, 2]]);
 
+it('keeps launch and new sales blocked until the pending refund deposit settles', function () {
+    $this->provider->balance['refund_and_dispute_prefunding'] = [
+        'available' => [['currency' => 'usd', 'amount' => 0]],
+        'pending' => [['currency' => 'usd', 'amount' => 50000]],
+    ];
+    expect($this->control->refresh())->toMatchArray([
+        'state' => 'review', 'waiting_for_reserve' => true, 'reserve_cents' => 0,
+        'refund_pending_cents' => 50000, 'refund_target_cents' => 50000, 'shortfall_cents' => 50000,
+    ])->and(fn () => $this->control->assertSale('stripe'))->toThrow(HttpException::class);
+
+    $pending = app(MarketplaceNativeCheckout::class)->blockers(beforeLaunch: true);
+    expect($pending)->toContain(MarketplaceNativeCheckout::RESERVE_UNVERIFIED);
+    $this->provider->balance['refund_and_dispute_prefunding'] = [
+        'available' => [['currency' => 'usd', 'amount' => 50000]], 'pending' => [],
+    ];
+    expect($this->control->refresh())->toMatchArray([
+        'state' => 'protected', 'waiting_for_reserve' => false, 'reserve_cents' => 50000, 'shortfall_cents' => 0,
+    ])->and(app(MarketplaceNativeCheckout::class)->blockers(beforeLaunch: true))
+        ->toBe(array_values(array_diff($pending, [MarketplaceNativeCheckout::RESERVE_UNVERIFIED])));
+    expect(app(MarketplaceAccess::class)->settings()->checkout_enabled)->toBeFalse();
+});
+
 it('rejects a changed or missing binding and blocks a live bypass even if checkout falls back to direct', function () {
     foreach (['marketplace.treasury.operating_account_id', 'services.stripe.account_id'] as $field) {
         $old = config($field);

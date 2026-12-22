@@ -121,6 +121,7 @@ class MarketplaceLaunch
             'Checkout is not enabled for the launch yet.' => $deployment,
             'Prepare the dedicated Markets and Makers merchant workspace in Everbranch.' => ['Platform', 'Review merchant workspace', $merchant],
             'Verify the dedicated marketplace funds account and card checkout.' => ['Platform', 'Review account and reserve setup', $runbook.'#funding-and-verifying-the-500-reserve'],
+            MarketplaceNativeCheckout::RESERVE_UNVERIFIED => ['Operator', 'Review refund reserve', route('marketplace.operator.launch').'#launch-refund-reserve'],
             'Markets and Makers needs its own direct merchant payment account.' => $account,
             'Connect the production merchant account. The current payment connection is in test mode.' => $account,
             'Connect and verify the dedicated Shopify store.' => $account,
