@@ -12,6 +12,12 @@ use Illuminate\Support\Str;
 /** Booth directions follow the confirmed roster. They never change the agreement or authorize a sale. */
 final class EventBooths
 {
+    public static function canBrowse(Market $market): bool
+    {
+        return $market->ends_at->isFuture() && ! $market->hasCancellationNotice
+            && $market->makers->contains(fn ($maker) => self::label($maker->pivot->booth) !== 'Booth pending');
+    }
+
     public static function label(?string $booth): string
     {
         $label = Str::squish((string) $booth);

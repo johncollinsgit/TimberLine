@@ -50,11 +50,13 @@ final class MarketPages
         return $dates->flatMap(fn ($event) => $event->makers)->unique('id')->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
             ->map(function ($maker) use ($single, $focusedMakerId) {
                 $photo = $maker->avatarUrl();
+                $booth = $single ? EventBooths::label($maker->pivot?->booth) : null;
 
                 return [
                     'id' => $maker->id, 'i' => $maker->id, 'name' => $maker->name, 'slug' => $maker->slug,
                     'photo' => Str::startsWith((string) $photo, ['/images/', '/makers/', 'https://']) ? $photo : null,
-                    'sub' => $single ? EventBooths::label($maker->pivot?->booth) : ($maker->city ?: 'Local maker'),
+                    'sub' => $booth ?? ($maker->city ?: 'Local maker'),
+                    'booth' => $booth === 'Booth pending' ? null : $booth,
                     'focused' => $focusedMakerId === $maker->id,
                     'detail' => Str::limit((string) $maker->story, 420),
                     'cat' => $maker->city ?? '', 'url' => null, 'approved' => true, 'unclaimed' => false,

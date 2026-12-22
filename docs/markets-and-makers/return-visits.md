@@ -42,6 +42,10 @@ Build the Vite assets and run `MarketApplicationsTest` with `REVIEW_CAPTURE=boot
 
 Assigning, moving or clearing a confirmed maker’s booth refreshes one in-app notification for that shop and date. **View booth** opens the maker’s current assignment. An unchanged save keeps the notification’s read status. The link follows the roster, including dates without online pickup, and the notification is hidden when participation ends. Application email and text choices still apply to application decisions.
 
+**Find a booth** takes shoppers from Directions to the confirmed roster on the same market date. Search puts an exact booth match first. On market day the branded guide shows makers saved on that device ahead of other makers when their booths are assigned. An existing link from a maker introduction still highlights that maker first. Cancelled or past dates hide booth directions. Reassigning a booth updates the public guide without changing any pickup terms.
+
+Run EventBoothsTest with FIND_BOOTH_FIXTURES=1 and run node scripts/qa/marketplace-find-booth.mjs to exercise the current roster in both event layouts.
+
 ### Top Maker private pilot
 
 The optional `MARKETPLACE_TOP_MAKER_PREVIEW` flag defaults to false. Approved owners can open More → Top Maker when enabled. Only the shop owner and authorized operations team can review progress or a correction request. The private pilot grants no public badge, money, discount or search boost. Establish timing coverage and review the impact on shipping and studio pickup shops before considering any award.

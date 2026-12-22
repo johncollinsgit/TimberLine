@@ -2,6 +2,10 @@
 
 Search by market name, town or venue. Selecting a date shows its name and address before you enter private verification details. Unlisted markets have a separate form. **Your requests** opens after submission and shows the review status. Approved organizers can open the market dashboard from there.
 
+## Maker & Basket · Find a booth · December 22, 2026
+
+Use **Find a booth** beside Directions and search by maker or booth number. Exact labels appear first. On market day, a maker saved on that device with a confirmed booth moves up the roster.
+
 ## Maker & Basket · Blocking a profile · December 21, 2026
 
 Use **Profile options** on a shopper’s page to block them. A private shopper can do this without setting a public name. **Friends** lists profiles you blocked and lets you unblock them. Threads and Shorts show only the comments available to the signed-in viewer. Counts, badges and links follow that same rule.
