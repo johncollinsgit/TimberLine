@@ -237,10 +237,85 @@ describe('maker workspace posts', function (): void {
             $this->listing->update(['stock_quantity' => 0]);
             $this->actingAs($this->operator)->post($review, ['action' => 'approve'])->assertConflict();
             $this->listing->update(['stock_quantity' => 1]);
+            $this->event->update(['status' => 'cancelled']);
+            $this->post($review, ['action' => 'approve'])->assertConflict();
+            $this->event->update(['status' => 'published']);
             $this->event->makers()->detach($this->maker->id);
             $this->post($review, ['action' => 'approve'])->assertConflict();
             expect(CommunityEntry::sole()->status)->toBe('pending');
         });
+
+        it('replaces stale market directions across the post and photo viewer', function (string $scenario) {
+            config(['marketplace.basket_design_preview' => true]);
+            if (getenv('STORY_DATE_FIXTURES')) {
+                $this->withVite();
+            }
+            $capture = function (string $name, $page) use ($scenario): void {
+                if (getenv('STORY_DATE_FIXTURES')) {
+                    $directory = storage_path('framework/testing/basket-review');
+                    \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+                    file_put_contents($directory.'/story-date-'.$scenario.'-'.$name.'.html', $page->getContent());
+                }
+            };
+            $organizer = str_starts_with($scenario, 'organizer-');
+            $editor = $organizer ? $this->storyRoute : $this->compose;
+            if ($organizer) {
+                $this->withSession(['marketplace_identity' => $this->other->id]);
+            }
+            $invitation = 'See you at the old market entrance.';
+            $story = $organizer ? $this->intro : [...$this->note, 'story_format' => 'update', 'market' => $this->event->id];
+            $this->post($editor, [...$story, 'body' => $invitation, 'alt' => 'Handmade bowls',
+                'photo' => UploadedFile::fake()->image('bowls.png', 70, 70)])->assertRedirect();
+            $entry = CommunityEntry::sole();
+            $this->actingAs($this->operator)->post($this->review.'/'.$entry->id, ['action' => 'approve'])->assertRedirect();
+            $this->withSession(['marketplace_identity' => $organizer ? $this->shopper->id : $this->other->id]);
+            $thread = $this->community.'/posts/'.$entry->id;
+            $capture('confirmed', $this->get($thread)->assertOk()->assertSeeText('Find booth')->assertSeeText('Booth B4'));
+
+            $replacement = null;
+            if (str_ends_with($scenario, '-moved')) {
+                $replacement = $this->event->replicate();
+                $replacement->fill(['slug' => 'spring-market-current', 'name' => 'Spring Market at the library',
+                    'starts_at' => now()->addDays(3), 'ends_at' => now()->addDays(3)->addHours(4)])->save();
+                $this->event->update(['superseded_by_market_id' => $replacement->id]);
+            } elseif ($scenario === 'maker-removed') {
+                $this->event->makers()->detach($this->maker->id);
+            } elseif (str_ends_with($scenario, '-notice')) {
+                app(\App\Services\Marketplace\MarketNotices::class)->save('market:'.$this->event->id, $this->event->id,
+                    ['notice_text' => 'Closed for storms.', 'notice_type' => 'cancelled'], false);
+            } else {
+                $this->event->update(['status' => 'cancelled']);
+            }
+            if ($scenario === 'organizer-cancelled') {
+                $this->get($thread)->assertNotFound();
+                $this->getJson($this->community.'/entries/'.$entry->id)->assertNotFound();
+
+                return;
+            }
+            [$title, $caption] = match (true) {
+                $replacement !== null => ['Market details changed', 'Check the current listing for this market.'],
+                $scenario === 'maker-removed' => ['Lineup changed', 'This maker is no longer listed for this date.'],
+                default => ['Market canceled', 'This market date was canceled.'],
+            };
+            $post = $this->get($thread)->assertOk();
+            $capture('changed', $post);
+            $post->assertSeeText($title)->assertSeeText('Original post')->assertSeeText($invitation)
+                ->assertDontSeeText('Find booth')->assertDontSeeText('Booth B4')->assertDontSee('Private booth notes');
+            $this->getJson($this->community.'/entries/'.$entry->id)->assertOk()->assertJsonPath('caption', $caption);
+            if ($replacement !== null) {
+                $url = $this->market.'/markets/'.$replacement->slug;
+                $post->assertSeeText('View current date')->assertSee($url, false)->assertDontSee($url.'?maker');
+                $capture('replacement', $this->get($url)->assertOk()->assertSeeText($replacement->name));
+                $replacement->update(['status' => 'draft', 'name' => 'Private replacement plan']);
+                $this->get($thread)->assertOk()->assertSeeText($title)->assertDontSee($url, false)
+                    ->assertDontSeeText('Private replacement plan');
+                $this->getJson($this->community.'/entries/'.$entry->id)->assertOk()
+                    ->assertJsonPath('caption', 'The updated market listing is unavailable.');
+            } elseif (! str_ends_with($scenario, '-notice') && $scenario !== 'maker-removed') {
+                $post->assertDontSeeText('Market details');
+            }
+            expect($entry->fresh()->body)->toBe($invitation)->and($entry->fresh()->status)->toBe('published');
+        })->with(['maker-cancelled', 'organizer-cancelled', 'maker-notice', 'organizer-notice', 'maker-removed', 'maker-moved', 'organizer-moved']);
 
         it('retries the same photo once and refuses different files or shop identities', function () {
             $data = [...$this->note, 'body' => '', 'story_format' => 'update', 'alt' => 'Blue ceramic pot', 'photo' => UploadedFile::fake()->image('studio.png', 50, 50)];
