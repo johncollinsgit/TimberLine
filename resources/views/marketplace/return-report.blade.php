@@ -28,7 +28,7 @@
             ['Returned within 7 days', 'back7', 'day7'],
             ['Returned within 28 days', 'back28', 'day28'],
             ['Repeat order fulfilled within 60 days', 'repeat', 'repeatEligible'],
-        ], 'Visits count on a later UTC day. Only complete windows count. The second purchase must be placed and fulfilled within 60 days, with paid items the shopper kept.'],
+        ], 'Visits to Community, Watch and other public marketplace pages count on a later UTC day. Only complete windows count. The second purchase must be placed and fulfilled within 60 days, with paid items the shopper kept.'],
         ['Maker replies', [
             ['Video answer within 48 hours', 'answered', 'questions'],
             ['Video question unanswered after 48 hours', $counts['questions'] - $counts['answered'], 'questions'],
@@ -39,13 +39,14 @@
             ['Private reply opened', 'privateOpened', 'privateAnswered'],
         ], 'Likes must come from the shopper who asked. Private totals include only opted-in shoppers and replies linked to their question. An open means the shopper loaded that reply.'],
         ['Marketplace orders', [
+            ['Verified fulfillment', 'fulfilled', 'retained'],
             ['Ready by market opening', 'onTime', 'timed'],
             ['Market pickups with ready-time evidence', 'timed', 'marketPickups'],
             ['Collected in pickup window', 'collectedOnTime', 'collectionTimed'],
             ['Market pickups with handoff evidence', 'collectionTimed', 'marketPickups'],
             ['Orders with refunds', 'refunded', 'paid'],
             ['Order problems reported', 'issues', 'paid'],
-        ], 'Timing coverage uses orders marked collected at a market. On-time rates require the original schedule and a recorded time. Refunds and problem reports cover all marketplace orders.'],
+        ], 'Verified fulfillment covers all kept items on cleared marketplace orders. Pickup timing requires the original schedule and a recorded time. Refunds and problems include paid orders under review.'],
         ['Shopify handoffs', [
             ['Confirmed paid receipts', 'shopifyPaid', null],
             ['Receipts with refunds', 'shopifyRefunded', 'shopifyPaid'],

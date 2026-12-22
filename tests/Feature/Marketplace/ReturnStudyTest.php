@@ -121,6 +121,25 @@ it('counts complete windows, ignores reloads and distinguishes no evidence from 
     expect(($this->state)()->payload['visits'])->toHaveCount(2);
 });
 
+it('counts a community return without recording feed or maker details', function () {
+    $this->freezeSecond();
+    ($this->enroll)();
+    $this->get($this->base.'/community', ['Sec-GPC' => '1'])->assertOk();
+    $this->get($this->base.'/community?maker=missing')->assertNotFound();
+    expect(($this->state)()->payload)->not->toHaveKey('visits');
+
+    $first = now('UTC')->toDateString();
+    $this->get($this->base.'/stories?feed=following')->assertOk();
+    $this->travel(3)->days();
+    $returned = now('UTC')->toDateString();
+    $this->get($this->base.'/community?maker='.$this->maker->slug)->assertOk();
+    $this->get($this->base.'/community?page=1')->assertOk();
+    $this->travel(5)->days();
+
+    expect(($this->state)()->payload['visits'])->toBe([$first => true, $returned => true]);
+    expect(($this->stats)())->toMatchArray(['visitors' => 1, 'day7' => 1, 'back7' => 1]);
+});
+
 it('attributes an actual focused reply only to the original shopper and drops hidden editions', function () {
     ($this->enroll)();
     Storage::fake('marketplace_video');
@@ -241,16 +260,22 @@ it('shows a private HQ report without customer data and excludes reversed and te
     Store::create(['tenant_id' => $tenant->id, 'host' => 'feedback.market.test', 'name' => 'Markets', 'verified_at' => now()]);
     $data = ['number' => 'MM-PRIVATE', 'identity_id' => $this->buyer->id, 'customer' => ['email' => $this->buyer->email], 'email_hash' => hash('sha256', $this->buyer->email),
         'group_key' => 'pickup:4', 'total_cents' => 2000, 'merchandise_cents' => 2000, 'status' => 'paid', 'test_mode' => false, 'shipping_allocated_at' => now()];
-    foreach (range(1, 4) as $n) {
+    foreach (range(1, 6) as $n) {
         $order = Order::create(['checkout_id' => $n, 'provider_order_gid' => 'test-'.$n, 'number' => 'MB-'.$n, 'test_mode' => $n === 4,
-            'group_key' => $n === 2 ? 'shipping' : 'pickup:4'] + $data);
+            'group_key' => in_array($n, [2, 5, 6]) ? 'shipping' : 'pickup:4', 'review_required' => $n === 6,
+            'status' => $n === 6 ? 'partially_refunded' : 'paid'] + $data);
         $line = $order->lines()->create(['maker_id' => $this->maker->id, 'listing_id' => 1, 'provider_line_gid' => 'fixture-'.$n, 'title' => 'Cup',
-            'quantity' => 2, 'unit_price_cents' => 1000, 'maker_unit_cents' => 925, 'rate_id' => 1, 'fulfillment_status' => 'fulfilled', 'fulfilled_at' => now(), 'refunded_quantity' => $n === 3 ? 2 : 0]);
-        if ($n === 1) {
-            $firstPurchase = $order->created_at->toImmutable();
+            'quantity' => 2, 'unit_price_cents' => 1000, 'maker_unit_cents' => 925, 'rate_id' => 1, 'fulfillment_status' => $n === 5 ? 'unfulfilled' : 'fulfilled',
+            'fulfilled_at' => $n === 5 ? null : now(), 'refunded_quantity' => match ($n) {
+                3 => 2, 6 => 1, default => 0
+            }]);
+        if (in_array($n, [1, 6])) {
             $args = ['order_id' => $order->id, 'request_id' => Str::uuid()->toString(), 'topic' => 'Orders', 'message' => 'Private damaged parcel'];
             $this->postJson($this->base.'/help', $args)->assertCreated();
             $this->post($this->base.'/help', $args)->assertRedirect();
+        }
+        if ($n === 1) {
+            $firstPurchase = $order->created_at->toImmutable();
             $pickup = EventPickupLine::create(['order_line_id' => $line->id, 'market_id' => 1, 'organizer_assignment_id' => 1, 'organizer_identity_id' => 8,
                 'status' => 'collected', 'terms' => ['starts_at' => now()->subHour()->toIso8601String(), 'ends_at' => now()->addHour()->toIso8601String()], 'collected_at' => now(),
                 'resolve_at' => now()->addDay(), 'reminder_at' => now()->subDay()]);
@@ -261,15 +286,16 @@ it('shows a private HQ report without customer data and excludes reversed and te
         }
         $this->travel(1)->day();
     }
-    expect(($this->stats)())->toMatchArray(['paid' => 3, 'issues' => 1, 'repeatEligible' => 0, 'timed' => 1, 'onTime' => 1,
+    expect(($this->stats)())->toMatchArray(['paid' => 5, 'retained' => 3, 'issues' => 2, 'repeatEligible' => 0, 'timed' => 1, 'onTime' => 1,
         'collectionTimed' => 1, 'collectedOnTime' => 1]);
     $this->travel(61)->days();
     $this->buyer->update(['video_notices_muted_at' => now()]);
-    expect(($this->stats)())->toMatchArray(['paid' => 3, 'fulfilled' => 2, 'marketPickups' => 1, 'repeatEligible' => 1, 'repeat' => 1, 'refunded' => 1, 'muted' => 1]);
+    expect(($this->stats)())->toMatchArray(['paid' => 5, 'retained' => 3, 'fulfilled' => 2, 'marketPickups' => 1, 'repeatEligible' => 1, 'repeat' => 1, 'refunded' => 2, 'muted' => 1]);
     $this->get($this->hq)->assertOk()->assertSee('Return visits');
     ($this->capture)($this->hq, 'hq');
     ($this->capture)($this->report, 'report');
-    $this->get($this->report)->assertOk()->assertSee('Repeat order fulfilled within 60 days')->assertSee('1 of 3')
+    $this->get($this->report)->assertOk()->assertSee('Repeat order fulfilled within 60 days')->assertSee('2 of 5')->assertSee('2 of 3')
+        ->assertSee('Verified fulfillment')
         ->assertSee('Collected in pickup window')->assertDontSee('Private damaged parcel')->assertDontSee($this->buyer->email)->assertDontSee('MB-1')->assertSee('Unknown');
     $originalCollection = $pickup->collected_at;
     $pickup->update(['collected_at' => null]);
@@ -294,12 +320,12 @@ it('shows a private HQ report without customer data and excludes reversed and te
     $partiallyRefunded = $repeat->order;
     $partiallyRefunded->update(['status' => 'partially_refunded']);
     $repeat->update(['refunded_quantity' => 1]);
-    expect(($this->stats)())->toMatchArray(['repeat' => 1, 'fulfilled' => 2, 'refunded' => 2]);
+    expect(($this->stats)())->toMatchArray(['repeat' => 1, 'retained' => 3, 'fulfilled' => 2, 'refunded' => 3]);
     $partiallyRefunded->update(['fulfillment_details' => ['unallocated_refunds' => ['fixture']]]);
-    expect(($this->stats)())->toMatchArray(['repeat' => 0, 'fulfilled' => 1, 'refunded' => 2]);
+    expect(($this->stats)())->toMatchArray(['repeat' => 0, 'retained' => 2, 'fulfilled' => 1, 'refunded' => 3]);
     $partiallyRefunded->update(['fulfillment_details' => []]);
     $repeat->update(['refunded_quantity' => 2]);
-    expect(($this->stats)())->toMatchArray(['repeat' => 0, 'fulfilled' => 1, 'refunded' => 2]);
+    expect(($this->stats)())->toMatchArray(['repeat' => 0, 'retained' => 2, 'fulfilled' => 1, 'refunded' => 3]);
     Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->buyer->id, 'active' => false, 'role' => 'owner']);
     expect(($this->stats)())->toMatchArray(['paid' => 0, 'repeatEligible' => 0]);
 });

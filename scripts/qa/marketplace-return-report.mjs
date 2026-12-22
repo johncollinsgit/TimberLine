@@ -82,6 +82,9 @@ for (const engine of [chromium, webkit]) {
             const collected = orders.getByText('Collected in pickup window',{exact:true});
             await collected.scrollIntoViewIfNeeded();
             const valueFor = label => orders.getByText(label,{exact:true}).locator('xpath=following-sibling::dd').innerText();
+            assert.equal((await valueFor('Verified fulfillment')).replace(/\s+/g,' ').trim(),'66.7% 2 of 3');
+            assert.equal((await valueFor('Order problems reported')).replace(/\s+/g,' ').trim(),'40% 2 of 5');
+            assert.equal((await valueFor('Orders with refunds')).replace(/\s+/g,' ').trim(),'40% 2 of 5');
             assert.equal((await valueFor('Collected in pickup window')).replace(/\s+/g,' ').trim(),'100% 1 of 1');
             assert.equal((await valueFor('Market pickups with handoff evidence')).replace(/\s+/g,' ').trim(),'100% 1 of 1');
             await capture('orders');
