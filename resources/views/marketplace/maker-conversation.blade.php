@@ -28,7 +28,7 @@
             </a>
             @if($fromMaker)<span class="chat-recipient">{{ $displayName }}</span>@endif
         </h1>
-        @if((!$fromMaker && $follow) || $canClose)
+        @if($thread || (!$fromMaker && $follow))
             <button type="button" class="chat-icon" popovertarget="chat-settings" aria-label="Conversation settings" title="Conversation settings">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3m5 0h8M4 17h8m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>
             </button>
@@ -39,6 +39,19 @@
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
                     </button>
                 </div>
+                @if($thread)
+                    <div class="chat-alert-settings">
+                        <div>
+                            <h3>Message alerts</h3>
+                            @if($alertsMuted)<p>Muted. Messages stay in Inbox.</p>@endif
+                        </div>
+                        <form method="post" action="{{ $endpoint }}">@csrf
+                            <input type="hidden" name="action" value="alerts">
+                            <input type="hidden" name="muted" value="{{ (int) !$alertsMuted }}">
+                            <button class="button secondary">{{ $alertsMuted ? 'Unmute alerts' : 'Mute alerts' }}</button>
+                        </form>
+                    </div>
+                @endif
                 @if(!$fromMaker && $follow)
                     <h3>Name visibility</h3>
                     @if($name || $follow->share_name)

@@ -34,7 +34,7 @@ class NotificationController extends Controller
         }
 
         $messages = $request->boolean('messages');
-        $items = $notifications->inbox($identity)
+        $items = $notifications->alerts($identity)
             ->when($messages, fn ($q) => $q->whereIn('kind', MarketplaceNotifications::MESSAGES))
             ->orderByDesc('created_at')->orderByDesc('event_key')->paginate(20)->withQueryString();
 
@@ -151,7 +151,7 @@ class NotificationController extends Controller
     {
         $identity = $access->identity($request);
         abort_unless($identity, 403);
-        $query = $notifications->inbox($identity);
+        $query = $notifications->alerts($identity);
         if ($request->boolean('messages')) {
             $query->whereIn('kind', MarketplaceNotifications::MESSAGES);
         }

@@ -35,8 +35,15 @@
 .mm-chat #chat-settings h2{margin:0;font-size:1.25rem}
 .mm-chat #chat-settings h3{margin:10px 0 4px;font-size:1rem}
 .mm-chat #chat-settings p,.mm-chat .chat-invite p,.mm-chat .chat-intro{font-size:.96rem;line-height:1.42;margin:8px 0 12px}
-.mm-chat #chat-settings details{border-top:1px solid #dfe7de;margin-top:12px}
+.mm-chat #chat-settings details{border-top:1px solid #dfe7de;margin-top:10px}
+.mm-chat #chat-settings details>summary{min-height:44px;padding:8px 0}
+.mm-chat #chat-settings details>summary::after{content:"";flex:none;width:10px;height:10px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);margin:0 4px 0 8px}
+.mm-chat #chat-settings details[open]>summary::after{transform:translateY(2px) rotate(225deg)}
 .mm-chat #chat-settings .button{white-space:normal}
+.mm-chat #chat-settings .chat-alert-settings{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #dfe7de}
+.mm-chat #chat-settings .chat-alert-settings h3{font:650 .94rem/1.3 var(--sans,sans-serif);margin:0}
+.mm-chat #chat-settings .chat-alert-settings p{font-size:.84rem;margin:4px 0 0}
+.mm-chat #chat-settings .chat-alert-settings .button{min-height:44px;padding:8px 12px}
 .mm-chat .chat-scroll{overflow:auto;max-height:55vh;max-height:clamp(11rem,100dvh - 20rem,38rem)}
 .mm-chat .chat-scroll>div{flex:none;min-width:0}
 .mm-chat .chat-page{display:grid;place-items:center;min-height:44px;font-size:.9rem;color:#204834;text-decoration:underline}

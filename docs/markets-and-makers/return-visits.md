@@ -92,6 +92,8 @@ Build assets and run BasketWatchTest with BASKET_PREVIEW_FIXTURES=1. Set CLIP_QU
 
 **Reply to question** in a maker’s inbox keeps the original item with the answer. The shopper can open **View question** from that answer to jump to the original message, even after the conversation spans several pages. The link stays inside the private conversation and leaves other alerts unread.
 
+**Mute alerts** in conversation settings keeps that thread out of the member’s Notifications and bell count while muted. The Inbox keeps the conversation and its unread count. The choice applies to the current member only, including when a shop has several owners. Unmuting restores alerts for any messages still unread. Members can continue the conversation and change the preference without unfollowing the maker.
+
 Run MakerConversationsTest for an older reply, a prefetched page, retries, separate unread counts and lost access. BasketWatchTest covers the item-linked question and the separate return to video.
 
 ## Opening video notifications

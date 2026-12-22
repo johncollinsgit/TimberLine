@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerMessage;
+use App\Services\Marketplace\ConversationAlerts;
 use App\Services\Marketplace\ConversationProducts;
 use App\Services\Marketplace\MakerCommunity;
 use App\Services\Marketplace\MakerConversations;
@@ -20,7 +21,7 @@ use Illuminate\Validation\ValidationException;
 
 class MakerConversationController extends Controller
 {
-    public function __construct(private MarketplaceAccess $access, private MakerConversations $conversations) {}
+    public function __construct(private MarketplaceAccess $access, private MakerConversations $conversations, private ConversationAlerts $alerts) {}
 
     private function inboxOwner(Request $request, int $id): Maker
     {
@@ -234,7 +235,15 @@ class MakerConversationController extends Controller
 
     private function act(Request $request, int $shopper, int $maker, bool $fromMaker): void
     {
-        if ($request->validate(['action' => 'required|in:send,stop'])['action'] === 'stop') {
+        $action = $request->validate(['action' => 'required|in:send,stop,alerts'])['action'];
+        if ($action === 'alerts') {
+            $muted = (bool) $request->validate(['muted' => 'required|boolean'])['muted'];
+            $thread = $this->conversations->pair($shopper, $maker)->first() ?? abort(404);
+            $this->alerts->setMuted($this->shopper($request), $fromMaker, $maker, $thread->id, $muted);
+
+            return;
+        }
+        if ($action === 'stop') {
             abort_unless($this->conversations->pair($shopper, $maker)->exists(), 404);
             $this->conversations->stop($shopper, $maker);
 
@@ -264,6 +273,7 @@ class MakerConversationController extends Controller
             && Identity::whereKey($shopper)->where('active', true)->exists();
 
         $products = $thread ? $references->forMessages($maker, $thread->id, $messages->pluck('id')) : [];
+        $alertsMuted = $thread && $this->alerts->muted($reader, $fromMaker, $maker->id, $thread->id);
         $replyId = $fromMaker && $canSend ? request()->integer('reply_to') : 0;
         $reply = $replyId ? $references->question($maker->id, $thread->id, $replyId) : null;
 
@@ -272,7 +282,7 @@ class MakerConversationController extends Controller
             'page' => max(1, min(request()->integer('alerts_page', 1), 10000)),
         ];
 
-        $response = $this->page('maker-conversation', compact('maker', 'thread', 'fromMaker', 'follow', 'messages', 'name', 'displayName', 'canSend', 'marketRequest', 'question', 'products', 'focused', 'alertFilters', 'questionFocus', 'reply', 'replyId'));
+        $response = $this->page('maker-conversation', compact('maker', 'thread', 'fromMaker', 'follow', 'messages', 'name', 'displayName', 'canSend', 'marketRequest', 'question', 'products', 'focused', 'alertFilters', 'questionFocus', 'reply', 'replyId', 'alertsMuted'));
 
         // The ordinary product question uses a same-origin referrer for its same-tab video return.
         return $focused ? $response->header('Referrer-Policy', 'no-referrer') : $response;

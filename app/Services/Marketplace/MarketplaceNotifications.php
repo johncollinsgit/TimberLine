@@ -18,6 +18,13 @@ class MarketplaceNotifications
 {
     public const MESSAGES = ['maker_chat', 'shopper_chat', 'market_question', 'market_answer', 'buyer_order_message', 'maker_order_message', 'pickup_contact_chat'];
 
+    public function __construct(private ConversationAlerts $conversationAlerts) {}
+
+    public function alerts(Identity $identity): Builder
+    {
+        return $this->conversationAlerts->visible($this->inbox($identity), $this->conversationAlerts->preferences($identity));
+    }
+
     public function inbox(Identity $identity): Builder
     {
         return DB::table('marketplace_customer_notifications')
@@ -74,10 +81,17 @@ class MarketplaceNotifications
             return null;
         }
 
-        return $this->inbox($identity)->whereNull('read_at')
+        $unread = $this->inbox($identity)->whereNull('read_at');
+        $counts = (clone $unread)
             ->selectRaw('COUNT(*) as total, COUNT(CASE WHEN kind IN ('.implode(',', array_fill(0, count(self::MESSAGES), '?')).') THEN 1 END) as chats', self::MESSAGES)
             ->selectRaw("COUNT(CASE WHEN kind = 'maker_chat' AND maker_id = ? THEN 1 END) as shop_chats", [$shop])
             ->first();
+        $preferences = $counts->total > 0 ? $this->conversationAlerts->preferences($identity) : [];
+        if ($preferences) {
+            $counts->total = $this->conversationAlerts->visible($unread, $preferences)->count();
+        }
+
+        return $counts;
     }
 
     public function communityLike(CommunityEntry $item, Identity $viewer, bool $liked): void

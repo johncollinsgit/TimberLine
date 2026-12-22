@@ -108,6 +108,46 @@ it('keeps private messages and unread receipts scoped to the viewer, shop and ro
     Mail::assertNothingSent();
 });
 
+it('mutes alerts for one participant without muting the inbox or another owner', function () {
+    $notifications = $this->host.'/account/notifications';
+    $inbox = $this->host.'/account/messages';
+    $counts = $notifications.'/counts?shop='.$this->shop->id;
+    ($this->asMember)($this->buyer)->post($this->account, ['action' => 'alerts', 'muted' => 1])->assertNotFound();
+    $this->post($this->follow, ['following' => 1])->assertRedirect();
+    $this->post($this->account, ($this->message)('A private note about paper'))->assertRedirect();
+    $thread = DB::table('marketplace_maker_conversations')->sole();
+    $room = $this->workspace.'/messages/'.$thread->id;
+
+    ($this->asMember)($this->other)->post($room, ['action' => 'alerts', 'muted' => 1])->assertForbidden();
+    ($this->asMember)($this->owner)->post($room, ['action' => 'alerts', 'muted' => 1])->assertRedirect($room);
+    $this->getJson($counts)->assertExactJson(['total' => 1, 'chats' => 1, 'shop_chats' => 1]);
+    $this->get($notifications)->assertOk()->assertDontSeeText('Open message');
+    $this->post($notifications.'/read')->assertRedirect();
+    $this->get($this->workspace.'/audience')->assertSeeText('1 unread');
+
+    Membership::create(['maker_id' => $this->shop->id, 'identity_id' => $this->other->id, 'role' => 'owner', 'active' => true]);
+    ($this->asMember)($this->buyer)->post($this->account, ($this->message)('Can you hold it until Saturday?'))->assertRedirect();
+    ($this->asMember)($this->other)->getJson($counts)->assertExactJson(['total' => 1, 'chats' => 1, 'shop_chats' => 1]);
+    $this->get($room)->assertSeeText('Mute alerts')->assertSeeText('Can you hold it until Saturday?');
+
+    ($this->asMember)($this->buyer)->post($this->account, ['action' => 'alerts', 'muted' => 1])->assertRedirect($this->account);
+    $this->post($this->account, ['action' => 'alerts', 'muted' => 1])->assertRedirect($this->account);
+    ($this->asMember)($this->owner)->post($room, ($this->message)('Yes, I will bring it Saturday.'))->assertRedirect();
+    ($this->asMember)($this->buyer)->getJson($counts)->assertExactJson(['total' => 0, 'chats' => 1, 'shop_chats' => 0]);
+    $this->get($notifications)->assertOk()->assertDontSeeText('Open message');
+    $this->get($inbox)->assertSeeText('1 unread');
+    $this->get($this->account)->assertSeeText('Yes, I will bring it Saturday.')->assertSeeText('Unmute alerts');
+    $this->get($inbox)->assertDontSeeText('1 unread');
+
+    $this->post($this->account, ['action' => 'alerts', 'muted' => 0])->assertRedirect($this->account);
+    ($this->asMember)($this->owner)->post($room, ($this->message)('We will be at booth 5.'))->assertRedirect();
+    ($this->asMember)($this->buyer)->getJson($counts)->assertExactJson(['total' => 1, 'chats' => 1, 'shop_chats' => 0]);
+    $this->get($notifications)->assertOk()->assertSeeText('Open message');
+    $this->assertDatabaseHas('marketplace_maker_follows', ['identity_id' => $this->buyer->id, 'maker_id' => $this->shop->id]);
+    $this->assertDatabaseHas('marketplace_maker_conversations', ['id' => $thread->id, 'stopped_at' => null]);
+    Mail::assertNothingSent();
+});
+
 it('permits an invited shop to write first and revokes access when owner membership ends', function () {
     $audience = $this->workspace.'/audience';
     ($this->asMember)($this->buyer)->post($this->account, ['action' => 'invite'])->assertNotFound();
