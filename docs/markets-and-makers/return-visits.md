@@ -28,6 +28,10 @@ This is the product plan for the period between market days. Keep the [invited p
 
 Open an application to offer a space. Application answers and organizer-only scoring each have their own section. After saving or correcting a decision, return to the same application. The maker sees only the decision and their message. Confirming adds the maker to the roster. Assign booth then opens the confirmed maker’s row on the map. Only the organizer can save an assignment.
 
+Saving or moving a booth returns the organizer to the same maker, confirms the booth alongside the controls and links back to the application. A stale roster or reserved space leaves the original assignment in place and shows the current options beside the affected maker. The maker’s application and the public lineup use the confirmed booth.
+
+Build the Vite assets and run `MarketApplicationsTest` with `REVIEW_CAPTURE=booth-return`, then run `node scripts/qa/marketplace-booth-assignment.mjs` for phone and desktop interaction checks. The HTTP test verifies the saved assignment, denied access and public lineup.
+
 ### Top Maker private pilot
 
 The optional `MARKETPLACE_TOP_MAKER_PREVIEW` flag defaults to false. Approved owners can open More → Top Maker when enabled. Only the shop owner and authorized operations team can review progress or a correction request. The private pilot grants no public badge, money, discount or search boost. Establish timing coverage and review the impact on shipping and studio pickup shops before considering any award.

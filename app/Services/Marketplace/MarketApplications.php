@@ -194,11 +194,11 @@ class MarketApplications
         DB::transaction(function () use ($marketId, $identity, $data) {
             $market = $this->managed($marketId, $identity, true);
             $call = $this->settings($marketId);
-            $this->checkRevision($call->revision, $data['revision']);
+            abort_if($call->revision !== (int) $data['revision'], 409, 'The booth map changed. Choose from the current map.');
             $maker = Maker::where('status', 'approved')->findOrFail($data['maker_id']);
             $query = DB::table('marketplace_market_makers')->where('market_id', $marketId)->where('maker_id', $maker->id)->where('status', 'approved');
             $current = (clone $query)->lockForUpdate()->first();
-            abort_unless($current && (string) $current->booth === (string) ($data['previous'] ?? null), 409, 'The roster changed. Reload the booth map.');
+            abort_unless($current && (string) $current->booth === (string) ($data['previous'] ?? null), 409, 'The roster changed. Review the current booth before saving.');
             $booth = $data['booth'] ?? null;
             if ($booth === $current->booth) {
                 return;

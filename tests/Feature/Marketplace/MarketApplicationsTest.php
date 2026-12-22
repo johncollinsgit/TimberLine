@@ -392,7 +392,7 @@ test('an encrypted draft, review, offer and separate maker confirmation produce 
     $booth = ['maker_id' => $this->shop->id, 'revision' => 2, 'booth' => 'A4'];
     $this->post($this->manage.'/booths', $booth)->assertNotFound();
     $this->withSession($this->org)->post($this->manage.'/booths', $booth)->assertSessionHasNoErrors();
-    $this->post($this->manage.'/booths', $booth)->assertConflict();
+    $this->postJson($this->manage.'/booths', $booth)->assertConflict();
     $this->get($this->manage)->assertOk()->assertSee('A4 · current')->assertSee('0 fully paid, confirmed booths')->assertSee('$0.00');
     $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSee('booth A4');
     $this->post($this->host.'/maker/'.$this->shop->id.'/markets', ['market_id' => $this->market->id, 'action' => 'withdraw'])->assertRedirect();
@@ -411,7 +411,7 @@ test('a decision returns to the same application and keeps public feedback separ
             file_put_contents($dir.'/organizer-'.$label.'-'.$stage.'.html', $response->getContent());
         }
     };
-    $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertSessionHasNoErrors();
+    $this->withSession($this->org)->post($this->manage.'/settings', [...$this->settings, 'capacity' => 3])->assertSessionHasNoErrors();
     $this->withSession($this->owner)->post($this->submit, $this->form)->assertSessionHasNoErrors();
     $this->withSession($this->org);
     $initial = $this->get($this->manage)->assertOk();
@@ -425,7 +425,7 @@ test('a decision returns to the same application and keeps public feedback separ
         ->assertRedirect($target)->assertSessionHasNoErrors();
     $this->get($target)->assertOk()->assertSee('id="application-'.$this->shop->id.'" open', false)->assertSee('Internal note');
     $this->post($this->review, ['action' => 'offer', 'revision' => 2, 'feedback' => 'Welcome to the fair'])->assertRedirect($target);
-    $this->get($target)->assertOk()->assertSeeText('Awaiting confirmation')->assertSee('Welcome to the fair');
+    $capture($this->get($target)->assertOk()->assertSeeText('Awaiting confirmation')->assertSee('Welcome to the fair'), 'offered');
     $this->withSession($this->owner);
     $offer = $this->get($this->apply)->assertOk()->assertSeeInOrder(['Confirm my attendance', 'What you submitted'])
         ->assertSee('Welcome to the fair')->assertDontSee('Internal note');
@@ -433,8 +433,34 @@ test('a decision returns to the same application and keeps public feedback separ
     $this->post($this->submit, ['action' => 'confirm', 'revision' => 3])->assertSessionHasNoErrors();
     $confirmed = $this->withSession($this->org)->get($target)->assertOk()->assertSeeInOrder(['Assign booth', 'Application answers', 'Letterpress stationery']);
     $capture($confirmed, 'confirmed');
-    $this->post($this->manage.'/booths', ['maker_id' => $this->shop->id, 'revision' => 1, 'booth' => 'A4'])->assertSessionHasNoErrors();
-    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSee('booth A4')->assertDontSee('Internal note');
+    $boothTarget = $this->manage.'?booth_maker='.$this->shop->id.'#booth-maker-'.$this->shop->id;
+    $confirmed->assertSee($boothTarget);
+    $capture($this->get($boothTarget)->assertOk()->assertSeeText('Back to application')->assertSee($target), 'assign');
+    $booth = ['maker_id' => (string) $this->shop->id, 'revision' => '1', 'booth' => 'A4'];
+    $this->post($this->manage.'/booths', $booth)->assertRedirect($boothTarget)->assertSessionHasNoErrors();
+    $capture($this->get($boothTarget)->assertOk()->assertSeeText('Booth A4 saved.')->assertSeeText('A4 · current'), 'saved');
+    $this->post($this->manage.'/booths', $booth)->assertRedirect($boothTarget)
+        ->assertSessionHasErrors(['booth' => 'The roster changed. Review the current booth before saving.'], null, 'boothAssignment');
+    $capture($this->get($boothTarget)->assertOk()->assertSeeText('The roster changed. Review the current booth before saving.')
+        ->assertSeeText('A4 · current')->assertDontSeeText('Booth A4 saved.'), 'conflict');
+    $other = Maker::create(['name' => 'Willow Studio', 'slug' => 'willow', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Basketry']);
+    $this->market->makers()->attach($other, ['status' => 'approved', 'booth' => 'A3']);
+    $this->post($this->manage.'/booths', [...$booth, 'previous' => 'A4', 'booth' => 'A3'])->assertRedirect($boothTarget)
+        ->assertSessionHasErrors(['booth' => 'That booth is already reserved. Choose another space.'], null, 'boothAssignment');
+    $this->get($boothTarget)->assertOk()->assertSeeText('That booth is already reserved. Choose another space.')->assertSeeText('A4 · current');
+    $this->post($this->manage.'/booths', [...$booth, 'revision' => 0, 'previous' => 'A4', 'booth' => 'A5'])->assertRedirect($boothTarget)
+        ->assertSessionHasErrors(['booth' => 'The booth map changed. Choose from the current map.'], null, 'boothAssignment');
+    $this->get($boothTarget)->assertOk()->assertSeeText('A4 · current');
+    $this->post($this->manage.'/booths', [...$booth, 'previous' => 'A4', 'booth' => 'A5'])->assertRedirect($boothTarget);
+    $capture($this->get($boothTarget)->assertOk()->assertSeeText('Booth A5 saved.'), 'reassigned');
+    $capture($this->get($target)->assertOk()->assertSeeText('Booth A5')->assertSeeText('Edit booth'), 'updated-review');
+    $capture($this->withSession($this->owner)->get($this->apply)->assertOk()->assertSee('booth A5')->assertDontSee('Internal note'), 'maker-booth');
+    $this->get($boothTarget)->assertNotFound();
+    $this->flushSession();
+    $this->get($this->host.'/markets/'.$this->market->slug)->assertOk()->assertSeeText('Linwood Studio')
+        ->assertSeeText('A5')->assertDontSeeText('Letterpress stationery');
+    $this->withSession($this->org)->post($this->manage.'/booths', [...$booth, 'previous' => 'A5', 'booth' => ''])->assertRedirect($boothTarget);
+    $this->get($boothTarget)->assertOk()->assertSeeText('Booth cleared.')->assertDontSeeText('A5 · current');
 });
 
 test('a cancellation notice closes intake even for a form loaded while the date was open', function () {
@@ -509,7 +535,7 @@ test('an organizer cannot review their own shop or assign the same booth through
     $this->market->makers()->attach($a, ['status' => 'approved', 'booth' => 'A2']);
     $this->market->makers()->attach($b, ['status' => 'approved']);
     $this->post($url, ['action' => 'booth', 'maker_id' => $b->id, 'booth' => 'a2'])->assertConflict();
-    $this->post($this->manage.'/booths', ['maker_id' => $b->id, 'revision' => 2, 'booth' => 'A2'])->assertConflict();
+    $this->postJson($this->manage.'/booths', ['maker_id' => $b->id, 'revision' => 2, 'booth' => 'A2'])->assertConflict();
 });
 
 test('only fully paid confirmed booths enter the opt-in event estimate with the applicable cap', function () {
