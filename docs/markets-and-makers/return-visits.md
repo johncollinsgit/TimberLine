@@ -304,6 +304,8 @@ Build Vite, run CommunityTest with STORY_REPAIR_FIXTURES=1, then run node script
 
 A guest can sign in from a post, comment box or reply heart. After sign-in, check visibility and blocks for that member. A reply link recalculates the current page. An unavailable discussion returns to Community. Opening the destination does not add a reaction or submit a comment.
 
+Opening comments or a journal from an older feed page gives the discussion a link back to that page and post. Following uses the same chronological cursor after the return. If the post has been withdrawn or the viewer loses access, the page gives them a way back to the same feed position without rendering the post. Shared links stay independent of a reader’s feed and all content is checked again for the current visitor.
+
 To reproduce locally, build Vite assets, run CommunityTest with DISCUSSION_LOGIN_FIXTURES=1, then run `node scripts/qa/marketplace-discussion-login.mjs`. The browser follows a simulated sign-in using the rendered forms. HTTP tests cover password retries, email links, simulated Facebook signup and a repeated comment submission.
 
 ## Comments and recognition

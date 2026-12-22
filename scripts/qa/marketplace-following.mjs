@@ -18,7 +18,7 @@ for (const engine of [chromium, webkit]) {
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
         page.setDefaultTimeout(5000);
-        let requests, choices, signedIn, marketMode, marketFollow, timelineMode;
+        let requests, choices, signedIn, marketMode, marketFollow, timelineMode, withdrawn;
         await page.route('**/*', async route => {
             const request = route.request();
             const url = new URL(request.url());
@@ -57,12 +57,17 @@ for (const engine of [chromium, webkit]) {
             if (request.method() !== 'GET') return route.abort();
             if (timelineMode && url.pathname === '/stories') {
                 if (url.searchParams.has('after') && request.headers().accept === 'application/json') return route.fulfill({json:nextTimeline});
-                const stage = url.searchParams.has('after') ? 'stable' : url.searchParams.has('posts') ? 'offset' : 'first';
+                const stage = url.searchParams.has('after') ? (withdrawn ? 'without-post' : 'stable') : url.searchParams.has('posts') ? 'offset' : 'first';
                 const body = pageHtml('timeline-' + stage).replace('<head>',
                     '<head><script>Object.defineProperty(navigator,"connection",{value:{saveData:true}})</script>');
                 return route.fulfill({contentType:'text/html; charset=utf-8',body});
             }
-            if (timelineMode && /^\/community\/posts\/\d+$/.test(url.pathname)) return render('timeline-discussion');
+            if (timelineMode && /^\/community\/posts\/\d+$/.test(url.pathname)) {
+                if (withdrawn) {
+                    return route.fulfill({status:404, contentType:'text/html; charset=utf-8', body:pageHtml('timeline-unavailable')});
+                }
+                return render(url.searchParams.has('after') ? 'timeline-discussion' : 'timeline-discussion-before');
+            }
             if (marketMode && url.href === market) return renderMarket(marketFollow ? 'selected' : 'guide');
             if (marketMode && /^\/community\/posts\/\d+$/.test(url.pathname)) return renderMarket('discussion');
             if (url.pathname === '/stories' && url.searchParams.get('feed') === 'following') {
@@ -82,6 +87,7 @@ for (const engine of [chromium, webkit]) {
             signedIn = false;
             marketMode = false;
             timelineMode = false;
+            withdrawn = false;
             marketFollow = false;
             requests = [];
             choices = new Set();
@@ -206,12 +212,48 @@ for (const engine of [chromium, webkit]) {
             assert.equal(await page.getByText('Timeline story 11.',{exact:true}).count(),1);
             assert.equal(await page.getByText('A new post arrived.',{exact:true}).count(),0);
             await check('timeline-stable');
-            await post.getByRole('link',{name:'Comments',exact:true}).tap();
-            await page.waitForURL(/\/community\/posts\/\d+#comments$/);
+            const showComments = post.getByRole('link', {name:'Comments', exact:true});
+            const thread = new URL(await showComments.getAttribute('href'));
+            const anchor = '#' + await post.getAttribute('id');
+            assert.equal(thread.searchParams.get('after'), continuation.searchParams.get('after'));
+            if (process.env.FOLLOW_OUTPUT && engine === chromium) {
+                await page.goto(thread.origin + thread.pathname);
+                await check('thread-before');
+                await page.goto(continuation.href);
+                await post.waitFor();
+            }
+            await showComments.tap();
+            await page.waitForURL(thread.href);
+            const returnLink = page.getByRole('link', {name:'Back to Following', exact:true});
+            const backUrl = new URL(await returnLink.getAttribute('href'));
+            assert.equal(backUrl.searchParams.get('after'), continuation.searchParams.get('after'));
+            assert.equal(backUrl.hash, anchor);
+            const returnBounds = await returnLink.boundingBox();
+            assert.ok(await page.evaluate(() => scrollY > 60));
+            assert.ok(returnBounds.height >= 44 && returnBounds.y >= 0 && returnBounds.y < 20);
+            await page.evaluate(() => window.scrollTo({top:0, behavior:'instant'}));
+            await check('thread-return');
+            await returnLink.tap();
+            await page.waitForURL(backUrl.href);
+            await post.waitFor();
+            await showComments.tap();
+            await page.waitForURL(thread.href);
             await page.goBack();
             await page.waitForURL(url=>url.searchParams.get('after') === continuation.searchParams.get('after') && url.hash.startsWith('#'));
             await page.reload();
             await post.waitFor();
+
+            withdrawn = true;
+            assert.equal((await page.goto(thread.href)).status(),404);
+            await page.getByRole('heading', {name:'This discussion is unavailable'}).waitFor();
+            assert.equal(await page.getByText('Timeline story 10.', {exact:true}).count(),0);
+            const recover = page.getByRole('link', {name:'Back to Following', exact:true});
+            assert.ok((await recover.boundingBox()).height >= 44);
+            await check('thread-unavailable');
+            await recover.tap();
+            await page.waitForURL(continuation.href);
+            await page.getByText('Timeline story 9.', {exact:true}).waitFor();
+            assert.equal(await post.count(),0);
             assert.deepEqual(errors,[]);
             console.log(engine.name(),width,'follows, chronological updates, stable continuation and discussion return passed');
         }

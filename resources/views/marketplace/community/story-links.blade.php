@@ -17,7 +17,7 @@
 @if(isset($story['title']))<h2 class="studio-title">{{ $story['title'] }}</h2>@endif
 @if(!$notice && $entry->body)<p class="preserve-lines">{{ $excerpt ? Str::limit($entry->body, 260) : $entry->body }}</p>@endif
 @if($excerpt)
-    <a class="button compact secondary studio-more" href="{{ route('marketplace.public.community.show', $entry->id) }}">Read journal</a>
+    <a class="button compact secondary studio-more" href="{{ $storyUrl ?? route('marketplace.public.community.show', $entry->id) }}">Read journal</a>
 @endif
 @if($destinations)
     <div @class(['studio-links', 'studio-links-recap' => $story['format'] === 'recap'])>

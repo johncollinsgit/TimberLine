@@ -125,7 +125,7 @@ it('joins a followed event and a maker in publication order and opens the origin
     $guide = $this->base.route('marketplace.public.markets.show', $this->market->slug, absolute: false);
     $feed = $this->base.route('marketplace.public.stories', ['feed' => 'following'], absolute: false);
     $follow = $this->base.route('marketplace.public.markets.follow', 'market-'.$this->market->id, absolute: false);
-    $discussion = $this->base.route('marketplace.public.community.show', $this->update->id, absolute: false);
+    $discussion = $this->base.route('marketplace.public.community.show', ['entry' => $this->update->id, 'feed' => 'following'], absolute: false);
     $export($this->get($guide)->assertOk(), 'guide');
     $this->post($follow, ['following' => 1])->assertRedirect($guide);
     $marketOnly = $this->get($feed)->assertOk();
@@ -330,13 +330,40 @@ it('continues Following from the last ordered post when newer stories arrive or 
     $stable = $this->get($next)->assertOk()->assertSeeInOrder(['Timeline story 10.', 'Timeline story 3.']);
     expect($stable->viewData('posts')->pluck('record.id')->all())->toBe($ranked->only(range(3, 10))->reverse()->pluck('id')->all());
     $capture($stable, 'stable');
-    $capture($this->get($this->base.'/community/posts/'.$ranked[10]->id)->assertOk(), 'discussion');
+    $threadUrl = $this->base.'/community/posts/'.$ranked[10]->id;
+    foreach (range(1, 21) as $number) {
+        $this->note->replicate()->fill(['parent_id' => $ranked[10]->id, 'request_key' => Str::uuid(),
+            'body' => 'Collected the glaze sample '.$number.'.', 'published_at' => now()])->save();
+    }
+    $before = $this->get($threadUrl)->assertOk();
+    $capture($before, 'discussion-before');
+    $position = explode('?', explode('#', $next)[0], 2)[1];
+    $return = explode('#', $next)[0].'#community-'.$ranked[10]->id;
+    expect($more->json('html'))->toContain(e($threadUrl.'?'.$position.'#comments'));
+    $discussion = $this->get($threadUrl.'?'.$position)->assertOk()
+        ->assertSee('href="'.e($return).'"', false)->assertSeeText('Back to Following')->assertSee('page=2', false);
+    $this->get($threadUrl.'?'.$position.'&page=2')->assertOk()
+        ->assertSeeText('Collected the glaze sample 21.')->assertSee('href="'.e($return).'"', false);
+    $capture($discussion, 'discussion');
+    $this->get($threadUrl.'?feed=following&posts=2&after=e30&next=https://example.test')->assertOk()
+        ->assertSee('href="'.e($url.'#community-'.$ranked[10]->id).'"', false)->assertDontSee('https://example.test', false);
     $this->get($stable->viewData('previousPage'))->assertOk()->assertDontSeeText('Timeline story 10.');
     $this->get($url)->assertOk()->assertSeeText('A new post arrived.');
     $this->get($url.'&after=e30')->assertNotFound();
     $other = Identity::create(['email' => 'unfollowed@example.test', 'active' => true]);
     $this->withSession(['marketplace_identity' => $other->id])->get($next)->assertOk()->assertSeeText('Back to latest posts')
         ->assertDontSeeText('Timeline story 10.');
+    $this->withSession(['marketplace_identity' => $this->customer->id]);
+    $ranked[10]->update(['status' => 'withdrawn']);
+    $unavailable = $this->get($threadUrl.'?'.$position)->assertNotFound()
+        ->assertSeeText('This discussion is unavailable')
+        ->assertSee('href="'.e(explode('#', $next)[0].'#feed').'"', false)->assertDontSeeText('Timeline story 10.');
+    $capture($unavailable, 'unavailable');
+    $this->get($this->base.'/community/entries/'.$ranked[10]->id)->assertNotFound()
+        ->assertSeeText('Back to Community')->assertDontSeeText('Timeline story 10.');
+    $this->getJson($this->base.'/community/entries/'.$ranked[10]->id)->assertNotFound()->assertDontSeeText('Back to Community');
+    $this->get($next)->assertOk()->assertSeeText('Timeline story 9.')->assertDontSeeText('Timeline story 10.');
+    $capture($this->get($next)->assertOk(), 'without-post');
 });
 
 it('renders the six customer and business journeys for the browser without sending messages or charging', function () {
