@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 
 class MemberSession
 {
-    public const SHOPPER_RETURN = '/^(?:following|orders|(?:comment|entry|receipt|again)-[1-9][0-9]{0,17})$/D';
+    public const SHOPPER_RETURN = '/^(?:following|orders|checkout-[a-f0-9]{24}|(?:comment|entry|receipt|again)-[1-9][0-9]{0,17})$/D';
 
     public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_store', 'return_clip', 'return_to'];
 
@@ -108,6 +108,15 @@ class MemberSession
         }
 
         return redirect()->route('marketplace.public.account.order', $order->id);
+    }
+
+    public static function checkoutReturn(Request $request, Identity $buyer, ?string $view): ?RedirectResponse
+    {
+        if ($view && preg_match('/^checkout-([a-f0-9]{24})$/D', $view, $match)) {
+            return app(MarketplaceCheckoutResume::class)->finish($request, $buyer, $match[1]);
+        }
+
+        return null;
     }
 
     /** A panel is a destination only. A follow still needs the existing verified maker intent. */
@@ -308,6 +317,9 @@ class MemberSession
         }
 
         if ($destination['role'] === 'customer' && ($community = self::shopperIntent($destination)['return_to'] ?? null)) {
+            if ($checkoutPage = self::checkoutReturn($request, $identity, $community)) {
+                return $checkoutPage;
+            }
             if ($orderPage = self::orderReturn($identity, $community)) {
                 return $orderPage;
             }

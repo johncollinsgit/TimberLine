@@ -58,8 +58,9 @@ class AccountController extends Controller
         $followMaker = ! $identity && $request->boolean('follow') ? $this->returnMaker($request) : null;
         $intent = MemberSession::shopperIntent($request->only(MemberSession::SHOPPER_DESTINATIONS));
         if ($identity && ! $joining && $role === 'customer' && ! $request->hasAny(['maker', 'security'])
-            && ($orderPage = MemberSession::orderReturn($identity, $intent['return_to'] ?? null))) {
-            return $orderPage;
+            && ($next = MemberSession::checkoutReturn($request, $identity, $intent['return_to'] ?? null)
+                ?? MemberSession::orderReturn($identity, $intent['return_to'] ?? null))) {
+            return $next;
         }
         $returnItem = null;
         if (! $identity && $role === 'customer' && ! $request->hasAny(['maker', 'security'])) {

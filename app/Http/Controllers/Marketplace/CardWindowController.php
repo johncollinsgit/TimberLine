@@ -7,6 +7,7 @@ use App\Models\Marketplace\Checkout;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCardWindow;
 use App\Services\Marketplace\MarketplaceCheckout;
+use App\Services\Marketplace\MarketplaceCheckoutResume;
 use App\Services\Marketplace\MarketplaceNativeCheckout;
 use App\Services\Marketplace\MarketplacePilotAccess;
 use Illuminate\Http\JsonResponse;
@@ -18,12 +19,18 @@ use Throwable;
 
 class CardWindowController extends Controller
 {
-    private function owned(Request $request, string $uuid): Checkout
+    private function owned(Request $request, string $uuid, bool $allowSignInPrompt = false): Checkout
     {
         $row = Checkout::where('uuid', $uuid)->where('session_hash', app(MarketplaceCheckout::class)->owner($request))
             ->where('provider', 'stripe')->firstOrFail();
-        abort_unless(($row->snapshot['manual_card'] ?? false)
-            && (! $row->identity_id || $row->identity_id === app(MarketplaceAccess::class)->identity($request)?->id), 404);
+        abort_unless($row->snapshot['manual_card'] ?? false, 404);
+        if ($row->identity_id) {
+            $viewer = app(MarketplaceAccess::class)->identity($request);
+            if ($allowSignInPrompt && ! $viewer && app(MarketplaceCheckoutResume::class)->canResume($row)) {
+                abort(401);
+            }
+            abort_unless($row->identity_id === $viewer?->id, 404);
+        }
 
         return $row;
     }
@@ -31,12 +38,12 @@ class CardWindowController extends Controller
     public function checkAccess(Request $request, string $uuid, MarketplacePilotAccess $pilot): JsonResponse
     {
         DB::transaction(function () use ($request, $uuid, $pilot) {
-            $row = $this->owned($request, $uuid);
+            $row = $this->owned($request, $uuid, allowSignInPrompt: true);
             $locked = Checkout::lockForUpdate()->findOrFail($row->id);
             abort_unless($locked->status === 'card_ready' && ! MarketplaceCardWindow::checking($locked) && $locked->expires_at->isFuture()
                 && $pilot->canOffer($locked), 409);
             if (! isset($locked->snapshot['pilot_factor_version'])) {
-                abort_unless($locked->identity_id && isset($locked->provider_cart['stripe_customer']), 409);
+                abort_unless($locked->identity_id, 409);
 
                 return;
             }

@@ -130,6 +130,7 @@ async function check(engine, browser, width) {
     page.on('pageerror', error => errors.push(error.message));
     let screen = 'entry';
     let resumeStatus = 200;
+    let resumeLogin = false;
     let cardUnavailable = false, testWallet, pilotChecks = 0, approvePilot = true;
     await context.route('**/*', async route => {
         const request = route.request();
@@ -152,6 +153,9 @@ async function check(engine, browser, width) {
         if (request.method() !== 'GET') return route.abort();
         if (screen === 'saved' && url.href === savedUrl && request.headers().accept === 'application/json') {
             return route.fulfill({status:resumeStatus,json:resumeStatus === 200 ? {finished:false,card_state:'card_ready'} : {}});
+        }
+        if (screen === 'saved' && resumeLogin && url.href === savedUrl && request.isNavigationRequest()) {
+            return route.fulfill({contentType:'text/html',body:html('sign-in')});
         }
         if (screen === 'saved' && url.pathname === '/cart') {
             return route.fulfill({contentType:'text/html',body:'<h1>Shopping bag</h1>'});
@@ -452,6 +456,32 @@ async function check(engine, browser, width) {
     assert.equal(posts.length, savedPosts+1);
     assert.equal(pilotChecks, 5);
     assert(!await page.evaluate(() => window.invalidCardOptions));
+    await page.goto(savedUrl);
+    await page.evaluate(() => window.showTestCard());
+    resumeStatus = 401;
+    await restoreCheckout();
+    const signIn = resume.getByRole('link',{name:'Sign in to continue'});
+    await signIn.waitFor();
+    assert.equal(await signIn.getAttribute('href'),savedUrl);
+    assert.ok((await signIn.boundingBox()).height>=44);
+    assert.ok(await resume.getByText('You’re signed out').isVisible());
+    assert.ok(await page.locator('.card-body').evaluate(el=>el.hidden && el.inert));
+    assert.ok(await pay.isHidden());
+    assert.equal(await page.evaluate(()=>window.walletTest.confirmations),0);
+    if (engine==='chromium' && process.env.CHECKOUT_SIGN_IN_OUTPUT) {
+        await page.evaluate(()=>document.fonts.ready);
+        await page.screenshot({path:process.env.CHECKOUT_SIGN_IN_OUTPUT+'-prompt-'+width+'.png',animations:'disabled'});
+    }
+    resumeLogin = true;
+    await signIn.click();
+    await page.getByText('Sign in to continue your checkout.',{exact:true}).waitFor();
+    assert.ok(await page.locator('input[name=return_to]').first().inputValue().then(value=>/^checkout-[a-f0-9]{24}$/.test(value)));
+    assert.equal(await page.locator('#mm-email').count(),0);
+    if (engine==='chromium' && process.env.CHECKOUT_SIGN_IN_OUTPUT) {
+        await page.evaluate(()=>document.fonts.ready);
+        await page.screenshot({path:process.env.CHECKOUT_SIGN_IN_OUTPUT+'-form-'+width+'.png',animations:'disabled'});
+    }
+    resumeLogin = false;
     // An expired or switched member must lose the old order and card controls.
     await page.goto(savedUrl);
     await page.evaluate(() => window.showTestCard());

@@ -481,7 +481,17 @@ class StorefrontController extends Controller
     public function progress(Request $request, string $uuid, MarketplaceCheckout $checkout)
     {
         $attempt = Checkout::query()->where('uuid', $uuid)->where('session_hash', $checkout->owner($request))->firstOrFail();
-        abort_if($attempt->identity_id && (int) $attempt->identity_id !== app(MarketplaceAccess::class)->identity($request)?->id, 404);
+        $viewer = app(MarketplaceAccess::class)->identity($request);
+        if ($attempt->identity_id && (int) $attempt->identity_id !== $viewer?->id) {
+            $resume = app(\App\Services\Marketplace\MarketplaceCheckoutResume::class);
+            abort_unless(! $viewer && $resume->canResume($attempt), 404);
+            if ($request->wantsJson()) {
+                return response()->json(['sign_in' => true], 401)->header('Cache-Control', 'private, no-store');
+            }
+            abort_unless($request->isMethod('GET') && ! $request->prefetch(), 404);
+
+            return $resume->start($request, $attempt);
+        }
         if ($attempt->snapshot['manual_card'] ?? false) {
             if ($attempt->status === 'cancelled') {
                 app(\App\Services\Marketplace\MarketplaceFedEx::class)->retireQuote($request, $attempt);
@@ -530,7 +540,7 @@ class StorefrontController extends Controller
         if (! $checking && ! $paused && ! $request->has('returned') && $attempt->status === 'card_ready'
             && isset($attempt->provider_cart['stripe_customer']) && $attempt->expires_at->isFuture()) {
             $customerSession = app(\App\Services\Marketplace\MarketplaceSavedCards::class)
-                ->session($attempt, app(MarketplaceAccess::class)->identity($request));
+                ->session($attempt, $viewer);
             $attempt->refresh();
             $checking = \App\Services\Marketplace\MarketplaceCardWindow::checking($attempt);
             $paused = ! $checking && $attempt->status === 'card_ready' && ! app(MarketplacePilotAccess::class)->canOffer($attempt);

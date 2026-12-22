@@ -139,10 +139,11 @@
         </div>
     </header>
     <h1 class="sr-only">Secure checkout</h1>
-    @if(isset($card['stripe_customer']))
+    @if($attempt->identity_id)
         <section id="mm-resume" aria-labelledby="mm-resume-title" hidden>
             <h2 id="mm-resume-title" role="status">Checking checkout…</h2>
             <button type="button" class="button" hidden>Try again</button>
+            <a class="button" data-checkout-sign-in href="{{ route('marketplace.public.checkout.status', $attempt->uuid) }}" hidden>Sign in to continue</a>
             <a class="button secondary" href="{{ route('marketplace.public.cart') }}">Back to bag</a>
         </section>
     @endif
@@ -318,8 +319,8 @@
         const retry = () => {
             submitting = false;
             if (remaining() <= 0) return updateClock();
-            express.inert = false;
-            button.disabled = !cardReady || button.hidden;
+            express.inert = locked();
+            button.disabled = !cardReady || button.hidden || locked();
         };
         const unavailable = () => {
             error.textContent = 'Card form unavailable.';
@@ -333,24 +334,30 @@
             check.submit();
             return;
         }
-        // A restored tab must recheck the current shopper before revealing saved cards.
+        // A restored tab must recheck the current shopper before revealing the payment form.
         // Only the read-only order status is used here. Never create a payment approval.
+        let signInRequired = () => location.replace(location.pathname);
         if (resume) {
             const body = form.closest('.card-body');
             const message = resume.querySelector('h2');
             const again = resume.querySelector('button');
+            const signIn = resume.querySelector('[data-checkout-sign-in]');
             let pending;
-            const conceal = () => {
-                if (sheetOpen || submitting) return;
+            const conceal = (auth = false) => {
                 pending?.abort();
                 pending = null;
                 body.inert = body.hidden = true;
                 resume.hidden = false;
                 again.hidden = true;
-                message.textContent = 'Checking checkout…';
+                signIn.hidden = !auth;
+                message.textContent = auth ? 'You’re signed out' : 'Checking checkout…';
+            };
+            signInRequired = () => conceal(true);
+            const suspend = () => {
+                if (!sheetOpen && !submitting && signIn.hidden) conceal();
             };
             const reopen = async () => {
-                if (!locked() || document.hidden || pending) return;
+                if (!locked() || !signIn.hidden || document.hidden || pending) return;
                 const controller = new AbortController();
                 pending = controller;
                 const timeout = setTimeout(() => controller.abort(), 8000);
@@ -361,7 +368,8 @@
                         headers:{Accept:'application/json'}, cache:'no-store', redirect:'error', signal:controller.signal
                     });
                     if (pending !== controller) return;
-                    if ([401,403,404,419].includes(response.status)) return location.replace('/cart');
+                    if (response.status === 401) return signInRequired();
+                    if ([403,404,419].includes(response.status)) return location.replace('/cart');
                     if (!response.ok) throw new Error();
                     const state = await response.json();
                     if (pending !== controller || document.hidden) return;
@@ -369,6 +377,7 @@
                     if (state.card_state !== 'card_ready' || remaining() <= 0) return location.replace(location.pathname);
                     resume.hidden = true;
                     body.hidden = body.inert = false;
+                    retry();
                     updateClock();
                 } catch {
                     if (pending !== controller) return;
@@ -379,19 +388,20 @@
                     if (pending === controller) pending = null;
                 }
             };
-            document.addEventListener('visibilitychange', () => document.hidden ? conceal() : reopen());
-            window.addEventListener('pagehide', conceal);
+            document.addEventListener('visibilitychange', () => document.hidden ? suspend() : reopen());
+            window.addEventListener('pagehide', suspend);
             window.addEventListener('pageshow', event => {
                 if (event.persisted && (submitting || sheetOpen)) return location.replace(location.pathname);
                 reopen();
             });
             again.addEventListener('click', reopen);
-            if (document.hidden) conceal();
+            if (document.hidden) suspend();
         }
         const poll = setInterval(async () => {
             if (locked()) return;
             try {
                 const response = await fetch(location.pathname,{headers:{Accept:'application/json'},cache:'no-store'});
+                if (response.status === 401) return signInRequired();
                 const state = response.ok ? await response.json() : {};
                 // Let our own refresh finish. Other tabs should immediately lose the payment form.
                 if (submitting && state.card_state === 'checking') return;
@@ -468,14 +478,19 @@
                     return fail('Try your wallet again or pay by card.');
                 }
             }
-            @if(isset($attempt->snapshot['pilot_factor_version']) || isset($card['stripe_customer']))
+            @if($attempt->identity_id || isset($attempt->snapshot['pilot_factor_version']))
             try {
                 const response = await fetch(@js(route('marketplace.public.checkout.check-access', $attempt->uuid)), {
                     method:'POST', headers:{Accept:'application/json','X-CSRF-TOKEN':form.elements._token.value}, cache:'no-store'
                 });
+                if (response.status === 401) {
+                    wallet?.paymentFailed();
+                    submitting = false;
+                    return signInRequired();
+                }
                 if ([403,404,409,419].includes(response.status)) {
                     wallet?.paymentFailed();
-                    location.replace(response.status === 409 ? location.pathname : '/cart');
+                    location.replace([409,419].includes(response.status) ? location.pathname : '/cart');
                     return;
                 }
                 if (!response.ok || (await response.json()).approved !== true) throw new Error();
