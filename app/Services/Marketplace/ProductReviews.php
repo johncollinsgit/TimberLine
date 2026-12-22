@@ -32,14 +32,14 @@ final class ProductReviews
         $shops = $buyer->memberships()->when($lock, fn ($q) => $q->lockForUpdate())->pluck('maker_id');
         $items = Listing::publiclyVisible()->whereIn('id', $lines->pluck('listing_id'))
             ->when($lock, fn ($q) => $q->lockForUpdate())->pluck('maker_id', 'id');
-        $paid = $this->purchase->eligibleOrder($order);
+        $eligiblePurchase = $this->purchase->eligibleRetainedOrder($order);
 
-        return $lines->mapWithKeys(function ($line) use ($existing, $buyer, $items, $shops, $paid) {
+        return $lines->mapWithKeys(function ($line) use ($existing, $buyer, $items, $shops, $eligiblePurchase) {
             $review = $existing->get($line->id);
             if ($review && ((int) $review->identity_id !== $buyer->id || $review->status === 'withdrawn')) {
                 return [];
             }
-            $retained = $paid && ! $shops->contains($line->maker_id) && $this->purchase->eligibleLine($line);
+            $retained = $eligiblePurchase && ! $shops->contains($line->maker_id) && $this->purchase->eligibleLine($line);
             if (! $review && (! $retained || ! $items->has($line->listing_id)
                 || (int) $items->get($line->listing_id) !== (int) $line->maker_id)) {
                 return [];

@@ -302,10 +302,60 @@ test('shoppers can see the verified rating and find critical reviews without exp
     Http::assertNothingSent();
 });
 
+test('a collected item stays reviewable after a partial refund', function (): void {
+    Mail::fake();
+    $fixture = getenv('RETAINED_REVIEW_FIXTURES');
+    if ($fixture) {
+        $this->withVite();
+    }
+    $capture = function (string $stage, $response) use ($fixture): void {
+        if ($fixture) {
+            $dir = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($dir);
+            File::put($dir.'/retained-review-'.$stage.'.html', $response->getContent());
+        }
+    };
+    $this->withSession($this->asBuyer);
+    $returnedProduct = $this->product->replicate();
+    $returnedProduct->fill(['slug' => 'returned-dish', 'title' => 'Returned trinket dish'])->save();
+    $returnedLine = $this->line->replicate();
+    $returnedLine->fill(['provider_line_gid' => 'fixture-2', 'listing_id' => $returnedProduct->id,
+        'title' => $returnedProduct->title, 'quantity' => 1, 'refunded_quantity' => 1])->save();
+    $refunded = $this->receipt.'/lines/'.$returnedLine->id.'/review';
+    $this->line->update(['refunded_quantity' => 1]);
+    $this->order->update(['status' => 'partially_refunded', 'total_cents' => 3000, 'merchandise_cents' => 3000]);
+
+    $receipt = $this->get($this->receipt)->assertOk();
+    $capture('receipt', $receipt);
+    $receipt->assertSee($this->url, false)->assertDontSee($refunded, false);
+    $this->get($refunded)->assertOk()->assertSeeText('This item was fully refunded.')->assertDontSeeText('Submit public review');
+    $this->postJson($refunded, $this->payload)->assertUnprocessable()->assertJsonValidationErrors('review');
+    $this->order->update(['review_required' => true]);
+    $this->postJson($this->url, $this->payload)->assertUnprocessable()->assertJsonValidationErrors('review');
+    $this->order->update(['review_required' => false]);
+
+    $capture('form', $this->get($this->url)->assertOk()->assertSeeText('Submit public review'));
+    $this->post($this->url, $this->payload)->assertRedirect($this->url);
+    $capture('pending', $this->get($this->url)->assertOk()->assertSeeText('Awaiting moderation'));
+    $review = ProductReview::sole();
+    expect($review->order_line_id)->toBe($this->line->id)->and($review->rating)->toBe(1);
+    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
+    $page = $this->withSession($this->asBuyer)->get($this->receipt)->assertOk()->assertSeeText('Review stamp earned');
+    expect(substr_count($page->getContent(), 'Review stamp earned'))->toBe(1);
+    $capture('approved', $this->get($this->url)->assertOk()->assertSeeText('Review stamp earned'));
+
+    $this->line->update(['refunded_quantity' => 2]);
+    $this->get($this->url)->assertOk()->assertDontSeeText('Review stamp earned')->assertSeeText('No stamp for a fully refunded item');
+    $this->get($this->shop)->assertOk()->assertSeeText($this->payload['body']);
+    Mail::assertNothingOutgoing();
+    Http::assertNothingSent();
+});
+
 test('all ratings receive identical recognition, including after partial refunds', function (int $rating): void {
     $this->withSession($this->asBuyer)->post($this->url, ['rating' => $rating] + $this->payload)->assertRedirect();
     $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
     $this->line->update(['refunded_quantity' => 1]);
+    $this->order->update(['status' => 'partially_refunded']);
     $this->withSession($this->asBuyer)->get($this->receipt)->assertOk()->assertSee('Review stamp earned');
     $this->post($this->url, ['rating' => $rating] + $this->payload)->assertRedirect();
     expect(ProductReview::count())->toBe(1);
