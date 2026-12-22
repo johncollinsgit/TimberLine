@@ -118,7 +118,7 @@ for (const engine of [chromium, webkit]) {
             await page.getByText('Timing unavailable for 1 order.',{exact:false}).waitFor();
             await capture('shipping-before');
             await page.goto(origin+'/maker/1/quality?shipping=after');
-            await page.getByText('1 of 1 with timing evidence were on time.',{exact:false}).waitFor();
+            await page.getByText('1 of 1 on time.',{exact:false}).waitFor();
             await capture('shipping-after');
             await page.getByRole('link',{name:'Review order timing'}).click();
             await page.getByRole('link',{name:/MM-PRIVATE/}).click();

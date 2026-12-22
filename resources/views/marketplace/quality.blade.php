@@ -34,7 +34,7 @@
                 <dd>{{ $score['timed'] ? floor(1000 * $score['onTime'] / $score['timed']) / 10 .'%' : 'Unknown' }} · Goal 95%</dd>
                 @if($score['orders'])
                     <dd class="mq-detail">
-                        @if($score['timed']){{ $score['onTime'] }} of {{ $score['timed'] }} with timing evidence were on time.@endif
+                        @if($score['timed']){{ $score['onTime'] }} of {{ $score['timed'] }} on time.@endif
                         @if($score['orders'] > $score['timed'])
                             Timing unavailable for {{ $score['orders'] - $score['timed'] }} {{ Str::plural('order', $score['orders'] - $score['timed']) }}.
                         @endif
