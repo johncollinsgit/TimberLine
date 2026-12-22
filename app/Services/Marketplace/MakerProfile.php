@@ -39,11 +39,21 @@ class MakerProfile
                 ->where('maker_id', $maker->id)->where('status', 'approved')->limit(1)])
             ->whereHas('makers', fn ($query) => $query->where('marketplace_makers.id', $maker->id)
                 ->where('marketplace_market_makers.status', 'approved'));
-        $events = (clone $confirmed)->where('ends_at', '>', $now)
-            ->orderBy('starts_at')->orderBy('id')->limit($full ? 36 : 6)->get();
+        $upcoming = (clone $confirmed)->where('ends_at', '>', $now)->orderBy('starts_at')->orderBy('id');
+        $notices = app(MarketNotices::class);
         if ($full) {
-            $events = $events->merge($confirmed->where('ends_at', '<=', $now)
+            $events = $upcoming->limit(36)->get()->merge($confirmed->where('ends_at', '<=', $now)
                 ->orderByDesc('ends_at')->orderByDesc('id')->limit(6)->get());
+            $notices->attach($events);
+        } else {
+            $events = (new Market)->newCollection();
+            $upcoming->chunk(12, function ($batch) use ($events, $notices): bool {
+                $notices->attach($batch);
+                $events->push(...$batch->reject(fn (Market $date) => $date->hasCancellationNotice)->values()->all());
+
+                return $events->count() < 6;
+            });
+            $events = $events->take(6);
         }
         app(MarketCovers::class)->attach($events);
 

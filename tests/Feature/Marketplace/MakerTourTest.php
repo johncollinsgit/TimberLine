@@ -3,10 +3,12 @@
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
 use App\Models\User;
+use App\Services\Marketplace\MarketNotices;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Testing\TestResponse;
 
 beforeEach(function () {
     $this->withoutVite();
@@ -81,4 +83,52 @@ it('excludes withdrawn and private appearances and makes expired dates read only
     $this->get($url)->assertOk()->assertSee('Past markets')->assertSee($first->name)
         ->assertDontSee('Booth J11')->assertDontSee('Add to calendar')->assertDontSee('data-save-stop', false);
     $this->get($this->base)->assertOk()->assertDontSee($first->name);
+});
+
+it('links a maker’s next confirmed booth to the current roster and removes cancelled directions', function (): void {
+    $fixture = getenv('MAKER_APPEARANCE_FIXTURES');
+    if ($fixture) {
+        $this->withVite();
+        config(['marketplace.basket_design_preview' => true]);
+    }
+    $capture = function (string $name, TestResponse $page) use ($fixture): void {
+        if ($fixture) {
+            $directory = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($directory);
+            File::put($directory.'/maker-appearance-'.$name.'.html', $page->getContent());
+        }
+    };
+    $maker = Maker::create(['name' => 'Fern Paper Co.', 'slug' => 'fern-paper-booth', 'status' => 'approved',
+        'city' => 'Greenville', 'story' => 'Botanical prints made by hand.', 'image_url' => '/images/marketplace/categories/art-prints.jpg']);
+    [$first, $second] = Market::orderBy('starts_at')->limit(2)->get();
+    $first->makers()->attach($maker->id, ['status' => 'approved', 'booth' => 'A4', 'notes' => 'Private maker directions']);
+    $second->makers()->attach($maker->id, ['status' => 'approved', 'booth' => 'D11']);
+    $origin = 'https://marketsandmakers.test';
+    $home = $origin.'/makers/'.$maker->slug;
+    $tour = $home.'?section=markets';
+    $guide = $origin.'/markets/'.$first->slug.'?maker='.$maker->slug.'#directory';
+    $calendar = $origin.'/makers/'.$maker->id.'/markets/'.$first->id.'.ics';
+    $profile = $this->get($home)->assertOk();
+    $capture('after', $profile->assertSeeText('Next market')->assertSeeText('Find Booth A4')->assertSee($guide, false)
+        ->assertDontSee('Private maker directions'));
+    $capture('tour', $this->get($tour)->assertOk()->assertSee($guide, false)->assertSeeText('Find Booth A4')
+        ->assertSeeText('Find Booth D11')->assertSeeText('Directions')->assertSeeText('Add to calendar'));
+    $capture('guide', $this->get($guide)->assertOk()->assertSee('data-focused-maker', false)
+        ->assertSeeText('Booth A4')->assertDontSee('Private maker directions'));
+    $this->get($calendar)->assertOk()->assertSee('STATUS:CONFIRMED', false)->assertSee('#directory', false);
+    $first->makers()->updateExistingPivot($maker->id, ['booth' => 'Booth C7']);
+    $capture('moved', $this->get($home)->assertOk()->assertSeeText('Find Booth C7')->assertDontSeeText('Find Booth Booth C7')
+        ->assertDontSeeText('Find Booth A4')->assertSee($guide, false));
+    $capture('guide-moved', $this->get($guide)->assertOk()->assertSeeText('Booth C7')->assertDontSeeText('Booth A4'));
+    app(MarketNotices::class)->save('market:'.$first->id, $first->id, [
+        'notice_type' => 'cancelled', 'notice_text' => 'Cancelled due to weather.',
+    ], false);
+    $capture('next', $this->get($home)->assertOk()->assertSeeText('Find Booth D11')->assertDontSeeText('Find Booth C7'));
+    $capture('cancelled', $this->get($tour)->assertOk()->assertSeeText('Cancelled dates')->assertSeeText($first->name)
+        ->assertDontSeeText('Find Booth C7')->assertDontSee($calendar, false));
+    $this->get($calendar)->assertNotFound();
+    $capture('guide-cancelled', $this->get($guide)->assertOk()->assertDontSeeText('Booth C7')->assertDontSee('data-focused-maker', false));
+    $second->makers()->updateExistingPivot($maker->id, ['status' => 'withdrawn']);
+    $this->get($home)->assertOk()->assertDontSeeText('Next market')->assertDontSeeText('Find Booth D11');
+    Http::assertNothingSent();
 });

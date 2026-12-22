@@ -319,6 +319,12 @@ The recap shortcut selects the latest published, unreported top-level recap for 
 
 Run CommunityTest with RECAP_FIXTURES=1 and then run node scripts/qa/marketplace-recap.mjs. HTTP tests cover submission, approval, blocks, reporting, end time and loss of organizer access. The browser uses isolated rendered pages and captures the form locally. It exercises draft recovery and the shopper route through the approved recap, roster and shop.
 
+## Visiting a maker at a market
+
+A maker’s overview shows a direct booth link for their next confirmed appearance when it has an assignment. Each dated Markets card with a booth opens the maker’s entry on that roster. The link continues to find the maker after an organizer reassigns the booth. A cancelled date drops out of upcoming recommendations, stays visible under Cancelled dates, and stops offering directions, saves and calendar downloads. When a booth is assigned, calendar files link to the current roster entry so the link survives a booth change.
+
+Build Vite and run MakerTourTest with MAKER_APPEARANCE_FIXTURES=1, then run node scripts/qa/marketplace-maker-appearance.mjs to verify the profile, roster and cancellation flow.
+
 ## Correcting a pending post
 
 My posts checks the current product, confirmed maker and event date before offering **Edit post** or **Fix post**. A maker can unlink an unavailable listing. An organizer can replace a withdrawn vendor, post an update or turn a past event into a recap. The original post, photo and gallery permission stay together. Withdraw and create a new post to replace the photo.

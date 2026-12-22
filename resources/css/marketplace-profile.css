@@ -5,6 +5,23 @@
 .mm-profile h1, .mm-profile h2 { font-family: var(--market-display); color: var(--ink); line-height: 1.12; letter-spacing: -.02em; margin: 0; overflow-wrap: anywhere; }
 .mm-profile h1 { font-size: clamp(29px, 3.1vw, 46px); }
 .mm-profile h2 { font-size: clamp(23px, 2vw, 30px); }
+.mm-profile .mm-next-appearance {
+    display:flex; align-items:center; gap:12px; margin-top:12px; padding:10px 14px;
+    border:1px solid var(--line); border-radius:14px; background:var(--mb-white,#fffdf8);
+}
+.mm-next-appearance img { flex:none; width:64px; height:64px; border-radius:9px; object-fit:cover; }
+.mm-next-appearance > div { flex:1; min-width:0; }
+.mm-next-appearance :is(small,time) { display:block; color:var(--muted); font:500 .85rem/1.3 var(--sans); }
+.mm-profile .mm-next-appearance h2 { font:650 1.08rem/1.25 var(--sans); margin:2px 0; }
+.mm-profile :is(.mm-next-appearance,.mm-stop-actions) .button {
+    display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:8px 12px;
+    font-size:.9rem; text-align:center; border-radius:10px;
+}
+@media (max-width:520px) {
+    .mm-profile .mm-next-appearance { flex-wrap:wrap; gap:8px 10px; padding:10px; }
+    .mm-next-appearance img { width:50px; height:50px; }
+    .mm-next-appearance .button,.mm-stop-actions .mm-booth-link { flex-basis:100%; }
+}
 .mm-profile-columns.mm-profile-view-products, .mm-profile-columns.mm-profile-view-markets { display: block; }
 .mm-profile-view-products .market-product-grid { grid-template-columns: repeat(auto-fit,minmax(min(200px, 100%),1fr)); }
 .mm-profile-more > summary { cursor: pointer; display: inline-flex; align-items: center; padding: 0 12px; color: var(--ink); text-decoration: underline; text-underline-offset: .2em; list-style: none; }
@@ -13,6 +30,10 @@
 .mm-profile-more > div input { width: 100%; }
 .mm-profile a:focus-visible, .mm-profile summary:focus-visible, .mm-profile button:focus-visible { outline: 3px solid var(--leaf); outline-offset: 2px; }
 .mm-profile-columns { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(250px, 1fr); gap: 16px; margin-top: 16px; }
+.mm-profile-view-overview:not(:has(.mm-profile-main > *)) {
+    grid-template-columns:minmax(0,1fr); width:min(100%,680px); margin-inline:auto;
+}
+.mm-profile-view-overview > .mm-profile-main:not(:has(> *)) { display:none; }
 .mm-profile-main, .mm-profile-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .mm-profile-panel, .mm-profile-side > section, .mm-profile-view-markets .maker-appearances, .mm-profile-main > .maker-live-player { padding: clamp(15px, 2.2vw, 26px); margin: 0; scroll-margin-top: 6rem; }
 .mm-profile-section-title, .mm-profile .maker-appearances .heading-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0; }

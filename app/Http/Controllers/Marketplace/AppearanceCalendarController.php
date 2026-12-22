@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Market;
+use App\Services\Marketplace\EventBooths;
+use App\Services\Marketplace\MarketNotices;
 use Illuminate\Http\Response;
 
 class AppearanceCalendarController extends Controller
@@ -15,11 +17,14 @@ class AppearanceCalendarController extends Controller
             ->where('marketplace_markets.id', $marketId)->where('marketplace_markets.status', 'published')
             ->whereNull('marketplace_markets.superseded_by_market_id')->where('marketplace_markets.ends_at', '>', now())
             ->where('maker.id', $makerId)->where('maker.status', 'approved')->where('attendance.status', 'approved')
-            ->firstOrFail(['marketplace_markets.name', 'marketplace_markets.slug', 'marketplace_markets.address',
-                'marketplace_markets.starts_at', 'marketplace_markets.ends_at', 'maker.name as maker_name', 'attendance.booth']);
-        $url = route('marketplace.public.markets.show', $market->slug);
+            ->firstOrFail(['marketplace_markets.id', 'marketplace_markets.name', 'marketplace_markets.slug', 'marketplace_markets.address',
+                'marketplace_markets.starts_at', 'marketplace_markets.ends_at', 'maker.name as maker_name', 'maker.slug as maker_slug', 'attendance.booth']);
+        app(MarketNotices::class)->attach($market->newCollection([$market]));
+        abort_if($market->hasCancellationNotice, 404);
+
+        $url = EventBooths::appearanceLink($market, $market->maker_slug, $market->booth)['url'];
         $label = $market->maker_name.' at '.$market->name;
-        $description = $label.($market->booth ? ' · Booth '.$market->booth : '')."\n".$url;
+        $description = $label."\n".$url;
         $lines = [
             'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Markets and Makers//Market Day//EN', 'CALSCALE:GREGORIAN',
             'BEGIN:VEVENT', 'UID:appearance-'.$makerId.'-'.$marketId.'@marketsandmakers.com',

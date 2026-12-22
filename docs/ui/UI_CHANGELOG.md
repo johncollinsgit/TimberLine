@@ -14,6 +14,10 @@ Use **Profile options** on a shopper’s page to block them. A private shopper c
 
 Shoppers can check a payment after a link expires, see the item option and refund amount, then open the maker’s current products. A maker selling only through Shopify now has a working product section on mobile.
 
+## Maker & Basket · Booth links on maker profiles · December 22, 2026
+
+The next confirmed appearance can open the maker’s booth directly from Overview. The Markets tab uses the same links for later dates and moves cancelled dates into a separate section without directions or planning buttons.
+
 ## Maker & Basket · Past market pages · December 21, 2026
 
 After closing, use **Write a recap** on the organizer dashboard. A shopper can read an approved recap and visit the featured maker directly. A short roster skips the search and city filters. A single maker gets a full-width row. Past dates hide old booth assignments and pickup instructions.
