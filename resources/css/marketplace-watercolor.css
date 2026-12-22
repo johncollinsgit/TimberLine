@@ -62,7 +62,8 @@
     .market-public-site .site-header nav a:is(:hover,[aria-current="page"]) { background: #e7eddd; color: #1f442c; }
     .market-public-site .header-actions { gap: .25rem; margin-left: auto; flex: 0 0 auto; }
     .market-public-site .craft-floor.community-floor, .market-public-site .market-shop { width: calc(100% - var(--market-gutter) * 2); max-width: none; }
-    .market-public-site .page-shell:not(.narrow):not(.craft-auth) { max-width: none; padding-inline: var(--market-gutter); }
+    .market-public-site .page-shell:not(.narrow):not(.craft-auth):not(.story-thread) { max-width: none; padding-inline: var(--market-gutter); }
+    .market-public-site .page-shell.story-thread { padding-inline: min(5%, 24px); }
     .market-public-site .page-shell.narrow { max-width: 64rem; }
     .market-public-site .page-shell.market-social-feed > :is(.community-entry,article,form,nav,details) { max-width: 68rem; }
 }

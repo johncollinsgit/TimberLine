@@ -230,6 +230,14 @@ Reuse the existing Marketing Desk social publisher, its permission checks and pe
 
 No automatic Facebook or Instagram feed has been enabled in Community.
 
+## When an organizer cancels one date
+
+A published date can still carry a cancellation notice. Community uses the same date and venue announcements as the public market. While a notice is active, linked introductions and maker posts put the original text behind **Original post** and show **View notice**. Available products retain their own links. The gallery caption and the organizer dashboard also flag the cancellation.
+
+The organizer can publish a plain update through normal review. The composer and review queue stop new vendor promotions for that date. The maker can remove the date or choose another confirmed appearance. A temporary notice leaves attendance, the roster, orders, pickup records and published posts intact. When it expires or changes, links resolve against the current roster and booth.
+
+Run CommunityTest with INTRO_FIXTURES=1 after a Vite build and run node scripts/qa/marketplace-market-notice.mjs. The isolated tests exercise a cancellation before review, one cancelled date at a shared venue, notice expiry, booth reassignment, a shopper opening the announcement and an organizer returning from an old introduction link.
+
 ## Returning after a market
 
 At the scheduled end time the organizer can submit a recap with an optional confirmed maker. The event keeps its local date, approved lineup, maker pages, market posts and existing follow action. Both event layouts stop showing booth numbers, calendar and visit prompts, pickup deadlines and order instructions. No reservation or fulfillment record changes. The event directory heart still saves to this device.

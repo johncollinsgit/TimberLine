@@ -1,5 +1,6 @@
 @php
     $thanks = $writingForShop && isset($neighbor);
+    $cancelled = !$writingForShop && $event->hasCancellationNotice;
     $past = !$writingForShop && !$event->ends_at->isFuture();
     $direct = !$writingForShop && !$revision && isset($introduction);
     $featured = $direct && !$past ? $vendors->get($introduction) : null;
@@ -39,7 +40,7 @@
             <h1>Edit post</h1>
             <a class="studio-btn" href="{{ route('marketplace.public.community.mine') }}">My posts</a>
         @elseif($direct)
-            <h1>Meet a maker</h1>
+            <h1>{{ $cancelled ? 'Market cancelled' : 'Meet a maker' }}</h1>
             <a class="studio-btn" href="{{ $back }}">Dashboard</a>
         @else
             <h1>{{ $thanks ? 'Thank a neighbor' : ($writingForShop ? 'New post' : ($past ? 'Market recap' : 'Market story')) }}</h1>
@@ -55,7 +56,9 @@
         <input type="hidden" name="request_key" value="{{ Str::isUuid($key) ? $key : (string) Str::uuid() }}">
         <input type="hidden" name="draft_scope" value="{{ $scope }}">
         <div class="studio-paper">
-            <small>Posting as</small>
+            @unless($cancelled && $direct)
+                <small>{{ $cancelled ? 'Market cancelled' : 'Posting as' }}</small>
+            @endunless
             <strong>{{ $name }}</strong>
             @unless($writingForShop)<span>{{ $event->dateLabel() }}</span>@endunless
         </div>
@@ -69,7 +72,9 @@
                         <div><strong>{{ $featured['name'] }}</strong>@if($featured['booth'])<small>{{ $featured['booth'] }}</small>@endif</div>
                     </div>
                 @else
-                    <strong role="status">{{ $past ? 'This market has ended.' : 'This maker is no longer confirmed.' }}</strong>
+                    @unless($cancelled)
+                        <strong role="status">{{ $past ? 'This market has ended.' : 'This maker is no longer confirmed.' }}</strong>
+                    @endunless
                     <a class="studio-btn" href="{{ route('marketplace.public.organizer.story', $event->id) }}">{{ $past ? 'Write a recap' : ($vendors->isEmpty() ? 'Write a market update' : 'Choose another maker') }}</a>
                 @endif
             @elseif($thanks)

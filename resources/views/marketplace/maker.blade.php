@@ -98,6 +98,7 @@
             @if($posts->isNotEmpty())
             <section class="mm-profile-panel" id="maker-posts">
                 <div class="mm-profile-section-title"><h2>Posts</h2><a href="{{ $communityUrl }}">View all posts</a></div>
+                @php($storyDates = app(\App\Services\Marketplace\StudioStories::class)->feedDates($posts))
                 @foreach($posts as $entry)@include('marketplace.community.entry', ['viewer' => $identity])@endforeach
             </section>
             @endif

@@ -158,6 +158,7 @@ class OrganizerController extends Controller
             ->with(['pickupLocation:id,active', 'pickupProgram', 'organizers' => fn ($q) => $q->where('status', 'approved')
                 ->whereHas('identity', fn ($identity) => $identity->where('active', true))->select('id', 'market_id', 'identity_id')])
             ->orderBy('starts_at', $past ? 'desc' : 'asc')->orderBy('id')->paginate(10, page: $page)->appends($request->only('when'));
+        app(MarketNotices::class)->attach($markets->getCollection());
         $selected = isset($target) ? $markets->firstWhere('id', $target->id) : $markets->first();
         $attendance = $selected ? app(MarketLayout::class)->roster($selected) : collect();
         $submitted = $selected ? MakerApplication::where('market_id', $selected->id)->where('status', 'submitted')->count() : 0;

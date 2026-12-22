@@ -84,7 +84,7 @@ class CommunityController extends Controller
         $photo = CommunityEntry::forFeed($viewer)->whereHas('photo')->findOrFail($entry);
         $thread = $photo->parent_id ?? $photo->id;
         $caption = $photo->body;
-        if (($photo->story_context['format'] ?? null) === 'introduction') {
+        if (isset($photo->story_context['event'])) {
             $caption = $this->stories->lineupNotice($photo, $this->stories->links($photo)) ?? $caption;
         }
         $top = TopComment::thread($thread, $viewer);

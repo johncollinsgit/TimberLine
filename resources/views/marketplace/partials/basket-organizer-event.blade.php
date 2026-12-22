@@ -20,7 +20,7 @@
              alt="{{ $art ? '' : $cover['alt'] }}" width="680" height="425" @if($art) class="mb-market-art" @endif>
     </div>
     <div class="mb-market-info">
-        <span class="mb-desk-label"><span>{{ $past ? 'Past market' : 'Selected market' }} · </span>{{ ucfirst($market->status) }}</span>
+        <span class="mb-desk-label"><span>{{ $past ? 'Past market' : 'Selected market' }} · </span>{{ $market->hasCancellationNotice ? 'Cancelled' : ucfirst($market->status) }}</span>
         <h2>{{ $market->name }}</h2>
         @if($start->isSameDay($end))
             <p class="mb-market-hours">
@@ -72,7 +72,10 @@
 </nav>
 @if($submitted || $published)
     <div class="mb-next-task">
-        @if($submitted)
+        @if($published && $market->hasCancellationNotice)
+            <div><strong>Market cancelled</strong></div>
+            <a class="button compact" href="{{ route('marketplace.public.organizer.story', $market->id) }}">Post update</a>
+        @elseif($submitted)
             <div><strong>{{ $submitted }} vendor {{ Str::plural('application', $submitted) }}</strong></div>
             <a class="button compact" href="{{ $applications }}">Review</a>
         @else

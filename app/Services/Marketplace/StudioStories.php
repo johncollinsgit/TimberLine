@@ -19,7 +19,10 @@ final class StudioStories
         abort_unless(MarketOrganizer::where('identity_id', $identity->id)->where('market_id', $marketId)
             ->where('status', 'approved')->exists(), 403);
 
-        return $this->publicMarkets()->findOrFail($marketId);
+        $market = $this->publicMarkets()->findOrFail($marketId);
+        app(MarketNotices::class)->attach($market->newCollection([$market]));
+
+        return $market;
     }
 
     private function publicMarkets(): \Illuminate\Database\Eloquent\Builder
@@ -27,9 +30,32 @@ final class StudioStories
         return Market::where('status', 'published')->whereNull('superseded_by_market_id');
     }
 
+    /** Batch public dates and active notices when rendering a feed. Writes always resolve their own date. */
+    public function feedDates(iterable $posts): Collection
+    {
+        $ids = [];
+        foreach ($posts as $post) {
+            if (isset($post->story_context['event'])) {
+                $ids[$post->story_context['event']] = true;
+            }
+        }
+        if (! $ids) {
+            return collect();
+        }
+
+        $dates = $this->publicMarkets()->whereKey(array_keys($ids))->get();
+        app(MarketNotices::class)->attach($dates);
+
+        return $dates->keyBy('id');
+    }
+
     /** Select only public display fields from the confirmed roster. */
     public function vendors(Market $market, ?int $makerId = null): Collection
     {
+        if ($market->hasCancellationNotice) {
+            return collect();
+        }
+
         return $market->makers()->wherePivot('status', 'approved')->where('marketplace_makers.status', 'approved')
             ->when($makerId !== null, fn ($q) => $q->where('marketplace_makers.id', $makerId))
             ->orderBy('marketplace_makers.name')->get(['marketplace_makers.id', 'name', 'slug', 'marketplace_makers.image_url'])
@@ -111,6 +137,9 @@ final class StudioStories
             throw ValidationException::withMessages(['story_format' => 'The market date changed. Open the date again to choose a post.']);
         }
         $vendor = $request->integer('vendor');
+        if ($market->hasCancellationNotice && $vendor) {
+            throw ValidationException::withMessages(['vendor' => 'This date was cancelled. Share an update instead.']);
+        }
         if ($vendor && ! $this->vendors($market, $vendor)->has($vendor)) {
             throw ValidationException::withMessages(['vendor' => 'Choose a confirmed maker for this market.']);
         }
@@ -135,6 +164,9 @@ final class StudioStories
 
     public function lineupNotice(CommunityEntry $entry, array $links): ?string
     {
+        if ($links['event']['cancelled'] ?? false) {
+            return 'Market cancelled';
+        }
         if (($entry->story_context['format'] ?? null) === 'introduction'
             && ($links['event']['ended'] ?? true) === false && ! isset($links['vendor'])) {
             return 'This maker is no longer listed for this date.';
@@ -144,7 +176,7 @@ final class StudioStories
     }
 
     /** Resolve a post at submission, approval and display. Never embed a submitted URL or a stale booth. */
-    public function links(CommunityEntry $entry): array
+    public function links(CommunityEntry $entry, ?Collection $feedDates = null): array
     {
         $story = $entry->story_context;
         $links = [];
@@ -165,13 +197,16 @@ final class StudioStories
         if (! $organizer && ! $shop) {
             return $links;
         }
-        $event = $this->publicMarkets()->find($story['event']);
+        $event = $feedDates !== null ? $feedDates->get($story['event']) : $this->publicMarkets()->find($story['event']);
         if (! $event) {
             return $links;
         }
+        if ($feedDates === null) {
+            app(MarketNotices::class)->attach($event->newCollection([$event]));
+        }
         $vendorId = $shop?->id ?? $story['vendor'] ?? null;
         $vendor = $vendorId ? $this->vendors($event, $vendorId)->get($vendorId) : null;
-        if ($shop && ! $vendor) {
+        if ($shop && ! $vendor && ! $event->hasCancellationNotice) {
             return $links;
         }
         $ended = ! $event->ends_at->isFuture();
@@ -185,6 +220,7 @@ final class StudioStories
             ];
         }
         $links['event'] = [
+            'cancelled' => $event->hasCancellationNotice,
             'date' => $event->dateLabel(), 'market' => $event->name, 'ended' => $ended, 'action' => $ended ? 'Past market' : 'Market details',
             'label' => implode(' · ', array_filter([$event->name, $event->dateLabel(), $ended ? null : ($vendor['booth'] ?? null)])),
             'url' => route('marketplace.public.markets.show', $event->slug),
@@ -208,6 +244,14 @@ final class StudioStories
         $links ??= $this->links($entry);
         if (isset($entry->story_context['product']) && ! isset($links['product'])) {
             return 'This product is unavailable. Change or remove the link.';
+        }
+        if ($links['event']['cancelled'] ?? false) {
+            if ($entry->actor_kind === 'maker') {
+                return 'This date was cancelled. Change or remove the market link.';
+            }
+            if (isset($entry->story_context['vendor']) || $entry->story_context['format'] !== 'update') {
+                return 'This date was cancelled. Share an update instead.';
+            }
         }
         if (isset($entry->story_context['vendor']) && ! isset($links['vendor'])) {
             return 'This maker is no longer confirmed.';

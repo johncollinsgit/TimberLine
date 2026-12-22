@@ -26,6 +26,10 @@ When the last pickup option closes on an open page, the item leaves the subtotal
 
 When a maker or organizer reopens an unfinished post that had a photo, the editor shows **Reattach** and **Skip photo**. Editing text and refreshing again keep the reminder. The author can still submit a text-only post after choosing Skip photo. Market details wrap more evenly on phones.
 
+## Maker & Basket · Market cancellations in Community · December 21, 2026
+
+When a date is cancelled, **View notice** opens the event announcement. The previous invitation stays under **Original post**. An organizer who opens an old introduction link can choose **Write a market update**. Once the date is back on, Community shows the current booth.
+
 ## Maker & Basket · Following · December 21, 2026
 
 Guests can sign in from Following or browse makers. After sign-in, shoppers return to their latest posts or local suggestions. Existing follows stay saved when a block hides a shop. Shoppers can still unfollow it.

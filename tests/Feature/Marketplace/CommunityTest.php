@@ -240,6 +240,100 @@ describe('maker workspace posts', function (): void {
             $this->post($this->compose, $data)->assertConflict();
         });
 
+        it('honors an active cancellation on a still published date from drafts through the public lineup', function () {
+            if (getenv('INTRO_FIXTURES')) {
+                $this->withVite();
+                config(['marketplace.basket_design_preview' => true]);
+            }
+            $capture = function ($page, string $name) {
+                if (getenv('INTRO_FIXTURES')) {
+                    $path = storage_path('framework/testing/basket-review');
+                    \Illuminate\Support\Facades\File::ensureDirectoryExists($path);
+                    file_put_contents($path.'/intro-'.$name.'.html', $page->getContent());
+                }
+            };
+            $this->post($this->compose, [...$this->journal, 'body' => 'Meet us at the market.'])->assertRedirect();
+            $journal = CommunityEntry::sole();
+            $this->actingAs($this->operator)->post($this->review.'/'.$journal->id, ['action' => 'approve'])->assertRedirect();
+            $this->withSession(['marketplace_identity' => $this->other->id]);
+            $start = $this->storyRoute.'?introduce='.$this->maker->id;
+            $this->get($start)->assertOk()->assertSeeText('Booth B4');
+            $post = [...$this->intro, 'body' => 'Meet Clay Studio this Saturday.'];
+            $this->post($this->storyRoute, $post)->assertRedirect();
+            $intro = CommunityEntry::where('actor_kind', 'market')->sole();
+            $this->post($this->review.'/'.$intro->id, ['action' => 'approve'])->assertRedirect();
+            $this->post($this->storyRoute, [...$post, 'request_key' => (string) Str::uuid()])->assertRedirect();
+            $pending = CommunityEntry::where('status', 'pending')->sole();
+            $date = $this->event->id;
+            $notice = app(\App\Services\Marketplace\MarketNotices::class);
+            $notice->save('market:'.$date, $date, ['notice_type' => 'cancelled', 'notice_text' => 'Rain has closed the field.'], false);
+
+            $thread = $this->community.'/posts/'.$intro->id;
+            $dashboard = $this->get($this->market.'/organizer?date='.$date)->assertOk();
+            $form = $this->get($start)->assertOk();
+            $update = $this->get($this->storyRoute)->assertOk();
+            $capture($dashboard, 'closed-desk');
+            $capture($form, 'closed-editor');
+            $capture($update, 'closed-update');
+            $this->withSession(['marketplace_identity' => null]);
+            $shopper = $this->get($thread)->assertOk();
+            $details = $this->get($this->market.'/markets/spring-market')->assertOk();
+            $capture($shopper, 'closed-post');
+            $capture($details, 'closed-event');
+            $shopper->assertSeeText('Market cancelled')->assertDontSeeText('Booth B4')->assertDontSeeText('Visit maker')
+                ->assertDontSeeText('Meet a maker')->assertSeeText('Original post');
+            $details->assertSeeText('Rain has closed the field.');
+            $dashboard->assertSeeText('Cancelled')->assertDontSee($start);
+            $form->assertSeeText('Market cancelled')->assertDontSeeText('Booth B4')->assertDontSeeText('Submit for review');
+            $update->assertSeeText('Market cancelled')->assertDontSeeText('Meet a maker')->assertDontSeeText('Booth B4');
+            $this->get($this->community.'/posts/'.$journal->id)->assertSeeText('Market cancelled')
+                ->assertSeeText('Breakfast bowl')->assertDontSeeText('Booth B4');
+            $this->get($this->market.'/stories')->assertSeeText('Market cancelled')->assertDontSeeText('Booth B4');
+            CommunityPhoto::create(['entry_id' => $intro->id, 'alt' => 'A blue plate', 'jpeg' => base64_encode('fixture')]);
+            $this->getJson($this->community.'/entries/'.$intro->id)->assertOk()->assertJsonPath('caption', 'Market cancelled');
+            $this->post($this->review.'/'.$pending->id, ['action' => 'approve'])->assertConflict();
+            expect($pending->fresh()->status)->toBe('pending');
+            $this->withSession(['marketplace_identity' => $this->other->id]);
+            $this->post($this->storyRoute, [...$post, 'request_key' => (string) Str::uuid()])->assertSessionHasErrors('vendor');
+            $this->get($this->community.'/mine')->assertSeeText('This date was cancelled. Share an update instead.');
+            $this->post($this->storyRoute, [...$this->note, 'story_format' => 'update', 'request_key' => (string) Str::uuid(),
+                'body' => 'We will announce a new date soon.'])->assertRedirect($this->community.'/mine');
+            $this->withSession(['marketplace_identity' => $this->shopper->id]);
+            $this->get($this->compose)->assertDontSeeText('Booth B4');
+            $this->post($this->compose, [...$this->journal, 'request_key' => (string) Str::uuid()])->assertSessionHasErrors('market');
+            $notice->save('market:'.$date, $date, ['notice_type' => 'weather', 'notice_text' => 'Bring a jacket.'], false);
+            $this->event->makers()->updateExistingPivot($this->maker->id, ['booth' => 'C7']);
+            $this->get($thread)->assertSeeText('Booth C7')->assertSeeText('Visit maker')->assertDontSeeText('Market cancelled');
+            $this->get($this->compose.'?market='.$date)->assertSeeText('Booth C7');
+            $this->post($this->review.'/'.$pending->id, ['action' => 'approve'])->assertRedirect();
+        });
+
+        it('keeps venue cancellations on the intended date and restores the current lineup on expiry', function () {
+            $other = $this->event->replicate();
+            $other->fill(['slug' => 'spring-market-two', 'starts_at' => now()->addDays(9), 'ends_at' => now()->addDays(9)->addHours(4)])->save();
+            $other->makers()->attach($this->maker->id, ['status' => 'approved', 'booth' => 'D5']);
+            $venue = \App\Services\Marketplace\TravelersRest::VENUE;
+            foreach ([$this->event, $other] as $event) {
+                $event->source()->create(['source_key' => 'fixture:studio-'.$event->id, 'source_url' => 'https://example.test/market',
+                    'venue_slug' => $venue, 'verified_on' => today(), 'content_hash' => hash('sha256', 'sample')]);
+            }
+            $this->withSession(['marketplace_identity' => $this->other->id]);
+            $this->post($this->storyRoute, $this->intro)->assertRedirect();
+            $first = CommunityEntry::sole();
+            $this->actingAs($this->operator)->post($this->review.'/'.$first->id, ['action' => 'approve'])->assertRedirect();
+            $notices = app(\App\Services\Marketplace\MarketNotices::class);
+            $notices->save('market:'.$this->event->id, $this->event->id, ['notice_type' => 'weather', 'notice_text' => 'Cloudy.'], false);
+            $notices->save('venue:'.$venue, 0, ['notice_type' => 'cancelled', 'notice_text' => 'Flooding.',
+                'notice_for' => $this->event->id, 'notice_until' => today()->toDateString()], false);
+            $thread = $this->community.'/posts/'.$first->id;
+            $this->get($thread)->assertOk()->assertSeeText('Market cancelled')->assertDontSeeText('Booth B4');
+            $this->withSession(['marketplace_identity' => $this->shopper->id]);
+            $this->get($this->compose.'?market='.$other->id)->assertOk()->assertSeeText('Booth D5')->assertDontSee('Booth B4');
+            $this->post($this->compose, [...$this->journal, 'market' => $other->id])->assertRedirect($this->community.'/mine');
+            $this->travel(1)->day();
+            $this->get($thread)->assertOk()->assertSeeText('Booth B4')->assertDontSeeText('Market cancelled');
+        });
+
         it('limits maker introductions to approved organizers and confirmed booths', function () {
             $capture = function ($response, string $name) {
                 if (getenv('INTRO_FIXTURES')) {

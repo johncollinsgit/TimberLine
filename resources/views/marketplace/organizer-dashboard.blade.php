@@ -53,7 +53,7 @@
             $editable = ! $past && in_array($market->status, ['draft','published'], true);
             $pickup = $pickups->get('pickup:'.$market->pickup_location_id);
             $cutoff = app(\App\Services\Marketplace\EventPickupOffers::class)->cutoff($market)->timezone($market->timezone);
-            $available = $market->status === 'published' && $market->pickupLocation?->active && $cutoff->isFuture();
+            $available = $market->status === 'published' && !$market->hasCancellationNotice && $market->pickupLocation?->active && $cutoff->isFuture();
             $program = $market->pickupProgram;
             $designated = $program ? $market->organizers->firstWhere('id', $program->organizer_assignment_id) : null;
             $open = $available && $program?->active && $designated;
@@ -68,7 +68,7 @@
                         <button type="button" class="button compact secondary" popovertarget="mb-date-tools" popovertargetaction="hide">Close</button>
                     </div>
             @else
-            <header class="desk-line"><h2>{{ $market->name }}</h2><span class="badge">{{ ucfirst($market->status) }}</span></header>
+            <header class="desk-line"><h2>{{ $market->name }}</h2><span class="badge">{{ $market->hasCancellationNotice ? 'Cancelled' : ucfirst($market->status) }}</span></header>
             <p><time datetime="{{ $start->toIso8601String() }}">{{ $start->format('D, M j, Y · g:i a') }}</time>–<time datetime="{{ $end->toIso8601String() }}">{{ $end->format($start->isSameDay($end) ? 'g:i a T' : 'D, M j, Y · g:i a T') }}</time><br>{{ $market->address }}</p>
             @includeWhen($shopperRsvps !== null, 'marketplace.partials.organizer-shopper-rsvps')
             @if($market->status === 'published' && !$market->superseded_by_market_id)
@@ -150,7 +150,7 @@
                                     @if($status === 'applied')
                                         <button class="button compact" name="action" value="approve">Approve request</button>
                                     @elseif($status === 'approved')
-                                        @if($market->status === 'published' && !$market->superseded_by_market_id && $market->ends_at->isFuture())
+                                        @if($market->status === 'published' && !$market->superseded_by_market_id && !$market->hasCancellationNotice && $market->ends_at->isFuture())
                                             <a class="button compact" href="{{ route('marketplace.public.organizer.story', ['id' => $market->id, 'introduce' => $participant->id]) }}" aria-label="Introduce {{ $participant->name }}">Introduce</a>
                                         @endif
                                         <a class="button compact secondary" href="{{ $map }}#vendor-m{{ $participant->id }}">{{ $participant->booth ? 'Edit booth' : 'Assign booth' }}</a>
