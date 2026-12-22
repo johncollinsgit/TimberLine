@@ -19,7 +19,7 @@
         <a href="#circles">Circles</a>
         @if($viewer)
             <a href="#connections">Friends @if($waiting)<b aria-label="{{ $waiting }} pending">{{ $waiting }}</b>@endif</a>
-            <a href="{{ route('marketplace.public.account.favorites') }}#favorite-makers">Top 8</a>
+            <a href="{{ route('marketplace.public.account.favorites', ['view' => 'makers']) }}">Top 8</a>
             <a href="#preferences">Settings</a>
         @else
             <a href="{{ route('marketplace.public.community.index') }}">Community posts</a>

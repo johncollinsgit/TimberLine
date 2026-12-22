@@ -13,14 +13,18 @@
             </a>
         @endforeach
     </nav>
-    @if($view === 'makers')
+    @if($adding)
+        @include('marketplace.partials.top-eight-picker')
+    @elseif($view === 'makers')
         <section aria-labelledby="favorite-makers">
             <div class="finds-heading">
                 <h2 id="favorite-makers">Your Top 8 makers</h2>
-                <a class="button secondary" href="{{ route('marketplace.public.makers') }}">Find makers</a>
+                @if($canAdd)
+                    <a class="button" href="{{ route('marketplace.public.account.favorites', ['view' => 'makers', 'add' => 1]) }}">Add makers</a>
+                @endif
             </div>
             @if($makers->isEmpty())
-                <p>Open a shop and choose Add to Top 8.</p>
+                <p>Your list starts private.</p>
             @endif
             @if($shareKey)
                 <div class="top-eight-sharing">
@@ -124,3 +128,10 @@
     @endif
 </div>
 @endsection
+@if($view !== 'makers' && !request()->has('view'))
+    @push('scripts')
+        <script>
+            if (location.hash === '#favorite-makers') location.replace(@js(route('marketplace.public.account.favorites', ['view' => 'makers'])));
+        </script>
+    @endpush
+@endif

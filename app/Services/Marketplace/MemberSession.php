@@ -75,7 +75,7 @@ class MemberSession
             return ['return_clip' => $clip];
         }
         $view = $intent['return_to'] ?? null;
-        if (is_string($view) && preg_match(self::SHOPPER_RETURN, $view)) {
+        if (is_string($view) && (in_array($view, ['top-eight', 'top-eight-add'], true) || preg_match(self::SHOPPER_RETURN, $view))) {
             return ['return_to' => $view];
         }
 
@@ -91,6 +91,9 @@ class MemberSession
     /** Resolve only a view. Prior quantities, pricing, terms and checkout actions never travel through sign-in. */
     public static function orderReturn(Identity $buyer, ?string $view): ?RedirectResponse
     {
+        if (in_array($view, ['top-eight', 'top-eight-add'], true)) {
+            return redirect()->route('marketplace.public.account.favorites', ['view' => 'makers', 'add' => $view === 'top-eight-add' ? 1 : null]);
+        }
         if ($view === 'orders') {
             return redirect()->route('marketplace.public.account.orders');
         }

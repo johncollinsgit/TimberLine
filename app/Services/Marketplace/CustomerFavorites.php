@@ -14,6 +14,8 @@ use Illuminate\Validation\ValidationException;
 
 class CustomerFavorites
 {
+    public const TOP_EIGHT_LIMIT = 8;
+
     // The preference key includes kind. Referral IDs and native listing IDs have independent namespaces.
     private const REFERRAL = 'referral';
 
@@ -122,7 +124,7 @@ class CustomerFavorites
                 if ($shared !== ($list->share_key !== null)) {
                     throw ValidationException::withMessages(['maker' => 'Your sharing setting changed. Check Your Top 8 before adding this maker.']);
                 }
-                if (count($ids) >= 8) {
+                if (count($ids) >= self::TOP_EIGHT_LIMIT) {
                     throw ValidationException::withMessages(['maker' => 'Your Top 8 is full. Remove a maker before adding another.']);
                 }
                 $ids[] = $maker->id;

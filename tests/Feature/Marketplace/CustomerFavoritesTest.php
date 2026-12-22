@@ -73,7 +73,7 @@ test('a shopper saves an exact reviewed referral privately, independently of nat
     $this->get($favorites)->assertSee($item['title'])->assertSee('Native woven towel');
     $this->withSession(['marketplace_identity' => $other->id])->get($favorites)->assertDontSee($item['title'])->assertDontSee('Native woven towel');
     $this->withSession(['marketplace_identity' => $this->shopper->id]);
-    $this->post($save, ['from' => 'favorites', 'selected' => 0])->assertRedirect($favorites.'#saved-products');
+    $this->post($save, ['from' => 'favorites', 'selected' => 0])->assertRedirect($favorites.'?view=saved#saved-products');
     $this->get($favorites)->assertDontSee($item['title'])->assertSee('Native woven towel');
     $this->post($save, ['from' => 'product', 'selected' => 1])->assertRedirect();
     $maker->update(['status' => 'pending']);
@@ -200,7 +200,7 @@ test('liking and saving are independent private choices for an active shopper an
     }
     $page = $this->get($favorites)->assertOk();
     expect($page->viewData('liked')->total())->toBe(1)->and($page->viewData('saved')->total())->toBe(1);
-    $this->post($product.'/preferences/liked', ['selected' => 0, 'from' => 'favorites'])->assertRedirect($favorites);
+    $this->post($product.'/preferences/liked', ['selected' => 0, 'from' => 'favorites'])->assertRedirect($favorites.'?view=liked');
     expect($this->get($favorites)->viewData('liked')->total())->toBe(0);
     $this->withSession(['marketplace_identity' => $other->id])->get($favorites)->assertOk()->assertDontSee('Woven hand towel');
 
@@ -231,7 +231,8 @@ test('a shopper can curate and rerank eight distinct public makers from their sh
     }
     $this->post($path(1), ['action' => 'add'])->assertRedirect()->assertSessionHasNoErrors();
     $this->post($path(9), ['action' => 'add'])->assertSessionHasErrors('maker');
-    $this->post($path(8), ['action' => 'rank', 'position' => 1, 'from' => 'favorites'])->assertRedirect($this->market.'/account/favorites');
+    $this->post($path(8), ['action' => 'rank', 'position' => 1, 'from' => 'favorites'])->assertRedirect($this->market.'/account/favorites?view=makers');
+    $this->get($this->market.'/account/favorites?view=makers&add=1')->assertSeeText('Your Top 8 makers')->assertDontSeeText('Add makers');
     $this->get($this->market.'/account/favorites')->assertOk()->assertSeeInOrder(['Studio 8', 'Studio 1', 'Studio 2']);
     $this->get($this->market.'/makers/studio-1')->assertSee('Remove from Top 8');
     $this->post($path(2), ['action' => 'remove'])->assertRedirect();
@@ -252,9 +253,9 @@ test('sharing a Top 8 is optional, conceals private details and revokes the old 
     $this->post($share, ['enabled' => 1])->assertSessionHasErrors('sharing');
     $this->post($this->market.'/makers/'.$maker->slug.'/top-eight', ['action' => 'add'])->assertRedirect();
     expect(CustomerTopEight::find($this->shopper->id)->share_key)->toBeNull();
-    $this->post($share, ['enabled' => 1])->assertRedirect($dashboard);
+    $this->post($share, ['enabled' => 1])->assertRedirect($dashboard.'?view=makers');
     $key = CustomerTopEight::find($this->shopper->id)->share_key;
-    $this->post($share, ['enabled' => 1])->assertRedirect($dashboard);
+    $this->post($share, ['enabled' => 1])->assertRedirect($dashboard.'?view=makers');
     expect(CustomerTopEight::find($this->shopper->id)->share_key)->toBe($key);
     $url = $this->market.'/top-eight/'.$key;
 
@@ -431,4 +432,83 @@ test('saved finds, likes and ranked makers have separate return paths and revoca
     $this->get($url)->assertNotFound();
     $this->get($makers)->assertSee('Private list')->assertDontSee($key);
     $this->get($base)->assertSee('Stoneware cup')->assertDontSee('Garden bouquet');
+});
+
+test('opens Top 8 from the community and adds exact approved makers without leaving the list', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    $capture = getenv('FAVORITES_FIXTURES');
+    $record = function (string $name, $page) use ($capture) {
+        if ($capture) {
+            $dir = storage_path('framework/testing/basket-review');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($dir);
+            file_put_contents($dir.'/favorites-'.$name.'.html', $page->getContent());
+        }
+
+        return $page;
+    };
+    if ($capture) {
+        $this->withVite();
+    }
+    $base = $this->market.'/account/favorites';
+    $list = $base.'?view=makers';
+    $picker = $list.'&add=1';
+    $signin = $this->market.'/account?role=customer&return_to=top-eight-add';
+    $maker = favoriteMaker(1);
+    $maker->update(['name' => 'Sage Studio', 'image_url' => '/images/marketplace/categories/ceramics.jpg']);
+    $second = favoriteMaker(2);
+    $second->update(['name' => 'Willow Lane', 'city' => 'Greenville', 'image_url' => '/images/marketplace/categories/handwoven.jpg']);
+    $third = favoriteMaker(3);
+    $third->update(['name' => 'Petal Row', 'image_url' => '/images/marketplace/categories/flowers.jpg']);
+    $archived = favoriteMaker(4);
+    $archived->update(['name' => 'Hidden shop', 'status' => 'suspended']);
+    $send = $this->market.'/makers/'.$second->slug.'/top-eight';
+    $add = ['action' => 'add', 'shared' => '0', 'from' => 'picker', 'maker_q' => 'Greenville'];
+    $this->get($picker)->assertRedirect($signin);
+    $this->post($send, $add)->assertForbidden();
+    $this->assertDatabaseCount('marketplace_customer_top_eights', 0);
+    IdentityFactor::create(['identity_id' => $this->shopper->id, 'version' => 1, 'password_hash' => Hash::make('picker-fixture-password')]);
+    $this->get($signin)->assertOk()->assertSeeText('Sign in to get back to your Top 8.');
+    $this->post($this->market.'/account/password', ['role' => 'customer', 'return_to' => 'top-eight-add',
+        'email' => $this->shopper->email, 'password' => 'picker-fixture-password'])->assertRedirect($picker);
+    $this->assertDatabaseCount('marketplace_customer_top_eights', 0);
+    $this->post($this->market.'/makers/'.$maker->slug.'/top-eight', ['action' => 'add'])->assertRedirect();
+    $listing = $maker->listings()->create(['title' => 'Breakfast bowl', 'slug' => 'breakfast-bowl', 'category' => 'Pottery',
+        'description' => 'Oatmeal glaze', 'images' => [], 'price_cents' => 2400, 'status' => 'approved']);
+    $this->post($this->market.'/products/'.$listing->slug.'/preferences/saved', ['selected' => true])->assertRedirect();
+    $record('picker-network', $this->get($this->market.'/community/network')->assertOk()->assertSee($list));
+    $this->get($base)->assertSeeText('Saved products')->assertDontSeeText('Your Top 8 makers');
+    $page = $this->get($list)->assertOk()->assertSee($picker)->assertSeeText('Sage Studio');
+    if ($capture && ($baseline = getenv('FAVORITES_BASELINE_VIEW'))) {
+        $dir = storage_path('framework/testing/basket-review');
+        $html = view()->file($baseline, $page->baseResponse->original->getData())->render();
+        file_put_contents($dir.'/favorites-picker-before.html', $html);
+    }
+    $record('picker-list', $page);
+    $this->post($this->market.'/makers/'.$second->slug.'/follow', ['following' => 1])->assertRedirect();
+    $record('picker', $this->get($picker)->assertOk()->assertSeeInOrder(['Willow Lane', 'Petal Row'])
+        ->assertDontSeeText('Sage Studio')->assertDontSeeText('Hidden shop'));
+    $search = $picker.'&maker_q=Greenville';
+    $record('picker-search', $this->get($search)->assertOk()->assertSeeText('Willow Lane')->assertDontSeeText('Petal Row'));
+    $this->get($picker.'&maker_q=unknown')->assertOk()->assertSeeText('No makers match your search.');
+    $this->post($this->market.'/makers/'.$archived->slug.'/top-eight', $add)->assertNotFound();
+    $this->post($send, $add)->assertRedirect($search);
+    $record('picker-added', $this->get($search)->assertOk()->assertSeeText('Added Willow Lane to your Top 8.')
+        ->assertSeeText('No makers match your search.'));
+    $record('picker-ranked', $this->get($list)->assertOk()->assertSeeInOrder(['Sage Studio', 'Willow Lane']));
+    $this->post($send, $add)->assertRedirect($search);
+    expect(CustomerTopEight::find($this->shopper->id)->maker_ids)->toBe([$maker->id, $second->id]);
+    $this->post($this->market.'/account/top-eight/sharing', ['enabled' => true, 'view' => 'makers'])->assertRedirect($list);
+    $record('picker-shared', $this->get($picker)->assertOk()->assertSeeText('Add to shared list')->assertSeeText('can notify the shop'));
+    $sharedAdd = $this->market.'/makers/'.$third->slug.'/top-eight';
+    $this->from($picker)->post($sharedAdd, [...$add, 'maker_q' => null])->assertSessionHasErrors('maker');
+    $this->post($sharedAdd, [...$add, 'shared' => '1', 'maker_q' => null])->assertRedirect($picker);
+    expect(CustomerTopEight::find($this->shopper->id)->maker_ids)->toBe([$maker->id, $second->id, $third->id]);
+
+    foreach (range(5, 14) as $number) {
+        favoriteMaker($number);
+    }
+    $firstPage = $picker.'&maker_q=Studio';
+    $nextPage = $firstPage.'&makers_page=2';
+    $this->get($firstPage)->assertOk()->assertSee($nextPage)->assertSeeText('Studio 10');
+    $this->get($nextPage)->assertOk()->assertSeeText('Studio 9')->assertDontSeeText('Studio 10');
 });
