@@ -7,6 +7,7 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Operation;
 use App\Services\Marketplace\MakerQuality;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceNotifications;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -30,14 +31,23 @@ final class MakerQualityController
     {
         $maker = $this->owner($request, $id);
         $actor = $this->access->identity($request);
-        $appeal = Operation::where('kind', MakerQuality::APPEAL)->where('subject_id', $id)->latest('id')->first();
+        $selection = $request->validate(['order' => ['nullable', 'integer', 'min:1'], 'review' => ['nullable', 'integer', 'min:1']]);
+        $reviews = Operation::where('kind', MakerQuality::APPEAL)->where('subject_id', $id);
+        $latest = (clone $reviews)->latest('id')->first();
+        $appeal = isset($selection['review']) ? $reviews->findOrFail($selection['review']) : $latest;
         $mine = $appeal && $appeal->payload['owner'] === $actor->id;
-        $selection = $request->validate(['order' => ['nullable', 'integer', 'min:1']]);
+        if (isset($selection['review'])) {
+            abort_unless($mine, 404);
+        }
         $order = isset($selection['order']) ? $this->quality->timingRecords($maker, orderId: (int) $selection['order'])->first() : null;
+        $score = $this->quality->snapshot($maker);
+        if (isset($selection['review']) && $appeal->status === 'answered' && ! $request->isMethod('HEAD') && ! $request->prefetch()) {
+            app(MarketplaceNotifications::class)->readMakerQuality($actor, $id, $appeal->id);
+        }
 
         return response()->view('marketplace.quality', [
-            'maker' => $maker, 'score' => $this->quality->snapshot($maker),
-            'pending' => $appeal?->status === 'pending', 'appeal' => $mine ? $appeal : null, 'order' => $order,
+            'maker' => $maker, 'score' => $score,
+            'pending' => $latest?->status === 'pending', 'appeal' => $mine ? $appeal : null, 'order' => $order,
             'missingOrder' => isset($selection['order']) && ! $order,
         ])->header('Cache-Control', 'private, no-store');
     }
@@ -114,8 +124,9 @@ final class MakerQualityController
             }
             $record->update(['status' => 'answered', 'result' => ['answer' => $data['answer'], 'reviewer' => $request->user()->id]]);
             Audit::create(['action' => 'maker.quality.answered', 'subject_id' => $appeal, 'details' => ['reviewer' => $request->user()->id]]);
+            app(MarketplaceNotifications::class)->makerQualityAnswered($record->payload['owner'], $record->subject_id, $record->id);
         }, 3);
 
-        return to_route('marketplace.operator.quality')->with('status', 'Review closed. The shop owner can read the answer in Top Maker.');
+        return to_route('marketplace.operator.quality')->with('status', 'Review closed. The reply is saved in Top Maker.');
     }
 }

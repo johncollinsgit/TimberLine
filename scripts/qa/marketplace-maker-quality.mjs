@@ -27,7 +27,8 @@ for (const engine of [chromium, webkit]) {
                     if(url.pathname.startsWith('/marketplace/operations/quality/')) return route.fulfill({contentType:'text/plain',body:'OK'});
                     return route.abort();
                 }
-                if(url.pathname==='/maker/1/quality') return html(writes.length===2?'answered':url.searchParams.has('order')?'timing-appeal':'score');
+                if(url.pathname==='/maker/1/quality') return html(url.searchParams.has('review')?'answered':url.searchParams.has('order')?'timing-appeal':'score');
+                if(url.pathname==='/account/notifications') return html(url.searchParams.has('before')?'alerts-before':'alert');
                 if(url.pathname==='/maker/1/quality/timing') return html('timing-list');
                 if(url.pathname==='/maker/1/quality/timing/1') return html('timing-detail');
                 if (url.pathname==='/maker/1') return html(url.searchParams.has('before')?'before':'tools');
@@ -83,8 +84,27 @@ for (const engine of [chromium, webkit]) {
             await page.getByText('OK',{exact:true}).waitFor();
             assert.equal(writes.length,2);
             assert.match(writes[1][1].get('answer'),/five minutes/);
-            await page.goto(origin+'/maker/1/quality');
+            await page.goto(origin+'/account/notifications?before=1');
+            const read = page.getByRole('link',{name:'Read reply',exact:true});
+            assert.equal(await read.count(),0);
+            await capture('alerts-before');
+            await page.goto(origin+'/account/notifications');
+            await read.waitFor();
+            assert.equal(await page.getByText('We confirmed the first ready time was five minutes after opening.',{exact:true}).count(),0);
+            assert.ok((await read.boundingBox()).height >= 44);
+            assert.ok(await read.evaluate(link => {
+                const text = document.createRange();
+                text.selectNodeContents(link);
+                return text.getClientRects().length === 1;
+            }));
+            await capture('alert');
+            const review = await read.getAttribute('href');
+            assert.match(review,/\/maker\/1\/quality\?review=\d+$/);
+            await read.click();
+            await page.waitForURL(review);
             await page.getByText('Review complete',{exact:true}).waitFor();
+            await page.getByText('We confirmed the first ready time was five minutes after opening.',{exact:true}).waitFor();
+            assert.equal(await page.getByRole('link',{name:'Notifications, 1 unread',exact:true}).count(),0);
             await page.getByText('Team reply',{exact:true}).evaluate(node => node.scrollIntoView({block:'center'}));
             await capture('answered');
             assert.deepEqual(errors,[]);

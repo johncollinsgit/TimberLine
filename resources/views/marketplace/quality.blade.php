@@ -7,6 +7,24 @@
         <h1>Top Maker</h1>
         @if($score['meets'])<p>You meet all four targets.</p>@endif
     </header>
+    @if($pending || $appeal)
+        @php($reviewPending = $appeal ? $appeal->status === 'pending' : $pending)
+        <section class="mq-card" role="status" aria-label="Top Maker review">
+            <h2>{{ $reviewPending ? 'Review requested' : 'Review complete' }}</h2>
+            @if($appeal)
+                <small>{{ \App\Services\Marketplace\MakerQuality::REASONS[$appeal->payload['reason']] }} · {{ $appeal->created_at->format('M j, Y') }}</small>
+                @if($reviewedOrder = $appeal->payload['timing_order'] ?? null)
+                    <p><strong>{{ $reviewedOrder['number'] }}</strong> · {{ $reviewedOrder['result'] }} at submission</p>
+                @endif
+                <p>{{ $appeal->payload['note'] }}</p>
+                @if($reviewPending)
+                    <p>You’ll get an in-app notification when we reply.</p>
+                @else
+                    <strong>Team reply</strong><p>{{ $appeal->result['answer'] }}</p>
+                @endif
+            @endif
+        </section>
+    @endif
     <div class="mq-card">
         <dl>
             <div><dt>Fulfilled orders</dt><dd>{{ $score['orders'] }} of 10</dd></div>
@@ -34,20 +52,6 @@
             <p>Reviews and ads have no effect. This preview gives no public badge or search boost.</p>
         </details>
     </div>
-    @if($pending || $appeal)
-        <section class="mq-card" role="status">
-            <h2>{{ $pending ? 'Review requested' : 'Review complete' }}</h2>
-            @if($appeal)
-                <small>{{ \App\Services\Marketplace\MakerQuality::REASONS[$appeal->payload['reason']] }} · {{ $appeal->created_at->format('M j') }}</small>
-                @if($reviewedOrder = $appeal->payload['timing_order'] ?? null)
-                    <p><strong>{{ $reviewedOrder['number'] }}</strong> · {{ $reviewedOrder['result'] }} at submission</p>
-                @endif
-                <p>{{ $appeal->payload['note'] }}</p>
-                @unless($pending)<strong>Team reply</strong><p>{{ $appeal->result['answer'] }}</p>@endunless
-            @endif
-            @if($pending)<p>Check here for the team’s reply.</p>@endif
-        </section>
-    @endif
     @unless($pending)
         <details class="mq-card" id="quality-review" @if($errors->any() || $order || $missingOrder) open @endif>
             <summary>Request a review</summary>

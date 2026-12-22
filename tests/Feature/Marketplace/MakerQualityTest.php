@@ -167,6 +167,8 @@ it('restricts access and preserves a private human review across refreshes and r
     expect($appeal->payload['timing_order']['lines'][0])->toMatchArray(['title' => 'Green mug', 'state' => 'late']);
     $this->get($this->url)->assertSee('Review requested')->assertDontSee('Send for review');
     ($this->fixture)($this->url, 'pending');
+    $inbox = $this->base.'/account/notifications';
+    ($this->fixture)($inbox, 'alerts-before');
     $answer = ['answer' => 'We confirmed the first ready time was five minutes after opening.'];
     $reply = $this->queue.'/'.$appeal->id;
     $this->actingAs(User::factory()->create())->post($reply, $answer)->assertForbidden();
@@ -177,10 +179,44 @@ it('restricts access and preserves a private human review across refreshes and r
     $this->get($this->queue)->assertDontSee($this->payload['note']);
     $this->withSession($this->ownerSession)->post($this->url, $this->payload)->assertRedirect();
     $this->get($this->url)->assertSee('Review complete')->assertSee($answer['answer'])->assertDontSee('Overwrite');
-    ($this->fixture)($this->url, 'answered');
+    $notice = DB::table('marketplace_customer_notifications')->where('kind', 'top_maker_reply');
+    $delivered = (clone $notice)->sole();
+    expect($delivered->identity_id)->toBe($this->vendor->id)->and($delivered->read_at)->toBeNull();
     expect(Operation::where('kind', MakerQuality::APPEAL)->count())->toBe(1);
+    $reviewUrl = $this->url.'?review='.$appeal->id;
+    $this->get($inbox)->assertOk()->assertSee($reviewUrl)->assertSeeText('Read reply')
+        ->assertDontSee($this->payload['note'])->assertDontSee($answer['answer']);
+    $this->get($inbox.'?messages=1')->assertOk()->assertDontSeeText('Read reply');
+    ($this->fixture)($inbox, 'alert');
+    $this->head($reviewUrl)->assertOk();
+    $this->get($reviewUrl, ['Purpose' => 'prefetch'])->assertOk();
+    expect((clone $notice)->sole()->read_at)->toBeNull();
+    $otherRequest = ['request_key' => (string) Str::uuid(), 'note' => 'A different timing question.'] + $this->payload;
+    $this->post($this->url, $otherRequest)->assertRedirect($this->url);
+    $this->get($this->url)->assertSeeText('Review requested')->assertDontSeeText($answer['answer']);
+    $result = $this->get($reviewUrl)->assertOk()->assertSeeText('Review complete')->assertSeeText($answer['answer'])
+        ->assertDontSeeText($otherRequest['note'])->assertDontSee('Send for review')->assertDontSee('Notifications, 1 unread');
+    ($this->fixture)($reviewUrl, 'answered');
+    expect($result->headers->hasCacheControlDirective('no-store'))->toBeTrue();
+    expect((clone $notice)->sole()->read_at)->not->toBeNull();
     Membership::create(['identity_id' => $this->buyer->id, 'maker_id' => $this->maker->id, 'role' => 'owner', 'active' => true]);
     $this->withSession(['marketplace_identity' => $this->buyer->id])->get($this->url)->assertDontSee($answer['answer'])->assertDontSee($this->payload['note'])->assertDontSee('MM-PRIVATE');
+    $this->get($reviewUrl)->assertNotFound();
+    $this->get($inbox)->assertOk()->assertDontSeeText('Read reply');
+});
+
+it('keeps review replies private when a shop changes owners before the answer', function () {
+    $this->withSession($this->ownerSession)->post($this->url, $this->payload)->assertRedirect($this->url);
+    $appeal = Operation::where('kind', MakerQuality::APPEAL)->sole();
+    Membership::where('identity_id', $this->vendor->id)->where('maker_id', $this->maker->id)->update(['active' => false]);
+    Membership::create(['identity_id' => $this->buyer->id, 'maker_id' => $this->maker->id, 'role' => 'owner', 'active' => true]);
+    $answer = 'This answer belongs to the previous owner.';
+    $this->actingAs($this->operator)->post($this->queue.'/'.$appeal->id, ['answer' => $answer])->assertRedirect($this->queue);
+    expect($appeal->refresh()->result['answer'])->toBe($answer);
+    $this->assertDatabaseMissing('marketplace_customer_notifications', ['kind' => 'top_maker_reply']);
+    $this->get($this->url.'?review='.$appeal->id)->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->buyer->id])->get($this->url.'?review='.$appeal->id)->assertNotFound();
+    $this->get($this->url)->assertOk()->assertDontSeeText($answer);
 });
 
 it('shows unavailable timing reasons and keeps an order from being attached outside the maker’s eligible records', function () {

@@ -18,6 +18,8 @@ class MarketplaceNotifications
 {
     public const MESSAGES = ['maker_chat', 'shopper_chat', 'market_question', 'market_answer', 'buyer_order_message', 'maker_order_message', 'pickup_contact_chat'];
 
+    private const TOP_MAKER_REPLY = 'top_maker_reply';
+
     public function inbox(Identity $identity): Builder
     {
         return DB::table('marketplace_customer_notifications')
@@ -28,6 +30,8 @@ class MarketplaceNotifications
                 MarketOrganizer::select('market_id')->where('identity_id', $identity->id)->where('status', 'approved')))
             ->where(fn ($q) => $q->whereNull('maker_id')->orWhereIn('maker_id', Membership::select('maker_id')
                 ->where('identity_id', $identity->id)->where('role', 'owner')->where('active', true)))
+            ->where(fn ($q) => $q->where('kind', '!=', self::TOP_MAKER_REPLY)
+                ->when(config('marketplace.top_maker_preview'), fn ($query) => $query->orWhereIn('maker_id', Maker::where('status', 'approved')->select('id'))))
             ->where(fn ($q) => $q->where('kind', '!=', 'buyer_order_message')->orWhereIn('subject_id',
                 Order::forBuyer($identity)->where('status', 'paid')->where('review_required', false)->where('test_mode', false)->select('id')))
             ->where(fn ($q) => $q->whereNotIn('kind', ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option', 'return_update'])->orWhereIn('subject_id',
@@ -92,6 +96,20 @@ class MarketplaceNotifications
             DB::table('marketplace_customer_notifications')->where('identity_id', $item->identity_id)
                 ->where('event_key', $this->deliveryKey('community_like', $event))->delete();
         }
+    }
+
+    public function makerQualityAnswered(int $owner, int $maker, int $review): void
+    {
+        if (Membership::where('maker_id', $maker)->where('identity_id', $owner)->where('role', 'owner')->where('active', true)
+            ->whereHas('identity', fn ($query) => $query->where('active', true))->exists()) {
+            $this->record($owner, self::TOP_MAKER_REPLY, (string) $review, $review, $maker, 'Your Top Maker review is complete.');
+        }
+    }
+
+    public function readMakerQuality(Identity $owner, int $maker, int $review): void
+    {
+        $this->inbox($owner)->where('kind', self::TOP_MAKER_REPLY)->where('maker_id', $maker)->where('subject_id', $review)
+            ->whereNull('read_at')->update(['read_at' => now()]);
     }
 
     public function communityReviewed(CommunityEntry $item): void
