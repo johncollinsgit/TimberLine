@@ -44,6 +44,10 @@ if (config('marketplace.host')) {
             Route::delete('/{selection}', 'remove')->whereNumber('selection')->name('selected-catalog.remove');
         });
         Route::get('/shop/category/{categorySlug}', [StorefrontController::class, 'shop'])->name('shop.category');
+        Route::get('/maker/{id}/store-catalog/checkout/{installation}', \App\Http\Controllers\Marketplace\ShopifyCheckoutStatusController::class)
+            ->whereNumber(['id', 'installation'])->name('selected-catalog.checkout');
+        Route::post('/maker/{id}/store-catalog/checkout/{installation}', \App\Http\Controllers\Marketplace\ShopifyCheckoutStatusController::class)
+            ->whereNumber(['id', 'installation'])->middleware('throttle:6,1,mm-shopify-billing')->name('selected-catalog.checkout.check');
         Route::prefix('/studio-auth/meta')->middleware('throttle:30,1,studio-meta')->group(function (): void {
             Route::get('/start', [\App\Http\Controllers\Marketplace\StudioMetaController::class, 'start'])->name('studio.meta.start');
             Route::get('/callback', [\App\Http\Controllers\Marketplace\StudioMetaController::class, 'callback'])->name('studio.meta.callback');

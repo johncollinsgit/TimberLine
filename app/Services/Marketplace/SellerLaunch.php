@@ -174,7 +174,7 @@ class SellerLaunch
         $revision = $this->revision($plan);
         $path = $plan['path'] ?? ($connected ? 'shopify' : 'community');
 
-        return compact('plan', 'path', 'methods', 'listings', 'accepted', 'hosted', 'terms', 'native', 'promised', 'studio', 'connected', 'billingDomains', 'checked', 'revision');
+        return compact('plan', 'path', 'methods', 'listings', 'accepted', 'hosted', 'terms', 'native', 'promised', 'studio', 'connected', 'connections', 'checked', 'revision');
     }
 
     /** Identify the one invited studio product without polling Shopify or assuming it is approved. */
@@ -231,9 +231,9 @@ class SellerLaunch
                 }
             }
             if ($stores) {
-                return compact('signature', 'stores') + ['summary' => 'Shopify confirmed billing and a selected variant for '.implode(', ', $stores).'.'];
+                return compact('signature', 'stores') + ['summary' => 'Shopify checkout checks passed for '.implode(', ', $stores).'.'];
             }
-            throw ValidationException::withMessages(['shopify' => 'Connect your store, accept the fee and confirm the Shopify billing plan.']);
+            throw ValidationException::withMessages(['shopify' => 'Check the store’s Shopify checkout status. Share an available variant and accept its commission terms before testing.']);
         }
         $studioId = $method === 'pickup' ? ShopifyLocationStock::pilotListingId($maker) : null;
         $setup = $method === 'pickup' ? $this->studioSetup($maker, $s) : null;

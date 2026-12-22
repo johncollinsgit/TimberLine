@@ -46,7 +46,7 @@
             <a class="button compact secondary" href="{{ $adminUrl }}/products">Edit in Shopify</a>
         </div>
         @include('marketplace.partials.shopify-checkout-status', [
-            'installationId' => $connection->id, 'shopDomain' => $connection->payload['domain'],
+            'installationId' => $connection->id,
             'sandbox' => ($connection->payload['mode'] ?? null) === 'test',
         ])
         @if($wallets->has($connection->id))
@@ -71,7 +71,7 @@
                             ->first(fn ($row) => $row->kind === 'mm_hosted_store_install' && ($row->payload['domain'] ?? null) === $domain);
                     @endphp
                     @include('marketplace.partials.shopify-checkout-status', [
-                        'installationId' => $retailInstall?->id, 'shopDomain' => $domain,
+                        'installationId' => $retailInstall?->id,
                         'sandbox' => ($retailInstall?->payload['mode'] ?? null) === 'test',
                     ])
                 @elseif(app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->enabled())
