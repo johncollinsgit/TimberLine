@@ -1,20 +1,5 @@
 @php($requestOptions = app(\App\Services\Marketplace\MarketDayRequests::class)->options($requestShopper, $requestMaker))
-@php($chats = app(\App\Services\Marketplace\MakerConversations::class))
-@if($requestShopper && $chats->contactable($requestMaker, $requestShopper))
-    @if(!$chats->pair($requestShopper->id, $requestMaker->id)->whereNotNull('stopped_at')->exists())
-        @if($chats->follow($requestShopper->id, $requestMaker->id)->exists())
-            <a class="button secondary" href="{{ route('marketplace.public.account.maker-messages', ['id'=>$requestMaker->id, 'product'=>$requestItem]) }}">Ask about this item</a>
-        @else
-            <form action="{{ route('marketplace.public.account.maker-messages.send', $requestMaker->id) }}" method="post">
-                @csrf
-                <input type="hidden" name="product" value="{{ $requestItem }}">
-                <button class="button secondary" type="submit" name="action" value="follow_to_chat">Follow &amp; ask about this item</button>
-            </form>
-        @endif
-    @endif
-@elseif(!$requestShopper && $requestMaker->memberships()->where('active', true)->where('role', 'owner')->whereHas('identity', fn ($q) => $q->where('active', true))->exists())
-    <a class="button secondary" href="{{ route('marketplace.public.join', ['maker'=>$requestMaker->slug, 'role'=>'customer']) }}">Sign in to ask the maker</a>
-@endif
+@include('marketplace.partials.product-question')
 @if($requestOptions)
     @push('head')
         <style>
@@ -22,8 +7,8 @@
             .mm-market-question>summary{display:flex;align-items:center;gap:.68rem;min-height:54px;padding:.85rem 0;cursor:pointer;color:var(--leaf);font-weight:680;list-style:none}
             .mm-market-question>summary::-webkit-details-marker{display:none}
             .mm-market-question>summary svg{flex:none}
-            .mm-market-question>summary::after{content:"+";margin-left:auto;font:1.5rem/1 Georgia,serif}
-            .mm-market-question[open]>summary::after{content:"−"}
+            .mm-market-question>summary::after{content:"";flex:none;width:10px;height:10px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 6px 5px auto}
+            .mm-market-question[open]>summary::after{transform:rotate(225deg);margin-block:5px 0}
             .mm-market-question p{font-size:.93rem;line-height:1.5;margin:0 0 .85rem}
             .mm-market-question .stack{min-width:0;gap:.85rem;margin:0 0 1rem}
             .mm-market-question fieldset{border:0;padding:0;margin:0;min-width:0}

@@ -35,6 +35,7 @@ class MakerConversations
     public function recipients(Identity $shopper): \Illuminate\Database\Eloquent\Builder
     {
         return Maker::where('marketplace_makers.status', 'approved')
+            ->whereNotIn('marketplace_makers.id', app(MakerCommunity::class)->blockedShops($shopper))
             ->whereDoesntHave('memberships', fn ($q) => $q->where('role', 'owner')->where('active', true)->where('identity_id', $shopper->id))
             ->whereHas('memberships', fn ($q) => $q->where('role', 'owner')->where('active', true)->whereHas('identity', fn ($i) => $i->where('active', true)));
     }
@@ -42,6 +43,14 @@ class MakerConversations
     public function contactable(Maker $maker, Identity $shopper): bool
     {
         return $this->recipients($shopper)->whereKey($maker->id)->exists();
+    }
+
+    /** Keep the transcript when a member blocks the other person, but close both composers. */
+    public function canExchange(int $shopper, int $maker): bool
+    {
+        $member = Identity::whereKey($shopper)->where('active', true)->first(['id']);
+
+        return $member && $this->recipients($member)->whereKey($maker)->exists();
     }
 
     /** An empty thread is explicit permission to write first. A follow alone never grants this. */
@@ -75,8 +84,8 @@ class MakerConversations
             if ($fromMaker && ! $thread) {
                 abort(404);
             }
-            if ($thread?->stopped_at || ! $this->follow($shopper, $maker)->exists() || ! Identity::whereKey($shopper)->where('active', true)->exists()
-                || ! Maker::whereKey($maker)->where('status', 'approved')->exists()) {
+            if ($thread?->stopped_at || ! $this->follow($shopper, $maker)->exists()
+                || ! $this->canExchange($shopper, $maker)) {
                 throw ValidationException::withMessages(['body' => 'This conversation is closed. Messages can no longer be sent.']);
             }
             $now = now();

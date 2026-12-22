@@ -7,6 +7,7 @@
     $canClose = $thread && !$thread->stopped_at;
     $portrait = $maker->avatarUrl();
     $previousDay = null;
+    $restoreQuestion = $question && (old('stamp') === $question['stamp'] || session('review_product') === $question['stamp']);
 @endphp
 @include('marketplace.partials.chat-style')
 <div class="mm-chat chat-room">
@@ -66,7 +67,12 @@
     @if($canSend && $marketRequest !== null)
         @include('marketplace.partials.market-request-review')
     @endif
-    @if($canSend && $question)
+    @if($canSend && $question === [])
+        <div class="stack mm-ask-item">
+            <p role="status">This option is unavailable. No question was sent.</p>
+            <a class="button secondary" href="{{ route('marketplace.public.maker', ['slug'=>$maker->slug, 'section'=>'products']) }}#maker-goods">Shop {{ $maker->name }}</a>
+        </div>
+    @elseif($canSend && $question)
         <form method="post" action="{{ $endpoint }}" class="stack mm-ask-item">
             @csrf
             @include('marketplace.partials.conversation-items', ['cards'=>[$question]])
@@ -74,10 +80,10 @@
             <input type="hidden" name="product" value="{{ $question['key'] }}">
             <input type="hidden" name="stamp" value="{{ $question['stamp'] }}">
             <input type="hidden" name="request_id" value="{{ (string) Str::uuid() }}">
-            <label>Your question<textarea name="body" rows="2" required maxlength="2000" placeholder="What would you like to know?">{{ old('stamp') === $question['stamp'] && is_string(old('body')) ? old('body') : '' }}</textarea></label>
-            <label class="mm-ask-quantity">Quantity (optional) <input name="quantity" type="number" min="1" max="999" inputmode="numeric" value="{{ old('stamp') === $question['stamp'] && is_numeric(old('quantity')) ? old('quantity') : '' }}"></label>
+            <label>Your question<textarea name="body" rows="2" required maxlength="2000" placeholder="What would you like to know?">{{ $restoreQuestion && is_string(old('body')) ? old('body') : '' }}</textarea></label>
+            <label class="mm-ask-quantity">Quantity (optional) <input name="quantity" type="number" min="1" max="999" inputmode="numeric" value="{{ $restoreQuestion && is_numeric(old('quantity')) ? old('quantity') : '' }}"></label>
             <div class="mm-ask-actions">
-                <a class="text-link" href="{{ $question['url'] }}">Cancel</a>
+                <a class="button secondary" href="{{ $question['url'] }}">Cancel</a>
                 <button class="button" type="submit">Send question</button>
             </div>
         </form>
