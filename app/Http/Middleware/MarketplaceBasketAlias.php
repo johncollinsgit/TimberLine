@@ -53,7 +53,7 @@ final class MarketplaceBasketAlias
 
     private function discoveryPath(string $path): bool
     {
-        if (in_array($path, ['/', '/shop', '/markets', '/makers', '/stories', '/market-feed', '/watch', '/sell', '/seller-fees'], true)) {
+        if (in_array($path, ['/', '/shop', '/markets', '/makers', '/stories', '/market-feed', '/watch', '/watch/clips', '/sell', '/seller-fees'], true)) {
             return true;
         }
 

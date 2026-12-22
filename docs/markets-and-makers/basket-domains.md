@@ -4,17 +4,25 @@ The [design review](maker-and-basket.md) keeps `marketsandmakers.com` as the sto
 
 ## Live Cloudflare route
 
-John approved the alternate apex after protected checks and deployment of the theme. The Cloudflare Single Redirect handles standalone GET and HEAD requests to the home, shop, makers, markets, stories, market feed, watch, sell and seller fees pages. It preserves the path and strips incoming fragments with an empty destination fragment. The rule skips requests with a query, authorization header or body. Always use the original domain for orders, sign-in, signed email links and provider callbacks.
+John approved the alternate apex after protected checks and deployment of the theme. The Cloudflare Single Redirect handles standalone GET and HEAD requests to nine public landing pages. The [fallback Worker](../../cloudflare/maker-basket-public-fallback/src/index.mjs) serves a static 404 for other routes. The [live verifier for this setup](../../cloudflare/maker-basket-public-fallback/verify.mjs) covers the redirect, static rejections and the original home, shop and sign-in.
 
-The [fallback Worker](../../cloudflare/maker-basket-public-fallback/src/index.mjs) serves a static 404 on unmatched requests. Bind it to the exact apex path pattern `makerandbasket.com/*`, with failure mode set to Fail closed. Keep its production `workers.dev` endpoint, preview URLs and request logging off. Keep the existing proxied apex record and its managed TLS certificate. This route does not add subdomains, forward request data or change the original site's configuration.
+## Complete public links at Cloudflare
 
-Run `node --test cloudflare/maker-basket-public-fallback/entry.test.mjs` before changing the Worker and `node cloudflare/maker-basket-public-fallback/verify.mjs` after deployment. The live verifier checks the redirect on all nine pages, the static rejection paths and the original home, shop and sign-in. The redirect runs independently of the Worker. Rolling back the Worker restores the previous fallback behavior, which can time out. Withdrawing the alternate address entirely is a separate DNS and redirect change.
+The [entry Worker](../../cloudflare/maker-basket-entry/src/entry.mjs) updates the existing `maker-basket-public-fallback` Worker in place. It handles the exact apex only. It has no upstream fetch, session, storage, secret, preview hostname or customer domain. Discovery links use the primary host and keep their paths. An excluded HTML link gets a 404 with Shop goods and Find markets. A plain HTML visit to `/account` gets an explicit Sign in link to the original domain. The recovery page includes no request data or automatic redirect. Other excluded requests receive an empty 404. The primary site still enforces listing visibility, sign-in and purchase eligibility.
+
+Plain links to `/join`, its shopper, maker and organizer choices, `/invite` and `/invite/market` also redirect to the same path on the primary host. Use these for general recruitment. Event-specific applications, signed invitations, OAuth and submissions use the original domain.
+
+1. Run `node --test cloudflare/maker-basket-entry/entry.test.mjs` and `npx wrangler@4.157.0 deploy --dry-run --config cloudflare/maker-basket-entry/wrangler.jsonc`. The dedicated CI workflow also runs both checks.
+2. Deploy only the approved, merged revision. Verify the primary pages, certificate, proxied root record, existing Worker name, exact apex route and Fail closed behavior. Keep the existing zone, routes and tenant bindings. Keep preview URLs and request logging off.
+3. Record the current Worker version for rollback. With the existing authorized Cloudflare account run `npx wrangler@4.157.0 deploy --config cloudflare/maker-basket-entry/wrangler.jsonc`. Keep the nine-page redirect in place during verification. It runs before the Worker.
+4. Run `node cloudflare/maker-basket-entry/verify-live.mjs --detail-only`. Once the product, maker, Shorts, recruitment and excluded account paths pass, disable only the single redirect named **Maker and Basket public pages** so the Worker handles all nine landing pages as well. Retain the proxied apex record.
+5. Run `node cloudflare/maker-basket-entry/verify-live.mjs`. Check a real product link and the static sign-in link in a browser. If acceptance fails, restore the original nine-page rule before restoring the previous Worker version. Verify the baseline with the fallback verifier. Use the original domain for orders, sign-in, signed email links and provider callbacks throughout.
 
 ## Optional application alias
 
 With the alias enabled, a shopper opening `https://makerandbasket.com/shop` receives a temporary 302 to `https://marketsandmakers.com/shop#`. The empty fragment clears any incoming fragment. The response sets no session cookie, requests no caching or indexing, and suppresses the referrer.
 
-- Accept HTTPS GET and HEAD on the exact apex host. Allow the homepage, shop, makers, markets, stories, market feed, watch, sell and seller fees. Selected category, product, maker, market and video detail links work with simple slugs or numeric video IDs.
+- Accept HTTPS GET and HEAD on the exact apex host. Allow the homepage, shop, makers, markets, stories, market feed, Watch, Shorts, sell and seller fees. Selected category, product, maker, market and video detail links work with simple slugs or numeric video IDs.
 - Return 404 for query strings, request bodies, authorization headers and other paths or methods handled by the alias. Share campaign links, invitations, login, carts, orders and checkout only on the primary. Keep provider callbacks and webhooks there too.
 - Redirect only while the marketplace is enabled and the verified store, configuration and home route all use `marketsandmakers.com`. Any store or managed website claiming the new hostname blocks the redirect. The bridge grants no marketplace access on the new address.
 
