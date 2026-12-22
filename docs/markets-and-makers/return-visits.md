@@ -32,6 +32,8 @@ Open **Application settings** from a specific market date to edit the questions 
 
 Run `MarketApplicationsTest` with `DATE_QUESTION_FIXTURES=1`, then `node scripts/qa/marketplace-date-questions.mjs`. The HTTP test saves a date’s questions, submits the updated maker popup and checks the organizer’s saved answers. The browser exercises the organizer preview, preset undo, save and maker popup from phone to desktop widths with those fixtures.
 
+After saving a draft in Find an event, use **Continue draft** on the same card to reopen the form with its saved answers. The dialog still offers a full-page view. Submitted applications and drafts from closed events open their status page.
+
 Open an application to offer a space. Application answers and organizer-only scoring each have their own section. After saving or correcting a decision, return to the same application. The maker sees only the decision and their message. Confirming adds the maker to the roster. Assign booth then opens the confirmed maker’s row on the map. Only the organizer can save an assignment.
 
 ### Top Maker private pilot

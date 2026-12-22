@@ -164,6 +164,23 @@ it('keeps invitations and in-progress applications scoped to the selected shop',
         ->toMatchArray([$this->shop->id => 'invited', $other->id => 'approved']);
 });
 
+it('reopens an editable draft in the application dialog and leaves a closed draft viewable', function () {
+    $date = ($this->event)(6);
+    ($this->openCall)($date);
+    MakerApplication::create(['id' => MakerApplication::keyFor($date->id, $this->shop->id),
+        'market_id' => $date->id, 'maker_id' => $this->shop->id, 'status' => 'draft', 'revision' => 1,
+        'submission' => ['statement' => 'Saved private draft']]);
+
+    $apply = route('marketplace.public.applications.apply', ['marketId' => $date->id, 'maker' => $this->shop->id]);
+    $this->get($this->finder)->assertOk()->assertSee('data-hosted-application href="'.$apply.'"', false)
+        ->assertSeeText('Continue draft')->assertDontSeeText('Saved private draft');
+    $this->get($apply.'&popup=1')->assertOk()->assertSee('data-application-popup')->assertSee('Saved private draft');
+
+    MarketCall::where('market_id', $date->id)->update(['closes_at' => now()->subMinute()]);
+    $this->get($this->finder)->assertOk()->assertDontSee('data-hosted-application')->assertDontSeeText('Continue draft')
+        ->assertSeeText('View application · Draft')->assertSee($apply);
+});
+
 it('blocks a stale invitation and hides intake for the exact dates cancelled by an organizer notice', function () {
     $invited = ($this->event)(3);
     $invited->makers()->attach($this->shop->id, ['status' => 'invited', 'booth' => 'B4']);
