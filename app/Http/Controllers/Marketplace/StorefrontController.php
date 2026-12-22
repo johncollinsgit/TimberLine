@@ -45,7 +45,7 @@ class StorefrontController extends Controller
         $identity = $access->identity($request);
         $discovery = app(PublicDiscovery::class);
         $products = app(HomeProducts::class)->cards($request, $identity, $term);
-        [$videos] = $discovery->videos($term, limit: 8);
+        [$videos] = $discovery->videos($term, limit: 8, viewer: $identity);
         $markets = $discovery->markets($term, limit: 8);
         $makers = $discovery->makers($term, limit: 8);
         $savedListings = $identity ? DB::table('marketplace_product_preferences')
@@ -293,7 +293,6 @@ class StorefrontController extends Controller
         $businesses = $profile->businesses($maker);
         $makers = [$maker->id, ...$businesses->pluck('id')->all()];
         $bio = $profile->biography($maker);
-        $videos = MakerVideo::published()->whereIn('maker_id', $makers)->with('maker')->orderByDesc('publish_at')->limit(6)->get();
         $listings = $this->listings()->whereIn('maker_id', $makers)->latest('id')->paginate(12)->appends(['section' => 'products'])->fragment('maker-goods');
         $storeGoods = $listings->currentPage() === 1
             ? app(EditorialShopCatalog::class)->items()->whereIn('maker_slug', [$maker->slug, ...$businesses->pluck('slug')->all()])
@@ -302,6 +301,8 @@ class StorefrontController extends Controller
         // Render only public profile content without mutating the owner's session.
         $visitor = $request->boolean('visitor');
         $identity = $visitor ? null : $access->identity($request);
+        $videos = MakerVideo::published()->withoutBlockedShops($identity)
+            ->whereIn('maker_id', $makers)->with('maker')->orderByDesc('publish_at')->limit(6)->get();
         if ($visitor) {
             $listings->appends(['visitor' => 1]);
         }

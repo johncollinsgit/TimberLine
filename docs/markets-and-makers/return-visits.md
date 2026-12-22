@@ -329,4 +329,8 @@ A personal block works in both directions while signed in. Filter authors and th
 
 Private members can manage their own personal blocks from a public profile and the Friends tab without enabling discovery. Unblocking leaves prior friendships disconnected. Public content remains available to guests. Authors retain their own history and withdrawal controls. Moderator review and maker-to-maker connections have separate permissions.
 
+While signed in, Watch, Shorts recommendations, and home, maker and market media shelves exclude videos from shops with an active member involved in a personal block. Watch later hides these videos without deleting the original bookmarks. Storage and privacy links to the member’s existing block controls. Explicit public and shared video links still open, with the same signed-in discussion rules.
+
 Build Vite, run CommunityTest, SocialNetworkTest and VideoCommentsTest with BLOCK_FIXTURES=1, then run node scripts/qa/marketplace-blocks.mjs. PHP covers persistence, visibility, blocked submissions and unblocking. The browser submits to isolated fixtures and checks the controls and the return to Friends on four screen widths.
+
+Run WatchLibraryTest with `WATCH_BLOCK_FIXTURES=1` and then `node scripts/qa/marketplace-watch-blocks.mjs` to exercise the video shelves, Watch later and the block settings link.

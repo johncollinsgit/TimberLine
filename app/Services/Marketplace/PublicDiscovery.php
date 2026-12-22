@@ -3,6 +3,7 @@
 namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\ChannelVariant;
+use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
@@ -39,9 +40,9 @@ class PublicDiscovery
         return $rows;
     }
 
-    public function videos(string $term, int $page = 1, ?string $format = null, int $limit = 20): array
+    public function videos(string $term, int $page = 1, ?string $format = null, int $limit = 20, ?Identity $viewer = null): array
     {
-        $rows = MakerVideo::published()->with('maker')->when($format, fn ($q) => $q->where('format', $format))
+        $rows = MakerVideo::published()->withoutBlockedShops($viewer)->with('maker')->when($format, fn ($q) => $q->where('format', $format))
             ->when($term !== '', fn ($q) => $q->where(fn ($q) => $q->whereLike('title', "%$term%")
                 ->orWhereHas('maker', fn ($q) => $q->whereLike('name', "%$term%"))))
             ->latest('publish_at')->latest('id')->simplePaginate($limit, page: $page);

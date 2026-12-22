@@ -156,13 +156,13 @@ class TravelersRestController extends Controller
 
         $selected = isset($data['market']) ? ($markets->find((int) $data['market']) ?? abort(404)) : ($date ?? null);
         $ids = $selected ? [$selected->id] : $markets->filter(fn ($m) => $m->source?->venue_slug === $venue)->modelKeys();
-        $videos = MakerVideo::published()->with('maker')->whereIn('studio_options->market_id', $ids)
+        $member = $this->access->identity($request);
+        $videos = MakerVideo::published()->withoutBlockedShops($member)->with('maker')->whereIn('studio_options->market_id', $ids)
             ->where(fn ($q) => $q->whereNull('studio_options->visibility')->orWhere('studio_options->visibility', 'public'))
             ->when(filled($data['q'] ?? null), function ($query) use ($data) {
                 $s = '%'.$data['q'].'%';
                 $query->where(fn ($q) => $q->where('title', 'like', $s)->orWhere('description', 'like', $s)->orWhereHas('maker', fn ($m) => $m->where('name', 'like', $s)));
             })->latest('publish_at')->latest('id')->paginate(12)->withQueryString();
-        $member = $this->access->identity($request);
         $studios = $member ? Maker::where('status', 'approved')->whereHas('memberships', fn ($q) => $q->where('identity_id', $member->id)->where('role', 'owner')->where('active', true))->get() : collect();
 
         return response()->view('marketplace.tr.media', compact('markets', 'selected', 'videos', 'studios',
