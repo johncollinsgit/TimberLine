@@ -1,5 +1,5 @@
 @extends('marketplace.layout')
-@section('title', 'Text alerts and saved markets')
+@section('title', 'Market alerts')
 @push('head')
 <style>
 .alert-settings{max-width:1060px;margin:auto;padding:16px;overflow-wrap:anywhere}
@@ -34,14 +34,14 @@
 @section('content')
 <div class="alert-settings">
     <header>
-        <h1>Alert settings</h1>
-        <a class="text-link" href="{{ route('marketplace.public.account') }}">Your account</a>
+        <h1>Market alerts</h1>
+        <a class="button secondary" href="{{ route('marketplace.public.account.notifications.preferences') }}">All alert settings</a>
     </header>
     <div class="alert-grid">
         <section class="panel alert-stack" aria-labelledby="texts-title">
             <h2 id="texts-title">Text alerts</h2>
             @unless($smsReady)
-                <p class="alert-state"><strong>Text delivery is paused.</strong> @if($connected || $canLink)Save your choices now for later.@endif</p>
+                <p class="alert-state"><strong>Text delivery is paused.</strong> {{ $connected || $canLink ? 'Save your choices for later.' : 'Phone verification is unavailable.' }}</p>
             @endunless
             @if($connected)
                 <div class="alert-phone">
@@ -95,21 +95,22 @@
                     @csrf
                     <button class="button">Connect my phone</button>
                 </form>
-            @else
-                <p>Phone verification is unavailable right now.</p>
             @endif
         </section>
         <div class="alert-stack">
             <section class="alert-stack panel">
                 <h2>Market Monday</h2>
-                <p>Weekly emails feature upcoming markets from makers you choose. @unless(app(\App\Services\Marketplace\MakerPlus::class)->digestReady())Email delivery has not started yet.@endunless</p>
+                <p>Weekly market updates from makers you choose.</p>
+                @unless(app(\App\Services\Marketplace\MakerPlus::class)->digestReady())
+                    <p class="alert-state">Market Monday emails are paused.</p>
+                @endunless
                 @forelse($subscriptions as $shop)
                     <form method="post" action="{{ route('marketplace.public.plus.subscribe', $shop->id) }}" class="alert-phone">
                         @csrf @method('DELETE')
                         <strong>{{ $shop->name }}</strong><button class="button secondary">Turn off emails</button>
                     </form>
                 @empty
-                    <p>Choose “Get event alerts” on a <a class="text-link" href="{{ route('marketplace.public.makers') }}">maker’s page</a>.</p>
+                    <a class="button secondary" href="{{ route('marketplace.public.makers') }}">Browse makers</a>
                 @endforelse
             </section>
             <section class="alert-stack panel">
@@ -152,7 +153,7 @@
                         </form>
                     </article>
                 @empty
-                    <p>Choose “Save this event” on a <a class="text-link" href="{{ route('marketplace.public.markets') }}">market page</a>.</p>
+                    <a class="button secondary" href="{{ route('marketplace.public.markets') }}">Find markets</a>
                 @endforelse
                 {{ $events->links('marketplace.partials.pagination') }}
             </section>

@@ -383,7 +383,12 @@ it('mutes replies for one video while keeping other alerts and the followed make
             ->assertStatus(303)->assertRedirect($selected);
     }
     $capture('muted', $this->get($selected)->assertOk()->assertSeeText('Unmute this video'));
-    $capture('settings', $this->get($settings)->assertOk()->assertSeeTextInOrder(['Video alerts', 'Muted videos', 'Pottery demo', 'Unmute']));
+    $capture('settings', $this->get($settings)->assertOk()
+        ->assertSeeTextInOrder(['Video alerts', 'Market alerts', 'Email and text', 'Muted videos', 'Pottery demo', 'Unmute'])
+        ->assertSee(route('marketplace.public.plus.preferences')));
+    $capture('market', $this->get(route('marketplace.public.plus.preferences'))->assertOk()
+        ->assertSeeTextInOrder(['Market alerts', 'All alert settings', 'Text alerts', 'Market Monday', 'Saved events'])
+        ->assertSee($settings));
     $hidden = $approve($this->film, $this->other, 'A muted reply is still visible in the discussion.', $question);
     $anotherQuestion = $approve($otherFilm, $this->shopper, 'What makes the colored glaze?');
     $anotherReply = $approve($otherFilm, $this->other, 'The glaze contains iron.', $anotherQuestion);
@@ -392,11 +397,24 @@ it('mutes replies for one video while keeping other alerts and the followed make
     $this->assertDatabaseHas('marketplace_maker_follows', ['identity_id' => $this->shopper->id, 'maker_id' => $this->maker->id]);
     $this->assertDatabaseMissing('marketplace_customer_notifications', ['identity_id' => $this->shopper->id, 'kind' => 'video_reply', 'subject_id' => $hidden->id]);
     ($this->asMember)($this->other)->get($selected)->assertOk()->assertSeeText('Mute this video')->assertDontSeeText('Unmute this video');
-    ($this->asMember)($this->shopper)->post($post, ['enabled' => 1, 'video' => $this->film->id, 'view' => 'settings'])
-        ->assertStatus(303)->assertRedirect($settings);
+    ($this->asMember)($this->shopper)->post($post, ['enabled' => 0])->assertStatus(303)->assertRedirect($settings);
+    $capture('all-off-settings', $this->get($settings)->assertOk()->assertSeeText('Turn on video alerts')->assertSeeText('Pottery demo'));
+    $capture('all-off-video', $this->get($selected)->assertOk()
+        ->assertSeeTextInOrder(['All video alerts are off', 'This video is also muted', 'Unmute this video']));
+    $this->post($post, ['enabled' => 1, 'video' => $this->film->id, 'view' => 'video'])
+        ->assertStatus(303)->assertRedirect($selected)->assertSessionHas('video_alerts_result', 'Removed from muted videos.');
+    $capture('all-off-restored', $this->get($selected)->assertOk()->assertSeeText('All video alerts are off')
+        ->assertDontSeeText('This video is also muted')->assertDontSeeText('Mute this video'));
+    $capture('all-off-overview', $this->get($settings)->assertOk()
+        ->assertSeeText('Turn on video alerts')->assertSeeText('No muted videos.'));
+    expect($this->shopper->fresh()->video_notices_muted_at)->not->toBeNull();
+    $whileOff = $approve($this->film, $this->other, 'This reply arrived while all alerts were off.', $question);
+    ($this->asMember)($this->shopper)->get($notices)->assertOk()->assertDontSeeText($whileOff->body);
+    $this->post($post, ['enabled' => 1])->assertStatus(303)->assertRedirect($settings);
     $capture('restored', $this->get($settings)->assertOk()->assertSeeText('No muted videos.'));
     $last = $approve($this->film, $this->other, 'New replies arrive after unmuting.', $question);
-    ($this->asMember)($this->shopper)->get($notices)->assertOk()->assertSeeText($last->body)->assertDontSeeText($hidden->body);
+    ($this->asMember)($this->shopper)->get($notices)->assertOk()->assertSeeText($last->body)
+        ->assertDontSeeText($hidden->body)->assertDontSeeText($whileOff->body);
     $this->post($post, ['enabled' => 0, 'video' => $this->film->id])->assertStatus(303);
     $this->film->update(['status' => 'draft']);
     $this->get($selected)->assertOk()->assertSeeText('This video is unavailable.')->assertDontSeeText($this->film->title);
