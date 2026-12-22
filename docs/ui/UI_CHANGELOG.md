@@ -1,3 +1,7 @@
+## Maker & Basket · Shop again · December 21, 2026
+
+When the last pickup option closes on an open page, the item leaves the subtotal. **Visit shop** replaces the expired controls. If other items are available, the shopper can confirm the new subtotal with **Add remaining items**. The pickup terms use a chevron.
+
 ## Maker & Basket · Photo recovery · December 21, 2026
 
 When a maker or organizer reopens an unfinished post that had a photo, the editor shows **Reattach** and **Skip photo**. Editing text and refreshing again keep the reminder. The author can still submit a text-only post after choosing Skip photo. Market details wrap more evenly on phones.
