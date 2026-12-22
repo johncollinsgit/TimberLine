@@ -327,7 +327,8 @@ test('a collected item stays reviewable after a partial refund', function (): vo
 
     $receipt = $this->get($this->receipt)->assertOk();
     $capture('receipt', $receipt);
-    $receipt->assertSee($this->url, false)->assertDontSee($refunded, false);
+    $receipt->assertSee($this->url, false)->assertDontSee($refunded, false)->assertSeeText('Request a return');
+    expect(substr_count($receipt->getContent(), 'Returns with Sage Studio'))->toBeLessThanOrEqual(1);
     $this->get($refunded)->assertOk()->assertSeeText('This item was fully refunded.')->assertDontSeeText('Submit public review');
     $this->postJson($refunded, $this->payload)->assertUnprocessable()->assertJsonValidationErrors('review');
     $this->order->update(['review_required' => true]);
