@@ -18,6 +18,7 @@
     $alerts = $identity && \Illuminate\Support\Facades\DB::table('marketplace_alert_subscriptions')->where(['maker_id'=>$maker->id,'identity_id'=>$identity->id])->exists();
 @endphp
 <article class="mm-profile">
+    @include('marketplace.partials.repeat-return')
     <header class="mm-profile-header">
         <div class="mm-profile-cover">@if($cover)<img src="{{ $cover }}" alt="" fetchpriority="high" width="1280" height="360">@endif</div>
         <div class="mm-profile-identity">
