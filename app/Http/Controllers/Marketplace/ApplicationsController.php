@@ -247,7 +247,8 @@ class ApplicationsController extends Controller
             'booth' => 'nullable|string|max:100', 'previous' => 'nullable|string|max:100']);
         $this->applications->assign($marketId, $identity, $data);
 
-        return redirect()->to(route('marketplace.public.applications.manage', $marketId).'#booths')->with('status', 'Booth map updated.');
+        return redirect()->to(route('marketplace.public.applications.manage', $marketId).'#booth-maker-'.$data['maker_id'])
+            ->with('status', 'Booth map updated.');
     }
 
     private function publicUrl(string $field, mixed $value, \Closure $fail): void

@@ -146,7 +146,7 @@ class MarketApplications
             }
             $audit = $this->audit($entry, $identity, $action);
             if ($entry->submitted_at) {
-                $this->notifications->applicationChanged($market, $entry->status, $audit->id);
+                $this->notifications->applicationChanged($market, $maker, $entry->status, $audit->id);
             }
 
             return $entry;

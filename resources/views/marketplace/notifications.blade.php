@@ -161,9 +161,13 @@
                     @elseif($item->kind === 'vendor_reminder')
                         <a class="text-link" href="{{ route('marketplace.public.vendor.show', $item->subject_id) }}">Review booth details</a>
                     @elseif($item->kind === 'application_result')
-                        <a class="text-link" href="{{ route('marketplace.public.applications.apply', ['marketId' => $item->subject_id, 'maker' => $item->maker_id]) }}">View application</a>
+                        <a class="notice-action" href="{{ route('marketplace.public.applications.apply', ['marketId' => $item->subject_id, 'maker' => $item->maker_id]) }}">View application</a>
                     @elseif($item->kind === 'application_review')
-                        <a class="text-link" href="{{ route('marketplace.public.applications.manage', $item->subject_id) }}#review">Review applications</a>
+                        @if($item->maker_id)
+                            <a class="notice-action" href="{{ route('marketplace.public.applications.manage', ['marketId' => $item->subject_id, 'application' => $item->maker_id]) }}#application-{{ $item->maker_id }}">Open application</a>
+                        @else
+                            <a class="notice-action" href="{{ route('marketplace.public.applications.manage', $item->subject_id) }}#review">Review applications</a>
+                        @endif
                     @elseif($item->kind === \App\Services\Marketplace\MarketplaceNotifications::QUALITY_REVIEW)
                         <a class="notice-action" href="{{ route('marketplace.public.maker.quality', ['id' => $item->maker_id, 'review' => $item->subject_id]) }}#quality-review">Read reply</a>
                     @elseif($item->kind === 'social_circle')

@@ -437,6 +437,39 @@ test('a decision returns to the same application and keeps public feedback separ
     $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSee('booth A4')->assertDontSee('Internal note');
 });
 
+test('an organizer opens the right application from an alert and returns to the booth they publish', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    $inbox = $this->host.'/account/notifications';
+    $target = $this->manage.'?application='.$this->shop->id.'#application-'.$this->shop->id;
+    $boothPage = $this->manage.'#booth-maker-'.$this->shop->id;
+    $public = $this->host.'/markets/'.$this->market->slug;
+
+    $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->post($this->submit, $this->form)->assertSessionHasNoErrors();
+    $this->withSession($this->org)->get($inbox)->assertOk()->assertSeeText('Linwood Studio applied to Paper fair.')
+        ->assertSeeText('Open application')->assertSee($target);
+    $this->get($target)->assertOk()->assertSee('id="application-'.$this->shop->id.'" open', false)->assertSee('Offer a space');
+    $this->post($this->review, ['action' => 'offer', 'revision' => 1])->assertSessionHasNoErrors();
+
+    $this->withSession($this->owner)->get($inbox)->assertOk()->assertSeeText('View application')->assertDontSee($target);
+    $this->post($this->submit, ['action' => 'confirm', 'revision' => 2])->assertSessionHasNoErrors();
+    $this->post($this->submit, ['action' => 'confirm', 'revision' => 2])->assertConflict();
+    $this->withSession($this->org)->get($inbox)->assertOk()->assertSeeText('Linwood Studio confirmed for Paper fair.')->assertSee($target);
+    $this->get($target)->assertOk()->assertSee('Assign booth')->assertSee('#booth-maker-'.$this->shop->id);
+    $this->post($this->manage.'/booths', ['maker_id' => $this->shop->id, 'revision' => 1, 'booth' => 'A4'])->assertRedirect($boothPage);
+    $this->get($boothPage)->assertOk()->assertSeeText('A4 · current');
+
+    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSeeText('booth A4');
+    $outsider = Identity::create(['email' => 'visitor@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $outsider->id])->get($public)->assertOk()->assertSeeText('Linwood Studio')->assertSeeText('Booth A4');
+    $this->get($inbox)->assertOk()->assertDontSee($target);
+    $this->get($target)->assertNotFound();
+
+    MarketOrganizer::where('identity_id', $this->organizer->id)->update(['status' => 'declined']);
+    $this->withSession($this->org)->get($inbox)->assertOk()->assertDontSeeText('Linwood Studio confirmed for Paper fair.');
+    $this->get($target)->assertNotFound();
+});
+
 test('a cancellation notice closes intake even for a form loaded while the date was open', function () {
     $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertRedirect()->assertSessionHasNoErrors();
     $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSeeText('Send application');

@@ -26,7 +26,7 @@ This is the product plan for the period between market days. Keep the [invited p
 
 ### Organizer decisions and booth assignment
 
-Open an application to offer a space. Application answers and organizer-only scoring each have their own section. After saving or correcting a decision, return to the same application. The maker sees only the decision and their message. Confirming adds the maker to the roster. Assign booth then opens the confirmed maker’s row on the map. Only the organizer can save an assignment.
+An organizer’s application alert names the maker and opens their application for that date. Open the application to offer a space. Application answers and organizer-only scoring each have their own section. After saving or correcting a decision, return to the same application. The maker sees only the decision and their message. Confirming adds the maker to the roster and alerts the organizer. **Assign booth** opens the confirmed maker’s row on the map. Saving returns to that row so the organizer can verify the booth. Only the organizer can save an assignment.
 
 ### Top Maker private pilot
 

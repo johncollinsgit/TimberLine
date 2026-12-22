@@ -28,8 +28,10 @@ class MarketplaceNotifications
             ->where(fn ($q) => $q->whereNotIn('kind', ['market_question', 'market_answer'])
                 ->orWhereIn('subject_id', MarketOrganizerChat::noticeThreads($identity)))
             ->where(fn ($q) => $q->where('kind', '!=', 'application_review')->orWhereIn('subject_id',
-                MarketOrganizer::select('market_id')->where('identity_id', $identity->id)->where('status', 'approved')))
-            ->where(fn ($q) => $q->whereNull('maker_id')->orWhereIn('maker_id', Membership::select('maker_id')
+                MarketOrganizer::select('market_id')->where('identity_id', $identity->id)->where('status', 'approved')
+                    ->whereHas('market', fn ($market) => $market->whereNull('superseded_by_market_id'))))
+            // Application review notices use maker_id as the organizer's review target.
+            ->where(fn ($q) => $q->where('kind', 'application_review')->orWhereNull('maker_id')->orWhereIn('maker_id', Membership::select('maker_id')
                 ->where('identity_id', $identity->id)->where('role', 'owner')->where('active', true)))
             ->when(config('marketplace.top_maker_preview'),
                 fn ($q) => $q->where(fn ($notices) => $notices->where('kind', '!=', self::QUALITY_REVIEW)
@@ -221,10 +223,17 @@ class MarketplaceNotifications
         }
     }
 
-    public function applicationChanged(Market $market, string $status, int $auditId): void
+    public function applicationChanged(Market $market, Maker $maker, string $status, int $auditId): void
     {
+        $action = match ($status) {
+            'submitted' => 'applied to',
+            'confirmed' => 'confirmed for',
+            'withdrawn' => 'withdrew from',
+            default => 'updated their application for',
+        };
+        $message = \Illuminate\Support\Str::limit($maker->name, 80).' '.$action.' '.\Illuminate\Support\Str::limit($market->name, 120).'.';
         foreach ($market->organizers()->where('status', 'approved')->pluck('identity_id') as $recipient) {
-            $this->record($recipient, 'application_review', (string) $auditId, $market->id, null, $market->name.' · Maker application '.$status.'.');
+            $this->record($recipient, 'application_review', (string) $auditId, $market->id, $maker->id, $message);
         }
     }
 
