@@ -2,7 +2,6 @@
     $featurePhoto = $marketArt->first();
     $featureItem = $storeGoods->first();
     $spotlight = $videos->first();
-    $nextDate = $markets->first();
     $aboutPhoto = config('marketplace-makers.'.$maker->slug.'.story_image');
     $tiles = [];
     if ($aboutPhoto) {
@@ -11,7 +10,8 @@
     if ($nextDate) {
         $place = app(\App\Services\Marketplace\MarketCovers::class)->display($nextDate, 'card');
         $visual = $place['scope'] === 'artwork' || isset($place['credit']) ? $featurePhoto : $place;
-        if ($visual) {
+        $nextPhoto = $place['scope'] !== 'artwork' && !isset($place['credit']) && $place['src'] !== $cover ? $place['src'] : null;
+        if ($visual && !$nextAppearance['booth']) {
             $tiles[] = ['url' => $makerUrl.'?section=markets'.(($visitor ?? false) ? '&visitor=1' : ''), 'src' => $visual['src'], 'label' => 'Markets', 'icon' => 'M5 5h14v15H5zM5 10h14M9 3v4m6-4v4'];
         }
     }
@@ -22,7 +22,18 @@
         $tiles[] = ['url' => route('marketplace.public.shop.good', [$featureItem['maker_slug'], $featureItem['slug']]), 'src' => $featureItem['photo_url'], 'label' => $featureItem['title'], 'icon' => 'M5 8h14l1 13H4zM8 10V7a4 4 0 1 1 8 0v3'];
     }
 @endphp
-@if(count($tiles) > 1)
+@if($nextAppearance['booth'] ?? null)
+    <aside class="mm-next-appearance" aria-label="Next market">
+        @if($nextPhoto)<img src="{{ $nextPhoto }}" alt="" width="72" height="72">@endif
+        <div>
+            <small>Next market</small>
+            <h2>{{ $nextDate->name }}</h2>
+            <time datetime="{{ $nextDate->starts_at->toIso8601String() }}">{{ $nextDate->dateLabel() }}</time>
+        </div>
+        <a class="button" href="{{ $nextAppearance['url'] }}">Find {{ $nextAppearance['booth'] }}</a>
+    </aside>
+@endif
+@if(count($tiles) > 1 || (($nextAppearance['booth'] ?? null) && $tiles))
     <nav aria-label="Maker highlights" class="mm-highlights">
         @foreach($tiles as $tile)
             <a href="{{ $tile['url'] }}">

@@ -22,6 +22,21 @@ final class EventBooths
         return preg_match('/^booth\b/i', $label) ? $label : 'Booth '.$label;
     }
 
+    /** The caller supplies the confirmed maker's assignment and attaches any current market notices. */
+    public static function appearanceLink(Market $market, ?string $makerSlug, ?string $assignment): array
+    {
+        $label = self::label($assignment);
+        $booth = $makerSlug && $label !== 'Booth pending' && $market->ends_at->isFuture() && ! $market->hasCancellationNotice
+            ? $label : null;
+
+        return [
+            'booth' => $booth,
+            'url' => $booth
+                ? route('marketplace.public.markets.show', ['slug' => $market->slug, 'maker' => $makerSlug]).'#directory'
+                : route('marketplace.public.markets.show', $market->slug),
+        ];
+    }
+
     public function current(int $marketId, int $makerId): ?string
     {
         return $this->labels([$marketId], [$makerId])[$marketId][$makerId] ?? null;

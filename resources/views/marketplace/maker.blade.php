@@ -16,6 +16,9 @@
         ->concat($storeGoods->where('maker_slug', $maker->slug)->map(fn ($item) => ['src' => $item['photo_url'], 'alt' => $item['title']]))
         ->push(['src' => $cover, 'alt' => $maker->name])->filter(fn ($photo) => filled($photo['src']))->unique('src')->values();
     $alerts = $identity && \Illuminate\Support\Facades\DB::table('marketplace_alert_subscriptions')->where(['maker_id'=>$maker->id,'identity_id'=>$identity->id])->exists();
+    $nextDate = $section === 'overview' ? $markets->first() : null;
+    $nextAppearance = $nextDate ? \App\Services\Marketplace\EventBooths::appearanceLink($nextDate, $maker->slug, $nextDate->appearance_booth) : null;
+    $moreMarkets = ($nextAppearance['booth'] ?? null) ? $markets->slice(1)->values() : $markets;
 @endphp
 <article class="mm-profile">
     @include('marketplace.partials.repeat-return')
@@ -168,7 +171,7 @@
         @if($section === 'overview')<div class="mm-profile-side">
             @include('marketplace.partials.public-maker-story')
             @include('marketplace.partials.maker-people')
-            @if($markets->isNotEmpty())@include('marketplace.partials.maker-appearances')@endif
+            @if($moreMarkets->isNotEmpty())@include('marketplace.partials.maker-appearances', ['markets' => $moreMarkets])@endif
             @include('marketplace.social.maker-summary')
         </div>@endif
     </div>
