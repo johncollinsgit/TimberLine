@@ -33,29 +33,33 @@
                 @php
                     $line = $item['line'];
                     $product = $item['listing'];
+                    $maker = $product?->maker ?? $line?->maker;
+                    $optional = $item['optional'] ?? false;
                     $choices = $item['options'];
                     $name = "items[$id]";
-                    $title = $product?->title ?? $line->title;
-                    $photo = $product?->images[0] ?? $order->itemPhoto($line);
+                    $title = $product?->title ?? $line?->title;
+                    $photo = $product?->images[0] ?? ($line ? $order->itemPhoto($line) : null);
                     $original = $item['units'];
-                    $included = $review === null || isset($review[$id]);
+                    $included = isset($review[$id]) || ($review === null && !$optional);
                     $groupKey = isset($review[$id]) ? $review[$id]['group'] : $item['preferred'];
                     $preferred = isset($choices[$groupKey]) ? $groupKey : null;
                     $limit = $choices[$preferred]['limit'] ?? 99;
                     $quantity = $review[$id]['quantity'] ?? min($limit, $original);
                 @endphp
-                <article class="repeat-card" @if($choices) data-repeat-item="{{ $item['price'] }}" data-repeat-line="{{ $id }}" @endif>
+                <article @class(['repeat-card', 'repeat-companion' => $optional]) @if($optional) data-repeat-companion @endif
+                    @if($choices) data-repeat-item="{{ $item['price'] }}" data-repeat-line="{{ $id }}" @endif>
+                    @if($optional)<p class="repeat-companion-heading">{{ $item['heading'] }}</p>@endif
                     <div class="repeat-product">
                         @if($photo)<img src="{{ $photo }}" alt="" width="76" height="76" referrerpolicy="no-referrer">
                         @else<span class="repeat-placeholder">@include('marketplace.partials.maker-glyph', ['glyph' => 'bag'])</span>@endif
                         <div>
                             <h2>{{ $title }}</h2>
                             @if($product?->variant_label || $item['previousLabel'])<small>{{ $product?->variant_label ?: $item['previousLabel'] }}</small>@endif
-                            @include('marketplace.partials.order-maker', ['maker' => $line->maker])
+                            @include('marketplace.partials.order-maker', ['maker' => $maker])
                             @if($choices)
                                 <div class="repeat-price">
                                     <strong>${{ number_format($item['price'] / 100, 2) }} each</strong>
-                                    @if($item['previous'] !== $item['price'])
+                                    @if($item['previous'] !== null && $item['previous'] !== $item['price'])
                                         <small>Last time ${{ number_format($item['previous'] / 100, 2) }}</small>
                                     @endif
                                 </div>
@@ -64,9 +68,9 @@
                     </div>
                     @if($choices)
                         <div class="repeat-controls">
-                            @if($items->count() > 1 || !$included)
+                            @if($optional || $items->count() > 1 || !$included)
                                 <label><input type="checkbox" data-include name="{{ $name }}[include]" value="1" @checked($included)>
-                                    Include<span class="sr-only"> {{ $title }}</span></label>
+                                    {{ $optional ? 'Include refill' : 'Include' }}<span class="sr-only"> {{ $title }}</span></label>
                             @else
                                 <input type="hidden" name="{{ $name }}[include]" value="1">
                             @endif
@@ -111,7 +115,7 @@
                         @if(collect($choices)->contains(fn ($option) => isset($option['window'])))
                             <div class="repeat-expired" hidden>
                                 <span>Pickup closed</span>
-                                <a class="button secondary" data-repeat-visit href="{{ route('marketplace.public.maker', ['slug' => $line->maker->slug, 'section' => 'products']) }}">Visit shop</a>
+                                <a class="button secondary" data-repeat-visit href="{{ route('marketplace.public.maker', ['slug' => $maker->slug, 'section' => 'products']) }}">Visit shop</a>
                             </div>
                         @endif
                     @elseif($item['changed'])
@@ -121,13 +125,16 @@
                         </div>
                     @elseif($item['already'])
                         <p>Already in your bag.</p>
-                    @elseif($line->maker?->status === 'approved')
+                    @elseif($maker?->status === 'approved')
                         <div class="repeat-missing">
                             <span>{{ $product && $ready ? 'No delivery available' : 'Unavailable' }}</span>
-                            <a class="button secondary" data-repeat-visit href="{{ route('marketplace.public.maker', ['slug' => $line->maker->slug, 'section' => 'products']) }}">Visit shop</a>
+                            <a class="button secondary" data-repeat-visit href="{{ route('marketplace.public.maker', ['slug' => $maker->slug, 'section' => 'products']) }}">Visit shop</a>
                         </div>
                     @else
                         <p>This item is no longer available.</p>
+                    @endif
+                    @if($optional)
+                        <a class="button secondary repeat-companion-view" data-repeat-visit href="{{ route('marketplace.public.product', $product->slug) }}">{{ $item['action'] }}</a>
                     @endif
                 </article>
             @empty
@@ -143,17 +150,7 @@
                 </div>
             @endif
             @if($hasBag)<a class="button secondary" href="{{ route('marketplace.public.cart') }}">View bag</a>@endif
-            @if($suggestion)
-                @php($gift = $suggestion['listing'])
-                <section class="repeat-gift">
-                    <h2>{{ $suggestion['heading'] }}</h2>
-                    <div class="repeat-product">
-                        @if($gift->images)<img src="{{ $gift->images[0] }}" alt="" width="76" height="76">@endif
-                        <div><strong>{{ $gift->title }}</strong>@if($gift->variant_label)<small>{{ $gift->variant_label }}</small>@endif<small>{{ $gift->maker->name }} · ${{ number_format($suggestion['price'] / 100, 2) }}</small></div>
-                    </div>
-                    <a class="button secondary" data-repeat-visit href="{{ route('marketplace.public.product', $gift->slug) }}">{{ $suggestion['action'] }}</a>
-                </section>
-            @elseif($selectable->isEmpty() && !$hasBag)
+            @if($selectable->isEmpty() && !$hasBag)
                 <a class="button" href="{{ route('marketplace.public.shop') }}">Explore the shop</a>
             @endif
         </aside>

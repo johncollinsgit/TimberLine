@@ -111,7 +111,7 @@ function shopAgainForm(TestResponse $page): array
 {
     $items = [];
     foreach ($page->viewData('items') as $id => $item) {
-        if ($item['options']) {
+        if ($item['options'] && empty($item['optional'])) {
             $items[$id] = ['include' => '1', 'quantity' => 1, 'group' => $item['preferred'],
                 'offers' => array_map(fn ($option) => $option['token'], $item['options'])];
         }
@@ -158,7 +158,8 @@ test('a retained tool uses the current discount and a candle suggestion stays ou
     expect(session('marketplace_cart'))->toBe([$this->tool->id.':shipping' => ['listing_id' => $this->tool->id, 'quantity' => 1, 'group' => 'shipping']])
         ->and($this->line->fresh()->unit_price_cents)->toBe(1400)->and(Checkout::count())->toBe(1)
         ->and(Order::count())->toBe(1)->and(StockReservation::count())->toBe(0);
-    $this->get($this->again)->assertOk()->assertSee('Already in your bag.')->assertDontSee('Add to bag');
+    $again = $this->get($this->again)->assertOk()->assertSee('Already in your bag.');
+    expect(shopAgainForm($again)['items'])->toBe([]);
     Http::assertNothingSent();
 });
 
@@ -314,11 +315,13 @@ test('all selected items are reviewed together and a separate bag line survives 
 test('newly unavailable merchandise and a paused store cannot be added from a saved form', function (): void {
     $payload = shopAgainForm($this->get($this->again)->assertOk());
     $this->tool->update(['status' => 'pending']);
-    $this->get($this->again)->assertOk()->assertSee('Unavailable')->assertDontSee('Add to bag');
+    $unavailable = $this->get($this->again)->assertOk()->assertSee('Unavailable');
+    expect(shopAgainForm($unavailable)['items'])->toBe([]);
     $this->postJson($this->again, $payload)->assertUnprocessable()->assertJsonValidationErrors('items');
     $this->tool->update(['status' => 'approved']);
     $this->tool->levels()->update(['quantity' => 0]);
-    $this->get($this->again)->assertOk()->assertSee('No delivery available')->assertDontSee('Add to bag');
+    $noDelivery = $this->get($this->again)->assertOk()->assertSee('No delivery available');
+    expect(shopAgainForm($noDelivery)['items'])->toBe([]);
     $this->postJson($this->again, $payload)->assertUnprocessable()->assertJsonValidationErrors('items');
     $this->tool->levels()->update(['quantity' => 5]);
     config(['marketplace.checkout_enabled' => false]);
@@ -382,6 +385,7 @@ test('expired pickup cannot enter the new bag and another item needs its own del
     [, , $offer, $group] = shopAgainEvent($this->maker, $this->tool, $this->seller);
     $this->order->update(['group_key' => $group]);
     $this->tool->update(['shipping' => false]);
+    $this->candle->levels()->update(['quantity' => 0]);
     if ($mixed) {
         $second = shopAgainPurchase($this->order, $this->other, 1200);
     }
@@ -628,6 +632,7 @@ test('a previous pickup never silently becomes shipping', function (): void {
 });
 
 test('a changed listing or variant cannot substitute for the original item', function () {
+    $this->candle->levels()->update(['quantity' => 0]);
     $this->tool->update(['variant_label' => 'Small']);
     $this->get($this->again)->assertOk()->assertSee('Check the current options.')->assertDontSee('Add to bag');
     $checkout = $this->order->checkout;
@@ -694,4 +699,76 @@ test('a tool can pair with a named scent or soap refill from its maker without a
     $this->candle->levels()->update(['quantity' => 0]);
     $this->get($this->again)->assertOk()->assertDontSee('View soap');
     expect(session('marketplace_cart', []))->toBe([]);
+});
+
+test('a shopper can add a refill from the review when the original item is unavailable', function () {
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $this->tool->update(['status' => 'pending']);
+    $checkout = $this->order->checkout;
+    $snapshot = $checkout->snapshot;
+    $snapshot['lines'][0]['images'] = [];
+    $checkout->update(['snapshot' => $snapshot]);
+    $key = 'companion-'.$this->candle->id;
+    $page = $this->get($this->again)->assertOk()->assertSeeText('Unavailable')->assertSeeText('Include refill');
+    expect(shopAgainForm($page)['items'])->toBe([])
+        ->and($page->viewData('items')[$key]['preferred'])->toBeNull()
+        ->and(session('marketplace_cart', []))->toBe([]);
+    if (getenv('BASKET_PREVIEW_FIXTURES') && ($baseline = getenv('SHOP_AGAIN_REFILL_BASELINE_VIEW'))) {
+        $dir = storage_path('framework/testing/basket-review');
+        File::ensureDirectoryExists($dir);
+        $data = $page->baseResponse->original->getData();
+        $data['items'] = clone $data['items'];
+        $data['suggestion'] = $data['items']->pull($key);
+        File::put($dir.'/again-refill-before.html', view()->file($baseline, $data)->render());
+    }
+    shopAgainCapture('refill', $page);
+    $payload = shopAgainForm($page);
+    $payload['items'][$key] = ['quantity' => 1, 'group' => 'shipping', 'offers' => [
+        'shipping' => $page->viewData('items')[$key]['options']['shipping']['token'],
+    ]];
+    $this->postJson($this->again, $payload)->assertUnprocessable();
+    $payload['items'][$key]['include'] = '1';
+    $this->candle->update(['price_cents' => 3000]);
+    $this->postJson($this->again, $payload)->assertUnprocessable()->assertJsonValidationErrors('items');
+    expect(session('marketplace_cart', []))->toBe([]);
+    $next = $this->post($this->again, $payload)->assertRedirectContains($this->again.'?review=')->headers->get('Location');
+    $fresh = $this->get($next)->assertOk()->assertSeeText('$27.00 each');
+    expect($fresh->viewData('review'))->toBe([$key => ['quantity' => 1, 'group' => 'shipping']]);
+    $payload['items'][$key]['offers']['shipping'] = $fresh->viewData('items')[$key]['options']['shipping']['token'];
+    $this->post($next, $payload)->assertRedirect($this->bag);
+    $this->post($next, $payload)->assertRedirect($this->bag);
+    $bag = $this->get($this->bag)->assertOk()->assertSee($this->candle->title)->assertDontSee($this->tool->title);
+    shopAgainCapture('refill-bag', $bag);
+    expect(array_keys(session('marketplace_cart')))->toBe([$this->candle->id.':shipping'])
+        ->and(Checkout::count())->toBe(1)->and(Order::count())->toBe(1)->and(StockReservation::count())->toBe(0)
+        ->and($this->line->fresh()->unit_price_cents)->toBe(1400);
+    Http::assertNothingSent();
+});
+
+test('Shop again skips a missing first pairing and rechecks a later refill’s pickup terms', function () {
+    $this->other->update(['title' => 'Handmade soap dish']);
+    shopAgainPurchase($this->order, $this->other, 1200);
+    $this->candle->update(['title' => 'Rosemary bar soap', 'category' => 'Soap', 'shipping' => false]);
+    [, , $offer, $group] = shopAgainEvent($this->maker, $this->candle, $this->seller);
+    $key = 'companion-'.$this->candle->id;
+    $page = $this->get($this->again)->assertOk()->assertSeeText('A fresh bar for your dish')->assertSeeText('Rosemary bar soap');
+    $payload = shopAgainForm($page);
+    $token = $page->viewData('items')[$key]['options'][$group]['token'];
+    $payload['items'][$key] = ['include' => '1', 'quantity' => 1, 'group' => $group, 'offers' => [$group => $token]];
+    $this->postJson($this->again, $payload)->assertUnprocessable()->assertJsonValidationErrors('items');
+    $payload['items'][$key]['accepted'] = [$group => '1'];
+    $this->travelTo(app(EventPickupOffers::class)->offerCutoff($offer), function () use ($payload) {
+        $this->postJson($this->again, $payload)->assertUnprocessable()->assertJsonValidationErrors('items');
+        expect(session('marketplace_cart', []))->toBe([]);
+        $this->get($this->again)->assertOk()->assertDontSeeText('Rosemary bar soap')->assertSeeText('Wick trimmer');
+    });
+    unset($payload['items'][$this->order->lines()->where('listing_id', $this->other->id)->sole()->id]);
+    $this->post($this->again, $payload)->assertRedirect($this->bag);
+    $cart = session('marketplace_cart');
+    expect(array_keys($cart))->toBe([$this->tool->id.':shipping', $this->candle->id.':'.$group])
+        ->and($cart[$this->candle->id.':'.$group]['agreement'])->toBe(app(EventPickupOffers::class)->agreement($offer))
+        ->and(Order::count())->toBe(1)->and(StockReservation::count())->toBe(0);
+    Http::assertNothingSent();
 });
