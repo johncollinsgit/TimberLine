@@ -15,8 +15,8 @@
 }
 .order-detail details>summary {display:flex;align-items:center;gap:10px;min-height:44px;list-style:none}
 .order-detail details>summary::-webkit-details-marker {display:none}
-.order-detail details>summary::before {content:'+';font-size:22px}
-.order-detail details[open]>summary::before {content:'−'}
+.order-detail details>summary::after {content:'';flex:none;width:9px;height:9px;margin-inline-start:auto;margin-inline-end:3px;border:solid currentColor;border-width:0 2.5px 2.5px 0;transform:translateY(-2px) rotate(45deg)}
+.order-detail details[open]>summary::after {transform:translateY(2px) rotate(225deg)}
 .order-detail details {padding-block:8px}
 .order-problem .stack {margin-top:12px;gap:12px}
 .order-problem textarea {font-size:16px}

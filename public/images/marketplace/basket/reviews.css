@@ -16,7 +16,7 @@
 }
 .order-detail .review-actions > a { background:#eef2e9; }
 .order-detail .mb-fulfillment .review-pair :is(section,details) { margin:0; border:0; padding:0; }
-.order-detail .review-pair details summary::before { display:none; }
+.order-detail .review-pair details summary::after { display:none; }
 .order-detail .review-pair:has(details[open]) { grid-template-columns:1fr; }
 .review-stamp { display:block; margin-top:8px; color:#36543b; font-size:.88rem; }
 .review-page { width:min(100%,566px); margin:0 auto; padding:20px 14px 32px; }

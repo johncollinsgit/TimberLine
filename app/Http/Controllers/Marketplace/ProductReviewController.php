@@ -7,6 +7,7 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\ProductReview;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MemberSession;
+use App\Services\Marketplace\OrderSupportReceipt;
 use App\Services\Marketplace\ProductReviews;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -45,7 +46,7 @@ class ProductReviewController extends Controller
             ->header('Cache-Control', 'private, no-store');
     }
 
-    public function show(Request $request, int $orderId, int $lineId)
+    public function show(Request $request, int $orderId, int $lineId, OrderSupportReceipt $support)
     {
         $member = $this->viewer($request);
         if (! $member && ! $request->expectsJson()) {
@@ -59,6 +60,7 @@ class ProductReviewController extends Controller
 
         return response()->view('marketplace.reviews.form', $data + [
             'product' => $product,
+            'supportReference' => $support->reference($member, $orderId, $lineId),
             'draftKey' => hash_hmac('sha256', 'product-review:'.$member->id.':'.$orderId.':'.$lineId, config('app.key')),
             'restoreDraft' => $request->session()->get('review_attempt') === [$member->id, $orderId, $lineId],
         ])

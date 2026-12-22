@@ -5,6 +5,11 @@
         && (string) old('order_line_id') === (string) $helpLine?->id;
     $supportBrand = ($basketPreview ?? false) ? 'Maker & Basket' : 'Markets & Makers';
 @endphp
+@if($supportReference ?? null)
+    <p class="order-help-receipt" id="order-help-receipt" role="status">
+        <span>Private report received</span><strong>{{ $supportReference }}</strong>
+    </p>
+@endif
 <details class="order-problem" @if($sameForm) open @endif>
     <summary>{{ ($compactReceipt ?? false) ? 'Report a problem' : 'Report a problem privately' }}</summary>
     <form class="stack" method="post" action="{{ route('marketplace.public.help.send') }}" data-private-order-help>
@@ -21,6 +26,16 @@
     </form>
     <p role="status" aria-live="polite" tabindex="-1" hidden></p>
 </details>
+@push('head')
+<style>
+.order-help-receipt:not([hidden]) {display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:10px 12px;margin:0 0 8px;border-radius:10px;background:#edf2e8;color:#263d30;font-size:.9rem;scroll-margin-top:6rem}
+.mb-order-care > .order-help-receipt {grid-column:1/-1;margin:0}
+.order-problem > summary {display:flex;align-items:center;gap:8px;list-style:none}
+.order-problem > summary::-webkit-details-marker {display:none}
+.order-problem > summary::after {content:'';flex:none;width:9px;height:9px;margin-inline-start:auto;border:solid currentColor;border-width:0 2.5px 2.5px 0;transform:translateY(-2px) rotate(45deg)}
+.order-problem[open] > summary::after {transform:translateY(2px) rotate(225deg)}
+</style>
+@endpush
 @push('scripts')
 <script>
 (() => {
@@ -48,6 +63,8 @@
                 const result = await response.json();
                 if (!/^MM-[1-9]\d*$/.test(result.reference)) throw new Error();
                 status.textContent = 'Sent privately to support. Reference ' + result.reference + '.';
+                const receipt = document.getElementById('order-help-receipt');
+                if (receipt) receipt.hidden = true;
                 message.value = '';
                 form.classList.remove('stack');
                 form.hidden = true;
