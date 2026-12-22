@@ -30,9 +30,9 @@
     <div class="start-next">
         @if($near !== '')
             <a class="button secondary compact" data-clear href="{{ route('marketplace.public.stories', ['feed' => 'following', 'find' => 1]) }}">Clear search</a>
-        @elseif(!$posts->total())
+        @elseif($posts->isEmpty())
             <a class="button secondary compact" data-explore href="{{ route('marketplace.public.markets') }}">Explore markets</a>
         @endif
-        <a class="button compact" data-open-following @if($posts->total()) data-existing @else hidden @endif href="{{ route('marketplace.public.stories', ['feed' => 'following']) }}">See posts</a>
+        <a class="button compact" data-open-following @if($posts->isNotEmpty()) data-existing @else hidden @endif href="{{ route('marketplace.public.stories', ['feed' => 'following']) }}">See posts</a>
     </div>
 </section>
