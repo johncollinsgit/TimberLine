@@ -72,6 +72,9 @@
 </style>
 @endpush
 @section('content')
+@if(session('repeat_finished'))
+    <span hidden data-repeat-finished="{{ session('repeat_finished') }}"></span>
+@endif
 <div class="page-shell bag">
     @php
         $checkoutCount = count($groups) + count($shopGroups);

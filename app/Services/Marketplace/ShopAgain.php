@@ -21,6 +21,11 @@ final class ShopAgain
         private MarketplaceRates $rates,
     ) {}
 
+    public static function draftOwner(Identity $buyer): string
+    {
+        return hash_hmac('sha256', 'shop-again:'.$buyer->id, config('app.key'));
+    }
+
     public function available(Order $order, Identity $buyer): bool
     {
         return config('marketplace.shop_again') && (int) $order->identity_id === $buyer->id

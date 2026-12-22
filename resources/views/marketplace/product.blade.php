@@ -3,6 +3,7 @@
 @section('content')
 <article class="market-shop shop-good">
     <nav aria-label="Product navigation" class="shop-good-path">
+        @include('marketplace.partials.repeat-return')
         <a href="{{ route('marketplace.public.shop') }}" data-shop-origin>Shop</a><span aria-hidden="true">/</span>
         <a href="{{ route('marketplace.public.maker', $listing->maker->slug) }}">{{ $listing->maker->name }}</a>
     </nav>
