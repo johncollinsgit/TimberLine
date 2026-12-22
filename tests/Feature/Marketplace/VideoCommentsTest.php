@@ -485,3 +485,33 @@ it('keeps a stale or inaccessible question out of the player and never clears un
     $this->assertDatabaseHas('marketplace_customer_notifications', ['identity_id' => $this->other->id, 'event_key' => $event->event_key, 'read_at' => null]);
     $this->get($alerts)->assertDontSee($open)->assertDontSeeText($question->body);
 })->with(['membership', 'blocked', 'file', 'comments off', 'edition']);
+
+test('blocked questions and child answers stay out of Shorts, totals and old discussion links', function () {
+    $third = Identity::create(['email' => 'neutral@example.test', 'active' => true]);
+    $make = fn ($author, $text, $parent = null) => CommunityEntry::create([
+        'request_key' => (string) Str::uuid(), 'identity_id' => $author->id, 'actor_kind' => 'customer',
+        'video_id' => $this->film->id, 'video_revision' => 2, 'public_name' => 'Member', 'body' => $text,
+        'parent_id' => $parent?->id, 'status' => 'published', 'published_at' => now()->subMinute(),
+    ]);
+    $root = $make($this->other, 'Where do you find the clay?');
+    $child = $make($third, 'Upstate South Carolina.', $root);
+    $visible = $make($third, 'Do you teach classes?');
+    $reply = $make($this->other, 'Try the Saturday workshop.', $visible);
+    $jump = $this->host.'/watch/discussion/';
+    ($this->asMember)($third)->postJson($this->postUrl.'/'.$root->id.'/like', ['video_revision' => 2, 'liked' => true])->assertJsonPath('top', $root->id);
+    ($this->asMember)($this->shopper)->get($jump.$child->id)->assertRedirect();
+    \Illuminate\Support\Facades\DB::table('marketplace_friendships')->insert([
+        'actor_kind' => 'person', 'low_id' => $this->shopper->id, 'high_id' => $this->other->id, 'high_blocked' => true,
+    ]);
+    $this->get($this->page.'?comments='.$this->film->id.'&answer='.$child->id)->assertOk()
+        ->assertSeeText($visible->body)->assertDontSeeText($root->body)->assertDontSeeText($child->body)
+        ->assertDontSeeText($reply->body)->assertDontSee('data-focus-answer', false);
+    $this->get($jump.$root->id)->assertNotFound();
+    $this->get($jump.$child->id)->assertNotFound();
+    $this->get($jump.$reply->id)->assertNotFound();
+    $this->get($jump.$visible->id)->assertRedirect();
+    $summary = fn ($who) => app(\App\Services\Marketplace\VideoEngagement::class)->summary(collect([$this->film]), $who)[$this->film->id];
+    expect($summary($this->shopper)['comments'])->toBe(1)->and($summary(null)['comments'])->toBe(4);
+    $this->postJson($this->postUrl.'/'.$visible->id.'/like', ['video_revision' => 2, 'liked' => true])->assertOk()->assertJsonPath('top', null);
+    expect(\App\Services\Marketplace\TopComment::video($this->film->id, 2))->toBe($root->id);
+});

@@ -1,3 +1,7 @@
+## Maker & Basket · Blocking a profile · December 21, 2026
+
+Use **Profile options** on a shopper’s page to block them. A private shopper can do this without setting a public name. **Friends** lists profiles you blocked and lets you unblock them. Threads and Shorts show only the comments available to the signed-in viewer. Counts, badges and links follow that same rule.
+
 ## Maker & Basket · Past market pages · December 21, 2026
 
 After closing, use **Write a recap** on the organizer dashboard. A shopper can read an approved recap and visit the featured maker directly. A short roster skips the search and city filters. A single maker gets a full-width row. Past dates hide old booth assignments and pickup instructions.

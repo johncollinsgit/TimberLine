@@ -24,7 +24,7 @@ class VideoEngagement
             ->groupBy('video_id', 'video_revision')
             ->selectRaw('video_id, video_revision, count(*) as total, max(case when identity_id = ? then 1 else 0 end) as mine', [$viewer?->id ?? 0])
             ->get()->keyBy(fn ($row) => $row->video_id.':'.$row->video_revision);
-        $comments = CommunityEntry::published($ids)->selectRaw('video_id, video_revision, count(*) as total')
+        $comments = CommunityEntry::published($ids)->forParticipant($viewer)->selectRaw('video_id, video_revision, count(*) as total')
             ->groupBy('video_id', 'video_revision')->get()->keyBy(fn ($row) => $row->video_id.':'.$row->video_revision);
 
         return $videos->mapWithKeys(function (MakerVideo $video) use ($likes, $comments, $viewer) {

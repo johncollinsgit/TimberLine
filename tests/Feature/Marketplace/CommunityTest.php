@@ -715,3 +715,81 @@ test('photo viewer shares visible reactions, paged public comments and the moder
     $this->getJson($url)->assertNotFound();
     $this->getJson($child)->assertNotFound();
 });
+
+test('member blocks apply to discussions, photos, replies and old links in both directions', function () {
+    if (getenv('BLOCK_FIXTURES')) {
+        $this->withVite();
+        config(['marketplace.basket_design_preview' => true]);
+    }
+    $third = Identity::create(['email' => 'potter@example.test', 'active' => true]);
+    $make = fn ($member, $name, $body, $parent = null) => CommunityEntry::create([
+        'request_key' => (string) Str::uuid(), 'identity_id' => $member->id, 'actor_kind' => 'customer',
+        'public_name' => $name, 'body' => $body, 'parent_id' => $parent?->id, 'status' => 'published', 'published_at' => now()->subMinute(),
+    ]);
+    $root = $make($third, 'Mae', 'The first batch of speckled cups is out of the kiln.');
+    $hidden = $make($this->other, 'Alex', 'Can I reserve one for Saturday?', $root);
+    $seen = $make($this->shopper, 'Robin', 'I love the new glaze.', $root);
+    $own = $make($this->shopper, 'Robin', 'I found a matching saucer.');
+    $pending = $make($this->other, 'Alex', 'Which stall?', $own);
+    $pending->update(['status' => 'pending', 'published_at' => null]);
+    $theirPost = $make($this->other, 'Alex', 'See you at the pottery stand.');
+    $orphan = $make($third, 'Mae', 'See you soon!', $theirPost);
+    CommunityPhoto::create(['entry_id' => $theirPost->id, 'alt' => 'Blue cup', 'jpeg' => base64_encode('fixture'),
+        'feature_consented_at' => now(), 'featured_at' => now()]);
+    $thread = $this->community.'/posts/'.$root->id;
+    $link = fn ($entry) => $this->community.'/entries/'.$entry->id;
+    $this->withSession(['marketplace_identity' => $third->id])->postJson($link($hidden).'/like', ['liked' => true])->assertJsonPath('top', $hidden->id);
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $this->get($thread)->assertSeeText($hidden->body);
+    $this->get($link($theirPost).'/photo')->assertOk();
+    DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $this->shopper->id, 'high_id' => $this->other->id, 'low_blocked' => true]);
+    $response = $this->get($thread)->assertOk();
+    if (getenv('BLOCK_FIXTURES')) {
+        $path = storage_path('framework/testing/basket-review');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($path);
+        file_put_contents($path.'/block-thread.html', $response->getContent());
+    }
+    $response->assertSeeText($seen->body)->assertDontSeeText($hidden->body)->assertDontSee($link($hidden), false)->assertViewHas('top', fn ($top) => $top === null);
+    $this->get($this->community)->assertOk()->assertDontSeeText($theirPost->body);
+    $this->get($this->community.'/featured')->assertOk()->assertDontSee('Blue cup');
+    $this->get($this->community.'/featured/'.$theirPost->id.'/photo')->assertNotFound();
+    $this->get($link($theirPost).'/photo')->assertNotFound();
+    $this->getJson($link($theirPost))->assertNotFound();
+    $this->get($link($orphan))->assertNotFound();
+    $this->postJson($link($orphan).'/like', ['liked' => true])->assertNotFound();
+    $this->postJson($link($theirPost).'/like', ['liked' => true])->assertNotFound();
+    $this->postJson($this->community.'/posts/'.$theirPost->id.'/comments', ['request_key' => (string) Str::uuid(), 'actor' => 'customer', 'body' => 'A stale reply'])->assertNotFound();
+    $this->actingAs($this->operator)->post($this->review.'/'.$pending->id, ['action' => 'approve'])->assertConflict();
+    expect($pending->fresh()->status)->toBe('pending');
+    $this->withSession(['marketplace_identity' => $this->other->id])->get($link($own))->assertNotFound();
+    $this->get($thread)->assertSeeText($hidden->body)->assertDontSeeText($seen->body);
+    $this->withSession(['marketplace_identity' => $third->id])->get($thread)->assertSeeText($hidden->body)->assertSeeText($seen->body)->assertViewHas('top', $hidden->id);
+    DB::table('marketplace_friendships')->where('low_id', $this->shopper->id)->update(['low_blocked' => false]);
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->get($link($theirPost).'/photo')->assertOk();
+});
+
+test('blocked comments stop affecting inbox counts and page boundaries in threads and photo viewers', function () {
+    $third = Identity::create(['email' => 'neighbor@example.test', 'active' => true]);
+    $make = fn ($author, $parent = null) => CommunityEntry::create([
+        'request_key' => (string) Str::uuid(), 'identity_id' => $author->id, 'actor_kind' => 'customer',
+        'public_name' => 'Shopper', 'body' => 'A question', 'parent_id' => $parent?->id, 'status' => 'published', 'published_at' => now()->subMinute(),
+    ]);
+    $root = $make($this->shopper);
+    CommunityPhoto::create(['entry_id' => $root->id, 'alt' => 'Teacup', 'jpeg' => base64_encode('fixture')]);
+    $first = $make($this->other, $root);
+    app(\App\Services\Marketplace\MarketplaceNotifications::class)->communityReviewed($first);
+    foreach (range(1, 20) as $i) {
+        $last = $make($third, $root);
+    }
+    $url = $this->community.'/entries/'.$root->id;
+    $link = $this->community.'/entries/'.$last->id;
+    $thread = $this->community.'/posts/'.$root->id;
+    $inbox = $this->market.'/account/notifications';
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->get($link)->assertRedirect($thread.'?page=2#community-'.$last->id);
+    $this->get($inbox)->assertSee('Someone commented on your post.');
+    DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $this->shopper->id, 'high_id' => $this->other->id, 'low_blocked' => true]);
+    $this->get($inbox)->assertOk()->assertDontSee('Someone commented on your post.');
+    $this->get($link)->assertRedirect($thread.'?page=1#community-'.$last->id);
+    $this->getJson($url)->assertOk()->assertJsonPath('total', 20)->assertJsonPath('next', null)->assertJsonPath('comments.19.url', $link);
+    expect(CommunityEntry::forFeed($this->shopper)->findOrFail($root->id)->replies_count)->toBe(20);
+});

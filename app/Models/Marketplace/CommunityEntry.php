@@ -3,6 +3,7 @@
 namespace App\Models\Marketplace;
 
 use App\Services\Marketplace\MakerCircles;
+use App\Services\Marketplace\MakerCommunity;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -87,10 +88,25 @@ class CommunityEntry extends Model
         return $query->visible()->whereHas('photo', fn ($photo) => $photo->whereNotNull('featured_at')->whereNotNull('feature_consented_at'))->with('photo');
     }
 
+    // Scope the signed-in discussion, leaving publication and moderation independent.
+    public function scopeForParticipant(Builder $query, ?Identity $viewer): Builder
+    {
+        if (! $viewer) {
+            return $query;
+        }
+
+        $blocked = app(MakerCommunity::class)->blockedPeople($viewer);
+
+        return $query->whereNotIn('identity_id', clone $blocked)
+            ->where(fn ($rows) => $rows->whereNull('parent_id')
+                ->orWhereNotIn('parent_id', self::query()->select('id')->whereIn('identity_id', $blocked)));
+    }
+
     public function scopeForFeed(Builder $query, ?Identity $viewer): Builder
     {
-        return $query->visible()->with(['photo', 'maker:id,name,slug,image_url,status', 'market:id,name,slug,image_url'])
-            ->withCount(['likes', 'replies' => fn ($replies) => $replies->published()])
+        return $query->visible()->forParticipant($viewer)->with(['photo', 'maker:id,name,slug,image_url,status', 'market:id,name,slug,image_url'])
+            ->withCount(['likes', 'replies' => fn ($replies) => $replies->published()
+                ->when($viewer, fn ($q) => $q->whereNotIn('identity_id', app(MakerCommunity::class)->blockedPeople($viewer)))])
             ->withExists(['likes as viewer_likes' => fn ($likes) => $likes->where('identity_id', $viewer?->id ?? 0)]);
     }
 }

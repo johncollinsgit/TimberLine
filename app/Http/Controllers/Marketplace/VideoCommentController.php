@@ -43,9 +43,9 @@ class VideoCommentController extends Controller
             ? 'Your comment is already public.' : 'Thanks. Your comment is waiting for review.');
     }
 
-    public function show(int $entry): RedirectResponse
+    public function show(Request $request, int $entry): RedirectResponse
     {
-        $item = VideoComments::visible()->with('video')->findOrFail($entry);
+        $item = VideoComments::visible()->forParticipant($this->access->identity($request))->with('video')->findOrFail($entry);
         abort_unless($item->video->commentsEnabled() && $item->video->isPlayable(), 404);
 
         return redirect()->to(VideoComments::discussionUrl($item));
@@ -67,7 +67,7 @@ class VideoCommentController extends Controller
         $viewer = $this->access->identity($request) ?? abort(403);
         $video = MakerVideo::published()->findOrFail($videoId);
         $destination = $this->comments->returnUrl($request, $video);
-        $comment = CommunityEntry::published($videoId)->where('identity_id', '!=', $viewer->id)->findOrFail($entry);
+        $comment = CommunityEntry::published($videoId)->forParticipant($viewer)->where('identity_id', '!=', $viewer->id)->findOrFail($entry);
         try {
             $reason = $reports->reason($request);
         } catch (ValidationException $error) {
