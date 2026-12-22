@@ -1,0 +1,32 @@
+name: Maker and Basket public address
+
+on:
+  pull_request:
+    paths:
+      - cloudflare/maker-basket-entry/**
+      - public/images/marketplace/basket/basket.svg
+      - .github/workflows/maker-basket-entry.yml
+  push:
+    branches: [main]
+    paths:
+      - cloudflare/maker-basket-entry/**
+      - public/images/marketplace/basket/basket.svg
+      - .github/workflows/maker-basket-entry.yml
+
+permissions:
+  contents: read
+
+jobs:
+  entry:
+    name: Public address and recovery links
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: node --test cloudflare/maker-basket-entry/entry.test.mjs
+      - name: Validate the Worker bundle
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: npx --yes wrangler@4.157.0 deploy --dry-run --config cloudflare/maker-basket-entry/wrangler.jsonc

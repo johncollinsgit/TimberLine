@@ -1,0 +1,16 @@
+{
+  "name": "maker-basket-entry",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-08-02",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "makerandbasket.com/*",
+      "zone_name": "makerandbasket.com"
+    }
+  ],
+  "rules": [
+    { "type": "Text", "globs": ["**/basket.svg"], "fallthrough": true }
+  ]
+}

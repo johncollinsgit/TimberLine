@@ -2,6 +2,7 @@
 
 The approved theme uses the original marketplace account and links. Install icons, social cards, emails and saved invitation QR codes carry the same mark. The offline cache keeps only the two generic invitations and public artwork, manifests and fallback page. The public rollout is independent from the alternate hostname and checkout settings.
 
+- The product page uses a chevron and keyboard focus ring for studio pickup hours. The separate Cloudflare deployment adds product links and a recovery page with **Shop goods** and **Find markets**.
 - The organizer dashboard groups date actions under Details, Invite, Roster and Pickups. Switching application modes drops inactive external links from validation.
 - The discussion view keeps photo and name actions together below a full-width reply. A market card shows the date and the next action.
 - Event search loads the first two visible covers immediately. Shorts actions fade in at their final touch positions and close when switching films. The legacy homepage retains its spoken navigation label.

@@ -181,8 +181,12 @@ a.shop-product-link:active .shop-maker-photo { opacity: .9; }
 .studio-pickup summary, .studio-pickup a { display: flex; align-items: center; min-height: 44px; color: var(--leaf); font-weight: 600; }
 .studio-pickup summary { justify-content: space-between; cursor: pointer; }
 .studio-pickup summary::-webkit-details-marker { display: none; }
-.studio-pickup summary::after { content: '+'; font-size: 1.5rem; line-height: 1; }
-.studio-pickup[open] summary::after { content: '−'; }
+.studio-pickup summary::after {
+    content: ''; width: 10px; height: 10px; margin-inline: 10px 6px; flex: none;
+    border: solid currentColor; border-width: 0 2.5px 2.5px 0; transform: translateY(-2px) rotate(45deg);
+}
+.studio-pickup[open] summary::after { transform: translateY(2px) rotate(225deg); }
+.studio-pickup summary:focus-visible { outline: 3px solid var(--leaf); outline-offset: 2px; }
 .studio-pickup p { margin: 0 0 .35rem; }
 .shop-good > section, .maker-appearances { margin-block: 1.5rem; }
 .shop-good > section > h2 { margin-bottom: 1rem; }

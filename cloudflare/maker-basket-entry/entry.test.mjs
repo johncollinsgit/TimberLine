@@ -1,0 +1,85 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { handle } from './src/entry.mjs';
+
+const alias = 'https://makerandbasket.com';
+const primary = 'https://marketsandmakers.com';
+const mark = readFileSync(new URL('../../public/images/marketplace/basket/basket.svg', import.meta.url), 'utf8');
+const render = (path, options) => handle(new Request(alias + path, options), mark);
+
+function check(response, path = null) {
+    assert.equal(response.status, path ? 302 : 404);
+    assert.equal(response.headers.get('location'), path ? primary + path + '#' : null);
+    assert.equal(response.headers.get('set-cookie'), null);
+    assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+    assert.equal(response.headers.get('cache-control'), 'no-store, private');
+    assert.equal(response.headers.get('x-robots-tag'), 'noindex');
+}
+
+test('deployment binds just the additional apex and exposes no preview host', () => {
+    const config = JSON.parse(readFileSync(new URL('./wrangler.jsonc', import.meta.url), 'utf8'));
+    assert.equal(config.workers_dev, false);
+    assert.equal(config.preview_urls, false);
+    assert.deepEqual(config.routes, [{pattern:'makerandbasket.com/*', zone_name:'makerandbasket.com'}]);
+});
+
+test('GET and HEAD keep public destinations, without a new session', () => {
+    for (const path of ['/', '/shop', '/markets', '/makers', '/stories', '/market-feed', '/watch', '/sell', '/seller-fees',
+        '/makers/modern-forestry', '/markets/spring-fair', '/products/wick-trimmer', '/shop/category/candles',
+        '/shop/goods/modern-forestry-nmeiji/candle-wick-trimmer', '/watch/27']) {
+        for (const method of ['GET', 'HEAD']) {
+            const response = render(path, {method, headers:{accept:'text/html'}});
+            check(response, path);
+            assert.equal(response.body, null);
+        }
+    }
+});
+
+test('wrong hosts, unlisted pages, private links and callback requests stop at the edge', () => {
+    for (const host of ['http://makerandbasket.com', 'https://makerandbasket.com:8043', 'https://www.makerandbasket.com', primary]) {
+        check(handle(new Request(host + '/shop'), mark));
+    }
+    for (const path of ['/account', '/checkout', '/cart', '/maker/1', '/organizer/setup', '/up', '/webhooks/stripe',
+        '/account/auth/google/callback?code=example', '/shop?test=1', '/?signature=example', '/makers/alex?utm_source=example',
+        '/watch/live/abc/player', '/watch/0', '/watch/01', '/products/item%2Fprivate', '/products/' + 'a'.repeat(151)]) {
+        check(render(path));
+    }
+    for (const method of ['POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS']) {
+        check(render('/shop', {method}));
+    }
+    for (const headers of [{Authorization:'fixture'}, {'content-length':'4'}, {'transfer-encoding':'chunked'}, {host:'www.makerandbasket.com'}]) {
+        check(render('/shop', {headers}));
+    }
+    check(handle({method:'GET',url:alias + '/shop',headers:new Headers(),body:'fixture'}, mark));
+});
+
+test('the recovery page offers only fixed public links and never echoes the request', async () => {
+    const headers = {accept:'text/html'};
+    const response = render('/account?return_to=example', {headers});
+    check(response);
+    const page = await response.text();
+    assert.ok(page.includes(mark));
+    assert.doesNotMatch(page, /example|return_to|<script|<form|<iframe/);
+    assert.deepEqual([...page.matchAll(/<a href="([^"]+)"/g)].map(m => m[1]), [primary+'/shop', primary+'/markets']);
+    for (const request of [render('/checkout'), render('/checkout', {headers,method:'HEAD'}), render('/shop', {headers,method:'POST'})]) {
+        check(request);
+        assert.equal(request.body, null);
+    }
+});
+
+test('acceptance script checks the public contract without contacting a provider', async t => {
+    const primaryPaths = [];
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+        assert.equal(options.redirect, 'manual');
+        assert.ok(['GET', 'HEAD'].includes(options.method ?? 'GET'));
+        if (url.startsWith(primary + '/')) {
+            primaryPaths.push(url);
+            return new Response('Maker &amp; Basket');
+        }
+        assert.ok(url.startsWith(alias + '/'));
+        return handle(new Request(url, options), mark);
+    });
+    await import('./verify-live.mjs');
+    assert.equal(primaryPaths.length, 4);
+});
