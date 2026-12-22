@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 
 class MemberSession
 {
-    public const SHOPPER_RETURN = '/^(?:bag|following|orders|(?:comment|entry|receipt|again|reviewed)-[1-9][0-9]{0,17}|review-[1-9][0-9]{0,17}-[1-9][0-9]{0,17})$/D';
+    public const SHOPPER_RETURN = '/^(?:following|orders|(?:comment|entry|receipt|again|reviewed)-[1-9][0-9]{0,17}|review-[1-9][0-9]{0,17}-[1-9][0-9]{0,17})$/D';
 
     public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_store', 'return_clip', 'return_to'];
 
@@ -75,11 +75,16 @@ class MemberSession
             return ['return_clip' => $clip];
         }
         $view = $intent['return_to'] ?? null;
-        if (is_string($view) && preg_match(self::SHOPPER_RETURN, $view)) {
+        if (self::acceptsShopperReturn($view)) {
             return ['return_to' => $view];
         }
 
         return [];
+    }
+
+    public static function acceptsShopperReturn(mixed $view): bool
+    {
+        return is_string($view) && ($view === 'bag' || preg_match(self::SHOPPER_RETURN, $view) === 1);
     }
 
     public static function orderSignIn(string $view, int $status = 302): RedirectResponse
