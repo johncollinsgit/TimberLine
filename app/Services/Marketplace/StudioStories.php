@@ -21,7 +21,10 @@ final class StudioStories
         abort_unless(MarketOrganizer::where('identity_id', $identity->id)->where('market_id', $marketId)
             ->where('status', 'approved')->exists(), 403);
 
-        return $this->publicMarkets()->findOrFail($marketId);
+        $event = $this->publicMarkets()->findOrFail($marketId);
+        app(MarketNotices::class)->attach($event->newCollection([$event]));
+
+        return $event;
     }
 
     private function publicMarkets(): \Illuminate\Database\Eloquent\Builder
@@ -114,7 +117,10 @@ final class StudioStories
         if (($kind === 'recap') !== $ended) {
             throw ValidationException::withMessages(['story_format' => 'The market date changed. Open the date again to choose a post.']);
         }
-        $vendor = $request->integer('vendor');
+        if ($kind === 'introduction' && $market->hasCancellationNotice) {
+            throw ValidationException::withMessages(['story_format' => 'This market was canceled. Share a market update instead.']);
+        }
+        $vendor = $market->hasCancellationNotice ? 0 : $request->integer('vendor');
         $makers = array_map('intval', $input['vendors'] ?? []);
         if ($makers) {
             if ($this->vendors($market, $makers)->count() !== count($makers)) {
@@ -152,8 +158,13 @@ final class StudioStories
 
     public function lineupNotice(CommunityEntry $entry, array $links): ?string
     {
-        if (($entry->story_context['format'] ?? null) === 'introduction'
-            && ($links['event']['ended'] ?? true) === false && ! isset($links['vendor'])) {
+        if (($entry->story_context['format'] ?? null) !== 'introduction') {
+            return null;
+        }
+        if ($links['event']['cancelled'] ?? false) {
+            return 'This market date was canceled.';
+        }
+        if (($links['event']['ended'] ?? true) === false && ! isset($links['vendor'])) {
             return 'This maker is no longer listed for this date.';
         }
 
@@ -223,6 +234,15 @@ final class StudioStories
             'url' => $eventUrl,
         ];
 
+        // Dates without an assigned booth need the same notice check as booth links.
+        if (! $ended && empty($vendor['booth'])) {
+            app(MarketNotices::class)->attach($event->newCollection([$event]));
+        }
+        if ($event->hasCancellationNotice) {
+            $links['event']['cancelled'] = true;
+            unset($links['vendor']);
+        }
+
         return $links;
     }
 
@@ -239,6 +259,9 @@ final class StudioStories
             return null;
         }
         $links ??= $this->links($entry);
+        if (($entry->story_context['format'] ?? null) === 'introduction' && ($links['event']['cancelled'] ?? false)) {
+            return 'This market was canceled. Share a market update instead.';
+        }
         if (isset($entry->story_context['product']) && ! isset($links['product'])) {
             return 'This product is unavailable. Change or remove the link.';
         }

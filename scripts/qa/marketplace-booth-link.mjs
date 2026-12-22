@@ -6,11 +6,12 @@ import {chromium, expect, webkit} from '@playwright/test';
 
 const root = resolve('public');
 const fixture = 'storage/framework/testing/basket-review/booth-link-';
-const pages = Object.fromEntries(['post', 'before', 'after'].map(name =>
+const pages = Object.fromEntries(['post', 'before', 'after', 'cancelled-post', 'cancelled-date', 'cancelled-mine', 'cancelled-editor'].map(name =>
     [name, readFileSync(fixture + name + '.html', 'utf8')]));
 const booth = new URL(pages.post.match(/href="([^"]+\?maker=cedar#directory)"/)[1]);
 const post = new URL(pages.post.match(/href="([^"]+\/community\/posts\/\d+)#comments"/)[1]);
 const noFocus = new URL(booth.pathname + '#directory', booth);
+const mine = new URL('/community/mine', post);
 
 for (const [engine, width] of [[webkit, 320], [webkit, 390], [chromium, 1440]]) {
     const browser = await engine.launch();
@@ -19,13 +20,23 @@ for (const [engine, width] of [[webkit, 320], [webkit, 390], [chromium, 1440]]) 
             reducedMotion:'reduce', serviceWorkers:'block'});
         page.setDefaultTimeout(6000);
         const errors = [];
+        let cancelled = false;
         page.on('pageerror', error => errors.push(error.message));
         await page.route('**/*', route => {
             const request = route.request();
             const url = new URL(request.url());
-            if (url.origin !== booth.origin || request.method() !== 'GET') return route.abort();
+            if (url.origin !== booth.origin) return route.abort();
+            if (url.pathname.match(/^\/organizer\/markets\/\d+\/story$/)) {
+                if (request.method() === 'POST') {
+                    return route.fulfill({contentType:'text/plain',body:'Captured organizer update'});
+                }
+                return route.fulfill({contentType:'text/html',body:pages['cancelled-editor']});
+            }
+            if (request.method() !== 'GET') return route.abort();
+            if (url.pathname === mine.pathname) return route.fulfill({contentType:'text/html',body:pages['cancelled-mine']});
             if (url.pathname === booth.pathname || url.pathname === post.pathname) {
-                const name = url.pathname === post.pathname ? 'post' : url.search ? 'after' : 'before';
+                const name = url.pathname === post.pathname ? (cancelled ? 'cancelled-post' : 'post')
+                    : cancelled ? 'cancelled-date' : url.search ? 'after' : 'before';
                 return route.fulfill({contentType:'text/html',body:pages[name]});
             }
             const file = resolve(root,'.' + decodeURIComponent(url.pathname));
@@ -77,8 +88,37 @@ for (const [engine, width] of [[webkit, 320], [webkit, 390], [chromium, 1440]]) 
         await card.waitFor({state:'hidden'});
         await page.waitForURL(booth.href);
         await expect(photoCard.getByRole('link',{name:/Clay Studio/})).toBeFocused();
+
+        cancelled = true;
+        await page.goto(post.href);
+        const entry = page.locator('article.community-entry').first();
+        await shot('cancelled-post');
+        await expect(entry.getByText('Market canceled', {exact:true})).toBeVisible();
+        await expect(entry.getByRole('link',{name:/Find booth|Visit maker/})).toHaveCount(0);
+        await expect(entry.getByText('Fresh off the lathe!', {exact:true})).toBeHidden();
+        await entry.getByText('Original post', {exact:true}).click();
+        await expect(entry.getByText('Fresh off the lathe!', {exact:true})).toBeVisible();
+        const date = entry.getByRole('link',{name:/Market details/});
+        assert.ok((await date.boundingBox()).height >= 44);
+        await date.click();
+        await page.waitForURL(url => url.pathname === booth.pathname && !url.search && !url.hash);
+        await expect(page.getByRole('status').filter({hasText:'Closed for storms.'})).toBeVisible();
+        await expect(page.getByText('Booth C12', {exact:true})).toHaveCount(0);
+
+        await page.goto(mine.href);
+        await page.getByRole('link',{name:'Fix post',exact:true}).click();
+        const form = page.locator('[data-studio-post]');
+        await expect(form.getByRole('textbox',{name:'Your update'})).toHaveValue('Fresh off the lathe!');
+        await form.getByRole('textbox',{name:'Your update'}).fill('We will announce a new date soon.');
+        await shot('organizer-edit');
+        const submission = page.waitForRequest(request => request.method() === 'POST' && request.isNavigationRequest());
+        await form.getByRole('button',{name:'Save for review'}).click();
+        const submitted = (await submission).postData();
+        assert.match(submitted, /name="story_format"\r\n\r\nupdate/);
+        assert.match(submitted, /We will announce a new date soon\./);
+        assert.doesNotMatch(submitted, /name="vendor"/);
         assert.deepEqual(errors,[]);
-        console.log(engine.name(),width,'introduction, current booth, focused roster and maker details passed');
+        console.log(engine.name(),width,'booth, public cancellation and organizer edit passed');
     } finally {
         await browser.close();
     }
