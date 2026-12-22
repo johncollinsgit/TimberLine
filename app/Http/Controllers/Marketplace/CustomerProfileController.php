@@ -54,4 +54,19 @@ class CustomerProfileController extends Controller
             'Content-Type' => 'image/jpeg', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
         ]);
     }
+
+    public function saveTown(Request $request, MarketplaceAccess $access)
+    {
+        $identity = $access->identity($request);
+        abort_unless($identity, 403);
+        $data = $request->validateWithBag('nearby', ['town' => 'required|string|max:100']);
+
+        DB::transaction(function () use ($identity, $data): void {
+            $shopper = Identity::whereKey($identity->id)->where('active', true)->lockForUpdate()->firstOrFail();
+            DB::table('marketplace_customer_profiles')->updateOrInsert(['identity_id' => $shopper->id], ['town' => $data['town']]);
+        });
+
+        return redirect()->route('marketplace.public.stories', ['feed' => 'following', 'find' => 1])
+            ->withFragment('feed')->with('status', 'Town saved.');
+    }
 }

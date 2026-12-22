@@ -223,6 +223,7 @@ if (config('marketplace.host')) {
             ->whereIn('path', array_keys(AccountController::PATHS))->whereIn('provider', ['facebook', 'google'])
             ->middleware('throttle:12,10,mm-social-start')->name('join.oauth');
         Route::post('/account/profile', [\App\Http\Controllers\Marketplace\CustomerProfileController::class, 'save'])->middleware('throttle:30,1')->name('account.profile');
+        Route::post('/account/profile/town', [\App\Http\Controllers\Marketplace\CustomerProfileController::class, 'saveTown'])->middleware('throttle:30,1')->name('account.profile.town');
         Route::get('/account/photo', [\App\Http\Controllers\Marketplace\CustomerProfileController::class, 'photo'])->name('account.photo');
         Route::get('/account', [AccountController::class, 'index'])->name('account');
         Route::match(['get', 'post'], '/account/auth/{provider}', [CommunityLoginController::class, 'start'])->whereIn('provider', ['google', 'facebook'])->middleware('throttle:12,10,mm-social-start')->name('oauth.start');
