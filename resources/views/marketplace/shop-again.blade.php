@@ -8,18 +8,18 @@
     $selectable = $items->filter(fn ($item) => !empty($item['options']));
     // A single unavailable choice already has an instruction beside its controls.
     $priorGroup = $review[$items->keys()->first()]['group'] ?? null;
-    $inlineChange = $items->count() === 1 && $review !== null && !isset($items->first()['options'][$priorGroup]);
+    $inlineChange = $items->count() === 1 && $priorGroup && $selectable->isNotEmpty() && !isset($items->first()['options'][$priorGroup]);
 @endphp
 <div class="shop-again">
     <header>
         <div><h1>Shop again</h1><small>From order {{ $order->number }}</small></div>
         <a href="{{ route('marketplace.public.account.order', $order->id) }}" class="button secondary">View order</a>
     </header>
-    @if($errors->repeat->any() && !$inlineChange)
-        <p class="repeat-change" role="alert">{{ $errors->repeat->first() }}</p>
+    @if($reviewNotice && !$inlineChange)
+        <p class="repeat-change" role="alert">{{ $reviewNotice }}</p>
     @endif
     @unless($ready)<p class="notice">Checkout is paused. You can still visit the shops below.</p>@endunless
-    <form action="{{ route('marketplace.public.account.shop-again', $order->id) }}" method="post" data-shop-again>
+    <form action="{{ route('marketplace.public.account.shop-again', ['id' => $order->id, 'review' => $reviewId]) }}" method="post" data-shop-again>
         @csrf
         <input type="hidden" name="attempt" value="{{ $attempt }}">
         <div class="repeat-items">
@@ -33,7 +33,7 @@
                     $photo = $product?->images[0] ?? $order->itemPhoto($line);
                     $original = $item['units'];
                     $included = $review === null || isset($review[$id]);
-                    $groupKey = $review[$id]['group'] ?? $item['preferred'];
+                    $groupKey = isset($review[$id]) ? $review[$id]['group'] : $item['preferred'];
                     $preferred = isset($choices[$groupKey]) ? $groupKey : null;
                     $limit = $choices[$preferred]['limit'] ?? 99;
                     $quantity = $review[$id]['quantity'] ?? min($limit, $original);

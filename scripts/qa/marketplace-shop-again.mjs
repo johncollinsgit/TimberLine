@@ -8,9 +8,11 @@ import {resolve, sep} from 'node:path';
 const assets = resolve('public');
 const output = process.env.BASKET_PREVIEW_OUTPUT;
 if (output) mkdirSync(output, {recursive:true});
-const html = Object.fromEntries(['before','receipt','form','bag','event','multi','stale','revised','closed','only','partial','shop'].map(name =>
+const html = Object.fromEntries(['before','receipt','form','bag','event','multi','stale-before','stale','revised','closed','only','partial','shop'].map(name =>
     [name, readFileSync('storage/framework/testing/basket-review/again-' + name + '.html', 'utf8')]));
 const again = new URL(html.receipt.match(/href="([^"]+\/orders\/\d+\/shop-again)"/)[1]);
+const reviewUrls = Object.fromEntries(['stale','revised','closed'].map(name =>
+    [name, html[name].match(/<form action="([^"]+)" method="post" data-shop-again>/)[1]]));
 const order = again.href.slice(0, -'/shop-again'.length);
 const cart = new URL('/cart', again).href;
 
@@ -32,13 +34,14 @@ for (const engine of [chromium, webkit]) {
                 const request = route.request();
                 const url = new URL(request.url());
                 if (request.isNavigationRequest()) {
-                    if (request.method() === 'POST' && url.href === again.href) {
+                    if (request.method() === 'POST' && (url.href === again.href || Object.values(reviewUrls).includes(url.href))) {
                         submissions.push(new URLSearchParams(request.postData()));
                         return route.fulfill({contentType:'text/html', body:'<p>Selection captured</p>'});
                     }
-                    const name = url.href === again.origin+'/makers/cedar-grove-studio?section=products' ? 'shop'
+                    const review = Object.keys(reviewUrls).find(name => reviewUrls[name] === url.href);
+                    const name = review || (url.href === again.origin+'/makers/cedar-grove-studio?section=products' ? 'shop'
                         : url.href === order ? (state === 'before' ? 'before' : 'receipt')
-                        : url.href === cart ? 'bag' : url.href === again.href ? state : null;
+                        : url.href === cart ? 'bag' : url.href === again.href ? state : null);
                     if (!name) return route.abort();
                     return route.fulfill({contentType:'text/html', body:html[name]});
                 }
@@ -79,7 +82,8 @@ for (const engine of [chromium, webkit]) {
             };
             const send = async () => {
                 const count = submissions.length;
-                await Promise.all([page.waitForResponse(r => r.request().method() === 'POST' && r.url() === again.href), submit.tap()]);
+                const action = await page.locator('[data-shop-again]').getAttribute('action');
+                await Promise.all([page.waitForResponse(r => r.request().method() === 'POST' && r.url() === action), submit.tap()]);
                 await page.getByText('Selection captured').waitFor();
                 assert.equal(submissions.length, count + 1);
                 return submissions.at(-1);
@@ -202,8 +206,8 @@ for (const engine of [chromium, webkit]) {
             assert.equal(reservation.get(key+'[accepted]['+group+']'), '1');
             assert.equal(reservation.get(key+'[offers]['+group+']').length, 64);
 
-            state = 'revised';
-            await page.goto(again.href);
+            await page.goto(reviewUrls.revised);
+            await page.reload();
             await summary(2, '$27.00');
             assert.ok(await pickup.isChecked());
             assert.ok(await agree.isEnabled() && !await agree.isChecked());
@@ -251,8 +255,13 @@ for (const engine of [chromium, webkit]) {
             const selected = await send();
             assert.equal(selected.get(second), '2');
             assert.equal([...selected.keys()].some(field => field.startsWith(key+'[')), false);
-            state = 'stale';
+            state = 'stale-before';
             await page.goto(again.href);
+            await summary(2, '$29.70');
+            assert.equal(await include.first().isChecked(),true);
+            await check('stale-before');
+            await page.goto(reviewUrls.stale);
+            await page.reload();
             await summary(3, '$48.60');
             assert.equal(await include.first().isChecked(),false);
             assert.equal(await quantity.last().inputValue(),'3');
@@ -261,8 +270,7 @@ for (const engine of [chromium, webkit]) {
             assert.equal(retry.get(second),'3');
             assert.ok(![...retry.keys()].some(field=>field.startsWith(key+'[')));
 
-            state = 'closed';
-            await page.goto(again.href);
+            await page.goto(reviewUrls.closed);
             await summary(2, '$27.00', true);
             assert.equal(await page.locator('input[type=radio]:checked').count(),0);
             await check('closed');

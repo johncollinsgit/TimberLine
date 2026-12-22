@@ -411,14 +411,15 @@ test('event pickup requires fresh terms, valid quantities and an open deadline a
     $payload['items'][$id]['quantity'] = 2;
     $market->update(['address' => '300 Market Street, Easley, SC']);
     $this->postJson($this->again, $payload)->assertUnprocessable()->assertJsonValidationErrors('items');
-    $this->post($this->again, $payload)->assertRedirect($this->again);
-    $revised = $this->get($this->again)->assertOk()->assertSee('300 Market Street')->assertSee('value="2" required', false);
+    $reviewUrl = $this->post($this->again, $payload)->assertRedirectContains($this->again.'?review=')->headers->get('Location');
+    $revised = $this->get($reviewUrl)->assertOk()->assertSee('300 Market Street')->assertSee('value="2" required', false);
+    $this->get($reviewUrl)->assertOk()->assertSee('value="2" required', false)->assertSeeText('Review the updated pickup details');
     shopAgainCapture('revised', $revised);
     $market->update(['address' => $location->address]);
     $this->travelTo(app(EventPickupOffers::class)->offerCutoff($offer), function () use ($payload): void {
         $this->get($this->again)->assertOk()->assertDontSee('Pickup · Saturday Market')->assertSee('Ship to me');
-        $this->post($this->again, $payload)->assertRedirect($this->again);
-        $closed = $this->get($this->again)->assertOk()->assertSee('Choose a new delivery option.')->assertDontSee('I agree to these pickup terms');
+        $reviewUrl = $this->post($this->again, $payload)->assertRedirectContains($this->again.'?review=')->headers->get('Location');
+        $closed = $this->get($reviewUrl)->assertOk()->assertSee('Choose a new delivery option.')->assertDontSee('I agree to these pickup terms');
         shopAgainCapture('closed', $closed);
         $this->postJson($this->again, $payload)->assertUnprocessable()->assertJsonValidationErrors('items');
     });
@@ -482,7 +483,7 @@ test('a repeat shipping checkout freezes fresh amounts and leaves the original p
     $this->getJson($this->base.'/checkout/'.$uuid)->assertOk()->assertJson(['finished' => true]);
     $this->get($this->bag)->assertOk()->assertDontSee($this->tool->title);
 });
-test('a stale price sends the shopper back to the same selection and quantities with fresh offers', function (): void {
+test('a stale price keeps the same selection and quantities through refresh with fresh offers', function (): void {
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
         $this->withVite();
     }
@@ -491,18 +492,47 @@ test('a stale price sends the shopper back to the same selection and quantities 
     unset($payload['items'][$this->line->id]);
     $payload['items'][$second->id]['quantity'] = '3';
     $this->other->update(['price_cents' => 1800]);
-    $this->from($this->again)->post($this->again, $payload)->assertRedirect($this->again)->assertSessionHasErrorsIn('repeat', 'items');
-    $review = $this->get($this->again)->assertOk();
+    $url = $this->from($this->again)->post($this->again, $payload)->assertRedirectContains($this->again.'?review=')->headers->get('Location');
+    $this->get($url)->assertOk()->assertSee('Review the updated price and delivery for Ceramic candle holder.');
+    $normal = $this->get($this->again)->assertOk()->assertDontSee('Review the updated price and delivery');
+    expect($normal->viewData('review'))->toBeNull();
+    shopAgainCapture('stale-before', $normal);
+    $review = $this->get($url)->assertOk();
     shopAgainCapture('stale', $review);
     $review->assertSee('Review the updated price and delivery for Ceramic candle holder.')->assertSee('$16.20 each')->assertSee('value="3" required', false);
+    expect($review->viewData('review'))->toBe([$second->id => ['quantity' => '3', 'group' => 'shipping']]);
     expect(session('marketplace_cart', []))->toBe([]);
     $fresh = shopAgainForm($review);
     expect($fresh['items'][$second->id]['offers']['shipping'])->not->toBe($payload['items'][$second->id]['offers']['shipping']);
     unset($fresh['items'][$this->line->id]);
     $fresh['items'][$second->id]['quantity'] = '3';
-    $this->post($this->again, $fresh)->assertRedirect($this->bag);
+    $this->post($url, $fresh)->assertRedirect($this->bag);
     expect(array_keys(session('marketplace_cart')))->toBe([$this->other->id.':shipping'])
         ->and(session('marketplace_cart')[$this->other->id.':shipping']['quantity'])->toBe(3);
+    $this->get($url)->assertOk()->assertSeeText('This review expired.')->assertDontSeeText('Review the updated price and delivery');
+    $this->post($url, $fresh)->assertRedirect($this->bag);
+    expect(session('marketplace_cart')[$this->other->id.':shipping']['quantity'])->toBe(3);
+});
+
+test('repeat purchase recovery is scoped to a single form in the signed-in browser and expires', function (): void {
+    $first = shopAgainForm($this->get($this->again)->assertOk());
+    $second = shopAgainForm($this->get($this->again)->assertOk());
+    $first['items'][$this->line->id]['quantity'] = '3';
+    $second['items'][$this->line->id]['quantity'] = '4';
+    $this->tool->update(['price_cents' => 1800]);
+    $a = $this->post($this->again, $first)->assertRedirectContains('?review=')->headers->get('Location');
+    $b = $this->post($this->again, $second)->assertRedirectContains('?review=')->headers->get('Location');
+    expect($a)->not->toBe($b);
+    $this->get($b)->assertOk()->assertSee('$16.20 each')->assertSee('value="4" required', false);
+    $this->tool->update(['price_cents' => 2000]);
+    $this->get($a)->assertOk()->assertSee('$18.00 each')->assertSee('value="3" required', false)->assertDontSee('value="4" required', false);
+    $this->withSession(['marketplace_identity' => $this->seller->id])->get($a)->assertNotFound();
+    $this->withSession(['marketplace_identity' => $this->buyer->id]);
+    $this->travel(30)->minutes();
+    $expired = $this->get($a)->assertOk()->assertSeeText('This review expired. Choose what you’d like to add.');
+    expect($expired->viewData('review'))->toBe([])
+        ->and($expired->viewData('reviewId'))->toBeNull()->and(session('marketplace_cart', []))->toBe([]);
+    Http::assertNothingSent();
 });
 
 test('a previous pickup never silently becomes shipping', function (): void {
