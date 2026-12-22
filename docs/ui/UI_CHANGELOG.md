@@ -1,3 +1,7 @@
+## Maker & Basket · Pickup shortcut · December 22, 2026
+
+Ready orders show a pickup code button on the order list. It opens the exact item on the private receipt and keeps the destination through sign-in. Add a receipt now sits with the other purchase tools below the list.
+
 ## Maker & Basket · Blocking a profile · December 21, 2026
 
 Use **Profile options** on a shopper’s page to block them. A private shopper can do this without setting a public name. **Friends** lists profiles you blocked and lets you unblock them. Threads and Shorts show only the comments available to the signed-in viewer. Counts, badges and links follow that same rule.

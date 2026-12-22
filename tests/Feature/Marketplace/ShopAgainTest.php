@@ -22,6 +22,7 @@ use App\Models\TenantPaymentAccount;
 use App\Services\Marketplace\EventPickupOffers;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCatalog;
+use App\Services\Marketplace\MarketplaceFulfillment;
 use App\Services\Marketplace\MarketplaceHostedShopify;
 use App\Services\Marketplace\MarketplaceRates;
 use Illuminate\Routing\RouteCollection;
@@ -168,12 +169,18 @@ test('a signed-out buyer returns to the same order without replaying a shopping 
     Mail::fake();
     $this->flushSession();
     $account = $this->base.'/account';
+    if ($target === 'pickup') {
+        $this->order->update(['group_key' => 'pickup:6']);
+        $this->line->update(['fulfillment_status' => 'ready', 'fulfilled_at' => null]);
+    }
     $path = match ($target) {
         'again' => $this->again,
         'receipt' => $this->receipt,
         'orders' => $account.'/orders',
+        'pickup' => $this->receipt.'?pickup='.$this->line->id.'#pickup-item-'.$this->line->id,
     };
-    $context = ['role' => 'customer', 'return_to' => $target.($target === 'orders' ? '' : '-'.$this->order->id)];
+    $destination = $target === 'orders' ? $target : $target.'-'.$this->order->id;
+    $context = ['role' => 'customer', 'return_to' => $target === 'pickup' ? $destination.'-'.$this->line->id : $destination];
     $login = $account.'?'.http_build_query($context);
     $guest = $this->get($path);
     $guest->assertRedirect($login);
@@ -205,7 +212,60 @@ test('a signed-out buyer returns to the same order without replaying a shopping 
     }
     shopAgainCapture('resumed-'.$target, $page);
     expect(session('marketplace_cart', []))->toBe([])->and(Order::count())->toBe(1)->and(StockReservation::count())->toBe(0);
-})->with(['receipt', 'again', 'orders'])->with(['password', 'email']);
+})->with(['receipt', 'again', 'orders', 'pickup'])->with(['password', 'email']);
+
+test('a ready order opens its exact pickup item directly and resumes safely after sign-in', function (): void {
+    $fixture = getenv('PICKUP_SHORTCUT_FIXTURES');
+    if ($fixture) {
+        $this->withVite();
+    }
+    $capture = function (string $name, TestResponse $response) use ($fixture): void {
+        if ($fixture) {
+            $directory = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($directory);
+            File::put($directory.'/pickup-shortcut-'.$name.'.html', $response->getContent());
+        }
+    };
+    $this->order->update(['group_key' => 'pickup:6', 'fulfillment_details' => ['pickup' => [
+        'name' => 'Cedar Grove Studio', 'address' => '10 Example Lane, Easley, SC', 'instructions' => 'Use the studio door.',
+    ]]]);
+    $this->line->update(['fulfillment_status' => 'ready', 'fulfilled_at' => null]);
+    $pending = shopAgainPurchase($this->order, $this->candle, 2400);
+    $pending->update(['fulfillment_status' => 'unfulfilled', 'fulfilled_at' => null]);
+    $orders = $this->base.'/account/orders';
+    $page = $this->get($orders)->assertOk();
+    $code = app(MarketplaceFulfillment::class)->pickupCode($this->line);
+    $url = $this->receipt.'?pickup='.$this->line->id.'#pickup-item-'.$this->line->id;
+    $capture('orders', $page->assertHeaderContains('Cache-Control', 'no-store')->assertSee('class="buyer-quick-pickup"', false)
+        ->assertSee($url, false)->assertDontSee($code));
+    $capture('code', $this->get($url)->assertOk()->assertHeaderContains('Cache-Control', 'no-store')->assertSee($code)
+        ->assertSeeText('Directions')->assertSeeText('Use the studio door.'));
+    $this->get($this->receipt.'?pickup=99999999')->assertNotFound();
+    $this->get($this->receipt.'?pickup[]=1')->assertUnprocessable();
+    $pending->update(['fulfillment_status' => 'ready']);
+    $this->get($orders)->assertOk()->assertSeeText('Show pickup codes')->assertDontSee($code);
+    $pending->update(['fulfillment_status' => 'unfulfilled']);
+    $this->flushSession();
+    $return = 'pickup-'.$this->order->id.'-'.$this->line->id;
+    $site = $this->base.'/account';
+    $login = $site.'?role=customer&return_to='.$return;
+    $this->get($url)->assertRedirect($login)->assertDontSee($code);
+    $capture('login', $this->get($login)->assertOk()->assertDontSee($code));
+    IdentityFactor::create(['identity_id' => $this->buyer->id, 'version' => 1, 'password_hash' => Hash::make('local-only-example')]);
+    $this->post($site.'/password', ['role' => 'customer', 'return_to' => $return, 'email' => $this->buyer->email, 'password' => 'local-only-example'])
+        ->assertRedirect($url);
+    $this->get($url)->assertOk()->assertSee($code);
+    $this->line->update(['fulfillment_status' => 'fulfilled', 'fulfilled_at' => now()]);
+    $capture('stale', $this->get($url)->assertOk()->assertDontSee($code)->assertSeeText('Pickup code no longer available.')
+        ->assertSeeText('Collected'));
+    $capture('collected', $this->get($orders)->assertOk()->assertDontSeeText('Show pickup code')->assertDontSee($code));
+    $this->line->update(['fulfillment_status' => 'ready', 'fulfilled_at' => null, 'refunded_quantity' => 1]);
+    $this->get($url)->assertOk()->assertDontSee($code)->assertSeeText('Pickup code no longer available.');
+    $this->flushSession();
+    $this->withSession(['marketplace_identity' => $this->seller->id])->get($url)->assertNotFound()->assertDontSee($code);
+    expect(session('marketplace_cart', []))->toBe([])->and(StockReservation::count())->toBe(0);
+    Http::assertNothingSent();
+});
 
 test('a private order link never grants access or adds to a bag', function (string $case) {
     $account = $this->base.'/account';

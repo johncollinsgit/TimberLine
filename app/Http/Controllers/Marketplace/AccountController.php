@@ -359,13 +359,17 @@ class AccountController extends Controller
 
     public function order(Request $request, int $id, MarketplaceAccess $access, OrderFeedback $feedback, MarketPassport $passport)
     {
+        $pickup = $request->query('pickup');
+        abort_unless($pickup === null || (is_string($pickup) && preg_match('/^[1-9][0-9]{0,17}$/D', $pickup)), 422);
         $identity = $access->identity($request);
         if (! $identity) {
             abort_if($request->expectsJson(), 403);
 
-            return MemberSession::orderSignIn('receipt-'.$id);
+            return MemberSession::orderSignIn($pickup === null ? 'receipt-'.$id : 'pickup-'.$id.'-'.$pickup);
         }
         $order = Order::forBuyer($identity)->with('lines.maker', 'lines.eventPickup.market', 'lines.returns')->findOrFail($id);
+        $pickupItem = $pickup === null ? null : $order->lines->find((int) $pickup);
+        abort_if($pickup !== null && ! $pickupItem, 404);
         foreach ($order->lines as $line) {
             $line->setRelation('order', $order);
             $line->eventPickup?->setRelation('line', $line);
@@ -373,6 +377,7 @@ class AccountController extends Controller
 
         return response()->view('marketplace.order', [
             'order' => $order,
+            'pickupItem' => $pickupItem,
             'feedback' => $feedback->forOrder($order, $identity),
             'progress' => $passport->receipt($identity, $order),
             'shopAgain' => app(\App\Services\Marketplace\ShopAgain::class)->available($order, $identity),

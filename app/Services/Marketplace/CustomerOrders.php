@@ -17,6 +17,11 @@ final class CustomerOrders
 {
     private const ZONE = 'America/New_York';
 
+    public static function pickupUrl(int $orderId, int $lineId): string
+    {
+        return route('marketplace.public.account.order', ['id' => $orderId, 'pickup' => $lineId]).'#pickup-item-'.$lineId;
+    }
+
     public function __construct(private PurchaseHistory $history, private VerifiedMarketSale $booths) {}
 
     public function forBuyer(Identity $buyer): array

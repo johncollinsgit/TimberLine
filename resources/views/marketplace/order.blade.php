@@ -48,7 +48,10 @@
         && $line->quantity > $line->refunded_quantity && !$line->fulfilled_at
         && (!$line->eventPickup || $line->eventPickup->status === 'reserved');
 @endphp
-<section class="panel">
+<section class="panel" id="pickup-item-{{ $line->id }}">
+@if($pickupItem?->id === $line->id && !$ready)
+    <p class="pickup-code-ended">Pickup code no longer available.</p>
+@endif
 @if($ready)
     <div class="pickup-pass">
         <strong>Ready for pickup</strong>

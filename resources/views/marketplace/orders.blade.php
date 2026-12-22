@@ -11,7 +11,6 @@
     <header>
         <a href="{{ route('marketplace.public.account') }}">Account</a>
         <h1>Your orders</h1>
-        <a href="{{ route('marketplace.public.purchases') }}#add-receipt">Add a receipt</a>
     </header>
     @if($orders->count())
     <section class="ms-directory ms-orders" aria-label="Order history">
@@ -24,7 +23,8 @@
                     $thumbnail = $first['photo'] ?? ($owner?->status === 'approved' ? $owner->avatarUrl() : null);
                     $more = count($order['items']) - 1;
                     $collected = ($basketPreview ?? false) && ($order['collected'] ?? false);
-                    $ready = collect($order['items'])->contains('ready',true);
+                    $readyItems = collect($order['items'])->where('ready', true);
+                    $ready = $readyItems->isNotEmpty();
                 @endphp
                 <details class="mm-record" data-mm-detail="purchase-{{ $loop->iteration }}" data-mm-status="{{ $ready ? 'ready':'clear' }}">
                     <summary>
@@ -121,6 +121,15 @@
                         @endif
                     </div>
                 </details>
+                @if($ready)
+                    @php($pickup = $readyItems->first())
+                    <div class="buyer-quick-pickup">
+                        <span>{{ $readyItems->count() > 1 ? $readyItems->count().' items ready' : ($pickup['market_name'] ?? $pickup['location'] ?? $pickup['title']) }}</span>
+                        <a class="button compact" href="{{ \App\Services\Marketplace\CustomerOrders::pickupUrl($order['id'], $pickup['line']) }}">
+                            {{ $readyItems->count() === 1 ? 'Show pickup code' : 'Show pickup codes' }}<span class="sr-only"> for order {{ $order['number'] }}</span>
+                        </a>
+                    </div>
+                @endif
             @endforeach
         </div>
     </section>
@@ -145,6 +154,7 @@
     <nav class="buyer-more" aria-label="More purchases">
         <a href="{{ route('marketplace.public.purchases') }}">Makers I’ve bought from</a>
         <a href="{{ route('marketplace.public.channel.receipts') }}">Shopify receipts</a>
+        <a href="{{ route('marketplace.public.purchases') }}#add-receipt">Add a receipt</a>
     </nav>
 </div>
 @endsection

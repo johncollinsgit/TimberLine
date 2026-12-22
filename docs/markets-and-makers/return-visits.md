@@ -262,7 +262,11 @@ Apply the RSVP choices and application alert migrations before enabling these pa
 
 ### Signed-out shoppers opening an order
 
-An Orders, receipt or Shop again link keeps its destination through sign-in. Only the view name and numeric order reference travel with sign-in. Check the signed-in buyer again before redirecting. A missing or unrelated receipt opens the buyer’s own Orders with a neutral notice. Older guest receipts remain viewable by the verified buyer. They cannot start Shop again. The separate Shopify receipt flow remains unchanged.
+Ready orders have a **Show pickup code** button outside the details panel. The order list never renders the code itself. The button opens the exact item on the private receipt, including after password or email sign-in. The receipt rechecks ownership and readiness on every request. A collected or refunded item shows its current status and the old link no longer reveals a code. Orders with multiple ready items link to the first ready item, with the other ready items following on the receipt.
+
+Build Vite, run ShopAgainTest with PICKUP_SHORTCUT_FIXTURES=1, then run node scripts/qa/marketplace-pickup-shortcut.mjs. NativeMarketplaceTest also uses the existing maker handoff action on an isolated test order and verifies the link before and after collection.
+
+An Orders, receipt, pickup or Shop again link keeps its destination through sign-in. Only the view name and numeric order or line references travel with sign-in. Check the signed-in buyer again before redirecting. A missing or unrelated receipt opens the buyer’s own Orders with a neutral notice. Older guest receipts remain viewable by the verified buyer. They cannot start Shop again. The separate Shopify receipt flow remains unchanged.
 
 Returning to the review page refreshes the offer. Do not replay a submission, accept pickup terms, add merchandise or start checkout during sign-in. A priced native bag shows the current net amount beside the item, using the same line discounts as the summary. Held payments keep their frozen values.
 
