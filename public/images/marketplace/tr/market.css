@@ -250,11 +250,15 @@ nav a.mediaLink,.homeTR{margin-right:0}
 @media(prefers-reduced-motion:reduce){.market-scenes.cycling img{transition:none}}
 #scene-motion{position:absolute;top:10px;right:10px;min-height:44px;font-size:13px;letter-spacing:.01em;padding:0 16px;border-radius:24px;color:white;background:#141933cc;z-index:2}
 #scene-motion:focus-visible{outline:3px solid white;outline-offset:2px}
-.venue-follow button,.attendance button,.attendance a{border:1px solid #bcc0d1;background:white;color:var(--ink);font-size:14px;border-radius:10px;min-height:44px;padding:8px 15px}
+.venue-follow{display:flex;align-items:stretch;gap:6px}
+.venue-follow button,.venue-see-updates,.attendance button,.attendance a{border:1px solid #bcc0d1;background:white;color:var(--ink);font-size:14px;border-radius:10px;min-height:44px;padding:8px 15px}
+.venue-follow .venue-see-updates{display:inline-flex;align-items:center;justify-content:center;text-align:center;text-decoration:none}
 .venue-follow button[aria-pressed=true],.attendance button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:white}
-.venue-follow button:hover,.attendance button:hover,.attendance a:hover{box-shadow:0 0 0 1px var(--ink)}
+.venue-follow:has(.venue-see-updates) button[aria-pressed=true]{background:white;color:var(--ink)}
+.venue-follow .venue-see-updates{background:var(--ink);border-color:var(--ink);color:white}
+.venue-follow button:hover,.venue-see-updates:hover,.attendance button:hover,.attendance a:hover{box-shadow:0 0 0 1px var(--ink)}
 .sidewrap .venue-follow{margin-top:16px}
-.sidewrap .venue-follow button{width:100%}
+.sidewrap .venue-follow>*{flex:1 1 auto}
 .mobile-actions{display:none}
 .upcoming li{min-width:0;padding-right:10px}
 .upcoming li:last-child{padding-right:0}
@@ -271,7 +275,8 @@ nav a.mediaLink,.homeTR{margin-right:0}
 @media(max-width:900px){
  .mobile-actions{display:flex;gap:10px;width:100%;grid-column:1 / -1;margin-top:16px}
  .mobile-actions>*{flex:1}
- .mobile-actions .venue-follow button,.mobile-actions .outline{height:46px;width:100%;padding:6px;font-size:14px}
+ .mobile-actions .venue-follow button,.mobile-actions .venue-see-updates,.mobile-actions .outline{min-height:46px;width:100%;padding:6px;font-size:14px}
+ .mobile-actions .venue-follow:has(.venue-see-updates){flex:2 1 0}
 }
 @media(max-width:780px){
  .market-scenes{border-radius:12px}
@@ -292,9 +297,9 @@ nav a.mediaLink,.homeTR{margin-right:0}
  #saved{min-width:35px}
 }
 @media(max-width:370px){
- .mobile-actions .venue-follow button,.mobile-actions .outline{font-size:12px;letter-spacing:-.01em}
+ .mobile-actions .venue-follow button,.mobile-actions .venue-see-updates,.mobile-actions .outline{font-size:13px}
  .mobile-actions{gap:7px}
- .mobile-actions .venue-follow{flex:1.12}
+ .mobile-actions .venue-follow:not(:has(.venue-see-updates)){flex:1.12}
  .upcoming li .attendance a,.upcoming li .attendance button{min-width:64px;padding:6px;font-size:12px}
  .upcoming time{width:38px}.upcoming li .event-details{gap:6px}
  nav:has(.mediaLink) .tagline{font-size:10px;max-width:62px}

@@ -73,24 +73,26 @@ class StorefrontController extends Controller
 
         $following = $request->query('feed') === 'following';
         $identity = $access->identity($request);
-        $posts = $feed->page($identity, $following);
+        $pages = $feed->page($identity, $following);
+        ['posts' => $posts, 'feedPage' => $feedPage, 'feedCursor' => $feedCursor, 'nextPage' => $nextPage] = $pages;
         $followedMakers = $identity ? DB::table('marketplace_maker_follows')
             ->where('identity_id', $identity->id)->whereIn('maker_id', $posts->pluck('maker.id'))
             ->pluck('maker_id')->flip() : collect();
         $reactions = app(VideoEngagement::class)->summary($posts->where('kind', 'video')->pluck('record'), $identity);
         $feedScope = hash_hmac('sha256', 'feed:'.(int) $following.':'.($identity?->id ?? 'guest'), config('app.key'));
-        $invitation = $feed->invitation($posts, $identity, $following);
-        $data = compact('reactions', 'posts', 'following', 'identity', 'followedMakers', 'feedScope', 'invitation');
+        $invitation = $following ? null : $feed->invitation($posts, $identity, false);
+        $data = $pages + compact('reactions', 'following', 'identity', 'followedMakers', 'feedScope', 'invitation');
 
         // Fetch just the next group of posts. The same URL still works as a normal link.
         if ($request->wantsJson()) {
             $response = response()->json([
-                'page' => $posts->currentPage(), 'scope' => $feedScope, 'next' => $posts->nextPageUrl(),
+                'page' => $feedPage, 'scope' => $feedScope, 'next' => $nextPage,
                 'html' => view('marketplace.partials.feed-entries', $data)->render(),
             ]);
         } else {
-            $starting = $following && $identity && $posts->onFirstPage()
-                && ($posts->total() === 0 || $request->query('find') === '1');
+            $firstPage = $feedPage === 1 && $feedCursor === null;
+            $starting = $following && $identity && $firstPage
+                && ($posts->isEmpty() || $request->query('find') === '1');
             $near = $starting ? trim($request->validate(['near' => 'nullable|string|max:100'])['near'] ?? '') : '';
             $makers = $starting ? $feed->firstFollows($identity, $near)
                 : Maker::query()->where('status', 'approved')
@@ -98,13 +100,13 @@ class StorefrontController extends Controller
                     ->when($following, fn ($query) => $query->whereIn('id', DB::table('marketplace_maker_follows')
                         ->where('identity_id', $identity?->id ?? 0)->select('maker_id')))
                     ->orderBy('name')->orderBy('id')->limit(4)->get();
-            if (config('marketplace.return_study_members') && $posts->total() === 0 && $starting && $near === '' && $makers->isNotEmpty()) {
+            if (config('marketplace.return_study_members') && $posts->isEmpty() && $starting && $near === '' && $makers->isNotEmpty()) {
                 $request->attributes->set('study_suggestions', ['slots' => $makers->count(), 'new' => $makers->where('new_nearby', true)->count()]);
             }
-            $localAd = ! $following && $posts->onFirstPage() && $posts->isNotEmpty()
+            $localAd = ! $following && $firstPage && $posts->isNotEmpty()
                 ? app(\App\Services\Marketplace\MarketplaceLocalAds::class)->placement($request) : null;
             $authors = $identity ? app(\App\Services\Marketplace\CommunityAuthors::class)->postChoices($identity) : collect();
-            $response = response()->view('marketplace.stories', $data + compact('makers', 'localAd', 'authors', 'starting', 'near'));
+            $response = response()->view('marketplace.stories', $data + compact('makers', 'localAd', 'authors', 'starting', 'near', 'firstPage'));
         }
 
         return $response->header('Cache-Control', 'private, no-store')->header('Vary', 'Accept');
@@ -327,7 +329,9 @@ class StorefrontController extends Controller
         $maker = Maker::where('status', 'approved')->where('slug', $slug)->firstOrFail();
         $identity = $access->identity($request);
         abort_unless($identity, 403);
-        $context = $request->validate(['following' => 'required|boolean', 'feed' => 'sometimes|in:all,following', 'posts' => 'sometimes|integer|min:1', 'post_anchor' => ['sometimes', 'regex:/^post-(maker|video|listing)-[0-9]+$/D']]);
+        $context = $request->validate(['following' => 'required|boolean', 'feed' => 'sometimes|in:all,following',
+            'posts' => 'sometimes|integer|min:1', 'post_anchor' => ['sometimes', 'regex:/^post-(maker|video|listing)-[0-9]+$/D'],
+            'after' => ['sometimes', 'regex:/^[A-Za-z0-9_-]{1,250}$/D']]);
         if ($request->boolean('following')) {
             abort_if(app(MakerCommunity::class)->blockedShops($identity)->where('maker_id', $maker->id)->exists(), 404);
             app(MakerFollows::class)->follow($identity, $maker);
@@ -340,7 +344,8 @@ class StorefrontController extends Controller
         }
 
         if (isset($context['feed'])) {
-            $params = array_filter(['feed' => $context['feed'] === 'following' ? 'following' : null, 'posts' => $context['posts'] ?? null]);
+            $params = array_filter(['feed' => $context['feed'] === 'following' ? 'following' : null, 'posts' => $context['posts'] ?? null,
+                'after' => $context['feed'] === 'following' ? ($context['after'] ?? null) : null]);
             $fragment = $context['feed'] === 'following' && ! $request->boolean('following') ? 'feed' : ($context['post_anchor'] ?? 'feed');
 
             return redirect()->to(route('marketplace.public.stories', $params).'#'.$fragment);
