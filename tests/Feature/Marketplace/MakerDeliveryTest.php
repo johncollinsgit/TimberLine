@@ -55,6 +55,23 @@ beforeEach(function () {
     $this->location = PickupLocation::create(['name' => 'Town square', 'address' => 'Main Street', 'instructions' => 'Walk up', 'shopify_location_gid' => 'gid://shopify/Location/556', 'active' => true]);
 });
 
+it('lets the maker choose or remove the time zone used for ship-date estimates', function () {
+    ($this->saveDelivery)([...$this->methods, 'method' => 'shipping'])->assertRedirect($this->url.'?step=origin');
+    $origin = ['name' => 'Alex Maker', 'street1' => '100 Example St', 'city' => 'Easley', 'state' => 'SC', 'zip' => '29640', 'phone' => '8645550198'];
+    $form = ['action' => 'origin', 'origin' => $origin];
+    ($this->fixture)('ship-estimate-origin-before', $this->get($this->url.'?step=origin')->assertOk()->assertSeeText('Prep time only'));
+    ($this->saveDelivery)($form + ['shipping_timezone' => 'Not/a/zone'])->assertSessionHasErrors('shipping_timezone');
+    expect(($this->setup)())->not->toHaveKey('shipping_timezone');
+    ($this->saveDelivery)($form + ['shipping_timezone' => 'America/New_York'])->assertRedirect($this->url.'?step=boxes');
+    expect(($this->setup)())->toMatchArray(['shipping_timezone' => 'America/New_York', 'processing_days' => 3]);
+    ($this->fixture)('ship-estimate-origin-after', $this->get($this->url.'?step=origin')->assertOk()->assertSee('value="America/New_York" selected', false));
+    ($this->saveDelivery)($form)->assertRedirect($this->url.'?step=boxes');
+    expect(($this->setup)()['shipping_timezone'])->toBe('America/New_York');
+    ($this->saveDelivery)($form + ['shipping_timezone' => ''])->assertRedirect($this->url.'?step=boxes');
+    expect(($this->setup)()['shipping_timezone'])->toBeNull();
+    Http::assertNothingSent();
+});
+
 it('imports only selected Shopify CSV weights as suggestions, confirms delivery per size, and keeps separate stock', function () {
     $url = route('marketplace.public.bring', $this->maker->id);
     $file = UploadedFile::fake()->createWithContent('shirt.csv',

@@ -16,6 +16,7 @@ for (const engine of [chromium, webkit]) {
             const page=await browser.newPage({viewport:{width,height:width>800?900:844},serviceWorkers:'block'});
             page.setDefaultTimeout(5000);
             const errors=[], writes=[];
+            let shipping = false;
             page.on('pageerror', e=>errors.push(e.message));
             await page.route('**/*',async route=>{
                 const req=route.request(),url=new URL(req.url());
@@ -27,10 +28,16 @@ for (const engine of [chromium, webkit]) {
                     if(url.pathname.startsWith('/marketplace/operations/quality/')) return route.fulfill({contentType:'text/plain',body:'OK'});
                     return route.abort();
                 }
-                if(url.pathname==='/maker/1/quality') return html(url.searchParams.has('review')?'answered':url.searchParams.has('order')?'timing-appeal':'score');
+                if(url.pathname==='/maker/1/quality') {
+                    if (url.searchParams.has('shipping')) {
+                        shipping = true;
+                        return html(url.searchParams.get('shipping') === 'before' ? 'scan-before' : 'scan-after');
+                    }
+                    return html(url.searchParams.has('review')?'answered':url.searchParams.has('order')?'timing-appeal':'score');
+                }
                 if(url.pathname==='/account/notifications') return html(url.searchParams.has('before')?'alerts-before':'alert');
-                if(url.pathname==='/maker/1/quality/timing') return html('timing-list');
-                if(url.pathname==='/maker/1/quality/timing/1') return html('timing-detail');
+                if(url.pathname==='/maker/1/quality/timing') return html(shipping ? 'scan-orders' : 'timing-list');
+                if(url.pathname==='/maker/1/quality/timing/1') return html(shipping ? 'scan-detail' : 'timing-detail');
                 if (url.pathname==='/maker/1') return html(url.searchParams.has('before')?'before':'tools');
                 if (url.pathname==='/marketplace/operations/quality') return html('queue');
                 const path=resolve('public','.'+url.pathname);
@@ -107,6 +114,18 @@ for (const engine of [chromium, webkit]) {
             assert.equal(await page.getByRole('link',{name:'Notifications, 1 unread',exact:true}).count(),0);
             await page.getByText('Team reply',{exact:true}).evaluate(node => node.scrollIntoView({block:'center'}));
             await capture('answered');
+            await page.goto(origin+'/maker/1/quality?shipping=before');
+            await page.getByText('Timing unavailable for 1 order.',{exact:false}).waitFor();
+            await capture('shipping-before');
+            await page.goto(origin+'/maker/1/quality?shipping=after');
+            await page.getByText('1 of 1 with timing evidence were on time.',{exact:false}).waitFor();
+            await capture('shipping-after');
+            await page.getByRole('link',{name:'Review order timing'}).click();
+            await page.getByRole('link',{name:/MM-PRIVATE/}).click();
+            await page.getByText('Carrier scans confirm it shipped on time',{exact:true}).waitFor();
+            assert.ok(await page.getByText('Last package scanned',{exact:true}).isVisible());
+            assert.ok(await page.getByText('Fri, Dec 18 EST',{exact:true}).isVisible());
+            await capture('shipping-detail');
             assert.deepEqual(errors,[]);
             console.log(engine.name(),width,'passed');
             await page.close();

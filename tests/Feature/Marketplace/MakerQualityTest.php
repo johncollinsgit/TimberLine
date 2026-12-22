@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Marketplace\Audit;
+use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\EventPickupLine;
 use App\Models\Marketplace\Identity;
@@ -84,7 +85,13 @@ function qualityReply($buyer, $maker, $vendor, $days)
 
 it('requires complete timing and independent activity, then recalculates after a report or refund', function () {
     expect(($this->snapshot)())->toMatchArray(['orders' => 1, 'shoppers' => 1, 'timed' => 0, 'meets' => false]);
-    qualityPickup($this->line);
+    $checkout = Checkout::create(['uuid' => Str::uuid(), 'session_hash' => hash('sha256', 'mixed-quality'), 'provider' => 'stripe',
+        'group_key' => 'shipping', 'status' => 'paid', 'expires_at' => now(), 'paid_at' => now()->subDay(),
+        'snapshot' => ['lines' => [['listing_id' => $this->line->listing_id, 'maker_id' => $this->maker->id,
+            'shipping_estimate' => ['version' => 1, 'weekdays' => 2, 'timezone' => 'America/New_York']]]]]);
+    $this->order->update(['checkout_id' => $checkout->id, 'fulfillment_details' => ['fedex_tracking' => [$this->line->id => [
+        ['number' => '1234567891', 'first_carrier_scan_at' => now()->subHour()->toIso8601String()],
+    ]]]]);
     $buyers = [$this->buyer];
     for ($i = 1; $i < 10; $i++) {
         if ($i < 5) {
@@ -132,24 +139,53 @@ it('excludes missing evidence, internal activity, review holds and unfinished li
     expect(($this->snapshot)()['timed'])->toBe(0);
 });
 
-it('shows shipping scan coverage only when every retained package has a recorded scan', function () {
-    $this->order->update(['group_key' => 'shipping']);
+it('uses the original ship date and a verified scan for every retained package before scoring timing', function () {
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-22 15:00 UTC'));
+    $checkout = Checkout::create(['uuid' => Str::uuid(), 'session_hash' => hash('sha256', 'shipping-quality'), 'provider' => 'stripe',
+        'group_key' => 'shipping', 'status' => 'paid', 'expires_at' => now(),
+        'paid_at' => '2026-12-17 22:00:00', 'snapshot' => ['lines' => []]]);
+    $this->order->update(['group_key' => 'shipping', 'checkout_id' => $checkout->id]);
     $this->line->update(['tracking_number' => 'MAKER123']);
     expect(($this->snapshot)())->toMatchArray(['shipped' => 1, 'carrierScanned' => 0, 'timed' => 0]);
     $this->withSession($this->ownerSession)->get($this->url)->assertOk()->assertSeeText('Shipped orders with carrier scans')->assertSeeText('0 of 1');
     ($this->fixture)($this->url, 'scan-before');
 
     $packages = [$this->line->id => [
-        ['number' => '1234567890', 'status' => 'delivered', 'first_carrier_scan_at' => now()->subHour()->toIso8601String()],
+        ['number' => '1234567890', 'status' => 'delivered', 'first_carrier_scan_at' => '2026-12-18T19:00:00+00:00'],
         ['number' => '1234567892', 'status' => 'in_transit'],
     ]];
     $this->order->update(['fulfillment_details' => ['fedex_tracking' => $packages]]);
     expect(($this->snapshot)())->toMatchArray(['shipped' => 1, 'carrierScanned' => 0, 'timed' => 0]);
-    $packages[$this->line->id][1]['first_carrier_scan_at'] = now()->subMinutes(30)->toIso8601String();
+    $packages[$this->line->id][1]['first_carrier_scan_at'] = '2026-12-19T04:59:00+00:00';
     $this->order->update(['fulfillment_details' => ['fedex_tracking' => $packages]]);
     expect(($this->snapshot)())->toMatchArray(['shipped' => 1, 'carrierScanned' => 1, 'timed' => 0]);
-    $this->get($this->url)->assertOk()->assertSeeText('1 of 1')->assertSeeText('Shipping timing is unscored.');
+    $detail = $this->url.'/timing/'.$this->order->id;
+    $this->get($detail)->assertOk()->assertSeeText('No estimated ship date saved at checkout');
+    $estimate = ['version' => 1, 'weekdays' => 1, 'timezone' => 'America/New_York'];
+    $checkout->update(['snapshot' => ['lines' => [
+        ['maker_id' => $this->maker->id + 100, 'listing_id' => $this->line->listing_id, 'shipping_estimate' => ['weekdays' => 0] + $estimate],
+        ['maker_id' => $this->maker->id, 'listing_id' => $this->line->listing_id, 'shipping_estimate' => $estimate],
+    ]]]);
+    expect(($this->snapshot)())->toMatchArray(['shipped' => 1, 'carrierScanned' => 1, 'timed' => 1, 'onTime' => 1]);
+    $this->get($detail)->assertOk()->assertSeeText('Estimated ship date')->assertSeeText('Fri, Dec 18 EST')
+        ->assertSeeText('Last package scanned')->assertSeeText('Carrier scans confirm it shipped on time')
+        ->assertDontSee($this->buyer->email)->assertDontSee('1234567890');
     ($this->fixture)($this->url, 'scan-after');
+    ($this->fixture)($this->url.'/timing', 'scan-orders');
+    ($this->fixture)($detail, 'scan-detail');
+    $asOf = \Carbon\CarbonImmutable::parse('2026-12-18 23:00 UTC');
+    expect(app(MakerQuality::class)->orderTiming($this->order->fresh(), collect([$this->line]), $asOf))->toBeNull();
+
+    $packages[$this->line->id][1]['first_carrier_scan_at'] = '2026-12-19T05:00:00+00:00';
+    $this->order->update(['fulfillment_details' => ['fedex_tracking' => $packages]]);
+    expect(($this->snapshot)())->toMatchArray(['timed' => 1, 'onTime' => 0]);
+    $this->get($detail)->assertOk()->assertSeeText('Carrier scanned a package after the estimated ship date');
+    $this->post($this->url, $this->payload + ['order_id' => $this->order->id])->assertRedirect($this->url);
+    $evidence = Operation::where('kind', MakerQuality::APPEAL)->sole()->payload['timing_order'];
+    expect($evidence['result'])->toBe('Late')->and($evidence['lines'][0]['state'])->toBe('shipping_late');
+    $packages[$this->line->id][1]['first_carrier_scan_at'] = '2026-12-17T21:59:59+00:00';
+    $this->order->update(['fulfillment_details' => ['fedex_tracking' => $packages]]);
+    expect(($this->snapshot)())->toMatchArray(['carrierScanned' => 0, 'timed' => 0, 'onTime' => 0]);
 });
 
 it('restricts access and preserves a private human review across refreshes and retries', function () {
@@ -243,7 +279,8 @@ it('shows unavailable timing reasons and keeps an order from being attached outs
     $other = $this->line->replicate()->fill(['maker_id' => 999, 'provider_line_gid' => 'other-maker-line', 'title' => 'Other maker item']);
     $other->save();
     $detail = $this->url.'/timing/'.$this->order->id;
-    $this->withSession($this->ownerSession)->get($detail)->assertOk()->assertSee('Shipping timing is outside this preview')->assertDontSee('Other maker item');
+    $this->withSession($this->ownerSession)->get($detail)->assertOk()
+        ->assertSee('No estimated ship date saved at checkout')->assertDontSee('Other maker item');
     $this->order->update(['group_key' => 'pickup:studio']);
     $this->get($detail)->assertOk()->assertSee('Shop pickup timing is outside this preview');
     qualityPickup($this->line);

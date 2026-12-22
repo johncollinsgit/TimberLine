@@ -104,7 +104,7 @@ final class ReturnReport
         $orders = Order::forBuyer($member)->where('identity_id', $member->id)->where('test_mode', false)
             ->where('review_required', false)->whereIn('status', ['paid', 'partially_refunded', 'refunded'])
             ->where('total_cents', '>', 0)->whereBetween('created_at', [$since, $end])
-            ->with(['lines.maker', 'lines.eventPickup', 'lines.returns'])->orderBy('created_at')->orderBy('id')->get();
+            ->with(['checkout:id,group_key,snapshot,paid_at', 'lines.maker', 'lines.eventPickup', 'lines.returns'])->orderBy('created_at')->orderBy('id')->get();
         $first = null;
         $again = false;
         foreach ($orders as $order) {
@@ -121,7 +121,7 @@ final class ReturnReport
                 continue;
             }
             $counts['fulfilled']++;
-            $ready = $this->quality->orderTiming($kept);
+            $ready = $this->quality->orderTiming($order, $kept, $end);
             if ($ready !== null) {
                 $counts['timed']++;
                 $counts['onTime'] += (int) $ready;

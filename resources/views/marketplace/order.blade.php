@@ -40,6 +40,7 @@
 @foreach($lines as $line)
 @php
     $leadTime = $checkoutLines->get($line->listing_id)['lead_time'] ?? null;
+    $shipBy = \App\Services\Marketplace\MakerShippingSetup::shipBy($order->checkout, $checkoutLines->get($line->listing_id));
     $ready = $order->canShowPickupCode($line);
     $collected = $isPickup && $line->collectedAtPickup();
     $activePickup = $isPickup && !$order->review_required && $order->status === 'paid'
@@ -77,12 +78,13 @@
     </p>
 @endif
 @if((!$isPickup && (!$compactReceipt || filled($leadTime))) || ($activePickup && !$ready && filled($leadTime)))
-    @include('marketplace.partials.order-estimate', ['leadTime' => $leadTime])
+    @include('marketplace.partials.order-estimate', ['leadTime' => $leadTime, 'shipBy' => $shipBy])
 @endif
 @if(empty($order->fulfillment_details['fedex_tracking'][$line->id]) && !$collected && !($isPickup && $line->fulfillment_status === 'ready'))
     <span class="badge">{{ match (true) {
         $activePickup && $line->fulfillment_status === 'unfulfilled' => 'Not ready yet',
         $line->tracking_number && $line->fulfilled_at && $order->group_key === 'shipping' => 'Handoff reported by maker',
+        $shipBy && !$order->review_required && $line->fulfillment_status === 'unfulfilled' => 'Preparing to ship',
         default => ucfirst($line->fulfillment_status),
     } }}</span>
 @endif

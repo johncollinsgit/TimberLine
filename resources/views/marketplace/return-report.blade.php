@@ -36,11 +36,11 @@
             ['Shopper liked a timely answer', 'helpful', 'questions'],
         ], 'Public shopper comments with a question mark get 48 hours for an answer from the featured maker. An open means the asker loaded that reply. A like is the shopper’s signal that it helped.'],
         ['Orders', [
-            ['Ready by market opening', 'onTime', 'timed'],
+            ['On-time fulfillment', 'onTime', 'timed'],
             ['Orders with timing evidence', 'timed', 'fulfilled'],
             ['Orders with refunds', 'refunded', 'paid'],
             ['Order problems reported', 'issues', 'paid'],
-        ], 'Each order counts once. Shipping and missing pickup times stay outside the on-time rate. Refunds include partial item refunds. Problems come from the private order help form.'],
+        ], 'Each order counts once. Compare market readiness and shipping with the original deadline when timing is known. Refunds include partial item refunds. Problems come from private order help.'],
         ['Discovery and alerts', [
             ['New shops in suggestions', 'new', 'slots'],
             ['Video alerts muted', 'muted', 'joined'],

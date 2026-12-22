@@ -30,11 +30,11 @@
             <div><dt>Fulfilled orders</dt><dd>{{ $score['orders'] }} of 10</dd></div>
             <div><dt>Independent shoppers</dt><dd>{{ $score['shoppers'] }} of 5</dd></div>
             <div>
-                <dt>Ready on time</dt>
+                <dt>On-time fulfillment</dt>
                 <dd>{{ $score['timed'] ? floor(1000 * $score['onTime'] / $score['timed']) / 10 .'%' : 'Unknown' }} · Goal 95%</dd>
                 @if($score['orders'])
                     <dd class="mq-detail">
-                        @if($score['timed']){{ $score['onTime'] }} of {{ $score['timed'] }} ready by market opening.@endif
+                        @if($score['timed']){{ $score['onTime'] }} of {{ $score['timed'] }} with timing evidence were on time.@endif
                         @if($score['orders'] > $score['timed'])
                             Timing unavailable for {{ $score['orders'] - $score['timed'] }} {{ Str::plural('order', $score['orders'] - $score['timed']) }}.
                         @endif
@@ -50,7 +50,7 @@
         <details>
             <summary>What counts?</summary>
             <p>Each paid order from a signed-in shopper counts once after your items are fulfilled. We skip test orders, your team’s purchases, full refunds and orders under review.</p>
-            <p>For market pickup, we compare the first ready time for every item with market opening. For shipping, we report scan coverage when every package has a verified scan. Shipping timing is unscored.</p>
+            <p>Market pickups use the first ready time. Shipped orders use each package’s first carrier scan and the ship date saved at checkout. Timing stays unknown when evidence is missing.</p>
             <p>A week counts when the original poster likes your public reply in Community or Watch. Weeks start Monday in UTC.</p>
             <p>Reviews and ads have no effect. This preview gives no public badge or search boost.</p>
         </details>
