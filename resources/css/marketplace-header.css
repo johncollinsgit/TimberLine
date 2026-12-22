@@ -166,12 +166,6 @@
         border-top: 1px solid var(--line);
         padding-top: 4px;
     }
-    .market-more-nav .mobile-support > summary::after {
-        content: "+";
-        margin-left: auto;
-        font-size: 20px;
-    }
-    .market-more-nav .mobile-support[open] > summary::after { content: "−"; }
     .market-more-nav .mobile-support > div {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));

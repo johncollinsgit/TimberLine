@@ -9,8 +9,6 @@
 .mm-console .listing-entry details { margin:0; padding:0; border:0; background:none }
 .mm-console .listing-entry details summary { display:flex; align-items:center; gap:8px; list-style:none; cursor:pointer; min-height:44px; padding:0; font-size:14px; font-weight:550 }
 .mm-console .listing-entry details summary::-webkit-details-marker { display:none }
-.mm-console .listing-entry details summary::after { content:"+"; font:500 21px/1 var(--sans,sans-serif) }
-.mm-console .listing-entry details[open] summary::after { content:"−" }
 .mm-console .listing-entry .listing-media { background:#f6f6f0; padding:12px 12px 0; border-radius:12px }
 .mm-console .listing-entry .listing-media small { display:block; color:#576159; font-size:12px; margin:7px 0 0 }
 .mm-console .listing-media [role=alert]:not(:empty) { display:block; font-size:14px; color:#993c27; padding-bottom:10px }

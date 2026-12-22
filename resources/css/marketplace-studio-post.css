@@ -125,8 +125,6 @@
     display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:46px; list-style:none; font-weight:650; font-size:15px; padding:11px 12px;
 }
 .community-page :is(.network-style,.studio-withdraw,.network-members,.friend-controls details)>summary::-webkit-details-marker { display:none }
-.community-page :is(.network-style,.studio-withdraw,.network-members,.friend-controls details,.network-circle .community-compose,.studio-authors+details)>summary::after,.community-page.network-circle #discussion+details>summary::after { content:'+'; font:700 22px/1 var(--sans); margin-left:auto; flex:none }
-.community-page :is(.network-style,.studio-withdraw,.network-members,.friend-controls details,.network-circle .community-compose,.studio-authors+details)[open]>summary::after,.community-page.network-circle #discussion+details[open]>summary::after { content:'−' }
 .community-page .studio-withdraw { margin-top:9px }
 .studio-post :is(input,select,textarea,button,a) { scroll-margin-block:80px 96px }
 .studio-feature { display:flex; align-items:center; gap:12px; line-height:1.35 }

@@ -1,0 +1,33 @@
+/* Native disclosure controls share a chevron. Leave action menus and quantity controls alone. */
+:is(
+    .customer-account .account-settings details,
+    .market-more-nav .mobile-support,
+    .market-phone-nav .mobile-support,
+    .home-ad-details,
+    .mm-console .listing-entry details,
+    .me-dates, .me-pickup, .me-credits,
+    .mm-main .mm-record, .mm-more-tools, .mm-funds details,
+    .od-work .section-box, .od-name-check,
+    .maker-quality details,
+    .mm-chooser .mc-options,
+    .mh-main .ms-catalog :is(.ms-config, .ms-setting),
+    .mh-main :is(.ma-agreement, .mf-dashboard, .mf-statement) details,
+    .community-page :is(.network-style, .studio-withdraw, .network-members, .friend-controls details, .network-circle .community-compose, .studio-authors + details),
+    .community-page.network-circle :where(#discussion) + details,
+    [data-maker-guide] .guide-options details
+) > summary::after,
+.mc-row [data-expand]::after {
+    content: '';
+    display: inline-block;
+    box-sizing: border-box;
+    width: 11px;
+    height: 11px;
+    flex: none;
+    margin-inline: auto 6px;
+    border: solid currentColor;
+    border-width: 0 2.5px 2.5px 0;
+    transform: var(--disclosure-angle, translateY(-2px) rotate(45deg));
+}
+details[open] > summary::after, .mc-row [data-expand][aria-expanded=true]::after {
+    --disclosure-angle: translateY(2px) rotate(225deg);
+}

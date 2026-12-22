@@ -134,8 +134,6 @@
 .home-local-ad .home-ad-details { margin: 0; padding: 0; border: 0; }
 .home-ad-details summary { display: flex; align-items: center; gap: 5px; list-style: none; min-height: 32px; font: 600 14px/1.25 var(--sans); color: #234c3c; cursor: pointer; }
 .home-ad-details summary::-webkit-details-marker { display: none; }
-.home-ad-details summary::after { content: '+'; font-size: 20px; }
-.home-ad-details[open] summary::after { content: '−'; }
 .home-track .shop-maker-card .shop-price { font-size: 18px; margin-bottom: 4px; }
 .home-track.market-product-grid .shop-save-action::before { width: 31px; height: 31px; }
 .home-track .shop-maker-icon img { width: 31px; height: 31px; }

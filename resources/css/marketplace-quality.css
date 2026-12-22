@@ -36,8 +36,6 @@
 .mm-console .maker-quality :is(.mq-detail,details p,small) { grid-column: 1/-1; color: #506151; font-size: 14px; font-weight: 400; }
 .maker-quality summary { display: flex; justify-content: space-between; cursor:pointer; align-items: center; min-height: 50px; font-weight: 650; }
 .maker-quality summary::-webkit-details-marker { display: none; }
-.maker-quality summary::after { content: '+'; font-size: 22px; }
-.maker-quality [open] > summary::after { content: '−'; }
 .mm-console .maker-quality details p { margin-bottom: 12px; }
 .mm-console .maker-quality form { display:grid; gap:12px; padding-block: 4px 14px; }
 .mm-console .maker-quality label { display:grid; gap: 5px; font-size: 14px; }

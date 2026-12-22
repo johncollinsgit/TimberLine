@@ -174,13 +174,6 @@
     color: inherit;
 }
 .mf-finances summary::-webkit-details-marker { display: none; }
-.mh-main .ma-agreement summary::after {
-    content: '+';
-    color: inherit;
-    font: 600 24px/1 var(--sans);
-    border: 0;
-}
-.mh-main .ma-agreement details[open] summary::after { content: '−'; }
 .mf-guide {
     display: grid;
     gap: 8px;
@@ -196,19 +189,7 @@
 .mh-main .mf-dashboard .mf-explainer summary { display: flex; }
 .mh-main .mf-dashboard .mf-explainer:not([open]) summary { height: 100%; }
 .mh-main .mf-dashboard .mf-explainer p:first-of-type { margin-top: 10px; }
-.mh-main :is(.mf-dashboard, .mf-statement) details summary::after {
-    content: '';
-    flex: none;
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    background: linear-gradient(currentColor, currentColor) center / 13px 2.5px no-repeat,
-        linear-gradient(currentColor, currentColor) center / 2.5px 13px no-repeat, #dfecdf;
-}
-.mh-main :is(.mf-dashboard, .mf-statement) details[open] summary::after {
-    background: linear-gradient(white, white) center / 13px 2.5px no-repeat, var(--mh-green);
-}
-.mh-main :is(.mf-dashboard, .mf-statement) .mf-payout summary:hover::after { box-shadow: 0 0 0 2px var(--mh-green); }
+.mh-main :is(.mf-dashboard, .mf-statement) .mf-payout summary:hover { color: var(--mh-green); }
 .mh-main .mf-finances details p { padding-bottom: 9px; }
 .mh-main .mf-finances .mf-payout, .mh-main .mf-finances .mf-empty {
     background: #fff;

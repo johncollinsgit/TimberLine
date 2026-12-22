@@ -387,6 +387,9 @@ test('a private shopper can block and unblock a public profile without enabling 
     $this->post($action, $mine + ['action' => 'block'])->assertRedirect($this->network.'#connections');
     $this->get($profile)->assertNotFound();
     $hub = $this->get($this->network)->assertOk()->assertSee('Alex')->assertSee('Unblock')->assertDontSee($this->owner->email);
+    $hub->assertSeeText($basket ? 'Profile, photos & posts' : 'Photo, cover & introduction')
+        ->assertDontSeeText($basket ? 'Photo, cover & introduction' : 'Profile, photos & posts')
+        ->assertDontSee('@else', false);
     $capture($hub, 'hub');
     DB::table('marketplace_social_people')->where('identity_id', $this->owner->id)->update(['discoverable' => false]);
     $this->get($this->network)->assertOk()->assertSee('Unavailable profile')->assertDontSee('Alex')->assertSee('Unblock');

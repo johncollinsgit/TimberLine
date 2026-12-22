@@ -38,6 +38,10 @@ Guests can sign in from Following or browse makers. After sign-in, shoppers retu
 
 Shoppers and makers can see who replied, the video title and an excerpt. Read reply and Open question lead directly to the approved entry and clear just that notice. The player's Back button returns to the originating page of notifications. A private message still opens the inbox. Approved video contributions have a direct View comment or View your reply action. Video alert controls use a chevron and less space.
 
+## Maker & Basket · Expandable settings · December 22, 2026
+
+Account, maker, organizer and Community disclosures use one chevron that points up when open. Product quantity controls are unchanged. Profile settings now show a single label for the current brand.
+
 ## Maker & Basket · Sign in from Shorts · December 21, 2026
 
 Guests can return to their Short after signing in to follow a maker, ask a question, like a video or report it. The Follow confirmation names the maker. Ask opens the comment box. Like opens the action menu with the heart focused. Report opens the private form. Back to Community keeps the originating post in view for same-tab visits.

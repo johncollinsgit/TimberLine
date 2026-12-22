@@ -98,7 +98,7 @@
                     <label class="check"><input type="checkbox" name="{{ $field }}" value="1" @checked($prefs?->$field ?? true)> {{ $label }}</label>
                 @endforeach</fieldset>
                 <details class="network-style" @if($errors->hasAny(['public_intro', 'cover_subject', 'public_portrait','spotlight_id','public_town','profile_posts','profile_posts.*','pinned_product'])) open @endif>
-                    <summary>@if($basketPreview ?? false)Profile, photos &amp; posts@else Photo, cover &amp; introduction @endif</summary>
+                    <summary>{{ ($basketPreview ?? false) ? 'Profile, photos & posts' : 'Photo, cover & introduction' }}</summary>
                     <div class="stack">@include('marketplace.social.style-profile')</div>
                 </details>
                 <button class="button">Save preferences</button>
