@@ -48,6 +48,10 @@ Sharing is optional. A shopper can create a link, send or copy it, inspect the p
 
 Run CustomerFavoritesTest with `FAVORITES_FIXTURES=1` after the Vite build, then run `node scripts/qa/marketplace-favorites.mjs`. The browser script uses local fixtures and substitutes for writes, clipboard and device sharing. HTTP tests verify access, ranking, private choices, stale actions and link revocation.
 
+Circles & friends opens Top 8 directly, even when the shopper also has saved products. Your circles puts invitations first and shows joined circles and pending requests for the member’s current profiles. Open a joined circle at its discussion. Friends alerts and changes open the Friends panel. Public circle listings never include a visitor’s membership state.
+
+Build Vite and run SocialNetworkTest with `SOCIAL_HUB_FIXTURES=1`, then run `node scripts/qa/marketplace-social-hub.mjs` for the phone and desktop journey. The HTTP tests accept the real invitation with isolated records and verify which profiles can see it. The browser uses test responses and never sends a live invitation.
+
 ## Following local makers and markets
 
 Guests can browse makers or sign in to return to Following. The fixed destination survives password, email, password setup and Facebook sign-in. It never follows a maker on its own. A block by either person filters both Community feeds and the sidebar before pagination. It also excludes shops where the other person is an active member from suggestions and prevents a stale Follow button from adding them. Unfollow remains available.

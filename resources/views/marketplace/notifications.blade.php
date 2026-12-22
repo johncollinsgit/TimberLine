@@ -167,7 +167,7 @@
                     @elseif($item->kind === 'social_circle')
                         <a class="text-link" href="{{ route('marketplace.public.social.circle',$item->subject_id) }}">Open circle</a>
                     @elseif($item->kind === 'social_friend')
-                        <a class="text-link" href="{{ route('marketplace.public.social.hub') }}">Your friends</a>
+                        <a class="text-link" href="{{ route('marketplace.public.social.hub', ['as' => $item->maker_id ? 'maker:'.$item->maker_id : null]) }}#connections">Your friends</a>
                     @elseif($item->kind === 'social_recommendation')
                         <a class="text-link" href="{{ route('marketplace.public.community.permalink',$item->subject_id) }}">View recommendation</a>
                     @elseif($item->kind === 'return_requested')

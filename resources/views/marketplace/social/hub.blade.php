@@ -3,7 +3,8 @@
 @section('content')
 <div class="page-shell community-page social-network network-home community-photo-page">
     @php
-        $waiting = $incoming->count() + $invitations->count();
+        $waiting = $incoming->count();
+        $circleInvites = $myCircles->where('status', 'invited')->count();
         $initialPanel = ($waiting || $search !== '' || request()->filled('as')) ? 'connections' : 'circles';
         if (($errors->any() && !old('actor')) || session('status') === 'Community preferences saved.') $initialPanel = 'preferences';
     @endphp
@@ -16,16 +17,40 @@
         @endif
     </header>
     <nav class="network-switch" aria-label="Community pages" data-network-switch="{{ $initialPanel }}">
-        <a href="#circles">Circles</a>
+        <a href="#circles">Circles @if($circleInvites)<b aria-label="{{ $circleInvites }} invited">{{ $circleInvites }}</b>@endif</a>
         @if($viewer)
             <a href="#connections">Friends @if($waiting)<b aria-label="{{ $waiting }} pending">{{ $waiting }}</b>@endif</a>
-            <a href="{{ route('marketplace.public.account.favorites') }}#favorite-makers">Top 8</a>
+            <a href="{{ route('marketplace.public.account.favorites', ['view' => 'makers']) }}#favorite-makers">Top 8</a>
             <a href="#preferences">Settings</a>
         @else
             <a href="{{ route('marketplace.public.community.index') }}">Community posts</a>
         @endif
     </nav>
     <section id="circles" data-network-panel><h2 class="sr-only">Maker circles</h2>
+        @if($myCircles->isNotEmpty())
+            <section class="network-my-circles" aria-labelledby="my-circles-title">
+                <h3 id="my-circles-title">Your circles</h3>
+                <ul>
+                    @foreach($myCircles as $circle)
+                        @php
+                            [$state, $action] = match ($circle->status) {
+                                'invited' => ['Invited', 'Review invite'],
+                                'requested' => ['Requested', 'View request'],
+                                default => ['Member', 'Open discussion'],
+                            };
+                            $destination = route('marketplace.public.social.circle', $circle->id).($circle->status === 'member' ? '#discussion' : '');
+                        @endphp
+                        <li>
+                            <a href="{{ $destination }}">
+                                <span><strong>{{ $circle->name }}</strong><small>{{ $state }}@if($actors->count() > 1) · {{ $actors[$circle->actor_kind.':'.$circle->actor_id] }}@endif</small></span>
+                                <span class="button compact {{ $circle->status === 'invited' ? '' : 'secondary' }}">{{ $action }}</span>
+                            </a>
+                        </li>
+                    @endforeach
+                </ul>
+            </section>
+            @if($circles->isNotEmpty())<h3 class="network-circles-heading">Explore circles</h3>@endif
+        @endif
         @forelse($circles as $circle)
             <article class="community-entry community-circle-card">
                 @if($photo = $founderPhotos->get($circle->founder_maker_id))
@@ -36,7 +61,9 @@
                 <div>@if($founder)<small>Founded by {{ $founder->name }}</small>@endif<h3><a href="{{ route('marketplace.public.social.circle',$circle->id) }}">{{ $circle->name }}</a></h3></div></div>
                 <p>{{ $circle->introduction }}</p><a class="button compact secondary" href="{{ route('marketplace.public.social.circle',$circle->id) }}">Visit circle</a></div>
             </article>
-        @empty<p>Maker circles are open for founding members.</p>@endforelse
+        @empty
+            @if($myCircles->isEmpty())<p>Maker circles are open for founding members.</p>@endif
+        @endforelse
         {{ $circles->links('marketplace.partials.pagination') }}
         @include('marketplace.community.discover-makers')
         @if($actors->keys()->contains(fn($k)=>str_starts_with($k,'maker:')))
@@ -64,8 +91,7 @@
             @if($actors->count()>1)<nav class="feed-tabs" aria-label="Choose a profile">@foreach($actors as $key=>$label)<a href="{{ route('marketplace.public.social.hub',['as'=>$key]) }}#connections" @if($key===$actor) aria-current="page" @endif>{{ $label }}</a>@endforeach</nav>@endif
             @if($actor)
                 @php([$kind,$ownId]=explode(':',$actor))
-                <p class="network-actor">Connecting as <strong>{{ $actors[$actor] }}</strong></p>
-                @foreach($invitations as $invite)<a class="button secondary" href="{{ route('marketplace.public.social.circle',$invite->id) }}">Invitation to {{ $invite->name }}</a>@endforeach
+                @if($actors->count()>1)<p class="network-actor">Connecting as <strong>{{ $actors[$actor] }}</strong></p>@endif
                 @forelse($edges as $id=>$edge)
                     @if(isset($names[$id]) || $edge->{(int)$ownId === (int)$edge->low_id ? 'low_blocked' : 'high_blocked'})
                         <article class="community-entry network-person">

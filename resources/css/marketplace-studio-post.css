@@ -103,11 +103,20 @@
 .network-banner { background:linear-gradient(90deg,#fffdf5fa,#fffdf5ce 44%,#fffdf500 84%),url('/images/marketplace/welcome/blue-ridge.webp') right 64%/cover; border-radius:15px; padding:18px 14px; min-height:106px }
 .network-home .network-banner .button { background:#fffefa; min-height:44px; font-size:15px; border-radius:10px; padding:10px 12px; flex:none; max-width:45%; white-space:normal }
 .network-switch { display:flex; background:#e8ede2; border-radius:13px; padding:3px; gap:2px; margin-bottom:14px }
-.network-switch a { flex:1 1 auto; min-width:0; display:flex; align-items:center; justify-content:center; gap:4px; min-height:46px; color:#214332; font-size:15px; font-weight:650; border-radius:10px; padding:4px; text-align:center }
+.network-switch a { flex:1 1 0; min-width:0; display:flex; align-items:center; justify-content:center; gap:4px; min-height:46px; color:#214332; font-size:15px; font-weight:650; border-radius:10px; padding:4px; text-align:center }
 .network-switch b { font-size:13px; border-radius:12px; min-width:19px; background:#ffdc91; color:#17362d; line-height:20px }
 .network-switch [aria-current=page] { background:#143b30; color:white }
 .network-home [data-network-panel][hidden] { display:none!important }
 .network-home .network-actor { margin:4px 0; font-size:15px }
+.network-my-circles { margin-bottom:16px }
+.network-my-circles h3,.network-circles-heading { margin:0 0 8px; font:650 17px/1.35 var(--sans) }
+.network-my-circles ul { margin:0; padding:0; list-style:none; border:1px solid #d7ded2; border-radius:13px; background:#fffefa }
+.network-my-circles li+li { border-top:1px solid #d7ded2 }
+.network-my-circles li>a { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; color:inherit; border-radius:inherit }
+.network-my-circles li>a>span:first-child { min-width:0; overflow-wrap:anywhere }
+.network-my-circles li>a strong,.network-my-circles li>a small { display:block }
+.network-my-circles li>a small { margin-top:2px; color:#43584d; font-size:14px }
+.network-my-circles li>a .button { flex:none; width:9rem; max-width:54%; min-height:44px; border-radius:10px; font-size:14px; padding:6px 9px; white-space:normal; text-align:center }
 .network-home .community-entry { border-radius:15px; gap:9px }
 .network-home .network-person h3 { margin:0 }
 .network-home .network-person>small { font-size:14px; color:#43584d }
@@ -155,6 +164,10 @@
 .community-page :is(.network-style,.studio-withdraw,.network-members,.friend-controls details)>summary::-webkit-details-marker { display:none }
 .community-page :is(.network-style,.studio-withdraw,.network-members,.friend-controls details,.network-circle .community-compose,.studio-authors+details)>summary::after,.community-page.network-circle #discussion+details>summary::after { content:'+'; font:700 22px/1 var(--sans); margin-left:auto; flex:none }
 .community-page :is(.network-style,.studio-withdraw,.network-members,.friend-controls details,.network-circle .community-compose,.studio-authors+details)[open]>summary::after,.community-page.network-circle #discussion+details[open]>summary::after { content:'−' }
+.community-page.network-home :is(.network-style,.friend-controls details)>summary::after {
+    content:''; width:10px; height:10px; margin-top:-4px; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(45deg);
+}
+.community-page.network-home :is(.network-style,.friend-controls details)[open]>summary::after { margin-top:4px; transform:rotate(225deg) }
 .community-page .studio-withdraw { margin-top:9px }
 .studio-post :is(input,select,textarea,button,a) { scroll-margin-block:80px 96px }
 .studio-feature { display:flex; align-items:center; gap:12px; line-height:1.35 }
