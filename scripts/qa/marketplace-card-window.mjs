@@ -15,7 +15,7 @@ assert.equal(new URL(studio).origin, origin);
 assert.equal(new URL(checkout).origin, origin);
 assert.match(new URL(checkout).pathname, /^\/checkout\/[\da-f-]{36}$/);
 const offlineCard = `
-window.Stripe = key => {
+window.Stripe = window.testStripeUnavailable ? undefined : key => {
     if (!key.startsWith('pk_test_')) throw Error('Expected synthetic test configuration.');
     let ready;
     const handlers = {};
@@ -144,11 +144,7 @@ async function check(engine, browser, width) {
         const request = route.request();
         const url = new URL(request.url());
         if (url.href === 'https://js.stripe.com/clover/stripe.js') {
-            if (cardUnavailable) return route.abort();
-            return route.fulfill({
-                contentType: 'application/javascript', headers: {'Cache-Control':'no-store'},
-                body: 'window.testWallet = ' + JSON.stringify(testWallet) + ';window.failSavedCard = ' + failSavedCard + ';' + offlineCard
-            });
+            return route.fulfill({contentType:'application/javascript', body:offlineCard});
         }
         if (url.origin !== origin) return route.abort();
         if (url.pathname.endsWith('/check-access') && request.method() === 'POST') {
@@ -171,7 +167,9 @@ async function check(engine, browser, width) {
 
         if (url.pathname === new URL(checkout).pathname || url.href === studio || (screen.startsWith('saved') && url.pathname === new URL(savedUrl).pathname)) {
             const view = url.searchParams.get('payment') === 'one-time' ? 'saved-once' : screen;
-            return route.fulfill({ contentType: 'text/html; charset=utf-8', body: html(view) });
+            const configuration = '<script>window.testWallet = ' + JSON.stringify(testWallet ?? null)
+                + ';window.failSavedCard = ' + failSavedCard + ';window.testStripeUnavailable = ' + cardUnavailable + ';</script>';
+            return route.fulfill({contentType:'text/html; charset=utf-8', body:html(view).replace('</head>', configuration+'</head>')});
         }
         const path = resolve('public/.' + url.pathname);
         if (!path.startsWith(resolve('public') + sep) || !statSync(path, { throwIfNoEntry: false })?.isFile()) {
