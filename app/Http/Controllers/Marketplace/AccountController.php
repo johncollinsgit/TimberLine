@@ -92,6 +92,10 @@ class AccountController extends Controller
 
             return redirect()->route('marketplace.public.organizer.setup', $intent);
         }
+        if ($identity && ! $joining && $role === 'customer' && ! $request->hasAny(['maker', 'security'])
+            && ($favorites = MemberSession::favoritesReturn($intent['return_to'] ?? null))) {
+            return $favorites;
+        }
         $shops = $identity ? $workspaces->owned($identity) : collect();
         $makerHome = $identity ? $workspaces->home($identity, $shops) : null;
         if ($identity && $joining && $role === 'maker') {

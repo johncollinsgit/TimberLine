@@ -56,6 +56,7 @@
                 'receipt' => 'Sign in to see your receipt.',
                 'again' => 'Shop again · Check today’s prices and availability.',
                 'following' => 'You’ll return to Following.',
+                'favorites' => 'Sign in to see your favorites.',
                 default => 'You’ll return to the discussion.',
             } }}</p>
         @elseif($joining && !$followMaker)

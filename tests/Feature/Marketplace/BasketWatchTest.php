@@ -404,7 +404,13 @@ it('shares a private Shopify option between the Short, its product page and favo
     $this->assertDatabaseCount('marketplace_product_preferences', 0);
     $source->update(['reference' => 'other.myshopify.com']);
     expect(\App\Services\Marketplace\TaggedStoreOptions::forTags(collect([$tag])))->toBeEmpty();
+    $this->postJson($product.'/save', ['selected' => true])->assertExactJson(['selected' => true]);
     $row->update(['visible' => false, 'snapshot' => [...$row->snapshot, 'available' => true]]);
+    $favorites = $this->origin.'/account/favorites';
+    $this->get($favorites)->assertOk()->assertSee('Unavailable saves')->assertSee('Store option')
+        ->assertDontSee('Stoneware cup · Oat')->assertViewHas('savedCount', 1);
+    $this->delete($favorites.'/selection/'.$row->id)->assertStatus(303);
+    $this->get($favorites)->assertDontSee('Unavailable saves')->assertViewHas('savedCount', 0);
     $this->withSession(['marketplace_identity' => null])->post($account.'/password', $intent)->assertRedirect($this->origin.'/shop');
     $this->postJson($product.'/save', ['selected' => true])->assertNotFound();
     $this->assertDatabaseCount('marketplace_product_preferences', 0);

@@ -22,6 +22,9 @@ class MemberSession
 
     public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_store', 'return_clip', 'return_to'];
 
+    private const FAVORITES_RETURN = ['favorites' => [], 'favorites-saved' => ['view' => 'saved'],
+        'favorites-liked' => ['view' => 'liked'], 'favorites-makers' => ['view' => 'makers']];
+
     /** A public slug carries the requested shop, never permission to manage it. */
     public static function makerIntent(array $intent): array
     {
@@ -76,6 +79,9 @@ class MemberSession
         }
         $view = $intent['return_to'] ?? null;
         if (is_string($view) && preg_match(self::SHOPPER_RETURN, $view)) {
+            return ['return_to' => $view];
+        }
+        if (is_string($view) && isset(self::FAVORITES_RETURN[$view])) {
             return ['return_to' => $view];
         }
 
@@ -311,6 +317,9 @@ class MemberSession
             if ($orderPage = self::orderReturn($identity, $community)) {
                 return $orderPage;
             }
+            if ($favorites = self::favoritesReturn($community)) {
+                return $favorites;
+            }
             if ($community === 'following') {
                 return redirect()->route('marketplace.public.stories', ['feed' => 'following']);
             }
@@ -336,6 +345,11 @@ class MemberSession
         }
 
         return redirect('/account')->with('status', 'You’re signed in.');
+    }
+
+    public static function favoritesReturn(?string $view): ?RedirectResponse
+    {
+        return isset(self::FAVORITES_RETURN[$view]) ? to_route('marketplace.public.account.favorites', self::FAVORITES_RETURN[$view]) : null;
     }
 
     public function recent(Request $request): bool
