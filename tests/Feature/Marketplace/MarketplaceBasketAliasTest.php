@@ -40,7 +40,7 @@ it('keeps the current storefront and session on the primary with the alias off b
 
 it('temporarily redirects only public discovery links without starting a session or changing the store', function () {
     config(['marketplace.basket_alias_verified' => true]);
-    foreach (['/', '/shop', '/markets', '/makers', '/stories', '/market-feed', '/watch', '/sell', '/seller-fees',
+    foreach (['/', '/shop', '/markets', '/makers', '/stories', '/market-feed', '/watch', '/watch/clips', '/sell', '/seller-fees',
         '/makers/modern-forestry', '/markets/spring-fair', '/products/wick-trimmer', '/shop/category/candles',
         '/shop/goods/modern-forestry/wick-trimmer', '/watch/27'] as $path) {
         foreach (['GET', 'HEAD'] as $method) {
@@ -63,7 +63,7 @@ it('rejects private links, all queries, account callbacks, posts and non-discove
     config(['marketplace.basket_alias_verified' => true]);
     foreach (['/login', '/account', '/account/auth/google/callback?code=example', '/checkout', '/cart',
         '/organizer/setup', '/maker/1', '/api/v1/browse', '/up', '/webhooks/stripe', '/shop?token=example',
-        '/?signature=example', '/makers/modern-forestry?utm_source=example', '/products/item%2Fprivate', '/watch/live/abc/player'] as $path) {
+        '/?signature=example', '/makers/modern-forestry?utm_source=example', '/products/item%2Fprivate', '/watch/clips?test=1', '/watch/live/abc/player'] as $path) {
         $this->get($this->alias.$path)->assertNotFound()->assertHeaderMissing('Location')->assertHeaderMissing('Set-Cookie');
     }
     foreach (['POST', 'PUT', 'DELETE'] as $method) {

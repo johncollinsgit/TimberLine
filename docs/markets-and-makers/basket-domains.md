@@ -15,14 +15,14 @@ Plain links to `/join`, its shopper, maker and organizer choices, `/invite` and 
 1. Run `node --test cloudflare/maker-basket-entry/entry.test.mjs` and `npx wrangler@4.157.0 deploy --dry-run --config cloudflare/maker-basket-entry/wrangler.jsonc`. The dedicated CI workflow also runs both checks.
 2. Deploy only the approved, merged revision. Verify the primary pages, certificate, proxied root record, existing Worker name, exact apex route and Fail closed behavior. Keep the existing zone, routes and tenant bindings. Keep preview URLs and request logging off.
 3. Record the current Worker version for rollback. With the existing authorized Cloudflare account run `npx wrangler@4.157.0 deploy --config cloudflare/maker-basket-entry/wrangler.jsonc`. Keep the nine-page redirect in place during verification. It runs before the Worker.
-4. Run `node cloudflare/maker-basket-entry/verify-live.mjs --detail-only`. Once the product and excluded account paths pass, disable only the single redirect named **Maker and Basket public pages** so the Worker handles all nine landing pages as well. Retain the proxied apex record.
+4. Run `node cloudflare/maker-basket-entry/verify-live.mjs --detail-only`. Once the product, maker, Shorts, recruitment and excluded account paths pass, disable only the single redirect named **Maker and Basket public pages** so the Worker handles all nine landing pages as well. Retain the proxied apex record.
 5. Run `node cloudflare/maker-basket-entry/verify-live.mjs`. Check a real product link and the static sign-in link in a browser. If acceptance fails, restore the original nine-page rule before restoring the previous Worker version. Verify the baseline with the fallback verifier. Use the original domain for orders, sign-in, signed email links and provider callbacks throughout.
 
 ## Optional application alias
 
 With the alias enabled, a shopper opening `https://makerandbasket.com/shop` receives a temporary 302 to `https://marketsandmakers.com/shop#`. The empty fragment clears any incoming fragment. The response sets no session cookie, requests no caching or indexing, and suppresses the referrer.
 
-- Accept HTTPS GET and HEAD on the exact apex host. Allow the homepage, shop, makers, markets, stories, market feed, watch, sell and seller fees. Selected category, product, maker, market and video detail links work with simple slugs or numeric video IDs.
+- Accept HTTPS GET and HEAD on the exact apex host. Allow the homepage, shop, makers, markets, stories, market feed, Watch, Shorts, sell and seller fees. Selected category, product, maker, market and video detail links work with simple slugs or numeric video IDs.
 - Return 404 for query strings, request bodies, authorization headers and other paths or methods handled by the alias. Share campaign links, invitations, login, carts, orders and checkout only on the primary. Keep provider callbacks and webhooks there too.
 - Redirect only while the marketplace is enabled and the verified store, configuration and home route all use `marketsandmakers.com`. Any store or managed website claiming the new hostname blocks the redirect. The bridge grants no marketplace access on the new address.
 

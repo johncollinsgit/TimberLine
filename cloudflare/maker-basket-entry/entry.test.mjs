@@ -28,7 +28,7 @@ test('deployment binds just the additional apex and exposes no preview host', ()
 });
 
 test('GET and HEAD keep public destinations, without a new session', () => {
-    for (const path of ['/', '/shop', '/markets', '/makers', '/stories', '/market-feed', '/watch', '/sell', '/seller-fees',
+    for (const path of ['/', '/shop', '/markets', '/makers', '/stories', '/market-feed', '/watch', '/watch/clips', '/sell', '/seller-fees',
         '/makers/modern-forestry', '/markets/spring-fair', '/products/wick-trimmer', '/shop/category/candles',
         '/shop/goods/modern-forestry-nmeiji/candle-wick-trimmer', '/watch/27']) {
         for (const method of ['GET', 'HEAD']) {
@@ -60,7 +60,7 @@ test('wrong hosts, unlisted pages, private links and callback requests stop at t
     }
     for (const path of ['/account', '/checkout', '/cart', '/maker/1', '/organizer/setup', '/up', '/webhooks/stripe',
         '/account/auth/google/callback?code=example', '/shop?test=1', '/?signature=example', '/makers/alex?utm_source=example',
-        '/watch/live/abc/player', '/watch/0', '/watch/01', '/products/item%2Fprivate', '/products/' + 'a'.repeat(151)]) {
+        '/watch/clips?test=1', '/watch/live/abc/player', '/watch/0', '/watch/01', '/products/item%2Fprivate', '/products/' + 'a'.repeat(151)]) {
         check(render(path));
     }
     for (const method of ['POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS']) {
@@ -112,7 +112,7 @@ test('acceptance script checks the public contract without contacting a provider
         return handle(new Request(url, options), mark);
     });
     await import('./verify-live.mjs');
-    for (const path of ['/join/maker', '/join/organizer', '/invite/market']) {
+    for (const path of ['/join/maker', '/join/organizer', '/invite/market', '/watch/clips']) {
         assert.ok(primaryPaths.includes(primary + path));
     }
 });

@@ -182,5 +182,14 @@ test('branch discovery uses the current tab counts and recovers from empty searc
     const setupRows = page.locator('[data-branch-card][data-pending="1"], [data-branch-card][data-setup="1"]');
     await expect(rows).toHaveCount(await setupRows.count());
     await expect(count).toHaveText(expectedCount(await setupRows.count()));
+    await page.getByRole('tab', { name: 'Your plan', exact: true }).click();
+    const add = page.getByRole('button', { name: 'Add a Branch', exact: true });
+    await add.focus();
+    // Move focus before hiding the focused shortcut in the old panel.
+    const focusedTab = await add.evaluate((button: HTMLButtonElement) => {
+        button.click();
+        return document.activeElement?.id;
+    });
+    expect(focusedTab).toBe('branch-tab-add');
     expect(posts).toEqual([]); expect(errors).toEqual([]);
 });
