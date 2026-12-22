@@ -54,6 +54,8 @@ Guests can browse makers or sign in to return to Following. The fixed destinatio
 
 Following opens local suggestions when empty. A shopper can follow several makers, undo a selection or retry an interrupted request. See posts and the Following tab open the chronological feed. Find makers returns to the picker. Default suggestions skip existing follows. A direct search shows existing follows as checked. No private town is added to the URL. The desktop sidebar links to the member’s followed shops. Without JavaScript each follow opens Following immediately.
 
+Use **Set your town** in the picker to save the town to your private profile and refresh local suggestions. The form updates the same town as Account → Profile. Saving a town leaves the rest of the profile, follows and feed order intact.
+
 On a followed market, **See updates** opens the same feed. Public organizer posts appear among maker posts by publication time. Following a venue includes its public dates and recaps. Following an independent event applies to that date. Cancelled, superseded, unpublished and blocked posts are excluded before pagination. Following a market makes no attendance or notification changes.
 
 Following loads older posts from the last ordered publication, using the post type and ID to break ties. Newer arrivals and removed posts do not shift the next group. Back from a discussion or Short can reopen the same group and post, while the Following tab opens the latest posts. Existing numbered links still work. Follows, visibility and blocks are checked again on each request.
