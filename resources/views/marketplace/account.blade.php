@@ -51,7 +51,13 @@
         @elseif(isset($context['return_clip']) && !$followMaker)
             <p class="account-entry-note">You’ll return to this Short.</p>
         @elseif(isset($context['return_to']) && $role === 'customer' && !$followMaker)
-            <p class="account-entry-note">{{ $context['return_to'] === 'following' ? 'You’ll return to Following.' : 'You’ll return to the discussion.' }}</p>
+            <p class="account-entry-note">{{ match (Str::before($context['return_to'], '-')) {
+                'orders' => 'Sign in to see your orders.',
+                'receipt' => 'Sign in to see your receipt.',
+                'again' => 'Shop again · Check today’s prices and availability.',
+                'following' => 'You’ll return to Following.',
+                default => 'You’ll return to the discussion.',
+            } }}</p>
         @elseif($joining && !$followMaker)
             <p class="account-entry-note">{{ match ($role) {
                 'customer' => 'Follow the makers you love, plan market visits and keep your purchases together.',

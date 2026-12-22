@@ -225,6 +225,14 @@ Run ProductReviewsTest, OrderFeedbackTest and CommunityTest in the isolated test
 
 Apply the RSVP choices and application alert migrations before enabling these paths. MARKETPLACE_MARKET_REMINDERS and MARKETPLACE_SHOP_AGAIN default to off. Required transactional pickup reminders also depend on the existing order mail configuration and scheduler. Verify mail and callback delivery in an authorized environment before enabling the pickup rollout. Private screenshots and in-memory delivery tests do not establish live readiness.
 
+### Signed-out shoppers opening an order
+
+An Orders, receipt or Shop again link keeps its destination through sign-in. Only the view name and numeric order reference travel with sign-in. Check the signed-in buyer again before redirecting. A missing or unrelated receipt opens the buyer’s own Orders with a neutral notice. Older guest receipts remain viewable by the verified buyer. They cannot start Shop again. The separate Shopify receipt flow remains unchanged.
+
+Returning to the review page refreshes the offer. Do not replay a submission, accept pickup terms, add merchandise or start checkout during sign-in. A priced native bag shows the current net amount beside the item, using the same line discounts as the summary. Held payments keep their frozen values.
+
+Build Vite, run ShopAgainTest with BASKET_PREVIEW_FIXTURES=1 and run node scripts/qa/marketplace-order-return.mjs. It checks the rendered password and email controls across phone, tablet and desktop. Server tests cover login retries, mailed links, ownership, paused ordering and refund changes.
+
 ### Reviewing a repeat purchase
 
 - New marketplace checkout lines record the source variant, Shopify variant when present and printed option label in the encrypted checkout snapshot. Receipt metadata is separate from provider requests and the retry fingerprint. A changed product name, changed option or older receipt without enough variant evidence sends the shopper to the current item. Plain items and older receipts with matching Shopify variant IDs remain supported. Existing receipts are never rewritten.

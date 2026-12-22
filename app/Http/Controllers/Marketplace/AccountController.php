@@ -57,6 +57,10 @@ class AccountController extends Controller
         }
         $followMaker = ! $identity && $request->boolean('follow') ? $this->returnMaker($request) : null;
         $intent = MemberSession::shopperIntent($request->only(MemberSession::SHOPPER_DESTINATIONS));
+        if ($identity && ! $joining && $role === 'customer' && ! $request->hasAny(['maker', 'security'])
+            && ($orderPage = MemberSession::orderReturn($identity, $intent['return_to'] ?? null))) {
+            return $orderPage;
+        }
         $returnItem = null;
         if (! $identity && $role === 'customer' && ! $request->hasAny(['maker', 'security'])) {
             if (isset($intent['return_item'])) {
@@ -347,16 +351,20 @@ class AccountController extends Controller
     {
         $buyer = $access->identity($request);
         if (! $buyer) {
-            return redirect()->route('marketplace.public.account');
+            return MemberSession::orderSignIn('orders');
         }
 
-        return view('marketplace.orders', $orders->forBuyer($buyer));
+        return response()->view('marketplace.orders', $orders->forBuyer($buyer))->header('Cache-Control', 'private, no-store');
     }
 
     public function order(Request $request, int $id, MarketplaceAccess $access, OrderFeedback $feedback, MarketPassport $passport)
     {
         $identity = $access->identity($request);
-        abort_unless($identity, 403);
+        if (! $identity) {
+            abort_if($request->expectsJson(), 403);
+
+            return MemberSession::orderSignIn('receipt-'.$id);
+        }
         $order = Order::forBuyer($identity)->with('lines.maker', 'lines.eventPickup.market', 'lines.returns')->findOrFail($id);
         foreach ($order->lines as $line) {
             $line->setRelation('order', $order);

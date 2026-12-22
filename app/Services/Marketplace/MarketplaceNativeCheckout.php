@@ -150,6 +150,7 @@ class MarketplaceNativeCheckout
     public function bagPrices(array $group, array $settings, bool $rated): array
     {
         $discount = 0;
+        $lineSavings = [];
         $makerSavings = [];
         $shipping = [];
         $ships = $group['key'] === 'shipping';
@@ -159,16 +160,20 @@ class MarketplaceNativeCheckout
                 && ($sale = MakerSale::quote($item, app(MarketplaceRates::class)->resolve($item), $settings))) {
                 $saved = $sale['maker_sale']['discount_unit_cents'] * $entry['quantity'];
                 $makerSavings[$item->id] = $saved;
-                $discount += $saved;
             } else {
-                $discount += MarketplaceRates::percentage($item->price_cents, (int) ($settings['promotion_bps'] ?? 0)) * $entry['quantity'];
+                $saved = MarketplaceRates::percentage($item->price_cents, (int) ($settings['promotion_bps'] ?? 0)) * $entry['quantity'];
             }
+            if ($saved && isset($entry['key'])) {
+                $lineSavings[$entry['key']] = $saved;
+            }
+            $discount += $saved;
             if ($ships && ! $rated && empty($settings['free_shipping_promotion'])) {
                 $shipping[$item->maker_id] = max($shipping[$item->maker_id] ?? 0, $this->flatShipping($item, $settings));
             }
         }
 
         return ['discount' => $discount, 'shipping' => $rated && $ships ? null : array_sum($shipping)]
+            + ($lineSavings ? ['line_savings' => $lineSavings] : [])
             + ($makerSavings ? ['maker_savings' => $makerSavings] : []);
     }
 
