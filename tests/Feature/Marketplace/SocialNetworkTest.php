@@ -244,6 +244,16 @@ test('a circle invitation opens only its recipient’s current seat and returns 
     $this->get($inbox.'?page=2')->assertOk()->assertSeeText('This circle invitation or membership is no longer available.')
         ->assertDontSee($action);
     $this->post($action, ['page' => 2])->assertStatus(303)->assertRedirect($inbox.'?page=2');
+    $this->withSession(['marketplace_identity' => $this->owner->id, 'marketplace_factor_version' => $this->owner->factor_version]);
+    foreach ([1, 2] as $attempt) {
+        $this->post($url.'/members', ['actor' => $maker, 'target' => $as, 'action' => 'invite'])->assertRedirect();
+    }
+    $circleNotices = (clone $notices)->where('subject_id', $circle);
+    $fresh = (clone $circleNotices)->whereNull('read_at')->sole();
+    expect($circleNotices->count())->toBe(2)->and($fresh->event_key)->not->toBe($key);
+    $this->withSession(['marketplace_identity' => $this->fan->id, 'marketplace_factor_version' => 1]);
+    $this->post($inbox.'/'.$fresh->event_key.'/circle', ['page' => 1])->assertStatus(303)
+        ->assertRedirect($url.'?alerts_page=1#circle-seat-person-'.$this->fan->id);
     $this->maker->update(['status' => 'suspended']);
     $this->get($signin)->assertRedirect($this->network);
 });

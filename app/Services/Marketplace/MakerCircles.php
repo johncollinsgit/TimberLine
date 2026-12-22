@@ -136,9 +136,12 @@ class MakerCircles
                     DB::table('marketplace_circle_members')->insert($pair + ['status' => 'requested']);
                     break;
                 case 'invite':
+                    if ($status === 'invited') {
+                        break;
+                    }
                     abort_unless($status === null || $status === 'removed', 409);
                     DB::table('marketplace_circle_members')->updateOrInsert($pair, ['status' => 'invited', 'moderator' => false]);
-                    $social->notify($targetKind, (int) $targetId, 'circle', $id.':'.$targetKind.':'.$targetId, $id, 'You have a maker circle invitation.');
+                    $social->notify($targetKind, (int) $targetId, 'circle', 'invited:'.Str::uuid(), $id, 'You have a maker circle invitation.');
                     break;
                 case 'accept':
                 case 'approve':
