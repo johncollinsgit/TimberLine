@@ -103,7 +103,8 @@
             @endif
             @endif
             @if($section === 'products' || $section === 'overview')
-            @if($section === 'products' || $listings->isNotEmpty() || $storeGoods->isNotEmpty() || !empty($everbranchCollection))
+            @php($hasCatalog = $listings->isNotEmpty() || $storeGoods->isNotEmpty() || !empty($everbranchCollection))
+            @if($section === 'products' || $hasCatalog || $storeProducts->total())
             <section class="mm-profile-panel" id="maker-goods"><div class="mm-profile-section-title"><h2>Products</h2>@if($section === 'overview')<a href="{{ route('marketplace.public.maker', ['slug' => $maker->slug, 'section' => 'products', ...($visitor ? ['visitor'=>1] : [])]) }}">All products</a>@endif</div>
                 @if($listings->isNotEmpty() || $storeGoods->isNotEmpty())
                     <div class="market-product-grid">
@@ -123,9 +124,9 @@
                     @else<p>This collection has no public products yet.</p>@endif
                 </div>
             @endif
+                @include('marketplace.partials.store-products', ['profileOnly' => !$hasCatalog])
             </section>
             @endif
-            @include('marketplace.partials.store-products')
             @endif
             @if($section === 'markets')@include('marketplace.partials.market-tour')@endif
             @if($section === 'overview' && $portfolio->isNotEmpty())

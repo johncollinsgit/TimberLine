@@ -263,6 +263,14 @@ The product editor puts photos first. A compatible phone can combine camera shot
 
 Build the app and run BringShopTest with MAKER_PHOTO_FIXTURES=1, then run node scripts/qa/marketplace-maker-intake.mjs. The browser check feeds files into both controls and inspects the submitted multipart request. The HTTP test verifies actual private listing state, scoped storage and preservation of a separate import. Physical camera capture requires a device.
 
+## Return from a Shopify receipt
+
+**Orders → Shopify receipts** lists checkouts for the signed-in shopper. A guest can reopen a checkout only in the original guest session. **Check status** reloads the same receipt. It makes no new cart and submits no payment. An expired link can still receive a later confirmation. **Return to Shopify checkout** appears only for an eligible cart and the existing server checks run again when pressed.
+
+A receipt retains the original option, quantity and shop total. Refunds appear separately. **Shop again** opens current products for an approved maker. A changed price applies to a future purchase only.
+
+Build Vite and run HostedShopifyCheckoutTest with `SHOP_RECEIPT_FIXTURES=1`, then run `node scripts/qa/marketplace-store-receipts.mjs`. The HTTP tests simulate Shopify responses and check ownership, partial and full refunds, single-cart retries and late confirmation. The browser test uses intercepted local pages for the handoff and reopens a product after its price changes.
+
 ## Shopify settings
 
 Catalog connected means a maker can choose products. The Shopify checkout row shows Test only for a development store and Off when paid access is unavailable or the specific installation is outside the launch selection. Check eligibility opens seller setup. It is never a promise that an item can be bought. Review Shopify billing is offered for supported paid stores. Choosing Shop Pay does not enable marketplace sales, accept commission terms or change billing. Existing per-item, stock, ownership and checkout checks still apply.
