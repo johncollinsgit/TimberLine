@@ -612,6 +612,33 @@ it('rotates one new nearby maker daily without displacing search or revealing pr
     $this->get($url)->assertDontSee('New nearby');
 });
 
+it('saves a private town from Following and refreshes suggestions without changing other profile fields', function (): void {
+    config(['marketplace.basket_design_preview' => true]);
+    $url = $this->base.'/stories?feed=following&find=1';
+    $save = $this->base.'/account/profile/town';
+    $local = Maker::create(['name' => 'New Easley Studio', 'slug' => 'new-easley', 'city' => 'Easley', 'story' => 'Handmade textiles.',
+        'image_url' => '/images/marketplace/categories/handwoven.jpg', 'status' => 'approved', 'approved_at' => now()->subDay()]);
+
+    $this->get($url)->assertOk()->assertDontSee('Set your town');
+    $this->post($save, ['town' => 'EASLEY'])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->customer->id]);
+    $this->get($url)->assertOk()->assertSee('Set your town')->assertDontSee('New nearby');
+
+    $this->post($save, ['town' => 'EASLEY'])->assertRedirect($url.'#feed')->assertSessionHas('status', 'Town saved.');
+    $first = $this->get($url)->assertOk()->assertSeeInOrder([$local->name, 'New nearby'])->assertDontSee('EASLEY');
+    expect($first->viewData('makers')->first()->id)->toBe($local->id);
+
+    DB::table('marketplace_customer_profiles')->where('identity_id', $this->customer->id)->update([
+        'bio' => 'Private profile note', 'interests' => json_encode(['handwoven']),
+    ]);
+    $this->from($url)->post($save, ['town' => str_repeat('a', 101)])->assertRedirect($url)->assertSessionHasErrorsIn('nearby', ['town']);
+    $this->get($url)->assertSee('aria-invalid="true" aria-describedby="following-town-error"', false);
+    $this->post($save, ['town' => 'Greenville'])->assertRedirect($url.'#feed');
+    $this->assertDatabaseHas('marketplace_customer_profiles', ['identity_id' => $this->customer->id, 'town' => 'Greenville', 'bio' => 'Private profile note', 'interests' => json_encode(['handwoven'])]);
+    $this->assertDatabaseCount('marketplace_maker_follows', 0);
+    $this->get($url)->assertOk()->assertSeeInOrder([$this->maker->name, 'New nearby'])->assertDontSee('Private profile note');
+});
+
 it('applies a block after following across posts, pagination, suggestions and the maker rail', function (string $side) {
     $this->withSession(['marketplace_identity' => $this->customer->id]);
     $url = $this->base.'/stories?feed=following';

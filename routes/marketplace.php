@@ -196,14 +196,14 @@ if (config('marketplace.host')) {
         Route::get('/maker/{id}/launch', [\App\Http\Controllers\Marketplace\SellerLaunchController::class, 'show'])->whereNumber('id')->name('maker.setup');
         Route::post('/maker/{id}/launch', [\App\Http\Controllers\Marketplace\SellerLaunchController::class, 'update'])->whereNumber('id')->middleware('throttle:12,1,mm-launch')->name('maker.setup.save');
         Route::get('/cart', [StorefrontController::class, 'cart'])->name('cart');
-        Route::post('/cart/add', [StorefrontController::class, 'add'])->middleware('throttle:60,1')->name('cart.add');
+        Route::post('/cart/add', [StorefrontController::class, 'add'])->middleware('throttle:60,1,mm-cart-add')->name('cart.add');
         Route::post('/cart/quantity', [StorefrontController::class, 'quantity'])->middleware('throttle:60,1,mm-quantity')->name('cart.quantity');
         Route::post('/cart/remove', [StorefrontController::class, 'remove'])->name('cart.remove');
-        Route::post('/checkout', [StorefrontController::class, 'checkout'])->middleware('throttle:10,1')->name('checkout');
-        Route::post('/checkout/{uuid}/close', [StorefrontController::class, 'closeCheckout'])->whereUuid('uuid')->middleware('throttle:10,1')->name('checkout.close');
-        Route::post('/checkout/{uuid}/cancel', [\App\Http\Controllers\Marketplace\CardWindowController::class, 'cancel'])->whereUuid('uuid')->middleware('throttle:20,1')->name('checkout.cancel');
-        Route::post('/checkout/{uuid}/refresh', [\App\Http\Controllers\Marketplace\CardWindowController::class, 'refresh'])->whereUuid('uuid')->middleware('throttle:30,1')->name('checkout.refresh');
-        Route::post('/checkout/{uuid}/check-access', [\App\Http\Controllers\Marketplace\CardWindowController::class, 'checkAccess'])->whereUuid('uuid')->middleware('throttle:20,1')->name('checkout.check-access');
+        Route::post('/checkout', [StorefrontController::class, 'checkout'])->middleware('throttle:10,1,mm-checkout-start')->name('checkout');
+        Route::post('/checkout/{uuid}/close', [StorefrontController::class, 'closeCheckout'])->whereUuid('uuid')->middleware('throttle:10,1,mm-checkout-close')->name('checkout.close');
+        Route::post('/checkout/{uuid}/cancel', [\App\Http\Controllers\Marketplace\CardWindowController::class, 'cancel'])->whereUuid('uuid')->middleware('throttle:20,1,mm-checkout-cancel')->name('checkout.cancel');
+        Route::post('/checkout/{uuid}/refresh', [\App\Http\Controllers\Marketplace\CardWindowController::class, 'refresh'])->whereUuid('uuid')->middleware('throttle:30,1,mm-checkout-refresh')->name('checkout.refresh');
+        Route::post('/checkout/{uuid}/check-access', [\App\Http\Controllers\Marketplace\CardWindowController::class, 'checkAccess'])->whereUuid('uuid')->middleware('throttle:20,1,mm-checkout-access')->name('checkout.check-access');
         Route::get('/checkout/{uuid}/paypal', [\App\Http\Controllers\Marketplace\PayPalController::class, 'show'])->name('paypal');
         Route::post('/checkout/{uuid}/paypal', [\App\Http\Controllers\Marketplace\PayPalController::class, 'act'])->middleware('throttle:15,1')->name('paypal.act');
         Route::get('/checkout/{uuid}/shop-pay', [\App\Http\Controllers\Marketplace\WalletController::class, 'show'])->name('wallet');
@@ -223,6 +223,7 @@ if (config('marketplace.host')) {
             ->whereIn('path', array_keys(AccountController::PATHS))->whereIn('provider', ['facebook', 'google'])
             ->middleware('throttle:12,10,mm-social-start')->name('join.oauth');
         Route::post('/account/profile', [\App\Http\Controllers\Marketplace\CustomerProfileController::class, 'save'])->middleware('throttle:30,1')->name('account.profile');
+        Route::post('/account/profile/town', [\App\Http\Controllers\Marketplace\CustomerProfileController::class, 'saveTown'])->middleware('throttle:30,1')->name('account.profile.town');
         Route::get('/account/photo', [\App\Http\Controllers\Marketplace\CustomerProfileController::class, 'photo'])->name('account.photo');
         Route::get('/account', [AccountController::class, 'index'])->name('account');
         Route::match(['get', 'post'], '/account/auth/{provider}', [CommunityLoginController::class, 'start'])->whereIn('provider', ['google', 'facebook'])->middleware('throttle:12,10,mm-social-start')->name('oauth.start');

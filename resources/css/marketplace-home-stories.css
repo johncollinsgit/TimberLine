@@ -346,8 +346,15 @@
 .start-follow h2 {font:600 21px/1.2 var(--market-display);margin:0 0 14px;text-wrap:balance}
 .start-follow form {display:flex;align-items:center;gap:8px;margin:0}
 .start-follow .start-search {margin-bottom:6px}
-.start-follow .start-search input {min-width:0;flex:1;font:400 16px var(--sans);min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.start-follow :is(.start-search,.start-town) input {min-width:0;flex:1;font:400 16px var(--sans);min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
 .start-follow .button {min-height:44px;padding:8px 14px;border-radius:12px}
+.start-town {padding:0;margin:0 0 4px;border:0;border-bottom:1px solid var(--line);background:transparent;border-radius:0}
+.start-town summary {display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:0 4px;list-style:none;cursor:pointer;font-size:14px;font-weight:600}
+.start-town summary::-webkit-details-marker {display:none}
+.start-town summary::after {content:'';width:10px;height:10px;flex:none;margin:0 5px 4px 0;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.start-town[open] summary::after {margin-bottom:0;transform:rotate(225deg)}
+.start-town form,.start-town-error {margin-bottom:10px}
+.start-town-error {font-size:14px}
 .start-maker,.start-maker a {display:flex;align-items:center;gap:10px;min-width:0}
 .start-maker {padding:12px 0}
 .start-maker+.start-maker {border-top:1px solid var(--line)}
