@@ -24,14 +24,20 @@ class PurchaseHistoryController extends Controller
 
     public function index(Request $request)
     {
-        $customer = $this->customer($request);
+        $customer = $this->access->identity($request);
+        if (! $customer) {
+            abort_if($request->expectsJson(), 403);
+
+            return response()->view('marketplace.purchases', ['customer' => null], 403)
+                ->header('Cache-Control', 'private, no-store');
+        }
         $request->validate(['find' => 'nullable|string|max:80', 'maker' => 'nullable|integer|min:1']);
         $find = trim((string) $request->string('find'));
         $available = Maker::where('status', 'approved')->whereNotIn('id', $customer->memberships()->where('active', true)->select('maker_id'));
         $shop = $request->filled('maker') ? (clone $available)->findOrFail($request->integer('maker')) : null;
         $matches = $find !== '' ? $available->where('name', 'like', '%'.$find.'%')->orderBy('name')->limit(20)->get() : collect();
 
-        return response()->view('marketplace.purchases', [...$this->purchases->history($customer), ...compact('find', 'matches', 'shop', 'customer'),
+        return response()->view('marketplace.purchases', [...($find !== '' || $shop ? [] : $this->purchases->history($customer)), ...compact('find', 'matches', 'shop', 'customer'),
             'sources' => PurchaseHistory::SOURCES])->header('Cache-Control', 'private, no-store');
     }
 
@@ -46,7 +52,7 @@ class PurchaseHistoryController extends Controller
         ]);
         $this->purchases->claim($customer, Maker::where('status', 'approved')->findOrFail($data['maker']), $data);
 
-        return redirect()->route('marketplace.public.purchases')->with('status', 'Your receipt is on file. Check the status under Receipt requests.');
+        return redirect()->route('marketplace.public.purchases')->with('status', 'Receipt sent for confirmation.');
     }
 
     public function forget(Request $request, string $uuid)

@@ -131,6 +131,14 @@ Only authorized marketplace operators can open HQ → Return visits on the app h
 
 Build assets, run ReturnStudyTest with `RETURN_REPORT_FIXTURES=1`, then run `node scripts/qa/marketplace-return-report.mjs`. The private captures use simulated shops and dates. Browser fixtures exercise the controls, while HTTP tests verify authorization, persistence, removal and calculations.
 
+## Find a maker from a previous purchase
+
+Open **Your purchases** at `/account/purchases`. **Shop again** opens the current catalog. **Receipt** opens the original order. Each maker appears once, with one receipt link per order. Marketplace orders show retained quantities. Partially refunded Shopify receipts show the original items with a refund label. Verified booth sales disappear if reversed.
+
+To add an outside receipt, search for a maker and select the shop. The buyer must consent to share the receipt details and account email. Pending requests can be withdrawn. A confirmed receipt is a removable private note. It creates no order, automatic follow or award.
+
+For a local browser check, build Vite, run PurchaseHistoryTest with `MAKER_HISTORY_FIXTURES=1`, then run `node scripts/qa/marketplace-purchase-history.mjs`. The browser uses local response snapshots and intercepts submissions. PurchaseHistoryTest and VerifiedMarketSaleTest cover the database, ownership and reversals.
+
 ## Pickup receipt review
 
 [Compare a collected receipt](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/pickup) at phone, tablet and desktop sizes. The two captures use the same synthetic pottery order and review branding.

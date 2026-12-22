@@ -2,6 +2,7 @@
 
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Operation;
@@ -86,7 +87,9 @@ it('lets the customer withdraw consent and handles maker declines without exposi
     $this->withSession(['marketplace_identity' => $this->buyer->id])->post($this->url, $this->data)->assertRedirect();
     $this->withSession(['marketplace_identity' => $this->owner->id])->post($this->review.'/'.$claim->uuid, ['decision' => 'decline'])->assertRedirect();
     $this->withSession(['marketplace_identity' => $this->buyer->id])->get($this->url)->assertOk()->assertSeeText('The maker couldn’t confirm')->assertDontSeeText('Shop again');
-    $this->withSession(['marketplace_identity' => null])->get($this->url)->assertForbidden();
+    $this->withSession(['marketplace_identity' => null])->get($this->url)->assertForbidden()
+        ->assertSeeText('Sign in')->assertDontSee($this->buyer->email)->assertDontSee('Copper kettle');
+    $this->getJson($this->url)->assertForbidden();
 });
 
 it('keeps the order timeline private and separates maker-confirmed purchases from unverified requests', function () {
@@ -130,4 +133,72 @@ it('paginates real orders without attaching a market from a pickup location or s
     $this->get($url.'?page=2')->assertOk()->assertSeeText('Vase no. 1')->assertSeeText('Newer orders')->assertDontSeeText('Vase no. 13');
     $this->get($url.'/'.$order->id)->assertNotFound();
     $this->withSession(['marketplace_identity' => $this->owner->id])->get($url)->assertOk()->assertSeeText('No orders yet');
+});
+
+it('reopens a maker with each Shopify item, option and quantity behind one private receipt', function () {
+    $capture = getenv('MAKER_HISTORY_FIXTURES');
+    config(['marketplace.basket_design_preview' => true]);
+    if ($capture) {
+        $this->withVite();
+    }
+    $save = function ($name, $response) use ($capture) {
+        $response->assertOk();
+        if ($capture) {
+            $path = storage_path('framework/testing/basket-review');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($path);
+            file_put_contents($path.'/history-'.$name.'.html', $response->getContent());
+        }
+    };
+    $this->maker->update(['image_url' => '/images/marketplace/categories/ceramics.jpg']);
+    $checkout = Checkout::create(['uuid' => (string) Str::uuid(), 'session_hash' => 'guest', 'identity_id' => $this->buyer->id,
+        'provider' => MarketplaceHostedShopify::PROVIDER, 'group_key' => 'shop:'.$this->maker->id,
+        'status' => 'paid', 'paid_at' => '2026-12-21 00:10:00', 'provider_order_gid' => 'gid://shopify/Order/81',
+        'snapshot' => ['maker_id' => $this->maker->id, 'maker' => 'Ash Studio', 'title' => 'Ash Studio shop order', 'quantity' => 3, 'lines' => [
+            ['title' => 'Speckled cup', 'quantity' => 2, 'option' => 'Sage'],
+            ['title' => 'Stoneware saucer', 'quantity' => 1, 'option' => 'Ivory'],
+        ]],
+        'provider_cart' => ['receipt' => ['test' => false, 'number' => '#1042', 'payment' => 'paid', 'fulfillment' => 'fulfilled', 'refund_cents' => 0,
+            'gross_cents' => 4800, 'fee_cents' => 80, 'merchandise_cents' => 4500, 'units' => 3]], 'expires_at' => now()->addDay()]);
+    $this->post($this->url, $this->data)->assertRedirect();
+    $page = $this->get($this->url);
+    $save('shops', $page);
+    $save('search', $this->get($this->url.'?find=Ash'));
+    $save('claim', $this->get($this->url.'?maker='.$this->maker->id));
+    Listing::create(['maker_id' => $this->maker->id, 'slug' => 'clay-mug', 'title' => 'Clay mug', 'category' => 'Ceramics',
+        'description' => 'Tall mug', 'images' => ['/images/marketplace/categories/ceramics.jpg'], 'price_cents' => 2600, 'status' => 'approved']);
+    $save('profile', $this->get('https://marketsandmakers.test/makers/ash-studio?section=products')->assertSeeText('Clay mug'));
+    $save('receipt', $this->get(route('marketplace.public.channel.receipt', $checkout->uuid)));
+    $page->assertSeeTextInOrder(['Ash Studio', 'Speckled cup', 'Sage', 'Stoneware saucer', 'Ivory'])
+        ->assertSeeText('× 2')->assertSeeText('Dec 20, 2026')->assertDontSeeText('Store order')
+        ->assertDontSee($this->buyer->email)->assertDontSee('AB-421')->assertDontSee('gid://shopify/')
+        ->assertSee('/makers/ash-studio?section=products#maker-goods', false);
+    expect(substr_count($page->getContent(), $checkout->uuid))->toBe(1);
+    expect($page->headers->get('Cache-Control'))->toContain('private', 'no-store');
+    $this->withSession(['marketplace_identity' => $this->owner->id])->get($this->url)
+        ->assertOk()->assertDontSeeText('Speckled cup')->assertDontSeeText('Copper kettle');
+    $checkout->update(['status' => 'partially_refunded']);
+    $this->withSession(['marketplace_identity' => $this->buyer->id])->get($this->url)->assertSeeText('Partial refund');
+    $checkout->update(['status' => 'refunded']);
+    $this->get($this->url)->assertDontSee('Speckled cup')->assertDontSee($checkout->uuid);
+    Http::assertNothingSent();
+});
+
+it('groups paid lines by maker and order and omits returned quantities and unavailable shop links', function () {
+    $other = Maker::create(['name' => 'Clay Studio', 'slug' => 'clay-studio', 'city' => 'Easley', 'story' => 'Handmade pottery', 'status' => 'approved']);
+    $order = Order::create(['checkout_id' => 3, 'connection_id' => 1, 'identity_id' => $this->buyer->id, 'provider_order_gid' => 'fixture-3',
+        'number' => 'MM-3', 'status' => 'paid', 'test_mode' => false, 'group_key' => 'shipping',
+        'customer' => ['email' => $this->buyer->email], 'email_hash' => hash('sha256', $this->buyer->email),
+        'merchandise_cents' => 9000, 'total_cents' => 9000]);
+    foreach ([['Tall cup', 3, 1], ['Blue dish', 1, 0], ['Returned cup', 1, 1], ['Clay vase', 1, 0]] as $i => [$name, $units, $returned]) {
+        $order->lines()->create(['maker_id' => $i === 3 ? $other->id : $this->maker->id, 'listing_id' => $i + 1,
+            'provider_line_gid' => 'line-'.$i, 'title' => $name, 'quantity' => $units, 'refunded_quantity' => $returned,
+            'unit_price_cents' => 1500, 'maker_unit_cents' => 1300, 'rate_id' => 1]);
+    }
+    $page = $this->get($this->url)->assertOk()->assertSeeText('Tall cup')->assertSeeText('× 2')->assertSeeText('Blue dish')
+        ->assertSeeText('Clay vase')->assertDontSeeText('Returned cup')->assertSee('Shop again at Clay Studio');
+    expect(substr_count($page->getContent(), route('marketplace.public.account.order', $order->id)))->toBe(2);
+    $other->update(['status' => 'pending']);
+    $this->get($this->url)->assertOk()->assertSeeText('Shop unavailable')->assertSeeText('Clay vase')
+        ->assertDontSee('/makers/clay-studio')->assertSee('Shop again at Ash Studio');
+    Http::assertNothingSent();
 });

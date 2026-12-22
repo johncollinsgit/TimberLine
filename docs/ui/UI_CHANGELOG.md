@@ -8,6 +8,10 @@ The approved theme uses the original marketplace account and links. Install icon
 - Product likes and saves keep the route back to the video. Opening a basket item restores an eligible event pickup.
 - First-time makers can open pickup setup and check again without losing unsent product photos while the original tab stays open.
 
+## Maker & Basket · Find a previous maker · December 21, 2026
+
+**Your purchases** groups items by maker. Use **Shop again** to browse current products or **Receipt** to see what you paid. To add a purchase from elsewhere, select the maker and confirm what to share. Pending requests stay separate from purchases.
+
 ## Marketplace · Organizer introductions and replies · December 21, 2026
 
 Open **Introduce** from the approved roster for a published date. The editor shows the maker’s photo and current booth. Each maker has a separate draft. The organizer can recover the text if the maker withdraws. The public story and photo viewer flag the lineup change. The roster now asks before removal.

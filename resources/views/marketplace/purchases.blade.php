@@ -1,93 +1,127 @@
 @extends('marketplace.layout')
 @section('title', 'Makers I’ve bought from')
+@push('head')
+    <link rel="stylesheet" href="/images/marketplace/basket/purchases.css">
+@endpush
 @section('content')
-<div class="page-shell narrow">
-    <a class="text-link" href="{{ route('marketplace.public.account.orders') }}">Back to your orders</a>
-    <h1>Makers I’ve bought from</h1>
-    <p>Private to you. Find a shop again, see where the maker will be next or add a purchase from a different shop.</p>
-    <a class="button secondary" href="#add-receipt">Add a past purchase</a>
-    @forelse($groups as $id => $purchases)
-        @php($maker = $makers->get($id))
-        <article class="panel">
-            @if($maker?->status === 'approved')
-                <a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">
-                    @include('marketplace.partials.craft-avatar')
-                    <span><strong>{{ $maker->name }}</strong><small>{{ $maker->city }}</small></span>
-                </a>
-                <div class="creator-links">
-                    <a class="text-link" href="{{ route('marketplace.public.maker', ['slug'=>$maker->slug,'section'=>'products']) }}">Shop again</a>
-                    <a class="text-link" href="{{ route('marketplace.public.maker', $maker->slug) }}">Visit maker page</a>
-                </div>
-            @else
-                <strong>{{ $maker?->name ?? 'Previous maker' }}</strong> · Shop unavailable
-            @endif
-            @foreach($purchases as $purchase)
-                <div class="section-box">
-                    <strong>{{ $purchase['product'] }}</strong>
-                    <p>{{ $purchase['purchased'] }} · {{ $purchase['label'] }}</p>
-                    @if(isset($purchase['receipt']))
-                        <a class="text-link" href="{{ $purchase['receipt'] }}">See receipt</a>
-                    @else
-                        <form method="post" action="{{ route('marketplace.public.purchases.forget', $purchase['uuid']) }}">@csrf @method('DELETE')
-                            <button class="text-button">Remove this purchase note</button>
-                        </form>
-                    @endif
-                </div>
-            @endforeach
-        </article>
-    @empty
-        <p class="notice">Your paid marketplace purchases will appear here. Bought something at a booth? Find the maker below.</p>
-    @endforelse
-
-    @if($requests->isNotEmpty())
-        <section class="panel"><h2>Receipt requests</h2>
-            @foreach($requests as $note)
-                <div class="section-box">
-                    <strong>{{ $makers->get($note->payload['maker_id'])?->name ?? 'Previous maker' }} · {{ $note->payload['product'] }}</strong>
-                    <p>{{ $note->payload['purchased'] }} · {{ $note->status === 'pending' ? 'Waiting for maker confirmation' : 'The maker couldn’t confirm this receipt' }}</p>
-                    <form action="{{ route('marketplace.public.purchases.forget', $note->uuid) }}" method="post">@csrf @method('DELETE')
-                        <button class="text-button">{{ $note->status === 'pending' ? 'Cancel request' : 'Remove request' }}</button>
-                    </form>
-                </div>
-            @endforeach
+@if(!$customer)
+    <div class="maker-history">
+        <section class="mh-card mh-empty">
+            <img src="/images/marketplace/basket/basket.svg" alt="" width="70" height="70">
+            <h1>Your purchases are private</h1>
+            <a class="button" href="{{ route('marketplace.public.account') }}">Sign in</a>
         </section>
-    @endif
-
-    <section id="add-receipt" class="panel">
-        <h2>Add a past purchase</h2>
-        @if(!$shop)
-            <form method="get" action="{{ route('marketplace.public.purchases') }}#add-receipt" class="stack">
-                <label>Who made it?<input type="search" name="find" maxlength="80" placeholder="Search by shop name" required value="{{ $find }}"></label>
-                <button class="button">Find the maker</button>
-            </form>
-            @if($find !== '')
-                @forelse($matches as $maker)
-                    <a class="board-maker" href="{{ route('marketplace.public.purchases', ['maker'=>$maker->id]) }}#add-receipt">
-                        @include('marketplace.partials.craft-avatar')
-                        <span><strong>{{ $maker->name }}</strong><small>{{ $maker->city }}</small></span>
-                    </a>
+    </div>
+@else
+@php($choosing = $find !== '' || $shop)
+<div class="maker-history">
+    <header>
+        <h1>{{ $choosing ? 'Add a receipt' : 'Your purchases' }}</h1>
+        <a class="button secondary" href="{{ route($choosing ? 'marketplace.public.purchases' : 'marketplace.public.account.orders') }}">{{ $choosing ? 'All purchases' : 'Orders' }}</a>
+    </header>
+    <div class="mh-columns">
+        @unless($choosing)
+            <section aria-label="Makers I’ve bought from" class="mh-shops">
+                @forelse($groups as $id => $purchases)
+                    @php($maker = $makers->get($id))
+                    <article class="mh-card">
+                        @if($maker?->status === 'approved')
+                            <header>
+                                <a class="mh-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">
+                                    @include('marketplace.partials.craft-avatar')
+                                    <span><strong>{{ $maker->name }}</strong><small>{{ $maker->city }}</small></span>
+                                </a>
+                                <a class="button" href="{{ route('marketplace.public.maker', ['slug'=>$maker->slug,'section'=>'products']) }}#maker-goods" aria-label="Shop again at {{ $maker->name }}">Shop again</a>
+                            </header>
+                        @else
+                            <strong>{{ $maker?->name ?? 'Previous maker' }}</strong> · Shop unavailable
+                        @endif
+                        @foreach($purchases as $purchase)
+                            <div class="mh-order">
+                                <div>
+                                    <small>{{ \Carbon\CarbonImmutable::parse($purchase['purchased'])->format('M j, Y') }} · {{ $purchase['label'] }}</small>
+                                    @foreach($purchase['items'] as $line)
+                                        <p><strong>{{ $line['title'] }}</strong>@if(!empty($line['option'])) · {{ $line['option'] }}@endif @if(($line['quantity'] ?? 0)>1)<span>× {{ $line['quantity'] }}</span>@endif</p>
+                                    @endforeach
+                                </div>
+                                @if(isset($purchase['receipt']))
+                                    <a class="button secondary" href="{{ $purchase['receipt'] }}">Receipt</a>
+                                @elseif(isset($purchase['uuid']))
+                                    <form action="{{ route('marketplace.public.purchases.forget', $purchase['uuid']) }}" method="post">@csrf @method('DELETE')
+                                        <button class="button secondary">Remove note</button>
+                                    </form>
+                                @endif
+                            </div>
+                        @endforeach
+                    </article>
                 @empty
-                    <p>No matching maker. Try part of their name.</p>
+                    <div class="mh-card mh-empty">
+                        <img src="/images/marketplace/basket/basket.svg" width="70" height="70" alt="">
+                        <h2>No purchases yet</h2>
+                        <a class="button" href="{{ route('marketplace.public.shop') }}">Explore the shop</a>
+                    </div>
                 @endforelse
+            </section>
+        @endunless
+        <div class="mh-tools">
+            @if(!$choosing && $requests->isNotEmpty())
+                <section class="mh-card"><h2>Receipt requests</h2>
+                    @foreach($requests as $note)
+                        <div class="mh-request">
+                            <strong>{{ $note->payload['product'] }}</strong>
+                            <small>{{ $makers->get($note->payload['maker_id'])?->name ?? 'Previous maker' }} · {{ \Carbon\CarbonImmutable::parse($note->payload['purchased'])->format('M j, Y') }}</small>
+                            <p>{{ $note->status === 'pending' ? 'Waiting for maker confirmation' : 'The maker couldn’t confirm this receipt' }}</p>
+                            <form action="{{ route('marketplace.public.purchases.forget', $note->uuid) }}" method="post">@csrf @method('DELETE')
+                                <button class="button secondary">{{ $note->status === 'pending' ? 'Cancel request' : 'Remove request' }}</button>
+                            </form>
+                        </div>
+                    @endforeach
+                </section>
             @endif
-        @else
-            <h3>{{ $shop->name }} · {{ $shop->city }}</h3>
-            <a class="text-link" href="{{ route('marketplace.public.purchases') }}#add-receipt">Choose another maker</a>
-            <p>Use your order number and the product name. Leave out card details, addresses and receipt links. Only request purchases made with your account email.</p>
-            <form action="{{ route('marketplace.public.purchases.claim') }}" method="post" class="stack">@csrf
-                <input type="hidden" name="maker" value="{{ $shop->id }}">
-                <label>Where did you buy it?<select name="source" required>
-                    <option value="">Choose a source</option>
-                    @foreach($sources as $key => $label)<option value="{{ $key }}" @selected(old('source') === $key)>{{ $label }}</option>@endforeach
-                </select></label>
-                <label>Order or receipt number<input name="reference" required autocomplete="off" maxlength="80"></label>
-                <label>Purchase date<input type="date" name="purchased" value="{{ old('purchased') }}" max="{{ now()->toDateString() }}" required></label>
-                <label>Product name<input name="product" value="{{ old('product') }}" maxlength="120" required></label>
-                <label class="check"><input type="checkbox" name="consent" value="1" required>Share my email ({{ $customer->email }}) and these receipt details with {{ $shop->name }} to confirm this purchase.</label>
-                <button class="button">Ask the maker to confirm</button>
-                <small>We’ll save a private note if the maker confirms. This won’t place another order, charge you, or follow the shop.</small>
-            </form>
-        @endif
-    </section>
+            <section id="add-receipt" class="mh-card">
+                @unless($choosing)<h2>Add a receipt</h2>@endunless
+                @if(!$shop)
+                    <form method="get" action="{{ route('marketplace.public.purchases') }}" class="mh-lookup">
+                        <label>Maker name<input type="search" name="find" maxlength="80" required value="{{ $find }}" placeholder="Search shops"></label>
+                        <button class="button{{ $choosing ? '' : ' secondary' }}">Search</button>
+                    </form>
+                    @if($find !== '')
+                        @forelse($matches as $maker)
+                            <a class="mh-maker mh-match" href="{{ route('marketplace.public.purchases', ['maker'=>$maker->id]) }}">
+                                @include('marketplace.partials.craft-avatar')
+                                <span><strong>{{ $maker->name }}</strong><small>{{ $maker->city }}</small></span>
+                                <span class="button secondary">Select</span>
+                            </a>
+                        @empty
+                            <p>No matching maker. Try part of their name.</p>
+                        @endforelse
+                    @endif
+                @else
+                    <header>
+                        <div class="mh-maker">
+                            @include('marketplace.partials.craft-avatar',['maker'=>$shop])
+                            <span><strong>{{ $shop->name }}</strong><small>{{ $shop->city }}</small></span>
+                        </div>
+                        <a class="button secondary" href="{{ route('marketplace.public.purchases',['find'=>Str::limit($shop->name, 80, '')]) }}">Change</a>
+                    </header>
+                    <form action="{{ route('marketplace.public.purchases.claim') }}" method="post" class="mh-claim">@csrf
+                        <input type="hidden" name="maker" value="{{ $shop->id }}">
+                        <label>Where did you buy it?<select name="source" required>
+                            <option value="">Choose a source</option>
+                            @foreach($sources as $key=>$label)<option value="{{ $key }}" @selected(old('source') === $key)>{{ $label }}</option>@endforeach
+                        </select></label>
+                        <label>Order or receipt number<input name="reference" required autocomplete="off" maxlength="80" aria-describedby="receipt-privacy"></label>
+                        <small id="receipt-privacy">Leave out card details, addresses and links.</small>
+                        <label>Purchase date<input type="date" name="purchased" value="{{ old('purchased') }}" max="{{ now()->toDateString() }}" required></label>
+                        <label>Product name<input name="product" value="{{ old('product') }}" maxlength="120" required></label>
+                        <label class="mh-consent"><input type="checkbox" name="consent" value="1" required><span>Share {{ $customer->email }} and these receipt details with {{ $shop->name }} to confirm my purchase.</span></label>
+                        <button class="button">Request confirmation</button>
+                        <small>Confirmation adds a private note. No charge, new order or automatic follow.</small>
+                    </form>
+                @endif
+            </section>
+        </div>
+    </div>
 </div>
+@endif
 @endsection
