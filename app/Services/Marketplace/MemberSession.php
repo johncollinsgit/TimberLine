@@ -268,6 +268,18 @@ class MemberSession
         if ($destination['role'] === 'maker') {
             $workspaces = app(MakerWorkspaces::class);
             $shops = $workspaces->owned($identity);
+            $editor = $request->session()->pull('mm_video_editor');
+            if (($editor['expires'] ?? 0) > now()->timestamp
+                && ($shop = $shops->find($editor['maker'])) && $shop->slug === ($destination['maker'] ?? null)
+                && $shop->status === 'approved' && MakerVideo::invited($shop->id)) {
+                if (! $editor['video']) {
+                    return redirect()->route('marketplace.public.maker.videos.new',
+                        ['id' => $shop->id] + ($editor['format'] === 'long' ? ['format' => 'long'] : []));
+                }
+                if (MakerVideo::where('maker_id', $shop->id)->editable()->whereKey($editor['video'])->exists()) {
+                    return redirect()->route('marketplace.public.maker.videos.edit', [$shop->id, $editor['video']]);
+                }
+            }
             // Require the same specific sign-in flow in this browser, never a user-supplied return URL.
             if ($application && MarketApplications::previewEnabled() && ($application['expires'] ?? 0) > now()->timestamp
                 && ! $request->session()->has('url.intended') && empty($destination['maker']) && empty($destination['follow_id'])

@@ -82,12 +82,28 @@ class MakerVideoController extends Controller
 
     public function edit(Request $request, int $id, MarketplaceAccess $access, MakerVideoCatalog $catalog, MakerVideoSales $sales, ?int $videoId = null)
     {
+        $identity = $access->identity($request);
+        $format = $request->query('format') === 'long' ? 'long' : 'short';
+        if (! $identity) {
+            $shop = Maker::where('status', 'approved')->find($id) ?? abort(403);
+            $request->session()->put('mm_video_editor', [
+                'maker' => $id, 'video' => $videoId, 'format' => $format, 'expires' => now()->addMinutes(30)->timestamp,
+            ]);
+
+            return redirect()->route('marketplace.public.account', ['role' => 'maker', 'maker' => $shop->slug]);
+        }
         $maker = $access->maker($request, $id);
         $video = $videoId ? $this->ownedVideo($maker, $videoId) : new MakerVideo([
-            'format' => $request->query('format') === 'long' ? 'long' : 'short', 'theme' => 'maker-showcases', 'revision' => 0,
+            'format' => $format, 'theme' => 'maker-showcases', 'revision' => 0,
         ]);
         $invited = $maker->status === 'approved' && MakerVideo::invited($id);
         abort_unless($video->exists || $invited, 403);
+        $draftScope = $this->draftScope($identity->id, $id, $videoId, (int) $video->revision);
+        $receipt = $request->session()->get('mm_video_draft_saved');
+        if (! $video->exists && ($receipt['scope'] ?? null) === $draftScope) {
+            return redirect()->to($receipt['target'])->with('mm_video_draft_saved', $receipt)
+                ->with('status', $request->session()->get('status'));
+        }
         $tags = $video->exists ? $video->tags()->orderBy('id')->get() : collect();
         $tagIds = $tags->pluck('id')->all();
         $options = $invited ? $catalog->options($maker) : [];
@@ -101,6 +117,7 @@ class MakerVideoController extends Controller
 
         return view('marketplace.videos.editor', [
             'maker' => $maker, 'video' => $video, 'invited' => $invited, 'options' => $options,
+            'draftScope' => $draftScope, 'confirmedDraft' => ($receipt['target'] ?? null) === $request->url() ? $receipt['scope'] : null,
             'related' => MakerVideo::published()->where('maker_id', $id)->whereKeyNot((int) $videoId)->latest('publish_at')->get(['id', 'title']),
             'playlists' => MakerVideo::where('maker_id', $id)->whereNotNull('studio_options')->get(['studio_options'])
                 ->pluck('studio_options.playlist')->filter()->unique()->sort(),
@@ -118,11 +135,24 @@ class MakerVideoController extends Controller
         if ($request->filled('source_upload_id')) {
             $request->validate(['source_upload_id' => 'required|uuid', 'source' => 'prohibited', 'revision' => 'required|integer|min:0']);
 
-            return app(MakerVideoUploads::class)->save($id, strtolower($request->string('source_upload_id')->toString()), $videoId, (int) $request->input('revision'),
+            $response = app(MakerVideoUploads::class)->save($id, strtolower($request->string('source_upload_id')->toString()), $videoId, (int) $request->input('revision'),
                 fn (UploadedFile $file, string $name) => $this->saveDraft($request, $maker, $videoId, $catalog, $captions, $file, $name));
+        } else {
+            [$response] = $this->saveDraft($request, $maker, $videoId, $catalog, $captions);
+        }
+        if ($identity = $access->identity($request)) {
+            $response->with('mm_video_draft_saved', [
+                'scope' => $this->draftScope($identity->id, $id, $videoId, $request->integer('revision')),
+                'target' => $response->getTargetUrl(),
+            ]);
         }
 
-        return $this->saveDraft($request, $maker, $videoId, $catalog, $captions)[0];
+        return $response;
+    }
+
+    private function draftScope(int $identity, int $maker, ?int $video, int $revision): string
+    {
+        return implode(':', [$identity, $maker, $video ?? 'new', $revision]);
     }
 
     private function saveDraft(Request $request, Maker $maker, ?int $videoId, MakerVideoCatalog $catalog, MakerVideoCaptions $captions,

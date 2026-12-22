@@ -8,6 +8,7 @@ import '../css/marketplace-theater.css';
 import {attachSocialImporter} from './marketplace-social-import.js';
 import {attachStudioImporter} from './marketplace-studio-package.js';
 import {attachVideoUpload} from './marketplace-video-upload.js';
+import {mountVideoDraft} from './marketplace-video-draft.js';
 import {mountVideoStudio} from './marketplace-video-studio.js';
 import '../css/marketplace-video-studio.css';
 
@@ -75,9 +76,12 @@ if (editor) {
     const file = editor.querySelector('[data-video-file]');
     const preview = editor.querySelector('[data-source-preview]');
     const status = editor.querySelector('[data-record-status]');
+    const download = editor.querySelector('[data-download-recording]');
     let previewUrl;
     function showFile() {
         editor.elements.source_sha256.value = '';
+        download.hidden = true;
+        download.removeAttribute('href');
         if (previewUrl) URL.revokeObjectURL(previewUrl);
         if (!file.files.length) return;
         previewUrl = URL.createObjectURL(file.files[0]);
@@ -88,7 +92,11 @@ if (editor) {
     for (const control of editor.querySelectorAll('[data-trim]')) {
         control.hidden = false;
         control.addEventListener('click', () => {
-            if (Number.isFinite(preview.duration)) editor.elements[control.dataset.trim].value = Math.floor(preview.currentTime);
+            if (Number.isFinite(preview.duration)) {
+                const field = editor.elements[control.dataset.trim];
+                field.value = Math.floor(preview.currentTime);
+                field.dispatchEvent(new Event('input', {bubbles: true}));
+            }
         });
     }
     const importVtt = editor.querySelector('[data-vtt-import]');
@@ -106,7 +114,7 @@ if (editor) {
     const add = editor.querySelector('[data-add-tag]');
     const rows = editor.querySelector('[data-tag-list]');
     add.hidden = rows.children.length >= 12;
-    add.addEventListener('click', () => {
+    function addTagRow() {
         const position = rows.children.length;
         if (position >= 12) return;
         const row = rows.lastElementChild.cloneNode(true);
@@ -115,9 +123,10 @@ if (editor) {
             field.value = '';
         }
         rows.append(row);
-        row.querySelector('select').focus();
         add.hidden = rows.children.length >= 12;
-    });
+        return row;
+    }
+    add.addEventListener('click', () => addTagRow()?.querySelector('select').focus());
 
     const record = editor.querySelector('[data-record]');
     const stop = editor.querySelector('[data-stop]');
@@ -157,8 +166,11 @@ if (editor) {
                     record.disabled = false;
                     recording = false;
                     file.disabled = false;
-                    if (oversized) {
-                        status.textContent = 'Recording exceeded the upload limit. Record a shorter clip or upload an edited file.';
+                    if (oversized || !size) {
+                        download.hidden = !download.hasAttribute('href');
+                        status.textContent = oversized
+                            ? 'Recording exceeded the upload limit. Record a shorter clip or upload a video.'
+                            : 'The camera saved no footage. Record again or upload a video.';
                         return;
                     }
                     const transfer = new DataTransfer();
@@ -166,10 +178,14 @@ if (editor) {
                     transfer.items.add(new File(chunks, 'maker-recording.' + extension, {type: mime}));
                     file.files = transfer.files;
                     file.dispatchEvent(new Event('change'));
-                    status.textContent = 'Recording ready. Preview the footage before saving.';
+                    download.href = previewUrl;
+                    download.download = file.files[0].name;
+                    download.hidden = false;
+                    status.textContent = 'Recording ready. Download a copy before leaving Studio.';
                 }, {once: true});
                 recorder.start(1000);
                 recording = true;
+                download.hidden = true;
                 file.disabled = true;
                 preview.srcObject = stream;
                 preview.hidden = false;
@@ -192,6 +208,7 @@ if (editor) {
         });
         window.addEventListener('pagehide', stopTracks);
     }
+    const draft = mountVideoDraft(editor, addTagRow);
     mountVideoStudio(editor);
-    attachVideoUpload(editor);
+    attachVideoUpload(editor, draft);
 }
