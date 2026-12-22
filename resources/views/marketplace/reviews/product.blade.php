@@ -4,13 +4,15 @@
         <h2 id="review-heading">Verified buyer reviews</h2>
         <small>Reviews earn a private stamp for any rating. No cash value.</small>
         @foreach($productReviews as $review)
-            <article class="review-entry">
+            <article class="review-entry" id="product-review-{{ $review->id }}" tabindex="-1">
                 <header>
                     @include('marketplace.reviews.rating')
                     <time datetime="{{ $review->published_at->toDateString() }}">{{ $review->published_at->format('M j, Y') }}</time>
                 </header>
                 <p class="preserve-lines">{{ $review->body }}</p>
-                @if($signedIn)
+                @if($review->own_review)
+                    <a class="review-manage" href="{{ route('marketplace.public.reviews.manage', $review->id) }}">Manage my review</a>
+                @elseif($signedIn)
                     <details>
                         <summary>Report review</summary>
                         <form method="post" action="{{ route('marketplace.public.reviews.report', $review->id) }}">

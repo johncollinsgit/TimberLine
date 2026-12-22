@@ -97,19 +97,60 @@ test('a shopper can review a collected item separately from private feedback and
     $this->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
     $this->post(($this->decide)(), ['action' => 'publish'])->assertConflict();
     $this->withSession($this->asBuyer);
-    $save('published', $this->get($this->url)->assertOk()->assertSee('Review stamp earned')->assertSee('See product reviews'));
+    $save('published', $this->get($this->url)->assertOk()->assertSee('Review stamp earned')->assertSee('View my public review')->assertSee('?review='.$review->id.'#product-review-'.$review->id));
     $page = $this->get($this->receipt)->assertOk()->assertSee('Your review')->assertSee('Remove answer');
     expect(substr_count($page->getContent(), 'Review stamp earned'))->toBe(1);
     $save('product', $this->get($this->shop)->assertOk()->assertSee($review->body)->assertSee('1 out of 5 stars')
         ->assertSee('Reviews earn a private stamp for any rating')->assertDontSee('Would you buy again?'));
+    $manage = $this->base.'/account/reviews/'.$review->id;
+    $this->get($manage)->assertRedirect($this->url);
+    $this->post($this->base.'/product-reviews/'.$review->id.'/report', ['reason' => 'spam'])->assertNotFound();
+    $this->withSession(['marketplace_identity' => $this->vendor->id]);
+    $this->get($manage)->assertNotFound();
+    $save('other', $this->get($this->shop)->assertOk()->assertSee('Report review')->assertDontSee('Manage my review'));
     $this->flushSession();
-    $this->get($this->shop)->assertOk()->assertSee($review->body)->assertDontSee('MB-1042')->assertDontSee($this->buyer->email);
+    $this->get($manage)->assertForbidden();
+    $this->get($this->shop)->assertOk()->assertSee($review->body)->assertDontSee('Manage my review')->assertDontSee('MB-1042')->assertDontSee($this->buyer->email);
     $this->line->update(['refunded_quantity' => 2]);
     $this->withSession($this->asBuyer)->get($this->receipt)->assertOk()->assertDontSee('Review stamp earned')->assertSee('Your review');
     $this->get($this->shop)->assertOk()->assertSee($review->body);
+    $save('refunded', $this->get($this->url)->assertOk()->assertDontSee('Review stamp earned')->assertSee('No stamp for a fully refunded item'));
+    $this->get($this->shop)->assertDontSee('fully refunded')->assertDontSee('MB-1042')->assertSee('Manage my review')->assertDontSee('Report review');
     $this->delete($this->url)->assertRedirect($this->receipt);
+    $this->get($manage)->assertNotFound();
     $this->get($this->shop)->assertOk()->assertDontSee($review->body);
     expect($review->fresh()->body)->toBeNull()->and(Operation::where('kind', 'mm_order_feedback')->sole()->payload['answer'])->toBe('no');
+});
+
+test('the published review link follows its author to the right page after new reviews and blocks', function () {
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $this->withSession($this->asBuyer)->post($this->url, $this->payload)->assertRedirect();
+    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
+    $review = ProductReview::sole();
+    $focused = $this->shop.'?review='.$review->id;
+    $peer = Identity::create(['email' => 'peer@example.test', 'active' => true]);
+    foreach (range(1, 6) as $n) {
+        $other = $review->replicate();
+        $other->fill(['order_line_id' => 100 + $n, 'identity_id' => $n < 3 ? $peer->id : $this->vendor->id,
+            'body' => 'Newer buyer '.$n, 'rating' => 4])->save();
+    }
+    $this->withSession($this->asBuyer)->get($this->shop)->assertOk()->assertDontSee($review->body);
+    $target = $this->get($focused)->assertOk()->assertSee($review->body)->assertSee('Manage my review')
+        ->assertSee('id="product-review-'.$review->id.'"', false)->assertSee('Newer reviews')
+        ->assertDontSee('review='.$review->id)->assertDontSee('MB-1042')->assertDontSee($this->url);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $dir = storage_path('framework/testing/basket-review');
+        File::ensureDirectoryExists($dir);
+        file_put_contents($dir.'/review-focused.html', $target->getContent());
+    }
+    DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $this->buyer->id,
+        'high_id' => $peer->id, 'low_blocked' => true]);
+    $this->get($focused)->assertOk()->assertSee($review->body)->assertDontSee('Newer reviews')->assertDontSee('Newer buyer 1');
+    $this->flushSession();
+    $this->get($focused)->assertOk()->assertDontSee($review->body)->assertDontSee('Manage my review');
+    $this->get($this->shop.'?reviews=2')->assertOk()->assertSee($review->body)->assertDontSee('Manage my review');
 });
 
 test('all ratings receive identical recognition, including after partial refunds', function (int $rating): void {

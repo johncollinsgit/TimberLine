@@ -50,12 +50,16 @@
                     'hidden' => 'Hidden', default => 'Not published',
                 } }}</strong>
                 @if($review->reason)<p>{{ \App\Models\Marketplace\ProductReview::REASONS[$review->reason] }}</p>@endif
-                @if($entry['stamp'])<small class="review-stamp">Review stamp earned · Private</small>@endif
+                @if($entry['stamp'])
+                    <small class="review-stamp">Review stamp earned · Private</small>
+                @elseif($review->status === 'published' && $line->refunded_quantity >= $line->quantity)
+                    <small class="review-refund">No stamp for a fully refunded item. Your review stays published.</small>
+                @endif
             </div>
             @include('marketplace.reviews.rating')
             <p class="preserve-lines">{{ $review->body }}</p>
             @if($product)
-                <a class="review-help" href="{{ route('marketplace.public.product', $product->slug) }}#product-reviews">See product reviews</a>
+                <a class="review-help" href="{{ route('marketplace.public.product', ['slug' => $product->slug, 'review' => $review->id]) }}#product-review-{{ $review->id }}">View my public review</a>
             @endif
             <details><summary>Remove review</summary>
                 <form method="post" action="{{ route('marketplace.public.reviews.withdraw', $params) }}">
