@@ -183,6 +183,14 @@ MarketPassport counts each member's qualifying order once, even after repeated v
 
 “Would you buy again?” stays private. The separate support form retains the order reference. A public review has its own form, consent, moderation and private recognition. Run OrderFeedbackTest with BASKET_PREVIEW_FIXTURES=1 and a current asset build, then node scripts/qa/marketplace-pickup-passport.mjs. Keep generated HTML local.
 
+## A maker answers a shopper in Community
+
+Reply opens one public composer under the chosen comment. The maker chooses the shop under Post as. Switching the target or canceling preserves unsent text. The original comment stays visible during composition. Personal names apply only to personal responses.
+
+Answers keep the story as their parent and point to one original comment on that story. Show them in publication order with a link to the question. Only the question author receives the reply alert, once approved. Do not alert the author for a self-reply. Recheck visibility, blocks and shop or organizer access before publication. Removed questions take their answers out of public results. Answers may earn hearts. Only original comments qualify for Top comment.
+
+Build Vite and run CommunityTest.php with ANSWER_CAPTURE=after, then run node scripts/qa/marketplace-comment-answers.mjs for keyboard and touch interactions on the rendered test pages. The feature suite exercises submission, moderation, retries, alerts, photo viewer, page links and blocking.
+
 ## Verified product reviews
 
 [Compare receipts](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/reviews) · [Submission and moderation](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/verified) · [Published review](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/published)

@@ -73,7 +73,7 @@ function updateSheet() {
         const row = document.createElement('a');
         row.href = comment.url;
         const name = document.createElement('strong');
-        name.textContent = comment.name;
+        name.textContent = comment.answerTo ? comment.name + ' replied to ' + comment.answerTo : comment.name;
         const item = current;
         const group = document.createElement('div');
         group.className = 'mg-note';

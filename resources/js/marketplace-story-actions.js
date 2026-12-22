@@ -60,3 +60,49 @@ export function mountStoryActions(root = document) {
     }
 }
 mountStoryActions();
+
+function mountStoryAnswers() {
+    const context = document.querySelector('.story-thread #reply-context');
+    if (!context) return;
+    const form = context.closest('form');
+    const actor = form.elements.actor;
+    const personal = form.querySelector('[data-personal-name]');
+    const showName = () => {
+        personal.hidden = actor.value !== 'customer';
+        personal.querySelector('input').disabled = personal.hidden;
+        if (personal.hidden) personal.open = false;
+    };
+    actor.addEventListener('change', showName);
+    showName();
+    const home = document.createComment('Comment composer');
+    form.before(home);
+    let selected;
+    const field = form.querySelector('textarea[name="body"]');
+    function choose(link) {
+        selected = link;
+        context.hidden = !link;
+        context.querySelector('input').value = link?.dataset.answer || '';
+        context.querySelector('strong').textContent = link ? 'Replying to ' + link.dataset.author : '';
+        context.querySelector('span').textContent = link?.dataset.excerpt || '';
+        form.querySelector('button.button').textContent = link ? 'Reply' : 'Comment';
+        field.placeholder = link ? 'Write a reply…' : 'Add a comment…';
+        (link ? link.closest('.community-reply') : home).after(form);
+    }
+    for (const link of document.querySelectorAll('.story-thread [data-answer]')) {
+        if (link.dataset.answer === context.querySelector('input').value) choose(link);
+        link.addEventListener('click', event => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            choose(link);
+            field.focus({ preventScroll: true });
+            form.scrollIntoView({ block: 'nearest' });
+        });
+    }
+    context.querySelector('[data-cancel-answer]').addEventListener('click', event => {
+        event.preventDefault();
+        const previous = selected;
+        choose(null);
+        (previous || field).focus();
+    });
+}
+mountStoryAnswers();

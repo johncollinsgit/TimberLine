@@ -4,8 +4,9 @@
         <label>Post as<select name="actor">@foreach($authors as $key => $author)<option value="{{ $key }}" @selected(old('actor', $preferredActor ?? 'customer') === $key)>{{ $author['name'] }}</option>@endforeach</select></label>
     @else<input type="hidden" name="actor" value="{{ $authors->keys()->first() ?? 'customer' }}">@endif
     @if($replyTo)
+        @include('marketplace.community.reply-context')
         <label><span class="sr-only">Your comment</span><textarea name="body" rows="2" maxlength="3000" placeholder="Add a comment…">{{ old('body') }}</textarea></label>
-        <details @if($errors->has('public_name') || old('public_name')) open @endif>
+        <details data-personal-name @if($errors->has('public_name') || old('public_name')) open @endif>
             <summary>@include('marketplace.partials.maker-glyph', ['glyph'=>'customers']) Public name</summary>
             <label>Optional name<input name="public_name" maxlength="100" placeholder="Market member" value="{{ old('public_name') }}"></label>
         </details>
@@ -23,5 +24,5 @@
     @else
     <p class="fine-print">Public once approved. A blank personal name appears as Market member.</p>
     @endif
-    <button class="button">{{ $replyTo ? 'Comment' : 'Submit post' }}</button>
+    <button class="button">{{ $replyTo ? (isset($question) ? 'Reply' : 'Comment') : 'Submit post' }}</button>
 </form>

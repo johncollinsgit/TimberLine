@@ -112,6 +112,14 @@ class MarketplaceNotifications
 
             return;
         }
+        if ($item->status === 'published' && $item->reply_to_id) {
+            $recipient = $item->question->identity_id;
+            if ($recipient !== $item->identity_id) {
+                $this->record($recipient, 'community_reply', (string) $item->id, $item->id, null, 'Someone replied to your comment.');
+            }
+
+            return;
+        }
         if ($item->status === 'published' && $item->parent_id && $item->parent->identity_id !== $item->identity_id) {
             $this->record($item->parent->identity_id, 'community_reply', (string) $item->id, $item->id, null, 'Someone commented on your post.');
         }

@@ -98,6 +98,11 @@ class CommunityReviewController extends Controller
                         $parent = CommunityEntry::visible()->whereNull('parent_id')->find($item->parent_id);
                         abort_if(! $parent || \App\Services\Marketplace\VideoComments::blocked($item->identity_id, $parent->identity_id),
                             409, 'The original post is unavailable.');
+                        if ($item->reply_to_id) {
+                            abort_unless(CommunityEntry::visible()->forParticipant($owner)
+                                ->where('parent_id', $item->parent_id)->whereNull('reply_to_id')
+                                ->lockForUpdate()->find($item->reply_to_id), 409, 'The comment is unavailable.');
+                        }
                     }
                 }
                 $item->update(['status' => $action === 'approve' ? 'published' : 'rejected', 'published_at' => $action === 'approve' ? now() : null, 'reviewed_by' => $request->user()->id]);

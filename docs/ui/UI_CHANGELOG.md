@@ -2,6 +2,12 @@
 
 Use **Profile options** on a shopper’s page to block them. A private shopper can do this without setting a public name. **Friends** lists profiles you blocked and lets you unblock them. Threads and Shorts show only the comments available to the signed-in viewer. Counts, badges and links follow that same rule.
 
+## Maker & Basket · Reply to a Community comment · December 21, 2026
+
+- Reply opens the existing composer below a question and shows the public recipient. Cancel keeps the draft.
+- Only show Public name when posting personally. A maker or organizer uses the selected page name.
+- The shopper can open the published answer from Alerts and follow the name link back to the exact question.
+
 ## Maker & Basket · Return from a Shopify checkout · December 21, 2026
 
 Shoppers can check a payment after a link expires, see the item option and refund amount, then open the maker’s current products. A maker selling only through Shopify now has a working product section on mobile.

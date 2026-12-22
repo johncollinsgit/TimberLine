@@ -69,7 +69,11 @@ class CommunityController extends Controller
 
         $top = TopComment::thread($post->id, $viewer);
 
-        return view('marketplace.community.thread', [...compact('viewer', 'post', 'replies', 'top'), 'authors' => $viewer ? $this->authors->choices($viewer) : collect()]);
+        $respond = $viewer ? $request->old('reply_to_id', $request->query('respond')) : null;
+        $question = $respond && is_scalar($respond) ? CommunityEntry::visible()->forParticipant($viewer)
+            ->where('parent_id', $post->id)->whereNull('reply_to_id')->find((int) $respond) : null;
+
+        return view('marketplace.community.thread', [...compact('viewer', 'post', 'replies', 'top', 'question'), 'authors' => $viewer ? $this->authors->choices($viewer) : collect()]);
     }
 
     public function permalink(Request $request, int $entry)
@@ -104,6 +108,7 @@ class CommunityController extends Controller
                 'id' => $reply->id, 'likes' => $reply->likes_count, 'liked' => (bool) $reply->viewer_likes,
                 'like' => $viewer && ($viewer->id !== $reply->identity_id || $reply->viewer_likes)
                     ? route('marketplace.public.community.like', $reply->id) : null,
+                'answerTo' => $reply->question?->public_name,
                 'name' => $reply->public_name, 'text' => $reply->body ?: $reply->photo?->alt,
                 'url' => route('marketplace.public.community.permalink', $reply->id),
             ]),
@@ -224,6 +229,7 @@ class CommunityController extends Controller
         $editing = $request->filled('edit_entry');
         abort_if($editing && ! $story, 422);
         $data = $request->validate([
+            'reply_to_id' => $entry === null ? 'prohibited' : 'nullable|integer|min:1',
             'edit_entry' => 'sometimes|required|integer|min:1',
             'story_version' => $editing ? 'required|integer|min:0|max:2147483646' : 'prohibited',
             'circle_id' => 'nullable|integer|min:1', 'recommended_maker_id' => 'nullable|integer|min:1',
@@ -272,11 +278,20 @@ class CommunityController extends Controller
             if ($entry !== null) {
                 CommunityEntry::visible()->forParticipant($viewer)->whereNull('parent_id')->lockForUpdate()->findOrFail($entry);
             }
+            $answerTo = isset($data['reply_to_id']) ? (int) $data['reply_to_id'] : null;
+            if ($answerTo && ! CommunityEntry::visible()->forParticipant($viewer)->where('parent_id', $entry)
+                ->whereNull('reply_to_id')->lockForUpdate()->find($answerTo)) {
+                throw ValidationException::withMessages(['reply_to_id' => 'That comment is unavailable. Choose another comment or cancel the reply.']);
+            }
             $item = CommunityEntry::firstOrCreate(['identity_id' => $viewer->id, 'request_key' => $data['request_key']], [
-                'parent_id' => $entry, 'actor_kind' => $actor['kind'], 'maker_id' => $actor['maker_id'], 'market_id' => $actor['market_id'],
+                'parent_id' => $entry, 'reply_to_id' => $answerTo, 'actor_kind' => $actor['kind'], 'maker_id' => $actor['maker_id'], 'market_id' => $actor['market_id'],
                 'public_name' => $actor['kind'] === 'customer' ? ($data['public_name'] ?? 'Market member') : $actor['name'],
                 'body' => $data['body'] ?? null, 'status' => 'pending', 'story_context' => $story,
             ]);
+            if ($item->reply_to_id !== $answerTo) {
+                $request->request->remove('request_key');
+                throw ValidationException::withMessages(['request_key' => 'You already sent this to a different conversation. Check My posts first.']);
+            }
             // A retry belongs to one author, surface and submission. Never redirect a new post to another shop's receipt.
             abort_unless($item->maker_id === $actor['maker_id'] && $item->market_id === $actor['market_id']
                 && $item->actor_kind === $actor['kind'] && $item->parent_id === $entry && ! $item->video_id, 409);

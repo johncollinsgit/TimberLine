@@ -652,6 +652,106 @@ test('reactions and approved replies deliver private deduplicated notifications 
     $this->get($permalink)->assertNotFound();
 });
 
+describe('direct story answers', function () {
+    beforeEach(function () {
+        config(['marketplace.basket_design_preview' => true]);
+        if (getenv('ANSWER_CAPTURE')) {
+            $this->withVite();
+        }
+        $this->capture = function ($page, $step) {
+            if ($label = getenv('ANSWER_CAPTURE')) {
+                $path = storage_path('framework/testing/basket-review');
+                \Illuminate\Support\Facades\File::ensureDirectoryExists($path);
+                file_put_contents($path.'/answer-'.$label.'-'.$step.'.html', $page->getContent());
+            }
+        };
+        $this->studio = Maker::create(['slug' => 'spruce', 'name' => 'Spruce Studio', 'city' => 'Easley', 'story' => 'Small batch pottery', 'status' => 'approved']);
+        $this->seat = $this->other->memberships()->create(['maker_id' => $this->studio->id, 'role' => 'owner', 'active' => true]);
+        $this->owner = Identity::create(['email' => 'host@example.test', 'active' => true]);
+        $this->addNote = fn ($who, $name, $body, $parent = null) => CommunityEntry::create([
+            'identity_id' => $who->id, 'actor_kind' => 'customer', 'public_name' => $name,
+            'status' => 'published', 'published_at' => now()->subMinute(), 'request_key' => (string) Str::uuid(),
+            'parent_id' => $parent?->id, 'body' => $body,
+        ]);
+        $this->postItem = ($this->addNote)($this->owner, 'Mae', 'Spruce Studio is bringing new mugs on Saturday.');
+        $this->question = ($this->addNote)($this->shopper, 'Robin', 'Can I put these in the dishwasher?', $this->postItem);
+        $this->another = ($this->addNote)($this->owner, 'Mae', 'I love the sea glass glaze.', $this->postItem);
+        $this->path = $this->community.'/posts/'.$this->postItem->id;
+        $this->payload = ['request_key' => (string) Str::uuid(), 'actor' => 'maker:'.$this->studio->id,
+            'body' => 'Yes, the whole collection is dishwasher safe.', 'reply_to_id' => $this->question->id];
+        $this->withSession(['marketplace_identity' => $this->other->id]);
+    });
+
+    it('answers one shopper as a maker and opens the published answer in context', function () {
+        $page = $this->get($this->path)->assertOk();
+        ($this->capture)($page, 'thread');
+        $page->assertSee('Reply to Robin');
+        $this->get($this->path.'?respond='.$this->question->id)->assertOk()->assertSee('Replying to Robin');
+        $this->post($this->path.'/comments', $this->payload)->assertRedirect();
+        $this->post($this->path.'/comments', $this->payload)->assertRedirect();
+        $reply = CommunityEntry::where('reply_to_id', $this->question->id)->sole();
+        expect($reply->status)->toBe('pending')->and($reply->maker_id)->toBe($this->studio->id);
+        $this->postJson($this->path.'/comments', [...$this->payload, 'reply_to_id' => $this->another->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('request_key');
+        $notices = app(\App\Services\Marketplace\MarketplaceNotifications::class);
+        expect($notices->inbox($this->shopper)->count())->toBe(0);
+        $this->get($this->path)->assertDontSee($reply->body);
+        $this->actingAs($this->operator)->post($this->review.'/'.$reply->id, ['action' => 'approve'])->assertRedirect();
+        $notices->communityReviewed($reply->fresh());
+        $notice = $notices->inbox($this->shopper)->sole();
+        expect($notice->subject_id)->toBe($reply->id)->and($notice->kind)->toBe('community_reply')
+            ->and($notices->inbox($this->owner)->count())->toBe(0);
+        $this->withSession(['marketplace_identity' => $this->shopper->id]);
+        $this->get($this->community.'/entries/'.$notice->subject_id)->assertRedirect($this->path.'?page=1#community-'.$reply->id);
+        $result = $this->get($this->path)->assertOk()->assertSee('to Robin')->assertSee($reply->body)
+            ->assertDontSee('Reply to Spruce Studio')->assertDontSee($this->shopper->email);
+        ($this->capture)($result, 'published');
+        $this->post($this->community.'/entries/'.$reply->id.'/like', ['liked' => 1])->assertRedirect();
+        expect(\App\Services\Marketplace\TopComment::thread($this->postItem->id))->toBeNull();
+        $this->postJson($this->path.'/comments', [...$this->payload, 'actor' => 'customer', 'reply_to_id' => $reply->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('reply_to_id');
+        $this->post($this->community.'/entries/'.$this->question->id.'/withdraw')->assertRedirect();
+        $this->get($this->path)->assertDontSee($reply->body);
+        $this->get($this->community.'/entries/'.$reply->id)->assertNotFound();
+        expect($notices->inbox($this->shopper)->count())->toBe(0);
+    });
+
+    it('rejects unavailable questions and stale permissions at review', function (string $change) {
+        $this->post($this->path.'/comments', $this->payload)->assertRedirect();
+        $reply = CommunityEntry::where('reply_to_id', $this->question->id)->sole();
+        match ($change) {
+            'block' => DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $this->shopper->id,
+                'high_id' => $this->other->id, 'low_blocked' => true]),
+            'revoked' => $this->seat->update(['active' => false]),
+            'removed' => $this->question->update(['status' => 'hidden']),
+        };
+        $this->actingAs($this->operator)->post($this->review.'/'.$reply->id, ['action' => 'approve'])->assertStatus(409);
+        expect($reply->fresh()->status)->toBe('pending');
+        if ($change !== 'revoked') {
+            $this->postJson($this->path.'/comments', $this->payload)->assertUnprocessable()->assertJsonValidationErrors('reply_to_id');
+            $this->get($this->path.'?respond='.$this->question->id)->assertDontSee('Replying to Robin');
+        }
+    })->with(['block', 'revoked', 'removed']);
+
+    it('keeps questions inside their own story and hides answers when the questioner is blocked', function () {
+        $another = ($this->addNote)($this->owner, 'Mae', 'Another post');
+        $this->postJson($this->community.'/posts/'.$another->id.'/comments', $this->payload)
+            ->assertUnprocessable()->assertJsonValidationErrors('reply_to_id');
+        $this->post($this->path.'/comments', $this->payload)->assertRedirect();
+        $reply = CommunityEntry::where('reply_to_id', $this->question->id)->sole();
+        $this->actingAs($this->operator)->post($this->review.'/'.$reply->id, ['action' => 'approve'])->assertRedirect();
+        CommunityPhoto::create(['entry_id' => $this->postItem->id, 'alt' => 'Teacup', 'jpeg' => base64_encode('fixture')]);
+        $url = $this->community.'/entries/'.$this->postItem->id;
+        $this->withSession(['marketplace_identity' => $this->owner->id])->getJson($url)->assertJsonPath('total', 3)->assertJsonFragment(['answerTo' => 'Robin']);
+        DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $this->shopper->id,
+            'high_id' => $this->owner->id, 'high_blocked' => true]);
+        $this->getJson($url)->assertJsonPath('total', 1)->assertDontSee('Robin')->assertDontSee($reply->body);
+        $this->get($this->path)->assertDontSee('Robin')->assertDontSee($reply->body);
+        $this->get($this->community.'/entries/'.$reply->id)->assertNotFound();
+        $this->post($this->community.'/entries/'.$reply->id.'/like', ['liked' => 1])->assertNotFound();
+    });
+});
+
 test('photo viewer shares visible reactions, paged public comments and the moderated reply path', function (): void {
     $post = CommunityEntry::create([
         'request_key' => (string) Str::uuid(), 'identity_id' => $this->other->id, 'actor_kind' => 'customer',
