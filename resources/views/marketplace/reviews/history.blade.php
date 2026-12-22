@@ -11,7 +11,7 @@
     </header>
     @forelse($reviews as $entry)
         @php
-            ['order' => $order, 'line' => $line, 'review' => $review, 'stamp' => $stamp] = $entry;
+            ['order' => $order, 'line' => $line, 'review' => $review, 'stamp' => $stamp, 'canRevise' => $canRevise] = $entry;
         @endphp
         <article class="review-sheet">
             <div class="review-item">
@@ -27,7 +27,7 @@
                 @elseif($review->status === 'published' && $line->refunded_quantity >= $line->quantity)
                     <small>Stamp removed after full refund</small>
                 @endif
-                <a class="button secondary" href="{{ route('marketplace.public.reviews.show', [$order->id, $line->id]) }}">View review<span class="sr-only"> · {{ $line->title }}</span></a>
+                <a class="button {{ $canRevise ? '' : 'secondary' }}" href="{{ route('marketplace.public.reviews.show', [$order->id, $line->id, 'edit' => $canRevise ? 1 : null]) }}">{{ $canRevise ? 'Edit and resubmit' : 'View review' }}<span class="sr-only"> · {{ $line->title }}</span></a>
             </div>
         </article>
     @empty

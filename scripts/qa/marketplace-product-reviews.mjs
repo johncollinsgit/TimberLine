@@ -37,7 +37,12 @@ for (const engine of [chromium, webkit]) {
             if (request.isNavigationRequest() && url.origin === orderUrl.origin) {
                 if (request.method() === 'POST') {
                     submissions.push([url.pathname, new URLSearchParams(request.postData())]);
-                    if (url.pathname === reviewUrl.pathname) state = 'pending';
+                    if (url.pathname === reviewUrl.pathname) {
+                        state = submissions.at(-1)[1].has('revision') ? 'correction-pending' : 'pending';
+                    }
+                }
+                if (state === 'correction-status' && url.pathname === reviewUrl.pathname && url.searchParams.has('edit')) {
+                    return route.fulfill({contentType:'text/html', body:fixture('correction-edit')});
                 }
                 const body = url.pathname === productUrl.pathname ? fixture(state === 'other' ? 'other' : 'focused') :
                     url.pathname === orderUrl.pathname ? receipt : state === 'form' ? form : fixture(state);
@@ -168,15 +173,50 @@ for (const engine of [chromium, webkit]) {
             await page.locator('.review-entry select').selectOption('privacy');
             await fits();
             await Promise.all([
-                page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/report')),
+                page.waitForURL(url => url.pathname.endsWith('/report'), {waitUntil:'load'}),
                 page.getByRole('button', {name:'Send report'}).tap(),
             ]);
             assert.equal(submissions.length, 2);
             assert.match(submissions[1][0], /^\/product-reviews\/\d+\/report$/);
             assert.equal(submissions[1][1].get('reason'), 'privacy');
+
+            if (process.env.REVIEW_CORRECTION_BASELINE) {
+                state = 'correction-before';
+                await page.goto(reviewUrl.href);
+                await page.getByText('Personal information', {exact:true}).waitFor();
+                assert.equal(await page.getByRole('link', {name:'Edit and resubmit'}).count(), 0);
+                await capture('correction-before');
+            }
+            state = 'correction-status';
+            await page.goto(reviewUrl.href);
+            const correct = page.getByRole('link', {name:'Edit and resubmit'});
+            await correct.waitFor();
+            assert.ok((await correct.boundingBox()).height >= 44);
+            await fits();
+            await capture('correction-status');
+            await correct.tap();
+            const submitCorrection = page.getByRole('button', {name:'Resubmit review'});
+            await submitCorrection.waitFor();
+            const consent = page.getByRole('checkbox', {name:'Publish without my name after moderation.'});
+            assert.equal(await consent.isChecked(), false);
+            assert.equal(await page.getByRole('radio', {name:'1 star', exact:true}).isChecked(), true);
+            await page.getByRole('link', {name:'Cancel edits'}).tap();
+            await correct.tap();
+            await page.locator('#review-body').fill('I found the handle too small for everyday use.');
+            await fits();
+            await capture('correction-edit');
+            await submitCorrection.tap();
+            assert.equal(submissions.length, 2);
+            await consent.check();
+            await submitCorrection.tap();
+            await page.getByText('Awaiting moderation').waitFor();
+            assert.equal(submissions.length, 3);
+            assert.equal(submissions[2][1].get('rating'), '1');
+            assert.equal(submissions[2][1].get('body'), 'I found the handle too small for everyday use.');
+            assert.match(submissions[2][1].get('revision'), /^[1-9]\d*$/);
         }
         assert.deepEqual(errors, []);
-        console.log(engine.name() + ' verified receipt, private report, retry, review, consent, moderation states and reporting at four widths');
+        console.log(engine.name() + ' verified receipt, private help, review consent, reporting and moderation correction at four widths');
     } finally {
         await browser.close();
     }

@@ -10,7 +10,7 @@
 @endphp
 <div class="review-page">
     <header>
-        <h1>{{ $entry && !$review ? 'Review item' : 'Your review' }}</h1>
+        <h1>{{ $correcting ? 'Edit review' : ($entry && !$review ? 'Review item' : 'Your review') }}</h1>
         <a class="button secondary" href="{{ route('marketplace.public.account.order', $order->id) }}">View order</a>
     </header>
     <section class="review-sheet">
@@ -20,15 +20,19 @@
         </div>
         @if(!$entry)
             <p>This purchase isn’t eligible for a review.</p>
-        @elseif(!$review)
+        @elseif(!$review || $correcting)
+            @if($correcting && $review->reason)
+                <p class="review-state"><strong>Reason for moderation</strong><br>{{ \App\Models\Marketplace\ProductReview::REASONS[$review->reason] }}</p>
+            @endif
             <form method="post" action="{{ route('marketplace.public.reviews.store', $params) }}" class="write-review">
                 @csrf
+                @if($correcting)<input type="hidden" name="revision" value="{{ $revision }}">@endif
                 <fieldset>
                     <legend>How was the item?</legend>
                     <div class="review-stars">
                         @foreach(range(1, 5) as $rating)
                             <label>
-                                <input type="radio" name="rating" value="{{ $rating }}" required @checked($restoreDraft && old('rating') == $rating)>
+                                <input type="radio" name="rating" value="{{ $rating }}" required @checked(($restoreDraft ? old('rating') : $review?->rating) == $rating)>
                                 <span class="sr-only">{{ $rating }} {{ Str::plural('star', $rating) }}</span>
                                 @include('marketplace.reviews.star')
                             </label>
@@ -36,12 +40,13 @@
                     </div>
                 </fieldset>
                 <label for="review-body">Your review</label>
-                <textarea id="review-body" name="body" rows="4" maxlength="1500" required placeholder="What worked? What could be better?">{{ $restoreDraft && is_string(old('body')) ? old('body') : '' }}</textarea>
+                <textarea id="review-body" name="body" rows="4" maxlength="1500" required placeholder="What worked? What could be better?">{{ $restoreDraft && is_string(old('body')) ? old('body') : $review?->body }}</textarea>
                 <small>Any rating earns one private stamp on publication. No cash value. Full refunds remove the stamp.</small>
                 <label class="review-consent"><input type="checkbox" required name="public_review" value="1">
                     <span>Publish without my name after moderation.</span>
                 </label>
-                <button class="button">Submit public review</button>
+                <button class="button">{{ $correcting ? 'Resubmit review' : 'Submit public review' }}</button>
+                @if($correcting)<a class="button secondary" href="{{ route('marketplace.public.reviews.show', $params) }}">Cancel edits</a>@endif
             </form>
         @else
             <div class="review-state">
@@ -55,15 +60,14 @@
             </div>
             @include('marketplace.reviews.rating')
             <p class="preserve-lines">{{ $review->body }}</p>
-            @if($product || $entry['stamp'])
-                <div class="review-result-actions">
-                    @if($product)
-                        <a class="review-help" href="{{ route('marketplace.public.product', ['slug' => $product->slug, 'review' => $review->id]) }}#product-review-{{ $review->id }}">View my public review</a>
-                    @endif
-                    @if($entry['stamp'])
-                        <a class="review-help" href="{{ route('marketplace.public.account') }}#review-stamps">View my Passport</a>
-                    @endif
-                </div>
+            <div class="review-result-actions">
+                @if($product)
+                    <a class="review-help" href="{{ route('marketplace.public.product', ['slug' => $product->slug, 'review' => $review->id]) }}#product-review-{{ $review->id }}">View my public review</a>
+                @endif
+                <a class="review-help" href="{{ route('marketplace.public.reviews.index') }}">My reviews</a>
+            </div>
+            @if($entry['canRevise'])
+                <a class="button review-edit" href="{{ route('marketplace.public.reviews.show', [...$params, 'edit' => 1]) }}">Edit and resubmit</a>
             @endif
             <details><summary>Remove review</summary>
                 <form method="post" action="{{ route('marketplace.public.reviews.withdraw', $params) }}">
