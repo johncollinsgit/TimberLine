@@ -26,6 +26,8 @@ This is the product plan for the period between market days. Keep the [invited p
 
 ### Organizer decisions and booth assignment
 
+On a listing-only date, **Set up applications** opens that date’s application settings. An organizer can keep the listing as it is, use an external form, invite makers directly, or enable the hosted form. The dashboard opens the review queue when there are submissions ready to review.
+
 Open an application to offer a space. Application answers and organizer-only scoring each have their own section. After saving or correcting a decision, return to the same application. The maker sees only the decision and their message. Confirming adds the maker to the roster. Assign booth then opens the confirmed maker’s row on the map. Only the organizer can save an assignment.
 
 ### Top Maker private pilot

@@ -1,4 +1,4 @@
-// Render MarketApplicationsTest with QUEUE_CAPTURE=1 and a current asset build.
+// Render MarketApplicationsTest and OrganizerBasketDashboardTest with QUEUE_CAPTURE=1 and a current asset build.
 import {chromium, webkit} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {readFileSync, statSync} from 'node:fs';
@@ -10,6 +10,8 @@ const fixture = name => readFileSync(panels + name + '.html', 'utf8');
 const root = resolve('public') + sep;
 const dashboard = fixture('dashboard');
 const review = new URL(dashboard.match(/href="([^"]+\/applications\?queue=review)#review"/)[1]);
+const setupDashboard = fixture('setup-dashboard');
+const setupUrl = new URL(setupDashboard.match(/href="([^"]+\/applications\?settings=1)#settings"/)[1]);
 const available = fixture('review');
 const offer = fixture('maker-offer');
 const apply = new URL(offer.match(/action="([^"]+\/markets\/\d+\/apply)\/\d+"/)[1]);
@@ -29,7 +31,7 @@ for (const engine of [chromium, webkit]) {
             await page.route('**/*', async route => {
                 const request = route.request();
                 const url = new URL(request.url());
-                if (url.origin !== review.origin) return route.abort();
+                if (url.origin !== review.origin && url.origin !== setupUrl.origin) return route.abort();
                 if (request.isNavigationRequest()) {
                     let body;
                     if (request.method() === 'POST') {
@@ -41,6 +43,8 @@ for (const engine of [chromium, webkit]) {
                             body = fixture('assigned');
                         }
                     } else if (url.pathname === '/dashboard-qa') body = dashboard;
+                    else if (url.pathname === '/setup-qa') body = setupDashboard;
+                    else if (url.href === setupUrl.href) body = fixture('setup-settings');
                     else if (url.pathname === '/before-qa') body = fixture('before');
                     else if (url.pathname === apply.pathname) body = assigned ? fixture('maker-confirmed') : offer;
                     else if (url.pathname === review.pathname) {
@@ -66,6 +70,16 @@ for (const engine of [chromium, webkit]) {
                 await page.goto(review.origin + '/before-qa');
                 await capture('before', '#review');
             }
+            await page.goto(setupUrl.origin + '/setup-qa');
+            const setup = page.getByRole('link', {name: 'Set up applications Listing only'});
+            await setup.waitFor();
+            await capture('setup-dashboard', '.mb-date-actions');
+            await setup.click();
+            await page.waitForURL(url => url.searchParams.get('settings') === '1' && url.hash === '#settings');
+            assert.equal(await page.locator('#settings').evaluate(details => details.open), true);
+            await page.locator('#call-settings input[value=hosted]').check();
+            assert.ok(await page.locator('input[name=closes_at]').isVisible());
+            await capture('setup-form', '#settings');
             await page.goto(review.origin + '/dashboard-qa');
             await page.locator('.mb-date-actions').getByRole('link', {name:/Applications/}).click();
             const list = page.locator('#review');

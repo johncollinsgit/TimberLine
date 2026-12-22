@@ -165,6 +165,9 @@ class OrganizerController extends Controller
                 ->whereNotIn('maker_id', $identity->memberships()->where('active', true)->select('maker_id'))
                 ->get(['submission'])->reject(fn ($entry) => ($entry->submission['identity_id'] ?? null) === $identity->id)->count()
             : 0;
+        $needsApplicationSetup = $selected && ! $submitted && $selected->starts_at->isFuture()
+            && in_array($selected->status, ['draft', 'published'], true)
+            && app(MarketApplications::class)->settings($selected->id)->mode === 'listing';
         $rosters = DB::table('marketplace_market_makers as participation')->join('marketplace_makers as maker', 'maker.id', '=', 'participation.maker_id')
             ->where('participation.market_id', $selected?->id)->where('maker.status', 'approved')
             ->whereIn('participation.status', ['approved', 'applied', 'invited'])
@@ -195,7 +198,7 @@ class OrganizerController extends Controller
         $shopperRsvps = $selected && $selected->status === 'published' && config('marketplace.market_reminders')
             ? $this->shopperRsvps($selected, $past) : null;
 
-        return response()->view('marketplace.organizer-dashboard', compact('identity', 'statements', 'unsettled', 'markets', 'selected', 'attendance', 'shopperRsvps', 'submitted', 'past', 'rosters', 'pickups', 'pickupIds', 'search', 'candidates', 'support', 'plusFeature'))
+        return response()->view('marketplace.organizer-dashboard', compact('identity', 'statements', 'unsettled', 'markets', 'selected', 'attendance', 'shopperRsvps', 'submitted', 'needsApplicationSetup', 'past', 'rosters', 'pickups', 'pickupIds', 'search', 'candidates', 'support', 'plusFeature'))
             ->header('Cache-Control', 'private, no-store');
     }
 

@@ -16,7 +16,7 @@
         @php
             $details = $call->details;
         @endphp
-        <details class="paper" id="settings" @if(! $call->exists || ($errors->any() && !request()->filled('application'))) open @endif>
+        <details class="paper" id="settings" @if(! $call->exists || request()->boolean('settings') || ($errors->any() && !request()->filled('application'))) open @endif>
             <summary>How makers join this date</summary>
             <p>Each date has its own settings. You can always keep an invitation roster for makers you’ve booked elsewhere. Changing modes keeps earlier submissions and offers.</p>
             <form method="post" class="form-grid" action="{{ route('marketplace.public.applications.configure', $market->id) }}" id="call-settings">
@@ -43,7 +43,7 @@
                     <label>Booths in each row<input type="number" name="columns" min="1" max="30" value="{{ old('columns', $details['columns'] ?? 6) }}"></label>
                 @endif
                 <div class="full inline-actions"><button class="button compact">Save this date</button>
-                    @if($market->status === 'published' && $call->mode === 'hosted')<a class="text-link" href="{{ route('marketplace.public.applications.apply', $market->id) }}">View maker application</a>@endif
+                    @if($market->status === 'published' && $call->mode === 'hosted')<a class="button compact secondary" href="{{ route('marketplace.public.applications.apply', $market->id) }}">View maker application</a>@endif
                 </div>
             </form>
         </details>
