@@ -125,14 +125,25 @@ final class ShopAgain
 
     private function companion(Request $request, Identity $buyer, Collection $lines, array $exclude, array $settings): ?array
     {
+        $checked = [];
         foreach ($lines as $line) {
             $pair = match (true) {
                 (bool) preg_match('/\b(?:wick trimmers?|candle (?:snuffers?|holders?)|wick dippers?)\b/i', $line->title) => ['Pair it with a candle', 'View candle', '%candle%', '/\b(?:candles?|cotton wick|wood(?:en)? wick)\b/i'],
                 (bool) preg_match('/\bsoap (?:dishes|dish|holders?|savers?)\b/i', $line->title) => ['A fresh bar for your dish', 'View soap', '%soap%', '/\b(?:soap bars?|bar soap|handmade soaps?|cold process soaps?)\b/i'],
                 default => null,
             };
-            if ($pair) {
-                return $this->matchingRefill($request, $buyer, $line, $exclude, $settings, $pair);
+            if (! $pair) {
+                continue;
+            }
+            // Tools from the same shop can share a refill. Check each category once.
+            $key = $line->maker_id.':'.$pair[2];
+            if (isset($checked[$key])) {
+                continue;
+            }
+            $checked[$key] = true;
+            $suggestion = $this->matchingRefill($request, $buyer, $line, $exclude, $settings, $pair);
+            if ($suggestion) {
+                return $suggestion;
             }
         }
 

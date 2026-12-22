@@ -135,6 +135,8 @@ Build assets, run ReturnStudyTest with `RETURN_REPORT_FIXTURES=1`, then run `nod
 
 Open **Your purchases** at `/account/purchases`. **Shop again** opens the current catalog. **Receipt** opens the original order. Each maker appears once, with one receipt link per order. Marketplace orders show retained quantities. Partially refunded Shopify receipts show the original items with a refund label. Verified booth sales disappear if reversed.
 
+On eligible orders, the bag review offers at most one available refill from the maker of a retained tool. If the first tool has no match, the next tool can still qualify. A suggestion never goes into the bag automatically.
+
 To add an outside receipt, search for a maker and select the shop. The buyer must consent to share the receipt details and account email. Pending requests can be withdrawn. A confirmed receipt is a removable private note. It creates no order, automatic follow or award.
 
 For a local browser check, build Vite, run PurchaseHistoryTest with `MAKER_HISTORY_FIXTURES=1`, then run `node scripts/qa/marketplace-purchase-history.mjs`. The browser uses local response snapshots and intercepts submissions. PurchaseHistoryTest and VerifiedMarketSaleTest cover the database, ownership and reversals.
