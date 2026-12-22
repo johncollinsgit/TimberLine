@@ -480,3 +480,57 @@ test('only a failed review for this purchase restores its text and publication a
         ->assertSee('value="1" required checked', false)->assertDontSee('name="public_review" value="1" checked', false);
     expect(ProductReview::count())->toBe(0);
 });
+
+test('a private review draft resumes for its shopper without publishing or remembering consent', function (): void {
+    $draftUrl = $this->url.'/draft';
+    $save = ['draft_action' => 'save', ...$this->payload];
+    $this->withSession($this->asBuyer)->post($draftUrl, $save)->assertRedirect($this->url);
+    $draft = Operation::where('kind', 'mm_product_review_draft')->sole();
+    $version = $draft->payload['version'];
+    expect($draft->payload)->toMatchArray(['rating' => 1, 'body' => $this->payload['body']])
+        ->not->toHaveKey('public_review');
+    expect($draft->getRawOriginal('payload'))->not->toContain($this->payload['body']);
+    $this->assertDatabaseCount('marketplace_product_reviews', 0);
+    $this->get($this->shop)->assertOk()->assertDontSeeText($this->payload['body']);
+    $this->get($this->receipt)->assertOk()->assertSeeText('Continue review')->assertDontSeeText($this->payload['body']);
+
+    $this->withSession(['marketplace_identity' => $this->vendor->id])->get($this->url)->assertNotFound();
+    $this->post($draftUrl, ['draft_action' => 'discard', 'draft_version' => $version])->assertNotFound();
+    $this->withSession($this->asBuyer)->get($this->url)->assertOk()->assertSeeText('Private draft')
+        ->assertSeeText($this->payload['body'])->assertSee('value="1" required checked', false)
+        ->assertDontSee('name="public_review" value="1" checked', false);
+    $this->postJson($this->url, [...$this->payload, 'draft_version' => $version, 'public_review' => '0'])
+        ->assertUnprocessable()->assertJsonValidationErrors('public_review');
+
+    $this->post($this->url, $this->payload + ['draft_version' => $version])->assertRedirect($this->url);
+    expect(ProductReview::sole()->status)->toBe('pending');
+    expect(Operation::where('kind', 'mm_product_review_draft')->count())->toBe(0);
+    $this->get($this->shop)->assertOk()->assertDontSeeText($this->payload['body']);
+    Http::assertNothingSent();
+});
+
+test('a stale tab cannot replace, discard or submit a newer draft and an ineligible purchase permits discarding', function (): void {
+    $url = $this->url.'/draft';
+    $this->withSession($this->asBuyer)->post($url, ['draft_action' => 'save', 'body' => 'One draft paragraph'])->assertRedirect($this->url);
+    $record = Operation::where('kind', 'mm_product_review_draft')->sole();
+    $version = $record->payload['version'];
+    $change = ['draft_action' => 'save', 'draft_version' => $version, 'body' => 'Revised after a second look'];
+    $this->post($url, $change)->assertRedirect($this->url);
+    $current = $record->fresh()->payload['version'];
+    expect($current)->not->toBe($version);
+    $this->post($url, $change)->assertRedirect($this->url);
+    expect($record->fresh()->payload['version'])->toBe($current);
+
+    $this->postJson($url, [...$change, 'body' => 'Old tab'])->assertUnprocessable()->assertJsonValidationErrors('draft_version');
+    $this->postJson($url, ['draft_action' => 'discard', 'draft_version' => $version])->assertUnprocessable()->assertJsonValidationErrors('draft_version');
+    $this->postJson($this->url, $this->payload + ['draft_version' => $version])->assertUnprocessable()->assertJsonValidationErrors('draft_version');
+    $this->assertDatabaseCount('marketplace_product_reviews', 0);
+
+    $this->line->update(['refunded_quantity' => $this->line->quantity]);
+    $this->get($this->receipt)->assertOk()->assertSeeText('Manage draft')->assertDontSeeText('Revised after a second look');
+    $this->get($this->url)->assertOk()->assertSeeText('This purchase isn’t eligible for a review.')
+        ->assertSeeText('Discard draft')->assertDontSeeText('Revised after a second look');
+    $this->postJson($url, [...$change, 'draft_version' => $current])->assertUnprocessable()->assertJsonValidationErrors('review');
+    $this->post($url, ['draft_action' => 'discard', 'draft_version' => $current])->assertRedirect($this->url);
+    $this->assertDatabaseMissing('marketplace_operations', ['id' => $record->id]);
+});

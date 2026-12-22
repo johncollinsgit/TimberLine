@@ -56,12 +56,13 @@ class ProductReviewController extends Controller
         $review = $data['entry']['review'] ?? null;
         $product = $review?->status === 'published' && ProductReview::visibleTo($member)->whereKey($review->id)->exists()
             ? $review->listing : null;
-
+        $draft = $review ? null : $this->reviews->draft($member, $lineId);
         $correcting = $request->boolean('edit') && ($data['entry']['canRevise'] ?? false);
         $revision = $correcting ? ($review->latestDecision?->id ?? 0) : null;
-        $restoreDraft = $request->session()->get('review_attempt') === [$member->id, $orderId, $lineId, $revision];
+        $restoreDraft = $request->session()->get('review_attempt') === [$member->id, $orderId, $lineId, $revision]
+            && ! $request->session()->get('errors')?->has('draft_version');
 
-        return response()->view('marketplace.reviews.form', $data + compact('product', 'correcting', 'revision', 'restoreDraft'))
+        return response()->view('marketplace.reviews.form', $data + compact('product', 'draft', 'correcting', 'revision', 'restoreDraft'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -70,21 +71,45 @@ class ProductReviewController extends Controller
         $buyer = $this->member($request);
         try {
             $data = $request->validate(['rating' => 'required|integer|between:1,5', 'body' => 'required|string|max:1500',
-                'revision' => 'sometimes|required|integer|min:0', 'public_review' => 'accepted'],
+                'revision' => 'sometimes|required|integer|min:0', 'draft_version' => 'nullable|uuid', 'public_review' => 'accepted'],
                 ['public_review.accepted' => 'Confirm you want to share a public review.']);
             $this->reviews->submit($buyer, $orderId, $lineId, (int) $data['rating'], trim($data['body']),
-                $request->has('revision') ? (int) $data['revision'] : null);
+                $request->has('revision') ? (int) $data['revision'] : null, $data['draft_version'] ?? null);
         } catch (ValidationException $exception) {
-            if ($request->expectsJson()) {
-                throw $exception;
-            }
+            $revision = $request->has('revision') ? $request->integer('revision', -1) : null;
 
-            return redirect()->route('marketplace.public.reviews.show', [$orderId, $lineId, 'edit' => $request->has('revision') ? 1 : null])
-                ->withErrors($exception->errors())->withInput($request->only('rating', 'body'))
-                ->with('review_attempt', [$buyer->id, $orderId, $lineId, $request->has('revision') ? $request->integer('revision', -1) : null]);
+            return $this->formError($request, $buyer, $orderId, $lineId, $exception, $revision);
         }
 
         return redirect()->route('marketplace.public.reviews.show', [$orderId, $lineId]);
+    }
+
+    public function saveDraft(Request $request, int $orderId, int $lineId)
+    {
+        $buyer = $this->member($request);
+        try {
+            $data = $request->validate([
+                'draft_action' => 'required|in:save,discard', 'draft_version' => 'nullable|uuid',
+                'rating' => 'exclude_unless:draft_action,save|nullable|integer|between:1,5',
+                'body' => 'exclude_unless:draft_action,save|nullable|string|max:1500',
+            ]);
+            $this->reviews->saveDraft($buyer, $orderId, $lineId, $data);
+        } catch (ValidationException $exception) {
+            return $this->formError($request, $buyer, $orderId, $lineId, $exception);
+        }
+
+        return to_route('marketplace.public.reviews.show', [$orderId, $lineId]);
+    }
+
+    private function formError(Request $request, Identity $buyer, int $orderId, int $lineId, ValidationException $exception, ?int $revision = null)
+    {
+        if ($request->expectsJson()) {
+            throw $exception;
+        }
+
+        return to_route('marketplace.public.reviews.show', [$orderId, $lineId, 'edit' => $revision === null ? null : 1])
+            ->withErrors($exception->errors())->withInput($request->only('rating', 'body'))
+            ->with('review_attempt', [$buyer->id, $orderId, $lineId, $revision]);
     }
 
     public function withdraw(Request $request, int $orderId, int $lineId)

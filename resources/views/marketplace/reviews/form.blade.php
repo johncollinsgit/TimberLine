@@ -7,6 +7,9 @@
 @php
     $review = $entry['review'] ?? null;
     $params = [$order->id, $line->id];
+    $draftAction = route('marketplace.public.reviews.draft', $params);
+    $ratingValue = $restoreDraft ? old('rating') : ($review?->rating ?? $draft['rating'] ?? null);
+    $bodyValue = $restoreDraft ? old('body') : ($review?->body ?? $draft['body'] ?? '');
 @endphp
 <div class="review-page">
     <header>
@@ -18,6 +21,14 @@
             @include('marketplace.partials.sales-image', ['photo' => $order->itemPhoto($line) ?: $line->maker?->avatarUrl()])
             <div><strong>{{ $line->title }}</strong><small>{{ $line->maker?->name }}</small></div>
         </div>
+        @if($draft)
+            <form class="review-draft" method="post" action="{{ $draftAction }}">
+                @csrf
+                <input type="hidden" name="draft_version" value="{{ $draft['version'] }}">
+                <span role="status">Private draft</span>
+                <button class="button secondary compact" name="draft_action" value="discard">Discard draft</button>
+            </form>
+        @endif
         @if(!$entry)
             <p>This purchase isn’t eligible for a review.</p>
         @elseif(!$review || $correcting)
@@ -27,12 +38,13 @@
             <form method="post" action="{{ route('marketplace.public.reviews.store', $params) }}" class="write-review">
                 @csrf
                 @if($correcting)<input type="hidden" name="revision" value="{{ $revision }}">@endif
+                @if($draft)<input type="hidden" name="draft_version" value="{{ $draft['version'] }}">@endif
                 <fieldset>
                     <legend>How was the item?</legend>
                     <div class="review-stars">
                         @foreach(range(1, 5) as $rating)
                             <label>
-                                <input type="radio" name="rating" value="{{ $rating }}" required @checked(($restoreDraft ? old('rating') : $review?->rating) == $rating)>
+                                <input type="radio" name="rating" value="{{ $rating }}" required @checked($ratingValue == $rating)>
                                 <span class="sr-only">{{ $rating }} {{ Str::plural('star', $rating) }}</span>
                                 @include('marketplace.reviews.star')
                             </label>
@@ -40,13 +52,19 @@
                     </div>
                 </fieldset>
                 <label for="review-body">Your review</label>
-                <textarea id="review-body" name="body" rows="4" maxlength="1500" required placeholder="What worked? What could be better?">{{ $restoreDraft && is_string(old('body')) ? old('body') : $review?->body }}</textarea>
+                <textarea id="review-body" name="body" rows="4" maxlength="1500" required placeholder="What worked? What could be better?">{{ is_string($bodyValue) ? $bodyValue : '' }}</textarea>
                 <small>Any rating earns one private stamp on publication. No cash value. Full refunds remove the stamp.</small>
                 <label class="review-consent"><input type="checkbox" required name="public_review" value="1">
                     <span>Publish without my name after moderation.</span>
                 </label>
-                <button class="button">{{ $correcting ? 'Resubmit review' : 'Submit public review' }}</button>
-                @if($correcting)<a class="button secondary" href="{{ route('marketplace.public.reviews.show', $params) }}">Cancel edits</a>@endif
+                <div class="review-submit">
+                    <button class="button">{{ $correcting ? 'Resubmit review' : 'Submit public review' }}</button>
+                    @if($correcting)
+                        <a class="button secondary" href="{{ route('marketplace.public.reviews.show', $params) }}">Cancel edits</a>
+                    @else
+                        <button class="button secondary" type="submit" formaction="{{ $draftAction }}" formnovalidate name="draft_action" value="save">Save draft</button>
+                    @endif
+                </div>
             </form>
         @else
             <div class="review-state">
