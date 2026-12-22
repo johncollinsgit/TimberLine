@@ -242,9 +242,10 @@ test('retained quantities and a changed promotion need fresh choices and omitted
     expect(array_keys(session('marketplace_cart')))->toBe([$this->tool->id.':shipping']);
 });
 
-test('event pickup requires fresh terms, valid quantities and an open deadline and matches the resulting bag', function (): void {
+function shopAgainEvent(Maker $maker, Listing $tool, Identity $seller): array
+{
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
-        $this->withVite();
+        test()->withVite();
     }
     $host = Identity::create(['email' => 'host@example.test', 'active' => true]);
     $location = PickupLocation::create(['name' => 'Saturday Market', 'address' => '200 Market Street, Easley, SC',
@@ -253,16 +254,54 @@ test('event pickup requires fresh terms, valid quantities and an open deadline a
     $market = Market::create(['name' => $location->name, 'slug' => 'saturday', 'address' => $location->address,
         'status' => 'published', 'starts_at' => $start, 'ends_at' => $start->copy()->addHours(4),
         'timezone' => 'America/New_York', 'pickup_location_id' => $location->id, 'created_by' => 1]);
-    $market->makers()->attach($this->maker->id, ['status' => 'approved']);
+    $market->makers()->attach($maker->id, ['status' => 'approved']);
     $claim = MarketOrganizer::create(['identity_id' => $host->id, 'market_id' => $market->id,
         'status' => 'approved', 'requested_name' => $market->name]);
     PickupProgram::create(['market_id' => $market->id, 'organizer_assignment_id' => $claim->id, 'active' => true]);
-    $this->tool->update(['pickup_location_ids' => [$location->id]]);
-    $offer = PickupOffer::create(['market_id' => $market->id, 'listing_id' => $this->tool->id, 'maker_id' => $this->maker->id,
-        'kind' => 'resellable', 'accepted_by' => $this->seller->id, 'active' => true]);
+    $tool->update(['pickup_location_ids' => [$location->id]]);
+    $offer = PickupOffer::create(['market_id' => $market->id, 'listing_id' => $tool->id, 'maker_id' => $maker->id,
+        'kind' => 'resellable', 'accepted_by' => $seller->id, 'active' => true]);
     $group = 'pickup:'.$location->id;
-    app(MarketplaceCatalog::class)->allocate($this->tool->fresh(), 2, 'eb:'.$group, (string) Str::uuid(), null, $this->seller);
+    app(MarketplaceCatalog::class)->allocate($tool->fresh(), 2, 'eb:'.$group, (string) Str::uuid(), null, $seller);
 
+    return [$location, $market, $offer, $group];
+}
+
+test('expired pickup cannot enter the new bag and another item needs its own delivery choice', function (bool $mixed): void {
+    [, , $offer, $group] = shopAgainEvent($this->maker, $this->tool, $this->seller);
+    $this->order->update(['group_key' => $group]);
+    $this->tool->update(['shipping' => false]);
+    if ($mixed) {
+        $second = shopAgainPurchase($this->order, $this->other, 1200);
+    }
+    $page = $this->get($this->again)->assertOk()->assertSee('Pickup · Saturday Market');
+    shopAgainCapture($mixed ? 'partial' : 'only', $page);
+    $payload = shopAgainForm($page);
+    $id = $this->line->id;
+    expect(array_keys($payload['items'][$id]['offers']))->toBe([$group])
+        ->and($payload['items'][$id]['group'])->toBe($group);
+    $payload['items'][$id]['accepted'] = [$group => '1'];
+    if ($mixed) {
+        $payload['items'][$second->id]['group'] = 'shipping';
+    }
+    $this->travelTo(app(EventPickupOffers::class)->offerCutoff($offer));
+    $this->postJson($this->again, $payload)->assertUnprocessable()->assertJsonValidationErrors('items');
+    expect(session('marketplace_cart', []))->toBe([]);
+    $shop = $this->base.'/makers/'.$this->maker->slug.'?section=products';
+    $this->get($this->again)->assertOk()->assertDontSee('Pickup · Saturday Market')->assertSee($shop)->assertSeeText('Visit shop');
+    $destination = $this->get($shop)->assertOk()->assertSeeText($this->maker->name)->assertSeeText($this->candle->title);
+    shopAgainCapture('shop', $destination);
+    if ($mixed) {
+        unset($payload['items'][$id]);
+        $this->post($this->again, $payload)->assertRedirect($this->bag);
+        expect(array_keys(session('marketplace_cart')))->toBe([$this->other->id.':shipping']);
+    }
+    expect(Order::count())->toBe(1)->and(StockReservation::count())->toBe(0);
+    Http::assertNothingSent();
+})->with([false, true]);
+
+test('event pickup requires fresh terms, valid quantities and an open deadline and matches the resulting bag', function (): void {
+    [$location, $market, $offer, $group] = shopAgainEvent($this->maker, $this->tool, $this->seller);
     $page = $this->get($this->again)->assertOk()->assertSee('Ship to me')->assertSee('Pickup · Saturday Market')
         ->assertSee('I agree to these pickup terms')->assertSee('Start checkout by');
     shopAgainCapture('event', $page);
