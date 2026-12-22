@@ -20,6 +20,14 @@ for (const engine of [chromium,webkit]) {
             await page.route('**/*',async route=>{
                 const req=route.request(),url=new URL(req.url());
                 if (url.origin !== origin) return route.abort();
+                if (/\/store-catalog\/checkout\/\d+$/.test(url.pathname)) {
+                    if (req.method()==='POST') {
+                        writes.push(req);
+                        return route.fulfill({contentType:'text/html',body:pageBody('shop-checkout-verified')});
+                    }
+                    const fixture=url.searchParams.has('live') ? 'live' : 'test';
+                    return route.fulfill({contentType:'text/html',body:pageBody('shop-checkout-'+fixture)});
+                }
                 if (req.method()!=='GET') {
                     writes.push(req);
                     return route.fulfill({contentType:'text/html',body:pageBody('shop-pay-selected')});
@@ -38,12 +46,21 @@ for (const engine of [chromium,webkit]) {
             const store=page.locator('.ms-connected');
             await store.waitFor();
             await capture('store');
+            const status=store.getByRole('link',{name:'View checkout status'});
+            assert.ok((await status.boundingBox()).height>=44);
+            await status.click();
+            const report=page.locator('.ms-checkout-report');
+            await report.waitFor();
+            assert.match(await report.innerText(),/App billing\s+Test store\s+Live checkout\s+Test only/);
+            assert.equal(await report.getByRole('button',{name:/billing/i}).count(),0);
+            assert.match(await report.getByRole('link',{name:'Seller setup'}).getAttribute('href'),/\/maker\/1\/launch$/);
+            await capture('test-status');
+            await report.getByRole('link',{name:'Back to Shopify'}).click();
+            await store.waitFor();
             await store.locator('summary').click();
             await capture('wallet');
             assert.equal(writes.length,0);
             assert.equal(await store.locator('.ms-checkout-state span').innerText(),'Test only');
-            assert.equal(await store.getByRole('link',{name:'Review Shopify billing'}).count(),0);
-            assert.equal(await store.getByRole('link',{name:'Check setup'}).getAttribute('href'),origin+'/maker/1/launch');
             assert.match(await store.getByRole('link',{name:'Choose products'}).getAttribute('href'),/\/maker\/1\/bring\?store=\d+$/);
             assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
             const gateway=store.getByRole('link',{name:'Shopify Payments'});
@@ -58,6 +75,19 @@ for (const engine of [chromium,webkit]) {
             assert.equal(new URLSearchParams(writes[0].postData()).get('enabled'),'1');
             assert.equal(await store.locator('.ms-checkout-state span').innerText(),'Test only');
             await capture('selected');
+            const live=pageBody('shop-checkout-live').match(/action="([^"]*\/store-catalog\/checkout\/\d+)"/)[1];
+            await page.goto(live+'?live=1');
+            const check=report.getByRole('button',{name:'Check Shopify billing'});
+            assert.ok((await check.boundingBox()).height>=44);
+            assert.match(await report.innerText(),/Unchecked\s+Live checkout\s+Off/);
+            await check.click();
+            await report.getByText('Billing verified',{exact:true}).waitFor();
+            assert.match(await report.innerText(),/Billing verified\s+Live checkout\s+Off/);
+            assert.equal(writes.length,2);
+            assert.equal(writes[1].url(),live);
+            assert.ok(new URLSearchParams(writes[1].postData()).get('_token'));
+            assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+            await capture('billing-verified');
             assert.deepEqual(errors,[]);
             await page.close();
             console.log(engine.name(),width,'passed');

@@ -110,18 +110,12 @@
             @if(!$studioSetup && isset($methods['pickup']) && $maker->status==='approved')
                 <a class="step" href="{{ route('marketplace.public.pickup.maker',$maker->id) }}"><b>Pickup locations</b><span>Set offers</span></a>
             @endif
-            @if(isset($methods['shopify']))
-                <details><summary><b>Shopify payments</b><span>Review</span></summary>
-                        <p>Customers pay your Shopify store. You pay your processor. Review commissions in <a href="/maker/{{ $maker->id }}/store-catalog">your catalog</a>.</p>
-                        <a class="text-link" href="/maker/{{ $maker->id }}/store-catalog?payments=1#shop-pay">Set up Shop Pay</a>
-                        @if(config('evergrove_channel.paid_enabled'))
-                            @foreach($billingDomains as $domain)
-                                <a class="text-link" href="https://admin.shopify.com/store/{{ Str::before($domain, '.') }}/charges/markets-makers/pricing_plans">Review Shopify billing for {{ $domain }}</a>
-                            @endforeach
-                        @elseif($connected)
-                            <p>Paid checkout opens after marketplace billing is verified.</p>
-                        @endif
-                </details>
+            @if(isset($methods['shopify']) && ! request()->attributes->has('studio_maker'))
+                @foreach($connections as $connection)
+                    <a class="step" href="{{ route('marketplace.public.selected-catalog.checkout', [$maker->id, $connection->id]) }}">
+                        <b>Shopify checkout<small>{{ $connection->payload['domain'] }}</small></b><span>View status</span>
+                    </a>
+                @endforeach
             @endif
             <details><summary><b>Preview your page</b><span>View</span></summary>
                 <h2>{{ $maker->name }}</h2><p>{{ $maker->city }}</p><p>{{ $maker->story }}</p>

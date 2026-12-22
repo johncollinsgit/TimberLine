@@ -380,12 +380,12 @@ it('keeps connected products private until selected and puts the right store fir
     $url = $this->url.'?store='.$install->id;
     $this->get($base.'/store-catalog')->assertOk()->assertSeeText('Choose products')
         ->assertSee('/bring?store='.$install->id, false)->assertDontSeeText('Shoppers can discover your products.')
-        ->assertSeeText('Marketplace billing is off for this channel.')->assertDontSeeText('Review Shopify billing');
+        ->assertSeeText('Off')->assertSee('/store-catalog/checkout/'.$install->id, false)->assertDontSeeText('Review Shopify billing');
     config(['evergrove_channel.paid_enabled' => true]);
     \App\Models\Marketplace\Setting::updateOrCreate(['id' => 1], ['readiness' => ['live_shopify_installations' => [$install->id]]]);
-    $settings = $this->get($base.'/store-catalog')->assertOk()->assertSeeText('Review Shopify billing')
-        ->assertSeeText('Check eligibility')->assertSeeText('Off')->assertDontSeeText('Checkout ready');
-    expect(substr_count($settings->getContent(), 'Check eligibility'))->toBe(1);
+    $settings = $this->get($base.'/store-catalog')->assertOk()->assertSeeText('View checkout status')
+        ->assertSeeText('Launch review')->assertSeeText('Off')->assertDontSeeText('Checkout ready');
+    expect(substr_count($settings->getContent(), 'Launch review'))->toBe(1);
     config(['evergrove_channel.paid_enabled' => false]);
     expect($this->get($url)->assertOk()->getContent())->toMatch('/<details class="panel"\s+open\s*>\s*<summary>ash-holiday\.myshopify\.com<\/summary>/');
     $this->post($this->url.'/preview', ($this->upload)())->assertSessionHasNoErrors();

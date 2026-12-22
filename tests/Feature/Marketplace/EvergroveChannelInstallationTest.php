@@ -29,6 +29,15 @@ beforeEach(function () {
         'unauthenticated_read_product_listings', 'unauthenticated_write_checkouts']];
     Http::preventStrayRequests();
     Http::fake(function (Request $request) {
+        if ($request->url() === 'https://partners.shopify.com/123/api/2026-10/graphql.json') {
+            expect($request['query'])->toBe(\App\Services\Marketplace\ShopifyChannelCommission::SUBSCRIPTION)
+                ->and($request['variables'])->toBe(['app' => 'gid://shopify/App/'.config('evergrove_channel.app_id'), 'shop' => 'gid://shopify/Shop/1111']);
+            if ($this->state->billingTimeout ?? false) {
+                throw new \Illuminate\Http\Client\ConnectionException('Fixture timeout');
+            }
+
+            return Http::response(['data' => ['activeSubscription' => $this->state->billingPlan ?? null]]);
+        }
         if ($request->url() === 'https://'.$this->shop.'/admin/oauth/access_token') {
             expect($request['client_id'])->toBe(config('evergrove_channel.client_id'))->and($request['client_secret'])->toBe(config('evergrove_channel.client_secret'));
             $n = ($request['grant_type'] === 'refresh_token') ? 2 : 1;
@@ -316,10 +325,17 @@ test('a connected owner can choose Shop Pay without releasing marketplace or Sho
     $this->maker->memberships()->create(['identity_id' => $other->id, 'active' => true, 'role' => 'owner']);
     $this->post($url, $data)->assertForbidden();
     $this->withSession(['marketplace_identity' => $this->signer->id]);
+    $report = $catalog.'/checkout/'.$option()['id'];
+    $requestCount = Http::recorded()->count();
+    $this->get($report)->assertOk()->assertSeeTextInOrder(['Catalog', '0 shared variants', 'App billing', 'Test store', 'Live checkout', 'Test only'])
+        ->assertDontSeeText('Check Shopify billing');
+    $this->post($report)->assertConflict();
+    expect(Http::recorded()->count())->toBe($requestCount);
     if ($direct) {
         $this->get($catalog)->assertOk()
             ->assertSeeTextInOrder(['Choose products', 'Shop Pay', 'Enable Shop Pay', 'Agreement receipts'])
-            ->assertSeeTextInOrder(['Catalog connected', 'Shopify checkout', 'Test only', 'Check setup'])
+            ->assertSeeTextInOrder(['Catalog connected', 'Shopify checkout', 'Test only', 'View checkout status'])
+            ->assertSee($report, false)
             ->assertDontSeeText('Review Shopify billing')
             ->assertSee('id="shop-pay"', false)
             ->assertDontSee('fixture-admin-');
@@ -329,6 +345,7 @@ test('a connected owner can choose Shop Pay without releasing marketplace or Sho
             \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
             file_put_contents($directory.'/shop-settings.html', $this->get($catalog)->assertOk()->getContent());
             file_put_contents($directory.'/shop-pay.html', $this->get($catalog.'?payments=1')->assertOk()->getContent());
+            file_put_contents($directory.'/shop-checkout-test.html', $this->get($report)->assertOk()->getContent());
         }
     }
     $this->state->wallets = ['APPLE_PAY'];
@@ -367,6 +384,64 @@ test('a connected owner can choose Shop Pay without releasing marketplace or Sho
     $this->post($url, ['enabled' => 0, 'revision' => $option()['revision']])->assertRedirect()->assertSessionHasNoErrors();
     expect($option()['enabled'])->toBeFalse()->and(\App\Services\Marketplace\MarketplaceHostedShopify::offersShopPay($row))->toBeFalse();
 })->with([true, false]);
+
+test('Shopify billing status checks the exact installation without enabling checkout', function () {
+    config([
+        'marketplace.host' => 'maker-channel.test', 'marketplace.enabled' => true, 'marketplace.checkout_provider' => 'shopify',
+        'evergrove_channel.paid_enabled' => true, 'evergrove_channel.partner_id' => '123', 'evergrove_channel.partner_token' => 'fixture',
+    ]);
+    \Illuminate\Support\Facades\Route::middleware('web')->group(base_path('routes/marketplace.php'));
+    $routes = new \Illuminate\Routing\RouteCollection;
+    foreach (collect(\Illuminate\Support\Facades\Route::getRoutes()->getRoutes())->sortBy(fn ($r) => str_starts_with((string) $r->getName(), 'marketplace.public.') ? 0 : 1) as $r) {
+        $routes->add($r);
+    }
+    \Illuminate\Support\Facades\Route::setRoutes($routes);
+    if (! getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $this->withoutVite();
+    }
+    $this->maker->update(['tenant_id' => null]);
+    $this->state->published = [];
+    $token = mmHostedSession($this->shop);
+    $this->install->prepareDirect($this->install->startFromShopify($token), $this->maker, $this->signer->id, $this->consent);
+    $this->install->connect($token);
+    $install = Operation::where('kind', 'mm_direct_store_install')->sole();
+    $install->update(['payload' => [...$install->payload, 'mode' => 'live']]);
+    $original = $install->payload;
+    $base = 'https://maker-channel.test/maker/'.$this->maker->id;
+    $url = $base.'/store-catalog/checkout/'.$install->id;
+    $requests = Http::recorded()->count();
+    $this->get($url)->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->signer->id]);
+    $this->get($base.'/store-catalog/checkout/'.($install->id + 1))->assertNotFound();
+    $response = $this->get($url)->assertOk()->assertSeeTextInOrder(['App billing', 'Unchecked', 'Live checkout', 'Off', 'Check Shopify billing'])
+        ->assertDontSee('fixture-admin')->assertDontSee('fixture-refresh')->assertDontSee('fixture-storefront');
+    expect(Http::recorded()->count())->toBe($requests);
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $directory = storage_path('framework/testing/marketplace-console');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+        file_put_contents($directory.'/shop-checkout-live.html', $response->getContent());
+    }
+
+    $this->post($url)->assertStatus(303)->assertRedirect($url);
+    $this->get($url)->assertSeeTextInOrder(['Billing unconfirmed', 'Live checkout', 'Off', 'Review app plan'])
+        ->assertSee('https://admin.shopify.com/store/channel-fixture/charges/'.config('evergrove_channel.handle').'/pricing_plans', false);
+
+    $this->state->billingPlan = \Tests\Support\ShopifyCommissionPlan::forShop($this->shop, $original['shop_gid'], 'gid://shopify/App/'.config('evergrove_channel.app_id'));
+    $this->post($url)->assertStatus(303);
+    $response = $this->get($url)->assertSeeTextInOrder(['Billing verified', 'Live checkout', 'Off']);
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        file_put_contents($directory.'/shop-checkout-verified.html', $response->getContent());
+    }
+
+    $this->state->billingTimeout = true;
+    $this->post($url)->assertStatus(303);
+    $this->get($url)->assertSeeText('Shopify is unreachable')->assertDontSeeText('Billing verified');
+    expect($install->fresh()->payload)->toBe($original)
+        ->and(\App\Models\Marketplace\Setting::find(1))->toBeNull()
+        ->and(\App\Models\Marketplace\Checkout::count())->toBe(0);
+    $install->update(['status' => 'disconnected']);
+    $this->get($url)->assertNotFound();
+});
 
 test('the Shop Pay choice expires when its installation changes', function () {
     $this->install->prepare($this->maker, $this->signer->id, $this->consent);
