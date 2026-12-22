@@ -53,7 +53,7 @@
                     <a class="home-region" href="{{ route('marketplace.public.markets') }}#map">@include('marketplace.partials.icon', ['name'=>'pin']) Upstate SC &middot; Western NC &middot; North GA</a>
                 @endif
             </div>
-            <nav class="home-choice-grid" aria-label="Explore {{ \App\Services\Marketplace\MarketplaceBrand::name() }}">
+            <nav class="home-choice-grid" aria-label="Explore {{ str_replace('&', 'and', \App\Services\Marketplace\MarketplaceBrand::name()) }}">
                 @foreach([
                     ['Shop Online', 'Handmade finds', 'shop', 'retail.jpg'],
                     ['Find a Market', 'Dates and directions', 'markets', 'welcome/market.webp'],

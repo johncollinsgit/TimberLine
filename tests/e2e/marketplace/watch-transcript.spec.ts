@@ -70,6 +70,13 @@ test('clips open muted, swipe between films and load comments, saves and shoppin
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded','true');
     await expect(comment).toBeVisible();
+    const saveButton = active.locator('[data-watch-save]');
+    await expect(saveButton).toBeVisible();
+    expect(await saveButton.evaluate(button => {
+        const rect = button.getBoundingClientRect();
+        const target = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return {touchSize: rect.width >= 44 && rect.height >= 44, hit: !!target && button.contains(target)};
+    })).toEqual({touchSize: true, hit: true});
     await like.click();
     await expect(like).toHaveText('1');
     await expect(like).toHaveAttribute('aria-pressed','true');
@@ -98,6 +105,8 @@ test('clips open muted, swipe between films and load comments, saves and shoppin
     }
     await expect(page.locator('[data-clip]').first().locator('[data-watch-player]')).toHaveJSProperty('paused',true);
     await expect(comment).toBeHidden();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(saveButton).toBeHidden();
     await share.click();
     await expect(page.locator('body')).toHaveAttribute('data-shared-clip', (await active.getAttribute('data-share-url'))!);
     await toggle.click();

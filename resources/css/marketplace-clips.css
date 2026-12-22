@@ -86,7 +86,7 @@
 .clip-tools{--gap:8px;position:relative;display:flex;align-items:center;gap:var(--gap);pointer-events:none}
 .clip-tools>button,.clip-tools .clip-actions:not([inert]){pointer-events:auto}
 .clip-actions{position:absolute;right:0;bottom:calc(100% + var(--gap));display:grid;gap:var(--gap)}
-.clip-actions[inert]{visibility:hidden;pointer-events:none}
+.clip-actions[inert]{display:none;pointer-events:none}
 .clip-tools .clip-more[aria-expanded=true]{background:#133d30eb;box-shadow:0 0 0 1px #fff8}
 .clip-tools .clip-more[aria-expanded=true] svg{transform:rotate(90deg)}
 .clip-tools button:focus-visible{outline:2px solid white;outline-offset:2px}
@@ -167,7 +167,6 @@
 }
 @media(max-height:475px){
     .clip-actions{grid-template-columns:repeat(2,44px)}
-    .clip-actions>*{--travel:55px}
 }
 @media(max-height:340px){
     .clip-actions{grid-template-columns:repeat(4,44px)}
@@ -176,19 +175,10 @@
 @media(prefers-reduced-motion:no-preference){
     .clip-label{transition:padding-bottom .2s}
     .clip-more svg{transition:transform .23s ease}
-    .clip-tools .clip-actions>*{
-        transition:translate .27s cubic-bezier(.18,.85,.24,1),opacity .15s ease,scale .23s ease;
-        transition-delay:calc((5 - var(--step)) * 18ms);
-    }
-    .clip-actions[inert]{transition:visibility 0s .28s}
-    .clip-tools .clip-actions[inert]>*{
-        translate:0 var(--travel,calc(var(--step) * (44px + var(--gap))));
-        scale:.5;opacity:0;
-        transition-duration:.21s,.15s,.21s;
-        transition-timing-function:cubic-bezier(.55,.02,.85,.55);
-        transition-delay:calc((var(--step) - 1) * 16ms);
-    }
-    .clip-frame[data-current] .clip-label{animation:clip-rise .26s ease-out}
+    /* Keep each tap target stationary, including on the first frame after More. */
+    .clip-actions:not([inert]){animation:clip-reveal .14s ease-out}
+    @keyframes clip-reveal {from{opacity:.4}to{opacity:1}}
+    .clip-frame[data-current] .clip-label{animation:clip-reveal .18s ease-out}
     .clip-sheet[open]{animation:clip-rise .2s ease-out}
     @keyframes clip-rise {from{opacity:0;translate:0 12px}to{opacity:1;translate:0 0}}
 }

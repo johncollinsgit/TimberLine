@@ -36,6 +36,7 @@ The approved theme uses the original marketplace account and links. Install icon
 
 - The organizer dashboard groups date actions under Details, Invite, Roster and Pickups. Switching application modes drops inactive external links from validation.
 - The discussion view keeps photo and name actions together below a full-width reply. A market card shows the date and the next action.
+- Event search loads the first two visible covers immediately. Shorts actions fade in at their final touch positions and close when switching films. The legacy homepage retains its spoken navigation label.
 - Product likes and saves keep the route back to the video. Opening a basket item restores an eligible event pickup.
 - First-time makers can open pickup setup and check again without losing unsent product photos while the original tab stays open.
 
