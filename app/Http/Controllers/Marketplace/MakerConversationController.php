@@ -162,15 +162,19 @@ class MakerConversationController extends Controller
                 'product' => 'required|string|max:200', 'stamp' => 'required|string|size:64', 'request_id' => 'required|uuid',
                 'quantity' => 'nullable|integer|between:1,999', 'body' => 'required|string|max:2000',
             ]);
-            DB::transaction(function () use ($shopper, $id, $data) {
+            $message = DB::transaction(function () use ($shopper, $id, $data) {
                 $this->conversations->lockShopper($shopper->id);
                 $maker = $this->conversations->recipients($shopper)->lockForUpdate()->findOrFail($id);
                 $item = app(ConversationProducts::class)->preview($shopper, $maker, $data['product'], true);
                 if (! $item || ! hash_equals($item['stamp'], $data['stamp'])) {
                     throw ValidationException::withMessages(['product' => 'The item changed. Review it before sending your question.']);
                 }
-                $this->conversations->send($shopper->id, $id, false, $data, $item);
+
+                return $this->conversations->send($shopper->id, $id, false, $data, $item);
             }, 3);
+            if ($message) {
+                $request->attributes->set('study_private_question', $message);
+            }
 
             return redirect()->route('marketplace.public.account.maker-messages', $id);
         }
@@ -267,6 +271,9 @@ class MakerConversationController extends Controller
             && Identity::whereKey($shopper)->where('active', true)->exists();
 
         $products = $thread ? $references->forMessages($maker, $thread->id, $messages->pluck('id')) : [];
+        if (! $fromMaker && $focused && ($original = $products[$focused]['question_message_id'] ?? null)) {
+            request()->attributes->set('study_private_reply', ['question' => $original, 'reply' => $focused]);
+        }
         $questions = $thread && ! $fromMaker ? $messages->getCollection()
             ->filter(fn ($message) => ! $message->from_maker && isset($products[$message->id]))->pluck('id')->all() : [];
         $latestReplies = $questions ? $references->latestReplies($maker->id, $thread->id, $questions) : [];

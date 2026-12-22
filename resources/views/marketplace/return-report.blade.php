@@ -15,8 +15,8 @@
 .return-report :is(small,p){color:#536559;font-size:14px;font-weight:400}
 .return-report .report-grid details{padding:0;margin:6px 0 0;border:none;background:transparent}
 .return-report summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;cursor:pointer;font-size:14px;font-weight:600}
-.return-report summary::after{content:'+';font-size:21px}
-.return-report details[open] summary::after{content:'−'}
+.return-report summary svg{flex:none}
+.return-report details[open] summary svg{transform:rotate(180deg)}
 .return-report summary::-webkit-details-marker{display:none}
 .return-report .report-grid article{padding-bottom:8px}
 </style>
@@ -29,12 +29,14 @@
             ['Returned within 28 days', 'back28', 'day28'],
             ['Bought again within 60 days', 'repeat', 'repeatEligible'],
         ], 'We count a later UTC day after the first visit, and a second fulfilled order after the first qualifying purchase. Only complete windows count.'],
-        ['Video questions', [
-            ['Maker answered in 48 hours', 'answered', 'questions'],
-            ['No maker answer in 48 hours', $counts['questions'] - $counts['answered'], 'questions'],
-            ['Shopper opened the reply', 'opened', 'answered'],
-            ['Shopper liked a timely answer', 'helpful', 'questions'],
-        ], 'Public shopper comments with a question mark get 48 hours for an answer from the featured maker. An open means the asker loaded that reply. A like is the shopper’s signal that it helped.'],
+        ['Maker replies', [
+            ['Video answer within 48 hours', 'answered', 'questions'],
+            ['Video question unanswered after 48 hours', $counts['questions'] - $counts['answered'], 'questions'],
+            ['Video reply opened', 'opened', 'answered'],
+            ['Timely video answer liked', 'helpful', 'questions'],
+            ['Private answer within 48 hours', 'privateAnswered', 'privateQuestions'],
+            ['Private reply opened', 'privateOpened', 'privateAnswered'],
+        ], 'Public video questions and private product questions are counted separately. Private totals include only opted-in shoppers and replies linked to their question. An open means the shopper loaded that reply.'],
         ['Orders', [
             ['Ready by market opening', 'onTime', 'timed'],
             ['Orders with timing evidence', 'timed', 'fulfilled'],
@@ -81,7 +83,7 @@
                         </dd></div>
                     @endforeach
                 </dl>
-                <details><summary>How we count</summary><p>{{ $description }}</p></details>
+                <details><summary>How we count<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 7 7 7-7"/></svg></summary><p>{{ $description }}</p></details>
             </article>
         @endforeach
     </div>
