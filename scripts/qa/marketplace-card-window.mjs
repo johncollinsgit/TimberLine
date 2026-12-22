@@ -107,6 +107,11 @@ window.Stripe = key => {
                 options.confirmParams.payment_method_data.billing_details.email !== expectedEmail) {
                 window.invalidCardOptions = true;
             }
+            if (state.holdConfirmation) {
+                return new Promise(resolve => {
+                    state.finishConfirmation = (result = {paymentIntent: {status: 'requires_capture'}}) => resolve(result);
+                });
+            }
             if (!declined) {
                 declined = true;
                 return { error: { type: 'card_error', message: 'Offline decline' } };
@@ -461,6 +466,63 @@ async function check(engine, browser, width) {
     assert.equal(await page.locator('[data-offline-saved]').count(),0);
     assert.equal(posts.length,savedPosts+1);
     assert.equal(pilotChecks,5);
+
+    // The SDK can stay busy through a bank challenge or a dropped connection.
+    // Checking the existing attempt must never confirm it again.
+    resumeStatus = 200;
+    await page.goto(savedUrl);
+    await page.evaluate(() => { window.showTestCard(); window.walletTest.holdConfirmation = true; });
+    const stalledPosts = posts.length;
+    const statusButton = button('Check payment status');
+    const stall = async () => {
+        const before = await page.evaluate(() => window.walletTest.confirmations);
+        await pay.click();
+        await page.waitForFunction(count => window.walletTest.confirmations === count + 1, before);
+        assert.equal(await receipt.locator('#mm-card-progress').innerText(), 'Confirming payment…');
+        assert(await statusButton.isHidden());
+        assert(await pay.isDisabled());
+        await page.clock.fastForward(12000);
+        await statusButton.waitFor();
+        assert(await pay.isHidden());
+        assert((await statusButton.boundingBox()).height >= 44);
+        assert.equal(await receipt.locator('#mm-card-progress').innerText(), 'Still waiting for confirmation');
+    };
+    await stall();
+    await page.evaluate(() => window.walletTest.finishConfirmation({error:{type:'card_error',message:'Late offline decline'}}));
+    await page.getByText('Late offline decline').waitFor();
+    assert(await pay.isVisible());
+    assert(await pay.isEnabled());
+    assert(await statusButton.isHidden());
+    assert.equal(posts.length, stalledPosts);
+
+    await stall();
+    assert.equal(posts.length, stalledPosts);
+    if (process.env.PAYMENT_WAIT_OUTPUT && [390,1440].includes(width)) {
+        await page.evaluate(() => document.fonts.ready);
+        await statusButton.scrollIntoViewIfNeeded();
+        await page.screenshot({path:process.env.PAYMENT_WAIT_OUTPUT+'-'+width+'-'+engine+'.png',animations:'disabled'});
+    }
+    await Promise.all([page.waitForResponse(r => r.url() === savedUrl + '/refresh'), statusButton.click()]);
+    assert.equal(posts.length, stalledPosts+1);
+    await page.evaluate(async () => { window.walletTest.finishConfirmation(); await Promise.resolve(); });
+    assert.equal(await page.evaluate(() => window.walletTest.confirmations), 2);
+    assert.equal(posts.length, stalledPosts+1);
+    assert(await pay.isHidden());
+    assert(await statusButton.isHidden());
+
+    // An open wallet sheet retains the shopper's attention until it closes.
+    screen = 'entry';
+    testWallet = 'applePay';
+    await page.goto(checkout);
+    await page.evaluate(() => window.showTestCard());
+    const expiredPosts = posts.length;
+    await page.getByRole('button', {name:'Test applePay'}).click();
+    await page.clock.fastForward(901000);
+    assert.equal(await payClock.innerText(), '0:00');
+    assert.equal(posts.length, expiredPosts);
+    assert(await pay.isDisabled());
+    await nextPost(null, () => page.evaluate(() => window.walletTest.handlers.cancel()));
+    assert.equal(await page.evaluate(() => window.walletTest.confirmations), 0);
     assert.deepEqual(errors, []);
     await context.close();
 }
