@@ -141,12 +141,17 @@ async function check(engine, browser, width) {
     let screen = 'entry';
     let resumeStatus = 200;
     let resumeLogin = false;
+    let accountSwitch = null;
     const returnedUrl = html('reauthenticated').match(/id="mm-refresh" action="([^"]+)\/refresh"/)[1];
     const oneTimeUrl = html('one-time-reauthenticated').match(/id="mm-refresh" action="([^"]+)\/refresh\?payment=one-time"/)[1];
     const resumePath = () => screen === 'one-time-return' ? oneTimeUrl : returnedUrl;
     const resumeSuffix = () => screen === 'one-time-return' ? '?payment=one-time' : '';
     const bankReturn = () => resumePath() + resumeSuffix() + (resumeSuffix() ? '&' : '?') + 'returned=1';
     const resumeRequests = [];
+    const bagUrl = origin + '/cart';
+    const bagLogin = origin + '/account?role=customer&return_to=bag';
+    const continuation = html('sign-in').match(/name="return_to" value="(checkout-[a-f0-9]{24})"/)[1];
+    const checkoutLogin = origin + '/account?role=customer&return_to=' + continuation;
     let cardUnavailable = false, savedElementUnavailable = false, testWallet, pilotChecks = 0, approvePilot = true;
     await context.route('**/*', async route => {
         const request = route.request();
@@ -156,11 +161,31 @@ async function check(engine, browser, width) {
             return route.fulfill({contentType:'application/javascript', body:`window.testWallet = ${JSON.stringify(testWallet)}; window.testSavedError = ${savedElementUnavailable};` + offlineCard});
         }
         if (url.origin !== origin) return route.abort();
+        // Intercepted POSTs cannot follow normal redirects in these offline browser runs.
+        const navigate = destination => route.fulfill({
+            contentType:'text/html', body:'<script>location.replace('+JSON.stringify(destination)+')</script>',
+        });
+        if (accountSwitch && request.isNavigationRequest()) {
+            if (url.pathname === '/account/logout' && request.method() === 'POST') {
+                assert.equal(new URLSearchParams(request.postData()).get('return_to'),'bag');
+                assert.equal(accountSwitch,'wrong');
+                accountSwitch = 'signed-out';
+                return navigate(bagLogin);
+            }
+            if (url.href === bagLogin) {
+                return route.fulfill({contentType:'text/html',body:html('bag-sign-in')});
+            }
+            if (url.pathname === '/account/password' && request.method() === 'POST') {
+                assert.equal(new URLSearchParams(request.postData()).get('return_to'),'bag');
+                assert.equal(accountSwitch,'signed-out');
+                accountSwitch = 'original';
+                return navigate(bagUrl);
+            }
+            if (url.href === bagUrl) {
+                return route.fulfill({contentType:'text/html',body:html(accountSwitch === 'wrong' ? 'wrong-account-bag' : 'original-account-bag')});
+            }
+        }
         if (resumeLogin && request.method() === 'POST') {
-            // A browser running offline cannot follow HTTP redirects from intercepted POSTs.
-            const navigate = destination => route.fulfill({
-                contentType:'text/html', body:'<script>location.replace('+JSON.stringify(destination)+')</script>',
-            });
             if (url.pathname === '/account/password') {
                 resumeRequests.push('sign in');
                 assert.match(new URLSearchParams(request.postData()).get('return_to'), /^checkout-[a-f0-9]{24}$/);
@@ -182,6 +207,10 @@ async function check(engine, browser, width) {
             return route.fulfill({ status: 204 });
         }
         if (request.method() !== 'GET') return route.abort();
+        if (screen === 'saved' && resumeLogin && request.isNavigationRequest()) {
+            if (url.href === returnedUrl && resumeStatus === 401) return navigate(checkoutLogin);
+            if (url.href === checkoutLogin) return route.fulfill({contentType:'text/html',body:html('sign-in')});
+        }
         if (screen === 'saved' && url.href === savedUrl && request.headers().accept === 'application/json') {
             return route.fulfill({status:resumeStatus,json:resumeStatus === 200 ? {finished:false,card_state:'card_ready'} : {}});
         }
@@ -526,7 +555,17 @@ async function check(engine, browser, width) {
         await page.screenshot({path:process.env.CHECKOUT_SIGN_IN_OUTPUT+'-prompt-'+width+'.png',animations:'disabled'});
     }
     resumeLogin = true;
-    await signIn.click();
+    await page.goto(bagUrl);
+    const bagContinue = page.getByRole('link',{name:'Sign in to continue',exact:true});
+    assert.equal(await bagContinue.getAttribute('href'),returnedUrl);
+    assert.ok((await bagContinue.boundingBox()).height>=44);
+    assert.equal(await page.getByText('$12.84',{exact:true}).count(),0);
+    if (engine==='chromium' && process.env.CHECKOUT_SIGN_IN_OUTPUT) {
+        await page.evaluate(()=>document.fonts.ready);
+        await page.screenshot({path:process.env.CHECKOUT_SIGN_IN_OUTPUT+'-bag-entry-'+width+'.png',fullPage:true,animations:'disabled'});
+    }
+    await bagContinue.click();
+    await page.waitForURL(checkoutLogin);
     await page.getByText('Sign in to continue your checkout.',{exact:true}).waitFor();
     assert.ok(await page.locator('input[name=return_to]').first().inputValue().then(value=>/^checkout-[a-f0-9]{24}$/.test(value)));
     assert.equal(await page.locator('#mm-email').count(),0);
@@ -537,6 +576,7 @@ async function check(engine, browser, width) {
     const signInForm = page.locator('form[action$="/account/password"]');
     await signInForm.locator('[name=email]').fill('invited@example.test');
     await signInForm.locator('[name=password]').fill('checkout-test-only');
+    resumeStatus = 200;
     await signInForm.getByRole('button',{name:'Sign in',exact:true}).click();
     await page.waitForURL(returnedUrl);
     await page.waitForFunction(() => typeof window.showTestCard === 'function');
@@ -563,6 +603,29 @@ async function check(engine, browser, width) {
     }
     assert.equal(posts.length,savedPosts+1);
     assert.equal(pilotChecks,5);
+
+    accountSwitch = 'wrong';
+    await page.goto(bagUrl);
+    const switchAccount = page.getByRole('button',{name:'Switch account',exact:true});
+    await switchAccount.waitFor();
+    assert.ok((await switchAccount.boundingBox()).height>=44);
+    if (engine==='chromium' && process.env.CHECKOUT_SIGN_IN_OUTPUT) {
+        await page.evaluate(()=>document.fonts.ready);
+        await page.screenshot({path:process.env.CHECKOUT_SIGN_IN_OUTPUT+'-switch-account-'+width+'.png',fullPage:true,animations:'disabled'});
+    }
+    await switchAccount.click();
+    await page.waitForURL(bagLogin);
+    await page.getByText('Sign in to return to your bag.',{exact:true}).waitFor();
+    await signInForm.locator('[name=email]').fill('invited@example.test');
+    await signInForm.locator('[name=password]').fill('checkout-test-only');
+    await signInForm.getByRole('button',{name:'Sign in',exact:true}).click();
+    await page.waitForURL(bagUrl);
+    const resumedBag = page.getByRole('link',{name:'Resume checkout',exact:true});
+    await resumedBag.waitFor();
+    assert.equal(await resumedBag.getAttribute('href'),returnedUrl);
+    assert.equal(await page.getByText('$12.84',{exact:true}).count(),1);
+    assert.equal(posts.length,savedPosts+1);
+    accountSwitch = null;
 
     // The SDK can stay busy through a bank challenge or a dropped connection.
     // Checking the existing attempt must never confirm it again.

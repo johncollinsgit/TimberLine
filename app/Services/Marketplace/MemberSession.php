@@ -75,11 +75,12 @@ class MemberSession
             return ['return_clip' => $clip];
         }
         $view = $intent['return_to'] ?? null;
-        if (self::validShopperReturn($view)) {
+        if (is_string($view) && preg_match(self::SHOPPER_RETURN, $view)) {
             return ['return_to' => $view];
         }
 
-        return [];
+        return is_string($view) && ($view === 'bag' || preg_match(self::CHECKOUT_RETURN, $view))
+            ? ['return_to' => $view] : [];
     }
 
     public static function orderSignIn(string $view): RedirectResponse
@@ -112,13 +113,11 @@ class MemberSession
 
     private const CHECKOUT_RETURN = '/^checkout-([a-f0-9]{24})$/D';
 
-    public static function validShopperReturn(mixed $view): bool
-    {
-        return is_string($view) && (preg_match(self::SHOPPER_RETURN, $view) || preg_match(self::CHECKOUT_RETURN, $view));
-    }
-
     public static function checkoutReturn(Request $request, Identity $buyer, ?string $view): ?RedirectResponse
     {
+        if ($view === 'bag') {
+            return to_route('marketplace.public.cart');
+        }
         if ($view && preg_match(self::CHECKOUT_RETURN, $view, $match)) {
             return app(MarketplaceCheckoutResume::class)->finish($request, $buyer, $match[1]);
         }

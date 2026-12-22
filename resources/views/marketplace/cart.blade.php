@@ -224,7 +224,7 @@
                     @if(isset($delivery['pilot_issue'][$key]))
                         <p>{{ $delivery['pilot_issue'][$key] }}</p>
                         @unless($delivery['viewer'])
-                            <a class="button wide" href="{{ route('marketplace.public.account') }}">Sign in</a>
+                            <a class="button wide" href="{{ route('marketplace.public.account', ['role' => 'customer', 'return_to' => 'bag']) }}">Sign in to continue</a>
                         @endunless
                     @elseif($blocked)
                         <p class="fine-print">Choose another delivery option or remove the unavailable item.</p>

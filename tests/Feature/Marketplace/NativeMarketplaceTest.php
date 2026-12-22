@@ -3290,12 +3290,35 @@ test('an interrupted card checkout returns only the original buyer and browser t
     }
     $deadline = $attempt->expires_at;
     $this->postJson($url.'/check-access')->assertOk();
+    if ($case === 'original shopper') {
+        $bag = session('marketplace_cart');
+        $this->withSession(['marketplace_identity' => $otherBuyer->id])->get($base.'/cart')->assertOk()
+            ->assertSeeText('Switch account')->assertDontSee($uuid)->assertDontSee('$12.84');
+        sellerPilotExport($this, 'card-wrong-account-bag', $base.'/cart');
+        $bagLogin = $base.'/account?role=customer&return_to=bag';
+        $this->post($base.'/account/logout', ['return_to' => 'bag'])->assertStatus(303)->assertRedirect($bagLogin);
+        $this->get($bagLogin)->assertOk()->assertSeeText('Sign in to return to your bag.')->assertDontSee($uuid);
+        sellerPilotExport($this, 'card-bag-sign-in', $bagLogin);
+        $this->post($base.'/account/password', ['role' => 'customer', 'return_to' => 'bag',
+            'email' => $buyer->email, 'password' => 'checkout-test-only'])->assertRedirect($base.'/cart');
+        $this->get($base.'/cart')->assertOk()->assertSeeText('Resume checkout')->assertSee($url)->assertSee('$12.84');
+        sellerPilotExport($this, 'card-original-account-bag', $base.'/cart');
+        expect(session('marketplace_cart'))->toBe($bag);
+    }
     $this->post($base.'/account/logout')->assertRedirect('/');
     $this->getJson($url)->assertUnauthorized()->assertExactJson(['sign_in' => true]);
     $this->postJson($url.'/check-access')->assertUnauthorized();
     $this->post($url.'/refresh')->assertNotFound();
     $this->get($url, ['Purpose' => 'prefetch'])->assertNotFound();
-    $signin = $this->get($ready.($oneTime ? '&' : '?').'payment_intent_client_secret=pi_sample_secret_fixture')->assertRedirectContains('/account?role=customer&return_to=checkout-');
+    $signedOutBag = $this->get($base.'/cart')->assertOk()->assertSeeText('Sign in to continue')->assertSee($url)
+        ->assertDontSee('customerSessionClientSecret')->assertDontSee('pi_order_secret_test')->assertDontSee('$12.84');
+    $signinPage = $ready.($oneTime ? '&' : '?').'payment_intent_client_secret=pi_sample_secret_fixture';
+    if ($case === 'original shopper') {
+        expect(preg_match('/href="([^"]+)">Sign in to continue<\/a>/', $signedOutBag->getContent(), $link))->toBe(1);
+        expect($link[1])->toBe($url);
+        $signinPage = $link[1];
+    }
+    $signin = $this->get($signinPage)->assertRedirectContains('/account?role=customer&return_to=checkout-');
     $location = $signin->headers->get('Location');
     expect($location)->not->toContain($uuid, 'pi_sample_secret_fixture');
     parse_str(parse_url($location, PHP_URL_QUERY), $intent);
