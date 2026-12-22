@@ -43,7 +43,7 @@ class CommunityLoginController extends Controller
     {
         $request->session()->forget('marketplace_facebook_email');
         $driver = $this->driver($provider, $request->input('role') === 'customer');
-        $intent = $request->validate(['role' => 'nullable|in:maker,market,customer', 'entry' => 'nullable|in:signin,signup', 'maker' => 'nullable|string|max:160', 'follow' => 'nullable|boolean', 'claim_market' => 'nullable|integer|min:1', 'market' => 'nullable|integer|min:1', 'return_item' => 'nullable|integer|min:1', 'return_clip' => 'nullable|string|max:30']);
+        $intent = $request->validate(['role' => 'nullable|in:maker,market,customer', 'entry' => 'nullable|in:signin,signup', 'maker' => 'nullable|string|max:160', 'follow' => 'nullable|boolean', 'claim_market' => 'nullable|integer|min:1', 'market' => 'nullable|integer|min:1', 'return_item' => 'nullable|integer|min:1', 'return_clip' => 'nullable|string|max:30', 'return_to' => 'nullable|in:following']);
         if (($intent['role'] ?? null) === 'market' && $request->input('action') === 'propose') {
             $intent['action'] = 'propose';
         }
@@ -92,7 +92,7 @@ class CommunityLoginController extends Controller
         }
 
         if (empty($intent['role'])) {
-            return redirect()->route('marketplace.public.join', ['provider' => $provider, ...array_intersect_key($intent, array_flip(['maker', 'follow', 'claim_market', 'market', 'return_item', 'return_clip']))])
+            return redirect()->route('marketplace.public.join', ['provider' => $provider, ...array_intersect_key($intent, array_flip(['maker', 'follow', 'claim_market', ...MemberSession::SHOPPER_DESTINATIONS]))])
                 ->with('status', 'Choose a workspace to connect this provider to your market account.');
         }
 

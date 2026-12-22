@@ -342,3 +342,31 @@ test('an unsuccessful password attempt preserves the selected item through a req
         ->assertSessionMissing('marketplace_identity');
     $this->assertDatabaseCount('marketplace_product_preferences', 0);
 });
+
+test('Following survives shopper sign-in without automatically following anyone', function (string $method) {
+    Mail::fake();
+    $context = ['role' => 'customer', 'return_to' => 'following'];
+    $account = $this->market.'/account';
+    $this->withSession(['mm_directory_return' => ['target' => 42, 'expires' => now()->addMinute()->timestamp]]);
+    $email = $this->shopper->email;
+    $password = 'local-only-example';
+    if ($method === 'password') {
+        IdentityFactor::create(['identity_id' => $this->shopper->id, 'version' => 1, 'password_hash' => Hash::make($password)]);
+        $result = $this->post($account.'/password', [...$context, 'email' => $email, 'password' => $password]);
+    } else {
+        $signup = $method === 'signup';
+        $this->post($signup ? $this->market.'/join/shopper' : $account.'/link',
+            [...$context, 'email' => $signup ? 'new@example.test' : $email, 'entry' => 'signin', 'password_setup' => $signup ? 1 : 0])->assertRedirect();
+        $link = Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl;
+        $this->get($link)->assertOk()->assertSee('name="return_to" value="following"', false);
+        parse_str(parse_url($link, PHP_URL_QUERY), $fields);
+        $result = $this->post(strtok($link, '?'), ['role' => 'customer', ...$fields]);
+        if ($signup) {
+            $result->assertRedirect($account.'/set-password');
+            $result = $this->post($account.'/set-password', ['password' => $password, 'password_confirmation' => $password]);
+        }
+    }
+    $result->assertRedirect($this->market.'/stories?feed=following');
+    $this->assertDatabaseCount('marketplace_maker_follows', 0);
+    expect(\App\Services\Marketplace\MemberSession::shopperIntent(['return_to' => 'https://example.test']))->toBe([]);
+})->with(['password', 'signup', 'email']);

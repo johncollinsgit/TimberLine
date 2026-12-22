@@ -90,13 +90,10 @@ class MarketplaceFeed
         // Rank by the member's town without placing it in a link or returning it to the browser.
         $town = $term === '' ? trim((string) DB::table('marketplace_customer_profiles')
             ->where('identity_id', $viewer->id)->value('town')) : '';
-        $excluded = app(MakerCommunity::class)->edges('person', $viewer->id)
-            ->filter(fn ($edge) => $edge->low_blocked || $edge->high_blocked)->keys()->push($viewer->id);
-
         $following = DB::table('marketplace_maker_follows')->select('maker_id')->where('identity_id', $viewer->id);
         $makers = app(PublicDiscovery::class)->matchingMakers($term)
             ->when($term === '', fn ($query) => $query->whereNotIn('id', $following))
-            ->whereNotIn('id', Membership::select('maker_id')->where('active', true)->whereIn('identity_id', $excluded));
+            ->whereNotIn('id', app(MakerCommunity::class)->blockedShops($viewer, excludeOwn: true));
 
         // A stable daily place for a newly opened local shop, independent of ads and reviews.
         $new = null;
@@ -140,8 +137,15 @@ class MarketplaceFeed
             ->where(fn ($q) => $q->where(fn ($maker) => $maker->where('actor_kind', 'maker')->whereNotNull('maker_id'))
                 ->orWhere(fn ($market) => $market->where('actor_kind', 'market')->whereNotNull('market_id'))
                 ->when(config('marketplace.customer_posts'), fn ($q) => $q->orWhere('actor_kind', 'customer')));
+        if ($identity) {
+            $community->whereNotIn('identity_id', app(MakerCommunity::class)->blockedPeople($identity));
+        }
         $updates = (clone $community)->selectRaw("'community' as kind, id, maker_id, published_at as posted_at");
         $query = DB::query()->fromSub($profiles->unionAll($goods)->unionAll($films)->unionAll($updates), 'posts');
+        if ($identity) {
+            $query->where(fn ($q) => $q->whereNull('maker_id')
+                ->orWhereNotIn('maker_id', app(MakerCommunity::class)->blockedShops($identity)));
+        }
         if ($following) {
             $query->whereIn('maker_id', DB::table('marketplace_maker_follows')->select('maker_id')->where('identity_id', $identity?->id ?? 0));
         }
