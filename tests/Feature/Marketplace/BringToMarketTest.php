@@ -8,8 +8,10 @@ use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Store;
 use App\Models\Tenant;
+use App\Services\Marketplace\MarketplaceNotifications;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
@@ -200,7 +202,114 @@ it('keeps the selected product and price on the exact question after reload with
     }
     $this->listing->update(['status' => 'pending']);
     $this->get($room)->assertOk()->assertSeeText('River bowl (Blue)')->assertDontSee($photo)->assertDontSeeText('View product');
+
+    $reply = ['action' => 'send', 'body' => 'Yes, it is food safe.', 'request_id' => (string) Str::uuid(), 'reply_to' => $message->id];
+    $ordinary = MakerMessage::where('id', '!=', $message->id)->sole();
+    $this->get($room.'?reply_to='.$message->id)->assertSeeText('Replying about')->assertSeeText('River bowl (Blue)');
+    $this->post($room, [...$reply, 'reply_to' => $ordinary->id])->assertSessionHasErrors('body');
+    $this->assertDatabaseCount('marketplace_maker_messages', 2);
+    $this->post($room, $reply)->assertSessionHasNoErrors()->assertRedirect($room);
+    $this->post($room, $reply)->assertRedirect($room);
+    $this->assertDatabaseCount('marketplace_maker_messages', 3);
+
+    ($this->asMember)($this->buyer)->post($this->account, $reply)->assertSessionHasErrors('reply_to');
+    $questionUrl = $this->account.'?question='.$message->id;
+    $this->get($this->account)->assertSeeText('View question')->assertSee($questionUrl.'#message-'.$message->id);
+    ($this->asMember)($this->other)->get($questionUrl)->assertNotFound();
+    foreach (range(1, 31) as $number) {
+        MakerMessage::create([
+            'conversation_id' => $message->conversation_id, 'from_maker' => true,
+            'request_id' => (string) Str::uuid(), 'body' => 'Follow-up '.$number, 'created_at' => now(),
+        ]);
+    }
+    ($this->asMember)($this->buyer)->get($this->account)->assertDontSeeText('Is this food safe?');
+    $this->get($questionUrl)->assertOk()->assertSeeText('Original question')->assertSeeText('Is this food safe?')
+        ->assertSeeText('River bowl (Blue)')->assertDontSeeText('From your alerts')->assertHeader('Referrer-Policy', 'no-referrer');
+    $this->get($this->account.'?question='.$ordinary->id)->assertDontSeeText('Original question');
+
+    ($this->asMember)($this->other)->post($this->host.'/makers/'.$this->shop->slug.'/follow', ['following' => 1])->assertRedirect();
+    $this->post($this->account, ['action' => 'send', 'body' => 'A different conversation', 'request_id' => (string) Str::uuid()])->assertRedirect();
+    $this->get($questionUrl)->assertOk()->assertDontSeeText('Is this food safe?')->assertDontSeeText('Original question');
+    $otherRoom = $this->host.'/maker/'.$this->shop->id.'/messages/'.MakerMessage::latest('id')->firstOrFail()->conversation_id;
+    ($this->asMember)($this->owner)->post($otherRoom, $reply)->assertSessionHasErrors('body');
     Mail::assertNothingOutgoing();
+});
+
+it('opens the latest linked answer from each private product question across older pages', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    if (getenv('MARKETPLACE_LINKED_REPLY_FIXTURES')) {
+        $this->withVite();
+    }
+    $capture = function ($response, string $name): void {
+        if (getenv('MARKETPLACE_LINKED_REPLY_FIXTURES')) {
+            $directory = storage_path('framework/testing/marketplace-messages');
+            File::ensureDirectoryExists($directory);
+            File::put($directory.'/linked-'.$name.'.html', $response->getContent());
+        }
+    };
+    Store::create(['tenant_id' => Tenant::create(['name' => 'Test market', 'slug' => 'marketplace-test'])->id,
+        'name' => 'Test market', 'host' => 'marketsandmakers.test', 'verified_at' => now()]);
+    $this->listing->update(['images' => ['/images/marketplace/categories/ceramics.jpg']]);
+    $product = ['product' => $this->item['bring_item']];
+    $previewUrl = $this->account.'?'.http_build_query($product);
+    $ask = function (Identity $shopper, string $body) use ($product, $previewUrl): MakerMessage {
+        ($this->asMember)($shopper)->post($this->account, ['action' => 'follow_to_chat'] + $product)->assertRedirect($previewUrl);
+        $stamp = $this->get($previewUrl)->assertOk()->viewData('question')['stamp'];
+        $requestId = (string) Str::uuid();
+        $this->post($this->account, ['action' => 'product_send', 'stamp' => $stamp, 'body' => $body, 'request_id' => $requestId] + $product)
+            ->assertSessionHasNoErrors()->assertRedirect($this->account);
+
+        return MakerMessage::where('request_id', $requestId)->sole();
+    };
+    $first = $ask($this->buyer, 'Is the blue glaze food safe?');
+    $second = $ask($this->buyer, 'How wide is the bowl?');
+    $questionUrl = fn (MakerMessage $question) => $this->account.'?question='.$question->id;
+    $answerUrl = fn (MakerMessage $answer) => $this->account.'?reply='.$answer->id;
+    $capture($this->get($questionUrl($first))->assertOk()->assertSeeText('Original question')->assertDontSeeText('View latest reply'), 'before');
+
+    $answer = function (MakerMessage $question, string $body): MakerMessage {
+        $room = $this->host.'/maker/'.$this->shop->id.'/messages/'.$question->conversation_id;
+        $requestId = (string) Str::uuid();
+        ($this->asMember)($this->owner)->post($room, ['action' => 'send', 'reply_to' => $question->id, 'request_id' => $requestId, 'body' => $body])
+            ->assertSessionHasNoErrors()->assertRedirect($room);
+
+        return MakerMessage::where('request_id', $requestId)->sole();
+    };
+    $earlier = $answer($first, 'Yes, the blue glaze is food safe.');
+    $size = $answer($second, 'The bowl is seven inches wide.');
+    $latest = $answer($first, 'The blue glaze is food safe and dishwasher safe.');
+    $unrelated = $answer($ask($this->other, 'Is this available?'), 'A different shopper’s answer.');
+    foreach (range(1, 31) as $number) {
+        MakerMessage::create(['conversation_id' => $first->conversation_id, 'from_maker' => true,
+            'request_id' => (string) Str::uuid(), 'body' => 'Later note '.$number, 'created_at' => now()]);
+    }
+
+    $unread = fn () => app(MarketplaceNotifications::class)->inbox($this->buyer)->where('kind', 'shopper_chat')->whereNull('read_at')->count();
+    expect($unread())->toBe(3);
+    ($this->asMember)($this->buyer);
+    $this->get($answerUrl($unrelated))->assertOk()->assertSeeText('That reply is no longer available.')->assertDontSeeText('A different shopper’s answer.');
+    expect($unread())->toBe(3);
+    $question = $this->get($questionUrl($first))->assertOk()->assertSee($answerUrl($latest).'#message-'.$latest->id, false)
+        ->assertSee($answerUrl($size).'#message-'.$size->id, false)->assertDontSee($answerUrl($earlier).'#message-'.$earlier->id, false);
+    expect($question->viewData('latestReplies'))->toBe([$first->id => $latest->id, $second->id => $size->id]);
+    expect($question->viewData('messages')->currentPage())->toBeGreaterThan(1);
+    $capture($question, 'question');
+    expect($unread())->toBe(3);
+
+    $reply = $this->get($answerUrl($latest))->assertOk()->assertHeader('Referrer-Policy', 'no-referrer')
+        ->assertSeeText('Reply to your question')->assertSeeText($latest->body)->assertDontSeeText('Back to alerts');
+    expect($reply->viewData('focused'))->toBe($latest->id);
+    expect($unread())->toBe(2);
+    $capture($reply, 'answer');
+    $this->get($answerUrl($size))->assertOk()->assertSeeText($size->body)->assertSee($questionUrl($second).'#message-'.$second->id, false);
+    expect($unread())->toBe(1);
+
+    $latest->delete();
+    $this->get($answerUrl($latest))->assertOk()->assertSeeText('That reply is no longer available.');
+    $this->get($questionUrl($first))->assertOk()->assertSee($answerUrl($earlier).'#message-'.$earlier->id, false);
+    expect($unread())->toBe(1);
+    Mail::assertNothingOutgoing();
+    Http::assertNothingSent();
 });
 
 it('rejects swapped makers, changed prices, closed threads and stale product forms', function () {

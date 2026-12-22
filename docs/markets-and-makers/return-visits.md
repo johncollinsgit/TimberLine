@@ -48,13 +48,19 @@ Sharing is optional. A shopper can create a link, send or copy it, inspect the p
 
 Run CustomerFavoritesTest with `FAVORITES_FIXTURES=1` after the Vite build, then run `node scripts/qa/marketplace-favorites.mjs`. The browser script uses local fixtures and substitutes for writes, clipboard and device sharing. HTTP tests verify access, ranking, private choices, stale actions and link revocation.
 
-## Following local makers
+## Following local makers and markets
 
 Guests can browse makers or sign in to return to Following. The fixed destination survives password, email, password setup and Facebook sign-in. It never follows a maker on its own. A block by either person filters both Community feeds and the sidebar before pagination. It also excludes shops where the other person is an active member from suggestions and prevents a stale Follow button from adding them. Unfollow remains available.
 
 Following opens local suggestions when empty. A shopper can follow several makers, undo a selection or retry an interrupted request. See posts and the Following tab open the chronological feed. Find makers returns to the picker. Default suggestions skip existing follows. A direct search shows existing follows as checked. No private town is added to the URL. The desktop sidebar links to the member’s followed shops. Without JavaScript each follow opens Following immediately.
 
-Run HomeStoriesTest with BASKET_PREVIEW_FIXTURES=1 after building Vite, then run node scripts/qa/marketplace-following.mjs. The HTTP suite verifies persistence and visibility across sessions. Chromium and WebKit exercise the generated pages with local responses, including a lost confirmation and a retry.
+Use **Set your town** in the picker to save the town to your private profile and refresh local suggestions. The form updates the same town as Account → Profile. Saving a town leaves the rest of the profile, follows and feed order intact.
+
+On a followed market, **See updates** opens the same feed. Public organizer posts appear among maker posts by publication time. Following a venue includes its public dates and recaps. Following an independent event applies to that date. Cancelled, superseded, unpublished and blocked posts are excluded before pagination. Following a market makes no attendance or notification changes.
+
+Following loads older posts from the last ordered publication, using the post type and ID to break ties. Newer arrivals and removed posts do not shift the next group. Back from a discussion or Short can reopen the same group and post, while the Following tab opens the latest posts. Existing numbered links still work. Follows, visibility and blocks are checked again on each request.
+
+Run HomeStoriesTest with BASKET_PREVIEW_FIXTURES=1 after building Vite, then run node scripts/qa/marketplace-following.mjs. The HTTP suite verifies persistence and visibility across sessions. Chromium and WebKit exercise the generated pages with local responses, including a lost maker-follow confirmation and retry, following a market, opening its original discussion and unfollowing it.
 
 ## Saved cards in native checkout
 
@@ -70,6 +76,10 @@ Run NativeMarketplaceTest with MARKETPLACE_CONSOLE_FIXTURES=1 and the current Vi
 
 For an idle payment form linked to a Stripe customer, switching apps or leaving the page conceals the checkout body. On return the original order status endpoint checks the session and buyer before revealing the form. A failed connection keeps it hidden and offers a retry. A different buyer returns to the bag. Only an active card-ready response with time remaining restores the form. This read cannot approve a pilot payment, create another Stripe session, renew stock or send a confirmation. An active wallet or bank confirmation follows the existing payment reconciliation path.
 
+An in-progress confirmation shows a payment status message and offers **Check payment status** after 12 seconds. That action starts reconciliation for the same checkout once. A late provider response cannot send a second status request from that page. If the payment countdown reaches zero while the wallet sheet is open, leave the sheet in place. Closing it or trying to confirm after expiry checks the original order without offering a fresh payment.
+
+Adding to the bag, starting checkout, verifying access, checking status and canceling each have their own rate limit. A shopper can still check a payment or cancel it after reaching the limit for starting checkout.
+
 Run the card window browser suite after exporting current fixtures. The offline payment stand-in exercises a simulated app switch, a cached page return, a temporary outage, retry and a rejected member. Validate a physical app switch and wallet handoff separately when testing a supported device. These tests leave the saved-card flag unchanged.
 
 ### Stripe form evidence, December 21, 2026
@@ -78,13 +88,29 @@ A local rendering of the signed-in card window used real Stripe.js, sandbox Paym
 
 The wallet element rejected a row limit combined with disabled overflow. Keep overflow automatic with a row limit. Keep the card form expanded and Link out of both elements. Require a matching sandbox publishable key for the same platform that creates the intent. Only accept sessions that confirm saving for on-session use, removal and explicit redisplay. Otherwise fall back to one-time entry. These checks do not verify a real device wallet, a full deployed sign-in cycle, live money or production availability.
 
+### Marketplace checkout sandbox evidence, December 22, 2026
+
+The application routes ran against a disposable database and the dedicated Markets & Makers Stripe sandbox. A buyer signed in, opened a $12.84 pickup checkout, retried a decline on the same intent, and authorized with on-session saving. After canceling, signing out and signing back in, the buyer reopened checkout with the same Stripe customer and authorized the saved card again. Removing the card left a fresh Customer Session with an empty list. A one-time card authorization left the list empty. A second signed-in shopper could not open or approve the first shopper’s checkout, and received a separate customer with an empty list.
+
+Stripe confirmed four canceled intents, zero captured, and removal of both test customers. The app rendered the private payment form with real sandbox Customer Sessions. This run used Stripe test payment methods for confirmation and fixtures for inventory and tax. The earlier Stripe.js exercise covers the provider controls, and physical wallet and deployed checkout acceptance remain separate.
+
 ## Back to a Short from a private question
 
 When a shopper opens a featured product from a Short, the product question and the sent conversation offer **Back to video**. Cancel reopens the selected product with its return link. Returning rechecks the clip edition and refreshes the tagged item in the shop drawer. Close it to continue the video. The existing Community or Watch return path retains the feed position. A private question stays separate from public video comments.
 
 Only a same-tab transition from the product into the matching maker conversation carries playback. Each handoff expires in one minute and contains only the public product path, maker ID and existing clip playback information. No message text, recipient contact details or private message IDs are copied into storage or shared URLs. There is no return prompt on ordinary inbox visits. Browsers that disable tab storage still allow normal messaging.
 
+A shopper can open the item question before the product's JavaScript has loaded. The thread restores the Short only when the referrer, recent same-tab clip handoff and the question's item agree.
+
 Build assets and run BasketWatchTest with BASKET_PREVIEW_FIXTURES=1. Set CLIP_QUESTION_ONLY=1 and run `node scripts/qa/marketplace-basket-watch.mjs` to exercise the Short, follow, cancellation, private send, return and original feed position using isolated pages and a local test video.
+
+**Open message** on a private shop alert goes to the exact incoming question or reply, including messages on older pages. The alert keeps message text and the shopper’s name private. On open, resolve the existing notice key in the signed-in recipient’s conversation and confirm current shop ownership when opening as a maker. The conversation highlights the message and clears that alert after rendering it. **Back to alerts** restores the selected filter and page. Existing invitations still open the thread, and a deleted message or lost permission returns to alerts with a short explanation.
+
+**Reply to question** in a maker’s inbox keeps the original item with the answer. The shopper can open **View question** from that answer to jump to the original message, even after the conversation spans several pages. The link stays inside the private conversation and leaves other alerts unread.
+
+The original question shows **View latest reply** when the shop has answered that specific question. It opens the linked reply on its actual history page. An ordinary chat message does not become an answer. If the latest reply is removed, the question links to the previous linked reply when one exists. Opening an unavailable reply leaves other alerts unread. Build Vite and run `BringToMarketTest` with `MARKETPLACE_LINKED_REPLY_FIXTURES=1`, then run `node scripts/qa/marketplace-linked-replies.mjs` to check the two directions on phone and desktop.
+
+Run MakerConversationsTest for an older reply, a prefetched page, retries, separate unread counts and lost access. BasketWatchTest covers the item-linked question and the separate return to video.
 
 ## Opening video notifications
 
@@ -129,6 +155,8 @@ Build Vite and run BasketWatchTest, ClipShopTest, CustomerFavoritesTest, VideoCo
 In a Short, Ask opens the discussion without leaving the player. The consent checkbox and Send button appear while composing. The public name is optional. Expand community rules for details. A successful submission shows its moderation status and offers My contributions or Back to video. Drafts stay in the open page only. Closing and reopening the sheet keeps unsent text. Reloading the page discards it.
 
 Keep the request key until confirmation. A retry with different text, author, parent, public name or edition cannot silently succeed. Approval, hiding, withdrawal, member blocks and alert preferences remain server decisions. A reply notification points to the specific answer even when newer comments have pushed it to another page.
+
+Open **Video alerts** on a question or reply notification to mute that video's new comments and replies. **Notifications → Alert settings** lets a member restore individual videos, switch all video alerts on or off, or open text preferences. A mute applies to the video across editions and preserves follows, visible discussions, prior alerts and order messages. Restoring video alerts delivers future activity. The return study counts an enrolled member once if they have a mute or all video alerts switched off.
 
 Build Vite and run BasketWatchTest and VideoCommentsTest with BASKET_PREVIEW_FIXTURES=1, then run `node scripts/qa/marketplace-basket-watch.mjs`. Use only disposable test data. Browser checks simulate an interrupted send and return to a server-rendered, approved answer. HTTP tests exercise the actual writes and moderation. No live alerts are sent.
 
@@ -183,9 +211,11 @@ Only authorized marketplace operators can open HQ → Return visits on the app h
 
 - Count successful signed-in browsing pages once per UTC day. Skip previews from Studio, prefetch, JSON, guest traffic and requests with DNT or Global Privacy Control. Count another day within days 1–7 and 1–28 after first observation. Wait for the full window in each case.
 - Review visible top-level video questions containing a question mark after 48 hours. Exclude the maker’s team and hidden or reported content. Keep the earliest qualifying window for each question. Count an approved answer from the featured maker within 48 hours once, even across multiple replies. The asker's like on such an answer is a helpfulness signal. A focused open requires the right reply on the asker’s rendered page. Neither metric establishes that someone read the full reply.
+- Members can separately opt in to private product question measurement from the study’s Notifications panel. Start with questions successfully sent after that choice, skip requests with privacy signals, and count one answer within 48 hours per mature question. A reply must explicitly refer to that question in the same private conversation. An open counts only when the shopper opens the exact timely reply. The team sees aggregate counts. Only question and reply references enter the encrypted study record, and members can erase those references without leaving the study or deleting their messages.
 - Count a second distinct, fulfilled purchase within 60 days of the first qualifying purchase in the study. Exclude guests, test orders, team items, unresolved holds, full refunds and unfulfilled purchases. Late reversals can reduce a previous count. Show paid orders with item refunds and private help requests separately so refunded orders remain visible in problem rates. A help request does not establish fault.
-- Readiness and coverage reuse the Top Maker evidence. Count the first set of local suggestions per member-day. Current video mutes and people blocks come from existing choices. Missing timing or an incomplete measurement window cannot produce a pass.
-- Each member has one encrypted `mm_return_study` operation for enrollment, UTC visit days, focused reply references, private order-help references and suggestion totals. Existing consented source records supply the rest. No additional card data, URLs, message bodies, IP addresses, raw search terms or browsing paths are stored. The collection window closes after 90 days. Encrypted observations remain for reporting until withdrawal. Review retention, privacy notices and the invited roster before enabling the feature. The roster is installation-specific and does not change commerce permissions or invitations.
+- A settled partial refund leaves the paid merchandise the buyer kept eligible once it is fulfilled. The Shopify handoff panel shows confirmed, refunded and fulfilled receipts for checkouts the member started, using the latest locally verified Shopify status. The 60-day repeat rate uses verified marketplace orders. Missing Shopify fulfillment status is shown as missing coverage. No provider calls or additional observations are needed for this report.
+- Ready by market opening reuses the Top Maker evidence. The collection rate compares verified collection times with the original event pickup window for each retained item. Timing coverage uses orders marked collected at a market, including missing or rearranged timing evidence in its denominator. Shipping and studio pickup are outside the timing rows. A repeat order must be both placed and fulfilled during the 60 days after the first qualifying purchase. Count the first set of local suggestions per member-day. Current video mutes and people blocks come from existing choices. Missing timing or an incomplete measurement window cannot produce a pass.
+- Each member has one encrypted `mm_return_study` operation for enrollment, UTC visit days, focused reply references, opted-in product question references, private order-help references and suggestion totals. Existing consented source records supply the rest. No additional card data, URLs, message bodies, IP addresses, raw search terms or browsing paths are stored. The collection window closes after 90 days. Encrypted observations remain for reporting until withdrawal. Review retention, privacy notices and the invited roster before enabling the feature. The roster is installation-specific and does not change commerce permissions or invitations.
 
 Build assets, run ReturnStudyTest with `RETURN_REPORT_FIXTURES=1`, then run `node scripts/qa/marketplace-return-report.mjs`. The private captures use simulated shops and dates. Browser fixtures exercise the controls, while HTTP tests verify authorization, persistence, removal and calculations.
 
@@ -204,17 +234,21 @@ MarketPassport counts each member's qualifying order once, even after repeated v
 The private walkthrough uses a one-star example. It shows actual screens rendered with an isolated order. No shopper text from production appears in the study.
 
 - From a receipt, **Review item** opens a separate form. The shopper chooses one to five stars and writes a review. Publication requires explicit consent. Private answers, order help and returns each keep their existing purpose.
+- A review link keeps its exact item or published review through sign-in. The return checks the signed-in buyer and original order. An expired submission opens a fresh form and never replays the POST. The latest unfinished rating and review text can be restored in the same tab for 20 minutes, for the same buyer and line. The draft carries no publication consent or private support message. Once the tab displays a saved or ineligible review, it clears the draft for that item.
 - Report a problem privately opens the support form on the receipt or review. It sends only the support message and validated order context to marketplace support. Repeating an unchanged request returns the original reference. Editing a delivered request requires a separate confirmation. Support reports never publish a review, contact the maker or grant a stamp. The optional return study counts the new report once per order, without collecting text.
 - At submission, verify the signed-in member and order email, retained value, fulfillment or event handoff, active listing and maker, prior shop memberships, payment holds and returns. A guest email match alone does not qualify. Recheck the purchase under a lock. One unique review belongs to each order line across retries and quantity changes.
 - Operators use Community moderation. Review text appears without the star rating in the queue. Publishing, rejecting, hiding or dismissing reports requires an authorized operator and creates an audit entry. Rejections and removals require a reason. Reports alone leave a review visible. The shopper can withdraw a review even after a refund. Withdrawal removes rating and body and keeps a record to prevent another award.
 - Public product pages show approved reviews for that exact listing and maker. Editorial items require a confirmed catalog binding. The public view omits reviewer names, profiles, order references and private feedback. Other signed-in viewers can report a review. The author can open **Manage my review**. That route checks review ownership and order access again. The public product link carries only the review identifier. It locates the author’s page using visible reviews in publication order, with higher IDs first for ties. Blocked relationships and inactive authors are excluded. A full refund explains the missing stamp only on the private review screen.
 - Display one private, nonmonetary review stamp on the receipt and review status for each published, eligible line. Every rating gets the same treatment. A full refund removes recognition and leaves the review available. This never grants Passport pickup progress, a coupon, cash, a MarketPerks redemption or a change in maker payouts.
+- When a product has visible reviews, its rating and verified review count link to the reviews. The rating filter includes counts for each star level. Filtering leaves the product-wide average intact. Both the summary and the list use the same visibility rules.
 
 ### Release and verification
 
 The additive migration creates marketplace_product_reviews and marketplace_product_review_reports. Apply it before enabling MARKETPLACE_PRODUCT_REVIEWS. The flag defaults to false, independently of the brand preview. Keep it off in production pending review. Turning it off retains data. The marketplace checkout, financial settings and production DNS are unchanged.
 
 Run ProductReviewsTest, OrderFeedbackTest and CommunityTest in the isolated test environment. With a current asset build, set BASKET_PREVIEW_FIXTURES=1 for the tests, then run node scripts/qa/marketplace-product-reviews.mjs and node scripts/qa/marketplace-pickup-passport.mjs. The HTTP tests perform the writes. The browser checks use the resulting local HTML and capture form submissions without sending them to a provider. Keep fixture HTML local.
+
+Set REVIEW_DISCOVERY_FIXTURES=1 when running ProductReviewsTest to exercise the product rating link and filter with node scripts/qa/marketplace-review-discovery.mjs.
 
 ## Attendance and repeat purchases
 
@@ -242,7 +276,10 @@ Build Vite, run ShopAgainTest with BASKET_PREVIEW_FIXTURES=1 and run node script
 - New marketplace checkout lines record the source variant, Shopify variant when present and printed option label in the encrypted checkout snapshot. Receipt metadata is separate from provider requests and the retry fingerprint. A changed product name, changed option or older receipt without enough variant evidence sends the shopper to the current item. Plain items and older receipts with matching Shopify variant IDs remain supported. Existing receipts are never rewritten.
 - Rebuild choices using the current offer, available quantity and local deadline. A previous pickup or delivery method that is no longer offered leaves delivery unselected. A failed offer check carries only selected lines, quantities and delivery choices to the next review for this member and receipt. It never carries old agreements. A shopper must review any revised pickup terms. For invalid quantities, show the required action in place of a partial subtotal. The merchandise subtotal stays visible while the shopper chooses delivery.
 - Offer one optional item from the same maker when a compatible refill has current inventory and delivery. For example, a named scent with a cotton wick can accompany a wick trimmer, and a handmade soap bar can accompany a soap dish. Suggestions never enter the bag automatically.
+- A shopper can open an item or maker from the review and use **Back to Shop again**. The same tab remembers selected products, quantities and delivery choices for 20 minutes for that account and receipt. A new review shows current prices and availability. A closed pickup loses its selection, and an open pickup needs fresh acceptance. The tab keeps no prices, offer tokens, acceptance or payment details in the draft. A successful add clears the draft.
 - Build assets, run `ShopAgainTest` with `BASKET_PREVIEW_FIXTURES=1`, then run `node scripts/qa/marketplace-shop-again.mjs`. The redirected stale-price example changes a candle holder’s price after the shopper selects three and omits a trimmer. Verify the new subtotal and exactly one bag line. Also exercise a moved market, a closed deadline and a fresh explicit shipping choice.
+
+If a shopper adds the suggested item to their bag, **Resume Shop again** returns to the same receipt and choices. The bag keeps the suggestion as a separate item. The review recomputes its prices and pickup details, and the shopper confirms the current pickup terms before adding any more items.
 
 ### Pickup email verification
 
@@ -262,7 +299,7 @@ No automatic Facebook or Instagram feed has been enabled in Community.
 
 ## Returning after a market
 
-At the scheduled end time the organizer can submit a recap with an optional confirmed maker. The event keeps its local date, approved lineup, maker pages, market posts and existing follow action. Both event layouts stop showing booth numbers, calendar and visit prompts, pickup deadlines and order instructions. No reservation or fulfillment record changes. The event directory heart still saves to this device.
+At the scheduled end time the organizer can submit a recap with up to four confirmed makers from that exact date. The chooser remembers selections in the unsent draft. The event keeps its local date, approved lineup, maker pages, market posts and existing follow action. Both event layouts stop showing booth numbers, calendar and visit prompts, pickup deadlines and order instructions. No reservation or fulfillment record changes. The event directory heart still saves to this device.
 
 The recap shortcut selects the latest published, unreported top-level recap for the exact date from an active account that still represents the market. It respects blocks in either direction. The shortcut stays hidden for a cancellation notice, a date moved into the future or an unlisted date. The shared link goes to the original discussion and the featured maker opens their current shop.
 
@@ -299,9 +336,11 @@ Preview product shows the listing’s photos, price and description privately be
 
 From Bring your shop, an owner can open Add a product or preview a website. An existing store selection and any private import stay intact. A CSV export is a secondary, collapsed option, with its own permission and template.
 
-The product editor puts photos first. A compatible phone can combine camera shots and library files, preview them locally and remove individual selections. Public image links remain optional. The six-image limit includes both sources. The server checks delivery and assignment before storing uploads. A successful submission enters review. A failed server submission restores the text and requests the files again.
+The product editor puts photos first. A compatible phone can combine camera shots and library files, preview them locally and remove individual selections. Public image links remain optional. The six-image limit includes both sources. The server checks delivery and assignment before storing uploads. With JavaScript, a new product’s rejected submission keeps its fields and selected files in the open form. The standard form still restores text and asks for the files again.
 
-Build the app and run BringShopTest with MAKER_PHOTO_FIXTURES=1, then run node scripts/qa/marketplace-maker-intake.mjs. The browser check feeds files into both controls and inspects the submitted multipart request. The HTTP test verifies actual private listing state, scoped storage and preservation of a separate import. Physical camera capture requires a device.
+Submitting a new product opens its exact record. After a lost response, **Retry save** uses the same product, photos and submission ID. If sign-in expired, reopen it in a second tab and retry from the original form. The retry reads a fresh session token from Products before it submits. Processing the same submission twice returns the existing record and leaves its files intact. A listing stays hidden while awaiting first review.
+
+Build the app and run BringShopTest with MAKER_PHOTO_FIXTURES=1 and PRODUCT_SAVE_CAPTURE=retry, then run node scripts/qa/marketplace-maker-intake.mjs. The browser check feeds files into both controls and follows validation, a dropped response, session renewal and the resulting product. The HTTP tests verify actual private listing state, idempotent uploads, scoped storage and preservation of a separate import. Physical camera capture requires a device.
 
 ## Return from a Shopify receipt
 

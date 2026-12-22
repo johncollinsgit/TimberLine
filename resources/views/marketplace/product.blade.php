@@ -1,37 +1,40 @@
 @extends('marketplace.layout')
-@section('title', $listing->title)
+@section('title', $listing->title ?: 'Untitled product')
 @section('content')
 @php($productPreview = isset($previewBack))
 <article class="market-shop shop-good">
     @if($productPreview)
         <div class="shop-good-preview">
-            <div><strong>Private preview</strong><small>{{ $listing->maker->name }}@if($listing->status === 'pending') · In review @endif</small></div>
+            <div><strong>Private preview</strong><small>{{ $listing->maker->name }}@if($listing->status === 'pending') · In review @elseif($listing->status === 'draft') · Draft @endif</small></div>
             <a class="button secondary compact" href="{{ $previewBack }}">Back to product</a>
         </div>
     @else
         <nav aria-label="Product navigation" class="shop-good-path">
+            @include('marketplace.partials.repeat-return')
             <a href="{{ route('marketplace.public.shop') }}" data-shop-origin>Shop</a><span aria-hidden="true">/</span>
             <a href="{{ route('marketplace.public.maker', $listing->maker->slug) }}">{{ $listing->maker->name }}</a>
         </nav>
     @endif
     <div class="shop-good-intro">
         <div class="product-gallery" data-product-photos @if($productPreview)data-private-gallery @endif>
-            @forelse($listing->images ?? [] as $image)
+            @php($photos = $previewPhotos ?? $listing->images ?? [])
+            @forelse($photos as $image)
                 <img class="shop-good-photo" src="{{ $image }}" alt="{{ $listing->title }}{{ $loop->first ? '' : ', detail '.$loop->iteration }}" @if(!$loop->first) loading="lazy" @endif>
             @empty
                 @if($productPreview)<p class="shop-good-no-photo">No product photos yet.</p>@endif
             @endforelse
-            @if(count($listing->images ?? []) > 1)
-                <button type="button" class="product-gallery-open" data-product-open-gallery aria-haspopup="dialog" hidden>{{ count($listing->images) }} photos</button>
+            @if(count($photos) > 1)
+                <button type="button" class="product-gallery-open" data-product-open-gallery aria-haspopup="dialog" hidden>{{ count($photos) }} photos</button>
             @endif
         </div>
         <div class="shop-good-summary">
             <div class="shop-good-title">
-                <h1>{{ $listing->title }}</h1>
-                <p class="detail-price">${{ number_format($listing->price_cents / 100, 2) }}</p>
+                <h1>{{ $listing->title ?: 'Untitled product' }}</h1>
+                <p class="detail-price">{{ $productPreview && $listing->price_cents <= 0 ? 'Price not set' : '$'.number_format($listing->price_cents / 100, 2) }}</p>
             </div>
             @if($listing->variant_label)<p>{{ $listing->variant_label }}</p>@endif
             @unless($productPreview)
+                @include('marketplace.reviews.summary')
                 @if($inviteOnly)
                     @include('marketplace.partials.pickup-invitation')
                 @else

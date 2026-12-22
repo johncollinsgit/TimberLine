@@ -111,10 +111,10 @@ it('follows a market privately across dates without changing attendance, other a
         $this->post($follow, ['following' => 1, 'identity_id' => $other->id])->assertRedirect($this->base);
     }
     expect($follows->venues($this->member))->toBe([$venue])->and($follows->venues($other))->toBe([]);
-    $this->get($url)->assertOk()->assertSee('✓ Following market');
-    $response = $this->get($this->base)->assertSee('✓ Following market');
+    $this->get($url)->assertOk()->assertSee('See updates');
+    $response = $this->get($this->base)->assertSee('See updates');
     expect($response->headers->get('Cache-Control'))->toContain('no-store', 'private');
-    $this->withSession(['marketplace_identity' => $other->id])->get($this->base)->assertDontSee('✓ Following market');
+    $this->withSession(['marketplace_identity' => $other->id])->get($this->base)->assertDontSee('See updates');
     $this->post($follow, ['following' => 0])->assertRedirect();
     expect($follows->following($this->member, $venue))->toBeTrue();
     $this->withSession(['marketplace_identity' => $this->member->id])->post($follow, ['following' => 0])->assertRedirect();

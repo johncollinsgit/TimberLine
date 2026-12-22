@@ -321,11 +321,19 @@ async function checkQuestionReturn(page, origin, engine) {
     const draft = 'Can you make a matching saucer?';
     const follow = page.getByRole('button',{name:'Follow & ask about this item'});
     let followed = false, sends = 0;
+    let skipProductModule = false;
     const posts = [];
     const render = (route,name) => route.fulfill({contentType:'text/html',body:body(name)});
     await page.route(origin+'/watch/2',route=>render(route,'clip'));
     await page.route(origin+'/watch/2/shop',route=>route.fulfill({json:{html:body('drawer')}}));
-    await page.route(origin+path,route=>render(route,followed?'following':'product'));
+    await page.route(origin+path,route=>{
+        if (!skipProductModule) return render(route,followed?'following':'product');
+        skipProductModule = false;
+        const product = body('product');
+        const serverRendered = product.replace(/<script\b[^>]*src="[^"]*\/marketplace-mobile-menu-[\w-]+\.js"[^>]*><\/script>/,'');
+        assert.notEqual(serverRendered,product);
+        return route.fulfill({contentType:'text/html',body:serverRendered});
+    });
     await page.route(origin+room+'*',route=>{
         const req = route.request();
         if (req.method()==='POST') {
@@ -356,7 +364,15 @@ async function checkQuestionReturn(page, origin, engine) {
         sends = 0;
         posts.length = 0;
         await page.setViewportSize({width,height});
-        await page.goto(origin+'/stories');
+        const cursor = width === 1440 && !baseline
+            ? Buffer.from(JSON.stringify({posted_at:'2026-05-02 10:00:00',kind:'video',id:22,_pointsToNextItems:true})).toString('base64url')
+            : null;
+        const feed = origin + '/stories' + (cursor ? '?feed=following' : '');
+        await page.goto(feed);
+        if (cursor) await post.evaluate((card, position) => {
+            card.dataset.feedPage = '2';
+            card.dataset.feedCursor = position;
+        }, cursor);
         await page.evaluate(()=>document.fonts.ready);
         await post.locator('.post-clip').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
         await page.waitForTimeout(200);
@@ -370,14 +386,17 @@ async function checkQuestionReturn(page, origin, engine) {
             return v.currentTime;
         });
         await page.locator('[data-current] [data-clip-cues]').click();
+        const earlyQuestion = !baseline && width===1440;
+        skipProductModule = earlyQuestion;
         await row.locator('.clip-shop-row').click();
-        await back.waitFor();
+        if (!earlyQuestion) await back.waitFor();
         await follow.click();
         const text = page.locator('.mm-ask-item textarea');
         await text.waitFor();
         assert.equal(new URL(page.url()).searchParams.get('product'),'listing:1');
         assert.equal(posts[0].get('action'),'follow_to_chat');
         assert.equal(sends,0);
+        assert.equal(skipProductModule,false);
         await capture('draft');
         if (!baseline) assert.equal(await back.evaluate(a=>a.href),origin+'/watch/2');
         await page.getByRole('link',{name:'Cancel',exact:true}).click();
@@ -418,7 +437,7 @@ async function checkQuestionReturn(page, origin, engine) {
         await drawer.locator('.clip-close').click();
         assert.equal(await video.evaluate(v=>v.paused),true);
         await page.locator('[data-watch-back]').click();
-        await page.waitForURL(origin+'/stories#post-video-2');
+        await page.waitForURL(feed + (cursor ? '&posts=2&after=' + cursor : '') + '#post-video-2');
         await page.waitForFunction(y=>Math.abs(document.querySelector('#post-video-2').getBoundingClientRect().top-y)<4,position.y);
         assert.ok(!await page.evaluate(value=>JSON.stringify(sessionStorage).includes(value),draft));
         await page.goto(origin+room);

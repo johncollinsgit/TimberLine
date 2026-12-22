@@ -325,7 +325,7 @@ it('lets a member mute new video alerts without affecting other members or repla
     $this->post($alerts, ['enabled' => '0'])->assertForbidden();
     ($this->asMember)($this->other)->post($alerts, ['enabled' => 'sometimes'])->assertSessionHasErrors('enabled');
     $this->post($alerts, ['enabled' => '0', 'identity_id' => $this->shopper->id])->assertRedirect();
-    $this->get($this->host.'/account/notifications')->assertOk()->assertSeeText('Turn on video alerts');
+    $this->get($this->host.'/account/notifications/preferences')->assertOk()->assertSeeText('Turn on video alerts');
     expect($this->shopper->fresh()->video_notices_muted_at)->toBeNull();
     ($this->asMember)($this->shopper)->post($this->postUrl, $this->question)->assertRedirect();
     $this->actingAs($this->operator)->post($this->review.'/'.CommunityEntry::sole()->id, ['action' => 'approve'])->assertRedirect();
@@ -334,6 +334,75 @@ it('lets a member mute new video alerts without affecting other members or repla
     ($this->asMember)($this->shopper)->post($this->postUrl, [...$this->question, 'request_key' => (string) Str::uuid()])->assertRedirect();
     $this->post($this->review.'/'.CommunityEntry::latest('id')->first()->id, ['action' => 'approve'])->assertRedirect();
     ($this->asMember)($this->other)->get($this->host.'/account/notifications')->assertOk()->assertSeeText('Open question');
+    Http::assertNothingSent();
+});
+
+it('mutes replies for one video while keeping other alerts and the followed maker', function () {
+    $fixture = getenv('VIDEO_PREFERENCES_FIXTURES');
+    if ($fixture) {
+        config(['marketplace.basket_design_preview' => true]);
+        $this->withVite();
+    }
+    $capture = function (string $stage, $response) use ($fixture): void {
+        if ($fixture) {
+            $directory = storage_path('framework/testing/basket-review');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+            file_put_contents($directory.'/alert-settings-'.$stage.'.html', $response->getContent());
+        }
+    };
+    Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->other->id, 'role' => 'owner', 'active' => true]);
+    $otherFilm = $this->film->replicate();
+    $otherFilm->fill(['title' => 'Glazing workshop'])->save();
+    $notices = $this->host.'/account/notifications';
+    $settings = $notices.'/preferences';
+    $selected = $settings.'?video='.$this->film->id;
+    $post = $notices.'/video-alerts';
+    $approve = function (MakerVideo $video, Identity $member, string $body, ?CommunityEntry $parent = null): CommunityEntry {
+        $data = ['body' => $body, 'request_key' => (string) Str::uuid()] + $this->question;
+        if ($parent) {
+            $data['reply_to'] = $parent->id;
+        }
+        ($this->asMember)($member)->post($this->host.'/watch/'.$video->id.'/comments', $data)->assertSessionHasNoErrors();
+        $entry = CommunityEntry::where('request_key', $data['request_key'])->sole();
+        $this->actingAs($this->operator)->post($this->review.'/'.$entry->id, ['action' => 'approve'])->assertRedirect();
+
+        return $entry;
+    };
+    $question = $approve($this->film, $this->shopper, 'Which clay works for a mug?');
+    $original = $approve($this->film, $this->other, 'I used stoneware clay.', $question);
+    ($this->asMember)($this->shopper)->post($this->host.'/makers/'.$this->maker->slug.'/follow', ['following' => 1])->assertRedirect();
+    $inbox = $this->get($notices)->assertOk()->assertSeeText($original->body);
+    $capture('inbox', $inbox->assertSee($selected));
+    $capture('single', $this->get($selected)->assertOk()->assertSeeTextInOrder(['Alert settings', 'Pottery demo', 'Mute this video']));
+    $this->flushSession();
+    $this->get($selected)->assertRedirect($this->host.'/account');
+    $this->post($post, ['enabled' => 0, 'video' => $this->film->id])->assertForbidden();
+    ($this->asMember)($this->shopper);
+    foreach ([1, 2] as $attempt) {
+        $this->post($post, ['enabled' => 0, 'video' => $this->film->id, 'view' => 'video', 'identity_id' => $this->other->id])
+            ->assertStatus(303)->assertRedirect($selected);
+    }
+    $capture('muted', $this->get($selected)->assertOk()->assertSeeText('Unmute this video'));
+    $capture('settings', $this->get($settings)->assertOk()->assertSeeTextInOrder(['Video alerts', 'Muted videos', 'Pottery demo', 'Unmute']));
+    $hidden = $approve($this->film, $this->other, 'A muted reply is still visible in the discussion.', $question);
+    $anotherQuestion = $approve($otherFilm, $this->shopper, 'What makes the colored glaze?');
+    $anotherReply = $approve($otherFilm, $this->other, 'The glaze contains iron.', $anotherQuestion);
+    ($this->asMember)($this->shopper)->get($this->page)->assertSeeText($hidden->body);
+    $this->get($notices)->assertOk()->assertSeeText($original->body)->assertSeeText($anotherReply->body)->assertDontSeeText($hidden->body);
+    $this->assertDatabaseHas('marketplace_maker_follows', ['identity_id' => $this->shopper->id, 'maker_id' => $this->maker->id]);
+    $this->assertDatabaseMissing('marketplace_customer_notifications', ['identity_id' => $this->shopper->id, 'kind' => 'video_reply', 'subject_id' => $hidden->id]);
+    ($this->asMember)($this->other)->get($selected)->assertOk()->assertSeeText('Mute this video')->assertDontSeeText('Unmute this video');
+    ($this->asMember)($this->shopper)->post($post, ['enabled' => 1, 'video' => $this->film->id, 'view' => 'settings'])
+        ->assertStatus(303)->assertRedirect($settings);
+    $capture('restored', $this->get($settings)->assertOk()->assertSeeText('No muted videos.'));
+    $last = $approve($this->film, $this->other, 'New replies arrive after unmuting.', $question);
+    ($this->asMember)($this->shopper)->get($notices)->assertOk()->assertSeeText($last->body)->assertDontSeeText($hidden->body);
+    $this->post($post, ['enabled' => 0, 'video' => $this->film->id])->assertStatus(303);
+    $this->film->update(['status' => 'draft']);
+    $this->get($selected)->assertOk()->assertSeeText('This video is unavailable.')->assertDontSeeText($this->film->title);
+    $this->get($settings)->assertOk()->assertSeeText('Unavailable video')->assertDontSeeText($this->film->title);
+    $this->post($post, ['enabled' => 1, 'video' => $this->film->id])->assertRedirect($settings);
+    $this->get($settings)->assertOk()->assertSeeText('No muted videos.');
     Http::assertNothingSent();
 });
 

@@ -28,7 +28,13 @@ class CommunityAuthors
         $markets = Market::where('status', 'published')->whereNull('superseded_by_market_id')->whereIn('id', MarketOrganizer::select('market_id')
             ->where('identity_id', $identity->id)->where('status', 'approved'))->orderBy('name')->orderBy('starts_at')->get(['id', 'name', 'timezone', 'starts_at', 'ends_at']);
         foreach ($markets as $market) {
-            $choices->put('market:'.$market->id, ['kind' => 'market', 'name' => $market->name, 'date' => $market->dateLabel(), 'maker_id' => null, 'market_id' => $market->id]);
+            $start = $market->starts_at->copy()->timezone($market->timezone);
+            $end = $market->ends_at->copy()->timezone($market->timezone);
+            $day = $start->format($start->year === now($market->timezone)->year ? 'M j' : 'M j, Y');
+            $time = $start->format($start->minute ? 'g:i a T' : 'g a T');
+            $date = $market->dateLabel();
+            $choices->put('market:'.$market->id, ['kind' => 'market', 'name' => $market->name, 'date' => $date,
+                'short_date' => $start->isSameDay($end) ? "$day · $time" : $date, 'maker_id' => null, 'market_id' => $market->id]);
         }
 
         return $choices;

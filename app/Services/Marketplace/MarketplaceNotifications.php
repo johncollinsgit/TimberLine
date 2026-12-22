@@ -104,9 +104,9 @@ class MarketplaceNotifications
         if ($item->video_id) {
             if ($item->status === 'published') {
                 if (! $item->parent_id) {
-                    $this->notifyOwners($item->video->maker, 'video_question', (string) $item->id, 'New comment on your video.', $item->identity_id, $item->id);
+                    $this->notifyOwners($item->video->maker, 'video_question', (string) $item->id, 'New comment on your video.', $item->identity_id, $item->id, $item->video_id);
                 } elseif ($item->parent->identity_id !== $item->identity_id) {
-                    $this->record($item->parent->identity_id, 'video_reply', (string) $item->id, $item->id, null, 'Someone replied to your video comment.');
+                    $this->record($item->parent->identity_id, 'video_reply', (string) $item->id, $item->id, null, 'Someone replied to your video comment.', $item->video_id);
                 }
             }
 
@@ -129,15 +129,48 @@ class MarketplaceNotifications
             $message ? 'Your shop received a private message.' : 'A shopper invited your shop to start a conversation.', subject: $thread);
     }
 
-    public function readConversation(Identity $reader, bool $fromMaker, int $maker, int $thread, array $displayed): void
+    public function readConversation(Identity $reader, bool $fromMaker, int $maker, int $thread, array $displayed, bool $includeInvite = true): void
     {
         $kind = $fromMaker ? 'maker_chat' : 'shopper_chat';
         $keys = array_map(fn ($id) => $this->deliveryKey($kind, (string) $id), $displayed);
-        if ($fromMaker) {
+        if ($fromMaker && $includeInvite) {
             $keys[] = $this->deliveryKey($kind, 'invite:'.$thread);
         }
         $this->inbox($reader)->where('kind', $kind)->where('subject_id', $fromMaker ? $thread : $maker)
             ->whereIn('event_key', $keys)->whereNull('read_at')->update(['read_at' => now()]);
+    }
+
+    public function conversationDestination(Identity $reader, string $key): ?array
+    {
+        $notice = $this->inbox($reader)->where('event_key', $key)->whereIn('kind', ['maker_chat', 'shopper_chat'])->first();
+        if (! $notice) {
+            return null;
+        }
+
+        $toShop = $notice->kind === 'maker_chat';
+        $thread = DB::table('marketplace_maker_conversations')
+            ->when($toShop,
+                fn ($q) => $q->where('id', $notice->subject_id)->where('maker_id', $notice->maker_id),
+                fn ($q) => $q->where('identity_id', $reader->id)->where('maker_id', $notice->subject_id))
+            ->first();
+        if (! $thread) {
+            return null;
+        }
+
+        $route = $toShop ? 'marketplace.public.maker.conversation' : 'marketplace.public.account.maker-messages';
+        $params = ['id' => $thread->maker_id] + ($toShop ? ['threadId' => $thread->id] : []);
+        if ($toShop && hash_equals($key, $this->deliveryKey('maker_chat', 'invite:'.$thread->id))) {
+            return [$route, $params];
+        }
+
+        // Existing notice keys are derived from the incoming message ID. Search only this
+        // recipient's conversation, skip newer writes, and never load any message text.
+        $message = DB::table('marketplace_maker_messages')->select('id')
+            ->where('conversation_id', $thread->id)->where('from_maker', ! $toShop)
+            ->where('created_at', '<=', $notice->created_at)->lazyByIdDesc()
+            ->first(fn ($row) => hash_equals($key, $this->deliveryKey($notice->kind, (string) $row->id)));
+
+        return $message ? [$route, $params + ['message' => $message->id]] : null;
     }
 
     public function organizerChat(int $recipient, bool $asTeam, int $thread, int $line): void
@@ -334,13 +367,13 @@ class MarketplaceNotifications
         $this->record($subscriber->id, $makerId ? 'maker_joined' : 'tr_organizer', 'tr:'.$makerId, $subject, null, $message);
     }
 
-    private function notifyOwners(Maker $maker, string $kind, string $event, string $message, ?int $except = null, ?int $subject = null): int
+    private function notifyOwners(Maker $maker, string $kind, string $event, string $message, ?int $except = null, ?int $subject = null, ?int $video = null): int
     {
         $owners = Membership::where('maker_id', $maker->id)->where('active', true)->where('role', 'owner')
             ->whereHas('identity', fn ($identity) => $identity->where('active', true))
-            ->when($except, fn ($query) => $query->where('identity_id', '!=', $except))->distinct()->pluck('identity_id');
+            ->when($except, fn ($query) => $query->where('identity_id', '!=', $except))->distinct()->orderBy('identity_id')->pluck('identity_id');
         foreach ($owners as $recipient) {
-            $this->record($recipient, $kind, $event, $subject ?? $maker->id, $maker->id, $message);
+            $this->record($recipient, $kind, $event, $subject ?? $maker->id, $maker->id, $message, $video);
         }
 
         return $owners->count();
@@ -351,18 +384,25 @@ class MarketplaceNotifications
         return hash('sha256', $kind.':'.$event);
     }
 
-    private function record(int $recipient, string $kind, string $event, int $subject, ?int $makerId, string $message): bool
+    private function record(int $recipient, string $kind, string $event, int $subject, ?int $makerId, string $message, ?int $video = null): bool
     {
-        if (in_array($kind, ['video_reply', 'video_question'], true)
-            && Identity::whereKey($recipient)->whereNotNull('video_notices_muted_at')->exists()) {
-            return false;
-        }
-
-        return (bool) DB::table('marketplace_customer_notifications')->insertOrIgnore([
+        $row = [
             'identity_id' => $recipient,
             'event_key' => $this->deliveryKey($kind, $event),
             'kind' => $kind, 'subject_id' => $subject, 'maker_id' => $makerId,
             'message' => $message, 'created_at' => now(),
-        ]);
+        ];
+        if ($video === null) {
+            return (bool) DB::table('marketplace_customer_notifications')->insertOrIgnore($row);
+        }
+
+        return DB::transaction(function () use ($recipient, $video, $row): bool {
+            $member = Identity::where('active', true)->lockForUpdate()->find($recipient);
+            if (! $member || $member->video_notices_muted_at || app(VideoAlertPreferences::class)->isMuted($recipient, $video)) {
+                return false;
+            }
+
+            return (bool) DB::table('marketplace_customer_notifications')->insertOrIgnore($row);
+        }, 3);
     }
 }

@@ -13,24 +13,13 @@
     <nav class="notice-tabs" aria-label="Filter notifications">
         <a href="{{ route('marketplace.public.account.notifications') }}" @unless($messages) aria-current="page" @endunless>All</a>
         <a href="{{ route('marketplace.public.account.notifications',['messages'=>1]) }}" @if($messages) aria-current="page" @endif>Messages</a>
-        <a href="{{ route('marketplace.public.plus.preferences') }}">Text alerts</a>
+        <a href="{{ route('marketplace.public.account.notifications.preferences') }}">Alert settings</a>
         <a href="{{ route('marketplace.public.account.messages',['new'=>1]) }}">New message</a>
     </nav>
     @unless($messages)
-        @if(session('video_alerts_result'))<p role="status">{{ session('video_alerts_result') }}</p>@endif
-        <details class="notice-video">
-            <summary>Video alerts · {{ $identity->video_notices_muted_at ? 'Off' : 'On' }}</summary>
-            <p>Comments on your videos and replies to your comments.</p>
-            <form method="post" action="{{ route('marketplace.public.account.notifications.video-alerts') }}">
-                @csrf
-                <button class="button compact secondary" name="enabled" value="{{ $identity->video_notices_muted_at ? 1 : 0 }}">
-                    {{ $identity->video_notices_muted_at ? 'Turn on video alerts' : 'Turn off video alerts' }}
-                </button>
-            </form>
-        </details>
         @if(session('study_result'))<p role="status">{{ session('study_result') }}</p>@endif
         @if($study ?? null)
-            <details class="notice-video" id="return-study">
+            <details class="notice-video" id="return-study" @if(session('study_private_changed')) open @endif>
                 <summary>Shopping study · {{ $study['joined'] ? 'Joined' : 'Optional' }}</summary>
                 <p>For 90 days, share visit days, shop suggestions, reply opens and order issues. We compare public replies, orders, refunds, blocks and muted alerts.</p>
                 <p>The team sees totals. No messages or card details. Leave anytime to erase study data.</p>
@@ -41,6 +30,19 @@
                         {{ $study['joined'] ? 'Leave and erase study data' : 'Join the study' }}
                     </button>
                 </form>
+                @if($study['privateReplies'] || $study['canEnablePrivate'])
+                    <div class="notice-study-option">
+                        <p><strong>Private product questions</strong><br>Optional. Share reply times and when you open a reply. Message text stays private.</p>
+                        <form method="post" action="{{ route('marketplace.public.account.notifications.study') }}">
+                            @csrf
+                            <input type="hidden" name="version" value="{{ $study['version'] }}">
+                            <input type="hidden" name="scope" value="private_replies">
+                            <button class="button compact secondary" name="enabled" value="{{ $study['privateReplies'] ? 0 : 1 }}">
+                                {{ $study['privateReplies'] ? 'Stop and erase reply data' : 'Count my private replies' }}
+                            </button>
+                        </form>
+                    </div>
+                @endif
             </details>
         @endif
     @endunless
@@ -50,27 +52,31 @@
                 @php
                     $toShop = $item->kind === 'maker_chat';
                     $sender = $shops->get($toShop ? $item->maker_id : $item->subject_id);
-                    $url = $toShop ? route('marketplace.public.maker.conversation', [$item->maker_id, $item->subject_id]) : route('marketplace.public.account.maker-messages', $item->subject_id);
                     $created = \Illuminate\Support\Carbon::parse($item->created_at);
                 @endphp
-                <li class="chat-notice">
-                    <a href="{{ $url }}">
-                        <span class="chat-photo" aria-hidden="true">
-                            @if($sender?->avatarUrl())
-                                <img alt="" width="44" height="44" src="{{ $sender->avatarUrl() }}" referrerpolicy="no-referrer">
-                            @else
-                                @include('marketplace.partials.icon',['name'=>'bell'])
-                            @endif
-                        </span>
-                        <span>
-                            <strong>{{ $sender?->name ?? 'Private message' }}</strong>
-                            <span>{{ $toShop ? $item->message : 'Sent you a message' }}</span>
-                            <span class="notice-reply">View conversation</span>
-                            <time datetime="{{ $created->toIso8601String() }}">{{ $created->diffInSeconds(now()) < 60 ? 'Just now' : $created->diffForHumans() }}</time>
-                        </span>
-                    </a>
+                <li @class(['chat-notice', 'chat-notice-unread' => !$item->read_at])>
+                    <form class="notice-chat-open" method="post" action="{{ route('marketplace.public.account.notifications.message', $item->event_key) }}">
+                        @csrf
+                        <input type="hidden" name="page" value="{{ $items->currentPage() }}">
+                        @if($messages)<input type="hidden" name="messages" value="1">@endif
+                        <button type="submit" class="notice-chat-row">
+                            <span class="chat-photo" aria-hidden="true">
+                                @if($sender?->avatarUrl())
+                                    <img alt="" width="44" height="44" src="{{ $sender->avatarUrl() }}" referrerpolicy="no-referrer">
+                                @else
+                                    @include('marketplace.partials.icon',['name'=>'bell'])
+                                @endif
+                            </span>
+                            <span class="notice-chat-summary">
+                                <strong>{{ $sender?->name ?? 'Private message' }}</strong>
+                                <span>{{ $toShop ? $item->message : 'Sent you a message' }}</span>
+                                <time datetime="{{ $created->toIso8601String() }}">{{ $created->diffInSeconds(now()) < 60 ? 'Just now' : $created->diffForHumans() }}</time>
+                            </span>
+                            <span class="notice-chat-label">Open message</span>
+                        </button>
+                    </form>
                     @unless($item->read_at)
-                        <form method="post" action="{{ route('marketplace.public.account.notifications.read', $item->event_key) }}">
+                        <form class="notice-chat-dismiss" method="post" action="{{ route('marketplace.public.account.notifications.read', $item->event_key) }}">
                             @csrf
                             @if($messages)<input type="hidden" name="messages" value="1">@endif
                             <button type="submit" aria-label="Unread. Mark as read" title="Mark as read">
@@ -107,6 +113,7 @@
                         @csrf
                         <input type="hidden" name="page" value="{{ $items->currentPage() }}">
                         <time datetime="{{ $created->toIso8601String() }}">{{ $created->diffInSeconds(now()) < 60 ? 'Just now' : $created->diffForHumans() }}</time>
+                        <a class="button compact secondary notice-alert-settings" href="{{ route('marketplace.public.account.notifications.preferences', ['video' => $entry->video_id]) }}">Video alerts</a>
                         <button class="button compact">{{ $action }}</button>
                     </form>
                 </li>

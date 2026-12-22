@@ -119,4 +119,110 @@ function attachPhotos(form) {
     render();
 }
 
-document.querySelectorAll('[data-listing-entry]').forEach(attachPhotos);
+function saveNewProduct(form) {
+    const feedback = form.querySelector('[data-listing-save-feedback]');
+    if (!feedback || !window.fetch) return;
+
+    const title = feedback.querySelector('strong');
+    const list = feedback.querySelector('ul');
+    const reopen = feedback.querySelector('[data-listing-reopen]');
+    const signIn = feedback.querySelector('[data-listing-sign-in]');
+    const status = form.querySelector('[data-listing-save-progress]');
+    const button = form.querySelector('[data-listing-save]');
+    const saveLabel = button.textContent;
+    const productPath = new URL(form.action).pathname.replace(/\/listings$/, '');
+    let pending = false;
+    let retry;
+    let locked = [];
+    let refreshSession = false;
+
+    function show(heading, messages = [], canReopen = false) {
+        title.textContent = heading;
+        list.replaceChildren(...messages.map(text => {
+            const item = document.createElement('li');
+            item.textContent = text;
+            return item;
+        }));
+        list.hidden = messages.length === 0;
+        reopen.hidden = !canReopen;
+        signIn.hidden = !refreshSession;
+        feedback.hidden = false;
+        feedback.focus();
+    }
+
+    function sessionChanged() {
+        refreshSession = true;
+        show('Sign in to continue.', ['Your product and photos are still here. Sign in, then return to this tab and retry.']);
+    }
+
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (pending) return;
+        if (!retry) {
+            retry = new FormData(form);
+            locked = [...form.elements].filter(control =>
+                control !== button && !control.disabled && ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(control.tagName));
+            locked.forEach(control => { control.disabled = true; });
+        }
+        pending = button.disabled = true;
+        feedback.hidden = true;
+        status.textContent = 'Saving your product…';
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 60000);
+        try {
+            if (refreshSession) {
+                const current = await fetch(reopen.href, {
+                    mode: 'same-origin', redirect: 'manual', cache: 'no-store', signal: controller.signal,
+                });
+                if (!current.ok) return sessionChanged();
+                const currentPage = document.createElement('template');
+                currentPage.innerHTML = await current.text();
+                const refreshed = currentPage.content.querySelector('[data-listing-entry]:has([name=submission_id]) [name=_token]')?.value;
+                if (!refreshed) return sessionChanged();
+                retry.set('_token', refreshed);
+                form.elements.namedItem('_token').value = refreshed;
+                refreshSession = false;
+            }
+            const response = await fetch(form.action, {
+                method: 'POST', mode: 'same-origin', redirect: 'error',
+                headers: {Accept: 'application/json'}, body: retry, signal: controller.signal,
+            });
+            if (response.ok) {
+                const {url} = await response.json();
+                const next = new URL(url, location.origin);
+                if (next.origin !== location.origin || next.pathname !== productPath
+                    || !/^#product-\d+$/.test(next.hash)) throw new Error();
+                location.assign(next.href);
+                return;
+            }
+            if (response.status === 422) {
+                const {errors, message} = await response.json();
+                const messages = [...new Set(Object.values(errors || {}).flat())].filter(text => typeof text === 'string');
+                const alreadySaved = Boolean(errors?.submission_id);
+                retry = null;
+                show(alreadySaved ? 'Check Products before saving again.' : 'Check your product. Your photos are still here.',
+                    messages.length ? messages : [message || 'Check the product details.'], alreadySaved);
+            } else if (response.status === 413) {
+                retry = null;
+                show('The photos are too large together.', ['Remove a photo or choose smaller files.']);
+            } else if ([401, 403, 419].includes(response.status)) {
+                sessionChanged();
+            } else {
+                throw new Error();
+            }
+        } catch {
+            show('Couldn’t confirm the save.', ['Retry to submit the same product and photos.'], true);
+        } finally {
+            clearTimeout(timeout);
+            pending = button.disabled = false;
+            status.textContent = '';
+            if (!retry) locked.forEach(control => { control.disabled = false; });
+            button.textContent = retry ? 'Retry save' : saveLabel;
+        }
+    });
+}
+
+document.querySelectorAll('[data-listing-entry]').forEach(form => {
+    attachPhotos(form);
+    saveNewProduct(form);
+});

@@ -58,7 +58,8 @@ Open [the private comparison](https://markets-and-makers-walkthroughs.john-colli
 - The browser stores unfinished text and choices in the current tab for up to one day, scoped to the account and shop or market. A remembered photo requires an explicit **Reattach** or **Skip photo** choice before sending. Only the presence of the photo is saved. The file, filename and photo description stay out of browser storage. Text edits preserve the reminder, including when the browser reloads again. A confirmed receipt clears the matching draft. Replaying the same submission keeps one record. Changed content or another shop requires a new submission.
 - To reproduce photo recovery, build Vite, set STUDIO_RECOVERY_FIXTURES=1, run php vendor/bin/pest tests/Feature/Marketplace/CommunityTest.php, then run node scripts/qa/marketplace-studio-recovery.mjs. The HTTP suite tests the actual pending post, moderation state and duplicate submissions. Chromium and WebKit send multipart forms with a local image to a loopback fixture server.
 - The post keeps references in the nullable JSON column `story_context`. Product links use the maker’s approved, in-stock listings or a reviewed catalog page. External availability and checkout are checked separately. Approved events supply their own date and current booth. Private roster notes stay private. Broken links block approval and fall away from published posts if a product sells out or participation ends.
-- **Meet a maker** uses that market’s confirmed roster. After closing, **Market recap** omits booth directions. The author can withdraw a post or manage public gallery consent separately.
+- **Meet a maker** uses that market’s confirmed roster. After closing, **Market recap** can feature up to four confirmed makers from that date. The recap opens each maker’s current shop and omits booth directions. If a maker leaves the roster, a pending recap needs correction and an approved recap loses only that maker’s link. The author can withdraw a post or manage public gallery consent separately.
+- **Find booth** jumps to the confirmed maker in that date’s lineup with the current booth number. Public cancellation notices, removed makers and past dates suppress the booth shortcut.
 - **Circles & friends** prioritizes new requests. Membership and approved posts are public. Sharing friendships with mutual friends needs both members’ permission. Top 8 sharing, Passport stamps and alerts remain separate choices.
 
 Run CommunityTest, SocialNetworkTest, HomeStoriesTest and the marketplace management fixture export before studio-stories.spec.ts. For rollback retain the nullable column. Legacy updates continue to use their existing text links.
@@ -78,3 +79,9 @@ and `public-navigation.spec.ts`. The browser uses rendered fictional fixtures an
 blocks external requests. These checks establish layout, routing and access
 behavior; they do not establish real email delivery, OAuth, payment or shipping
 acceptance. Use a physical phone for final production acceptance after deployment.
+
+### Find an unsent post
+
+**My posts → Unsent posts** lists drafts from this tab for the signed-in maker’s shops and organizer’s dates. Continue draft opens the existing editor with the original choices. A roster introduction returns to the same maker. A submitted or expired draft stays out of this list. Draft text remains in the editor. With the studio recovery fixtures, run `node scripts/qa/marketplace-unsent-posts.mjs` to test that handoff.
+
+Build Vite and run CommunityTest with `BOOTH_LINK_FIXTURES=1`, then run `node scripts/qa/marketplace-booth-link.mjs` to check the path from a published introduction to the current booth and maker details.

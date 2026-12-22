@@ -151,6 +151,10 @@ a.shop-product-link:active .shop-maker-photo { opacity: .9; }
 .shop-good-summary #product-actions { scroll-margin-top: 25vh; }
 .shop-good-summary #product-actions [data-item-login] { display: inline-flex; align-items: center; gap: 8px; justify-content: center; min-height: 46px; }
 .shop-good-path [data-shop-origin].button, .shop-good-summary .shop-tools .button { border-radius: 10px; }
+.mm-repeat-return:not([hidden]) { display:inline-flex; align-items:center; min-height:44px; margin-bottom:10px; border-radius:10px; }
+.mm-repeat-return[hidden] { display:none; }
+.shop-good-path .mm-repeat-return { margin-bottom:0; }
+.shop-good-path:has(.mm-repeat-return:not([hidden])) [data-shop-origin] { display:none; }
 .shop-good-summary .button { min-height: 46px; line-height: 1.25; white-space: normal; width: 100%; padding: 10px; }
 .shop-good .shop-good-maker .shop-save-form { margin: 0; }
 .shop-good .shop-good-maker .shop-save-action, .shop-good-summary .shop-tools .text-link, .studio-pickup .studio-directions {

@@ -1,4 +1,6 @@
 /* Event pages only. Organizer colors and the market's own photography stay intact. */
+#directory { scroll-margin-top: 1rem; }
+[data-focused-maker] .frame, .board-maker[data-focused-maker] { outline: 2px solid var(--mb-olive, #344c3b); outline-offset: 2px; }
 html[data-basket-preview] .event-guide.page-shell {
     width: min(100%, 78rem);
     padding-block: 1.4rem 3rem;
