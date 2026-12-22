@@ -1,3 +1,7 @@
+## Maker & Basket · Returning to checkout · December 21, 2026
+
+An idle checkout linked to a Stripe customer hides the order summary, email and payment controls when you leave the tab. Returning rechecks the signed-in buyer and the existing checkout. A connection problem offers **Try again** and **Back to bag**. Trying again checks access only. **Place order** still requires a separate action.
+
 ## Maker & Basket · Published reviews · December 21, 2026
 
 **View my public review** opens the shopper’s own contribution, even after newer reviews push it to another page. **Manage my review** takes the author back to private controls. Other signed-in shoppers can still report the review. The author sees why a fully refunded item has no private stamp. Private support and removal controls use chevrons.
