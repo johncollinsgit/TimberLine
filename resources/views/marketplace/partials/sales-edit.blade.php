@@ -1,12 +1,25 @@
+@php($firstReview = $listing->status === 'pending' && !$listing->published_revision)
 <div class="mm-record-body">
-<article class="panel">
-<div class="heading-row">
-<h3>{{ $listing->title }} <span class="badge">{{ $listing->status }}</span></h3><strong>${{ number_format($listing->price_cents/100,2) }}</strong></div>
+<article @class(['panel', 'listing-first-review' => $firstReview])>
+@if($firstReview)
+    <div class="listing-review-product">
+        @include('marketplace.partials.sales-image', ['photo' => $listing->images[0] ?? null])
+        <div><h3>{{ $listing->title }}</h3><p role="status">In review · Hidden from the shop</p></div>
+        <strong>${{ number_format($listing->price_cents / 100, 2) }}</strong>
+    </div>
+    <details class="listing-fees"><summary>Selling fees</summary>
+@else
+    <div class="heading-row">
+        <h3>{{ $listing->title }} <span class="badge">{{ $listing->status }}</span></h3><strong>${{ number_format($listing->price_cents / 100, 2) }}</strong>
+    </div>
+@endif
 @php($amounts=$rateService->preview($listing))@if($amounts)<p class="earnings">For a single-item order, you receive <strong>${{ number_format($amounts['maker_cents']/100,2) }}</strong> · Total seller fees ${{ number_format($amounts['fee_cents']/100,2) }} · Shipping is separate.</p>@else<p class="earnings">The current fee exceeds this product’s price. Update the price or ask Markets and Makers to revise the rate before this item can sell.</p>@endif
-<div class="inline-actions"><span class="fine-print">@unless($shopifyStock){{ $listing->stock_quantity }} units last confirmed · @endunless{{ $listing->published_revision ? 'Published' : 'Not published' }}</span>
+@if($firstReview)</details>@endif
+<div class="inline-actions">
+@if(!$firstReview)<span class="fine-print">@unless($shopifyStock){{ $listing->stock_quantity }} units last confirmed · @endunless{{ $listing->published_revision ? 'Published' : 'Not published' }}</span>@endif
 <form action="/maker/{{ $maker->id }}/listings/{{ $listing->id }}/pause" method="post">
 @csrf
-<button class="text-button">Pause listing</button>
+<button @class(['button secondary compact' => $firstReview, 'text-button' => !$firstReview])>Pause listing</button>
 </form></div>
 <details id="edit-product-{{ $listing->id }}" @if($errors->listing->any() && $listing->id === (int) old('listing_id')) open @endif><summary>Edit product</summary>
 <div class="section-box">
@@ -14,7 +27,7 @@
 @if($shopifyStock)
 <p>Manage stock in Shopify.@if($canPlanMarkets) <a class="text-link" href="{{ route('marketplace.public.maker.delivery', ['id'=>$maker->id,'step'=>'items','listing'=>$listing->id]) }}">Pickup &amp; shipping</a>@endif</p>
 @else
-<details open><summary>Manage allocated stock</summary>@if($listing->source_variant_id)
+<details @unless($firstReview)open @endunless><summary>{{ $firstReview ? 'Manage stock' : 'Manage allocated stock' }}</summary>@if($listing->source_variant_id)
 <p>Stock for this product comes from Everbranch. <a class="text-link" href="{{ rtrim(config('app.url'),'/') }}/marketplace/workspaces/{{ $maker->id }}">Allocate native stock</a></p>
 @else
 <p>Markets &amp; Makers manages this product’s inventory. Changes apply to the selected location.</p>

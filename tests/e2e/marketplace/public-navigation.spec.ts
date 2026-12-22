@@ -358,7 +358,7 @@ test('header navigation fits narrow phones, tablets and desktop windows', async 
     }
 });
 
-test('phone navigation sits left of the centered logo and leaves the foot of the screen free', async ({page}) => {
+test('phone navigation sits left of the centered logo and leaves the foot of the screen free', async ({page, isMobile}) => {
     await page.setViewportSize({width: 320, height: 568});
     await loadPublicPages(page, false);
     const nav = page.getByRole('navigation', {name: 'Mobile navigation'});
@@ -389,7 +389,15 @@ test('phone navigation sits left of the centered logo and leaves the foot of the
             ['Home', '/'], ['Shop Online', '/shop'], ['Shop Local', '/markets'], ['Shorts', '/watch/clips'],
             ['Become a Maker', '/sell'], ['Your account', '/account'], ['My Orders', '/account/orders'],
         ]) {
-            if (href === '/sell') await nav.getByText('Sell & organize',{exact:true}).click();
+            if (href === '/sell') {
+                const group = nav.locator('.menu-group').filter({has:page.getByText('Sell & organize', {exact:true})});
+                const disclosure = group.locator(':scope > summary');
+                await disclosure.scrollIntoViewIfNeeded();
+                await expect(disclosure).toBeInViewport({ratio:1});
+                if (isMobile) await disclosure.tap();
+                else await disclosure.click();
+                await expect(group).toHaveAttribute('open', '');
+            }
             const link = nav.getByRole('link', {name, exact: true});
             await expect(link).toHaveJSProperty('href', new URL(href, page.url()).href);
         }
