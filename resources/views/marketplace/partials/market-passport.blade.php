@@ -32,7 +32,7 @@
                     @else
                         <span>{{ $stamp['count'] }} {{ $stamp['count'] === 1 ? Str::singular($stamp['unit']) : $stamp['unit'] }}</span>
                         <progress value="{{ $stamp['count'] }}" max="{{ $stamp['next'] ?? $stamp['count'] }}" aria-label="{{ $stamp['title'] }} progress"></progress>
-                        <a href="{{ route('marketplace.public.'.$stamp['route']) }}">
+                        <a href="{{ route('marketplace.public.'.$stamp['route'], $stamp['route'] === 'account.favorites' ? ['view' => $stamp['icon'] === 'makers' ? 'makers' : 'saved'] : []) }}">
                             @if($stamp['next']){{ $stamp['earned'] ? 'Next stamp' : 'First stamp' }} at {{ $stamp['next'] }}
                             @else View collection @endif
                         </a>

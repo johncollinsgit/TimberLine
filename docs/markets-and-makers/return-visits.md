@@ -36,6 +36,14 @@ The optional `MARKETPLACE_TOP_MAKER_PREVIEW` flag defaults to false. Approved ow
 
 For isolated UI checks, build the Vite assets, run MakerQualityTest with `MAKER_QUALITY_FIXTURES=1` and run `node scripts/qa/marketplace-maker-quality.mjs`. HTTP tests verify storage and authorization. Chromium and WebKit use isolated rendered pages with simulated responses.
 
+## Saved finds and Top 8
+
+Saved finds opens the saved products view. A shop’s Your Top 8 action and the Maker fan Passport stamp open the ranked makers. The saved, liked and maker lists have separate URLs. The existing favorites URL opens the first populated list. Private product choices stay off the shared list and no preference changes on navigation.
+
+Sharing is optional. A shopper can create a link, send or copy it, inspect the public view and turn it off. Turning off sharing revokes the URL. The public Passport shows the ranked list only with the existing profile and Passport visibility settings and an active share link. A shop page identifies additions to a shared list. If the sharing state changes between loading the shop and adding a maker, the server rejects the stale action before adding a maker or generating a notification. Unavailable makers stay out of the list. When none remain visible, the owner can still disable sharing.
+
+Run CustomerFavoritesTest with `FAVORITES_FIXTURES=1` after the Vite build, then run `node scripts/qa/marketplace-favorites.mjs`. The browser script uses local fixtures and substitutes for writes, clipboard and device sharing. HTTP tests verify access, ranking, private choices, stale actions and link revocation.
+
 ## Following local makers
 
 Guests can browse makers or sign in to return to Following. The fixed destination survives password, email, password setup and Facebook sign-in. It never follows a maker on its own. A block by either person filters both Community feeds and the sidebar before pagination. It also excludes shops where the other person is an active member from suggestions and prevents a stale Follow button from adding them. Unfollow remains available.

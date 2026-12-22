@@ -18,7 +18,7 @@
         @endif
         @if($identity)
             <a href="{{ route('marketplace.public.account.orders') }}">My Orders</a>
-            <a href="{{ route('marketplace.public.account.favorites') }}">Saved Finds</a>
+            <a href="{{ route('marketplace.public.account.favorites', ['view' => 'saved']) }}">Saved Finds</a>
         @endif
     </aside>
     <div class="stories-main">
