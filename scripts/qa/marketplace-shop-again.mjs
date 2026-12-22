@@ -8,7 +8,7 @@ import {resolve, sep} from 'node:path';
 const assets = resolve('public');
 const output = process.env.BASKET_PREVIEW_OUTPUT;
 if (output) mkdirSync(output, {recursive:true});
-const html = Object.fromEntries(['before','receipt','form','bag','event','multi','stale','revised','closed','only','partial','shop'].map(name =>
+const html = Object.fromEntries(['before','receipt','form','bag','event','multi','stale','revised','closed','only','partial','shop','companion','companion-bag'].map(name =>
     [name, readFileSync('storage/framework/testing/basket-review/again-' + name + '.html', 'utf8')]));
 const again = new URL(html.receipt.match(/href="([^"]+\/orders\/\d+\/shop-again)"/)[1]);
 const order = again.href.slice(0, -'/shop-again'.length);
@@ -25,6 +25,7 @@ for (const engine of [chromium, webkit]) {
             await page.clock.install();
             const errors = [];
             let state = 'before';
+            let companionBag = false;
             const submissions = [];
             page.setDefaultTimeout(5000);
             page.on('pageerror', error => errors.push(error.message));
@@ -34,11 +35,12 @@ for (const engine of [chromium, webkit]) {
                 if (request.isNavigationRequest()) {
                     if (request.method() === 'POST' && url.href === again.href) {
                         submissions.push(new URLSearchParams(request.postData()));
-                        return route.fulfill({contentType:'text/html', body:'<p>Selection captured</p>'});
+                        return route.fulfill({contentType:'text/html', body:html.bag.replace('</body>','<p>Selection captured</p></body>')});
                     }
                     const name = url.href === again.origin+'/makers/cedar-grove-studio?section=products' ? 'shop'
+                        : url.pathname === '/products/cedar-pine-soy-candle' ? 'companion'
                         : url.href === order ? (state === 'before' ? 'before' : 'receipt')
-                        : url.href === cart ? 'bag' : url.href === again.href ? state : null;
+                        : url.href === cart ? (companionBag ? 'companion-bag' : 'bag') : url.href === again.href ? state : null;
                     if (!name) return route.abort();
                     return route.fulfill({contentType:'text/html', body:html[name]});
                 }
@@ -81,6 +83,7 @@ for (const engine of [chromium, webkit]) {
                 const count = submissions.length;
                 await Promise.all([page.waitForResponse(r => r.request().method() === 'POST' && r.url() === again.href), submit.tap()]);
                 await page.getByText('Selection captured').waitFor();
+                await page.waitForFunction(()=>Object.keys(sessionStorage).every(key=>!key.startsWith('marketplace:repeat-review:')));
                 assert.equal(submissions.length, count + 1);
                 return submissions.at(-1);
             };
@@ -196,6 +199,33 @@ for (const engine of [chromium, webkit]) {
             assert.ok(await agree.isDisabled() && !await agree.isVisible());
             await pickup.tap();
             if (!await agree.isChecked()) await agree.tap();
+            await page.getByRole('link',{name:'View candle',exact:true}).tap();
+            const back = page.getByRole('link',{name:'Back to Shop again',exact:true});
+            await back.waitFor();
+            assert.equal(await back.getAttribute('href'),again.pathname);
+            if (width === 390 || width === 1440) {
+                const companionUrl = page.url();
+                companionBag = true;
+                await page.goto(cart, {referer:companionUrl});
+                const resume = page.getByRole('link',{name:'Resume Shop again',exact:true});
+                await resume.waitFor();
+                await page.locator('.cart-line').getByText('Cedar & pine soy candle',{exact:true}).waitFor();
+                assert.ok(await page.getByRole('link',{name:'Keep shopping',exact:true}).isHidden());
+                assert.equal(await resume.getAttribute('href'),again.pathname);
+                await resume.tap();
+                companionBag = false;
+            } else {
+                await back.tap();
+            }
+            await page.waitForURL(again.href);
+            await page.getByText('Choices restored.',{exact:false}).waitFor();
+            assert.equal(await quantity.inputValue(),'2');
+            assert.ok(await pickup.isChecked() && !await agree.isChecked());
+            assert.equal(submissions.length,1);
+            await page.reload();
+            assert.equal(await quantity.inputValue(),'2');
+            assert.ok(await pickup.isChecked() && !await agree.isChecked());
+            await agree.tap();
             const reservation = await send();
             assert.equal(reservation.get(key+'[quantity]'), '2');
             assert.equal(reservation.get(key+'[group]'), group);
@@ -216,7 +246,7 @@ for (const engine of [chromium, webkit]) {
             await page.goto(again.href);
             await pickup.tap();
             await agree.tap();
-            await summary(1, '$13.50');
+            await summary(2, '$27.00');
             const untilDeadline = await page.locator('[data-pickup-clock]').evaluate(el =>
                 Date.parse(el.querySelector('time').dateTime) - Number(el.dataset.now));
             await page.clock.fastForward(untilDeadline + 1000);
@@ -224,9 +254,9 @@ for (const engine of [chromium, webkit]) {
             assert.ok(await pickup.isDisabled() && !await pickup.isChecked());
             assert.ok(await agree.isDisabled() && !await agree.isChecked());
             assert.match(await page.locator('[data-available]').innerText(), /Choose another delivery option/);
-            await summary(1, '$13.50', true);
+            await summary(2, '$27.00', true);
             await page.locator('input[type=radio][value=shipping]').tap();
-            await summary(1, '$13.50');
+            await summary(2, '$27.00');
             const replacement = await send();
             assert.equal(replacement.get(key+'[group]'), 'shipping');
             assert.ok(![...replacement.keys()].some(field => field.includes(group)));

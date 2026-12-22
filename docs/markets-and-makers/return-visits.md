@@ -70,6 +70,8 @@ Run NativeMarketplaceTest with MARKETPLACE_CONSOLE_FIXTURES=1 and the current Vi
 
 For an idle payment form linked to a Stripe customer, switching apps or leaving the page conceals the checkout body. On return the original order status endpoint checks the session and buyer before revealing the form. A failed connection keeps it hidden and offers a retry. A different buyer returns to the bag. Only an active card-ready response with time remaining restores the form. This read cannot approve a pilot payment, create another Stripe session, renew stock or send a confirmation. An active wallet or bank confirmation follows the existing payment reconciliation path.
 
+An in-progress confirmation shows a payment status message and offers **Check payment status** after 12 seconds. That action starts reconciliation for the same checkout once. A late provider response cannot send a second status request from that page. If the payment countdown reaches zero while the wallet sheet is open, leave the sheet in place. Closing it or trying to confirm after expiry checks the original order without offering a fresh payment.
+
 Run the card window browser suite after exporting current fixtures. The offline payment stand-in exercises a simulated app switch, a cached page return, a temporary outage, retry and a rejected member. Validate a physical app switch and wallet handoff separately when testing a supported device. These tests leave the saved-card flag unchanged.
 
 ### Stripe form evidence, December 21, 2026
@@ -89,6 +91,10 @@ A shopper can open the item question before the product's JavaScript has loaded.
 Build assets and run BasketWatchTest with BASKET_PREVIEW_FIXTURES=1. Set CLIP_QUESTION_ONLY=1 and run `node scripts/qa/marketplace-basket-watch.mjs` to exercise the Short, follow, cancellation, private send, return and original feed position using isolated pages and a local test video.
 
 **Open message** on a private shop alert goes to the exact incoming question or reply, including messages on older pages. The alert keeps message text and the shopper’s name private. On open, resolve the existing notice key in the signed-in recipient’s conversation and confirm current shop ownership when opening as a maker. The conversation highlights the message and clears that alert after rendering it. **Back to alerts** restores the selected filter and page. Existing invitations still open the thread, and a deleted message or lost permission returns to alerts with a short explanation.
+
+**Reply to question** in a maker’s inbox keeps the original item with the answer. The shopper can open **View question** from that answer to jump to the original message, even after the conversation spans several pages. The link stays inside the private conversation and leaves other alerts unread.
+
+The original question shows **View latest reply** when the shop has answered that specific question. It opens the linked reply on its actual history page. An ordinary chat message does not become an answer. If the latest reply is removed, the question links to the previous linked reply when one exists. Opening an unavailable reply leaves other alerts unread. Build Vite and run `BringToMarketTest` with `MARKETPLACE_LINKED_REPLY_FIXTURES=1`, then run `node scripts/qa/marketplace-linked-replies.mjs` to check the two directions on phone and desktop.
 
 Run MakerConversationsTest for an older reply, a prefetched page, retries, separate unread counts and lost access. BasketWatchTest covers the item-linked question and the separate return to video.
 
@@ -248,7 +254,10 @@ Build Vite, run ShopAgainTest with BASKET_PREVIEW_FIXTURES=1 and run node script
 - New marketplace checkout lines record the source variant, Shopify variant when present and printed option label in the encrypted checkout snapshot. Receipt metadata is separate from provider requests and the retry fingerprint. A changed product name, changed option or older receipt without enough variant evidence sends the shopper to the current item. Plain items and older receipts with matching Shopify variant IDs remain supported. Existing receipts are never rewritten.
 - Rebuild choices using the current offer, available quantity and local deadline. A previous pickup or delivery method that is no longer offered leaves delivery unselected. A failed offer check carries only selected lines, quantities and delivery choices to the next review for this member and receipt. It never carries old agreements. A shopper must review any revised pickup terms. For invalid quantities, show the required action in place of a partial subtotal. The merchandise subtotal stays visible while the shopper chooses delivery.
 - Offer one optional item from the same maker when a compatible refill has current inventory and delivery. For example, a named scent with a cotton wick can accompany a wick trimmer, and a handmade soap bar can accompany a soap dish. Suggestions never enter the bag automatically.
+- A shopper can open an item or maker from the review and use **Back to Shop again**. The same tab remembers selected products, quantities and delivery choices for 20 minutes for that account and receipt. A new review shows current prices and availability. A closed pickup loses its selection, and an open pickup needs fresh acceptance. The tab keeps no prices, offer tokens, acceptance or payment details in the draft. A successful add clears the draft.
 - Build assets, run `ShopAgainTest` with `BASKET_PREVIEW_FIXTURES=1`, then run `node scripts/qa/marketplace-shop-again.mjs`. The redirected stale-price example changes a candle holder’s price after the shopper selects three and omits a trimmer. Verify the new subtotal and exactly one bag line. Also exercise a moved market, a closed deadline and a fresh explicit shipping choice.
+
+If a shopper adds the suggested item to their bag, **Resume Shop again** returns to the same receipt and choices. The bag keeps the suggestion as a separate item. The review recomputes its prices and pickup details, and the shopper confirms the current pickup terms before adding any more items.
 
 ### Pickup email verification
 
