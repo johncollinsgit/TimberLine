@@ -3,12 +3,14 @@
     @foreach($productReviews as $review)
         <article class="community-entry">
             <header><strong>{{ $review->listing?->title ?? 'Unavailable item' }}</strong><small>{{ $review->listing?->maker?->name }}</small></header>
+            @if($review->latestDecision?->action === 'product_review.revise')<small>Revised by shopper</small>@endif
             <p class="preserve-lines">{{ $review->body }}</p>
             @foreach($review->reports->countBy('reason') as $reason => $count)
                 <p>{{ \App\Models\Marketplace\ProductReview::REASONS[$reason] }} · {{ $count }}</p>
             @endforeach
             <form method="post" action="{{ route('marketplace.operator.community.product-review', $review->id) }}" class="stack">
                 @csrf
+                <input type="hidden" name="revision" value="{{ $review->latestDecision?->id ?? 0 }}">
                 @if($review->status === 'pending')
                     <button class="button" name="action" value="publish" formnovalidate>Publish</button>
                 @elseif($review->reports->isNotEmpty())

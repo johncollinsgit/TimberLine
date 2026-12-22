@@ -36,7 +36,7 @@ class CommunityReviewController extends Controller
             ->pluck('profile_revision', 'identity_id');
 
         $productReviews = config('marketplace.product_reviews') ? ProductReview::with([
-            'listing.maker', 'reports' => fn ($q) => $q->whereNull('resolved_at'),
+            'listing.maker', 'latestDecision', 'reports' => fn ($q) => $q->whereNull('resolved_at'),
         ])->when($filter === 'reported', fn ($q) => $q->where('status', 'published')
             ->whereHas('reports', fn ($reports) => $reports->whereNull('resolved_at')), fn ($q) => $q->where('status', $filter))
             ->oldest('id')->paginate(12, ['*'], 'product_page')->withQueryString() : null;

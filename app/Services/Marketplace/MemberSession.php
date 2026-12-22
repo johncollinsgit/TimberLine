@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 
 class MemberSession
 {
-    public const SHOPPER_RETURN = '/^(?:following|orders|(?:comment|entry|receipt|again|reviewed)-[1-9][0-9]{0,17}|review-[1-9][0-9]{0,17}-[1-9][0-9]{0,17})$/D';
+    public const SHOPPER_RETURN = '/^(?:following|orders|(?:comment|entry|receipt|again|reviewed)-[1-9][0-9]{0,17}|review-[1-9][0-9]{0,17}-[1-9][0-9]{0,17}(?:-edit)?)$/D';
 
     public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_store', 'return_clip', 'return_to'];
 
@@ -100,7 +100,7 @@ class MemberSession
             return $line ? redirect()->route('marketplace.public.reviews.show', [$line->order_id, $line->id])
                 : redirect()->route('marketplace.public.account.orders')->with('status', 'That review isn’t available on this account.');
         }
-        if (! $view || ! preg_match('/^(?:(receipt|again)-([1-9][0-9]{0,17})|review-([1-9][0-9]{0,17})-([1-9][0-9]{0,17}))$/D', $view, $match)) {
+        if (! $view || ! preg_match('/^(?:(receipt|again)-([1-9][0-9]{0,17})|review-([1-9][0-9]{0,17})-([1-9][0-9]{0,17})(-edit)?)$/D', $view, $match)) {
             return null;
         }
 
@@ -116,7 +116,7 @@ class MemberSession
         if ($reviewLine !== null) {
             if (config('marketplace.product_reviews') && (int) $order->identity_id === $buyer->id
                 && $order->lines()->whereKey($reviewLine)->exists()) {
-                return redirect()->route('marketplace.public.reviews.show', [$order->id, $reviewLine]);
+                return redirect()->route('marketplace.public.reviews.show', [$order->id, $reviewLine, 'edit' => isset($match[5]) ? 1 : null]);
             }
 
             return redirect()->route('marketplace.public.account.order', $order->id)->with('status', 'That review isn’t available for this order.');

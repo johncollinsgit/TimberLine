@@ -53,7 +53,12 @@ for (const engine of [chromium, webkit]) {
                 }
                 if (request.method() === 'POST') {
                     submissions.push([url.pathname, new URLSearchParams(request.postData())]);
-                    if (url.pathname === reviewUrl.pathname) state = 'pending';
+                    if (url.pathname === reviewUrl.pathname) {
+                        state = submissions.at(-1)[1].has('revision') ? 'correction-pending' : 'pending';
+                    }
+                }
+                if (state === 'correction-status' && url.pathname === reviewUrl.pathname && url.searchParams.has('edit')) {
+                    return route.fulfill({contentType:'text/html', body:fixture('correction-edit')});
                 }
                 const body = url.pathname === productUrl.pathname ? fixture(state === 'other' ? 'other' : 'focused') :
                     url.pathname === orderUrl.pathname ? receipt : state === 'form' ? form : fixture(state);
@@ -223,9 +228,48 @@ for (const engine of [chromium, webkit]) {
             assert.equal(submissions.length, 2);
             assert.match(submissions[1][0], /^\/product-reviews\/\d+\/report$/);
             assert.equal(submissions[1][1].get('reason'), 'privacy');
+            if (process.env.REVIEW_CORRECTION_BASELINE) {
+                state = 'correction-before';
+                await page.goto(reviewUrl.href);
+                await page.getByText('Personal information', {exact:true}).waitFor();
+                assert.equal(await page.getByRole('link', {name:'Edit and resubmit'}).count(), 0);
+                await capture('correction-before');
+            }
+            state = 'correction-status';
+            await page.goto(reviewUrl.href);
+            const correct = page.getByRole('link', {name:'Edit and resubmit'});
+            assert.ok((await correct.boundingBox()).height >= 44);
+            await fits();
+            await capture('correction-status');
+            await correct.tap();
+            const submitCorrection = page.getByRole('button', {name:'Resubmit review'});
+            const correctionConsent = page.getByRole('checkbox', {name:'Publish without my name after moderation.'});
+            const body = page.locator('#review-body');
+            await submitCorrection.waitFor();
+            assert.equal(await correctionConsent.isChecked(), false);
+            assert.equal(await page.getByRole('radio', {name:'1 star', exact:true}).isChecked(), true);
+            await body.fill('I found the handle too small for everyday use.');
+            await correctionConsent.check();
+            await page.getByRole('link', {name:'Back to review'}).tap();
+            await correct.tap();
+            await page.getByText('Draft restored. Confirm before posting.').waitFor();
+            assert.equal(await body.inputValue(), 'I found the handle too small for everyday use.');
+            assert.equal(await correctionConsent.isChecked(), false);
+            await fits();
+            await capture('correction-edit');
+            await submitCorrection.tap();
+            assert.equal(submissions.length, 2);
+            await correctionConsent.check();
+            await submitCorrection.tap();
+            await page.getByText('Awaiting moderation').waitFor();
+            assert.equal(submissions.length, 3);
+            assert.equal(submissions[2][1].get('rating'), '1');
+            assert.equal(submissions[2][1].get('body'), 'I found the handle too small for everyday use.');
+            assert.match(submissions[2][1].get('revision'), /^[1-9]\d*$/);
+            assert.equal(await page.evaluate(() => sessionStorage.getItem('marketplace-product-review')), null);
         }
         assert.deepEqual(errors, []);
-        console.log(engine.name() + ' verified receipt, private support, sign-in recovery, review consent, moderation and reporting at four widths');
+        console.log(engine.name() + ' verified private support, sign-in recovery and review correction with fresh consent at four widths');
     } finally {
         await browser.close();
     }
