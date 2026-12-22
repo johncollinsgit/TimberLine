@@ -94,20 +94,38 @@ final class ShopAgain
             $units = $line->quantity - $line->refunded_quantity;
             $previous = (int) round(($line->unit_price_cents * $line->quantity - $line->discount_cents) / $line->quantity);
             $preferred = isset($options[$order->group_key]) ? $order->group_key : null;
-            foreach ($options as $group => $option) {
-                // The browser selects a signed current offer. No cart identifiers or historical approvals are trusted.
-                $options[$group]['token'] = hash_hmac('sha256', json_encode([
-                    $buyer->id, $order->id, $line->id, $listing->id, $listing->maker_id, $listing->title,
-                    $listing->variant_label, $listing->revision, $listing->price_cents, $price, $units, $group,
-                    array_diff_key($option, ['limit' => true]),
-                ], JSON_THROW_ON_ERROR), config('app.key'));
+            if ($options) {
+                $options = $this->signOffers($buyer, $order, $line->id, $listing, $price, $units, $options);
             }
 
             return [$line->id => compact('listing', 'line', 'changed', 'previousLabel', 'already', 'price', 'previous', 'units', 'options', 'preferred')];
         });
         $suggestion = $ready ? $this->companion($request, $buyer, $lines, [...$inBag, ...$lines->pluck('listing_id')], $settings) : null;
+        if ($suggestion) {
+            $listing = $suggestion['listing'];
+            $key = 'companion-'.$listing->id;
+            $items->put($key, [...$suggestion,
+                'options' => $this->signOffers($buyer, $order, $key, $listing, $suggestion['price'], 1, $suggestion['options']),
+                'line' => null, 'units' => 1, 'preferred' => null, 'previous' => null, 'previousLabel' => '',
+                'optional' => true,
+            ]);
+        }
 
-        return compact('items', 'ready', 'order', 'suggestion') + ['hasBag' => $cart !== []];
+        return compact('items', 'ready', 'order') + ['hasBag' => $cart !== []];
+    }
+
+    private function signOffers(Identity $buyer, Order $order, int|string $key, Listing $listing, int $price, int $units, array $options): array
+    {
+        foreach ($options as $group => $option) {
+            // Bind this item and current delivery terms to the buyer's receipt.
+            $options[$group]['token'] = hash_hmac('sha256', json_encode([
+                $buyer->id, $order->id, $key, $listing->id, $listing->maker_id, $listing->title,
+                $listing->variant_label, $listing->revision, $listing->price_cents, $price, $units, $group,
+                array_diff_key($option, ['limit' => true]),
+            ], JSON_THROW_ON_ERROR), config('app.key'));
+        }
+
+        return $options;
     }
 
     private function canOrder(Identity $buyer, Listing $listing): bool
@@ -136,8 +154,8 @@ final class ShopAgain
                 (bool) preg_match('/\bsoap (?:dishes|dish|holders?|savers?)\b/i', $line->title) => ['A fresh bar for your dish', 'View soap', '%soap%', '/\b(?:soap bars?|bar soap|handmade soaps?|cold process soaps?)\b/i'],
                 default => null,
             };
-            if ($pair) {
-                return $this->matchingRefill($request, $buyer, $line, $exclude, $settings, $pair);
+            if ($pair && ($refill = $this->matchingRefill($request, $buyer, $line, $exclude, $settings, $pair))) {
+                return $refill;
             }
         }
 
@@ -156,11 +174,12 @@ final class ShopAgain
                 return preg_match($pattern, $label)
                     && ! preg_match('/\b(?:snuffers?|tools?|trimmers?|dippers?|holders?|accessories|kits?|wax melts?|dishes|dish|savers?|dispensers?)\b/i', $label);
             })
-            ->take(8)->filter(fn ($listing) => $this->canOrder($buyer, $listing));
+            ->filter(fn ($listing) => $this->canOrder($buyer, $listing))->take(8);
         $options = $this->delivery->forNewItems($request, $candidates);
         $item = $candidates->first(fn ($listing) => ! empty($options[$listing->id]));
 
-        return $item ? ['listing' => $item, 'price' => $this->unitPrice($item, $settings), 'heading' => $heading, 'action' => $action] : null;
+        return $item ? ['listing' => $item, 'price' => $this->unitPrice($item, $settings), 'heading' => $heading,
+            'action' => $action, 'options' => $options[$item->id]] : null;
     }
 
     public function add(Request $request, Collection $items, array $selection): void
@@ -174,7 +193,7 @@ final class ShopAgain
             $group = $row['group'] ?? '';
             $option = $item['options'][$group] ?? null;
             if (! $option || ! hash_equals($option['token'], $row['offers'][$group] ?? '')) {
-                $title = $item['line']->title ?? 'This item';
+                $title = $item['listing']->title ?? $item['line']->title ?? 'This item';
                 $message = match (true) {
                     ! $item || ! $item['options'] => $title.' is no longer available to add.',
                     ! $option => 'That delivery option is no longer available for '.$title.'.',

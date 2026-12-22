@@ -1,7 +1,7 @@
 const drafts = 'marketplace:repeat-review:';
 const visit = 'marketplace:repeat-visit';
 const lifetime = 20 * 60 * 1000;
-const reviewPath = /^\/account\/orders\/[1-9]\d*\/shop-again$/;
+const reviewPath = /^\/account\/orders\/[1-9]\d*\/shop-again(?:\?(?:review=[\da-f-]{36}|session_expired=1))?$/i;
 
 function read(key) {
     try {
@@ -19,9 +19,10 @@ function keep(key, value) {
 
 export function mountRepeatDraft(form, cards) {
     const key = drafts + form.dataset.repeatDraft;
-    const saved = read(key);
+    const submitted = drafts + form.dataset.repeatSubmitted;
+    const saved = (form.hasAttribute('data-repeat-session-expired') ? read(submitted) : undefined) ?? read(key);
     let restored = false;
-    if (saved && !form.hasAttribute('data-repeat-revised')) {
+    if (saved && !form.hasAttribute('data-repeat-expired')) {
         for (const card of cards) {
             const row = saved.rows?.[card.dataset.repeatLine];
             if (!row) continue;
@@ -36,7 +37,11 @@ export function mountRepeatDraft(form, cards) {
             });
         }
     }
-    if (restored) document.querySelector('[data-repeat-resumed]').hidden = false;
+    if (restored && !document.querySelector('.repeat-change')) {
+        const banner = document.querySelector('[data-repeat-resumed]');
+        banner.textContent = 'Choices restored. Review today’s prices and delivery.';
+        banner.hidden = false;
+    }
     form.querySelectorAll('[data-agree]').forEach(agreement => { agreement.checked = false; });
 
     const save = () => {
@@ -48,18 +53,19 @@ export function mountRepeatDraft(form, cards) {
             },
         ]));
         keep(key, {rows});
+        return rows;
     };
-    if (saved && form.hasAttribute('data-repeat-revised')) save();
     form.addEventListener('input', save);
     form.addEventListener('change', save);
-    form.addEventListener('submit', save);
+    form.addEventListener('submit', () => keep(submitted, {rows:save()}));
     form.addEventListener('click', event => {
         const link = event.target.closest('a[data-repeat-visit], .repeat-product a.order-maker-link');
         if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target) return;
         const target = new URL(link.href);
-        if (target.origin !== location.origin || !reviewPath.test(location.pathname)) return;
+        const from = location.pathname + location.search;
+        if (target.origin !== location.origin || !reviewPath.test(from)) return;
         save();
-        keep(visit, {owner: form.dataset.repeatOwner, key, from: location.pathname, destination: target.pathname + target.search});
+        keep(visit, {owner: form.dataset.repeatOwner, key, from, destination: target.pathname + target.search});
     });
 }
 
@@ -68,8 +74,11 @@ export function mountRepeatReturn() {
     if (receipt) {
         const key = drafts + receipt.dataset.repeatFinished;
         try {
-            sessionStorage.removeItem(key);
-            if (read(visit)?.key === key) sessionStorage.removeItem(visit);
+            const completed = value => value === key || value?.startsWith(key + ':');
+            for (const savedKey of Object.keys(sessionStorage)) {
+                if (completed(savedKey)) sessionStorage.removeItem(savedKey);
+            }
+            if (completed(read(visit)?.key)) sessionStorage.removeItem(visit);
         } catch { /* The cart addition already succeeded. */ }
     }
 
@@ -80,7 +89,7 @@ export function mountRepeatReturn() {
     if (!flow || flow.owner !== link.dataset.repeatReturn || !reviewPath.test(flow.from)
         || referrer.origin !== location.origin || !read(flow.key)) return;
 
-    const fromReview = referrer.pathname === flow.from && flow.destination === location.pathname + location.search;
+    const fromReview = referrer.pathname + referrer.search === flow.from && flow.destination === location.pathname + location.search;
     const fromVisitedItem = link.hasAttribute('data-repeat-bag') && flow.destination === referrer.pathname + referrer.search;
     if (!fromReview && !fromVisitedItem) return;
 

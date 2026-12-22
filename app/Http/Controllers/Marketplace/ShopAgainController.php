@@ -13,14 +13,19 @@ use Illuminate\Validation\ValidationException;
 
 final class ShopAgainController extends Controller
 {
+    private const REVIEWS = 'marketplace_repeat_reviews';
+
     public function __invoke(Request $request, int $id, MarketplaceAccess $access, ShopAgain $again)
     {
         abort_unless(config('marketplace.shop_again'), 404);
         $buyer = $access->identity($request);
         if (! $buyer) {
-            abort_unless($request->isMethod('GET') && ! $request->expectsJson(), 403);
+            abort_unless(($request->isMethod('GET') || $request->isMethod('POST')) && ! $request->expectsJson(), 403);
 
-            return MemberSession::orderSignIn('again-'.$id);
+            $expired = $request->isMethod('POST') || $request->boolean('session_expired');
+
+            return MemberSession::orderSignIn(($expired ? 'again-session-' : 'again-').$id)
+                ->setStatusCode($request->isMethod('POST') ? 303 : 302);
         }
         $order = Order::forBuyer($buyer)->where('identity_id', $buyer->id)
             ->with('checkout', 'lines.maker', 'lines.eventPickup', 'lines.returns')->findOrFail($id);
@@ -28,12 +33,21 @@ final class ShopAgainController extends Controller
             return redirect()->route('marketplace.public.account.order', $order->id)
                 ->with('status', 'These items are no longer available to order again.');
         }
-        $reviewKey = 'marketplace_repeat_review.'.$buyer->id.'.'.$order->id;
+        $session = $request->session();
+        $reviewId = $request->query('review');
+        $reviewId = is_string($reviewId) && Str::isUuid($reviewId) ? $reviewId : null;
+        $reviewScope = $buyer->id.':'.$order->id.':';
         $draftOwner = ShopAgain::draftOwner($buyer);
         $draftKey = $draftOwner.':'.$order->id;
+        $reviews = array_filter($session->get(self::REVIEWS, []), fn (array $review) => $review['expires'] > now()->timestamp);
+        $savedReview = $reviewId !== null ? ($reviews[$reviewScope.$reviewId] ?? null) : null;
         if ($request->isMethod('GET')) {
             return response()->view('marketplace.shop-again', $again->page($request, $order, $buyer)
-                + ['attempt' => (string) Str::uuid(), 'review' => $request->session()->pull($reviewKey), 'draftOwner' => $draftOwner, 'draftKey' => $draftKey])
+                + ['attempt' => (string) Str::uuid(), 'reviewId' => $savedReview ? $reviewId : null,
+                    'draftOwner' => $draftOwner, 'draftKey' => $reviewId === null ? $draftKey : $draftKey.':'.$reviewId,
+                    'submittedDraftKey' => $draftKey.':submitted', 'sessionExpired' => $request->boolean('session_expired'),
+                    'review' => $reviewId === null ? null : ($savedReview['items'] ?? []),
+                    'reviewNotice' => $reviewId === null ? null : ($savedReview['notice'] ?? 'This review expired. Choose what you’d like to add.')])
                 ->header('Cache-Control', 'private, no-store');
         }
 
@@ -49,8 +63,8 @@ final class ShopAgainController extends Controller
             'items.*.accepted' => 'sometimes|array',
             'items.*.accepted.*' => 'accepted',
         ]);
-        $seen = $request->session()->get('marketplace_repeat_additions', []);
-        $key = $buyer->id.':'.$id.':'.$data['attempt'];
+        $seen = $session->get('marketplace_repeat_additions', []);
+        $key = $reviewScope.$data['attempt'];
         if (in_array($key, $seen, true)) {
             return to_route('marketplace.public.cart')->with('repeat_finished', $draftKey);
         }
@@ -62,14 +76,24 @@ final class ShopAgainController extends Controller
                 throw $error;
             }
             // Only carry the shopper's intent. Every offer and acceptance must be fresh.
-            $review = collect($data['items'])->intersectByKeys($page['items'])
+            $selection = collect($data['items'])->intersectByKeys($page['items'])
                 ->filter(fn ($row) => ! empty($row['include']))
                 ->map(fn ($row) => ['quantity' => $row['quantity'] ?? '', 'group' => $row['group'] ?? null])->all();
+            if ($savedReview) {
+                unset($reviews[$reviewScope.$reviewId]);
+            }
+            $nextReview = (string) Str::uuid();
+            $reviews[$reviewScope.$nextReview] = ['items' => $selection, 'notice' => collect($error->errors())->flatten()->first(),
+                'expires' => now()->addMinutes(30)->timestamp];
+            $session->put(self::REVIEWS, array_slice($reviews, -8, preserve_keys: true));
 
-            return to_route('marketplace.public.account.shop-again', $id)
-                ->withErrors($error->errors(), 'repeat')->with($reviewKey, $review);
+            return to_route('marketplace.public.account.shop-again', ['id' => $id, 'review' => $nextReview]);
         }
-        $request->session()->put('marketplace_repeat_additions', array_slice([...$seen, $key], -40));
+        if ($savedReview) {
+            unset($reviews[$reviewScope.$reviewId]);
+            $session->put(self::REVIEWS, $reviews);
+        }
+        $session->put('marketplace_repeat_additions', array_slice([...$seen, $key], -40));
 
         return to_route('marketplace.public.cart')->with('status', 'Added to your bag.')->with('repeat_finished', $draftKey);
     }

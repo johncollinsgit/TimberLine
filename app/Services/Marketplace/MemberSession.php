@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 
 class MemberSession
 {
-    public const SHOPPER_RETURN = '/^(?:following|orders|(?:comment|entry|receipt|again|reviewed)-[1-9][0-9]{0,17}|(?:review|pickup)-[1-9][0-9]{0,17}-[1-9][0-9]{0,17})$/D';
+    public const SHOPPER_RETURN = '/^(?:following|orders|(?:comment|entry|receipt|again(?:-session)?|reviewed)-[1-9][0-9]{0,17}|(?:review|pickup)-[1-9][0-9]{0,17}-[1-9][0-9]{0,17})$/D';
 
     public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_store', 'return_clip', 'return_to'];
 
@@ -100,7 +100,7 @@ class MemberSession
             return $line ? redirect()->route('marketplace.public.reviews.show', [$line->order_id, $line->id])
                 : redirect()->route('marketplace.public.account.orders')->with('status', 'That review isn’t available on this account.');
         }
-        if (! $view || ! preg_match('/^(?:(receipt|again)-([1-9][0-9]{0,17})|(review|pickup)-([1-9][0-9]{0,17})-([1-9][0-9]{0,17}))$/D', $view, $match)) {
+        if (! $view || ! preg_match('/^(?:(receipt|again(?:-session)?)-([1-9][0-9]{0,17})|(review|pickup)-([1-9][0-9]{0,17})-([1-9][0-9]{0,17}))$/D', $view, $match)) {
             return null;
         }
 
@@ -110,8 +110,9 @@ class MemberSession
             return redirect()->route('marketplace.public.account.orders')
                 ->with('status', 'That order isn’t available on this account.');
         }
-        if ($match[1] === 'again' && config('marketplace.shop_again') && $order->identity_id === $buyer->id) {
-            return redirect()->route('marketplace.public.account.shop-again', $order->id);
+        if (in_array($match[1], ['again', 'again-session'], true) && config('marketplace.shop_again') && $order->identity_id === $buyer->id) {
+            return to_route('marketplace.public.account.shop-again', ['id' => $order->id]
+                + ($match[1] === 'again-session' ? ['session_expired' => 1] : []));
         }
         if (($match[3] ?? null) === 'pickup') {
             return $order->lines()->whereKey($line)->exists()
