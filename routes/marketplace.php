@@ -254,6 +254,7 @@ if (config('marketplace.host')) {
         Route::prefix('/account/orders/{orderId}/lines/{lineId}/review')->whereNumber(['orderId', 'lineId'])->group(function () {
             Route::get('/', [ProductReviewController::class, 'show'])->name('reviews.show');
             Route::post('/', [ProductReviewController::class, 'store'])->middleware('throttle:12,1,mm-review')->name('reviews.store');
+            Route::post('/draft', [ProductReviewController::class, 'saveDraft'])->middleware('throttle:20,1,mm-review-draft')->name('reviews.draft');
             Route::delete('/', [ProductReviewController::class, 'withdraw'])->middleware('throttle:12,1,mm-withdraw')->name('reviews.withdraw');
         });
         Route::get('/account/reviews/{review}', [ProductReviewController::class, 'manage'])->whereNumber('review')->name('reviews.manage');

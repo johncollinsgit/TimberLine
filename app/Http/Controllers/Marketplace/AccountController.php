@@ -376,7 +376,7 @@ class AccountController extends Controller
             'feedback' => $feedback->forOrder($order, $identity),
             'progress' => $passport->receipt($identity, $order),
             'shopAgain' => app(\App\Services\Marketplace\ShopAgain::class)->available($order, $identity),
-            'itemReviews' => app(\App\Services\Marketplace\ProductReviews::class)->forOrder($order, $identity),
+            'itemReviews' => app(\App\Services\Marketplace\ProductReviews::class)->forOrder($order, $identity, withDrafts: true),
         ])
             ->header('Cache-Control', 'private, no-store');
     }

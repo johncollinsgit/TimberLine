@@ -128,7 +128,15 @@
 @include('marketplace.partials.store-order-status', ['checkoutId' => $order->checkout_id,'makerId' => $line->maker_id])
 @if($item = $itemReviews->get($line->id))
     <div @class(['review-actions', 'review-pair' => $compactReceipt && $line->returns->isEmpty() && $line->refunded_quantity < $line->quantity])>
-        <a href="{{ route('marketplace.public.reviews.show', [$order->id, $line->id]) }}">{{ $item['review'] ? 'Your review' : 'Review item' }}<span class="sr-only"> · {{ $line->title }}</span></a>
+        @php
+            $reviewAction = match (true) {
+                $item['review'] !== null => 'Your review',
+                $item['draft'] && $item['eligible'] => 'Continue review',
+                $item['draft'] => 'Manage draft',
+                default => 'Review item',
+            };
+        @endphp
+        <a href="{{ route('marketplace.public.reviews.show', [$order->id, $line->id]) }}">{{ $reviewAction }}<span class="sr-only"> · {{ $line->title }}</span></a>
         @include('marketplace.returns.buyer', ['reviewPair' => $compactReceipt && $line->returns->isEmpty()])
     </div>
     @if($item['stamp'])<small class="review-stamp">Review stamp earned · Private</small>@endif

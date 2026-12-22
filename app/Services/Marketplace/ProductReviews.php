@@ -5,21 +5,27 @@ namespace App\Services\Marketplace;
 use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
+use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\ProductReview;
 use Illuminate\Contracts\Pagination\Paginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Ramsey\Uuid\Uuid;
 
 final class ProductReviews
 {
     private const PER_PAGE = 5;
 
+    private const DRAFT = 'mm_product_review_draft';
+
     public function __construct(private VerifiedPurchase $purchase) {}
 
     /** Called with an order already scoped by Order::forBuyer. A guest email match is insufficient. */
-    public function forOrder(Order $order, Identity $buyer, bool $lock = false): Collection
+    public function forOrder(Order $order, Identity $buyer, bool $lock = false, bool $withDrafts = false): Collection
     {
         if (! config('marketplace.product_reviews') || (int) $order->identity_id !== $buyer->id) {
             return collect();
@@ -32,21 +38,25 @@ final class ProductReviews
         $items = Listing::publiclyVisible()->whereIn('id', $lines->pluck('listing_id'))
             ->when($lock, fn ($q) => $q->lockForUpdate())->pluck('maker_id', 'id');
         $paid = $this->purchase->eligibleOrder($order);
+        $drafts = $withDrafts ? Operation::where('kind', self::DRAFT)->where('status', 'draft')
+            ->whereIn('uuid', $lines->map(fn ($line) => $this->draftKey($buyer, $line->id)))
+            ->pluck('subject_id')->flip() : collect();
 
-        return $lines->mapWithKeys(function ($line) use ($existing, $buyer, $items, $shops, $paid) {
+        return $lines->mapWithKeys(function ($line) use ($existing, $buyer, $items, $shops, $paid, $drafts) {
             $review = $existing->get($line->id);
             if ($review && ((int) $review->identity_id !== $buyer->id || $review->status === 'withdrawn')) {
                 return [];
             }
             $retained = $paid && ! $shops->contains($line->maker_id) && $this->purchase->eligibleLine($line);
-            if (! $review && (! $retained || ! $items->has($line->listing_id)
-                || (int) $items->get($line->listing_id) !== (int) $line->maker_id)) {
+            $eligible = $retained && $items->has($line->listing_id) && (int) $items->get($line->listing_id) === (int) $line->maker_id;
+            $draft = $drafts->has($line->id);
+            if (! $review && ! $eligible && ! $draft) {
                 return [];
             }
 
             // A stamp is derived once per retained line, regardless of quantity or rating.
             // Refunding the purchase can remove this private stamp, never the public text.
-            return [$line->id => ['review' => $review, 'stamp' => $retained && $review?->status === 'published'
+            return [$line->id => ['review' => $review, 'draft' => $draft, 'eligible' => $eligible, 'stamp' => $retained && $review?->status === 'published'
                 && (int) $line->maker_id === (int) $review->maker_id && (int) $line->listing_id === (int) $review->listing_id]];
         });
     }
@@ -66,9 +76,65 @@ final class ProductReviews
         return compact('order', 'line', 'entry');
     }
 
-    public function submit(Identity $buyer, int $orderId, int $lineId, int $rating, string $body): void
+    private function draftKey(Identity $buyer, int $lineId): string
     {
-        DB::transaction(function () use ($buyer, $orderId, $lineId, $rating, $body): void {
+        return Uuid::uuid5(Uuid::NAMESPACE_URL, 'marketsandmakers.com/review-drafts/'.$buyer->id.'/'.$lineId)->toString();
+    }
+
+    private function drafts(Identity $buyer, int $lineId): Builder
+    {
+        return Operation::withAttributes([
+            'uuid' => $this->draftKey($buyer, $lineId),
+            'kind' => self::DRAFT, 'subject_id' => $lineId, 'status' => 'draft',
+        ]);
+    }
+
+    public function draft(Identity $buyer, int $lineId): ?array
+    {
+        return $this->drafts($buyer, $lineId)->first()?->payload;
+    }
+
+    private function requireDraftVersion(?Operation $draft, ?string $version): void
+    {
+        if (($draft?->payload['version'] ?? null) !== $version) {
+            throw ValidationException::withMessages(['draft_version' => 'Your saved draft changed. Review the current version before continuing.']);
+        }
+    }
+
+    public function saveDraft(Identity $buyer, int $orderId, int $lineId, array $data): void
+    {
+        DB::transaction(function () use ($buyer, $orderId, $lineId, $data): void {
+            ['entry' => $entry] = $this->form($buyer, $orderId, $lineId, true);
+            $drafts = $this->drafts($buyer, $lineId);
+            $draft = $drafts->lockForUpdate()->first();
+            if ($data['draft_action'] === 'discard') {
+                if ($draft) {
+                    $this->requireDraftVersion($draft, $data['draft_version'] ?? null);
+                    $draft->delete();
+                }
+
+                return;
+            }
+            if (! $entry || $entry['review']) {
+                throw ValidationException::withMessages(['review' => 'This purchase is no longer eligible for a new review.']);
+            }
+            $rating = isset($data['rating']) ? (int) $data['rating'] : null;
+            $body = trim($data['body'] ?? '');
+            if ($rating === null && $body === '') {
+                throw ValidationException::withMessages(['body' => 'Choose a rating or write a few words to save a draft.']);
+            }
+            if ($draft && $draft->payload['rating'] === $rating && $draft->payload['body'] === $body) {
+                return;
+            }
+            $this->requireDraftVersion($draft, $data['draft_version'] ?? null);
+            $payload = ['rating' => $rating, 'body' => $body, 'version' => (string) Str::uuid()];
+            ($draft ?? $drafts->newModelInstance())->fill(['payload' => $payload])->save();
+        }, 3);
+    }
+
+    public function submit(Identity $buyer, int $orderId, int $lineId, int $rating, string $body, ?string $version = null): void
+    {
+        DB::transaction(function () use ($buyer, $orderId, $lineId, $rating, $body, $version): void {
             ['line' => $line, 'entry' => $entry] = $this->form($buyer, $orderId, $lineId, true);
             if (! $entry) {
                 throw ValidationException::withMessages(['review' => 'This purchase is no longer eligible for a review.']);
@@ -80,10 +146,13 @@ final class ProductReviews
 
                 return;
             }
+            $draft = $this->drafts($buyer, $lineId)->lockForUpdate()->first();
+            $this->requireDraftVersion($draft, $version);
             ProductReview::create([
                 'order_line_id' => $lineId, 'identity_id' => $buyer->id, 'maker_id' => $line->maker_id,
                 'listing_id' => $line->listing_id, 'rating' => $rating, 'body' => $body, 'status' => 'pending',
             ]);
+            $draft?->delete();
         }, 3);
     }
 
