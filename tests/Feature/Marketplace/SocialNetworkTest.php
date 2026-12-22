@@ -87,12 +87,26 @@ test('circle members approve public membership before posting a moderated photo 
     $circle = DB::table('marketplace_circles')->first();
     $url = $this->network.'/circles/'.$circle->id;
     $this->get($url)->assertOk()->assertSee('Upstate artisans')->assertSee('Manage circle members');
-    $this->withSession(['marketplace_identity' => $this->fan->id])->post($this->network.'/preferences', ['public_name' => 'Clay friend', 'discoverable' => 1])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $this->fan->id])->post($this->network.'/preferences', ['public_name' => 'Clay friend', 'discoverable' => 1, 'notify_circle' => 1])->assertRedirect();
     $this->post($url.'/members', ['actor' => $fanActor, 'action' => 'join'])->assertRedirect();
+    $this->post($url.'/members', ['actor' => $fanActor, 'action' => 'join'])->assertRedirect();
+    $this->get($this->network)->assertOk()->assertSeeInOrder(['Your circles', 'Upstate artisans', 'Request pending', 'Browse circles'])
+        ->assertDontSeeText('1 request');
+    $this->get($url)->assertOk()->assertSeeText('Request pending')->assertDontSeeText('Membership requests');
     $form = ['circle_id' => $circle->id, 'actor' => 'customer', 'request_key' => (string) Str::uuid(), 'body' => 'Hand thrown mugs.', 'recommended_maker_id' => $this->maker->id,
         'photo' => UploadedFile::fake()->image('mug.jpg'), 'alt' => 'A blue glazed mug'];
     $this->post('https://circle.test/community/posts', $form)->assertForbidden();
-    $this->withSession(['marketplace_identity' => $this->owner->id])->post($url.'/members', ['actor' => $makerActor, 'action' => 'approve', 'target' => $fanActor])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $this->owner->id])->get($this->network)
+        ->assertOk()->assertSeeInOrder(['Your circles', 'Upstate artisans', '1 request', 'Browse circles']);
+    $this->get($url)->assertOk()->assertSeeInOrder(['Membership requests', 'Clay friend', 'Approve', 'Circle discussion']);
+    $approval = ['actor' => $makerActor, 'action' => 'approve', 'target' => $fanActor];
+    $this->post($url.'/members', $approval)->assertRedirect();
+    $this->post($url.'/members', $approval)->assertRedirect();
+    expect(DB::table('marketplace_customer_notifications')->where(['identity_id' => $this->fan->id, 'kind' => 'social_circle', 'subject_id' => $circle->id])->count())->toBe(1);
+    $this->withSession(['marketplace_identity' => $this->fan->id])->get('https://circle.test/account/notifications')
+        ->assertOk()->assertSee('Your circle membership was approved.')->assertSee($url);
+    $this->get($this->network)->assertOk()->assertSeeInOrder(['Your circles', 'Upstate artisans', 'Member', 'Browse circles'])
+        ->assertDontSeeText('Request pending');
     $this->withSession(['marketplace_identity' => $this->fan->id])->post('https://circle.test/community/posts', $form)->assertRedirect();
     $entry = CommunityEntry::sole();
     expect($entry->status)->toBe('pending')->and($entry->public_name)->toBe('Clay friend');
@@ -101,6 +115,34 @@ test('circle members approve public membership before posting a moderated photo 
     $this->withSession(['marketplace_identity' => $this->fan->id])->post($url.'/moderation', ['actor' => $fanActor, 'entry' => $entry->id])->assertForbidden();
     $this->withSession(['marketplace_identity' => $this->owner->id])->post($url.'/moderation', ['actor' => $makerActor, 'entry' => $entry->id])->assertRedirect();
     $this->get($url)->assertDontSee('Hand thrown mugs.');
+});
+
+test('circle request details stay with moderators while members can turn off approval alerts', function (): void {
+    $circles = app(\App\Services\Marketplace\MakerCircles::class);
+    $circle = $circles->create($this->maker->id, 'Market ceramics', 'A spot for local potters.');
+    $url = $this->network.'/circles/'.$circle;
+    $other = Identity::create(['email' => 'other@social.test', 'active' => true]);
+    foreach ([$this->fan, $other] as $identity) {
+        DB::table('marketplace_social_people')->insert(['identity_id' => $identity->id, 'discoverable' => true,
+            'public_name' => 'Potter '.$identity->id, 'notify_circle' => false]);
+    }
+    $actor = 'person:'.$this->fan->id;
+    $makerActor = 'maker:'.$this->maker->id;
+    $this->withSession(['marketplace_identity' => $this->fan->id])->post($url.'/members', ['actor' => $actor, 'action' => 'join'])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $other->id])->get($this->network)
+        ->assertOk()->assertDontSeeText('Your circles')->assertDontSeeText('Request pending');
+    $this->get($url)->assertOk()->assertDontSee('Potter '.$this->fan->id)->assertDontSeeText('Membership requests');
+    $this->post($url.'/members', ['actor' => 'person:'.$other->id, 'action' => 'approve', 'target' => $actor])->assertForbidden();
+    $this->post($url.'/members', ['actor' => 'person:'.$other->id, 'action' => 'join'])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $this->owner->id])
+        ->post($url.'/members', ['actor' => $makerActor, 'action' => 'approve', 'target' => $actor])->assertRedirect();
+    $this->post($url.'/members', ['actor' => $makerActor, 'action' => 'remove', 'target' => 'person:'.$other->id])->assertRedirect();
+    $this->assertDatabaseHas('marketplace_circle_members', ['circle_id' => $circle, 'actor_kind' => 'person', 'actor_id' => $other->id, 'status' => 'removed']);
+    $this->assertDatabaseHas('marketplace_circle_members', ['circle_id' => $circle, 'actor_kind' => 'person', 'actor_id' => $this->fan->id, 'status' => 'member']);
+    $this->assertDatabaseMissing('marketplace_customer_notifications', ['identity_id' => $this->fan->id, 'kind' => 'social_circle']);
+    $this->withSession(['marketplace_identity' => $this->fan->id])
+        ->post($url.'/members', ['actor' => $actor, 'action' => 'leave'])->assertRedirect();
+    $this->get($this->network)->assertOk()->assertDontSeeText('Your circles');
 });
 
 test('supporter recognition respects opted in names, refund removal, test mode and self activity', function (): void {
