@@ -246,10 +246,11 @@ class MakerConversationController extends Controller
 
     private function thread(Identity $reader, Maker $maker, int $shopper, ?object $thread, bool $fromMaker, ?object $follow, ?array $marketRequest = null, ?array $question = null)
     {
-        $messages = $thread ? MakerMessage::where('conversation_id', $thread->id)->orderByDesc('id')->simplePaginate(30) : null;
+        [$messages, $focused] = $thread ? $this->history(request(), $thread->id, $fromMaker) : [null, null];
         if ($thread && ! request()->isMethod('HEAD') && ! request()->prefetch()) {
-            $seen = $messages->getCollection()->filter(fn ($message) => $message->from_maker !== $fromMaker)->pluck('id')->all();
-            app(MarketplaceNotifications::class)->readConversation($reader, $fromMaker, $maker->id, $thread->id, $seen);
+            $incoming = $messages->getCollection()->filter(fn ($message) => $message->from_maker !== $fromMaker);
+            $seen = ($focused ? $incoming->where('id', $focused) : $incoming)->pluck('id')->all();
+            app(MarketplaceNotifications::class)->readConversation($reader, $fromMaker, $maker->id, $thread->id, $seen, ! $focused);
         }
         $name = app(MakerCommunity::class)->names('person', [$shopper])->get($shopper);
         $displayName = $name && ($follow?->share_name ?? false) ? $name : 'Private shopper';
@@ -258,7 +259,31 @@ class MakerConversationController extends Controller
 
         $products = $thread ? app(ConversationProducts::class)->forMessages($maker, $thread->id, $messages->pluck('id')) : [];
 
-        return $this->page('maker-conversation', compact('maker', 'thread', 'fromMaker', 'follow', 'messages', 'name', 'displayName', 'canSend', 'marketRequest', 'question', 'products'));
+        $alertFilters = [
+            'messages' => request()->query('alerts') === 'messages' ? 1 : null,
+            'page' => max(1, min(request()->integer('alerts_page', 1), 10000)),
+        ];
+
+        $response = $this->page('maker-conversation', compact('maker', 'thread', 'fromMaker', 'follow', 'messages', 'name', 'displayName', 'canSend', 'marketRequest', 'question', 'products', 'focused', 'alertFilters'));
+
+        // The ordinary product question uses a same-origin referrer for its same-tab video return.
+        return $focused ? $response->header('Referrer-Policy', 'no-referrer') : $response;
+    }
+
+    private function history(Request $request, int $thread, bool $fromMaker): array
+    {
+        $size = 30;
+        $query = MakerMessage::where('conversation_id', $thread);
+        $focus = $request->integer('message');
+        if ($focus > 0 && (clone $query)->whereKey($focus)->where('from_maker', ! $fromMaker)->exists()) {
+            // Give ranking and pagination the same upper bound if a message arrives mid-request.
+            $query->where('id', '<=', (clone $query)->max('id'));
+            $page = intdiv((clone $query)->where('id', '>', $focus)->count(), $size) + 1;
+
+            return [$query->latest('id')->simplePaginate($size, ['*'], 'page', $page), $focus];
+        }
+
+        return [$query->latest('id')->simplePaginate($size), null];
     }
 
     private function ownedThread(int $id, int $threadId): object

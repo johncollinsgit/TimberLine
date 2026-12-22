@@ -63,6 +63,9 @@
             </section>
         @endif
     </div>
+    @if($focused)
+        <a class="chat-alert-return" href="{{ route('marketplace.public.account.notifications', $alertFilters) }}">Back to alerts</a>
+    @endif
     @unless($fromMaker)
         <a hidden data-question-video class="chat-video" href="{{ route('marketplace.public.shop') }}">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4.7a1.5 1.5 0 0 1 2.3-1.3l12 7.3a1.5 1.5 0 0 1 0 2.6l-12 7.3A1.5 1.5 0 0 1 6 19.3z"/></svg>
@@ -127,8 +130,9 @@
                             <li class="chat-day">{{ $date->isToday() ? 'Today' : $date->format('M j, Y') }}</li>
                             @php($previousDay = $day)
                         @endif
-                        <li id="message-{{ $message->id }}" class="{{ $sent ? 'chat-sent' : 'chat-received' }}">
+                        <li id="message-{{ $message->id }}" class="{{ $sent ? 'chat-sent' : 'chat-received' }}{{ $focused === $message->id ? ' chat-focused' : '' }}" @if($focused === $message->id) tabindex="-1" @endif>
                             <span class="chat-author">{{ $sent ? 'You' : ($fromMaker ? $displayName : $maker->name) }}</span>
+                            @if($focused === $message->id)<span class="chat-focus-label">From your alerts</span>@endif
                             @isset($products[$message->id])
                                 @include('marketplace.partials.conversation-items', ['cards'=>[$products[$message->id]]])
                             @endisset

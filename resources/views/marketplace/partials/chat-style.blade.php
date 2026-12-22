@@ -46,6 +46,10 @@
 .mm-chat :is(.chat-sent,.chat-received){width:fit-content;max-width:88%;padding:9px 13px;border-radius:17px 17px 17px 5px;background:#eef1e9;font-size:1rem;line-height:1.36;color:#193b2e}
 .mm-chat .chat-author{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
 .mm-chat .chat-body{white-space:pre-wrap}
+.mm-chat .chat-alert-return{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;margin:8px 0 0;border:1px solid #cad7cb;border-radius:10px;color:#234c3b;text-decoration:none;font-weight:650}
+.mm-chat .chat-alert-return:hover{background:#eaf1e6}
+.mm-chat .chat-focused{outline:2px solid #3d6c50;outline-offset:-2px;scroll-margin-block:90px 12px}
+.mm-chat .chat-focus-label{display:block;color:#345f46;font-size:.84rem;font-weight:700;margin-bottom:3px}
 .mm-chat .mm-ask-item{gap:12px}
 .mm-chat .mm-ask-item .mm-thread-items{margin-bottom:0}
 .mm-chat .mm-ask-item textarea{min-height:86px;font-size:1rem}
