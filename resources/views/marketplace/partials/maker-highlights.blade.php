@@ -10,7 +10,7 @@
     if ($nextDate) {
         $place = app(\App\Services\Marketplace\MarketCovers::class)->display($nextDate, 'card');
         $visual = $place['scope'] === 'artwork' || isset($place['credit']) ? $featurePhoto : $place;
-        $nextPhoto = $place['scope'] !== 'artwork' && !isset($place['credit']) && $place['src'] !== $cover ? $place['src'] : null;
+        $nextPhoto = $place['scope'] !== 'artwork' && $place['src'] !== $cover ? $place : null;
         if ($visual && !$nextAppearance['booth']) {
             $tiles[] = ['url' => $makerUrl.'?section=markets'.(($visitor ?? false) ? '&visitor=1' : ''), 'src' => $visual['src'], 'label' => 'Markets', 'icon' => 'M5 5h14v15H5zM5 10h14M9 3v4m6-4v4'];
         }
@@ -24,11 +24,14 @@
 @endphp
 @if($nextAppearance['booth'] ?? null)
     <aside class="mm-next-appearance" aria-label="Next market">
-        @if($nextPhoto)<img src="{{ $nextPhoto }}" alt="" width="72" height="72">@endif
+        @if($nextPhoto)<img src="{{ $nextPhoto['src'] }}" alt="{{ $nextPhoto['alt'] }}" width="72" height="72">@endif
         <div>
             <small>Next market</small>
             <h2>{{ $nextDate->name }}</h2>
             <time datetime="{{ $nextDate->starts_at->toIso8601String() }}">{{ $nextDate->dateLabel() }}</time>
+            @if(isset($nextPhoto['credit']))
+                <small>@include('marketplace.partials.event-credit', ['cover' => $nextPhoto])</small>
+            @endif
         </div>
         <a class="button" href="{{ $nextAppearance['url'] }}">Find {{ $nextAppearance['booth'] }}</a>
     </aside>

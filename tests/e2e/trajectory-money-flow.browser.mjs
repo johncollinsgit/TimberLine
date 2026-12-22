@@ -302,6 +302,8 @@ try{
    await expect(page.locator('.tr-table caption').first()).toContainText('2 transactions');
    await page.locator('#tr-back').click();await expect(page.getByRole('heading',{name:'Credit card activity',exact:true})).toBeVisible();
    await selectReportRange(page,'all');
+   await closeReportControls(page);
+   await expect(page.locator('#tr-content:not([aria-busy="true"])')).toBeVisible();
    await expect(cardDetail.locator('.tr-card-figures')).toContainText('$298.46');await expect(cardDetail.locator('.tr-card-share')).toContainText('Unavailable');
    const allCardRequest=page.waitForRequest(request=>request.method()==='POST'&&new URL(request.url()).pathname.endsWith('/evidence'));
    await cardDetail.getByRole('button',{name:'View other card purchases, net',exact:true}).click();
