@@ -127,6 +127,45 @@ test('only a date organizer can configure the hosted questionnaire and accepted 
     expect(MakerApplication::count())->toBe(0);
 });
 
+test('the organizer saves previewed questions for one date and the maker can submit them in the popup', function () {
+    $capture = function (string $name, $response) {
+        if (getenv('DATE_QUESTION_FIXTURES')) {
+            $directory = storage_path('framework/testing/basket-review');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+            file_put_contents($directory.'/date-questions-'.$name.'.html', $response->getContent());
+        }
+    };
+    if (getenv('DATE_QUESTION_FIXTURES')) {
+        $this->withVite();
+        config(['marketplace.basket_design_preview' => true]);
+    }
+    $settings = [...$this->settings, 'requirements' => ['biography' => 'optional']];
+    $this->withSession($this->org)->post($this->manage.'/settings', $settings)->assertRedirect()->assertSessionHasNoErrors();
+    $capture('editor', $this->get($this->manage)->assertOk()->assertSee('Preview questions')->assertSee('Save this date'));
+    $other = $this->market->replicate();
+    $other->slug = 'second-paper-fair';
+    $other->starts_at = $this->market->starts_at->addWeek();
+    $other->ends_at = $this->market->ends_at->addWeek();
+    $other->save();
+
+    $latest = [...$settings, 'revision' => 1, 'requirements' => ['biography' => 'optional', 'process' => 'required'],
+        'extra_questions' => ['How wide is your display?']];
+    $this->withSession($this->owner)->post($this->manage.'/settings', $latest)->assertNotFound();
+    $this->withSession($this->org)->post($this->manage.'/settings', $latest)->assertRedirect()->assertSessionHasNoErrors();
+    $capture('saved', $this->get($this->manage)->assertOk()->assertSee('How wide is your display?'));
+    expect(MarketCall::where('market_id', $other->id)->exists())->toBeFalse();
+
+    $popup = $this->apply.'?maker='.$this->shop->id.'&popup=1';
+    $submit = $this->submit.'?popup=1';
+    $session = $this->withSession($this->owner);
+    $capture('maker', $session->get($popup)->assertOk()->assertSee('Materials and techniques (required)')->assertSee('How wide is your display?'));
+    $answers = [...$this->form, 'call_revision' => 2, 'answers' => ['process' => 'Hand-pulled prints'], 'extra_answers' => ['Four feet']];
+    $this->postJson($submit, [...$answers, 'call_revision' => 1])->assertConflict();
+    $this->post($submit, $answers)->assertRedirect($popup)->assertSessionHasNoErrors();
+    $capture('submitted', $this->get($popup)->assertOk()->assertSee('Application sent'));
+    $this->withSession($this->org)->get($this->manage)->assertOk()->assertSee('Four feet')->assertSee('Hand-pulled prints');
+});
+
 test('private questionnaire drafts allow gaps but submit validates required, disabled and unknown responses', function () {
     $settings = [...$this->settings, 'requirements' => ['biography' => 'required', 'price_range' => 'optional', 'contact' => 'optional', 'stall' => 'off'],
         'extra_questions' => ['What will you demonstrate?']];

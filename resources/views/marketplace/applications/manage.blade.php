@@ -7,7 +7,7 @@
     <h1>{{ $market->name }}</h1>
     <p>{{ $market->dateLabel() }} · {{ $market->address }}</p>
     <nav class="feed-tabs" aria-label="Plan this date">
-        <a href="#settings">{{ \App\Models\Marketplace\MarketCall::MODES[$call->mode] }}</a>
+        @if($editable)<a href="#settings" data-open-call-settings>Application settings</a>@endif
         <a href="#review">Applications ({{ $entries->count() }})</a>
         <a href="#booths">Booths ({{ $reserved }} reserved{{ $call->capacity ? ' of '.$call->capacity : '' }})</a>
 
@@ -18,14 +18,14 @@
         @endphp
         <details class="paper" id="settings" @if(! $call->exists || $errors->any()) open @endif>
             <summary>How makers join this date</summary>
-            <p>Each date has its own settings. You can always keep an invitation roster for makers you’ve booked elsewhere. Changing modes keeps earlier submissions and offers.</p>
+            <p>Applies to this date. Existing applications and offers stay on record.</p>
             <form method="post" class="form-grid" action="{{ route('marketplace.public.applications.configure', $market->id) }}" id="call-settings">
                 @csrf
                 <input type="hidden" name="revision" value="{{ $call->revision }}">
                 <div class="full call-options">
                     @foreach(\App\Models\Marketplace\MarketCall::MODES as $value => $label)
                         <label><input type="radio" name="mode" value="{{ $value }}" @checked(old('mode', $call->mode) === $value)>
-                            <span>{{ $label }}<br><small>{{ ['listing' => 'No public signup.', 'external' => 'Link to your own application.', 'invite' => 'Show that spaces are by invitation.', 'hosted' => 'Collect entries and review them here.'][$value] }}</small></span>
+                            <span>{{ $value === 'hosted' ? 'Apply here' : $label }}</span>
                         </label>
                     @endforeach
                 </div>
@@ -42,10 +42,20 @@
                     <label>Rows of booths<input type="number" name="rows" min="1" max="26" value="{{ old('rows', $details['rows'] ?? 4) }}"></label>
                     <label>Booths in each row<input type="number" name="columns" min="1" max="30" value="{{ old('columns', $details['columns'] ?? 6) }}"></label>
                 @endif
-                <div class="full inline-actions"><button class="button compact">Save this date</button>
-                    @if($market->status === 'published' && $call->mode === 'hosted')<a class="text-link" href="{{ route('marketplace.public.applications.apply', $market->id) }}">View maker application</a>@endif
+                <div class="full call-actions">
+                    <button type="button" class="button secondary" data-preview-questions data-mode="hosted" hidden>Preview questions</button>
+                    <button class="button">Save this date</button>
                 </div>
             </form>
+            <dialog class="call-preview" aria-labelledby="call-preview-title" id="call-question-preview">
+                <div class="call-preview-head">
+                    <h2 id="call-preview-title">Questions for makers</h2>
+                    <form method="dialog"><button class="button secondary" autofocus>Close</button></form>
+                </div>
+                <p>{{ $market->name }} · {{ $market->dateLabel() }}</p>
+                <ul data-question-list></ul>
+                <p data-empty-questions hidden>No extra questions for this date.</p>
+            </dialog>
         </details>
     @endif
     <section class="paper" id="review">
@@ -128,6 +138,34 @@
 (() => {
     const settings = document.querySelector('#call-settings');
     if (settings) {
+        const editor = settings.closest('details');
+        const openEditor = () => { editor.open = true; };
+        document.querySelector('[data-open-call-settings]').addEventListener('click', openEditor);
+        if (location.hash === '#settings') openEditor();
+        const preview = document.getElementById('call-question-preview');
+        const button = settings.querySelector('[data-preview-questions]');
+        button.addEventListener('click', () => {
+            const questions = [];
+            for (const field of settings.querySelectorAll('[data-code]')) {
+                if (field.value !== 'off') questions.push([field.labels[0].textContent, field.value]);
+            }
+            for (const input of [...settings.querySelectorAll('[data-extra] input'), settings.elements.namedItem('question')]) {
+                if (input.value.trim()) questions.push([input.value.trim(), 'required']);
+            }
+            const list = preview.querySelector('[data-question-list]');
+            list.replaceChildren(...questions.map(([label, requirement]) => {
+                const row = document.createElement('li');
+                const text = document.createElement('span');
+                const status = document.createElement('small');
+                text.textContent = label;
+                status.textContent = requirement === 'required' ? 'Required' : 'Optional';
+                row.append(text, status);
+                return row;
+            }));
+            list.hidden = questions.length === 0;
+            preview.querySelector('[data-empty-questions]').hidden = questions.length !== 0;
+            preview.showModal();
+        });
         const update = () => {
             const mode = settings.querySelector('[name=mode]:checked')?.value;
             settings.elements.namedItem('url').disabled = mode !== 'external';
@@ -135,6 +173,7 @@
                 group.hidden = group.dataset.mode !== mode;
                 if (group instanceof HTMLFieldSetElement) group.disabled = group.hidden;
             });
+            button.hidden = mode !== 'hosted' || typeof preview.showModal !== 'function';
         };
         settings.addEventListener('change', update);
         window.addEventListener('pageshow', update);

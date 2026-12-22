@@ -26,6 +26,10 @@ This is the product plan for the period between market days. Keep the [invited p
 
 ### Organizer decisions and booth assignment
 
+Open **Application settings** from a specific market date to edit the questions for that date. Presets and standard question groups start collapsed. Each group shows its selected count. **Preview questions** shows the working selection, including additional questions and which answers are required. It opens without submitting the settings. **Save this date** stays within reach while editing. A maker who opened an earlier form must reload after the organizer changes the questions.
+
+Run `MarketApplicationsTest` with `DATE_QUESTION_FIXTURES=1`, then `node scripts/qa/marketplace-date-questions.mjs`. The HTTP test saves a date’s questions, submits the updated maker popup and checks the organizer’s saved answers. The browser exercises the organizer preview, preset undo, save and maker popup from phone to desktop widths with those fixtures.
+
 Open an application to offer a space. Application answers and organizer-only scoring each have their own section. After saving or correcting a decision, return to the same application. The maker sees only the decision and their message. Confirming adds the maker to the roster. Assign booth then opens the confirmed maker’s row on the map. Only the organizer can save an assignment.
 
 ### Top Maker private pilot
