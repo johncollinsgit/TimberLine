@@ -33,9 +33,39 @@ class SellerLaunchController extends Controller
             $status = $onboarding->status($maker, $access->identity($request));
             $data['payoutStatus'] = $status === 'ready' && ! $onboarding->destination($id) ? 'support' : $status;
         }
+        $data['nextStep'] = $this->nextStep($maker, $data);
 
         return response()->view('marketplace.seller-setup', ['maker' => $maker, ...$data])
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    private function nextStep(Maker $maker, array $setup): ?array
+    {
+        $path = $setup['plan']['path'] ?? null;
+        if ($maker->status !== 'approved' || ! $path) {
+            return null;
+        }
+
+        $dashboard = fn (string $tab) => route('marketplace.public.maker.dashboard', ['id' => $maker->id, 'tab' => $tab]);
+        $studio = $setup['studioSetup'];
+        $hasDelivery = isset($setup['methods']['pickup']) || isset($setup['methods']['shipping']);
+        $untested = collect($setup['checked'])->search(fn (array $method) => ! $method['tested']);
+        $payout = $setup['payoutStatus'] ?? null;
+
+        return match (true) {
+            $path === 'community' => ['Your maker page is live', 'View your page', route('marketplace.public.maker', ['slug' => $maker->slug, 'visitor' => 1])],
+            $setup['native'] && $setup['listings']->isEmpty() => ['Prepare a product for sale', 'Open products', $dashboard('products')],
+            $setup['native'] && $setup['pendingAgreements'] > 0 => ['Your selling terms are ready', 'Review maker agreement', $dashboard('agreements')],
+            $studio && $studio['prep'] === null => ['Set studio pickup prep time', 'Open delivery settings', route('marketplace.public.maker.delivery', $maker->id)],
+            $setup['native'] && ! $hasDelivery => ['Set up delivery', 'Choose pickup or shipping', route('marketplace.public.maker.delivery', $maker->id)],
+            isset($setup['methods']['shopify']) && (! $setup['connected'] || $setup['hosted']->isEmpty() || ! $setup['terms']) => ['Get your Shopify products ready', 'Open Shopify catalog', route('marketplace.public.selected-catalog', $maker->id)],
+            in_array($payout, ['new', 'reserved', 'incomplete', 'bank_schedule', 'verifying'], true) => ['Finish configuring payouts', 'Open finances', $dashboard('earnings').'#payout-setup'],
+            ! empty($studio['waiting']) => ['Studio pickup needs attention', 'Review studio pickup', '#setup-test-pickup'],
+            $untested !== false => ['Check your '.$setup['methods'][$untested].' setup', 'Open test', '#setup-test-'.$untested],
+            $setup['native'] && ! in_array($payout, ['ready', 'managed'], true) => ['Payout setup needs attention', 'Open finances', $dashboard('earnings').'#payout-setup'],
+            ! isset($setup['plan']['submitted']) => ['Your setup checks passed', 'Review and submit', '#submit-shop-setup'],
+            default => null,
+        };
     }
 
     public function update(Request $request, int $id, MarketplaceAccess $access, SellerLaunch $launch, MarketplaceFedEx $fedex)

@@ -123,6 +123,60 @@ it('offers direct Stripe setup after consent without starting a provider request
     expect(Operation::where('kind', 'mm_maker_recipient')->exists())->toBeFalse();
 });
 
+it('shows the next actionable shop setup step from saved maker records', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    $launch = $this->base.'/launch';
+    $service = app(SellerLaunch::class);
+    $choose = fn ($path) => $this->post($launch, ['revision' => $service->revision($service->plan($this->maker)), 'action' => 'path', 'path' => $path])->assertRedirect($launch);
+    $step = fn (?string $label) => $this->get($launch)->assertOk()->assertViewHas('nextStep', fn ($next) => ($next[1] ?? null) === $label);
+    $fixture = function ($page, string $name) {
+        if (getenv('MAKER_NEXT_STEP_FIXTURES')) {
+            $directory = storage_path('framework/testing/marketplace-console');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+            file_put_contents($directory.'/maker-next-'.$name.'.html', $page->getContent());
+        }
+    };
+    if (getenv('MAKER_NEXT_STEP_FIXTURES')) {
+        $this->withVite();
+    }
+    $step(null);
+    $choose('community');
+    $fixture($step('View your page')->assertSee('/makers/fern-pottery?visitor=1'), 'live-profile');
+    $choose('shopify');
+    $step('Open Shopify catalog')->assertSee($this->base.'/store-catalog');
+    $choose('marketplace');
+    $step('Open products')->assertSee($this->base.'?tab=products');
+
+    $this->maker->listings()->create(['title' => 'Fern mug', 'slug' => 'fern-mug', 'category' => 'Ceramics',
+        'description' => 'Handmade mug', 'price_cents' => 2500, 'images' => [], 'status' => 'approved']);
+    $fixture($step('Review maker agreement')->assertSee($this->screen), 'agreement');
+    $fixture($this->get($this->screen)->assertOk(), 'agreement-destination');
+    $this->post($this->base.'/rates', ($this->review)())->assertRedirect($this->screen);
+    $fixture($step('Choose pickup or shipping')->assertSee($this->base.'/delivery'), 'delivery');
+    $fixture($this->get($this->base.'/delivery')->assertOk(), 'delivery-destination');
+
+    $this->maker->update(['private_details' => ['delivery' => ['pickup' => true, 'processing_days' => 1]]]);
+    $fixture($step('Open test')->assertSee('href="#setup-test-pickup"', false)->assertSee('id="setup-test-pickup"', false), 'test');
+    config(['marketplace.stripe_platform.enabled' => true, 'marketplace.stripe_platform.live' => false,
+        'marketplace.stripe_platform.secret' => 'sk_test_market', 'marketplace.stripe_platform.account_id' => 'acct_market']);
+    TenantPaymentAccount::create(['tenant_id' => Store::sole()->tenant_id, 'provider' => 'stripe_connect', 'provider_account_id' => 'acct_market',
+        'status' => 'ready', 'charges_enabled' => true, 'payouts_enabled' => true, 'details_submitted' => true, 'metadata' => ['routing_mode' => 'direct']]);
+    $fixture($step('Open finances')->assertSee($this->base.'?tab=earnings#payout-setup'), 'finances');
+    $fixture($this->get($this->base.'?tab=earnings')->assertOk(), 'finances-destination');
+
+    config(['marketplace.supplier_transfers.accounts.'.$this->maker->id => 'acct_fixture_recipient']);
+    $plan = $service->plan($this->maker);
+    $service->save($this->maker, $service->revision($plan), $this->owner->id, 'test', fn (array $saved, Maker $shop) => [...$saved, 'tests' => [
+        'pickup' => ['signature' => $service->signature($shop, 'pickup'), 'summary' => 'Pickup check passed.'],
+    ]]);
+    $step('Review and submit')->assertSee('id="submit-shop-setup"', false);
+    $this->post($launch, ['revision' => $service->revision($service->plan($this->maker)), 'action' => 'submit', 'rights' => '1', 'maker_promise' => '1'])
+        ->assertSessionHasNoErrors()->assertRedirect($launch);
+    $step(null)->assertSeeText('With our team for review.');
+    expect(Operation::where('kind', 'mm_maker_recipient')->exists())->toBeFalse();
+    Http::assertNothingSent();
+});
+
 it('rejects a stale offer, a different signing owner, changed approval and revoked access', function () {
     $data = ($this->review)();
     $url = $this->base.'/rates';
