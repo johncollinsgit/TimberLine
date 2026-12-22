@@ -302,7 +302,17 @@ export function mountClips(root, recordPlay) {
             panel.showModal();
             // Keep the active Short in place when native focus scrolls its parent.
             if (list.scrollTop !== frame.offsetTop) list.scrollTop = frame.offsetTop;
-            if (which==='shop') openClipShop(panel, productId);
+            if (which==='shop') {
+                const video = frame.querySelector('video[data-watch-player]');
+                const playing = Boolean(video && !video.paused);
+                if (playing) video.pause();
+                panel.toggleAttribute('data-resume-tag', playing);
+                panel.addEventListener('close', () => {
+                    panel.removeAttribute('data-resume-tag');
+                    if (playing && frames[current] === frame && !document.hidden) video.play().catch(() => {});
+                }, {once:true});
+                openClipShop(panel, productId);
+            }
             return panel;
         };
         bindProductTag(frame,open);

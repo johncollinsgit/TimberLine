@@ -33,16 +33,7 @@ export function bindProductTag(frame, open) {
     image.onerror = () => { image.hidden = true; };
     for (const event of ['timeupdate', 'loadedmetadata', 'seeked']) frame.addEventListener(event, sync, true);
     tag.onclick = () => {
-        if (!selected) return;
-        const video = frame.querySelector('video[data-watch-player]');
-        const playing = video && !video.paused;
-        if (playing) video.pause();
-        const sheet = open('shop', selected.id);
-        sheet.toggleAttribute('data-resume-tag', playing);
-        sheet.addEventListener('close', () => {
-            sheet.removeAttribute('data-resume-tag');
-            if (playing && frame.hasAttribute('data-current') && !document.hidden) video.play().catch(() => {});
-        }, {once:true});
+        if (selected) open('shop', selected.id);
     };
 }
 

@@ -744,6 +744,36 @@ async function checkTaggedReturn(page, origin, engine) {
         console.log(engine.name(),'card expected',position.y,'found',(await post.boundingBox()).y,await page.evaluate(()=>history.state?.watchPlace));
         throw error;
     });
+
+    // Simulate entering from a featured shelf with a cursor and no Navigation API.
+    // The explicit return must open this Short, even if the feed order changes.
+    const feed = origin+'/watch/clips?theme=behind-the-scenes&cursor=first-page';
+    const exactClip = origin+'/watch/2?theme=behind-the-scenes';
+    await page.route(feed, route => route.fulfill({contentType:'text/html',body:local('film')}));
+    await page.route(exactClip, route => route.fulfill({contentType:'text/html',body:local('film')}));
+    selection = 'saved';
+    await page.goto(feed);
+    await playing(page);
+    await page.locator('[data-current] [data-open-shop]').click();
+    const {time:shopTime, paused} = await video.evaluate(v => ({time:v.currentTime, paused:v.paused}));
+    assert.equal(paused, true, 'Shop must pause the active Short');
+    await drawer.locator('[data-clip-product]').filter({hasText:'Oat'}).first().locator('.clip-shop-row').click();
+    await page.waitForURL(origin+'/products/cup-oat');
+    await returnLink.waitFor();
+    assert.equal(await returnLink.getAttribute('href'), exactClip);
+    await page.evaluate(() => Object.defineProperty(window, 'navigation', {value:undefined, configurable:true}));
+    await returnLink.click();
+    await page.waitForURL(exactClip);
+    await drawer.getByRole('button',{name:'Saved privately'}).first().waitFor();
+    await page.waitForFunction(time => {
+        const v = document.querySelector('[data-current] video[data-watch-player]');
+        return v?.paused && Math.abs(v.currentTime - time) < 0.15;
+    }, shopTime);
+    if (process.env.CLIP_ITEM_OUTPUT) {
+        await page.screenshot({path:process.env.CLIP_ITEM_OUTPUT + '-exact-' + engine.name() + '.png', animations:'disabled'});
+    }
+    await drawer.locator('.clip-close').click();
+    await playing(page);
 }
 
 for (const engine of [chromium, webkit]) {

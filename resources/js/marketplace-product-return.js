@@ -135,7 +135,16 @@ export function productReturn(link) {
     link.hidden = false;
     link.textContent = 'Back to video';
     link.classList.add('button', 'compact', 'secondary');
-    link.href = direct ? ref.href : '/watch/' + playback.clip;
+    const destination = direct ? new URL(ref) : new URL('/watch/' + playback.clip, location.href);
+    if (direct && playback && destination.pathname !== '/watch/' + playback.clip) {
+        // A fresh feed can lead with a newer clip. The fallback needs an exact Short.
+        destination.pathname = '/watch/' + playback.clip;
+        destination.hash = '';
+        for (const name of [...destination.searchParams.keys()]) {
+            if (!['maker', 'playlist', 'theme'].includes(name)) destination.searchParams.delete(name);
+        }
+    }
+    link.href = destination.href;
     if (playback) rememberQuestion(playback);
     link.addEventListener('click', event => {
         if (!sameTab(event)) return;
