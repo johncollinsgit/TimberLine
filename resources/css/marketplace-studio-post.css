@@ -129,6 +129,7 @@
 .network-home #preferences .button { min-height:46px; font-size:15px; border-radius:10px }
 .network-circle .community-photo-heading h1,.network-home #preferences h2,.network-circle h2 { font-size:clamp(23px,4vw,30px); margin:0 }
 .network-circle #discussion { margin:14px 0 10px }
+.network-circle :is(#circle-membership,#discussion) { scroll-margin-top:88px }
 .network-circle .network-members { margin-bottom:14px }
 .network-circle .community-photo-heading .community-heading-copy { padding:15px }
 .network-circle .community-photo-heading figure { height:clamp(115px,22vw,190px); min-height:0 }

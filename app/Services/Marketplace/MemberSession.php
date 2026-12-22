@@ -22,6 +22,8 @@ class MemberSession
 
     public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_store', 'return_clip', 'return_to'];
 
+    private const CIRCLE_RETURN = '/^circle-([1-9][0-9]{0,17})$/D';
+
     /** A public slug carries the requested shop, never permission to manage it. */
     public static function makerIntent(array $intent): array
     {
@@ -78,6 +80,9 @@ class MemberSession
         if (is_string($view) && preg_match(self::SHOPPER_RETURN, $view)) {
             return ['return_to' => $view];
         }
+        if (is_string($view) && preg_match(self::CIRCLE_RETURN, $view)) {
+            return ['return_to' => $view];
+        }
 
         return [];
     }
@@ -93,6 +98,11 @@ class MemberSession
     {
         if ($view === 'orders') {
             return redirect()->route('marketplace.public.account.orders');
+        }
+        if ($view && preg_match(self::CIRCLE_RETURN, $view, $match)) {
+            return app(MakerCircles::class)->circles()->where('id', (int) $match[1])->exists()
+                ? redirect()->route('marketplace.public.social.circle', $match[1])->withFragment('circle-membership')
+                : redirect()->route('marketplace.public.social.hub')->with('status', 'This circle is no longer available.');
         }
         if (! $view || ! preg_match('/^(receipt|again)-([1-9][0-9]{0,17})$/D', $view, $match)) {
             return null;

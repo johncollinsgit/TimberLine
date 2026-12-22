@@ -86,6 +86,7 @@
         </section>
         <section id="preferences" class="community-entry" data-network-panel><h2>Privacy &amp; alerts</h2>
             <form method="post" class="stack community-form" enctype="multipart/form-data" action="{{ route('marketplace.public.social.settings') }}">@csrf
+                @if(request()->integer('return_circle') > 0)<input type="hidden" name="return_circle" value="{{ request()->integer('return_circle') }}">@endif
                 <label>Public name<input name="public_name" maxlength="100" value="{{ old('public_name',$prefs?->public_name) }}"></label>
                 <label class="check"><input type="checkbox" name="discoverable" value="1" @checked($prefs?->discoverable)> Let people find my profile and send friend requests.</label>
                 <input type="hidden" name="share_activity" value="0">

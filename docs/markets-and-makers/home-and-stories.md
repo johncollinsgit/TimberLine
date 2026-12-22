@@ -61,6 +61,7 @@ Open [the private comparison](https://markets-and-makers-walkthroughs.john-colli
 - **Meet a maker** uses that market’s confirmed roster. After closing, **Market recap** can feature up to four confirmed makers from that date. The recap opens each maker’s current shop and omits booth directions. If a maker leaves the roster, a pending recap needs correction and an approved recap loses only that maker’s link. The author can withdraw a post or manage public gallery consent separately.
 - **Find booth** jumps to the confirmed maker in that date’s lineup with the current booth number. Public cancellation notices, removed makers and past dates suppress the booth shortcut.
 - **Circles & friends** prioritizes new requests. Membership and approved posts are public. Sharing friendships with mutual friends needs both members’ permission. Top 8 sharing, Passport stamps and alerts remain separate choices.
+- A circle invitation opens the membership controls for the recipient. For a current member, the alert opens the discussion. Opening a current alert marks that alert read and keeps a link back to the same Notifications page. Signing in or setting up a public community profile returns to the original public circle and leaves joining up to the shopper.
 
 Run CommunityTest, SocialNetworkTest, HomeStoriesTest and the marketplace management fixture export before studio-stories.spec.ts. For rollback retain the nullable column. Legacy updates continue to use their existing text links.
 

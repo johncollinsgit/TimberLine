@@ -3,9 +3,16 @@
 @section('content')
 <div class="page-shell community-page social-network network-circle community-photo-page">
     @include('marketplace.community.photo-heading', [
-        'heading' => $circle->name, 'description' => $circle->introduction, 'backUrl' => route('marketplace.public.social.hub'), 'backLabel' => 'Circles and friends',
+        'heading' => $circle->name, 'description' => $circle->introduction,
+        'backUrl' => $alertsBack ?? route('marketplace.public.social.hub'), 'backLabel' => $alertsBack ? 'Back to notifications' : 'Circles and friends',
     ])
-    @if(!$viewer)<a class="button" href="{{ route('marketplace.public.join') }}">Join the community</a>@elseif($actors->isEmpty())<a class="button" href="{{ route('marketplace.public.social.hub') }}#preferences">Set up your community profile</a>@endif
+    <div id="circle-membership">
+        @if(!$viewer)
+            <a class="button" href="{{ route('marketplace.public.account', ['role' => 'customer', 'return_to' => 'circle-'.$circle->id]) }}">Sign in to join</a>
+        @elseif($actors->isEmpty())
+            <a class="button" href="{{ route('marketplace.public.social.hub', ['return_circle' => $circle->id]) }}#preferences">Set up your community profile</a>
+        @endif
+    </div>
     @foreach($actors as $key=>$label)
         @php($seat=$seats->get($key))
         @if($key!=='maker:'.$circle->founder_maker_id && $seat?->status!=='removed')

@@ -4,10 +4,44 @@ namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class MakerCircles
 {
+    /** Resolve only invitations and memberships still held by the recipient's public profiles. */
+    public function noticeTargets(Identity $viewer, Collection $inbox, MakerCommunity $social): Collection
+    {
+        $notices = $inbox->where('kind', 'social_circle')->where('identity_id', $viewer->id);
+        if ($notices->isEmpty()) {
+            return collect();
+        }
+        $actors = $social->actors($viewer);
+        $circles = $this->circles()->whereIntegerInRaw('id', $notices->pluck('subject_id')->unique()->all())
+            ->get(['id', 'name'])->keyBy('id');
+        $makerIds = $notices->pluck('maker_id')->filter()->unique()
+            ->filter(fn ($id) => $actors->has('maker:'.$id))->all();
+        $personIds = $actors->has('person:'.$viewer->id) ? [$viewer->id] : [];
+        $seats = DB::table('marketplace_circle_members')->whereIntegerInRaw('circle_id', $circles->keys()->all())
+            ->whereIn('status', ['invited', 'member'])
+            ->where(fn ($q) => $q->where(fn ($person) => $person->where('actor_kind', 'person')
+                ->whereIntegerInRaw('actor_id', $personIds))
+                ->orWhere(fn ($maker) => $maker->where('actor_kind', 'maker')->whereIntegerInRaw('actor_id', $makerIds)))
+            ->get()->keyBy(fn ($seat) => $seat->circle_id.':'.$seat->actor_kind.':'.$seat->actor_id);
+
+        return $notices->keyBy('event_key')->map(function ($notice) use ($seats, $circles, $actors, $viewer) {
+            $profile = $notice->maker_id ? 'maker:'.$notice->maker_id : 'person:'.$viewer->id;
+            $seat = $seats->get($notice->subject_id.':'.$profile);
+            if (! $seat) {
+                return null;
+            }
+            $circle = $circles->get($notice->subject_id);
+
+            return ['id' => (int) $circle->id, 'name' => $circle->name, 'invited' => $seat->status === 'invited',
+                'profile' => $notice->maker_id ? $actors->get($profile) : null];
+        })->filter();
+    }
+
     public function circles()
     {
         return DB::table('marketplace_circles')->whereIn('founder_maker_id', Maker::where('status', 'approved')->select('id'));
