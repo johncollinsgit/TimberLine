@@ -94,6 +94,11 @@
 .mm-notifications .notice-discussion p{color:var(--ink);margin:0;line-height:1.45}
 .mm-notifications .notice-discussion form{margin:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
 .mm-notifications .notice-discussion form .button{min-height:44px;width:auto;max-width:100%;padding:8px 18px;border-radius:10px;font-size:.94rem}
+@media(max-width:540px){
+    .mm-notifications .notice-discussion form:has(.notice-alert-settings){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+    .mm-notifications .notice-discussion form:has(.notice-alert-settings) time{grid-column:1/-1}
+    .mm-notifications .notice-discussion form:has(.notice-alert-settings) .button{padding-inline:8px;text-align:center}
+}
 .mm-notifications .market-notices .inline-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .mm-notifications .market-notices .inline-actions form{margin:0}
 .mm-notifications .market-notices .inline-actions .text-link,.mm-notifications .notice-read button,.mm-notifications .market-notices .inline-actions .text-button{display:inline-flex;align-items:center;justify-content:center;border:1px solid #cbd4c7;border-radius:10px;min-height:44px;padding:7px 10px;text-decoration:none;line-height:1.25;font-size:.92rem;text-align:center;font-weight:600;background:#fffefa}
