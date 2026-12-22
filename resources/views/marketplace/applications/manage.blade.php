@@ -51,12 +51,11 @@
     <section class="paper" id="review">
         <h2>Maker applications</h2>
         @if($entries->isNotEmpty())
-            <p>Highest scores first. Makers see your decision and message. Scores and notes stay private.</p>
-            <div class="form-grid">
+            <div class="form-grid review-filters">
                 <label>Status<select id="call-state"><option value="">All applications</option>
                     @foreach($entries->pluck('status')->unique() as $state)<option value="{{ $state }}">{{ ucfirst($state) }} ({{ $entries->where('status', $state)->count() }})</option>@endforeach
                 </select></label>
-                <label>Find a shop or category<input type="search" id="call-search" placeholder="Maker name or category"></label>
+                <label>Find a shop<input type="search" id="call-search" placeholder="Name or category"></label>
             </div>
             <p id="call-empty" role="status" hidden>No applications match those filters.</p>
         @endif
@@ -67,45 +66,51 @@
                 $mine = $owned->contains($entry->maker_id) || $response['identity_id'] === $identity->id;
                 $reviewable = in_array($entry->status, \App\Models\Marketplace\MakerApplication::REVIEWABLE, true);
                 $review = $entry->reviews[$identity->id] ?? [];
+                $selected = request()->integer('application') === $shop->id;
+                $reviewAction = $selected ? old('action') : null;
+                $canDecide = $editable && $market->starts_at->isFuture() && ($reviewable || $entry->status === 'offered');
+                $assigned = $entry->status === 'confirmed' ? $roster->firstWhere('id', $shop->id)?->pivot : null;
+                $label = match ($entry->status) {
+                    'submitted' => 'New',
+                    'offered' => 'Awaiting confirmation',
+                    default => ucfirst($entry->status),
+                };
             @endphp
-            <details class="call-line" data-state="{{ $entry->status }}" data-shop="{{ $shop->name }} {{ $response['category'] }}">
-                <summary>{{ $shop->name }} · {{ $response['category'] }} · {{ ucfirst($entry->status) }} @if(! $mine && $entry->score()) · {{ number_format($entry->score(), 1) }}/5 @endif</summary>
-                @if($mine)
-                    <p>Another organizer must review your shop.</p>
-                @else
-                    @if($shop->status === 'approved')<a class="button compact secondary" href="{{ route('marketplace.public.maker', $shop->slug) }}">Visit shop</a>@endif
-                    @include('marketplace.applications.submission')
-                    @if($entry->feedback)<p class="call-note">Last message to maker · {{ $entry->feedback }}</p>@endif
-                    @if($editable && $market->starts_at->isFuture() && ($reviewable || $entry->status === 'offered'))
-                        @if($reviewable)
-                            <details class="private-review" @if(old('action') === 'score') open @endif>
-                                <summary>Private score &amp; notes · Organizers only</summary>
-                                <form class="form-grid call-line" method="post" action="{{ route('marketplace.public.applications.review', [$market->id, $shop->id]) }}">
-                                @csrf<input type="hidden" name="revision" value="{{ $entry->revision }}">
-                                <label>Your score<select name="score" required><option value="">Choose 1 to 5</option>@foreach(range(1,5) as $score)<option @selected(($review['score'] ?? null) === $score)>{{ $score }}</option>@endforeach</select></label>
-                                <label>Private note<textarea name="note" maxlength="1200">{{ $review['note'] ?? '' }}</textarea></label>
-                                <div><button class="button compact secondary" name="action" value="score">Save private review</button></div>
-                                </form>
-                            </details>
-                        @endif
-                        <form method="post" class="call-line" action="{{ route('marketplace.public.applications.review', [$market->id, $shop->id]) }}">
-                            @csrf<input type="hidden" name="revision" value="{{ $entry->revision }}">
-                            <label>Message to {{ $shop->name }}<textarea name="feedback" maxlength="1200" placeholder="Required when requesting changes"></textarea></label>
-                            <p>An offer holds the space. The maker joins the roster after confirming.</p>
-                            <div class="inline-actions">
-                                @if($reviewable)
-                                    @if(! $call->capacity || $reserved < $call->capacity)<button class="button compact" name="action" value="offer">Offer a space</button>@endif
-                                    @if($entry->status !== 'waitlisted')<button class="button compact secondary" name="action" value="waitlist">Waitlist</button>@endif
-                                @endif
-                                <button class="button compact secondary" name="action" value="revision">Request changes</button>
-                                <button class="button compact secondary" name="action" value="decline">Decline</button>
+            <details class="review-entry" data-state="{{ $entry->status }}" data-shop="{{ $shop->name }} {{ $response['category'] }}"
+                     id="application-{{ $shop->id }}" @if($selected)open @endif>
+                <summary>
+                    <span><strong>{{ $shop->name }}</strong><small>{{ $response['category'] }}@if(!$mine && $entry->score()) · {{ number_format($entry->score(), 1) }}/5 @endif</small></span>
+                    <span class="review-state" data-label="{{ $entry->status }}">{{ $label }}</span>
+                </summary>
+                <div class="review-body">
+                    @if($mine)
+                        <p>Another organizer must review your shop.</p>
+                    @else
+                        @if($assigned?->status === 'approved' && $shop->status === 'approved')
+                            <div class="review-booth">
+                                <span>{{ filled($assigned->booth) ? 'Booth '.$assigned->booth : 'Booth unassigned' }}</span>
+                                @if($editable)<a class="button compact" href="#booth-maker-{{ $shop->id }}">{{ filled($assigned->booth) ? 'Edit booth' : 'Assign booth' }}</a>@endif
                             </div>
-                        </form>
+                        @endif
+                        @if($entry->status === 'offered')<p>The maker must confirm before you can assign a booth.</p>@endif
+                        @if($canDecide)
+                            @include('marketplace.applications.review-actions')
+                        @endif
+                        @if($entry->feedback)
+                            <p class="review-feedback"><strong>Last message to maker</strong><br>{{ $entry->feedback }}</p>
+                        @endif
+                        <details class="review-panel">
+                            <summary>Application answers</summary>
+                            <div>
+                                @include('marketplace.applications.submission')
+                                @if($shop->status === 'approved')<a class="button compact secondary" href="{{ route('marketplace.public.maker', $shop->slug) }}">Visit shop</a>@endif
+                            </div>
+                        </details>
                     @endif
-                @endif
+                </div>
             </details>
         @empty
-            <p>Applications will appear here when makers submit them. Private drafts stay with the maker.</p>
+            <p>Submitted applications will appear here.</p>
         @endforelse
     </section>
     @include('marketplace.applications.booths')
