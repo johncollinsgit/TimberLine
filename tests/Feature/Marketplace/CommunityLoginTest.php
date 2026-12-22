@@ -433,8 +433,17 @@ test('Facebook signup returns to the requested shopper page without opting in', 
         'timezone' => 'America/New_York', 'created_by' => \App\Models\User::factory()->create()->id]);
     $maker = \App\Models\Marketplace\Maker::create(['name' => 'Loom', 'slug' => 'loom', 'city' => 'Easley', 'story' => 'Local textiles', 'status' => 'approved']);
     $item = $maker->listings()->create(['slug' => 'linen', 'title' => 'Linen', 'category' => 'Textiles', 'description' => 'Linen', 'images' => [], 'price_cents' => 2000, 'status' => 'approved']);
+    $comment = $key === 'comment';
+    if ($comment) {
+        $key = 'return_to';
+        $author = Identity::create(['email' => 'potter@example.test', 'active' => true]);
+        $post = \App\Models\Marketplace\CommunityEntry::create([
+            'request_key' => (string) \Illuminate\Support\Str::uuid(), 'identity_id' => $author->id, 'actor_kind' => 'customer',
+            'public_name' => 'Mae', 'body' => 'New cups', 'status' => 'published', 'published_at' => now(),
+        ]);
+    }
     $id = match ($key) {
-        'market' => $market->id, 'return_to' => 'following', default => $item->id
+        'market' => $market->id, 'return_to' => $comment ? 'comment-'.$post->id : 'following', default => $item->id
     };
     $join = $this->site.'/join/shopper';
     $this->get($join.'?'.$key.'='.$id)->assertOk()->assertSee($join.'/auth/facebook')->assertSee('name="'.$key.'"', false);
@@ -450,10 +459,10 @@ test('Facebook signup returns to the requested shopper page without opting in', 
         ->assertRedirect($this->site.'/account/facebook/email');
     $this->post($this->site.'/account/facebook/email', ['email' => 'lee@example.test'])->assertRedirect()->assertSessionMissing('marketplace_identity');
     $this->post(Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl)->assertRedirect($this->site.match ($key) {
-        'market' => '/markets/spring-market', 'return_to' => '/stories?feed=following', default => '/products/linen#product-actions',
+        'market' => '/markets/spring-market', 'return_to' => $comment ? '/community/posts/'.$post->id.'#add-comment' : '/stories?feed=following', default => '/products/linen#product-actions',
     });
     $this->assertDatabaseCount('marketplace_product_preferences', 0);
     expect(DB::table('marketplace_market_rsvps')->count())->toBe(0)
         ->and(DB::table('marketplace_alert_subscriptions')->count())->toBe(0);
     $this->assertDatabaseCount('marketplace_maker_follows', 0);
-})->with(['market', 'return_item', 'return_to']);
+})->with(['market', 'return_item', 'return_to', 'comment']);

@@ -56,7 +56,7 @@
     @if($entry->story_context)
         @include('marketplace.community.story-links')
     @endif
-    <div class="inline-actions community-actions">
+    <div class="inline-actions community-actions" @unless($entry->parent_id) id="story-actions-{{ $entry->id }}" @endunless>
         @if($entry->parent_id)
             <a class="reply-date" href="{{ route('marketplace.public.community.permalink', $entry->id) }}" aria-label="Open comment from {{ $entry->published_at->format('M j, Y') }}">
                 <time datetime="{{ $entry->published_at->toIso8601String() }}">{{ $entry->published_at->format('M j') }}</time>
@@ -66,7 +66,7 @@
         @if($viewer)<form method="post" data-community-like action="{{ route('marketplace.public.community.like', $entry->id) }}">
             @csrf<input type="hidden" name="liked" value="{{ $entry->viewer_likes ? 0 : 1 }}">
             <button class="text-button story-like" aria-label="{{ $entry->viewer_likes ? 'Unlike post' : 'Like post' }}" aria-description="{{ $storyLikes }} {{ Str::plural('like', $storyLikes) }}" aria-pressed="{{ $entry->viewer_likes ? 'true' : 'false' }}">
-        @else<a class="text-link story-like" href="{{ route('marketplace.public.account') }}" aria-label="Sign in to like this post" aria-description="{{ $storyLikes }} {{ Str::plural('like', $storyLikes) }}">@endif
+        @else<a class="text-link story-like" href="{{ route('marketplace.public.account', ['role' => 'customer', 'return_to' => 'entry-'.$entry->id]) }}" aria-label="Sign in to like this post" aria-description="{{ $storyLikes }} {{ Str::plural('like', $storyLikes) }}">@endif
             @include('marketplace.partials.story-action-icon', ['actionIcon' => 'like'])
             <span class="story-action-label" data-like-label>{{ $entry->viewer_likes ? 'Unlike' : 'Like' }}</span>
             <span data-like-count data-count="{{ $storyLikes }}">{{ number_format($storyLikes) }}</span>

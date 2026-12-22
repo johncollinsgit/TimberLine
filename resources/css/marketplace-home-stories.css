@@ -292,7 +292,15 @@
 .community-entry .story-report > summary { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; margin-left: auto; list-style: none; }
 .community-entry .story-report > summary::-webkit-details-marker { display: none; }
 .community-entry .story-report[open] { margin: 0 14px 14px; max-width: none; padding: 0 12px 12px; }
-.story-thread.page-shell { max-width: 680px; padding-block: 2px 14px; }
+.story-thread.page-shell { width: min(100%, 720px); padding-block: 2px 14px; }
+@media (min-width: 600px) {
+    .market-public-site .page-shell.community-page.story-thread { padding-inline: 20px; }
+    .story-thread #comments .community-form:not(:has(details[open])) { grid-template-columns: auto auto 1fr auto; row-gap: 12px; }
+    .story-thread #comments .community-form:not(:has(details[open])) > small { justify-self: end; margin: 0 4px; }
+    .story-thread #comments .community-form:not(:has(details[open])) > button { padding-inline: 22px; }
+    .story-thread #comments .community-form:not(:has(details[open])) summary { padding-inline: 8px; }
+    .story-thread #comments .community-reply:not(:has(details[open], .community-picture)) { width: fit-content; max-width: 100%; }
+}
 .story-thread .back-link { margin-bottom: 8px; min-height: 44px; display: inline-flex; align-items: center; font-size: 15px; }
 .story-thread #comments h2 { font:600 17px/1.35 var(--sans); margin:0; letter-spacing:-.02em }
 .stories-shortcuts { position: sticky; top: 16px; display: grid; gap: 3px; }

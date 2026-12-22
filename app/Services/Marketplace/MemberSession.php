@@ -3,6 +3,7 @@
 namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\ChannelVariant;
+use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\Listing;
@@ -16,6 +17,8 @@ use Illuminate\Support\Facades\DB;
 
 class MemberSession
 {
+    public const COMMUNITY_RETURN = '/^(?:following|(?:comment|entry)-[1-9][0-9]{0,17})$/D';
+
     public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_store', 'return_clip', 'return_to'];
 
     /** A public slug carries the requested shop, never permission to manage it. */
@@ -70,8 +73,9 @@ class MemberSession
         if (is_string($clip) && preg_match('/^[1-9][0-9]{0,17}-(comments|like|report|follow)$/D', $clip)) {
             return ['return_clip' => $clip];
         }
-        if (($intent['return_to'] ?? null) === 'following') {
-            return ['return_to' => 'following'];
+        $community = $intent['return_to'] ?? null;
+        if (is_string($community) && preg_match(self::COMMUNITY_RETURN, $community)) {
+            return ['return_to' => $community];
         }
 
         return [];
@@ -274,8 +278,23 @@ class MemberSession
             return $clip;
         }
 
-        if ($destination['role'] === 'customer' && (self::shopperIntent($destination)['return_to'] ?? null) === 'following') {
-            return redirect()->route('marketplace.public.stories', ['feed' => 'following']);
+        if ($destination['role'] === 'customer' && ($community = self::shopperIntent($destination)['return_to'] ?? null)) {
+            if ($community === 'following') {
+                return redirect()->route('marketplace.public.stories', ['feed' => 'following']);
+            }
+
+            [$target, $id] = explode('-', $community);
+            $entry = CommunityEntry::visible()->forParticipant($identity)->find($id);
+            if (! $entry || ($target === 'comment' && $entry->parent_id)) {
+                return redirect()->route('marketplace.public.stories')->with('status', 'This discussion is no longer available.');
+            }
+            if ($entry->parent_id) {
+                // The member may see fewer replies than a guest. Resolve the page with their current filters.
+                return redirect()->route('marketplace.public.community.permalink', $entry->id);
+            }
+
+            return redirect()->route('marketplace.public.community.show', $entry->id)
+                ->withFragment($target === 'comment' ? 'add-comment' : 'story-actions-'.$entry->id);
         }
 
         $venue = $venueIntent['slug'] ?? null;

@@ -38,6 +38,10 @@ When a maker or organizer reopens an unfinished post that had a photo, the edito
 
 Guests can sign in from Following or browse makers. After sign-in, shoppers return to their latest posts or local suggestions. Existing follows stay saved when a block hides a shop. Shoppers can still unfollow it.
 
+## Maker & Basket · Return to a discussion · December 22, 2026
+
+Signing in from a post now brings you back to its comment box or the heart you tapped. Sign-in never reacts for you. On wide screens the thread stays centered and the photo, name and comment controls share one row.
+
 ## Maker & Basket · Video notifications · December 21, 2026
 
 Shoppers and makers can see who replied, the video title and an excerpt. Read reply and Open question lead directly to the approved entry and clear just that notice. The player's Back button returns to the originating page of notifications. A private message still opens the inbox. Approved video contributions have a direct View comment or View your reply action. Video alert controls use a chevron and less space.
