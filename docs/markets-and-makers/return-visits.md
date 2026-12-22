@@ -315,6 +315,8 @@ A heart likes one public comment or reply. It does not save the product, follow 
 
 From Bring your shop, an owner can open Add a product or preview a website. An existing store selection and any private import stay intact. A CSV export is a secondary, collapsed option, with its own permission and template.
 
+When a website preview contains one product with up to 12 options, show its photo, option photos and prices directly. Start with every option unchecked. The existing review and content permission still apply before creating private drafts. An unreadable link stays in the form, and **Add a product by hand** opens the photo editor. Collection previews use the full picker. Run BringShopTest with WEBSITE_PICK_FIXTURES=1 and MARKETPLACE_BRING_FIXTURES=1, then run `node scripts/qa/marketplace-website-product.mjs`.
+
 The product editor puts photos first. A compatible phone can combine camera shots and library files, preview them locally and remove individual selections. Public image links remain optional. The six-image limit includes both sources. The server checks delivery and assignment before storing uploads. A successful submission enters review. A failed server submission restores the text and requests the files again.
 
 Build the app and run BringShopTest with MAKER_PHOTO_FIXTURES=1, then run node scripts/qa/marketplace-maker-intake.mjs. The browser check feeds files into both controls and inspects the submitted multipart request. The HTTP test verifies actual private listing state, scoped storage and preservation of a separate import. Physical camera capture requires a device.

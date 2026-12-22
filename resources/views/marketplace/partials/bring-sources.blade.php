@@ -9,7 +9,7 @@
     $open = old('source') === 'shopify' && is_scalar(old('store')) ? 'shopify-'.old('store') : old('source', $default);
 @endphp
 <div class="bring-sources">
-    @unless($draft)
+    @if(!$draft && !$errors->has('website'))
         <div class="bring-single">
             <img src="/images/marketplace/pottery-workbench.webp" alt="">
             <div>
@@ -20,7 +20,7 @@
                 </a>
             </div>
         </div>
-    @endunless
+    @endif
     @foreach($sources as $source => $heading)
         <details @class(['panel','bring-csv'=>$source === 'csv']) @if($open === $source) open @endif>
             <summary>{{ $heading }}</summary>
@@ -30,7 +30,7 @@
                 <input type="hidden" name="source" value="{{ Str::before($source,'-') }}">
                 @if($source === 'website')
                     <p>Preview products from a link. USD prices only.</p>
-                    <label>{{ $platform === 'Website' ? 'Product or collection link' : $platform.' address' }}<input type="text" name="website" required inputmode="url" autocapitalize="none" autocomplete="url" maxlength="1800" placeholder="yourshop.com/products" value="{{ is_string(old('website', $url)) ? old('website', $url) : $url }}"></label>
+                    <label>{{ $platform === 'Website' ? 'Product or collection link' : $platform.' address' }}<input type="text" name="website" required inputmode="url" autocapitalize="none" autocomplete="url" maxlength="1800" placeholder="yourshop.com/products" value="{{ is_string(old('website', $url)) ? old('website', $url) : $url }}" @if($errors->has('website')) aria-invalid="true" @endif></label>
                     <label class="check"><input type="checkbox" name="permission" value="1" required>I manage this shop and can use its content.</label>
                 @elseif($source === 'csv')
                     <p>Use a Shopify, Squarespace, Wix, Square, WooCommerce or Etsy export with USD retail prices.</p>
@@ -62,8 +62,11 @@
                     <input type="hidden" name="store" value="{{ Str::after($source, '-') }}">
                 @endif
                 @if($draft)<label class="check"><input type="checkbox" name="replace" value="1" required>Replace my saved preview with this one.</label>@endif
-                <button class="button {{ $open === $source && $source !== 'website' ? '' : 'secondary' }}">{{ $source === 'website' ? 'Preview this page' : 'Browse products' }}</button>
+                <button class="button {{ $open === $source && ($source !== 'website' || $errors->has('website')) ? '' : 'secondary' }}">{{ $source === 'website' ? 'Preview this page' : 'Browse products' }}</button>
             </form>
+            @if($source === 'website' && $errors->has('website'))
+                <a class="button secondary" href="{{ route('marketplace.public.maker.dashboard', ['id'=>$maker->id,'tab'=>'products']) }}#new-product">Add a product by hand</a>
+            @endif
         </details>
     @endforeach
 </div>
