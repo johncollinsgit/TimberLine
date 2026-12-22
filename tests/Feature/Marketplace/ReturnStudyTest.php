@@ -155,7 +155,8 @@ it('shows a private HQ report without customer data and excludes reversed and te
     $data = ['number' => 'MM-PRIVATE', 'identity_id' => $this->buyer->id, 'customer' => ['email' => $this->buyer->email], 'email_hash' => hash('sha256', $this->buyer->email),
         'group_key' => 'pickup:4', 'total_cents' => 2000, 'merchandise_cents' => 2000, 'status' => 'paid', 'test_mode' => false, 'shipping_allocated_at' => now()];
     foreach (range(1, 4) as $n) {
-        $order = Order::create(['checkout_id' => $n, 'provider_order_gid' => 'test-'.$n, 'number' => 'MB-'.$n, 'test_mode' => $n === 4] + $data);
+        $order = Order::create(['checkout_id' => $n, 'provider_order_gid' => 'test-'.$n, 'number' => 'MB-'.$n, 'test_mode' => $n === 4,
+            'group_key' => $n === 2 ? 'shipping' : 'pickup:4'] + $data);
         $line = $order->lines()->create(['maker_id' => $this->maker->id, 'listing_id' => 1, 'provider_line_gid' => 'fixture-'.$n, 'title' => 'Cup',
             'quantity' => 2, 'unit_price_cents' => 1000, 'maker_unit_cents' => 925, 'rate_id' => 1, 'fulfillment_status' => 'fulfilled', 'fulfilled_at' => now(), 'refunded_quantity' => $n === 3 ? 2 : 0]);
         if ($n === 1) {
@@ -176,17 +177,20 @@ it('shows a private HQ report without customer data and excludes reversed and te
         'collectionTimed' => 1, 'collectedOnTime' => 1]);
     $this->travel(61)->days();
     $this->buyer->update(['video_notices_muted_at' => now()]);
-    expect(($this->stats)())->toMatchArray(['paid' => 3, 'fulfilled' => 2, 'repeatEligible' => 1, 'repeat' => 1, 'refunded' => 1, 'muted' => 1]);
+    expect(($this->stats)())->toMatchArray(['paid' => 3, 'fulfilled' => 2, 'marketPickups' => 1, 'repeatEligible' => 1, 'repeat' => 1, 'refunded' => 1, 'muted' => 1]);
     $this->get($this->hq)->assertOk()->assertSee('Return visits');
     ($this->capture)($this->hq, 'hq');
     ($this->capture)($this->report, 'report');
     $this->get($this->report)->assertOk()->assertSee('Repeat order fulfilled within 60 days')->assertSee('1 of 3')
         ->assertSee('Collected in pickup window')->assertDontSee('Private damaged parcel')->assertDontSee($this->buyer->email)->assertDontSee('MB-1')->assertSee('Unknown');
     $originalCollection = $pickup->collected_at;
+    $pickup->update(['collected_at' => null]);
+    expect(($this->stats)())->toMatchArray(['marketPickups' => 1, 'collectionTimed' => 0, 'collectedOnTime' => 0, 'fulfilled' => 1]);
+    ($this->capture)($this->report, 'pickup-missing-time');
     $pickup->update(['collected_at' => $originalCollection->copy()->addHours(2)]);
     expect(($this->stats)())->toMatchArray(['timed' => 1, 'onTime' => 1, 'collectionTimed' => 1, 'collectedOnTime' => 0]);
     $pickup->update(['collected_at' => $originalCollection, 'private_details' => ['alternative_terms' => ['window' => 'Agreed separately']]]);
-    expect(($this->stats)())->toMatchArray(['collectionTimed' => 0, 'collectedOnTime' => 0]);
+    expect(($this->stats)())->toMatchArray(['marketPickups' => 1, 'collectionTimed' => 0, 'collectedOnTime' => 0]);
     $pickup->update(['private_details' => null]);
     $terms = $pickup->terms;
     $pickup->update(['terms' => ['starts_at' => $terms['starts_at']]]);

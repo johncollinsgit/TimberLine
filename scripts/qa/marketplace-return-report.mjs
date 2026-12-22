@@ -29,7 +29,8 @@ for (const engine of [chromium, webkit]) {
                 }
                 if(url.pathname==='/account/notifications') return html('choice');
                 if(url.pathname==='/marketplace/operations/hq/return-visits') {
-                    return html(url.searchParams.has('orders') ? 'report' : url.searchParams.has('shopify') ? 'shopify' : 'cohort');
+                    return html(url.searchParams.has('missing') ? 'pickup-missing-time' : url.searchParams.has('orders') ? 'report'
+                        : url.searchParams.has('shopify') ? 'shopify' : 'cohort');
                 }
                 if(url.pathname==='/marketplace/operations/hq') return html(url.searchParams.has('before')?'before':'hq');
                 const path=resolve('public','.'+url.pathname);
@@ -75,8 +76,13 @@ for (const engine of [chromium, webkit]) {
             await collected.scrollIntoViewIfNeeded();
             const valueFor = label => orders.getByText(label,{exact:true}).locator('xpath=following-sibling::dd').innerText();
             assert.equal((await valueFor('Collected in pickup window')).replace(/\s+/g,' ').trim(),'100% 1 of 1');
-            assert.equal((await valueFor('Orders with pickup timing evidence')).replace(/\s+/g,' ').trim(),'50% 1 of 2');
+            assert.equal((await valueFor('Market pickups with handoff evidence')).replace(/\s+/g,' ').trim(),'100% 1 of 1');
             await capture('orders');
+            await page.goto(staff+'/marketplace/operations/hq/return-visits?missing=1');
+            assert.equal((await valueFor('Collected in pickup window')).trim(),'Unknown');
+            assert.equal((await valueFor('Market pickups with handoff evidence')).replace(/\s+/g,' ').trim(),'0% 0 of 1');
+            await orders.getByText('Collected in pickup window',{exact:true}).scrollIntoViewIfNeeded();
+            await capture('missing');
             await page.goto(staff+'/marketplace/operations/hq/return-visits?shopify=1');
             const shopify = page.locator('article').filter({has:page.getByRole('heading',{name:'Shopify handoffs',exact:true})});
             await shopify.getByText('Confirmed paid receipts',{exact:true}).waitFor();

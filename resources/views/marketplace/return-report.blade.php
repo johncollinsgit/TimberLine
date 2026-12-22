@@ -37,12 +37,12 @@
         ], 'Public shopper comments with a question mark get 48 hours for an answer from the featured maker. An open means the asker loaded that reply. A like is the shopper’s signal that it helped.'],
         ['Marketplace orders', [
             ['Ready by market opening', 'onTime', 'timed'],
-            ['Orders with a ready time', 'timed', 'fulfilled'],
+            ['Market pickups with ready-time evidence', 'timed', 'marketPickups'],
             ['Collected in pickup window', 'collectedOnTime', 'collectionTimed'],
-            ['Orders with pickup timing evidence', 'collectionTimed', 'fulfilled'],
+            ['Market pickups with handoff evidence', 'collectionTimed', 'marketPickups'],
             ['Orders with refunds', 'refunded', 'paid'],
             ['Order problems reported', 'issues', 'paid'],
-        ], 'Ready means the items were ready by market opening. Collected compares recorded handoff times with the original pickup window. Shipping, rearranged pickups and missing times stay outside these rates.'],
+        ], 'Timing coverage uses orders marked collected at a market. On-time rates require the original schedule and a recorded time. Refunds and problem reports cover all marketplace orders.'],
         ['Shopify handoffs', [
             ['Confirmed paid receipts', 'shopifyPaid', null],
             ['Receipts with refunds', 'shopifyRefunded', 'shopifyPaid'],

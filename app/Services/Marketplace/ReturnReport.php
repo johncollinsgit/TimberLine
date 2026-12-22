@@ -20,7 +20,7 @@ final class ReturnReport
         $members = Identity::whereIn('id', $this->study->invited())->where('active', true)->get()->keyBy('id');
         $counts = array_fill_keys([
             'joined', 'visitors', 'day7', 'day28', 'back7', 'back28', 'buyers', 'repeatEligible', 'repeat',
-            'paid', 'fulfilled', 'timed', 'onTime', 'collectionTimed', 'collectedOnTime', 'refunded', 'issues', 'questions', 'answered', 'helpful',
+            'paid', 'fulfilled', 'marketPickups', 'timed', 'onTime', 'collectionTimed', 'collectedOnTime', 'refunded', 'issues', 'questions', 'answered', 'helpful',
             'opened', 'muted', 'blocked', 'slots', 'new', 'shopifyPaid', 'shopifyRetained', 'shopifyWithStatus', 'shopifyFulfilled', 'shopifyRefunded',
         ], 0);
         $start = null;
@@ -119,8 +119,14 @@ final class ReturnReport
             $counts['issues'] += (int) isset($data['issues'][$order->id]);
             $counts['refunded'] += (int) ($order->status !== 'paid' || $lines->contains(fn ($line) => $line->refunded_quantity > 0));
             $kept = $lines->filter(fn ($line) => $line->quantity > $line->refunded_quantity && $line->netMerchandiseCents() > 0);
-            if ($kept->isEmpty() || ! $this->purchases->eligibleRetainedOrder($order)
-                || ! $kept->every(fn ($line) => $this->purchases->eligibleLine($line) && $line->fulfilled_at->lte($end))) {
+            if ($kept->isEmpty() || ! $this->purchases->eligibleRetainedOrder($order)) {
+                continue;
+            }
+            // The coverage denominator includes orders marked collected even when the handoff time is missing.
+            if ($kept->every(fn ($line) => $line->eventPickup?->status === 'collected' && $line->fulfilled_at?->lte($end))) {
+                $counts['marketPickups']++;
+            }
+            if (! $kept->every(fn ($line) => $this->purchases->eligibleLine($line) && $line->fulfilled_at->lte($end))) {
                 continue;
             }
             $counts['fulfilled']++;
