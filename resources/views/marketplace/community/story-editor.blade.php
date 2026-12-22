@@ -84,7 +84,7 @@
             @else
                 <input type="hidden" name="story_format" value="{{ array_key_first($formats) }}">
             @endif
-            <p data-resume role="status" hidden></p>
+            <p id="draft-status" data-resume role="status" hidden></p>
             @if($direct && !$featured)
                 <label data-original hidden>Your draft<textarea name="body" readonly>{{ $prior('body') }}</textarea></label>
             @else
@@ -93,12 +93,14 @@
                     <div class="studio-photo"><img src="{{ route('marketplace.public.community.photo', $revision->id) }}" alt="{{ $revision->photo->alt }}" data-kept-photo></div>
                 @endif
             @else
+                <input type="hidden" name="photo_expected" value="{{ $retry && old('photo_expected') === '1' ? '1' : '0' }}">
                 <div class="studio-tools">
                     <label class="studio-btn studio-choose">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><circle cx="8" cy="10" r="2"/><path d="m3 18 5-4 3 2 5-5 6 6"/></svg>
                         <span data-pick-label>Add photo</span>
                         <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-rules">
                     </label>
+                    <button type="button" class="studio-btn" data-skip-photo hidden>Skip photo</button>
                     @if($writingForShop && $studio && !$thanks)
                         <a class="studio-btn" href="{{ route('marketplace.public.maker.videos.new', $maker->id) }}">
                             <svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="3"/><path d="m16 10 6-3v10l-6-3"/></svg>

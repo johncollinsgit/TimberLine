@@ -229,9 +229,9 @@ class CommunityController extends Controller
             'circle_id' => 'nullable|integer|min:1', 'recommended_maker_id' => 'nullable|integer|min:1',
             'request_key' => 'required|uuid', 'actor' => 'required|string|max:40',
             'public_name' => 'nullable|string|max:100', 'body' => ($story['format'] ?? null) === 'journal' ? 'required|string|max:12000' : ($editing ? 'nullable|string|max:3000' : 'nullable|required_without:photo|string|max:3000'),
-            'photo' => $editing ? 'prohibited' : 'nullable|file|mimes:jpeg,jpg,png,webp|max:4096|dimensions:max_width=6000,max_height=6000',
+            'photo' => $editing ? 'prohibited' : 'nullable|required_if:photo_expected,1|file|mimes:jpeg,jpg,png,webp|max:4096|dimensions:max_width=6000,max_height=6000',
             'alt' => 'nullable|required_with:photo|string|max:200', 'feature_consent' => 'sometimes|boolean',
-        ]);
+        ], ['photo.required_if' => 'Reattach your photo or choose Skip photo.']);
         if ($footer) {
             $data['body'] = trim(($data['body'] ?? '')."\n\n".$footer);
             if (mb_strlen($data['body']) > 3000) {

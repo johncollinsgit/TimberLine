@@ -69,6 +69,43 @@ describe('maker workspace posts', function (): void {
             $this->intro = [...$this->note, 'story_format' => 'introduction', 'vendor' => $this->maker->id];
         });
 
+        it('keeps a single pending photo story after an interrupted submission and retry', function (string $role) {
+            config(['marketplace.basket_design_preview' => true]);
+            $organizer = $role === 'organizer';
+            if ($organizer) {
+                $this->withSession(['marketplace_identity' => $this->other->id]);
+            }
+            $url = $organizer ? $this->storyRoute : $this->compose;
+            $capture = function ($page, string $state) use ($role) {
+                if (getenv('STUDIO_RECOVERY_FIXTURES')) {
+                    $path = storage_path('framework/testing/basket-review');
+                    \Illuminate\Support\Facades\File::ensureDirectoryExists($path);
+                    file_put_contents($path.'/studio-'.$role.'-'.$state.'.html', $page->getContent());
+                }
+            };
+            if (getenv('STUDIO_RECOVERY_FIXTURES')) {
+                $this->withVite();
+            }
+            $page = $this->get($url)->assertOk()->assertSee('data-skip-photo');
+            $capture($page, 'start');
+            preg_match('/name="request_key" value="([^"]+)"/', $page->getContent(), $key);
+            preg_match('/name="draft_scope" value="([^"]+)"/', $page->getContent(), $scope);
+            $data = [...($organizer ? $this->intro : $this->journal), 'request_key' => $key[1], 'draft_scope' => $scope[1],
+                'body' => 'Our new breakfast bowls.', 'alt' => 'Blue bowls', 'photo_expected' => '1'];
+            if (! $organizer) {
+                $data['story_format'] = 'update';
+                unset($data['heading']);
+            }
+            $this->from($url)->post($url, $data)->assertSessionHasErrors('photo');
+            $this->get($url)->assertOk()->assertSee('name="photo_expected" value="1"', false);
+            expect(CommunityEntry::count())->toBe(0);
+            $upload = UploadedFile::fake()->image('bowl.png', 60, 60);
+            $this->post($url, [...$data, 'photo' => $upload])->assertRedirect($this->community.'/mine');
+            $capture($this->get($this->community.'/mine')->assertOk()->assertSeeText('Pending review'), 'receipt');
+            $this->post($url, [...$data, 'photo' => $upload])->assertRedirect($this->community.'/mine');
+            expect(CommunityEntry::sole()->status)->toBe('pending')->and(CommunityPhoto::sole()->alt)->toBe('Blue bowls');
+        })->with(['maker', 'organizer']);
+
         it('repairs a pending introduction without approving a stale version or losing the post', function () {
             $this->withSession(['marketplace_identity' => $this->other->id])->post($this->storyRoute, [...$this->intro, 'body' => 'Meet Clay Studio this Saturday.'])->assertRedirect();
             $entry = CommunityEntry::sole();

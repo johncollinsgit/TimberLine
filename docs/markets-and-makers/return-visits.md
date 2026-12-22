@@ -13,7 +13,7 @@ This is the product plan for the period between market days. Keep the [invited p
 
 [Compare maker posts](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/changes/studio-write/m) · [Market introductions](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/changes/studio-intro/m) · [Friends and privacy](https://markets-and-makers-walkthroughs.john-collins-4163.chatgpt.site/#/changes/studio-request/m)
 
-[Posting and review](home-and-stories.md#posts-from-a-phone) now covers photo posts, journals, date-specific introductions, recaps and interruptions. The approved roster opens a maker-specific introduction. Removing the maker keeps the discussion and market link while replacing directions with a lineup notice. The walkthrough uses isolated accounts and the changes retain existing access checks and posting restrictions.
+[Posting and review](home-and-stories.md#posts-from-a-phone) now covers photo posts, journals, date-specific introductions, recaps and interruptions. Reopening a draft that had a photo requires the author to reattach it or choose Skip photo. The approved roster opens a maker-specific introduction. Removing the maker keeps the discussion and market link while replacing directions with a lineup notice. The walkthrough uses isolated accounts and the changes retain existing access checks and posting restrictions.
 
 ## Delivery plan
 
