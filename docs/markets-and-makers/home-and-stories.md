@@ -87,3 +87,5 @@ acceptance. Use a physical phone for final production acceptance after deploymen
 Build Vite and run CommunityTest with `BOOTH_LINK_FIXTURES=1`, then run `node scripts/qa/marketplace-booth-link.mjs` to check the path from a published introduction to the current booth and maker details.
 
 An active cancellation notice replaces a published introduction’s directions with **Market canceled** and a link to the exact date. Shoppers can open the original text and keep using the discussion. The photo viewer gives the same cancellation status. Organizers can revise a pending introduction into a market update on the same post. Review rejects an introduction while the cancellation notice is active.
+
+Maker posts and organizer introductions show when a market is canceled, the listing is replaced, or a maker leaves the upcoming lineup. The old directions sit under **Original post**. A replacement links to its public date without carrying over an old booth. A private or missing replacement has no link. The photo viewer shows the updated status as its caption, and pending posts with stale dates or participation need a correction before approval.
