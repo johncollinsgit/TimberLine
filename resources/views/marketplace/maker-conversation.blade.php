@@ -9,7 +9,7 @@
     $previousDay = null;
     $sameDraft = (int) old('reply_to') === ($reply ? $replyId : 0);
 @endphp
-@if($questionFocus || $replyFocus)
+@if($focused)
     @push('scripts')
         <script>
             window.addEventListener('load', () => requestAnimationFrame(() => {
@@ -99,6 +99,7 @@
             <input type="hidden" name="product" value="{{ $question['key'] }}">
             <input type="hidden" name="stamp" value="{{ $question['stamp'] }}">
             <input type="hidden" name="request_id" value="{{ (string) Str::uuid() }}">
+            <input type="hidden" name="clip_source" value="">
             <label>Your question<textarea name="body" rows="2" required maxlength="2000" placeholder="What would you like to know?">{{ old('stamp') === $question['stamp'] && is_string(old('body')) ? old('body') : '' }}</textarea></label>
             <label class="mm-ask-quantity">Quantity (optional) <input name="quantity" type="number" min="1" max="999" inputmode="numeric" value="{{ old('stamp') === $question['stamp'] && is_numeric(old('quantity')) ? old('quantity') : '' }}"></label>
             <div class="mm-ask-actions">
@@ -148,6 +149,10 @@
                             $sent = $message->from_maker === $fromMaker;
                             $date = $message->created_at->timezone(config('marketplace.timezone','America/New_York'));
                             $day = $date->toDateString();
+                            $offerReply = $fromMaker && !$sent && $canSend && $replyId !== $message->id && isset($products[$message->id]);
+                            $original = !$fromMaker && !$sent ? ($products[$message->id]['question_message_id'] ?? null) : null;
+                            $answer = !$fromMaker && $sent ? ($latestReplies[$message->id] ?? null) : null;
+                            $watchSource = $focused === $message->id ? $sourceClip : null;
                         @endphp
                         @if($day !== $previousDay)
                             <li class="chat-day">{{ $date->isToday() ? 'Today' : $date->format('M j, Y') }}</li>
@@ -160,12 +165,19 @@
                                 @include('marketplace.partials.conversation-items', ['cards'=>[$products[$message->id]]])
                             @endisset
                             <span class="chat-body">{{ $message->body }}</span>
-                            @if($fromMaker && !$sent && $canSend && $replyId !== $message->id && isset($products[$message->id]))
-                                <a class="chat-question-action" href="{{ route('marketplace.public.maker.conversation', [$maker->id, $thread->id, 'reply_to' => $message->id]) }}#chat-reply">Reply to question</a>
-                            @elseif(!$fromMaker && !$sent && ($original = $products[$message->id]['question_message_id'] ?? null))
-                                <a class="chat-question-action" href="{{ route('marketplace.public.account.maker-messages', [$maker->id, 'question' => $original]) }}#message-{{ $original }}">View question</a>
-                            @elseif(!$fromMaker && $sent && ($answer = $latestReplies[$message->id] ?? null))
-                                <a class="chat-question-action" href="{{ route('marketplace.public.account.maker-messages', [$maker->id, 'reply' => $answer]) }}#message-{{ $answer }}">View latest reply</a>
+                            @if($offerReply || $original || $answer || $watchSource)
+                                <div class="chat-context-actions">
+                                    @if($offerReply)
+                                        <a class="chat-question-action" href="{{ route('marketplace.public.maker.conversation', [$maker->id, $thread->id, 'reply_to' => $message->id]) }}#chat-reply">Reply to question</a>
+                                    @elseif($original)
+                                        <a class="chat-question-action" href="{{ route('marketplace.public.account.maker-messages', [$maker->id, 'question' => $original]) }}#message-{{ $original }}">View question</a>
+                                    @elseif($answer)
+                                        <a class="chat-question-action" href="{{ route('marketplace.public.account.maker-messages', [$maker->id, 'reply' => $answer]) }}#message-{{ $answer }}">View latest reply</a>
+                                    @endif
+                                    @if($watchSource)
+                                        <a class="chat-question-action" href="{{ route('marketplace.public.watch.show', $watchSource->id) }}#clip-{{ $watchSource->id }}">Watch original Short</a>
+                                    @endif
+                                </div>
                             @endif
                             <time datetime="{{ $date->toIso8601String() }}" title="{{ $date->format('M j, Y g:i A T') }}">{{ $date->format('g:i A') }}</time>
                         </li>

@@ -96,7 +96,13 @@ export function questionReturn(link) {
         if (sameTab(event)) put({step:'watch', path:location.pathname, playback});
     });
     draft?.addEventListener('submit', event => {
-        if (!event.defaultPrevented) put({...visit, submitted:true});
+        if (event.defaultPrevented) return;
+        const source = [playback.clip, playback.edition, playback.tag].join(':');
+        const field = draft.elements.namedItem('clip_source');
+        if (field && /^[1-9]\d*:\d+:[1-9]\d*$/.test(source)) {
+            field.value = source;
+        }
+        put({...visit, submitted:true});
     });
     room.addEventListener('click', event => {
         const anchor = event.target.closest('a[href]');
