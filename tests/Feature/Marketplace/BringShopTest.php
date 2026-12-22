@@ -444,7 +444,7 @@ it('shows pickup setup only while this product lacks an eligible location', func
     $this->get($products)->assertOk()->assertDontSee('data-pickup-setup');
     config(['marketplace.basket_design_preview' => true]);
     $this->get($products)->assertOk()->assertSee('data-pickup-setup')->assertSee('data-check-pickup')
-        ->assertSee(route('marketplace.public.maker.market-plan', $this->maker->id))
+        ->assertSee(route('marketplace.public.maker.dashboard', ['id' => $this->maker->id, 'tab' => 'markets']))
         ->assertSee(route('marketplace.public.maker.delivery', $this->maker->id))
         ->assertDontSee('name="pickup_location_ids[]"', false);
     $this->get(route('marketplace.public.maker.market-plan', $this->maker->id))->assertOk();

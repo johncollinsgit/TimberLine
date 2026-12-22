@@ -4,11 +4,13 @@ use App\Models\Marketplace\ChannelVariant;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\Store;
 use App\Models\Tenant;
+use App\Models\User;
 use App\Services\Marketplace\DirectShopifyCatalog;
 use App\Services\Marketplace\EventPickupPolicy;
 use App\Services\Marketplace\MakerShippingSetup;
@@ -170,6 +172,42 @@ it('supports pickup alone, keeps ship fields private and refuses staff or foreig
     $this->get($this->url)->assertForbidden();
     ($this->saveDelivery)($this->methods)->assertForbidden();
 });
+it('takes a maker from a private product to market applications and back to the same pickup settings', function () {
+    $this->maker->update(['status' => 'approved']);
+    $market = Market::create(['name' => 'Saturday Pottery Market', 'slug' => 'saturday-pottery', 'status' => 'published',
+        'kind' => 'market', 'created_by' => User::factory()->create()->id, 'starts_at' => now()->addWeek(), 'ends_at' => now()->addWeek()->addHours(4),
+        'address' => 'Main Street', 'timezone' => 'America/New_York', 'pickup_location_id' => $this->location->id]);
+    $market->makers()->attach($this->maker->id, ['status' => 'applied']);
+    ($this->saveDelivery)([...$this->methods, 'method' => 'pickup'])->assertSessionHasNoErrors();
+    $listing = $this->maker->listings()->create(['title' => 'Oat mug', 'slug' => 'oat-mug', 'category' => 'Pottery',
+        'description' => 'Wheel thrown', 'price_cents' => 1200, 'images' => [], 'shipping' => false, 'status' => 'pending']);
+    $delivery = $this->url.'?step=items&listing='.$listing->id;
+    $finder = route('marketplace.public.maker.dashboard', ['id' => $this->maker->id, 'tab' => 'markets', 'pickup_for' => $listing->id], false);
+
+    ($this->fixture)('pickup-unconfirmed', $this->get($delivery)->assertOk());
+    $this->get($delivery)->assertOk()->assertSee($finder)->assertSeeText('Find a market')
+        ->assertDontSee('name="pickup_ids[]"', false);
+    ($this->fixture)('pickup-finder', $this->get('https://marketsandmakers.test'.$finder)->assertOk()
+        ->assertSeeText('Saturday Pottery Market')->assertSeeText('Back to delivery')
+        ->assertSee(route('marketplace.public.maker.delivery', ['id' => $this->maker->id, 'step' => 'items', 'listing' => $listing->id], false)));
+    expect($listing->fresh()->pickup_location_ids ?? [])->toBe([]);
+
+    $market->makers()->updateExistingPivot($this->maker->id, ['status' => 'approved']);
+    ($this->fixture)('pickup-confirmed', $this->get($delivery)->assertOk()->assertSeeText('Town square')->assertDontSeeText('Find a market'));
+    ($this->saveDelivery)(['action' => 'variant', 'listing' => $listing->id, 'listing_revision' => $listing->fresh()->revision,
+        'pickup_ids' => [$this->location->id]])->assertSessionHasNoErrors()->assertRedirect($delivery);
+    expect($listing->fresh()->pickup_location_ids)->toBe([$this->location->id])
+        ->and($listing->fresh()->status)->toBe('pending');
+
+    $foreign = Maker::create(['name' => 'Other', 'slug' => 'other', 'city' => 'Easley', 'story' => 'Local']);
+    $other = $foreign->listings()->create(['title' => 'Private cup', 'slug' => 'private-cup', 'category' => 'Pottery',
+        'description' => 'Private', 'price_cents' => 1200, 'images' => [], 'shipping' => false, 'status' => 'pending']);
+    $this->get('https://marketsandmakers.test'.str_replace('pickup_for='.$listing->id, 'pickup_for='.$other->id, $finder))
+        ->assertOk()->assertDontSeeText('Back to delivery')->assertDontSeeText('Private cup');
+    Membership::where('identity_id', $this->owner->id)->update(['role' => 'staff']);
+    $this->get('https://marketsandmakers.test'.$finder)->assertForbidden()->assertDontSeeText('Back to delivery');
+});
+
 it('only imports known positive weights in supported units for physical products', function () {
     $measurement = fn ($unit, $value, $physical = true) => MakerShippingSetup::shopifyWeight(['inventoryItem' => ['requiresShipping' => $physical, 'measurement' => ['weight' => compact('unit', 'value')]]]);
     expect($measurement('GRAMS', 100))->toBe(3.528)->and($measurement('KILOGRAMS', 1))->toBe(35.274)

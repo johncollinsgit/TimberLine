@@ -181,6 +181,9 @@ class MakerController extends Controller
             default => [],
         };
 
+        if ($tab === 'markets' && $request->integer('pickup_for') > 0 && $access->canPlanMarketDates($request, $maker)) {
+            $data['pickupProduct'] = $maker->listings()->select('id', 'title', 'variant_label')->find($request->integer('pickup_for'));
+        }
         if (isset($data['listings'])) {
             $data['shopifyBoundIds'] = ShopifyLocationStock::boundIds($data['listings']);
         }

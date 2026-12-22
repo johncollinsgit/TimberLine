@@ -65,10 +65,10 @@
         @endforeach
         @if(($basketPreview ?? false) && $pickupOptions->isEmpty())
             <div data-pickup-setup>
-                <small>No pickup locations are open for this product. Market pickup requires approval for the date.</small>
+                <small>Pickup opens after the organizer confirms your spot and the market offers pickup.</small>
                 @if($canPlanMarkets)
                     <div class="ms-actions">
-                        <a class="ms-link" href="{{ route('marketplace.public.maker.market-plan', $maker->id) }}" target="_blank" rel="noopener">Plan market dates (new tab)</a>
+                        <a class="ms-link" href="{{ route('marketplace.public.maker.dashboard', ['id' => $maker->id, 'tab' => 'markets']) }}" target="_blank" rel="noopener">Find a market (new tab)</a>
                         <a class="ms-link" href="{{ route('marketplace.public.maker.delivery', $maker->id) }}" target="_blank" rel="noopener">Delivery settings (new tab)</a>
                     </div>
                 @else

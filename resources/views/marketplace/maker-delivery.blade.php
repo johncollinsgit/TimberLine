@@ -11,8 +11,8 @@
 .delivery legend{padding-bottom:.35rem}
 .delivery summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:.45rem;min-height:2.75rem}
 .delivery summary::-webkit-details-marker{display:none}
-.delivery summary::after{content:'+';font-size:1.25rem;font-weight:500;color:#55645e}
-.delivery details[open]>summary::after{content:'−'}
+.delivery summary::after{content:'';width:.6rem;height:.6rem;flex:none;margin-right:.2rem;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translate(-2px,-2px)}
+.delivery details[open]>summary::after{transform:rotate(225deg)}
 .delivery .sheet{background:white;border:1px solid #dae0d8;border-radius:.85rem;padding:clamp(.7rem,2.6vw,1.2rem);min-width:0}
 .delivery .row,.delivery .steps{display:flex;align-items:center;justify-content:space-between;gap:.55rem;flex-wrap:wrap}
 .delivery .steps{gap:.2rem;border-bottom:1px solid #d9dfd8;margin-bottom:.25rem}

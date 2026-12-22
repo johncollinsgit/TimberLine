@@ -65,14 +65,15 @@
         <div class="rule compact-group" role="group" aria-label="Pickup locations">
             <div class="row">
                 <h3>{{ $studio && $locations->count() > 1 ? 'Pickup locations' : $pickupLabel }}</h3>
-                @unless($studio && $locations->count() === 1)
+                @if($locations->isNotEmpty() && !($studio && $locations->count() === 1))
                     <a class="text-link" href="{{ $base }}/markets/plan">Market dates</a>
-                @endunless
+                @endif
             </div>
             @forelse($locations as $place)
                 <label class="choice"><input type="checkbox" name="pickup_ids[]" value="{{ $place->id }}" @checked(in_array($place->id,$selected))>{{ $place->name }}</label>
             @empty
-                <small>No approved pickup dates are open.</small>
+                <small>Pickup opens after the organizer confirms your spot and the market offers pickup.</small>
+                <a class="{{ $setup['shipping'] && $setup['packages'] ? 'secondary-action' : 'button' }}" href="{{ route('marketplace.public.maker.dashboard', ['id' => $maker->id, 'tab' => 'markets', 'pickup_for' => $item->id], false) }}">Find a market</a>
             @endforelse
         </div>
     @endif
