@@ -37,6 +37,21 @@ class ProductReview extends Model
         return $this->belongsTo(Identity::class, 'identity_id');
     }
 
+    public function orderLine(): BelongsTo
+    {
+        return $this->belongsTo(OrderLine::class);
+    }
+
+    public function statusLabel(): string
+    {
+        return match ($this->status) {
+            'published' => 'Published',
+            'pending' => 'Awaiting moderation',
+            'hidden' => 'Hidden',
+            default => 'Not published',
+        };
+    }
+
     public function reports(): HasMany
     {
         return $this->hasMany(ProductReviewReport::class, 'review_id');

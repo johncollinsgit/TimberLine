@@ -78,8 +78,11 @@ test('a shopper can review a collected item separately from private feedback and
     config(['marketplace.product_reviews' => false]);
     $save('before', $this->get($this->receipt)->assertOk()->assertDontSee('Review item'));
     $this->get($this->url)->assertNotFound();
+    $history = $this->base.'/account/reviews';
+    $this->get($history)->assertNotFound();
     $this->post($this->url, $this->payload)->assertNotFound();
     config(['marketplace.product_reviews' => true]);
+    $this->get($history)->assertOk()->assertSeeText('No reviews yet.');
     $save('receipt', $this->get($this->receipt)->assertOk()->assertSee('Review item')->assertSee('Report a problem'));
     $save('form', $this->get($this->url)->assertOk()->assertSee('Any rating earns one private stamp')->assertSee('Submit public review'));
     $this->post($this->answer, ['answer' => 'no'])->assertRedirect();
@@ -92,12 +95,17 @@ test('a shopper can review a collected item separately from private feedback and
     expect($review->identity_id)->toBe($this->buyer->id)->and($review->status)->toBe('pending');
     $this->postJson($this->url, ['rating' => 5] + $this->payload)->assertUnprocessable();
     $save('pending', $this->get($this->url)->assertOk()->assertSee('Awaiting moderation')->assertDontSee('stamp earned'));
+    $this->get($history)->assertOk()->assertSeeText('Awaiting moderation')->assertSee($this->url)->assertDontSeeText('Stamp earned');
     $this->get($this->shop)->assertOk()->assertDontSee($review->body);
     $this->actingAs($this->operator)->get($this->queue)->assertOk()->assertSee($review->body);
     $this->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
     $this->post(($this->decide)(), ['action' => 'publish'])->assertConflict();
     $this->withSession($this->asBuyer);
     $save('published', $this->get($this->url)->assertOk()->assertSee('Review stamp earned')->assertSee('View my public review')->assertSee('?review='.$review->id.'#product-review-'.$review->id));
+    $historyPage = $this->get($history)->assertOk()
+        ->assertSeeText('Stamp earned')->assertSee($this->url)->assertDontSeeText($review->body);
+    expect($historyPage->headers->get('Cache-Control'))->toContain('no-store', 'private');
+    $this->get($this->base.'/account')->assertSeeText('Review stamps')->assertSee($history);
     $page = $this->get($this->receipt)->assertOk()->assertSee('Your review')->assertSee('Remove answer');
     expect(substr_count($page->getContent(), 'Review stamp earned'))->toBe(1);
     $save('product', $this->get($this->shop)->assertOk()->assertSee($review->body)->assertSee('1 out of 5 stars')
@@ -105,19 +113,27 @@ test('a shopper can review a collected item separately from private feedback and
     $manage = $this->base.'/account/reviews/'.$review->id;
     $this->get($manage)->assertRedirect($this->url);
     $this->post($this->base.'/product-reviews/'.$review->id.'/report', ['reason' => 'spam'])->assertNotFound();
+    $network = $this->base.'/community/network';
+    $this->post($network.'/preferences', ['public_name' => 'Local collector', 'discoverable' => 1, 'share_passport' => 1])->assertRedirect();
     $this->withSession(['marketplace_identity' => $this->vendor->id]);
     $this->get($manage)->assertNotFound();
+    $this->get($history)->assertOk()->assertSeeText('No reviews yet.')->assertDontSee($this->url);
+    $this->get($network.'/profiles/person/'.$this->buyer->id)->assertOk()
+        ->assertSeeText('Market regular')->assertDontSeeText('Review stamps')->assertDontSee($history);
     $save('other', $this->get($this->shop)->assertOk()->assertSee('Report review')->assertDontSee('Manage my review'));
     $this->flushSession();
     $this->get($manage)->assertForbidden();
+    $this->get($history)->assertRedirect($this->base.'/account?role=customer&return_to=reviews');
     $this->get($this->shop)->assertOk()->assertSee($review->body)->assertDontSee('Manage my review')->assertDontSee('MB-1042')->assertDontSee($this->buyer->email);
     $this->line->update(['refunded_quantity' => 2]);
     $this->withSession($this->asBuyer)->get($this->receipt)->assertOk()->assertDontSee('Review stamp earned')->assertSee('Your review');
+    $this->get($history)->assertOk()->assertSeeText('Stamp removed after full refund')->assertDontSeeText('Stamp earned');
     $this->get($this->shop)->assertOk()->assertSee($review->body);
     $save('refunded', $this->get($this->url)->assertOk()->assertDontSee('Review stamp earned')->assertSee('No stamp for a fully refunded item'));
     $this->get($this->shop)->assertDontSee('fully refunded')->assertDontSee('MB-1042')->assertSee('Manage my review')->assertDontSee('Report review');
     $this->delete($this->url)->assertRedirect($this->receipt);
     $this->get($manage)->assertNotFound();
+    $this->get($history)->assertOk()->assertSeeText('No reviews yet.')->assertDontSee($this->url);
     $this->get($this->shop)->assertOk()->assertDontSee($review->body);
     expect($review->fresh()->body)->toBeNull()->and(Operation::where('kind', 'mm_order_feedback')->sole()->payload['answer'])->toBe('no');
 });
@@ -158,6 +174,7 @@ test('all ratings receive identical recognition, including after partial refunds
     $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
     $this->line->update(['refunded_quantity' => 1]);
     $this->withSession($this->asBuyer)->get($this->receipt)->assertOk()->assertSee('Review stamp earned');
+    $this->get($this->base.'/account/reviews')->assertOk()->assertSeeText('Stamp earned');
     $this->post($this->url, ['rating' => $rating] + $this->payload)->assertRedirect();
     expect(ProductReview::count())->toBe(1);
 })->with([1, 3, 5]);

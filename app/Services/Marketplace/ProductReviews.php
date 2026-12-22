@@ -6,6 +6,7 @@ use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Order;
+use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\ProductReview;
 use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Support\Collection;
@@ -44,11 +45,45 @@ final class ProductReviews
                 return [];
             }
 
-            // A stamp is derived once per retained line, regardless of quantity or rating.
-            // Refunding the purchase can remove this private stamp, never the public text.
-            return [$line->id => ['review' => $review, 'stamp' => $retained && $review?->status === 'published'
-                && (int) $line->maker_id === (int) $review->maker_id && (int) $line->listing_id === (int) $review->listing_id]];
+            return [$line->id => ['review' => $review, 'stamp' => $retained && $this->earnedStamp($line, $review)]];
         });
+    }
+
+    private function earnedStamp(OrderLine $line, ?ProductReview $review): bool
+    {
+        // One private stamp per retained line, regardless of quantity or rating.
+        return $review?->status === 'published' && (int) $line->maker_id === (int) $review->maker_id
+            && (int) $line->listing_id === (int) $review->listing_id;
+    }
+
+    public function history(Identity $buyer): Paginator
+    {
+        $owned = fn ($orders) => $orders->forBuyer($buyer)->where('identity_id', $buyer->id);
+        $reviews = ProductReview::where('identity_id', $buyer->id)->where('status', '!=', 'withdrawn')
+            ->whereHas('orderLine', fn ($line) => $line->whereHas('order', $owned)
+                ->whereColumn('marketplace_order_lines.maker_id', 'marketplace_product_reviews.maker_id')
+                ->whereColumn('marketplace_order_lines.listing_id', 'marketplace_product_reviews.listing_id'))
+            ->with(['orderLine.order' => $owned, 'orderLine.order.checkout', 'orderLine.maker', 'orderLine.returns', 'orderLine.eventPickup'])
+            ->latest('id')->simplePaginate(12);
+
+        $shops = $buyer->memberships()->pluck('maker_id');
+        $paidOrders = [];
+        $reviews->through(function (ProductReview $review) use ($shops, &$paidOrders) {
+            $line = $review->orderLine;
+            $order = $line?->order;
+            if (! $order) {
+                return null;
+            }
+
+            $stamp = $this->earnedStamp($line, $review) && ! $shops->contains($line->maker_id)
+                && ($paidOrders[$order->id] ??= $this->purchase->eligibleOrder($order))
+                && $this->purchase->eligibleLine($line);
+
+            return compact('order', 'line', 'review', 'stamp');
+        });
+        $reviews->setCollection($reviews->getCollection()->filter());
+
+        return $reviews;
     }
 
     public function form(Identity $buyer, int $orderId, int $lineId, bool $lock = false): array

@@ -45,10 +45,7 @@
             </form>
         @else
             <div class="review-state">
-                <strong>{{ match($review->status) {
-                    'published' => 'Published', 'pending' => 'Awaiting moderation',
-                    'hidden' => 'Hidden', default => 'Not published',
-                } }}</strong>
+                <strong>{{ $review->statusLabel() }}</strong>
                 @if($review->reason)<p>{{ \App\Models\Marketplace\ProductReview::REASONS[$review->reason] }}</p>@endif
                 @if($entry['stamp'])
                     <small class="review-stamp">Review stamp earned · Private</small>
@@ -58,8 +55,15 @@
             </div>
             @include('marketplace.reviews.rating')
             <p class="preserve-lines">{{ $review->body }}</p>
-            @if($product)
-                <a class="review-help" href="{{ route('marketplace.public.product', ['slug' => $product->slug, 'review' => $review->id]) }}#product-review-{{ $review->id }}">View my public review</a>
+            @if($product || $entry['stamp'])
+                <div class="review-result-actions">
+                    @if($product)
+                        <a class="review-help" href="{{ route('marketplace.public.product', ['slug' => $product->slug, 'review' => $review->id]) }}#product-review-{{ $review->id }}">View my public review</a>
+                    @endif
+                    @if($entry['stamp'])
+                        <a class="review-help" href="{{ route('marketplace.public.account') }}#review-stamps">View my Passport</a>
+                    @endif
+                </div>
             @endif
             <details><summary>Remove review</summary>
                 <form method="post" action="{{ route('marketplace.public.reviews.withdraw', $params) }}">

@@ -18,6 +18,10 @@
 .passport-stamp div > span { font-size: .9rem; }
 .passport-stamp progress { display: block; height: .55rem; width: 85%; margin: .6rem auto 0; accent-color: var(--stamp-ink); }
 .market-passport h3 { margin: 0 1.45rem .5rem; font-size: 1.1rem; }
+.passport-reviews { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 12px; padding:.65rem 1.45rem; border-top:1px dashed #a9af93; scroll-margin-block:6rem 1rem; }
+.market-passport .passport-reviews h3 { margin:0; }
+.market-passport .passport-reviews a { padding:0 12px; border:1px solid #bdc7b5; border-radius:10px; background:#fffdf7; font-weight:650; text-decoration:none; }
+.market-passport .passport-reviews a:hover { background:#eef2e9; }
 .market-passport .passport-makers { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,11.5rem),1fr)); gap: .85rem; padding: .4rem 1.45rem 1.45rem; }
 .passport-makers a { gap: .65rem; overflow-wrap: anywhere; text-align: left; }
 .passport-makers .craft-avatar { flex-shrink: 0; }

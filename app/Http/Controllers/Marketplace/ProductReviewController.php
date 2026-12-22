@@ -7,6 +7,7 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\ProductReview;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MemberSession;
 use App\Services\Marketplace\ProductReviews;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -23,6 +24,18 @@ class ProductReviewController extends Controller
         abort_unless($member, 403);
 
         return $member;
+    }
+
+    public function index(Request $request)
+    {
+        abort_unless(config('marketplace.product_reviews'), 404);
+        $buyer = $this->access->identity($request);
+        if (! $buyer) {
+            return MemberSession::orderSignIn('reviews');
+        }
+
+        return response()->view('marketplace.reviews.history', ['reviews' => $this->reviews->history($buyer)])
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function manage(Request $request, int $review)

@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 
 class MemberSession
 {
-    public const SHOPPER_RETURN = '/^(?:following|orders|(?:comment|entry|receipt|again)-[1-9][0-9]{0,17})$/D';
+    public const SHOPPER_RETURN = '/^(?:following|orders|reviews|(?:comment|entry|receipt|again)-[1-9][0-9]{0,17})$/D';
 
     public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_store', 'return_clip', 'return_to'];
 
@@ -93,6 +93,9 @@ class MemberSession
     {
         if ($view === 'orders') {
             return redirect()->route('marketplace.public.account.orders');
+        }
+        if ($view === 'reviews' && config('marketplace.product_reviews')) {
+            return redirect()->route('marketplace.public.reviews.index');
         }
         if (! $view || ! preg_match('/^(receipt|again)-([1-9][0-9]{0,17})$/D', $view, $match)) {
             return null;
