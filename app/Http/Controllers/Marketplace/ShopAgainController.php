@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Marketplace;
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Order;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MemberSession;
 use App\Services\Marketplace\ShopAgain;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -16,7 +17,11 @@ final class ShopAgainController extends Controller
     {
         abort_unless(config('marketplace.shop_again'), 404);
         $buyer = $access->identity($request);
-        abort_unless($buyer, 403);
+        if (! $buyer) {
+            abort_unless($request->isMethod('GET') && ! $request->expectsJson(), 403);
+
+            return MemberSession::orderSignIn('again-'.$id);
+        }
         $order = Order::forBuyer($buyer)->where('identity_id', $buyer->id)
             ->with('checkout', 'lines.maker', 'lines.eventPickup', 'lines.returns')->findOrFail($id);
         if (! $again->available($order, $buyer)) {
@@ -24,9 +29,11 @@ final class ShopAgainController extends Controller
                 ->with('status', 'These items are no longer available to order again.');
         }
         $reviewKey = 'marketplace_repeat_review.'.$buyer->id.'.'.$order->id;
+        $draftOwner = ShopAgain::draftOwner($buyer);
+        $draftKey = $draftOwner.':'.$order->id;
         if ($request->isMethod('GET')) {
             return response()->view('marketplace.shop-again', $again->page($request, $order, $buyer)
-                + ['attempt' => (string) Str::uuid(), 'review' => $request->session()->pull($reviewKey)])
+                + ['attempt' => (string) Str::uuid(), 'review' => $request->session()->pull($reviewKey), 'draftOwner' => $draftOwner, 'draftKey' => $draftKey])
                 ->header('Cache-Control', 'private, no-store');
         }
 
@@ -45,7 +52,7 @@ final class ShopAgainController extends Controller
         $seen = $request->session()->get('marketplace_repeat_additions', []);
         $key = $buyer->id.':'.$id.':'.$data['attempt'];
         if (in_array($key, $seen, true)) {
-            return redirect()->route('marketplace.public.cart');
+            return to_route('marketplace.public.cart')->with('repeat_finished', $draftKey);
         }
         $page = $again->page($request, $order, $buyer);
         try {
@@ -64,6 +71,6 @@ final class ShopAgainController extends Controller
         }
         $request->session()->put('marketplace_repeat_additions', array_slice([...$seen, $key], -40));
 
-        return redirect()->route('marketplace.public.cart')->with('status', 'Added to your bag.');
+        return to_route('marketplace.public.cart')->with('status', 'Added to your bag.')->with('repeat_finished', $draftKey);
     }
 }

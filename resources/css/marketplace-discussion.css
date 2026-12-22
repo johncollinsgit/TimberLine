@@ -27,6 +27,7 @@
 [data-discussion].film-comments .film-answer > details[open] > * { pointer-events:auto }
 [data-discussion] .film-answer > details[open] > form { position:relative; background:#faf9f5; padding:10px; border-radius:14px }
 [data-discussion].film-comments .film-answer [data-community-status] { grid-column:1/-1; color:#84382f; background:none; font-size:14px; padding:0 44px 4px 0 }
+.story-thread :is(#add-comment, .community-actions, .community-reply) { scroll-margin-block-start: 86px }
 .story-thread #comments .community-reply { border:0; padding:0 0 0 41px; margin:0 0 6px; background:none; overflow:visible }
 .story-thread #comments .community-reply .community-byline { display:block; border-radius:16px 16px 0 0; padding:9px 46px 0 13px; background:#efeee9; color:#252922; font-size:14px; overflow-wrap:anywhere }
 .story-thread #comments .community-reply .community-byline .craft-avatar { position:absolute; left:0; top:0 }

@@ -22,7 +22,7 @@
         @if($viewer)
             <h3 class="sr-only">Add a comment</h3>
             @include('marketplace.community.form', ['replyTo' => $post])
-        @else<a class="button secondary" href="{{ route('marketplace.public.account') }}">Sign in to comment</a>@endif
+        @else<a class="button secondary" href="{{ route('marketplace.public.account', ['role' => 'customer', 'return_to' => 'comment-'.$post->id]) }}">Sign in to comment</a>@endif
     </section>
 </div>
 @endsection

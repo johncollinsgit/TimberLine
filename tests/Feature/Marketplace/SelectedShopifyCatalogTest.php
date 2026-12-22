@@ -292,7 +292,7 @@ test('owners share individual variants with source price, inventory, photos and 
     $row->update(['snapshot' => $snapshot]);
     $this->get($this->host.'/shop?q=unrelated')->assertOk()->assertDontSee('Handmade bowl');
     $this->get($this->host.'/makers/selected-goods')->assertOk()->assertSee('/shop/store/'.$row->id)->assertSee('Handmade bowl');
-    $this->get($this->host.'/shop/store/'.$row->id)->assertOk()->assertSee('save it to your favorites')->assertDontSee('https://maker.example.test/products/bowl?variant=172');
+    $this->get($this->host.'/shop/store/'.$row->id)->assertOk()->assertSeeText('Preview only · Checkout unavailable')->assertDontSee('https://maker.example.test/products/bowl?variant=172');
     $other = Tenant::create(['name' => 'Independent shop', 'slug' => 'independent-shop']);
     expect(fn () => $row->sourceReference(new Maker(['id' => $this->maker->id + 1])))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
     $this->shop->update(['tenant_id' => $other->id]);

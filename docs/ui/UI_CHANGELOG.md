@@ -6,9 +6,17 @@ A shop owner can choose **Reply as maker** on a Short or longer video. Check the
 
 Use **Profile options** on a shopper’s page to block them. A private shopper can do this without setting a public name. **Friends** lists profiles you blocked and lets you unblock them. Threads and Shorts show only the comments available to the signed-in viewer. Counts, badges and links follow that same rule.
 
+## Maker & Basket · Return from a Shopify checkout · December 21, 2026
+
+Shoppers can check a payment after a link expires, see the item option and refund amount, then open the maker’s current products. A maker selling only through Shopify now has a working product section on mobile.
+
 ## Maker & Basket · Past market pages · December 21, 2026
 
 After closing, use **Write a recap** on the organizer dashboard. A shopper can read an approved recap and visit the featured maker directly. A short roster skips the search and city filters. A single maker gets a full-width row. Past dates hide old booth assignments and pickup instructions.
+
+## Maker & Basket · Save an option from a Short · December 21, 2026
+
+**Back to video** returns a shopper to the featured item after signing in and saving. Shopify products and Shorts now show the same private save. The saved list includes the photo, option, price, maker and a direct Unsave action.
 
 ## Maker & Basket · Saved finds and Top 8 · December 21, 2026
 
@@ -26,6 +34,10 @@ An idle checkout linked to a Stripe customer hides the order summary, email and 
 
 When the last pickup option closes on an open page, the item leaves the subtotal. **Visit shop** replaces the expired controls. If other items are available, the shopper can confirm the new subtotal with **Add remaining items**. The pickup terms use a chevron.
 
+## Maker & Basket · Back to a Short · December 21, 2026
+
+**Back to video** returns shoppers to the featured product and the moment they paused after asking the maker a private question. Canceling still takes them back to the product. The return button only appears in a conversation opened from the Short.
+
 ## Maker & Basket · Photo recovery · December 21, 2026
 
 When a maker or organizer reopens an unfinished post that had a photo, the editor shows **Reattach** and **Skip photo**. Editing text and refreshing again keep the reminder. The author can still submit a text-only post after choosing Skip photo. Market details wrap more evenly on phones.
@@ -33,6 +45,20 @@ When a maker or organizer reopens an unfinished post that had a photo, the edito
 ## Maker & Basket · Following · December 21, 2026
 
 Guests can sign in from Following or browse makers. After sign-in, shoppers return to their latest posts or local suggestions. Existing follows stay saved when a block hides a shop. Shoppers can still unfollow it.
+
+## Maker & Basket · Application review · December 22, 2026
+
+- Keep the space offer and booth assignment in reach. Collapse application answers and private scoring separately.
+- Return to the same application after a decision or validation error. Use the same chevron for expandable sections.
+
+## Maker & Basket · Returning to an order · December 22, 2026
+
+- Keep Orders, receipt and Shop again links through sign-in. Check access before showing purchase information.
+- Show the discounted item price in the native bag beside the original amount. Label the subtotal before savings.
+
+## Maker & Basket · Return to a discussion · December 22, 2026
+
+Signing in from a post now brings you back to its comment box or the heart you tapped. Sign-in never reacts for you. On wide screens the thread stays centered and the photo, name and comment controls share one row.
 
 ## Maker & Basket · Video notifications · December 21, 2026
 

@@ -50,27 +50,31 @@
                 @php
                     $toShop = $item->kind === 'maker_chat';
                     $sender = $shops->get($toShop ? $item->maker_id : $item->subject_id);
-                    $url = $toShop ? route('marketplace.public.maker.conversation', [$item->maker_id, $item->subject_id]) : route('marketplace.public.account.maker-messages', $item->subject_id);
                     $created = \Illuminate\Support\Carbon::parse($item->created_at);
                 @endphp
-                <li class="chat-notice">
-                    <a href="{{ $url }}">
-                        <span class="chat-photo" aria-hidden="true">
-                            @if($sender?->avatarUrl())
-                                <img alt="" width="44" height="44" src="{{ $sender->avatarUrl() }}" referrerpolicy="no-referrer">
-                            @else
-                                @include('marketplace.partials.icon',['name'=>'bell'])
-                            @endif
-                        </span>
-                        <span>
-                            <strong>{{ $sender?->name ?? 'Private message' }}</strong>
-                            <span>{{ $toShop ? $item->message : 'Sent you a message' }}</span>
-                            <span class="notice-reply">View conversation</span>
-                            <time datetime="{{ $created->toIso8601String() }}">{{ $created->diffInSeconds(now()) < 60 ? 'Just now' : $created->diffForHumans() }}</time>
-                        </span>
-                    </a>
+                <li @class(['chat-notice', 'chat-notice-unread' => !$item->read_at])>
+                    <form class="notice-chat-open" method="post" action="{{ route('marketplace.public.account.notifications.message', $item->event_key) }}">
+                        @csrf
+                        <input type="hidden" name="page" value="{{ $items->currentPage() }}">
+                        @if($messages)<input type="hidden" name="messages" value="1">@endif
+                        <button type="submit" class="notice-chat-row">
+                            <span class="chat-photo" aria-hidden="true">
+                                @if($sender?->avatarUrl())
+                                    <img alt="" width="44" height="44" src="{{ $sender->avatarUrl() }}" referrerpolicy="no-referrer">
+                                @else
+                                    @include('marketplace.partials.icon',['name'=>'bell'])
+                                @endif
+                            </span>
+                            <span class="notice-chat-summary">
+                                <strong>{{ $sender?->name ?? 'Private message' }}</strong>
+                                <span>{{ $toShop ? $item->message : 'Sent you a message' }}</span>
+                                <time datetime="{{ $created->toIso8601String() }}">{{ $created->diffInSeconds(now()) < 60 ? 'Just now' : $created->diffForHumans() }}</time>
+                            </span>
+                            <span class="notice-chat-label">Open message</span>
+                        </button>
+                    </form>
                     @unless($item->read_at)
-                        <form method="post" action="{{ route('marketplace.public.account.notifications.read', $item->event_key) }}">
+                        <form class="notice-chat-dismiss" method="post" action="{{ route('marketplace.public.account.notifications.read', $item->event_key) }}">
                             @csrf
                             @if($messages)<input type="hidden" name="messages" value="1">@endif
                             <button type="submit" aria-label="Unread. Mark as read" title="Mark as read">

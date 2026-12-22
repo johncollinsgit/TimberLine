@@ -31,6 +31,8 @@
     .mm-receipt .card-action { display:block; width:100%; margin:8px auto 0; min-height:44px; background:#fff; border:1px solid #cbd6ce; border-radius:9px; color:var(--leaf); font-size:15px; font-weight:600; cursor:pointer }
     .mm-receipt .card-action:hover { background:#f4f7f3 }
     #mm-card [hidden], #mm-refresh:not(:has(button)) { display:none }
+    #mm-card-progress { margin:0; color:var(--muted); text-align:center; font-size:14px }
+    #mm-card-progress:not(:empty) { margin-bottom:8px }
     /* The payment step has a single order summary. On a phone the shopper can fold it away. */
     .market-public-site body.mm-paying {
         --checkout-width:1056px; --inset:clamp(16px,5vw,24px);
@@ -262,12 +264,14 @@
         @endif
         <div id="mm-stripe"></div>
         <div role="alert" id="mm-card-error" aria-atomic="true"></div>
+        <p role="status" id="mm-card-progress"></p>
         <button class="button" disabled>
             <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
                 <rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/>
             </svg>
             Place order · {{ $money($totals['total']) }}
         </button>
+        <button type="button" class="button" id="mm-card-status" hidden>Check payment status</button>
         <a class="button" href="{{ route('marketplace.public.checkout.status', $attempt->uuid) }}" id="mm-card-retry" hidden>Reload card form</a>
     </form>
     @push('scripts')
@@ -287,6 +291,8 @@
         const error = document.getElementById('mm-card-error');
         const form = document.getElementById('mm-card');
         const check = document.getElementById('mm-refresh');
+        const progress = document.getElementById('mm-card-progress');
+        const statusButton = document.getElementById('mm-card-status');
         const button = form.querySelector('button.button');
         const email = document.getElementById('mm-email');
         const express = document.getElementById('mm-express');
@@ -298,30 +304,46 @@
         const mounted = performance.now();
         const remaining = () => Number(clock.dataset.left)*1000 - Math.max(elapsed+performance.now()-mounted, Date.now()-started);
         let submitting = false;
+        let reconciling = false;
+        let confirmationTimer;
         const resume = document.getElementById('mm-resume');
         const locked = () => resume && !resume.hidden;
+        const checkPayment = () => {
+            if (reconciling) return;
+            reconciling = submitting = true;
+            clearTimeout(confirmationTimer);
+            button.disabled = true;
+            express.inert = true;
+            statusButton.hidden = true;
+            progress.textContent = 'Checking payment status…';
+            check.submit();
+        };
+        statusButton.addEventListener('click', checkPayment);
         const updateClock = () => {
             const left = Math.max(0, Math.ceil(remaining()/1000));
             clock.textContent = Math.floor(left/60) + ':' + String(left%60).padStart(2,'0');
-            if (left || locked()) return;
+            if (left || locked() || sheetOpen) return;
             clearInterval(ticker);
             button.disabled = true;
             express.inert = true;
-            if (!submitting) {
-                submitting = true;
-                check.submit();
-            }
+            if (!submitting) checkPayment();
         };
         const ticker = setInterval(updateClock, 1000);
         window.addEventListener('pageshow', updateClock);
         document.addEventListener('visibilitychange', updateClock);
         const retry = () => {
+            if (reconciling) return;
+            clearTimeout(confirmationTimer);
+            if (!statusButton.hidden && cardReady) button.hidden = false;
+            statusButton.hidden = true;
+            progress.textContent = '';
             submitting = false;
             if (remaining() <= 0) return updateClock();
             express.inert = false;
             button.disabled = !cardReady || button.hidden;
         };
         const unavailable = () => {
+            cardReady = false;
             error.textContent = 'Card form unavailable.';
             button.disabled = true;
             button.hidden = true;
@@ -330,7 +352,7 @@
         };
         if (new URLSearchParams(location.search).has('returned')) {
             history.replaceState({}, '', location.pathname);
-            check.submit();
+            checkPayment();
             return;
         }
         // A restored tab must recheck the current shopper before revealing saved cards.
@@ -389,7 +411,7 @@
             if (document.hidden) conceal();
         }
         const poll = setInterval(async () => {
-            if (locked()) return;
+            if (locked() || reconciling) return;
             try {
                 const response = await fetch(location.pathname,{headers:{Accept:'application/json'},cache:'no-store'});
                 const state = response.ok ? await response.json() : {};
@@ -449,6 +471,7 @@
             button.disabled = true;
             express.inert = true;
             error.textContent = '';
+            progress.textContent = 'Checking checkout…';
             const fail = message => {
                 error.textContent = message;
                 wallet?.paymentFailed({reason: 'fail', message});
@@ -469,9 +492,11 @@
                 }
             }
             @if(isset($attempt->snapshot['pilot_factor_version']) || isset($card['stripe_customer']))
+            const access = new AbortController();
+            const accessTimeout = setTimeout(() => access.abort(), 8000);
             try {
                 const response = await fetch(@js(route('marketplace.public.checkout.check-access', $attempt->uuid)), {
-                    method:'POST', headers:{Accept:'application/json','X-CSRF-TOKEN':form.elements._token.value}, cache:'no-store'
+                    method:'POST', headers:{Accept:'application/json','X-CSRF-TOKEN':form.elements._token.value}, cache:'no-store', signal:access.signal
                 });
                 if ([403,404,409,419].includes(response.status)) {
                     wallet?.paymentFailed();
@@ -481,24 +506,33 @@
                 if (!response.ok || (await response.json()).approved !== true) throw new Error();
             } catch {
                 return fail('We couldn’t check your bag. Please try again.');
+            } finally {
+                clearTimeout(accessTimeout);
             }
             @endif
             if (remaining() <= 0) {
                 wallet?.paymentFailed();
-                return check.submit();
+                return checkPayment();
             }
+            progress.textContent = 'Confirming payment…';
+            confirmationTimer = setTimeout(() => {
+                progress.textContent = 'Still waiting for confirmation';
+                button.hidden = true;
+                statusButton.hidden = false;
+            }, 12000);
             try {
                 const result = await stripe.confirmPayment({elements, redirect:'if_required', confirmParams:{
                     return_url:location.origin + location.pathname,
                     payment_method_data:{billing_details:{email:email.value.trim()}}
                 }});
+                if (reconciling) return;
                 if (result.error && ['validation_error','card_error'].includes(result.error.type)) {
                     return fail(result.error.message || 'Check your payment details.');
                 }
             } catch {
                 // The bank may have approved the hold. Reconcile before permitting another attempt.
             }
-            check.submit();
+            checkPayment();
         };
         form.addEventListener('submit', event => {
             event.preventDefault();

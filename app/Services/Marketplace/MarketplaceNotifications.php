@@ -129,15 +129,48 @@ class MarketplaceNotifications
             $message ? 'Your shop received a private message.' : 'A shopper invited your shop to start a conversation.', subject: $thread);
     }
 
-    public function readConversation(Identity $reader, bool $fromMaker, int $maker, int $thread, array $displayed): void
+    public function readConversation(Identity $reader, bool $fromMaker, int $maker, int $thread, array $displayed, bool $includeInvite = true): void
     {
         $kind = $fromMaker ? 'maker_chat' : 'shopper_chat';
         $keys = array_map(fn ($id) => $this->deliveryKey($kind, (string) $id), $displayed);
-        if ($fromMaker) {
+        if ($fromMaker && $includeInvite) {
             $keys[] = $this->deliveryKey($kind, 'invite:'.$thread);
         }
         $this->inbox($reader)->where('kind', $kind)->where('subject_id', $fromMaker ? $thread : $maker)
             ->whereIn('event_key', $keys)->whereNull('read_at')->update(['read_at' => now()]);
+    }
+
+    public function conversationDestination(Identity $reader, string $key): ?array
+    {
+        $notice = $this->inbox($reader)->where('event_key', $key)->whereIn('kind', ['maker_chat', 'shopper_chat'])->first();
+        if (! $notice) {
+            return null;
+        }
+
+        $toShop = $notice->kind === 'maker_chat';
+        $thread = DB::table('marketplace_maker_conversations')
+            ->when($toShop,
+                fn ($q) => $q->where('id', $notice->subject_id)->where('maker_id', $notice->maker_id),
+                fn ($q) => $q->where('identity_id', $reader->id)->where('maker_id', $notice->subject_id))
+            ->first();
+        if (! $thread) {
+            return null;
+        }
+
+        $route = $toShop ? 'marketplace.public.maker.conversation' : 'marketplace.public.account.maker-messages';
+        $params = ['id' => $thread->maker_id] + ($toShop ? ['threadId' => $thread->id] : []);
+        if ($toShop && hash_equals($key, $this->deliveryKey('maker_chat', 'invite:'.$thread->id))) {
+            return [$route, $params];
+        }
+
+        // Existing notice keys are derived from the incoming message ID. Search only this
+        // recipient's conversation, skip newer writes, and never load any message text.
+        $message = DB::table('marketplace_maker_messages')->select('id')
+            ->where('conversation_id', $thread->id)->where('from_maker', ! $toShop)
+            ->where('created_at', '<=', $notice->created_at)->lazyByIdDesc()
+            ->first(fn ($row) => hash_equals($key, $this->deliveryKey($notice->kind, (string) $row->id)));
+
+        return $message ? [$route, $params + ['message' => $message->id]] : null;
     }
 
     public function organizerChat(int $recipient, bool $asTeam, int $thread, int $line): void

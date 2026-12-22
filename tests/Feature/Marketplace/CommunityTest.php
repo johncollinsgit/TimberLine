@@ -1,5 +1,6 @@
 <?php
 
+use App\Mail\MarketplaceSignInMail;
 use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\CommunityPhoto;
@@ -85,6 +86,21 @@ describe('maker workspace posts', function (): void {
             };
             if (getenv('STUDIO_RECOVERY_FIXTURES')) {
                 $this->withVite();
+            }
+            $mine = $this->get($this->community.'/mine')->assertOk();
+            expect($mine->headers->hasCacheControlDirective('no-store'))->toBeTrue();
+            $scope = $organizer ? 'event-'.$this->event->id : 'shop-'.$this->maker->id;
+            $foreign = $organizer ? 'shop-'.$this->maker->id : 'event-'.$this->event->id;
+            $mine->assertSee('data-workspace="'.$scope.'"', false)->assertDontSee('data-workspace="'.$foreign.'"', false);
+            if ($organizer) {
+                $mine->assertSeeText('Apr 10 · 10 am EDT');
+            }
+            $capture($mine, 'drafts');
+            if ($organizer) {
+                $capture($this->get($url.'?introduce='.$this->maker->id)->assertOk(), 'introduction');
+                $this->travelTo($this->event->ends_at->addMinute());
+                $capture($this->get($url)->assertOk()->assertSee('Market recap'), 'recap');
+                $this->travelTo(\Illuminate\Support\Carbon::parse('2027-04-08 12:00:00', 'UTC'));
             }
             $page = $this->get($url)->assertOk()->assertSee('data-skip-photo');
             $capture($page, 'start');
@@ -792,4 +808,100 @@ test('blocked comments stop affecting inbox counts and page boundaries in thread
     $this->get($link)->assertRedirect($thread.'?page=1#community-'.$last->id);
     $this->getJson($url)->assertOk()->assertJsonPath('total', 20)->assertJsonPath('next', null)->assertJsonPath('comments.19.url', $link);
     expect(CommunityEntry::forFeed($this->shopper)->findOrFail($root->id)->replies_count)->toBe(20);
+});
+
+test('guest discussion sign-in restores a visible target and never reacts on the shopper’s behalf', function (string $target) {
+    \Illuminate\Support\Facades\Mail::fake();
+    config(['marketplace.basket_design_preview' => true]);
+    $export = function ($response, $name) {
+        if (getenv('DISCUSSION_LOGIN_FIXTURES') === '1') {
+            $folder = storage_path('framework/testing/basket-review');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($folder);
+            file_put_contents($folder.'/discussion-login-'.$name.'.html', $response->getContent());
+        }
+    };
+    if (getenv('DISCUSSION_LOGIN_FIXTURES') === '1') {
+        $this->withVite();
+    }
+    $make = fn ($parent = null) => CommunityEntry::create([
+        'request_key' => (string) Str::uuid(), 'identity_id' => $this->other->id, 'actor_kind' => 'customer',
+        'public_name' => 'Mae', 'body' => $parent ? 'Find us near the flower stall.' : 'The first batch of speckled cups is out of the kiln.',
+        'parent_id' => $parent?->id, 'status' => 'published', 'published_at' => now()->subMinute(),
+    ]);
+    $post = $make();
+    if ($target === 'reply') {
+        foreach (range(1, 20) as $i) {
+            $make($post);
+        }
+    }
+    $reply = $make($post);
+    $thread = $this->community.'/posts/'.$post->id;
+    $guest = $this->get($thread.($target === 'reply' ? '?page=2' : ''))->assertOk()
+        ->assertSee('return_to=comment-'.$post->id, false)->assertSee('return_to=entry-'.$post->id, false)
+        ->assertSee('return_to=entry-'.$reply->id, false);
+    $intent = ['role' => 'customer', 'return_to' => match ($target) {
+        'post' => 'entry-'.$post->id, 'reply' => 'entry-'.$reply->id, default => 'comment-'.$post->id,
+    }];
+    $login = $this->market.'/account?'.http_build_query($intent);
+    $entry = $this->get($login)->assertOk()->assertSee('You’ll return to the discussion.')
+        ->assertSee('name="return_to" value="'.$intent['return_to'].'"', false);
+    $this->get($this->market.'/join/shopper?'.http_build_query($intent))->assertOk()
+        ->assertSee('name="return_to" value="'.$intent['return_to'].'"', false);
+    if ($target === 'password') {
+        $password = 'example-for-test';
+        \App\Models\Marketplace\IdentityFactor::create(['identity_id' => $this->shopper->id, 'version' => 1,
+            'password_hash' => \Illuminate\Support\Facades\Hash::make($password)]);
+        $credentials = [...$intent, 'email' => $this->shopper->email];
+        $this->from($login)->post($this->market.'/account/password', [...$credentials, 'password' => 'wrong'])
+            ->assertRedirect($login)->assertSessionHasErrors('email');
+        $this->get($login)->assertOk()->assertSee('name="return_to" value="'.$intent['return_to'].'"', false);
+        $this->post($this->market.'/account/password', [...$credentials, 'password' => $password])
+            ->assertRedirect($thread.'#add-comment');
+        $this->assertDatabaseCount('marketplace_community_likes', 0);
+
+        return;
+    }
+    $this->post($this->market.'/account/link', [...$intent, 'email' => $this->shopper->email, 'entry' => 'signin'])->assertRedirect($login);
+    $link = \Illuminate\Support\Facades\Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl;
+    $this->get($link)->assertOk()->assertSee('name="return_to" value="'.$intent['return_to'].'"', false);
+    if ($target === 'blocked') {
+        DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $this->shopper->id, 'high_id' => $this->other->id, 'low_blocked' => true]);
+    } elseif ($target === 'withdrawn') {
+        $post->update(['status' => 'withdrawn']);
+    }
+    $response = $this->post($link);
+    $this->assertDatabaseCount('marketplace_community_likes', 0);
+    expect(CommunityEntry::count())->toBe($target === 'reply' ? 22 : 2);
+    if (in_array($target, ['blocked', 'withdrawn'], true)) {
+        $response->assertRedirect($this->market.'/stories')->assertSessionHas('status', 'This discussion is no longer available.');
+
+        return;
+    }
+    if ($target === 'reply') {
+        $response->assertRedirect($this->community.'/entries/'.$reply->id);
+        $this->get($response->headers->get('Location'))->assertRedirect($thread.'?page=2#community-'.$reply->id);
+
+        return;
+    }
+    $response->assertRedirect($thread.($target === 'post' ? '#story-actions-'.$post->id : '#add-comment'));
+    $signed = $this->get($thread)->assertOk()->assertSee('id="add-comment"', false)->assertSee('id="story-actions-'.$post->id.'"', false);
+    if ($target === 'comment') {
+        $draft = ['request_key' => (string) Str::uuid(), 'actor' => 'customer', 'body' => 'Will you bring a blue cup?'];
+        $this->postJson($thread.'/comments', $draft)->assertStatus(202);
+        $this->postJson($thread.'/comments', $draft)->assertStatus(202);
+        $saved = CommunityEntry::where('identity_id', $this->shopper->id)->sole();
+        expect($saved->parent_id)->toBe($post->id)->and($saved->status)->toBe('pending');
+    }
+    if ($target === 'comment' && getenv('DISCUSSION_LOGIN_FIXTURES') === '1') {
+        $export($guest, 'guest');
+        $export($entry, 'login');
+        $export($signed, 'signed');
+        $export($this->get($this->market.'/account')->assertOk(), 'account');
+    }
+})->with(['post', 'comment', 'blocked', 'withdrawn', 'reply', 'password']);
+
+test('discussion destinations reject malformed identifiers and external URLs', function () {
+    foreach (['comment-0', 'entry-01', 'comment-2?next=3', 'entry-1/2', 'https://example.test', ['comment-4'], "entry-2\n"] as $bad) {
+        expect(\App\Services\Marketplace\MemberSession::shopperIntent(['return_to' => $bad]))->toBe([]);
+    }
 });

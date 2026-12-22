@@ -3863,7 +3863,8 @@ test('a signed maker sale keeps the same sale price from the bag to the frozen p
     $agreements = app(\App\Services\Marketplace\MakerAgreement::class);
     $offer = $agreements->review($f['maker'], $f['identity'])['agreements']->first();
     $agreements->accept($f['maker'], $f['identity'], $f['rate']->id, $offer['digest']);
-    $this->get($base.'/cart')->assertOk()->assertSee('Save $5.00 from Native Maker')->assertSee('$51.00');
+    $this->get($base.'/cart')->assertOk()->assertSee('Save $5.00 from Native Maker')
+        ->assertSeeInOrder(['Before savings', '$50.00', 'After savings', '$45.00', 'Items before savings', '$50.00', 'Market savings', '$5.00', 'Before tax', '$51.00']);
     $refunds = [];
     $state = 'complete';
     nativeMarketFake($f, $refunds, $state);

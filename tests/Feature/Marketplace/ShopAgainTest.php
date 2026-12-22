@@ -1,7 +1,9 @@
 <?php
 
+use App\Mail\MarketplaceSignInMail;
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
@@ -24,7 +26,9 @@ use App\Services\Marketplace\MarketplaceHostedShopify;
 use App\Services\Marketplace\MarketplaceRates;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -138,9 +142,14 @@ test('a retained tool uses the current discount and a candle suggestion stays ou
         ->assertSee('Ship to me')->assertSee('Pair it with a candle')->assertSee($this->candle->title)->assertSee('$21.60')
         ->assertDontSee($this->other->title)->assertSee('data-repeat-item="1350"', false);
     shopAgainCapture('form', $page);
+    $companion = $this->get($this->base.'/products/'.$this->candle->slug)->assertOk()
+        ->assertSee('data-repeat-return="'.$page->viewData('draftOwner').'"', false)->assertDontSee($this->again, false);
+    shopAgainCapture('companion', $companion);
     $payload = shopAgainForm($page);
     $this->post($this->again, $payload)->assertRedirect($this->bag);
     $bag = $this->get($this->bag)->assertOk()->assertSee($this->tool->title)->assertDontSee($this->candle->title);
+    $bag->assertSee('data-repeat-finished="'.$page->viewData('draftKey').'"', false)
+        ->assertSeeInOrder(['Before savings', '$15.00', 'After savings', '$13.50', 'Items before savings', '$15.00', 'Market savings', '$1.50', 'Before tax', '$19.50']);
     shopAgainCapture('bag', $bag);
     expect($bag->viewData('prices')['shipping']['discount'])->toBe(150)
         ->and($bag->viewData('groups')['shipping']['subtotal_cents'])->toBe(1500);
@@ -152,10 +161,98 @@ test('a retained tool uses the current discount and a candle suggestion stays ou
     Http::assertNothingSent();
 });
 
+test('a signed-out buyer returns to the same order without replaying a shopping action', function (string $target, string $method) {
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    Mail::fake();
+    $this->flushSession();
+    $account = $this->base.'/account';
+    $path = match ($target) {
+        'again' => $this->again,
+        'receipt' => $this->receipt,
+        'orders' => $account.'/orders',
+    };
+    $context = ['role' => 'customer', 'return_to' => $target.($target === 'orders' ? '' : '-'.$this->order->id)];
+    $login = $account.'?'.http_build_query($context);
+    $guest = $this->get($path);
+    $guest->assertRedirect($login);
+    $view = $this->get($login)->assertOk()->assertSee('name="return_to" value="'.$context['return_to'].'"', false)
+        ->assertDontSee($this->order->number)->assertDontSee($this->tool->title)->assertDontSee($this->buyer->email);
+    shopAgainCapture('login-'.$target, $view);
+    $alternative = $this->get($login.'&access=email')->assertOk()->assertSee('name="return_to" value="'.$context['return_to'].'"', false);
+    shopAgainCapture('email-'.$target, $alternative);
+    $email = $this->buyer->email;
+    if ($target === 'again') {
+        $this->tool->update(['price_cents' => 1800]);
+    }
+    if ($method === 'password') {
+        IdentityFactor::create(['identity_id' => $this->buyer->id, 'version' => 1, 'password_hash' => Hash::make('local-only-example')]);
+        $this->from($login)->post($account.'/password', [...$context, 'email' => $email, 'password' => 'mistyped'])->assertRedirect($login);
+        $result = $this->post($account.'/password', [...$context, 'email' => $email, 'password' => 'local-only-example']);
+    } else {
+        $this->post($account.'/link', [...$context, 'email' => $email, 'entry' => 'signin'])->assertRedirect($login);
+        $link = Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl;
+        $this->flushSession();
+        $this->get($link)->assertOk()->assertSee('name="return_to" value="'.$context['return_to'].'"', false);
+        parse_str(parse_url($link, PHP_URL_QUERY), $fields);
+        $result = $this->post(strtok($link, '?'), ['role' => 'customer', ...$fields]);
+    }
+    $result->assertRedirect($path);
+    $page = $this->get($path)->assertOk();
+    if ($target === 'again') {
+        $page->assertSee('$16.20 each')->assertSee('Last time $14.00');
+    }
+    shopAgainCapture('resumed-'.$target, $page);
+    expect(session('marketplace_cart', []))->toBe([])->and(Order::count())->toBe(1)->and(StockReservation::count())->toBe(0);
+})->with(['receipt', 'again', 'orders'])->with(['password', 'email']);
+
+test('a private order link never grants access or adds to a bag', function (string $case) {
+    $account = $this->base.'/account';
+    $target = 'again-'.$this->order->id;
+    $this->flushSession();
+    $this->get($this->again)->assertRedirect($account.'?role=customer&return_to='.$target);
+    $member = $case === 'wrong member' ? $this->seller : $this->buyer;
+    if ($case === 'paused') {
+        config(['marketplace.shop_again' => false]);
+    } elseif ($case === 'guest receipt') {
+        $this->order->update(['identity_id' => null]);
+    } elseif ($case === 'refunded') {
+        $this->line->update(['refunded_quantity' => $this->line->quantity]);
+    }
+    IdentityFactor::create(['identity_id' => $member->id, 'version' => 1, 'password_hash' => Hash::make('local-only-example')]);
+    $login = $this->post($account.'/password', ['role' => 'customer', 'return_to' => $target, 'email' => $member->email, 'password' => 'local-only-example']);
+    if ($case === 'wrong member') {
+        $login->assertRedirect($account.'/orders')->assertSessionHas('status');
+        $this->get($account.'/orders')->assertOk()->assertDontSee($this->order->number)->assertDontSee($this->tool->title);
+    } elseif ($case === 'refunded') {
+        $login->assertRedirect($this->again);
+        $this->get($this->again)->assertRedirect($this->receipt)->assertSessionHas('status');
+    } else {
+        $login->assertRedirect($this->receipt);
+        $this->get($this->receipt)->assertOk()->assertDontSee('Shop again');
+    }
+    expect(session('marketplace_cart', []))->toBe([])->and(Order::count())->toBe(1);
+})->with(['wrong member', 'paused', 'guest receipt', 'refunded']);
+
+test('only allow a read-only account destination after sign-in', function () {
+    $session = \App\Services\Marketplace\MemberSession::class;
+    foreach (['again-0', 'receipt--2', 'orders/2', 'again-1?add=1', 'https://outside.test', 'receipt-2#pay', ['orders']] as $view) {
+        expect($session::shopperIntent(['return_to' => $view]))->toBe([]);
+    }
+    $account = $this->base.'/account?role=customer&return_to=';
+    $this->get($account.'receipt-'.$this->order->id)->assertRedirect($this->receipt);
+    $this->get($account.'again-'.$this->order->id)->assertRedirect($this->again);
+    $this->get($account.'orders')->assertRedirect($this->base.'/account/orders');
+    $this->get($account.'receipt-9999999')->assertRedirect($this->base.'/account/orders');
+    expect(session('marketplace_cart', []))->toBe([]);
+});
+
 test('only the signed-in buyer may open or submit an order', function (): void {
     $payload = shopAgainForm($this->get($this->again)->assertOk());
     $this->flushSession();
-    $this->get($this->again)->assertForbidden();
+    $this->getJson($this->again)->assertForbidden();
+    $this->getJson($this->receipt)->assertForbidden();
     $this->post($this->again, $payload)->assertForbidden();
     $this->withSession(['marketplace_identity' => $this->seller->id])->get($this->again)->assertNotFound();
     $this->post($this->again, $payload)->assertNotFound();
@@ -221,6 +318,13 @@ test('newly unavailable merchandise and a paused store cannot be added from a sa
     $this->get($this->again)->assertOk()->assertSee('Checkout is paused')->assertDontSee('Add to bag')->assertDontSee('Pair it with a candle');
     $this->postJson($this->again, $payload)->assertUnprocessable()->assertJsonValidationErrors('items');
     expect(session('marketplace_cart', []))->toBe([]);
+});
+
+test('a multi-item repeat review retains an explicit include control when only one item can be added', function (): void {
+    $second = shopAgainPurchase($this->order, $this->other, 1200);
+    $this->tool->levels()->update(['quantity' => 0]);
+    $this->get($this->again)->assertOk()
+        ->assertSee('data-include name="items['.$second->id.'][include]"', false)->assertSee('No delivery available');
 });
 
 test('retained quantities and a changed promotion need fresh choices and omitted items stay out', function (): void {
@@ -453,6 +557,26 @@ test('a changed listing or variant cannot substitute for the original item', fun
     $this->get($this->again)->assertOk()->assertSee('Add to bag');
     $this->tool->update(['shopify_variant_gid' => 'gid://shopify/ProductVariant/9']);
     $this->get($this->again)->assertOk()->assertDontSee('Add to bag');
+});
+
+test('a refill goes into the bag separately and offers a private way to resume the original review', function () {
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $review = $this->get($this->again)->assertOk()->assertSee('View candle');
+    $this->post($this->bag.'/add', ['listing_id' => $this->candle->id, 'quantity' => 1, 'group' => 'shipping'])
+        ->assertRedirect($this->bag);
+    $bag = $this->get($this->bag)->assertOk()->assertSeeText($this->candle->title)->assertDontSeeText($this->tool->title)
+        ->assertSee('data-repeat-return="'.$review->viewData('draftOwner').'" data-repeat-bag hidden', false)
+        ->assertDontSee($this->again, false);
+    shopAgainCapture('companion-bag', $bag);
+    $current = $this->get($this->again)->assertOk()->assertSeeText('View bag')->assertDontSeeText('View candle');
+    expect(shopAgainForm($current)['items'])->toHaveCount(1);
+    $cart = session('marketplace_cart');
+    expect(array_column($cart, 'listing_id'))->toBe([$this->candle->id])
+        ->and(Checkout::count())->toBe(1);
+    $this->flushSession();
+    $this->withSession(['marketplace_cart' => $cart])->get($this->bag)->assertOk()->assertDontSee('data-repeat-bag');
 });
 
 test('a tool can pair with a named scent or soap refill from its maker without adding it', function () {

@@ -18,6 +18,7 @@
     $alerts = $identity && \Illuminate\Support\Facades\DB::table('marketplace_alert_subscriptions')->where(['maker_id'=>$maker->id,'identity_id'=>$identity->id])->exists();
 @endphp
 <article class="mm-profile">
+    @include('marketplace.partials.repeat-return')
     <header class="mm-profile-header">
         <div class="mm-profile-cover">@if($cover)<img src="{{ $cover }}" alt="" fetchpriority="high" width="1280" height="360">@endif</div>
         <div class="mm-profile-identity">
@@ -103,7 +104,8 @@
             @endif
             @endif
             @if($section === 'products' || $section === 'overview')
-            @if($section === 'products' || $listings->isNotEmpty() || $storeGoods->isNotEmpty() || !empty($everbranchCollection))
+            @php($hasCatalog = $listings->isNotEmpty() || $storeGoods->isNotEmpty() || !empty($everbranchCollection))
+            @if($section === 'products' || $hasCatalog || $storeProducts->total())
             <section class="mm-profile-panel" id="maker-goods"><div class="mm-profile-section-title"><h2>Products</h2>@if($section === 'overview')<a href="{{ route('marketplace.public.maker', ['slug' => $maker->slug, 'section' => 'products', ...($visitor ? ['visitor'=>1] : [])]) }}">All products</a>@endif</div>
                 @if($listings->isNotEmpty() || $storeGoods->isNotEmpty())
                     <div class="market-product-grid">
@@ -123,9 +125,9 @@
                     @else<p>This collection has no public products yet.</p>@endif
                 </div>
             @endif
+                @include('marketplace.partials.store-products', ['profileOnly' => !$hasCatalog])
             </section>
             @endif
-            @include('marketplace.partials.store-products')
             @endif
             @if($section === 'markets')@include('marketplace.partials.market-tour')@endif
             @if($section === 'overview' && $portfolio->isNotEmpty())

@@ -100,6 +100,17 @@ beforeEach(function () {
 
             return Http::response(['data' => ['cart' => ($state->missingCart ?? false) ? null : $cart]]);
         }
+        if (isset($state->newPrice) && str_starts_with($query, 'query SelectedCatalogVariant(')) {
+            expect($request->url())->toBe('https://'.$domain.'/admin/api/2026-10/graphql.json')
+                ->and($request->header('X-Shopify-Access-Token'))->toBe(['retail-fixture'])
+                ->and($request['variables']['id'])->toBe('gid://shopify/ProductVariant/88');
+
+            return Http::response(['data' => ['shop' => ['myshopifyDomain' => $domain, 'currencyCode' => 'USD'],
+                'productVariant' => ['legacyResourceId' => '88', 'title' => 'Sea glass', 'availableForSale' => true,
+                    'price' => $state->newPrice, 'inventoryItem' => ['legacyResourceId' => '115', 'tracked' => false],
+                    'product' => ['legacyResourceId' => '90', 'title' => 'Blue cup', 'status' => 'ACTIVE',
+                        'onlineStoreUrl' => 'https://'.$domain.'/products/blue-cup']]]]);
+        }
         expect($request->url())->toBe('https://'.$domain.'/admin/api/2026-10/graphql.json')->and($request->header('X-Shopify-Access-Token'))->toBe(['admin-fixture']);
         if ($query === MarketplaceHostedShopify::WALLET) {
             return Http::response(['data' => ['shop' => ['id' => 'gid://shopify/Shop/112', 'myshopifyDomain' => $domain,
@@ -149,7 +160,7 @@ it('continues from the selected store option to its own authorized Shopify cart'
     $preview = $this->base.'/shop/store/'.$large->id;
     $card->assertSee($preview.'"', false)->assertDontSee($this->base.'/shop/store/'.$this->row->id.'"', false);
     $this->get($preview)->assertOk()->assertSee('>Large</a>', false)->assertSee('>Small</a>', false)
-        ->assertSee('save it to your favorites')->assertDontSee('Continue to Shopify checkout');
+        ->assertSeeText('Preview only · Checkout unavailable')->assertDontSee('Continue to Shopify checkout');
     $this->withSession(['marketplace_identity' => $this->owner->id])->post($this->base.'/maker/'.$this->maker->id.'/selected-catalog/'.$large->id.'/fulfillment', ['accept' => 1, 'terms' => \App\Services\Marketplace\StoreOrderChannels::terms()])->assertRedirect()->assertSessionHasNoErrors();
     $this->withSession(['marketplace_identity' => $this->buyer->id])->get($preview)->assertOk()->assertSee($preview.'/checkout', false);
     $this->post($preview.'/checkout', ['key' => $this->key, 'quantity' => 2])->assertRedirect('https://connected-channel.myshopify.com/checkout/fixture');
@@ -249,7 +260,8 @@ it('resumes only the original buyer’s cart and leaves legacy receipts readable
     $this->state->revoked = true;
     $this->post($receipt.'/resume')->assertRedirect($receipt)->assertSessionHasErrors('checkout');
     config(['marketplace.order_channels' => []]);
-    $this->get($receipt)->assertOk()->assertSee('Blue cup')->assertDontSee('Return to Shopify checkout');
+    $this->get($receipt)->assertOk()->assertSee('Blue cup')->assertDontSee('Return to Shopify checkout')
+        ->assertSee('Check status')->assertSee('Back to bag');
     $this->post($receipt.'/resume')->assertRedirect($receipt)->assertSessionHasErrors('checkout');
     expect($this->state->carts)->toBe(1)->and($checkout->fresh()->snapshot)->toBe($snapshot);
 });
@@ -271,9 +283,11 @@ it('resumes a guest bag only in its own session with every original variant stil
     $this->post($this->base.'/cart/store/checkout', ['group' => array_key_first($groups), 'key' => $key])->assertRedirect('https://connected-channel.myshopify.com/checkout/fixture');
     $receipt = $this->base.'/account/shop-orders/'.$key;
     $this->post($receipt.'/resume')->assertRedirect('https://connected-channel.myshopify.com/checkout/resumed');
+    $this->get($this->base.'/account/shop-orders')->assertOk()->assertSee('My bag')->assertSee($key);
     $second->update(['visible' => false]);
     $this->post($receipt.'/resume')->assertRedirect($receipt)->assertSessionHasErrors('checkout');
     $this->withSession(['marketplace_cart_owner' => Str::random(64)])->post($receipt.'/resume')->assertNotFound();
+    $this->get($this->base.'/account/shop-orders')->assertOk()->assertDontSee($key)->assertSee('Explore the shop');
     expect(Checkout::sole()->identity_id)->toBeNull()->and($this->state->carts)->toBe(1);
 });
 
@@ -352,6 +366,7 @@ it('takes an attributed Shopify checkout only with maker terms and recognizes on
     $this->state->subtotal = '0.00';
     ($this->send)()->assertNoContent();
     expect($commission->fresh()->result['fee_cents'])->toBe(0)->and($commission->fresh()->status)->toBe('reversed');
+    $this->get($receipt)->assertOk()->assertSeeText('Refunded $44.50')->assertSeeText('$0.00')->assertDontSee('/resume');
     $this->withSession(['marketplace_identity' => $this->owner->id])->get($receipt)->assertNotFound();
     $this->get($this->base.'/maker/'.$this->maker->id.'/channel-orders')->assertOk()->assertSee('#100');
 });
@@ -588,4 +603,64 @@ it('expires only abandoned channel carts and finished deliveries and preserves p
     $event->update(['status' => 'processed', 'processed_at' => now()]);
     $privacy->prune();
     expect(Checkout::orderBy('id')->pluck('id')->all())->toBe([$paid->id, $other->id])->and(PaymentEvent::count())->toBe(1);
+});
+
+it('shows the original option and way back for open, expired and partially refunded Shopify checkouts', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    $capture = getenv('SHOP_RECEIPT_FIXTURES');
+    if ($capture) {
+        $this->withVite();
+    }
+    $save = function ($view, $page) use ($capture) {
+        $page->assertOk();
+        expect($page->headers->get('Cache-Control'))->toContain('private', 'no-store');
+        if ($capture) {
+            $path = storage_path('framework/testing/basket-review');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($path);
+            file_put_contents($path.'/shop-receipt-'.$view.'.html', $page->getContent());
+        }
+    };
+    $this->maker->update(['name' => 'Ash Studio', 'image_url' => '/images/marketplace/categories/ceramics.jpg']);
+    $this->row->update(['snapshot' => [...$this->row->snapshot, 'option' => 'Sea glass']]);
+    ($this->buy)()->assertRedirect();
+    $list = $this->base.'/account/shop-orders';
+    $url = $list.'/'.$this->key;
+    $checkout = Checkout::sole();
+    $save('pending', $pending = $this->get($url));
+    $checkout->update(['expires_at' => now()->subHour()]);
+    $save('expired', $expired = $this->get($url));
+    $this->post($url.'/resume')->assertRedirect($url)->assertSessionHasErrors('checkout');
+    $this->get($url)->assertOk()->assertSeeText('Check status')->assertSeeText('Back to bag')->assertDontSee('Return to Shopify checkout');
+    $expiredList = $this->get($list);
+    ($this->send)()->assertNoContent();
+    $paid = $this->get($url);
+    $this->state->payment = 'PARTIALLY_REFUNDED';
+    $this->state->units = 1;
+    $this->state->refunded = '20.00';
+    $this->state->subtotal = '20.00';
+    ($this->send)()->assertNoContent();
+    $save('refund', $refund = $this->get($url));
+    $save('index', $index = $this->get($list));
+    $this->state->newPrice = '22.50';
+    $save('product', $this->get($this->base.'/shop/store/'.$this->row->id)->assertSeeText('$22.50')->assertSeeText('Sea glass'));
+    $this->get($url)->assertSeeText('$44.50')->assertSeeText('$24.50')->assertDontSeeText('$22.50');
+    $save('shop', $this->get($this->base.'/makers/channel-maker?section=products')
+        ->assertSeeInOrder(['id="maker-goods"', 'id="store-products"', '/shop/store/'.$this->row->id], false));
+    $pending->assertSeeText('Sea glass')->assertSee('Return to Shopify checkout')->assertSee('Check status')
+        ->assertDontSee($checkout->provider_cart['url'])->assertDontSee('Shop again');
+    $expiredList->assertSeeText('Link expired')->assertDontSeeText('Awaiting payment confirmation');
+    $expired->assertSeeText('Link expired')->assertDontSee('Return to Shopify checkout')->assertSee('Check status')
+        ->assertDontSeeText('Awaiting payment confirmation')->assertDontSee('Shop again');
+    $paid->assertSeeText('Paid')->assertSeeText('Sea glass')->assertDontSeeText('Link expired')->assertDontSee('/resume');
+    foreach ([$index, $refund] as $view) {
+        $view->assertSeeText('Partially refunded')->assertSeeText('Sea glass')->assertSeeText('$24.50')
+            ->assertDontSee('Return to Shopify checkout')->assertDontSee('gid://shopify/')->assertDontSee('connected-channel.myshopify.com');
+    }
+    $refund->assertSeeText('Refunded $20.00')->assertSeeText('$44.50')->assertSeeText('Shop again')
+        ->assertSee('/makers/channel-maker?section=products#maker-goods', false);
+    $this->maker->update(['status' => 'pending']);
+    $this->get($url)->assertOk()->assertSeeText('Ash Studio')->assertDontSee('Shop again')->assertDontSee('/makers/channel-maker');
+    $this->withSession(['marketplace_identity' => $this->owner->id])->get($list)->assertOk()->assertDontSee('Blue cup')->assertDontSee($this->key);
+    $this->get($url)->assertNotFound();
+    expect($this->state->carts)->toBe(1);
 });

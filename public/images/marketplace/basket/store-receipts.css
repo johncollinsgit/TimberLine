@@ -1,0 +1,39 @@
+.store-proof {
+    display: grid; width: 100%; max-width: 620px; margin: 0 auto; padding: 18px clamp(14px,3vw,28px) 32px;
+    gap: 12px; align-content: start; grid-template-columns: minmax(0,1fr);
+    font-size: 1rem; color: var(--ink,#292d23); overflow-wrap: anywhere; line-height: 1.35; font-variant-numeric: tabular-nums;
+}
+.store-proof header, .store-proof .sr-row, .sr-shop {
+    display: flex; gap: 10px; align-items: center; justify-content: space-between;
+}
+.store-proof h1, .store-proof h2, .store-proof form, .store-proof p { margin: 0; }
+.store-proof h1 { font-size: clamp(1.45rem,5.5vw,2rem); line-height: 1.13; text-wrap: balance; }
+.store-proof h2 { font-size: 1.3rem; line-height: 1.15; }
+.store-proof small, .store-proof p { font-size: .9rem; color: #525e51; display: block; }
+.store-proof :is(h1,strong) + small { margin-top: 3px; }
+.store-proof .button {
+    display: inline-flex; justify-content: center; align-items: center; text-align: center; flex: none;
+    min-height: 44px; padding: 8px 14px; font-size: .94rem; font-weight: 600; line-height: 1.2;
+    white-space: normal; border-radius: 11px;
+}
+.store-proof form .button { width: 100%; }
+.store-proof .sr-card {
+    display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; border-radius: 16px; padding: 16px;
+    background: #fffefa; border: 1px solid #dedbcf; text-decoration: none; color: inherit;
+}
+.store-proof .sr-link:is(:hover,:focus-visible) { border-color: #486451; }
+.store-proof .sr-row > :last-child:not(:first-child) { flex-shrink: 0; max-width: 49%; }
+.store-proof .sr-state, .store-proof .sr-test {
+    display: inline-block; padding: 5px 10px; border-radius: 10px; font-size: .87rem;
+    font-weight: 600; color: #28442f; background: #eaf0e3;
+}
+.store-proof .sr-wait, .store-proof .sr-test { color: #734822; background: #f9edda; }
+.sr-shop { justify-content: start; }
+.sr-shop .craft-avatar { width: 44px; height: 44px; flex: none; object-fit: cover; border-radius: 50%; }
+.store-proof .sr-line, .store-proof .sr-total { border-top: 1px solid #e5dfd2; padding-top: 12px; }
+.store-proof .sr-total { display: grid; gap: 8px; }
+.store-proof .sr-empty { justify-items: center; text-align: center; }
+@media (max-width: 380px) {
+    .store-proof .sr-card { padding: 12px; }
+    .store-proof .button { padding-inline: 10px; font-size: .89rem; }
+}

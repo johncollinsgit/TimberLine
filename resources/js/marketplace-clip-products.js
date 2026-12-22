@@ -131,7 +131,7 @@ export function rememberClipProduct(root) {
             time: video?.currentTime || 0,
             resume: Boolean(video && !video.paused) || trigger.closest('dialog').hasAttribute('data-resume-tag'),
         };
-        if (trigger.tagName === 'A') leavingClip(trigger, clipProduct);
+        leavingClip(trigger, clipProduct);
         try { history.replaceState({...history.state, clipProduct}, ''); } catch { /* Optional on restricted browsers. */ }
     };
     root.addEventListener('click', remember);
