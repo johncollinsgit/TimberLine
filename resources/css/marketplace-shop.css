@@ -316,6 +316,10 @@ a.shop-product-link:active .shop-maker-photo { opacity: .9; }
 .store-variant-field select { box-sizing: border-box; min-height: 48px; width: 100%; margin: 0; font-size: 16px; }
 .store-variant-links { display: flex; flex-wrap: wrap; gap: 5px 12px; }
 .store-selection [data-store-option-status]:not(.sr-only) { margin: 0; color: #873e22; }
+.store-selection .store-question { order: 1; }
+.store-selection .store-question:not(:has(form)) { display: none; }
+.store-selection .store-question form { margin: 0; }
+.store-selection .store-question .button { min-height: 46px; width: 100%; border-radius: 12px; }
 .store-selection .store-selection-purchase { display: grid; gap: 8px; width: 100%; margin: 0; }
 .store-selection .hosted-product-pick { grid-template-columns: 78px minmax(0, 1fr); gap: 8px; }
 .store-selection .store-selection-purchase .hosted-product-pick :is(input[type="number"], .button) { height: 48px; min-height: 48px; }

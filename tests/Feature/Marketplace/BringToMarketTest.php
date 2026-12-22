@@ -226,3 +226,96 @@ it('rejects swapped makers, changed prices, closed threads and stale product for
     $this->assertDatabaseCount('marketplace_maker_messages', 0);
     Mail::assertNothingOutgoing();
 });
+
+it('keeps a private Shopify question on the chosen finish and returns both people to the notified message', function () {
+    $tenant = Tenant::create(['name' => 'River shop', 'slug' => 'river-shop']);
+    $this->shop->update(['tenant_id' => $tenant->id]);
+    Store::create(['tenant_id' => $tenant->id, 'name' => 'Test market', 'host' => 'marketsandmakers.test', 'verified_at' => now()]);
+    $store = \App\Models\ShopifyStore::create(['tenant_id' => $tenant->id, 'shop_domain' => 'river.myshopify.com',
+        'store_key' => 'river', 'store_role' => 'retail', 'installed_at' => now(), 'access_token' => 'synthetic']);
+    $make = function ($finish, $id, $price) use ($store) {
+        return \App\Models\Marketplace\ChannelVariant::create(['maker_id' => $this->shop->id, 'shopify_store_id' => $store->id,
+            'shop_domain' => $store->shop_domain, 'product_id' => '100024', 'variant_id' => (string) $id, 'inventory_item_id' => '7'.$id,
+            'title' => 'Stoneware cup', 'checked_at' => now(), 'visible' => true,
+            'snapshot' => ['option' => $finish, 'price_cents' => $price, 'available' => true,
+                'stock' => 73381, 'photo' => '/images/marketplace/categories/ceramics.jpg']]);
+    };
+    $oat = $make('Oat', 926171, 2400);
+    $moss = $make('Moss', 926172, 2800);
+    $this->mock(\App\Services\Marketplace\ShopifySelectedCatalog::class)->shouldReceive('refresh');
+    $url = $this->host.'/shop/store/';
+    $product = $url.$moss->id;
+    $key = 'selection:'.$moss->id;
+    $link = $this->account.'?'.http_build_query(['product' => $key]);
+    $capture = function ($response, $name) {
+        if (getenv('OPTION_CHAT_FIXTURES')) {
+            $dir = storage_path('framework/testing/basket-review');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($dir);
+            file_put_contents($dir.'/option-chat-'.$name.'.html', $response->getContent());
+        }
+    };
+    if (getenv('OPTION_CHAT_FIXTURES')) {
+        $this->withVite();
+        config(['marketplace.basket_design_preview' => true]);
+    }
+    ($this->asMember)($this->owner)->get($product)->assertDontSee('follow_to_chat');
+    ($this->asMember)($this->buyer);
+    $capture($this->get($url.$oat->id)->assertOk(), 'oat');
+    $page = $this->get($product)->assertOk();
+    $capture($page, 'moss');
+    $page->assertSee('follow_to_chat')->assertSee('value="'.$key.'"', false);
+    $follow = ['action' => 'follow_to_chat', 'product' => $key];
+    $moss->update(['checked_at' => now()->subHours(2)]);
+    $this->post($this->account, $follow)->assertRedirect($this->host.'/makers/river-studio?section=products');
+    $this->assertDatabaseCount('marketplace_maker_follows', 0);
+    $moss->update(['checked_at' => now()]);
+    $this->post($this->account, $follow)->assertRedirect($link);
+    $this->assertDatabaseCount('marketplace_maker_messages', 0);
+    $capture($this->get($product)->assertSeeText('Ask privately')->assertSee('value="'.$key.'"', false), 'following');
+    $preview = $this->get($link)->assertOk()->assertSeeText('Stoneware cup (Moss)')->assertSee('28.00')->assertSee($product)
+        ->assertDontSee('926172')->assertDontSee('73381')->assertDontSee('river.myshopify.com');
+    $capture($preview, 'ask');
+    $question = ['product' => $key, 'stamp' => $preview->viewData('question')['stamp'], 'action' => 'product_send',
+        'request_id' => (string) Str::uuid(), 'body' => 'Is the Moss glaze dishwasher safe?', 'quantity' => 2];
+    $this->post($this->account, [...$question, 'product' => 'selection:'.$oat->id])->assertSessionHasErrors('product');
+    $moss->update(['snapshot' => [...$moss->snapshot, 'price_cents' => 2900]]);
+    $this->from($link)->post($this->account, $question)->assertSessionHasErrors('product');
+    $this->assertDatabaseCount('marketplace_maker_messages', 0);
+    $updated = $this->get($link)->assertSee('29.00')->assertSeeText($question['body']);
+    $capture($updated, 'updated');
+    $question['stamp'] = $updated->viewData('question')['stamp'];
+    $this->post($this->account, $question)->assertRedirect($this->account);
+    $this->post($this->account, $question)->assertRedirect($this->account);
+    $message = MakerMessage::sole();
+    $room = $this->host.'/maker/'.$this->shop->id.'/messages/'.$message->conversation_id;
+    $notices = $this->host.'/account/notifications';
+    ($this->asMember)($this->other)->get($room.'?message='.$message->id)->assertForbidden();
+    ($this->asMember)($this->owner)->get($notices)->assertSee($room.'?message='.$message->id.'#message-'.$message->id)
+        ->assertDontSeeText($question['body']);
+    $capture($this->get($room.'?message='.$message->id)->assertSeeText($question['body'])->assertSeeText('Stoneware cup (Moss)')
+        ->assertSee($product)->assertDontSeeText('Private buyer')->assertDontSee($this->buyer->email), 'owner');
+    $answer = 'Yes, both cups can go on the top rack.';
+    $this->post($room, ['action' => 'send', 'request_id' => (string) Str::uuid(), 'body' => $answer])->assertRedirect($room);
+    $reply = MakerMessage::where('from_maker', true)->sole();
+    $target = $this->account.'?message='.$reply->id;
+    ($this->asMember)($this->buyer);
+    $capture($this->get($notices)->assertSee($target.'#message-'.$reply->id)->assertDontSeeText($answer), 'notices');
+    foreach (range(1, 31) as $i) {
+        MakerMessage::create(['conversation_id' => $message->conversation_id, 'from_maker' => false,
+            'request_id' => (string) Str::uuid(), 'body' => 'Later question '.$i, 'created_at' => now()]);
+    }
+    $this->get($this->account)->assertDontSeeText($answer);
+    $this->get($this->account.'?message=99999')->assertOk()->assertDontSeeText($answer);
+    $this->get($this->account.'?message='.$message->id)->assertOk()->assertSeeText($question['body']);
+    $capture($this->get($target)->assertOk()->assertSeeText($answer)->assertSeeText($question['body'])->assertSeeText('Newer messages')
+        ->assertSee('message-'.$reply->id)->assertSee('29.00'), 'reply');
+    $moss->update(['snapshot' => [...$moss->snapshot, 'available' => false]]);
+    $this->get($target)->assertSeeText($answer)->assertSeeText('Stoneware cup (Moss)')->assertDontSee($product);
+    $this->get($link)->assertOk()->assertSeeText('Shop River Studio')->assertDontSeeText('Send question');
+    $this->post($this->account, ['action' => 'stop'])->assertRedirect();
+    $this->get($link)->assertNotFound();
+    $this->get($url.$oat->id)->assertDontSeeText('Ask privately')->assertDontSee('follow_to_chat');
+    $this->assertDatabaseCount('marketplace_orders', 0);
+    Mail::assertNothingOutgoing();
+    Http::assertNothingSent();
+});

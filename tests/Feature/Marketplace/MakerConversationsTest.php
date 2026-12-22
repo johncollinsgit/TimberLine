@@ -275,3 +275,26 @@ it('refreshes inbox badges without exposing or marking private messages read', f
     $this->getJson($url)->assertExactJson($empty);
     Mail::assertNothingSent();
 });
+
+it('keeps prior chat history but stops new private messages on a block in either direction', function (bool $byShopper) {
+    ($this->asMember)($this->buyer)->post($this->account, ['action' => 'follow_to_chat'])->assertRedirect();
+    $this->post($this->account, ($this->message)('Original note'))->assertRedirect();
+    $room = $this->workspace.'/messages/'.DB::table('marketplace_maker_conversations')->sole()->id;
+    [$actor, $other] = $byShopper ? [$this->buyer, $this->owner] : [$this->owner, $this->buyer];
+    DB::table('marketplace_social_people')->insert(['identity_id' => $other->id, 'public_name' => 'Paper Finch', 'discoverable' => true]);
+    $community = app(\App\Services\Marketplace\MakerCommunity::class);
+    $community->friendship($actor, 'person:'.$actor->id, $other->id, 'block');
+    $notices = DB::table('marketplace_customer_notifications')->count();
+
+    $this->get($this->account)->assertOk()->assertSeeText('Original note')->assertDontSee('id="chat-reply"', false);
+    $this->post($this->account, ($this->message)('New buyer note'))->assertSessionHasErrors('body');
+    $this->post($this->account, ['action' => 'follow_to_chat'])->assertNotFound();
+    ($this->asMember)($this->owner)->get($room)->assertSeeText('Original note')->assertDontSee('id="chat-reply"', false);
+    $this->post($room, ($this->message)('New maker note'))->assertSessionHasErrors('body');
+    $this->assertDatabaseCount('marketplace_maker_messages', 1);
+    $this->assertDatabaseCount('marketplace_customer_notifications', $notices);
+
+    $community->friendship($actor, 'person:'.$actor->id, $other->id, 'unblock');
+    $this->post($room, ($this->message)('After unblock'))->assertRedirect($room);
+    ($this->asMember)($this->buyer)->get($this->account)->assertSeeText('After unblock');
+})->with([true, false]);
