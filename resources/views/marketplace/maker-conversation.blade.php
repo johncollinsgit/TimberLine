@@ -63,6 +63,12 @@
             </section>
         @endif
     </div>
+    @unless($fromMaker)
+        <a hidden data-question-video class="chat-video" href="{{ route('marketplace.public.shop') }}">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4.7a1.5 1.5 0 0 1 2.3-1.3l12 7.3a1.5 1.5 0 0 1 0 2.6l-12 7.3A1.5 1.5 0 0 1 6 19.3z"/></svg>
+            Back to video
+        </a>
+    @endunless
     @if($canSend && $marketRequest !== null)
         @include('marketplace.partials.market-request-review')
     @endif

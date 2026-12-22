@@ -37,6 +37,67 @@ export function leavingClip(anchor, playback) {
 
 const sameTab = e => !(e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey);
 
+// A product question can involve a follow, a price review and the actual send.
+// Carry only the public clip and product through those same-tab navigations.
+const makerRoom = url => url?.origin === location.origin &&
+    url.pathname.match(/^\/account\/makers\/([1-9]\d*)\/messages$/)?.[1];
+
+function rememberQuestion(playback) {
+    function leave(url) {
+        const maker = makerRoom(url);
+        if (maker) put({step:'question', maker, product:location.pathname, playback});
+    }
+    // A change of finish replaces the full product, including its question form.
+    document.addEventListener('submit', event => {
+        const form = event.target;
+        if (event.defaultPrevented || form.target || !form.elements.namedItem('product')) return;
+        // The Follow button is named "action" and shadows form.action.
+        leave(new URL(form.getAttribute('action'),location.href));
+    });
+    document.addEventListener('click', event => {
+        const anchor = event.target.closest('a[href]');
+        if (!anchor || anchor.target || !sameTab(event)) return;
+        const url = new URL(anchor.href);
+        if (url.searchParams.has('product')) leave(url);
+    });
+}
+
+function questionProduct(ref) {
+    const maker = makerRoom(ref);
+    if (!maker) return;
+    const visit = take('question-product');
+    if (visit?.maker === maker && visit.product === location.pathname) return visit.playback;
+}
+
+export function questionReturn(link) {
+    const maker = makerRoom(location);
+    const ref = document.referrer && new URL(document.referrer);
+    const visit = take('question');
+    if (!maker || maker !== visit?.maker || ref?.origin !== location.origin) return;
+    const {product, playback, submitted} = visit;
+    if (submitted ? ref.pathname !== location.pathname : ref.pathname !== product) return;
+    const room = link.closest('.chat-room');
+    const draft = room.querySelector('form.mm-ask-item');
+    if (!submitted && draft?.querySelector('.mm-thread-item')?.pathname !== product) return;
+
+    link.href = '/watch/' + playback.clip;
+    link.hidden = false;
+    link.addEventListener('click', event => {
+        if (sameTab(event)) put({step:'watch', path:location.pathname, playback});
+    });
+    draft?.addEventListener('submit', event => {
+        if (!event.defaultPrevented) put({...visit, submitted:true});
+    });
+    room.addEventListener('click', event => {
+        const anchor = event.target.closest('a[href]');
+        if (!anchor || anchor.target || !sameTab(event)) return;
+        const url = new URL(anchor.href);
+        if (url.origin === location.origin && url.pathname === product) {
+            put({step:'question-product', maker, product, playback});
+        }
+    });
+}
+
 export function productReturn(link) {
     const actions = document.getElementById('product-actions');
     const item = actions?.dataset.item;
@@ -45,7 +106,7 @@ export function productReturn(link) {
         /^\/watch\/(?:clips|[1-9]\d*)$/.test(ref.pathname)
         || (ref.pathname === '/watch' && ref.searchParams.get('format') === 'short' && !ref.searchParams.has('q'))
     );
-    let playback;
+    let playback = questionProduct(ref);
     if (direct) {
         const visit = take('product');
         if (visit?.path === location.pathname) playback = visit.playback;
@@ -61,6 +122,7 @@ export function productReturn(link) {
     link.textContent = 'Back to video';
     link.classList.add('button', 'compact', 'secondary');
     link.href = direct ? ref.href : '/watch/' + playback.clip;
+    if (playback) rememberQuestion(playback);
     link.addEventListener('click', event => {
         if (!sameTab(event)) return;
         const nav = window.navigation;

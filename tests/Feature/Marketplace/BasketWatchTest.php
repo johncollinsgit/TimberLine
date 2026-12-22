@@ -128,6 +128,59 @@ it('can lead with a Short without duplicating clips or exposing removed renders'
     $this->get($this->origin.'/watch')->assertOk()->assertDontSee('data-watch-index')->assertDontSee('data-watch-lead');
 });
 
+it('keeps a question started from a Short private through follow, review and a single send', function () {
+    Mail::fake();
+    ($this->film)('Opening scene', ['format' => 'long']);
+    $clip = ($this->film)('Along the stalls');
+    $maker = $clip->maker;
+    $owner = Identity::create(['email' => 'studio@example.test', 'active' => true]);
+    $viewer = Identity::create(['email' => 'guest@example.test', 'active' => true]);
+    \App\Models\Marketplace\Membership::create(['maker_id' => $maker->id, 'identity_id' => $owner->id, 'role' => 'owner', 'active' => true]);
+    \App\Models\Marketplace\Store::create(['tenant_id' => \App\Models\Tenant::create(['name' => 'Test market', 'slug' => 'private-clip'])->id,
+        'name' => 'Test market', 'host' => 'marketsandmakers.test', 'verified_at' => now()]);
+    $cup = $maker->listings()->create(['slug' => 'speckled-cup', 'title' => 'Speckled cup', 'variant_label' => 'Oat',
+        'category' => 'Ceramics', 'description' => 'Hand thrown.', 'price_cents' => 2400,
+        'images' => ['/images/marketplace/categories/ceramics.jpg'], 'status' => 'approved', 'stock_quantity' => 2]);
+    $clip->tags()->create(['product_key' => 'marketplace:'.$cup->id, 'label' => 'Cup', 'start_seconds' => 0, 'end_seconds' => 15]);
+    $base = $this->origin.'/watch/'.$clip->id;
+    $product = $this->origin.'/products/'.$cup->slug;
+    $thread = $this->origin.'/account/makers/'.$maker->id.'/messages';
+    $key = 'listing:'.$cup->id;
+    $review = $thread.'?'.http_build_query(['product' => $key]);
+    $this->withSession(['marketplace_identity' => $viewer->id]);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $pages = [];
+    $pages['clip'] = $this->get($base)->assertOk()->getContent();
+    $pages['drawer'] = $this->getJson($base.'/shop')->assertOk()->json('html');
+    expect($pages['drawer'])->toContain($cup->slug);
+    $pages['product'] = $this->get($product)->assertOk()->assertSee('follow_to_chat')->getContent();
+    $this->post($thread, ['action' => 'follow_to_chat', 'product' => $key])->assertRedirect($review);
+    $pages['following'] = $this->get($product)->assertOk()->assertSee($review)->getContent();
+    $draft = $this->get($review)->assertOk()->assertSeeText('Speckled cup (Oat)')->assertSee($product);
+    $pages['draft'] = $draft->getContent();
+    $this->assertDatabaseCount('marketplace_maker_messages', 0);
+    $body = 'Can you make a matching saucer?';
+    $message = ['action' => 'product_send', 'product' => $key, 'stamp' => $draft->viewData('question')['stamp'],
+        'request_id' => (string) \Illuminate\Support\Str::uuid(), 'body' => $body];
+    $this->post($thread, $message)->assertRedirect($thread);
+    $this->post($thread, $message)->assertRedirect($thread);
+    $pages['sent'] = $this->get($thread)->assertOk()->assertSeeText($body)->assertSee($product)->getContent();
+    $this->assertDatabaseCount('marketplace_maker_messages', 1);
+    $this->assertDatabaseCount('marketplace_community_entries', 0);
+    $this->assertDatabaseCount('marketplace_product_preferences', 0);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $dir = storage_path('framework/testing/basket-review');
+        File::ensureDirectoryExists($dir);
+        foreach ($pages as $name => $html) {
+            File::put($dir.'/short-question-'.$name.'.html', $html);
+        }
+    }
+    Http::assertNothingSent();
+    Mail::assertNothingOutgoing();
+});
+
 it('keeps each tagged option attached to its private save and its own product page', function () {
     ($this->film)('First film', ['format' => 'long']);
     $clip = ($this->film)('Along the stalls');
