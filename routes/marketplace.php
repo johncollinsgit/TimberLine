@@ -192,6 +192,8 @@ if (config('marketplace.host')) {
         Route::post('/cart/delivery', [StorefrontController::class, 'delivery'])->middleware('throttle:30,1,mm-delivery')->name('cart.delivery');
         Route::post('/cart/shipping', [StorefrontController::class, 'shipping'])->middleware('throttle:6,1,mm-quote')->name('cart.shipping');
         Route::get('/maker/{id}/quality', [\App\Http\Controllers\Marketplace\MakerQualityController::class, 'show'])->whereNumber('id')->name('maker.quality');
+        Route::get('/maker/{id}/quality/timing/{orderId?}', [\App\Http\Controllers\Marketplace\MakerQualityController::class, 'timing'])
+            ->whereNumber(['id', 'orderId'])->name('maker.quality.timing');
         Route::post('/maker/{id}/quality', [\App\Http\Controllers\Marketplace\MakerQualityController::class, 'appeal'])->whereNumber('id')->middleware('throttle:6,1,mm-quality')->name('maker.quality.appeal');
         Route::get('/maker/{id}/launch', [\App\Http\Controllers\Marketplace\SellerLaunchController::class, 'show'])->whereNumber('id')->name('maker.setup');
         Route::post('/maker/{id}/launch', [\App\Http\Controllers\Marketplace\SellerLaunchController::class, 'update'])->whereNumber('id')->middleware('throttle:12,1,mm-launch')->name('maker.setup.save');

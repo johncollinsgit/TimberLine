@@ -10,6 +10,7 @@ use App\Services\Marketplace\MarketplaceAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 final class MakerQualityController
 {
@@ -31,11 +32,27 @@ final class MakerQualityController
         $actor = $this->access->identity($request);
         $appeal = Operation::where('kind', MakerQuality::APPEAL)->where('subject_id', $id)->latest('id')->first();
         $mine = $appeal && $appeal->payload['owner'] === $actor->id;
+        $selection = $request->validate(['order' => ['nullable', 'integer', 'min:1']]);
+        $order = isset($selection['order']) ? $this->quality->timingRecords($maker, orderId: (int) $selection['order'])->first() : null;
 
         return response()->view('marketplace.quality', [
             'maker' => $maker, 'score' => $this->quality->snapshot($maker),
-            'pending' => $appeal?->status === 'pending', 'appeal' => $mine ? $appeal : null,
+            'pending' => $appeal?->status === 'pending', 'appeal' => $mine ? $appeal : null, 'order' => $order,
+            'missingOrder' => isset($selection['order']) && ! $order,
         ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function timing(Request $request, int $id, ?int $orderId = null)
+    {
+        $maker = $this->owner($request, $id);
+        $data = $request->validate(['number' => ['nullable', 'string', 'max:100']]);
+        $number = trim($data['number'] ?? '');
+        $records = $this->quality->timingRecords($maker, $number === '' || $orderId ? null : $number, $orderId);
+        $order = $orderId ? $records->first() : null;
+        abort_if($orderId && ! $order, 404);
+
+        return response()->view('marketplace.quality-orders', compact('maker', 'records', 'order', 'number'))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function appeal(Request $request, int $id)
@@ -46,9 +63,14 @@ final class MakerQualityController
             'request_key' => ['required', 'uuid'],
             'reason' => ['required', Rule::in(array_keys(MakerQuality::REASONS))],
             'note' => ['required', 'string', 'max:800'],
+            'order_id' => ['nullable', 'integer', 'min:1'],
         ]);
+        $order = isset($data['order_id']) ? $this->quality->timingRecords($maker, orderId: (int) $data['order_id'])->first() : null;
+        if (isset($data['order_id']) && ! $order) {
+            throw ValidationException::withMessages(['order_id' => 'This order is no longer eligible. You can still request a general review.']);
+        }
         $score = $this->quality->snapshot($maker);
-        DB::transaction(function () use ($id, $actor, $data, $score) {
+        DB::transaction(function () use ($id, $actor, $data, $score, $order) {
             Maker::whereKey($id)->where('status', 'approved')->lockForUpdate()->firstOrFail();
             if (Operation::where('uuid', $data['request_key'])->exists()
                 || Operation::where('kind', MakerQuality::APPEAL)->where('subject_id', $id)->where('status', 'pending')->exists()) {
@@ -56,7 +78,8 @@ final class MakerQualityController
             }
             $appeal = Operation::create([
                 'kind' => MakerQuality::APPEAL, 'subject_id' => $id, 'status' => 'pending', 'uuid' => $data['request_key'],
-                'payload' => ['owner' => $actor->id, 'reason' => $data['reason'], 'note' => $data['note'], 'score' => $score],
+                'payload' => ['owner' => $actor->id, 'reason' => $data['reason'], 'note' => $data['note'], 'score' => $score,
+                    ...($order ? ['timing_order' => $order] : [])],
             ]);
             Audit::create(['action' => 'maker.quality.requested', 'subject_id' => $appeal->id, 'details' => ['maker' => $id]]);
         }, 3);
