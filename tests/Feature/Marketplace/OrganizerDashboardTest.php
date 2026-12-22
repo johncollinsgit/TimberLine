@@ -55,7 +55,7 @@ test('an organizer proposes one private date and staff create a draft before gra
     $fields = ['request_id' => (string) Str::uuid(), 'name' => 'QA Saturday Paper Market', 'address' => '42 Paper Lane', 'timezone' => 'America/New_York',
         'starts_at' => now()->addDays(8)->format('Y-m-d').'T10:00', 'ends_at' => now()->addDays(8)->format('Y-m-d').'T14:00', 'context' => 'I coordinate this fictional fair.'];
     $this->post($url, $fields)->assertForbidden();
-    $this->withSession(['marketplace_identity' => $this->organizer->id])->post($url, $fields)->assertRedirect();
+    $this->withSession(['marketplace_identity' => $this->organizer->id])->post($url, $fields)->assertRedirect($this->host.'/organizer/setup?view=requests#requests');
     $this->post($url, $fields)->assertRedirect();
     $this->post($url, [...$fields, 'address' => 'Conflicting replay'])->assertConflict();
     $proposal = \App\Models\Marketplace\Operation::where('kind', 'market_date_request')->sole();
@@ -170,8 +170,8 @@ test('market access requires a verified request and a separate operator decision
     $this->get($setup)->assertOk()->assertSeeText($event->name)->assertDontSeeText($draft->name);
     $this->post($setup, ['market_id' => $draft->id, 'context' => 'A guessed ID'])->assertNotFound();
     $data = ['market_id' => $event->id, 'identity_id' => $this->other->id, 'status' => 'approved', 'context' => 'Check my private festival contract'];
-    $this->post($setup, $data)->assertRedirect($setup);
-    $this->post($setup, $data)->assertRedirect($setup);
+    $this->post($setup, $data)->assertRedirect($setup.'?view=requests#requests');
+    $this->post($setup, $data)->assertRedirect($setup.'?view=requests#requests');
     $claim = MarketOrganizer::sole();
     expect($claim->identity_id)->toBe($this->organizer->id)->and($claim->status)->toBe('requested');
     expect(DB::table('marketplace_market_organizers')->value('context'))->not->toContain('private festival contract');
@@ -221,6 +221,57 @@ test('unlisted claims can be matched to the nearest date beyond the 100 newest r
     expect(MarketOrganizer::sole()->market_id)->toBe($soon->id);
 });
 
+test('organizer setup separates search, private evidence and the saved request', function (): void {
+    config(['marketplace.basket_design_preview' => true]);
+    $event = organizerMarket('Paper & Print Fair');
+    $event->update(['address' => '42 Paper Lane, Easley, SC']);
+    $other = organizerMarket('River Art Weekend');
+    $other->update(['address' => '11 River Trail, Greenville, SC']);
+    organizerMarket('Private draft event', 'draft');
+    $setup = $this->host.'/organizer/setup';
+    $selected = $setup.'?claim_market='.$event->id;
+    $requests = $setup.'?view=requests';
+    $phase = getenv('BASKET_ORGANIZER_SETUP_FIXTURES');
+    $capture = function ($page, string $name) use ($phase): void {
+        if ($phase) {
+            $directory = storage_path('framework/testing/basket-review');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+            file_put_contents($directory.'/organizer-setup-'.$name.'.html', $page->getContent());
+        }
+    };
+    if ($phase) {
+        $this->withVite();
+    }
+    $this->withSession(['marketplace_identity' => $this->organizer->id]);
+    $capture($this->get($setup)->assertOk()->assertSeeText('Find your market')->assertDontSee('name="context"', false), 'search');
+    $match = $this->get($setup.'?view=claim&q=Easley')->assertOk()
+        ->assertSeeText('Paper & Print Fair')->assertDontSeeText('River Art Weekend')->assertDontSeeText('Private draft event');
+    $capture($match, 'matches');
+    $this->get($setup.'?view=claim&q=Paper+Easley')->assertOk()->assertSeeText('Paper & Print Fair')->assertDontSeeText('River Art Weekend');
+    $this->get($setup.'?view=claim&q=Not+a+result')->assertOk()->assertSeeText('No markets found')->assertSeeText('My market isn’t listed');
+    $unlisted = $this->get($setup.'?view=unlisted&q=Easley')->assertOk()->assertSee('name="requested_name"', false);
+    $capture($unlisted, 'unlisted');
+    $form = $this->get($selected.'&q=Easley')->assertOk()->assertSeeText('Paper & Print Fair')->assertSeeText('42 Paper Lane')->assertSeeText('Change market')
+        ->assertSee('name="market_id" value="'.$event->id.'"', false)->assertDontSee('name="requested_name"', false);
+    $capture($form, 'selected');
+    $this->from($selected)->post($setup, ['market_id' => $event->id, 'context' => ''])->assertRedirect($selected)->assertSessionHasErrors('context');
+    $this->get($selected)->assertOk()->assertSeeText('The context field is required.')->assertSee('name="market_id" value="'.$event->id.'"', false);
+    $this->post($setup, ['market_id' => $event->id, 'context' => 'I coordinate this fictional fair.'])->assertRedirect($requests.'#requests');
+    $this->post($setup, ['market_id' => $event->id, 'context' => 'A duplicate attempt.'])->assertRedirect($requests.'#requests');
+    $claim = MarketOrganizer::sole();
+    expect($claim->status)->toBe('requested');
+    $receipt = $this->get($requests)->assertOk()->assertSeeTextInOrder(['Your requests', 'Paper & Print Fair', 'Awaiting review'])
+        ->assertDontSee('name="context"', false)->assertDontSeeText('Open market dashboard');
+    $capture($receipt, 'receipt');
+    $this->get($setup)->assertOk()->assertSeeText('Awaiting review')->assertDontSee('name="context"', false);
+    $this->withSession(['marketplace_identity' => $this->other->id])->get($requests)->assertOk()->assertDontSeeText('Paper & Print Fair');
+    $this->withSession(['marketplace_identity' => $this->organizer->id]);
+    $this->actingAs($this->staff)->post('https://app.theeverbranch.test/marketplace/operations/market-organizers/'.$claim->id, ['decision' => 'approve'])->assertRedirect();
+    $approved = $this->get($requests)->assertOk()->assertSeeText('Approved')->assertSeeText('Open market dashboard');
+    $capture($approved, 'approved');
+    $this->get($this->host.'/organizer?date='.$event->id)->assertOk()->assertSeeText('Paper & Print Fair');
+});
+
 test('claiming a public occurrence carries its date through email verification without granting access', function (): void {
     Mail::fake();
     $event = organizerMarket('Neighborhood Market');
@@ -240,7 +291,7 @@ test('claiming a public occurrence carries its date through email verification w
     $html = $this->get($setup)->assertOk()->getContent();
     $document = new DOMDocument;
     $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_NONET);
-    $selected = (new DOMXPath($document))->query('//select[@name="market_id"]/option[@selected]');
+    $selected = (new DOMXPath($document))->query('//input[@type="hidden"][@name="market_id"]');
     expect($selected->length)->toBe(1)
         ->and($selected->item(0)->getAttribute('value'))->toBe((string) $event->id);
     $this->assertDatabaseCount('marketplace_market_organizers', 0);

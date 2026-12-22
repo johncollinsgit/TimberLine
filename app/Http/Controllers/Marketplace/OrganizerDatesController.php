@@ -108,7 +108,7 @@ class OrganizerDatesController extends Controller
             return redirect()->route('marketplace.public.organizer.dashboard')->with('status', 'Market details saved.');
         }
 
-        return redirect()->route('marketplace.public.organizer.setup')->withFragment('requests')
+        return redirect()->route('marketplace.public.organizer.setup', ['view' => 'requests'])->withFragment('requests')
             ->with('status', $count > 1 ? $count.' dates submitted for individual review.' : 'Date proposal received. The marketplace team will review it.');
     }
 

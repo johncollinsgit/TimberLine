@@ -25,6 +25,7 @@ use App\Services\Marketplace\PaidMarketAttendance;
 use App\Services\Marketplace\TravelersRestManagers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class OrganizerController extends Controller
 {
@@ -50,7 +51,34 @@ class OrganizerController extends Controller
             ->whereNull('superseded_by_market_id')->whereIn('status', ['draft', 'published'])->where('ends_at', '>', now())->findOrFail($request->integer('change_market')) : null;
         $proposals = \App\Models\Marketplace\Operation::where('kind', OrganizerDatesController::KIND)->where('subject_id', $identity->id)->latest('id')->paginate(10, ['*'], 'proposals');
 
-        return view('marketplace.organizer-setup', compact('identity', 'claims', 'markets', 'selectedMarket', 'change', 'proposals', 'claimScopes'));
+        $setupView = match (true) {
+            (bool) $change, $request->query('action') === 'propose' => 'propose',
+            (bool) $selectedMarket, $request->query('view') === 'claim' => 'claim',
+            $request->query('view') === 'unlisted' => 'unlisted',
+            $request->query('view') === 'requests', $claims->total() + $proposals->total() > 0 => 'requests',
+            default => 'claim',
+        };
+        $claimDate = $setupView === 'claim' ? $markets->firstWhere('id', $selectedMarket) : null;
+        $query = $request->query('q');
+        $search = is_string($query) ? Str::limit(trim($query), 100, '') : '';
+        if ($setupView === 'claim' && $search !== '' && ! $claimDate) {
+            $normalize = fn (string $text) => str_replace(['travellers', '’', "'"], ['travelers', '', ''], Str::lower($text));
+            $terms = Str::of($normalize($search))->squish()->explode(' ')->filter();
+            $markets = $markets->filter(function (Market $market) use ($terms, $normalize) {
+                $venue = config('marketplace_venues')[$market->source?->venue_slug] ?? [];
+                $details = implode(' ', [$market->name, $market->address, $market->claim_label,
+                    $venue['name'] ?? '', $venue['place'] ?? '', ...($venue['aliases'] ?? [])]);
+
+                $details = $normalize($details);
+
+                return $terms->every(fn (string $term) => str_contains($details, $term));
+            });
+        }
+        $claims->appends(['view' => 'requests'])->fragment('requests');
+        $proposals->appends(['view' => 'requests'])->fragment('requests');
+
+        return response()->view('marketplace.organizer-setup', compact('identity', 'claims', 'markets', 'selectedMarket', 'change', 'proposals',
+            'claimScopes', 'claimDate', 'search', 'setupView'))->header('Cache-Control', 'private, no-store');
     }
 
     public function claim(Request $request, MarketplaceAccess $access)
@@ -83,7 +111,8 @@ class OrganizerController extends Controller
             Audit::create(['identity_id' => $identity->id, 'action' => 'market.organizer_requested', 'subject_id' => $claim->id]);
         });
 
-        return redirect()->route('marketplace.public.organizer.setup')->with('status', 'Your organizer request is on file. The Markets & Makers owner will review it before you can manage the market.');
+        return redirect()->route('marketplace.public.organizer.setup', ['view' => 'requests'])->withFragment('requests')
+            ->with('status', 'Organizer request saved.');
     }
 
     public function review(Request $request, int $assignmentId)
