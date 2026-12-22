@@ -13,21 +13,10 @@
     <nav class="notice-tabs" aria-label="Filter notifications">
         <a href="{{ route('marketplace.public.account.notifications') }}" @unless($messages) aria-current="page" @endunless>All</a>
         <a href="{{ route('marketplace.public.account.notifications',['messages'=>1]) }}" @if($messages) aria-current="page" @endif>Messages</a>
-        <a href="{{ route('marketplace.public.plus.preferences') }}">Text alerts</a>
+        <a href="{{ route('marketplace.public.account.notifications.preferences') }}">Alert settings</a>
         <a href="{{ route('marketplace.public.account.messages',['new'=>1]) }}">New message</a>
     </nav>
     @unless($messages)
-        @if(session('video_alerts_result'))<p role="status">{{ session('video_alerts_result') }}</p>@endif
-        <details class="notice-video">
-            <summary>Video alerts · {{ $identity->video_notices_muted_at ? 'Off' : 'On' }}</summary>
-            <p>Comments on your videos and replies to your comments.</p>
-            <form method="post" action="{{ route('marketplace.public.account.notifications.video-alerts') }}">
-                @csrf
-                <button class="button compact secondary" name="enabled" value="{{ $identity->video_notices_muted_at ? 1 : 0 }}">
-                    {{ $identity->video_notices_muted_at ? 'Turn on video alerts' : 'Turn off video alerts' }}
-                </button>
-            </form>
-        </details>
         @if(session('study_result'))<p role="status">{{ session('study_result') }}</p>@endif
         @if($study ?? null)
             <details class="notice-video" id="return-study" @if(session('study_private_changed')) open @endif>
@@ -124,6 +113,7 @@
                         @csrf
                         <input type="hidden" name="page" value="{{ $items->currentPage() }}">
                         <time datetime="{{ $created->toIso8601String() }}">{{ $created->diffInSeconds(now()) < 60 ? 'Just now' : $created->diffForHumans() }}</time>
+                        <a class="button compact secondary notice-alert-settings" href="{{ route('marketplace.public.account.notifications.preferences', ['video' => $entry->video_id]) }}">Video alerts</a>
                         <button class="button compact">{{ $action }}</button>
                     </form>
                 </li>
