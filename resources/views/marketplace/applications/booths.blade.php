@@ -31,7 +31,7 @@
     @endif
     @foreach($confirmed as $shop)
         @if($editable)
-            <form class="inline-actions call-line" method="post" action="{{ route('marketplace.public.applications.assign', $market->id) }}">
+            <form id="booth-maker-{{ $shop->id }}" tabindex="-1" class="inline-actions call-line" method="post" action="{{ route('marketplace.public.applications.assign', $market->id) }}">
                 @csrf
                 <input type="hidden" name="revision" value="{{ $call->revision }}">
                 <input type="hidden" name="maker_id" value="{{ $shop->id }}">

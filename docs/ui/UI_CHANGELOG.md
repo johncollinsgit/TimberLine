@@ -47,6 +47,11 @@ When a maker or organizer reopens an unfinished post that had a photo, the edito
 
 Guests can sign in from Following or browse makers. After sign-in, shoppers return to their latest posts or local suggestions. Existing follows stay saved when a block hides a shop. Shoppers can still unfollow it.
 
+## Maker & Basket · Application review · December 22, 2026
+
+- Keep the space offer and booth assignment in reach. Collapse application answers and private scoring separately.
+- Return to the same application after a decision or validation error. Use the same chevron for expandable sections.
+
 ## Maker & Basket · Returning to an order · December 22, 2026
 
 - Keep Orders, receipt and Shop again links through sign-in. Check access before showing purchase information.

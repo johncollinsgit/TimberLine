@@ -224,14 +224,19 @@ class ApplicationsController extends Controller
     public function review(Request $request, int $marketId, int $makerId)
     {
         $identity = $this->identity($request);
-        $data = $request->validate([
-            'revision' => 'required|integer|min:1', 'action' => 'required|in:score,offer,revision,waitlist,decline',
-            'score' => 'required_if:action,score|nullable|integer|min:1|max:5', 'note' => 'nullable|string|max:1200',
-            'feedback' => 'required_if:action,revision|nullable|string|max:1200',
-        ]);
-        $this->applications->review($marketId, $makerId, $identity, $data);
+        $target = route('marketplace.public.applications.manage', ['marketId' => $marketId, 'application' => $makerId]).'#application-'.$makerId;
+        try {
+            $data = $request->validate([
+                'revision' => 'required|integer|min:1', 'action' => 'required|in:score,offer,revision,waitlist,decline',
+                'score' => 'required_if:action,score|nullable|integer|min:1|max:5', 'note' => 'nullable|string|max:1200',
+                'feedback' => 'required_if:action,revision|nullable|string|max:1200',
+            ]);
+            $this->applications->review($marketId, $makerId, $identity, $data);
+        } catch (ValidationException $error) {
+            throw $error->redirectTo($target);
+        }
 
-        return redirect()->to(route('marketplace.public.applications.manage', $marketId).'#review')
+        return redirect()->to($target)
             ->with('status', $data['action'] === 'score' ? 'Private review saved.' : 'Decision saved. The maker has an update in their inbox.');
     }
 
