@@ -14,9 +14,10 @@ const setupDashboard = fixture('setup-dashboard');
 const setupUrl = new URL(setupDashboard.match(/href="([^"]+\/applications\?settings=1)#settings"/)[1]);
 const available = fixture('review');
 const offer = fixture('maker-offer');
-const apply = new URL(offer.match(/action="([^"]+\/markets\/\d+\/apply)\/\d+"/)[1]);
+const formAction = offer.match(/action="([^"]+\/markets\/\d+\/apply)\/(\d+)"/);
+const apply = new URL(formAction[1]);
 const assign = fixture('assign');
-const makerId = assign.match(/id="application-(\d+)" open/)[1];
+const makerId = formAction[2];
 
 for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
@@ -51,7 +52,7 @@ for (const engine of [chromium, webkit]) {
                         if (url.searchParams.has('booth_maker')) body = fixture('assign');
                         else if (url.searchParams.get('queue') === 'follow-up') body = fixture('follow-up');
                         else if (url.searchParams.get('queue') === 'review') body = url.searchParams.has('application') ? fixture('next') : available;
-                        else body = url.searchParams.has('application') ? assign : fixture('all');
+                        else body = url.searchParams.has('application') ? fixture('confirmed-review') : fixture('all');
                     }
                     if (body) return route.fulfill({contentType:'text/html; charset=utf-8', body});
                 }

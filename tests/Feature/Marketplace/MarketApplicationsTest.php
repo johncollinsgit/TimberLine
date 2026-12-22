@@ -567,6 +567,8 @@ test('organizer queues separate decisions from follow-up and keep the next appli
     $capture('maker-unassigned', $this->get($this->apply)->assertOk()->assertSeeText('Booth pending'));
     $boothView = $this->manage.'?booth_maker='.$this->shop->id.'#booth-maker-'.$this->shop->id;
     $this->withSession($this->org);
+    $applicationView = $this->manage.'?application='.$this->shop->id.'#application-'.$this->shop->id;
+    $capture('confirmed-review', $this->get($applicationView)->assertOk()->assertSee($boothView));
     $capture('assign', $this->get($boothView)->assertOk()->assertSeeText('Back to application'));
     $this->post($this->manage.'/booths', [
         'maker_id' => $this->shop->id, 'revision' => 1, 'booth' => 'A4',

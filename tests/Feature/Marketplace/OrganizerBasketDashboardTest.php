@@ -112,7 +112,7 @@ it('opens application settings for the selected listing-only date on either dash
     $dashboard = $this->get($this->dashboard.'?date='.$event->id)->assertOk()
         ->assertSee($settings.'#settings')->assertSee('Set up applications')->assertSee('Listing only');
     $page = $this->get($settings)->assertOk()
-        ->assertSee('How makers join this date')->assertSee('Collect entries and review them here.');
+        ->assertSee('How makers join this date')->assertSee('name="mode" value="hosted"', false);
     expect($page->getContent())->toMatch('/id="settings"\s+open\b/');
     expect($call->fresh()->mode)->toBe('listing');
     if ($basket && getenv('QUEUE_CAPTURE')) {
