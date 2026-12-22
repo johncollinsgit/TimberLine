@@ -2404,7 +2404,9 @@ test('pickup by confirmed name requires current grant, ready status and an owner
     $asMaker()->post($handoff, ['uuid' => (string) Str::uuid(), 'action' => 'ready'])->assertRedirect();
     $collect()->assertUnprocessable();
     $code = app(\App\Services\Marketplace\MarketplaceFulfillment::class)->pickupCode($line);
-    $asBuyer()->get($buyerPage)->assertOk()->assertSee('Show pickup code')->assertDontSee($code);
+    $shortcut = $buyerPage.'/'.$order->id.'?pickup='.$line->id.'#pickup-item-'.$line->id;
+    $asBuyer()->get($buyerPage)->assertOk()->assertSee($shortcut, false)->assertDontSee($code);
+    $asBuyer()->get($shortcut)->assertOk()->assertSee($code);
     $consent(['authorize_name' => '1'])->assertOk()->assertSee('Name or code');
     $asMaker()->get($host.'/maker/'.$shop.'?tab=pickups')->assertOk()->assertSee('Use confirmed name instead')->assertDontSee($code);
     $collect(['collector_name' => 'Ana'])->assertUnprocessable();
@@ -2424,6 +2426,7 @@ test('pickup by confirmed name requires current grant, ready status and an owner
     expect($audit->identity_id)->toBe($f['identity']->id)
         ->and($audit->getRawOriginal('details'))->not->toContain('Smith')->not->toContain($code);
     $asBuyer()->get($buyerPage)->assertDontSee('Show pickup code');
+    $asBuyer()->get($shortcut)->assertOk()->assertSeeText('Pickup code no longer available.')->assertDontSee($code);
 });
 
 /** End-to-end app exercise, with explicit provider doubles for the two external APIs. */
