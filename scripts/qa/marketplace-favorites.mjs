@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 const origin = 'https://marketsandmakers.test';
 const assets = resolve('public');
 const fixture = name => readFileSync('storage/framework/testing/basket-review/favorites-' + name + '.html','utf8');
+const pickerOutput = process.env.TOP_EIGHT_OUTPUT;
 for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
@@ -18,7 +19,7 @@ for (const engine of [chromium, webkit]) {
             await page.addInitScript(() => {
                 Object.defineProperty(navigator, 'share', {configurable:true, value:async ({url}) => { window.sent = url; }});
             });
-            let shared = false;
+            let shared = false, pickerJourney = false, added = false;
             await page.route('**/*', async route => {
                 const req = route.request();
                 const url = new URL(req.url());
@@ -26,6 +27,11 @@ for (const engine of [chromium, webkit]) {
                 const show = name => route.fulfill({contentType:'text/html', body:fixture(name)});
                 if (req.method() === 'POST') {
                     const data = new URLSearchParams(req.postData());
+                    if (pickerJourney && url.pathname === '/makers/studio-2/top-eight') {
+                        writes.push([url.pathname, data.get('from'), data.get('shared'), data.get('maker_q')]);
+                        added = true;
+                        return show('picker-added');
+                    }
                     writes.push([url.pathname, data.get('view'), data.get('enabled')]);
                     if (url.pathname !== '/account/top-eight/sharing' || !data.has('_token')) return route.abort();
                     shared = data.get('enabled') === '1';
@@ -33,8 +39,15 @@ for (const engine of [chromium, webkit]) {
                 }
                 if (url.pathname === '/account/favorites') {
                     const view = url.searchParams.get('view') || 'saved';
+                    if (pickerJourney && view === 'makers') {
+                        if (url.searchParams.has('before')) return show('picker-before');
+                        if (!url.searchParams.has('add')) return show(added ? 'picker-ranked' : 'picker-list');
+                        if (url.searchParams.has('maker_q')) return show(added ? 'picker-added' : 'picker-search');
+                        return show(shared ? 'picker-shared' : 'picker');
+                    }
                     return show(shared && view === 'makers' ? 'share' : view);
                 }
+                if (url.pathname === '/community/network' && pickerJourney) return show('picker-network');
                 if (url.pathname.startsWith('/top-eight/') && shared) return show('public');
                 const file = resolve(assets, '.' + url.pathname);
                 if (file.startsWith(assets + sep) && statSync(file, {throwIfNoEntry:false})?.isFile()) return route.fulfill({path:file});
@@ -100,6 +113,50 @@ for (const engine of [chromium, webkit]) {
             await root.getByText('Private list').waitFor();
             assert.equal(await root.locator('#share-url').count(), 0);
             assert.deepEqual(writes, ['1','0'].map(v => ['/account/top-eight/sharing','makers',v]));
+
+            pickerJourney = true;
+            writes.length = 0;
+            async function capture(name) {
+                await page.evaluate(() => document.fonts.ready);
+                if (pickerOutput && engine === chromium && [390,1440].includes(width)) {
+                    await page.screenshot({path:pickerOutput+'-'+name+'-'+width+'.png', animations:'disabled'});
+                }
+            }
+            if (pickerOutput) {
+                await page.goto(origin + '/account/favorites?view=makers&before=1');
+                await root.getByRole('link', {name:'Find makers'}).waitFor();
+                await capture('before');
+            }
+            await page.goto(origin + '/account/favorites#favorite-makers');
+            await page.waitForURL(/\/account\/favorites\?view=makers$/);
+            await check('makers');
+            await page.goto(origin + '/community/network');
+            await page.getByRole('navigation', {name:'Community pages'}).getByRole('link', {name:'Top 8'}).tap();
+            await check('makers');
+            await root.getByRole('link', {name:'Add makers'}).tap();
+            await check('makers');
+            await root.getByRole('button', {name:'Add Willow Lane'}).waitFor();
+            await capture('picker');
+            const search = root.getByRole('searchbox', {name:'Maker name or city'});
+            assert((await search.boundingBox()).height >= 44);
+            await search.fill('Greenville');
+            await root.getByRole('button', {name:'Search',exact:true}).tap();
+            await page.waitForURL(/maker_q=Greenville$/);
+            assert.equal(await root.locator('.top-eight-choices li').count(), 1);
+            assert.deepEqual(writes, []);
+            await root.getByRole('button', {name:'Add Willow Lane'}).tap();
+            await page.getByRole('status').filter({hasText:'Added Willow Lane to your Top 8.'}).waitFor();
+            assert.deepEqual(writes, [['/makers/studio-2/top-eight','picker','0','Greenville']]);
+            await root.getByRole('link', {name:'Your Top 8',exact:true}).tap();
+            await check('makers');
+            assert.match(await root.locator('.top-eight-list').innerText(), /Sage Studio[\s\S]*Willow Lane/);
+            await capture('ranked');
+            shared = true;
+            await root.getByRole('link', {name:'Add makers'}).tap();
+            await check('makers');
+            const sharedAdd = root.getByRole('button', {name:'Add to shared list Petal Row'});
+            assert.equal(await sharedAdd.locator('..').locator('[name=shared]').inputValue(), '1');
+            await capture('shared');
             assert.deepEqual(errors, []);
             console.log(engine.name(), width, 'passed');
             await page.close();

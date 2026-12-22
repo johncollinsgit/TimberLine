@@ -4,7 +4,7 @@
 <div class="page-shell community-page social-network network-home community-photo-page">
     @php
         $waiting = $incoming->count() + $invitations->count();
-        $initialPanel = ($waiting || $search !== '' || request()->filled('as')) ? 'connections' : 'circles';
+        $initialPanel = ($incoming->isNotEmpty() || $search !== '' || request()->filled('as')) ? 'connections' : 'circles';
         if (($errors->any() && !old('actor')) || session('status') === 'Community preferences saved.') $initialPanel = 'preferences';
     @endphp
     <header class="network-banner">
@@ -19,13 +19,45 @@
         <a href="#circles">Circles</a>
         @if($viewer)
             <a href="#connections">Friends @if($waiting)<b aria-label="{{ $waiting }} pending">{{ $waiting }}</b>@endif</a>
-            <a href="{{ route('marketplace.public.account.favorites') }}#favorite-makers">Top 8</a>
+            <a href="{{ route('marketplace.public.account.favorites', ['view' => 'makers']) }}">Top 8</a>
             <a href="#preferences">Settings</a>
         @else
             <a href="{{ route('marketplace.public.community.index') }}">Community posts</a>
         @endif
     </nav>
-    <section id="circles" data-network-panel><h2 class="sr-only">Maker circles</h2>
+    <section id="circles" data-network-panel>
+        @if($yourCircles->isNotEmpty())
+            <section class="circle-overview" aria-labelledby="your-circles-heading">
+                <h2 id="your-circles-heading">Your circles</h2>
+                <ul>
+                    @foreach($yourCircles as $circle)
+                        <li>
+                            <a class="circle-overview-link" href="{{ route('marketplace.public.social.circle', $circle->id) }}">
+                                <span class="circle-overview-name">{{ $circle->name }}</span>
+                                <span class="circle-overview-status">
+                                    @foreach($yourSeats->get($circle->id, []) as $seat)
+                                        @php($key = $seat->actor_kind.':'.$seat->actor_id)
+                                        <span>
+                                            @if(count($yourSeats->get($circle->id)) > 1){{ $actors[$key] }} · @endif
+                                            {{ match ($seat->status) {
+                                                'invited' => 'Invitation',
+                                                'requested' => 'Request pending',
+                                                'member' => $seat->moderator ? 'Moderator' : 'Member',
+                                            } }}
+                                        </span>
+                                    @endforeach
+                                    @if($count = $requestCounts->get($circle->id))
+                                        <strong>{{ trans_choice(':count request|:count requests', $count) }}</strong>
+                                    @endif
+                                </span>
+                            </a>
+                        </li>
+                    @endforeach
+                </ul>
+                {{ $yourCircles->links('marketplace.partials.pagination') }}
+            </section>
+        @endif
+        <h2 class="circle-directory-heading">Browse circles</h2>
         @forelse($circles as $circle)
             <article class="community-entry community-circle-card">
                 @if($photo = $founderPhotos->get($circle->founder_maker_id))
@@ -36,7 +68,7 @@
                 <div>@if($founder)<small>Founded by {{ $founder->name }}</small>@endif<h3><a href="{{ route('marketplace.public.social.circle',$circle->id) }}">{{ $circle->name }}</a></h3></div></div>
                 <p>{{ $circle->introduction }}</p><a class="button compact secondary" href="{{ route('marketplace.public.social.circle',$circle->id) }}">Visit circle</a></div>
             </article>
-        @empty<p>Maker circles are open for founding members.</p>@endforelse
+        @empty<p>{{ $yourCircles->total() ? 'No other circles to browse yet.' : 'Maker circles are open for founding members.' }}</p>@endforelse
         {{ $circles->links('marketplace.partials.pagination') }}
         @include('marketplace.community.discover-makers')
         @if($actors->keys()->contains(fn($k)=>str_starts_with($k,'maker:')))
@@ -86,6 +118,7 @@
         </section>
         <section id="preferences" class="community-entry" data-network-panel><h2>Privacy &amp; alerts</h2>
             <form method="post" class="stack community-form" enctype="multipart/form-data" action="{{ route('marketplace.public.social.settings') }}">@csrf
+                @if(request()->integer('return_circle') > 0)<input type="hidden" name="return_circle" value="{{ request()->integer('return_circle') }}">@endif
                 <label>Public name<input name="public_name" maxlength="100" value="{{ old('public_name',$prefs?->public_name) }}"></label>
                 <label class="check"><input type="checkbox" name="discoverable" value="1" @checked($prefs?->discoverable)> Let people find my profile and send friend requests.</label>
                 <input type="hidden" name="share_activity" value="0">
@@ -94,7 +127,7 @@
                 <label class="check"><input type="checkbox" name="recognition" value="1" @checked($prefs?->recognition)> List my name among a maker’s Top Supporters.</label>
                 <small>Orders, spending and saves stay private. You control Top 8 sharing in Favorites.</small>
                 <fieldset><legend>In-app notifications</legend>
-                @foreach(['notify_friend'=>'Accepted friendships','notify_circle'=>'Circle invitations','notify_recommendation'=>'Recommendations of my shop'] as $field=>$label)
+                @foreach(['notify_friend'=>'Accepted friendships','notify_circle'=>'Circle invitations and approvals','notify_recommendation'=>'Recommendations of my shop'] as $field=>$label)
                     <label class="check"><input type="checkbox" name="{{ $field }}" value="1" @checked($prefs?->$field ?? true)> {{ $label }}</label>
                 @endforeach</fieldset>
                 <details class="network-style" @if($errors->hasAny(['public_intro', 'cover_subject', 'public_portrait','spotlight_id','public_town','profile_posts','profile_posts.*','pinned_product'])) open @endif>

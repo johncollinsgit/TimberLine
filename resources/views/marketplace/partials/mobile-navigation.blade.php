@@ -34,7 +34,7 @@
     if (!$menuGuest) {
         $accountLinks[] = ['Inbox'.(($noticeCounts->chats ?? 0) ? ' · '.$noticeCounts->chats.' unread' : ''), '/account/messages', ['account/messages', 'account/messages/*', 'account/makers/*/messages']];
         $accountLinks[] = ['Settings', '/account#settings', []];
-        $accountLinks[] = ['Saved Finds', '/account/favorites', ['account/favorites']];
+        $accountLinks[] = ['Saved Finds', '/account/favorites?view=saved', request()->query('view', 'saved') === 'saved' ? ['account/favorites'] : []];
     } elseif (!$desktopMenu) {
         $accountLinks[] = ['Join', '/join', ['join']];
     }

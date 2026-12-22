@@ -3,21 +3,54 @@
 @section('content')
 <div class="page-shell community-page social-network network-circle community-photo-page">
     @include('marketplace.community.photo-heading', [
-        'heading' => $circle->name, 'description' => $circle->introduction, 'backUrl' => route('marketplace.public.social.hub'), 'backLabel' => 'Circles and friends',
+        'heading' => $circle->name, 'description' => $circle->introduction,
+        'backUrl' => $alertsBack ?? route('marketplace.public.social.hub'), 'backLabel' => $alertsBack ? 'Back to notifications' : 'Circles and friends',
     ])
-    @if(!$viewer)<a class="button" href="{{ route('marketplace.public.join') }}">Join the community</a>@elseif($actors->isEmpty())<a class="button" href="{{ route('marketplace.public.social.hub') }}#preferences">Set up your community profile</a>@endif
+    <div id="circle-membership">
+        @if(!$viewer)
+            <a class="button" href="{{ route('marketplace.public.account', ['role' => 'customer', 'return_to' => 'circle-'.$circle->id]) }}">Sign in to join</a>
+        @elseif($actors->isEmpty())
+            <a class="button" href="{{ route('marketplace.public.social.hub', ['return_circle' => $circle->id]) }}#preferences">Set up your community profile</a>
+        @endif
+    </div>
     @foreach($actors as $key=>$label)
         @php($seat=$seats->get($key))
         @if($key!=='maker:'.$circle->founder_maker_id && $seat?->status!=='removed')
-            <form class="inline-actions" action="{{ route('marketplace.public.social.circle.change',$circle->id) }}" method="post">@csrf
+            <form id="circle-seat-{{ str_replace(':', '-', $key) }}" class="circle-membership" action="{{ route('marketplace.public.social.circle.change',$circle->id) }}" method="post">@csrf
                 <input type="hidden" name="actor" value="{{ $key }}">
-                @if(!$seat)<button class="button secondary compact" name="action" value="join">Request public membership as {{ $label }}</button>
-                @elseif($seat->status==='invited')<button class="button compact" name="action" value="accept">Accept public membership as {{ $label }}</button><button class="text-button" name="action" value="leave">Decline invitation</button>
-                @elseif($seat->status==='requested')<strong>Membership requested for {{ $label }}</strong><button class="text-button" name="action" value="leave">Cancel</button>
-                @else<strong>Member · {{ $label }}</strong><button class="text-button" name="action" value="leave">Leave circle</button>@endif
+                <div>
+                    <strong>{{ $label }}</strong>
+                    @if(!$seat || $seat->status === 'invited')<small>Public membership</small>
+                    @elseif($seat->status === 'requested')<small>Request pending</small>
+                    @else<small>Member</small>@endif
+                </div>
+                <div class="circle-membership-actions">
+                    @if(!$seat)<button class="button compact" name="action" value="join">Request to join</button>
+                    @elseif($seat->status==='invited')<button class="button compact" name="action" value="accept">Accept invitation</button><button class="button secondary compact" name="action" value="leave">Decline</button>
+                    @elseif($seat->status==='requested')<button class="button secondary compact" name="action" value="leave">Cancel request</button>
+                    @else<button class="button secondary compact" name="action" value="leave">Leave circle</button>@endif
+                </div>
             </form>
         @endif
     @endforeach
+    @if($requests->isNotEmpty())
+        <section class="circle-requests" aria-labelledby="circle-requests-heading">
+            <h2 id="circle-requests-heading">Membership requests</h2>
+            @foreach($requests as $key => $seat)
+                <form class="circle-membership" method="post" action="{{ route('marketplace.public.social.circle.change', $circle->id) }}">
+                    @csrf
+                    <input type="hidden" name="actor" value="{{ $moderators->keys()->first() }}">
+                    <input type="hidden" name="target" value="{{ $key }}">
+                    <strong>{{ $names[$key] }}</strong>
+                    <div class="circle-membership-actions">
+                        <button class="button secondary compact" name="action" value="remove" aria-label="Decline {{ $names[$key] }}">Decline</button>
+                        <button class="button compact" name="action" value="approve" aria-describedby="circle-request-{{ $seat->actor_kind }}-{{ $seat->actor_id }}">Approve</button>
+                        <span class="sr-only" id="circle-request-{{ $seat->actor_kind }}-{{ $seat->actor_id }}">{{ $names[$key] }}</span>
+                    </div>
+                </form>
+            @endforeach
+        </section>
+    @endif
     <h2 id="discussion">Circle discussion</h2>
     @if($postActors->isNotEmpty())
         <details class="community-compose" @if($errors->any()) open @endif><summary>Share with the circle</summary>
@@ -68,10 +101,9 @@
                     @foreach($invitePeople as $id=>$label)<option value="person:{{ $id }}">{{ $label }} · Person</option>@endforeach
                 </select></label><button class="button secondary compact" name="action" value="invite">Invite to circle</button>
             </form>
-            @foreach($seats as $key=>$seat)@if($names->has($key) && $key!=='maker:'.$circle->founder_maker_id && in_array($seat->status,['member','requested','invited'],true))
+            @foreach($seats as $key=>$seat)@if($names->has($key) && $key!=='maker:'.$circle->founder_maker_id && in_array($seat->status,['member','invited'],true))
                 <form class="inline-actions" method="post" action="{{ route('marketplace.public.social.circle.change',$circle->id) }}">@csrf
                     <strong>{{ $names[$key] }} · {{ ucfirst($seat->status) }}</strong><input type="hidden" name="actor" value="{{ $moderators->keys()->first() }}"><input type="hidden" name="target" value="{{ $key }}">
-                    @if($seat->status==='requested')<button class="button compact" name="action" value="approve">Approve</button>@endif
                     @if($seat->status==='member' && !$seat->moderator)<button class="button secondary compact" name="action" value="promote">Make moderator</button>@endif
                     <button class="text-button" name="action" value="remove">Remove</button>
                 </form>

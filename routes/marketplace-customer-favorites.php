@@ -18,6 +18,8 @@ Route::post('/account/notifications/{key}/discussion', [NotificationController::
     ->where('key', '[a-f0-9]{64}')->middleware('throttle:60,1,mm-open-discussion')->name('account.notifications.discussion');
 Route::post('/account/notifications/{key}/message', [NotificationController::class, 'openMessage'])
     ->where('key', '[a-f0-9]{64}')->middleware('throttle:60,1,mm-open-message')->name('account.notifications.message');
+Route::post('/account/notifications/{key}/circle', [NotificationController::class, 'openCircle'])
+    ->where('key', '[a-f0-9]{64}')->middleware('throttle:60,1,mm-open-circle')->name('account.notifications.circle');
 Route::post('/account/notifications/{key}/read', [NotificationController::class, 'read'])
     ->where('key', '[a-f0-9]{64}')->name('account.notifications.read');
 Route::post('/products/{slug}/preferences/{kind}', [CustomerFavoritesController::class, 'preference'])

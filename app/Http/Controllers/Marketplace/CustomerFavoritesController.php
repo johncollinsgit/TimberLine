@@ -10,7 +10,10 @@ use App\Models\Marketplace\Maker;
 use App\Services\Marketplace\CustomerFavorites;
 use App\Services\Marketplace\EditorialShopCatalog;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MemberSession;
+use App\Services\Marketplace\PublicDiscovery;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 class CustomerFavoritesController extends Controller
@@ -21,6 +24,10 @@ class CustomerFavoritesController extends Controller
     {
         $identity = $this->access->identity($request);
         if (! $identity) {
+            if ($request->query('view') === 'makers') {
+                return MemberSession::orderSignIn($request->boolean('add') ? 'top-eight-add' : 'top-eight');
+            }
+
             return redirect()->route('marketplace.public.account');
         }
         $list = CustomerTopEight::find($identity->id);
@@ -41,9 +48,21 @@ class CustomerFavoritesController extends Controller
             'saved' => 'saved',
             default => $savedCount ? 'saved' : ($liked->total() ? 'liked' : ($makers->isNotEmpty() ? 'makers' : 'saved')),
         };
+        $canAdd = $makers->count() < CustomerFavorites::TOP_EIGHT_LIMIT;
+        $adding = $view === 'makers' && $canAdd && $request->boolean('add');
+        $makerQuery = $adding ? trim($request->validate(['maker_q' => 'nullable|string|max:100'])['maker_q'] ?? '') : '';
+        $choices = null;
+        if ($adding) {
+            $follow = DB::table('marketplace_maker_follows')->selectRaw('1')
+                ->where('identity_id', $identity->id)->whereColumn('maker_id', 'marketplace_makers.id')->limit(1);
+            $choices = app(PublicDiscovery::class)->matchingMakers($makerQuery)->whereKeyNot($makers->pluck('id')->all())
+                ->orderByDesc($follow)->orderBy('name')->orderBy('id')->simplePaginate(8, pageName: 'makers_page')
+                ->appends(['view' => 'makers', 'add' => 1, 'maker_q' => $makerQuery ?: null]);
+        }
 
         return response()->view('marketplace.customer-favorites', [
             ...compact('view', 'makers', 'saved', 'liked', 'savedCount', 'selections', 'taggedProducts', 'savedReferrals'),
+            ...compact('canAdd', 'adding', 'makerQuery', 'choices'),
             'shareKey' => $list?->share_key,
             'shopIdentity' => $identity,
             'savedReferralIds' => $savedReferralIds,
@@ -69,7 +88,7 @@ class CustomerFavoritesController extends Controller
         }
 
         return $request->input('from') === 'favorites'
-            ? $this->returnToList($request, $kind)
+            ? $this->returnToList($kind)
             : redirect()->route('marketplace.public.product', $slug);
     }
 
@@ -103,7 +122,7 @@ class CustomerFavoritesController extends Controller
             return redirect()->route('marketplace.public.home', ['find' => $data['find'] ?? null])->withFragment('shop-good-'.$item['preference_id']);
         }
         if ($data['from'] === 'favorites') {
-            return redirect()->route('marketplace.public.account.favorites')->withFragment('saved-products');
+            return redirect()->route('marketplace.public.account.favorites', ['view' => 'saved'])->withFragment('saved-products');
         }
         if ($data['from'] === 'profile') {
             return redirect()->route('marketplace.public.maker', ['slug' => $data['profile_slug'], 'section' => $data['profile_section']])
@@ -130,13 +149,19 @@ class CustomerFavoritesController extends Controller
             'action' => 'required|in:add,remove,rank',
             'shared' => 'sometimes|boolean',
             'position' => 'required_if:action,rank|integer|between:1,8',
-            'from' => 'sometimes|in:favorites',
+            'from' => 'sometimes|in:favorites,picker',
+            'maker_q' => 'nullable|string|max:100',
         ]);
         $maker = Maker::where('status', 'approved')->where('slug', $slug)->firstOrFail();
         $this->favorites->changeMaker($identity, $maker, $data['action'], isset($data['position']) ? (int) $data['position'] : null, $request->boolean('shared'));
 
+        if (($data['from'] ?? null) === 'picker' && $data['action'] === 'add') {
+            return redirect()->route('marketplace.public.account.favorites', ['view' => 'makers', 'add' => 1, 'maker_q' => $data['maker_q'] ?? null])
+                ->with('status', 'Added '.$maker->name.' to your Top 8.');
+        }
+
         return $request->input('from') === 'favorites'
-            ? $this->returnToList($request, 'makers')
+            ? $this->returnToList('makers')
             : redirect()->route('marketplace.public.maker', $slug);
     }
 
@@ -147,12 +172,12 @@ class CustomerFavoritesController extends Controller
         $request->validate(['enabled' => 'required|boolean']);
         $this->favorites->share($identity, $request->boolean('enabled'));
 
-        return $this->returnToList($request, 'makers');
+        return $this->returnToList('makers');
     }
 
-    private function returnToList(Request $request, string $view)
+    private function returnToList(string $view)
     {
-        return redirect()->route('marketplace.public.account.favorites', $request->input('view') === $view ? ['view' => $view] : []);
+        return redirect()->route('marketplace.public.account.favorites', ['view' => $view]);
     }
 
     public function shared(string $key)
