@@ -712,6 +712,7 @@ test('a canceled date keeps organizer history and rejects decisions and booth ch
     $capture($closed, 'closed');
     $closed->assertSeeText('Date canceled.')->assertSeeText('Letterpress stationery')->assertSeeText('Fern Studio · A2')
         ->assertDontSeeText('Offer a space')->assertDontSeeText('Save booth')->assertDontSeeText('Open map & check-in');
+    $this->get($this->manage.'?queue=review')->assertOk()->assertSeeText('Letterpress stationery')->assertDontSee('Application queues');
     $this->from($target)->post($this->review, ['action' => 'offer', 'revision' => 1])
         ->assertRedirect($target)->assertSessionHasErrors('market');
     $this->postJson($this->review, ['action' => 'revision', 'revision' => 1, 'feedback' => 'Try again tomorrow'])

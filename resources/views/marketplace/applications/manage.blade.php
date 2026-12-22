@@ -66,14 +66,16 @@
     @endif
     <section class="paper" id="review">
         <h2>Maker applications</h2>
-        <nav class="review-queues" aria-label="Application queues">
-            @foreach(\App\Http\Controllers\Marketplace\ApplicationsController::QUEUES as $key => $label)
-                <a href="{{ route('marketplace.public.applications.manage', ['marketId' => $market->id, 'queue' => $key === 'all' ? null : $key]) }}#review"
-                    @if($key === 'all') aria-label="All applications ({{ $queueCounts[$key] }})" @endif
-                    @if($queue === $key) aria-current="page" @endif>{{ $label }} <span>{{ $queueCounts[$key] }}</span></a>
-            @endforeach
-        </nav>
-        @if($visible->isNotEmpty())
+        @unless($market->hasCancellationNotice)
+            <nav class="review-queues" aria-label="Application queues">
+                @foreach(\App\Http\Controllers\Marketplace\ApplicationsController::QUEUES as $key => $label)
+                    <a href="{{ route('marketplace.public.applications.manage', ['marketId' => $market->id, 'queue' => $key === 'all' ? null : $key]) }}#review"
+                        @if($key === 'all') aria-label="All applications ({{ $queueCounts[$key] }})" @endif
+                        @if($queue === $key) aria-current="page" @endif>{{ $label }} <span>{{ $queueCounts[$key] }}</span></a>
+                @endforeach
+            </nav>
+        @endunless
+        @if($visible->isNotEmpty() && (!$market->hasCancellationNotice || $visible->count() > 1))
             <div class="form-grid review-filters">
                 @if($queue === 'all')
                 <label>Status<select id="call-state"><option value="">All applications</option>

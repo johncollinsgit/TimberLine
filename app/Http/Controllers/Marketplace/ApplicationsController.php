@@ -202,7 +202,7 @@ class ApplicationsController extends Controller
         $personal = $entries->filter(fn ($entry) => $owned->contains($entry->maker_id) || ($entry->submission['identity_id'] ?? null) === $identity->id)
             ->pluck('maker_id');
         $queue = $request->query('queue');
-        $queue = is_string($queue) && isset(self::QUEUES[$queue]) ? $queue : 'all';
+        $queue = ! $market->hasCancellationNotice && is_string($queue) && isset(self::QUEUES[$queue]) ? $queue : 'all';
         $groups = [
             'review' => $editable && $market->starts_at->isFuture()
                 ? $entries->where('status', 'submitted')->whereNotIn('maker_id', $personal) : collect(),
