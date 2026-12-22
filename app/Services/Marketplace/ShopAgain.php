@@ -136,8 +136,8 @@ final class ShopAgain
                 (bool) preg_match('/\bsoap (?:dishes|dish|holders?|savers?)\b/i', $line->title) => ['A fresh bar for your dish', 'View soap', '%soap%', '/\b(?:soap bars?|bar soap|handmade soaps?|cold process soaps?)\b/i'],
                 default => null,
             };
-            if ($pair) {
-                return $this->matchingRefill($request, $buyer, $line, $exclude, $settings, $pair);
+            if ($pair && ($suggestion = $this->matchingRefill($request, $buyer, $line, $exclude, $settings, $pair))) {
+                return $suggestion;
             }
         }
 

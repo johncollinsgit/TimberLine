@@ -595,3 +595,31 @@ test('a tool can pair with a named scent or soap refill from its maker without a
     $this->get($this->again)->assertOk()->assertDontSee('View soap');
     expect(session('marketplace_cart', []))->toBe([]);
 });
+
+test('a repeat review can suggest a refill for a later item when the first has sold out', function (): void {
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $this->other->update(['title' => 'Stoneware soap dish', 'category' => 'Soap']);
+    shopAgainPurchase($this->order, $this->other, 1200);
+    $soap = Listing::create(['maker_id' => $this->maker->id, 'title' => 'Apple cider bar soap', 'slug' => 'apple-cider-bar-soap',
+        'category' => 'Soap', 'description' => 'Small-batch apple cider soap.', 'price_cents' => 800, 'shipping' => true,
+        'images' => ['/images/marketplace/tr/double-blessing-farm-inc-dba-red-clay-soap.webp'],
+        'status' => 'approved', 'revision' => 1, 'published_revision' => 1]);
+    app(MarketplaceCatalog::class)->allocate($soap, 5, 'eb:shipping:'.$this->maker->id, (string) Str::uuid(), null, $this->seller);
+
+    $before = $this->get($this->again)->assertOk()->assertSeeText('View candle')->assertDontSeeText('View soap');
+    shopAgainCapture('first-refill', $before);
+
+    $this->candle->levels()->update(['quantity' => 0]);
+    $review = $this->get($this->again)->assertOk();
+    shopAgainCapture('fallback-refill', $review);
+    $review->assertSeeText('Apple cider bar soap')->assertSeeText('View soap')->assertDontSeeText('View candle');
+    expect(shopAgainForm($review)['items'])->toHaveCount(2)->and(session('marketplace_cart', []))->toBe([]);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        shopAgainCapture('soap', $this->get($this->base.'/products/'.$soap->slug)->assertOk());
+    }
+
+    $soap->levels()->update(['quantity' => 0]);
+    $this->get($this->again)->assertOk()->assertDontSeeText('View soap')->assertDontSeeText('View candle');
+});

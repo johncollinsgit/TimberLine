@@ -8,7 +8,7 @@ import {resolve, sep} from 'node:path';
 const assets = resolve('public');
 const output = process.env.BASKET_PREVIEW_OUTPUT;
 if (output) mkdirSync(output, {recursive:true});
-const html = Object.fromEntries(['before','receipt','form','bag','event','multi','stale','revised','closed','only','partial','shop','companion','companion-bag'].map(name =>
+const html = Object.fromEntries(['before','receipt','form','bag','event','multi','stale','revised','closed','only','partial','shop','companion','companion-bag','first-refill','fallback-refill','soap'].map(name =>
     [name, readFileSync('storage/framework/testing/basket-review/again-' + name + '.html', 'utf8')]));
 const again = new URL(html.receipt.match(/href="([^"]+\/orders\/\d+\/shop-again)"/)[1]);
 const order = again.href.slice(0, -'/shop-again'.length);
@@ -39,6 +39,7 @@ for (const engine of [chromium, webkit]) {
                     }
                     const name = url.href === again.origin+'/makers/cedar-grove-studio?section=products' ? 'shop'
                         : url.pathname === '/products/cedar-pine-soy-candle' ? 'companion'
+                        : url.pathname === '/products/apple-cider-bar-soap' ? 'soap'
                         : url.href === order ? (state === 'before' ? 'before' : 'receipt')
                         : url.href === cart ? (companionBag ? 'companion-bag' : 'bag') : url.href === again.href ? state : null;
                     if (!name) return route.abort();
@@ -301,6 +302,25 @@ for (const engine of [chromium, webkit]) {
             const changed=await send();
             assert.equal(changed.get(key+'[group]'),'shipping');
             assert.ok(![...changed.keys()].some(field=>field.includes(group)));
+
+            state = 'first-refill';
+            await page.goto(again.href);
+            assert.equal(await page.getByRole('link',{name:'View candle',exact:true}).count(),1);
+            state = 'fallback-refill';
+            await page.reload();
+            await summary(2, '$24.30');
+            assert.equal(await page.getByRole('link',{name:'View candle',exact:true}).count(),0);
+            await check('fallback-refill');
+            const beforeRefill = submissions.length;
+            await page.getByRole('link',{name:'View soap',exact:true}).tap();
+            await page.waitForURL(again.origin+'/products/apple-cider-bar-soap');
+            const backToReview = page.locator('[data-repeat-return]');
+            await backToReview.waitFor();
+            await backToReview.tap();
+            await page.waitForURL(again.href);
+            await summary(2, '$24.30');
+            assert.equal(submissions.length, beforeRefill);
+
             assert.deepEqual(errors, []);
             await page.close();
             console.log(label + ' verified Shop again, updated bag, pickup terms and multi-item selection');
