@@ -41,6 +41,11 @@ class OrderLine extends Model
             && (! $this->eventPickup || ($this->eventPickup->status === 'collected' && $this->eventPickup->collected_at?->lte(now())));
     }
 
+    public function fullyRefunded(): bool
+    {
+        return $this->quantity > 0 && $this->refunded_quantity >= $this->quantity;
+    }
+
     public function netMerchandiseCents(): int
     {
         $discounted = $this->unit_price_cents * $this->quantity - $this->discount_cents;

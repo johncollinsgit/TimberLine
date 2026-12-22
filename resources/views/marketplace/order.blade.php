@@ -9,11 +9,11 @@
 @endpush
 @section('content')
 @php
-    $compactReceipt = ($basketPreview ?? false) && (!empty($progress) || $shopAgain);
     $checkoutLines = collect($order->checkout?->snapshot['lines'] ?? [])->keyBy('listing_id');
     $shippingOnly = collect($order->shipping_refunds ?? [])->whereNotNull('operation_uuid');
     $booths = app(\App\Services\Marketplace\EventBooths::class)->forOrders(collect([$order]));
     $isPickup = str_starts_with($order->group_key, 'pickup:');
+    $compactReceipt = ($basketPreview ?? false) && ($isPickup || $shopAgain);
     $pickup = $isPickup ? $order->pickupDetails() : [];
     $savedLocation = !empty($order->fulfillment_details['pickup']) || !empty($order->checkout?->snapshot['pickup']);
     $lines = $isPickup ? $order->lines->sortByDesc(fn ($line) => $order->canShowPickupCode($line)) : $order->lines;
@@ -21,7 +21,7 @@
 <div @class(['page-shell narrow order-detail', 'pickup-receipt' => $isPickup, 'mb-receipt' => $compactReceipt])>
 <header class="receipt-heading">
     <div><h1>Order {{ $order->number }}</h1>
-        @if($compactReceipt)<span>{{ $order->created_at->copy()->timezone('America/New_York')->format('M j, Y') }}</span>@endif
+        @if($compactReceipt)<span>{{ $order->created_at->copy()->timezone('America/New_York')->format('M j, Y') }}{{ $order->test_mode ? ' · Test order' : '' }}</span>@endif
     </div>
     <a href="{{ route('marketplace.public.account.orders') }}">All orders</a>
 </header>
@@ -41,7 +41,9 @@
 @php
     $leadTime = $checkoutLines->get($line->listing_id)['lead_time'] ?? null;
     $ready = $order->canShowPickupCode($line);
-    $collected = $isPickup && $line->collectedAtPickup();
+    $refunded = $line->fullyRefunded();
+    $collected = $isPickup && !$refunded && $line->collectedAtPickup();
+    $option = $order->itemOption($line);
     $activePickup = $isPickup && !$order->review_required && $order->status === 'paid'
         && $line->quantity > $line->refunded_quantity && !$line->fulfilled_at
         && (!$line->eventPickup || $line->eventPickup->status === 'reserved');
@@ -52,6 +54,8 @@
         <strong>Ready for pickup</strong>
         <div class="buyer-token" id="pickup-code-{{ $line->id }}">@include('marketplace.pickup.code', ['line' => $line])</div>
     </div>
+@elseif($refunded)
+    <strong class="badge receipt-refunded">Refunded</strong>
 @elseif($collected)
     <strong class="badge">Collected</strong>
 @endif
@@ -60,8 +64,9 @@
     @include('marketplace.partials.sales-image', ['photo'=>$order->itemPhoto($line) ?: $line->maker?->avatarUrl()])
     <div>
         <h2>{{ $line->title }}</h2>
+        @if($option)<span>{{ $option }}</span>@endif
         @include('marketplace.partials.order-maker', ['maker' => $line->maker])
-        <span>{{ $line->quantity }} × ${{ number_format($line->unit_price_cents/100, 2) }}{{ $line->refunded_quantity ? ' · '.$line->refunded_quantity.' refunded' : '' }}</span>
+        <span>{{ $line->quantity }} × ${{ number_format($line->unit_price_cents/100, 2) }}{{ $line->refunded_quantity && !$refunded ? ' · '.$line->refunded_quantity.' refunded' : '' }}</span>
     </div>
     <strong>${{ number_format(($line->quantity * $line->unit_price_cents - $line->discount_cents)/100, 2) }}</strong>
 </div>
@@ -69,7 +74,7 @@
 <div class="ms-item">
 @include('marketplace.partials.sales-image',['photo'=>$order->itemPhoto($line) ?: $line->maker?->avatarUrl()])
 <h2>{{ $line->title }}</h2></div>
-<p>Made by @include('marketplace.partials.order-maker', ['maker' => $line->maker]) · Quantity {{ $line->quantity }} {{ $line->refunded_quantity ? '· '.$line->refunded_quantity.' refunded' : '' }}</p>
+<p>@if($option){{ $option }} · @endif Made by @include('marketplace.partials.order-maker', ['maker' => $line->maker]) · Quantity {{ $line->quantity }} {{ $line->refunded_quantity && !$refunded ? '· '.$line->refunded_quantity.' refunded' : '' }}</p>
 @endif
 @if($line->eventPickup)
     <p id="market-pickup-{{ $line->id }}" style="scroll-margin-top:7rem">Market pickup · @include('marketplace.partials.order-market', ['market' => $line->eventPickup->market, 'name' => $line->eventPickup->terms['market'] ?? null])
@@ -79,7 +84,7 @@
 @if((!$isPickup && (!$compactReceipt || filled($leadTime))) || ($activePickup && !$ready && filled($leadTime)))
     @include('marketplace.partials.order-estimate', ['leadTime' => $leadTime])
 @endif
-@if(empty($order->fulfillment_details['fedex_tracking'][$line->id]) && !$collected && !($isPickup && $line->fulfillment_status === 'ready'))
+@if(empty($order->fulfillment_details['fedex_tracking'][$line->id]) && !$refunded && !$collected && !($isPickup && $line->fulfillment_status === 'ready'))
     <span class="badge">{{ match (true) {
         $activePickup && $line->fulfillment_status === 'unfulfilled' => 'Not ready yet',
         $line->tracking_number && $line->fulfilled_at && $order->group_key === 'shipping' => 'Handoff reported by maker',
@@ -163,7 +168,7 @@
 @elseif($shopAgain)
     <a class="button" href="{{ route('marketplace.public.account.shop-again', $order->id) }}">Shop again</a>
 @endif
-@foreach($order->lines->pluck('eventPickup.market')->filter()->unique('id') as $visit)
+@foreach($order->lines->reject->fullyRefunded()->pluck('eventPickup.market')->filter()->unique('id') as $visit)
     @if($visit->status === 'published' && !$visit->superseded_by_market_id && $visit->ends_at->isFuture())
         <p><a class="button secondary" href="{{ route('marketplace.public.markets.shop',$visit->slug) }}">Shop more makers at {{ $visit->name }}</a></p>
     @endif

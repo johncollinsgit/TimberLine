@@ -17,7 +17,7 @@
     <section class="review-sheet" data-review-draft="{{ $draftKey }}">
         <div class="review-item">
             @include('marketplace.partials.sales-image', ['photo' => $order->itemPhoto($line) ?: $line->maker?->avatarUrl()])
-            <div><strong>{{ $line->title }}</strong><small>{{ $line->maker?->name }}</small></div>
+            <div><strong>{{ $line->title }}</strong><small>@if($option = $order->itemOption($line)){{ $option }} · @endif{{ $line->maker?->name }}</small></div>
         </div>
         @if(!$entry)
             <p>{{ $line->refunded_quantity >= $line->quantity ? 'This item was fully refunded.' : 'This purchase isn’t eligible for a review.' }}</p>
