@@ -355,6 +355,8 @@ Build Vite and run HostedShopifyCheckoutTest with `SHOP_RECEIPT_FIXTURES=1`, the
 
 Catalog connected means a maker can choose products. The Shopify checkout row shows Test only for a development store and Off when paid access is unavailable or the specific installation is outside the launch selection. Check eligibility opens seller setup. It is never a promise that an item can be bought. Review Shopify billing is offered for supported paid stores. Choosing Shop Pay does not enable marketplace sales, accept commission terms or change billing. Existing per-item, stock, ownership and checkout checks still apply.
 
+Opening a connected catalog starts with the options already shared for that store or Everbranch collection. Review shows how many options will be added or hidden. If price, inventory or catalog details change during review, Refresh catalog keeps choices for options still in the preview and shows the current details for a fresh confirmation. Already shared options temporarily missing from the same source keep their saved selection. Website and CSV imports still start as private drafts.
+
 Build the assets and run EvergroveChannelInstallationTest with MARKETPLACE_CONSOLE_FIXTURES=1, then run node scripts/qa/marketplace-shopify-settings.mjs. The isolated test changes a preference and verifies the checkout status stays separate.
 
 ### Personal blocks in discussions

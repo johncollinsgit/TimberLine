@@ -55,11 +55,35 @@ class ShopIntake
             'subject_id' => $maker->id, 'kind' => 'mm_bring_draft']);
     }
 
-    public function stage(Operation $draft, array $source, Maker $maker): void
+    public function stage(Operation $draft, array $source, Maker $maker, ?array $sharing = null): void
     {
+        $selected = $this->sharedKeys($source, $sharing);
+        $future = (bool) ($sharing['future'] ?? false);
+        $before = $draft->payload;
+        $binding = match ($source['type']) {
+            'shopify' => ['type', 'install_id', 'installed_at', 'label'],
+            'everbranch' => ['type', 'tenant_id', 'site_id', 'collection_id'],
+            default => [],
+        };
+        if ($before && $binding && Arr::only($before, $binding) === Arr::only($source, $binding)) {
+            // Keep deliberate checks and unchecks when refreshing the same private preview.
+            $oldKeys = array_column($before['items'], 'key');
+            $saved = array_intersect($draft->result['selected'] ?? [], array_column($source['items'], 'key'));
+            $selected = array_values(array_unique([...$saved, ...array_diff($selected, $oldKeys)]));
+            $future = (bool) ($draft->result['future'] ?? false);
+        }
         $draft->fill(['status' => 'draft', 'payload' => $this->defaults($source, $maker), 'result' => [
-            'revision' => (string) Str::uuid(), 'selected' => [], 'future' => false,
+            'revision' => (string) Str::uuid(), 'selected' => $selected, 'future' => $future,
         ]])->save();
+    }
+
+    public function sharedKeys(array $source, ?array $sharing): array
+    {
+        $keys = array_column($source['items'], 'key');
+
+        return array_values(($sharing['future'] ?? false)
+            ? array_diff($keys, $sharing['exclude'] ?? [])
+            : array_intersect($keys, $sharing['include'] ?? []));
     }
 
     private function defaults(array $source, Maker $maker): array

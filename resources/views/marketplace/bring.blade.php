@@ -6,11 +6,6 @@
 .bring{max-width:1380px;margin:auto;overflow-wrap:anywhere;padding-bottom:2rem}
 .bring [hidden]{display:none!important}
 .bring .bring-line{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem 1.25rem}
-.bring .bring-links{justify-content:space-between;gap:0 .75rem}
-.bring .bring-links .text-link{font-size:14px;min-height:44px;display:inline-flex;align-items:center}
-.bring .bring-steps{display:flex;gap:1.25rem;list-style:none;margin:.5rem 0 1rem;padding:0;border-bottom:1px solid var(--line);font-size:.92rem}
-.bring .bring-steps li{padding-bottom:.8rem}
-.bring [aria-current=step]{font-weight:700;border-bottom:3px solid var(--leaf)}
 .bring .bring-intro{display:grid;grid-template-columns:1.5fr minmax(200px,1fr);gap:clamp(1rem,4vw,3.5rem);align-items:center}
 .bring .bring-intro img{height:100%;max-height:160px;width:100%;border-radius:.85rem;object-fit:cover}
 .bring .bring-sources{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin:1rem 0;align-items:start}
@@ -99,9 +94,6 @@
  .bring .bring-sources,.bring .bring-intro{grid-template-columns:minmax(0,1fr)}
  .bring .bring-intro img{display:none}
  .mm-main:has(.bring){padding-top:6px}
- .bring .bring-links .text-link{font-size:13px}
- .bring .bring-steps{margin:.25rem 0 .8rem}
- .bring .bring-steps li{padding-bottom:.5rem}
  .bring .bring-filter select{padding-inline:.4rem}
  .bring .bring-tools{gap:0 .85rem}
  .bring .bring-tools button{min-height:44px}
@@ -139,8 +131,19 @@
  .bring .bring-config summary{font-size:15px;color:#36594a;display:flex;align-items:center;justify-content:space-between;cursor:pointer;min-height:44px;list-style:none}
  .bring .bring-config summary::-webkit-details-marker{display:none}
  .bring #bring-picker [hidden]{display:none!important}
- .mh-main:has(.bring[data-intake])>.mh-back{display:none}
+ .mh-main:has(.bring:is([data-intake],[data-review]))>.mh-back{display:none}
  .bring[data-intake]{max-width:970px;padding-bottom:1rem}
+ .bring[data-review]{max-width:880px}
+ .bring[data-review] .button{min-height:44px;font-size:15px}
+ .bring[data-review] .bring-review-meta{margin:8px 0;color:var(--muted);font-size:14px}
+ .bring[data-review] .bring-review-count{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0;font-size:15px}
+ .bring[data-review]>.bring-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px;margin:12px 0}
+ .bring[data-review]>.bring-grid>.bring-card{display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center}
+ .bring[data-review]>.bring-grid>.bring-card .bring-photo{grid-row:1/3;aspect-ratio:1;width:60px;margin:8px;border-radius:8px;cursor:auto}
+ .bring[data-review]>.bring-grid .bring-photo .missing{font-size:12px;text-align:center}
+ .bring[data-review] .bring-title{padding:10px 10px 0 2px}
+ .bring[data-review] .bring-card>small{padding:0 10px 8px 2px}
+ .bring[data-review] .bring-option{grid-column:1/-1;cursor:auto}
  .bring .bring-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
  .bring .bring-heading h1{flex:1;font-size:clamp(22px,4vw,32px);line-height:1.12;margin:0}
  .bring .bring-note{font-size:14px;margin:6px 0 0}
@@ -193,18 +196,9 @@
     $requestedStore = $stores->firstWhere('id', request()->integer('store'));
     $switchStore = $draft && !$review && $requestedStore && ($draft['install_id'] ?? null) !== $requestedStore->id;
 @endphp
-<div class="bring" @unless($draft) data-intake @endunless @if($directProduct) data-website-product @endif>
+<div class="bring" @if($review) data-review @elseif(!$draft) data-intake @endif @if($directProduct && !$review) data-website-product @endif>
     @if($switchStore)
         <p class="notice">Current preview · {{ $draft['label'] }}. <a class="text-link" href="#bring-sources">Switch to {{ $requestedStore->payload['domain'] }}</a></p>
-    @endif
-    @if($review)
-        <div class="bring-line bring-links">
-            <a class="button secondary" href="/maker/{{ $maker->id }}/launch">Shop setup</a>
-            <a class="button secondary" href="{{ route('marketplace.public.maker.market-plan', $maker->id) }}">Choose market dates</a>
-        </div>
-        <ol class="bring-steps" aria-label="Bring your shop">
-            <li>1. Source</li><li>2. Choose</li><li aria-current="step">3. Review</li>
-        </ol>
     @endif
     @if(!$draft)
         <div class="bring-heading">
@@ -217,10 +211,15 @@
         @if($maker->status === 'pending')<p class="bring-note">Your drafts stay private during review.</p>@endif
     @else
         @if($review)
-            <span class="eyebrow">{{ $draft['label'] }} · Private preview</span>
-            <h1>Review your picks</h1>
-            <p>{{ count($selected) }} of {{ count($draft['items']) }} options chosen. {{ count($draft['items']) - count($selected) }} left out.</p>
-            <a class="text-link" href="{{ $base }}">Change my selection</a>
+            <div class="bring-heading">
+                <h1>Review your picks</h1>
+                <a class="button secondary" href="{{ $base }}">Edit picks</a>
+            </div>
+            <p class="bring-review-meta">{{ $draft['label'] }} · Private preview</p>
+            <p class="bring-review-count">
+                <span>{{ count($selected) }} of {{ count($draft['items']) }} options chosen</span>
+                @if($changes)<strong>{{ $changes['added'] }} to add · {{ $changes['hidden'] }} to hide</strong>@endif
+            </p>
         @else
             <div class="bring-picker-head">
                 <h1>{{ $directProduct ? 'Choose product options' : 'Collections' }}</h1>
@@ -344,14 +343,26 @@
         @else
             <section class="panel">
                 @if($linked)
-                    <h2>Share from {{ $draft['label'] }}</h2>
-                    <p>This replaces your current {{ $draft['type'] === 'everbranch' ? 'Everbranch selection' : 'selection from this Shopify store' }}. Your shop controls price and availability. {{ $future ? 'Future additions to this source will appear automatically, except options you left out today.' : 'New products and variants stay private until you pick them.' }}</p>
+                    @if(!$changes && $draft['type'] === 'everbranch' && $shared)<p>This replaces your shared Everbranch selection.</p>@endif
+                    <p>Your source shop controls prices and availability. {{ $future ? 'New options will be shared automatically. Options left out today stay private.' : 'New options stay private until you select them.' }}</p>
                     @if($draft['type'] === 'everbranch')<p>Customers open the original product page, which may include other options.</p>@endif
                 @else
                     <h2>Save as private drafts</h2>
                     <p>We’ll make one editable listing per option. Existing listings stay unchanged. This is a one-time copy. You’ll set stock and delivery before approval.</p>
                 @endif
-                @if(!$linked || $maker->status === 'approved')
+                @if($linked && $errors->has('source'))
+                    <form method="post" action="{{ $base }}/preview" class="stack">@csrf
+                        <input type="hidden" name="revision" value="{{ $revision }}">
+                        <input type="hidden" name="replace" value="1">
+                        <input type="hidden" name="source" value="{{ $draft['type'] }}">
+                        @if($draft['type'] === 'shopify')
+                            <input type="hidden" name="store" value="{{ $draft['install_id'] }}">
+                        @else
+                            <input type="hidden" name="collection" value="{{ $draft['collection_id'] }}">
+                        @endif
+                        <button class="button">Refresh catalog</button>
+                    </form>
+                @elseif(!$linked || $maker->status === 'approved')
                     <form method="post" action="{{ $base }}/confirm" class="stack">@csrf
                         <input type="hidden" name="revision" value="{{ $revision }}">
                         <label class="check"><input type="checkbox" name="confirm" value="1" required>{{ $linked ? 'I’m ready to show this selection on my maker page.' : 'These are my products and I have permission to use the photos and descriptions.' }}</label>
@@ -360,7 +371,7 @@
                 @else
                     <p class="notice">Your choices are saved. Come back after maker approval to share this selection.</p>
                 @endif
-                <a class="text-link" href="/maker/{{ $maker->id }}">Finish later</a>
+                <a class="button secondary compact" href="/maker/{{ $maker->id }}">Finish later</a>
             </section>
         @endif
     @endif
@@ -369,7 +380,7 @@
         @include('marketplace.partials.bring-sources')
         @if($draft)</details>@endif
     @endunless
-    @if($shared || $stores->isNotEmpty())
+    @if(!$review && ($shared || $stores->isNotEmpty()))
         <details class="bring-manage"><summary>Stop sharing connected products</summary>
             <p>Removes shared products from your maker page. Your source shop, previous orders and independent listings stay as they are.</p>
             @foreach([...($shared ? ['everbranch' => 'Everbranch'] : []), ...$stores->mapWithKeys(fn ($connection) => ['shop-'.$connection->id => $connection->payload['domain']])] as $key => $label)

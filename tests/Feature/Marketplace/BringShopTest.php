@@ -23,6 +23,10 @@ beforeEach(function () {
     Http::preventStrayRequests();
     config(['marketplace.host' => 'marketsandmakers.test', 'marketplace.enabled' => true,
         'marketplace.checkout_provider' => 'everbranch', 'app.url' => 'https://app.theeverbranch.test']);
+    if (getenv('MARKETPLACE_BRING_FIXTURES')) {
+        $this->withVite();
+        config(['marketplace.basket_design_preview' => true]);
+    }
     Route::middleware('web')->group(base_path('routes/marketplace.php'));
     $routes = new Illuminate\Routing\RouteCollection;
     foreach (collect(Route::getRoutes()->getRoutes())->sortBy(fn ($route) => str_starts_with((string) $route->getName(), 'marketplace.public.') ? 0 : 1) as $route) {
@@ -410,6 +414,74 @@ it('requires maker approval and private review before sharing or withdrawing Sho
         ->and($install->fresh()->payload['catalog_scope'])->toBe(['include' => ['13'], 'future' => false, 'exclude' => ['12']]);
     $this->post($url.'/withdraw', ['withdraw' => 1, 'source' => 'shopify', 'store' => $install->id])->assertRedirect();
     expect(ChannelVariant::publiclyVisible()->count())->toBe(0);
+});
+
+it('keeps shared Shopify options selected and preserves explicit changes when the catalog needs a refresh', function () {
+    $this->maker->update(['status' => 'approved']);
+    $url = $this->url;
+    $domain = 'ash-studio.myshopify.com';
+    $scope = ['include' => ['12', '15'], 'future' => false, 'exclude' => ['14', '16']];
+    $install = Operation::create(['kind' => 'mm_direct_store_install', 'subject_id' => $this->maker->id, 'status' => 'connected', 'uuid' => Str::uuid(),
+        'payload' => ['domain' => $domain, 'installed_at' => now()->timestamp, 'catalog_scope' => $scope]]);
+    $rows = collect(['12' => 'Blue', '13' => 'Green', '14' => 'Red', '15' => 'Natural'])->mapWithKeys(function ($name, $variant) use ($install, $domain) {
+        return [$variant => ChannelVariant::create(['maker_id' => $this->maker->id, 'channel_installation_id' => $install->id, 'shop_domain' => $domain,
+            'variant_id' => (string) $variant, 'product_id' => '10', 'title' => 'Ash bowl', 'visible' => in_array($variant, [12, 15], true),
+            'checked_at' => $variant === 15 ? now()->subHours(2) : now(),
+            'snapshot' => ['option' => $name, 'price_cents' => 1200, 'photo' => 'https://images.example.test/ash.jpg', 'available' => true]])];
+    });
+    $preview = ['source' => 'shopify', 'store' => $install->id];
+    $draft = $this->draft;
+    $this->post($url.'/preview', $preview)->assertRedirect($url);
+    expect($draft()->result['selected'])->toBe(['12'])->and($draft()->result['future'])->toBeFalse();
+    expect($install->fresh()->payload['catalog_scope'])->toBe($scope);
+    $picker = $this->get($url)->assertOk()->assertViewHas('selected', ['12']);
+    $this->post($url.'/save', ['revision' => $draft()->result['revision'], 'selected' => ['12', '13']])->assertRedirect();
+    $review = $this->get($url.'?review=1')->assertOk()->assertSeeText('1 to add · 0 to hide')->assertSeeText('Blue')->assertSeeText('Green');
+    if (getenv('MARKETPLACE_BRING_FIXTURES')) {
+        $dir = storage_path('framework/testing/marketplace-bring');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($dir);
+        $before = preg_replace('/(name="selected\[\]" value="12")\s+checked/', '$1', $picker->getContent());
+        file_put_contents($dir.'/connected-before.html', str_replace('1 chosen', '0 chosen', $before));
+        file_put_contents($dir.'/connected-picker.html', $picker->getContent());
+        file_put_contents($dir.'/connected-review.html', $review->getContent());
+    }
+    $rows[13]->update(['snapshot' => [...$rows[13]->snapshot, 'price_cents' => 1500]]);
+    $revision = $draft()->result['revision'];
+    $this->from($url.'?review=1')->post($url.'/confirm', ['revision' => $revision, 'confirm' => 1])
+        ->assertRedirect($url.'?review=1')->assertSessionHasErrors('source');
+    $stale = $this->get($url.'?review=1')->assertOk()->assertSeeText('Refresh catalog')->assertDontSeeText('Share selection');
+    if (isset($dir)) {
+        file_put_contents($dir.'/connected-stale.html', $stale->getContent());
+    }
+    expect($install->fresh()->payload['catalog_scope'])->toBe($scope);
+
+    $this->post($url.'/preview', [...$preview, 'replace' => 1, 'revision' => $revision])->assertRedirect($url);
+    expect($draft()->result['selected'])->toBe(['12', '13']);
+    if (isset($dir)) {
+        file_put_contents($dir.'/connected-refreshed.html', $this->get($url)->assertOk()->getContent());
+    }
+    $this->post($url.'/confirm', ['revision' => $revision, 'confirm' => 1])->assertConflict();
+    $this->get($url.'?review=1')->assertOk()->assertSeeText('$15.00')->assertSeeText('1 to add · 0 to hide');
+    $this->post($url.'/save', ['revision' => $draft()->result['revision'], 'selected' => ['13']])->assertRedirect();
+    $this->get($url.'?review=1')->assertOk()->assertSeeText('1 to add · 1 to hide');
+    $this->post($url.'/preview', [...$preview, 'replace' => 1, 'revision' => $draft()->result['revision']])->assertRedirect($url);
+    expect($draft()->result['selected'])->toBe(['13']);
+    $this->post($url.'/confirm', ['revision' => $draft()->result['revision'], 'confirm' => 1])->assertRedirect()->assertSessionHasNoErrors();
+    expect($rows[12]->fresh()->visible)->toBeFalse()->and($rows[13]->fresh()->visible)->toBeTrue()
+        ->and($install->fresh()->payload['catalog_scope']['include'])->toBe(['13', '15'])
+        ->and($install->fresh()->payload['catalog_scope']['exclude'])->toContain('12', '14', '16');
+    $install->update(['payload' => \Illuminate\Support\Arr::except($install->fresh()->payload, 'catalog_scope')]);
+    $this->post($url.'/preview', $preview)->assertRedirect($url);
+    expect($draft()->result['selected'])->toBe(['13']);
+    $this->post($url.'/discard', ['revision' => $draft()->result['revision'], 'discard' => 1])->assertRedirect();
+
+    // Previewing a different store with the same option ID cannot pick it from this selection.
+    $second = Operation::create(['kind' => 'mm_direct_store_install', 'subject_id' => $this->maker->id, 'status' => 'connected', 'uuid' => Str::uuid(),
+        'payload' => ['domain' => 'ash-holiday.myshopify.com', 'installed_at' => now()->timestamp]]);
+    $rows[13]->replicate()->fill(['channel_installation_id' => $second->id, 'shop_domain' => $second->payload['domain'], 'visible' => false])->save();
+    $this->post($url.'/preview', [...$preview, 'store' => $second->id])->assertRedirect($url);
+    expect($draft()->result['selected'])->toBe([]);
+    Http::assertNothingSent();
 });
 
 it('normalizes common product export headings', function ($csv, $expected) {
