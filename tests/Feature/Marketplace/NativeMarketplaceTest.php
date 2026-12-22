@@ -3281,6 +3281,7 @@ test('an interrupted card checkout returns only the original buyer and browser t
         ->assertDontSee('cuss_fixture_secret')->assertDontSee('pi_order_secret_test')->assertDontSeeText('Wick Trimmer');
     if ($case === 'original shopper') {
         sellerPilotExport($this, 'card-sign-in', $location);
+        sellerPilotExport($this, 'card-signed-out-bag', $base.'/cart');
     }
     expect($state->sessions ?? [])->toHaveCount(0)->and($attempt->fresh()->provider_cart)->not->toHaveKey('pilot_approvals');
 
@@ -3297,6 +3298,7 @@ test('an interrupted card checkout returns only the original buyer and browser t
         sellerPilotExport($this, 'card-reauthenticated', $url.'?returned=1');
         $this->post($url.'/refresh')->assertRedirect($url);
         $this->get($url)->assertOk()->assertSee('customerSessionClientSecret')->assertSeeText('$12.84');
+        sellerPilotExport($this, 'card-signed-back-in', $url);
         $this->get($location)->assertRedirect($base.'/cart');
     } else {
         $result->assertRedirect($base.'/cart');

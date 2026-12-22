@@ -131,6 +131,8 @@ async function check(engine, browser, width) {
     let screen = 'entry';
     let resumeStatus = 200;
     let resumeLogin = false;
+    const returnedUrl = html('reauthenticated').match(/id="mm-refresh" action="([^"]+)\/refresh"/)[1];
+    const resumeRequests = [];
     let cardUnavailable = false, testWallet, pilotChecks = 0, approvePilot = true;
     await context.route('**/*', async route => {
         const request = route.request();
@@ -140,6 +142,21 @@ async function check(engine, browser, width) {
             return route.fulfill({ contentType: 'application/javascript', body: 'window.testWallet = ' + JSON.stringify(testWallet) + ';' + offlineCard });
         }
         if (url.origin !== origin) return route.abort();
+        if (resumeLogin && request.method() === 'POST') {
+            // A browser running offline cannot follow HTTP redirects from intercepted POSTs.
+            const navigate = destination => route.fulfill({
+                contentType:'text/html', body:'<script>location.replace('+JSON.stringify(destination)+')</script>',
+            });
+            if (url.pathname === '/account/password') {
+                resumeRequests.push('sign in');
+                assert.match(new URLSearchParams(request.postData()).get('return_to'), /^checkout-[a-f0-9]{24}$/);
+                return navigate(returnedUrl+'?returned=1');
+            }
+            if (url.href === returnedUrl + '/refresh') {
+                resumeRequests.push('refresh');
+                return navigate(returnedUrl);
+            }
+        }
         if (url.pathname.endsWith('/check-access') && request.method() === 'POST') {
             assert(request.headers()['x-csrf-token']);
             pilotChecks++;
@@ -157,8 +174,17 @@ async function check(engine, browser, width) {
         if (screen === 'saved' && resumeLogin && url.href === savedUrl && request.isNavigationRequest()) {
             return route.fulfill({contentType:'text/html',body:html('sign-in')});
         }
+        if (resumeLogin && url.href === returnedUrl+'?returned=1') {
+            return route.fulfill({contentType:'text/html',body:html('reauthenticated')});
+        }
+        if (resumeLogin && url.href === returnedUrl) {
+            if (request.headers().accept === 'application/json') {
+                return route.fulfill({json:{finished:false,card_state:'card_ready'}});
+            }
+            return route.fulfill({contentType:'text/html',body:html('signed-back-in')});
+        }
         if (screen === 'saved' && url.pathname === '/cart') {
-            return route.fulfill({contentType:'text/html',body:'<h1>Shopping bag</h1>'});
+            return route.fulfill({contentType:'text/html',body:html('signed-out-bag')});
         }
 
         if (url.pathname === new URL(checkout).pathname || url.href === studio || (screen === 'saved' && url.href === savedUrl)) {
@@ -481,6 +507,21 @@ async function check(engine, browser, width) {
         await page.evaluate(()=>document.fonts.ready);
         await page.screenshot({path:process.env.CHECKOUT_SIGN_IN_OUTPUT+'-form-'+width+'.png',animations:'disabled'});
     }
+    const signInForm = page.locator('form[action$="/account/password"]');
+    await signInForm.locator('[name=email]').fill('invited@example.test');
+    await signInForm.locator('[name=password]').fill('checkout-test-only');
+    await signInForm.getByRole('button',{name:'Sign in',exact:true}).click();
+    await page.waitForURL(returnedUrl);
+    await page.waitForFunction(() => typeof window.showTestCard === 'function');
+    await page.evaluate(() => window.showTestCard());
+    await page.locator('[data-offline-saved]').waitFor();
+    assert.ok(await page.getByRole('button',{name:'Place order · $12.84'}).isEnabled());
+    assert.equal(await page.evaluate(()=>window.walletTest.confirmations),0);
+    assert.deepEqual(resumeRequests,['sign in','refresh']);
+    if (engine==='chromium' && process.env.CHECKOUT_SIGN_IN_OUTPUT) {
+        await page.evaluate(()=>document.fonts.ready);
+        await page.screenshot({path:process.env.CHECKOUT_SIGN_IN_OUTPUT+'-restored-'+width+'.png',animations:'disabled'});
+    }
     resumeLogin = false;
     // An expired or switched member must lose the old order and card controls.
     await page.goto(savedUrl);
@@ -489,6 +530,10 @@ async function check(engine, browser, width) {
     await restoreCheckout();
     await page.waitForURL(origin+'/cart');
     assert.equal(await page.locator('[data-offline-saved]').count(),0);
+    if (engine==='chromium' && process.env.CHECKOUT_SIGN_IN_OUTPUT) {
+        await page.evaluate(()=>document.fonts.ready);
+        await page.screenshot({path:process.env.CHECKOUT_SIGN_IN_OUTPUT+'-bag-'+width+'.png',animations:'disabled'});
+    }
     assert.equal(posts.length,savedPosts+1);
     assert.equal(pilotChecks,5);
     assert.deepEqual(errors, []);
