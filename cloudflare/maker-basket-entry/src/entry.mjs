@@ -6,7 +6,10 @@ const slug = '[a-z0-9][a-z0-9-]{0,149}';
 const detail = new RegExp('^/(?:(?:makers|markets|products|shop/category)/' + slug +
     '|shop/goods/' + slug + '/' + slug + '|watch/[1-9][0-9]{0,17})$');
 
-function missing(mark) {
+function missing(mark, signIn) {
+    const shop = `<a href="${primary}/shop">Shop goods</a>`;
+    const markets = `<a href="${primary}/markets">Find markets</a>`;
+    const links = signIn ? `<a href="${primary}/account">Sign in</a>${shop}` : shop + markets;
     return `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
@@ -26,8 +29,8 @@ a:first-child{background:#354b36;color:white}
 a:focus-visible{outline:3px solid #aa542d;outline-offset:3px}
 </style></head><body>
 <main><header><span aria-hidden="true">${mark}</span>Maker &amp; Basket</header>
-<h1>This link isn’t available</h1>
-<nav><a href="${primary}/shop">Shop goods</a><a href="${primary}/markets">Find markets</a></nav>
+<h1>${signIn ? 'Sign in to Maker &amp; Basket' : 'This link isn’t available'}</h1>
+<nav aria-label="Continue on Maker &amp; Basket">${links}</nav>
 </main></body></html>`;
 }
 
@@ -54,5 +57,5 @@ export function handle(request, mark) {
 
     headers['Content-Type'] = 'text/html; charset=utf-8';
     const page = exactHost && request.method === 'GET' && request.headers.get('accept')?.includes('text/html');
-    return new Response(page ? missing(mark) : null, { status: 404, headers });
+    return new Response(page ? missing(mark, clean && url.pathname === '/account') : null, { status: 404, headers });
 }

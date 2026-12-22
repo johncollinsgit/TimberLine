@@ -2,6 +2,8 @@
 
 namespace App\Services\Marketplace;
 
+use App\Models\Marketplace\ChannelVariant;
+use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\Listing;
@@ -9,13 +11,16 @@ use App\Models\Marketplace\LoginLink;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Market;
+use App\Models\Marketplace\Order;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class MemberSession
 {
-    public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_clip', 'return_to'];
+    public const SHOPPER_RETURN = '/^(?:following|orders|(?:comment|entry|receipt|again)-[1-9][0-9]{0,17})$/D';
+
+    public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_store', 'return_clip', 'return_to'];
 
     /** A public slug carries the requested shop, never permission to manage it. */
     public static function makerIntent(array $intent): array
@@ -50,7 +55,7 @@ class MemberSession
         return [];
     }
 
-    /** Sign-in carries one public destination. Never take a return URL or a shopping action. */
+    /** Sign-in carries one destination. Recheck access after authentication. Never take a return URL or a shopping action. */
     public static function shopperIntent(array $intent): array
     {
         $market = self::marketIntent($intent);
@@ -58,20 +63,51 @@ class MemberSession
             return $market;
         }
 
-        $item = $intent['return_item'] ?? null;
-        if ((is_string($item) || is_int($item)) && filter_var($item, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false) {
-            return ['return_item' => (int) $item];
+        foreach (['return_item', 'return_store'] as $key) {
+            $item = $intent[$key] ?? null;
+            if ((is_string($item) || is_int($item)) && filter_var($item, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false) {
+                return [$key => (int) $item];
+            }
         }
 
         $clip = $intent['return_clip'] ?? null;
         if (is_string($clip) && preg_match('/^[1-9][0-9]{0,17}-(comments|like|report|follow)$/D', $clip)) {
             return ['return_clip' => $clip];
         }
-        if (($intent['return_to'] ?? null) === 'following') {
-            return ['return_to' => 'following'];
+        $view = $intent['return_to'] ?? null;
+        if (is_string($view) && preg_match(self::SHOPPER_RETURN, $view)) {
+            return ['return_to' => $view];
         }
 
         return [];
+    }
+
+    public static function orderSignIn(string $view): RedirectResponse
+    {
+        return redirect()->route('marketplace.public.account', ['role' => 'customer', 'return_to' => $view])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    /** Resolve only a view. Prior quantities, pricing, terms and checkout actions never travel through sign-in. */
+    public static function orderReturn(Identity $buyer, ?string $view): ?RedirectResponse
+    {
+        if ($view === 'orders') {
+            return redirect()->route('marketplace.public.account.orders');
+        }
+        if (! $view || ! preg_match('/^(receipt|again)-([1-9][0-9]{0,17})$/D', $view, $match)) {
+            return null;
+        }
+
+        $order = Order::forBuyer($buyer)->find((int) $match[2], ['id', 'identity_id']);
+        if (! $order) {
+            return redirect()->route('marketplace.public.account.orders')
+                ->with('status', 'That order isn’t available on this account.');
+        }
+        if ($match[1] === 'again' && config('marketplace.shop_again') && $order->identity_id === $buyer->id) {
+            return redirect()->route('marketplace.public.account.shop-again', $order->id);
+        }
+
+        return redirect()->route('marketplace.public.account.order', $order->id);
     }
 
     /** A panel is a destination only. A follow still needs the existing verified maker intent. */
@@ -249,6 +285,15 @@ class MemberSession
             }
         }
 
+        if ($destination['role'] === 'customer' && ($selection = self::shopperIntent($destination)['return_store'] ?? null)) {
+            $option = ChannelVariant::publiclyVisible()->find($selection);
+            if (! ($option?->snapshot['available'] ?? false)) {
+                return redirect()->route('marketplace.public.shop')->with('status', 'That option is no longer available.');
+            }
+
+            return redirect()->route('marketplace.public.selected-catalog.visit', $option->id)->withFragment('product-actions');
+        }
+
         if ($destination['role'] === 'customer' && ($item = self::shopperIntent($destination)['return_item'] ?? null)) {
             $listing = Listing::publiclyVisible()->find($item);
             if (! $listing) {
@@ -262,8 +307,26 @@ class MemberSession
             return $clip;
         }
 
-        if ($destination['role'] === 'customer' && (self::shopperIntent($destination)['return_to'] ?? null) === 'following') {
-            return redirect()->route('marketplace.public.stories', ['feed' => 'following']);
+        if ($destination['role'] === 'customer' && ($community = self::shopperIntent($destination)['return_to'] ?? null)) {
+            if ($orderPage = self::orderReturn($identity, $community)) {
+                return $orderPage;
+            }
+            if ($community === 'following') {
+                return redirect()->route('marketplace.public.stories', ['feed' => 'following']);
+            }
+
+            [$target, $id] = explode('-', $community);
+            $entry = CommunityEntry::visible()->forParticipant($identity)->find($id);
+            if (! $entry || ($target === 'comment' && $entry->parent_id)) {
+                return redirect()->route('marketplace.public.stories')->with('status', 'This discussion is no longer available.');
+            }
+            if ($entry->parent_id) {
+                // The member may see fewer replies than a guest. Resolve the page with their current filters.
+                return redirect()->route('marketplace.public.community.permalink', $entry->id);
+            }
+
+            return redirect()->route('marketplace.public.community.show', $entry->id)
+                ->withFragment($target === 'comment' ? 'add-comment' : 'story-actions-'.$entry->id);
         }
 
         $venue = $venueIntent['slug'] ?? null;

@@ -110,7 +110,9 @@ it('keeps the order timeline private and separates maker-confirmed purchases fro
     expect($response->headers->get('Cache-Control'))->toContain('private', 'no-store');
     $checkout->update(['status' => 'refunded']);
     $this->get($url)->assertDontSeeText('Fir cup');
-    $this->withSession(['marketplace_identity' => null])->get($url)->assertRedirect('https://marketsandmakers.test/account');
+    $this->withSession(['marketplace_identity' => null])->get($url)
+        ->assertRedirect('https://marketsandmakers.test/account?role=customer&return_to=orders')
+        ->assertDontSee('Fir cup');
     Http::assertNothingSent();
 });
 

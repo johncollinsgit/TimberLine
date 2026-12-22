@@ -17,7 +17,7 @@
     @elseif($own)
         <span class="comment-heart" role="img" aria-label="{{ $label }}">
     @else
-        <a class="comment-heart" href="{{ route('marketplace.public.account') }}" aria-label="Sign in to like this comment" aria-description="{{ $label }}">
+        <a class="comment-heart" href="{{ $commentLogin ?? route('marketplace.public.account', ['role' => 'customer', 'return_to' => 'entry-'.$note->id]) }}" @if($shortDiscussion ?? false) data-clip-login @endif aria-label="Sign in to like this comment" aria-description="{{ $label }}">
     @endif
         @include('marketplace.partials.story-action-icon', ['actionIcon' => 'like'])
         <span data-like-count data-count="{{ $likes }}">{{ number_format($likes) }}</span>

@@ -11,7 +11,8 @@
 .bag .cart-line>img{width:clamp(52px,8vw,80px);height:auto;aspect-ratio:1;flex:none;border-radius:8px}
 .bag .cart-line>div{min-width:0;flex:1}
 .bag .cart-line>strong,.bag .cart-line>div>a{font-size:15px;line-height:1.4}
-.bag .cart-line>strong{white-space:nowrap}
+.bag .cart-line>strong{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.bag .cart-line>strong del{display:block;font-size:13px;font-weight:400;color:var(--muted)}
 .bag .cart-line p,.bag .subline,.bag .option p{margin:2px 0;line-height:1.35;font-size:14px}
 .bag .text-button,.bag .link,.bag .change summary,.bag .together summary{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;list-style:none;font-size:14px;font-weight:600;color:#24533e;background:#f7faf6;border:1px solid #ccdaca;border-radius:10px;padding:7px 12px;line-height:1.2;cursor:pointer}
 .bag .text-button:hover,.bag .link:hover,.bag .change summary:hover,.bag .together summary:hover{background:#e8f0e6}
@@ -127,6 +128,9 @@
                         $row = $delivery['items'][$entry['key']];
                         $saved = $retained[$entry['key']] ?? null;
                         $quantity = $saved['quantity'] ?? $entry['quantity'];
+                        $lineTotal = ($saved['net_unit_cents'] ?? $item->price_cents) * $quantity;
+                        $lineSaving = $hold ? 0 : ($price['line_savings'][$entry['key']] ?? 0);
+                        $makerSaving = $hold ? (($saved['maker_sale']['discount_unit_cents'] ?? 0) * $quantity) : ($price['maker_savings'][$item->id] ?? 0);
                         $photo = $saved['images'][0] ?? $item->images[0] ?? null;
                         $offerId = $row['review'] ? null : ($row['current']['offer_id'] ?? null);
                         $adjustable = !$hold && $row['maximum'] > 0 && (!$row['review'] || $row['maximum'] < $quantity);
@@ -137,7 +141,6 @@
                             <a href="/products/{{ $item->slug }}{{ $offerId ? '#event-pickup-'.$offerId : '' }}"><strong>{{ $saved['title'] ?? $item->title }}{{ $item->variant_label ? ' · '.$item->variant_label : '' }}</strong></a>
                             <p>{{ $item->maker->name }}@if($row['current']['booth'] ?? null) · {{ $row['current']['booth'] }}@endif @unless($adjustable) · Qty {{ $quantity }} @endunless</p>
                             @if($estimate = $saved ? ($saved['lead_time'] ?? null) : \App\Services\Marketplace\MakerShippingSetup::prepEstimate($item))<p>Prep · {{ $estimate }}</p>@endif
-                            @php($makerSaving = $hold ? (($saved['maker_sale']['discount_unit_cents'] ?? 0) * $quantity) : ($price['maker_savings'][$item->id] ?? 0))
                             @if($makerSaving)
                                 <p class="maker-saving">Save {{ '$'.number_format($makerSaving / 100, 2) }} from {{ $item->maker->name }}</p>
                             @endif
@@ -187,7 +190,12 @@
                                 </div>
                             @endunless
                         </div>
-                        @if(!$hold || $saved)<strong>${{ number_format(($saved['net_unit_cents'] ?? $item->price_cents) * $quantity / 100, 2) }}</strong>@endif
+                        @if(!$hold || $saved)
+                            <strong>
+                                @if($lineSaving)<del><span class="sr-only">Before savings </span>${{ number_format($lineTotal / 100, 2) }}</del><span class="sr-only">After savings </span>@endif
+                                ${{ number_format(($lineTotal - $lineSaving) / 100, 2) }}
+                            </strong>
+                        @endif
                     </div>
                 @endforeach
             </div>
@@ -196,7 +204,7 @@
                     @include('marketplace.partials.bag-resume')
                 @else
                     @if(!$price || $shipping || !empty($price['shipping']) || !empty($price['discount']) || $blocked || isset($delivery['pilot_issue'][$key]))
-                        <div class="amount"><span>Items subtotal</span><span>${{ number_format($group['subtotal_cents'] / 100, 2) }}</span></div>
+                        <div class="amount"><span>{{ !empty($price['discount']) ? 'Items before savings' : 'Items subtotal' }}</span><span>${{ number_format($group['subtotal_cents'] / 100, 2) }}</span></div>
                     @endif
                     @if(!empty($price['discount']))
                         <div class="amount discount"><span>Market savings</span><span>−${{ number_format($price['discount'] / 100, 2) }}</span></div>

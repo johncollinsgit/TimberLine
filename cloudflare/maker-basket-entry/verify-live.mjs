@@ -19,7 +19,8 @@ async function check(path, method, status, destination = null) {
     assert.equal(response.headers.get('x-robots-tag'), 'noindex');
     if (method === 'GET' && status === 404) {
         const html = await response.text();
-        assert.ok(html.includes('https://marketsandmakers.com/shop') && html.includes('https://marketsandmakers.com/markets'));
+        const expectedLink = path === '/account' ? '/account' : '/markets';
+        assert.ok(html.includes(primary+'/shop') && html.includes(primary+expectedLink));
         assert.ok(!html.includes('test=1'));
     } else {
         await response.body?.cancel();
@@ -34,7 +35,7 @@ if (!process.argv.includes('--detail-only')) {
     for (const path of pages) {
         for (const method of ['GET', 'HEAD']) await check(path, method, 302, primary + path + '#');
     }
-    for (const path of ['/shop?test=1', '/checkout', '/oauth/callback', '/cart']) {
+    for (const path of ['/account?test=1', '/shop?test=1', '/checkout', '/oauth/callback', '/cart']) {
         for (const method of ['GET', 'HEAD']) await check(path, method, 404);
     }
     for (const path of ['/', '/shop', '/account', item]) {

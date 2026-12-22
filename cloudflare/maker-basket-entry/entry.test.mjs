@@ -19,8 +19,11 @@ function check(response, path = null) {
 
 test('deployment binds just the additional apex and exposes no preview host', () => {
     const config = JSON.parse(readFileSync(new URL('./wrangler.jsonc', import.meta.url), 'utf8'));
+    const live = JSON.parse(readFileSync(new URL('../maker-basket-public-fallback/wrangler.jsonc', import.meta.url), 'utf8'));
+    assert.equal(config.name, live.name);
     assert.equal(config.workers_dev, false);
     assert.equal(config.preview_urls, false);
+    assert.equal(config.observability.enabled, false);
     assert.deepEqual(config.routes, [{pattern:'makerandbasket.com/*', zone_name:'makerandbasket.com'}]);
 });
 
@@ -66,6 +69,19 @@ test('the recovery page offers only fixed public links and never echoes the requ
         check(request);
         assert.equal(request.body, null);
     }
+});
+
+test('the plain account address offers a manual link to primary sign-in', async () => {
+    const headers = {accept:'text/html'};
+    const response = render('/account', {headers});
+    check(response);
+    const page = await response.text();
+    assert.match(page, /Sign in to Maker &amp; Basket/);
+    assert.deepEqual([...page.matchAll(/<a href="([^"]+)"/g)].map(m => m[1]), [primary+'/account', primary+'/shop']);
+    assert.doesNotMatch(page, /<script|<form|<iframe/);
+    const excluded = render('/account?return_to=example', {headers});
+    check(excluded);
+    assert.doesNotMatch(await excluded.text(), /href="[^"]*\/account|return_to|example/);
 });
 
 test('acceptance script checks the public contract without contacting a provider', async t => {

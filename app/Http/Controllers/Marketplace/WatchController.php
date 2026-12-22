@@ -10,6 +10,7 @@ use App\Services\Marketplace\MakerLiveStream;
 use App\Services\Marketplace\MakerVideoCatalog;
 use App\Services\Marketplace\MakerVideoQualities;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\TaggedStoreOptions;
 use App\Services\Marketplace\VideoEngagement;
 use App\Services\Marketplace\WatchMarkets;
 use Illuminate\Http\Request;
@@ -138,6 +139,7 @@ class WatchController extends Controller
                 return ['tag' => $tag, 'card' => $resolved[$key]];
             });
         }
+        $selections = TaggedStoreOptions::forTags($items->flatMap(fn ($item) => $item->tags));
         $marketsByVideo = WatchMarkets::forVideos($items);
         [$scope, $reactions] = $this->audience($request, $items);
 
@@ -147,7 +149,7 @@ class WatchController extends Controller
 
         $noticeBack = $first ? $this->noticeBack($request, $first->id) : null;
 
-        return response()->view('marketplace.videos.clips', compact('noticeBack', 'clipViewer', 'followedMakers', 'videos', 'cardsByVideo', 'marketsByVideo', 'filters', 'maker', 'scope', 'reactions'))
+        return response()->view('marketplace.videos.clips', compact('noticeBack', 'clipViewer', 'followedMakers', 'videos', 'cardsByVideo', 'selections', 'marketsByVideo', 'filters', 'maker', 'scope', 'reactions'))
             ->header('Cache-Control', 'private, no-store');
     }
 
