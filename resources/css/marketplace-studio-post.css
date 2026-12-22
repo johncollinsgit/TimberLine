@@ -31,10 +31,29 @@
 .studio-post .button { min-height:47px; background:#13392c; font-size:16px; border-radius:11px }
 .studio-post .studio-help { text-align:center; margin-top:-5px }
 .studio-post [data-resume] { margin:0; font-size:14px; line-height:1.4; color:#3c5144 }
+.studio-recap-picker { margin:0; border:1px solid #bdcdbd; border-radius:11px; background:white }
+.studio-recap-picker summary { display:flex; align-items:center; gap:8px; padding:6px 12px; min-height:46px; cursor:pointer; list-style:none }
+.studio-recap-picker summary::marker,.studio-recap-picker summary::-webkit-details-marker { display:none }
+.studio-recap-picker summary::before,.studio-recap-picker summary::after { display:none }
+.studio-recap-picker summary span { margin-inline-start:auto; color:#425b4e; font-size:14px }
+.studio-recap-picker summary svg { flex:none }
+.studio-recap-picker[open] summary svg { transform:rotate(180deg) }
+.studio-recap-options { display:grid; padding:0 12px 8px; max-height:240px; overflow:auto }
+.studio-recap-options small { padding-block:3px 5px }
+.studio-post .studio-recap-options label { display:flex; flex-direction:row; align-items:center; justify-content:flex-start; text-align:left; gap:9px; min-height:44px; margin:0; border-top:1px solid #e2e8dc }
+.studio-post .studio-recap-options input { width:19px; height:19px; min-height:0; flex:none; margin:0; accent-color:#194834 }
+.studio-recap-options img { flex:none; border-radius:50%; object-fit:cover }
+.studio-recap-options label:has(input:disabled) { color:#647268 }
 .studio-links { display:grid; gap:7px; margin-block:10px }
+.studio-links-recap { grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr)) }
+.studio-links-recap .studio-event-link { grid-column:1/-1 }
 .studio-links a,.studio-authors a { display:flex; align-items:center; gap:10px; min-height:48px; border-radius:11px; padding:9px 12px; background:#edf2e7; color:#193d30; font-size:15px; line-height:1.32; text-decoration:none; overflow-wrap:anywhere }
 .studio-links a span,.studio-authors a span { flex:1; min-width:0 }
 .studio-links a strong,.studio-authors a strong { font-size:14px; max-width:42%; text-align:right }
+.studio-links .studio-booth-link { background:#f1f2e8; padding:9px 10px }
+.studio-booth-link .studio-booth-number { white-space:nowrap }
+.studio-booth-link small { display:block; margin-top:2px; color:#425b4e; font-size:13px }
+.studio-links .studio-booth-link strong { display:grid; place-items:center; flex:none; max-width:none; min-height:44px; padding-inline:10px; border-radius:9px; background:#2d4635; color:#fff; white-space:nowrap }
 .studio-authors { display:grid; gap:7px; margin-top:8px }
 .community-entry .studio-title { font-size:clamp(22px,3.5vw,28px); line-height:1.2; margin:6px 0; overflow-wrap:anywhere }
 .community-entry .studio-format { color:#476349; font-size:14px; font-weight:650 }
