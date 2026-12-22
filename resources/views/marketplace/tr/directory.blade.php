@@ -19,7 +19,7 @@
 @endif
 
 @if($brand['logo'])<link rel="icon" href="{{ $brand['logo'] }}">@endif
-<link rel="stylesheet" href="/images/marketplace/tr/market.css?v=market-guide-6"><link rel="stylesheet" href="/images/marketplace/tr/chat.css?v=1">
+<link rel="stylesheet" href="/images/marketplace/tr/market.css?v=market-guide-7"><link rel="stylesheet" href="/images/marketplace/tr/chat.css?v=1">
 <link rel="stylesheet" href="/images/marketplace/tr/connect.css?v=2">
 @include('marketplace.tr.theme')
 @if($event && $pickupOffers?->isNotEmpty())

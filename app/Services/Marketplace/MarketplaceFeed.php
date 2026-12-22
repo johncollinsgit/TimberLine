@@ -140,14 +140,24 @@ class MarketplaceFeed
         if ($identity) {
             $community->whereNotIn('identity_id', app(MakerCommunity::class)->blockedPeople($identity));
         }
-        $updates = (clone $community)->selectRaw("'community' as kind, id, maker_id, published_at as posted_at");
+        if ($following) {
+            $followed = DB::table('marketplace_maker_follows')->select('maker_id')->where('identity_id', $identity?->id ?? 0);
+            $profiles->whereIn('id', clone $followed);
+            $goods->whereIn('maker_id', clone $followed);
+            $films->whereIn('maker_id', clone $followed);
+            $community->where(function ($authors) use ($identity, $followed): void {
+                $authors->where(fn ($makers) => $makers->where('actor_kind', 'maker')->whereIn('maker_id', $followed));
+                if ($identity) {
+                    $authors->orWhere(fn ($markets) => $markets->where('actor_kind', 'market')
+                        ->whereIn('market_id', app(MarketFollows::class)->dates($identity)->select('id')));
+                }
+            });
+        }
+        $updates = $community->selectRaw("'community' as kind, id, maker_id, published_at as posted_at");
         $query = DB::query()->fromSub($profiles->unionAll($goods)->unionAll($films)->unionAll($updates), 'posts');
         if ($identity) {
             $query->where(fn ($q) => $q->whereNull('maker_id')
                 ->orWhereNotIn('maker_id', app(MakerCommunity::class)->blockedShops($identity)));
-        }
-        if ($following) {
-            $query->whereIn('maker_id', DB::table('marketplace_maker_follows')->select('maker_id')->where('identity_id', $identity?->id ?? 0));
         }
         $query->orderByDesc('posted_at')->orderBy('kind')->orderByDesc('id');
         $page = $this->paginate($query, $following)->withQueryString()->fragment('feed');

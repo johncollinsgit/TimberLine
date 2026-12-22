@@ -68,7 +68,7 @@
                         <img src="/images/marketplace/welcome/maker.webp" alt="" width="640" height="360">
                         <div>
                             <h2>Follow your favorite makers</h2>
-                            <p>See new work and market dates, newest first.</p>
+                            <p>See updates from makers and markets you follow, newest first.</p>
                             <a class="button" href="{{ route('marketplace.public.account', ['role' => 'customer', 'return_to' => 'following']) }}">Sign in</a>
                             <a class="button secondary" href="{{ route('marketplace.public.makers') }}">Browse makers</a>
                         </div>
