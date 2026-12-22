@@ -104,8 +104,19 @@ for (const engine of [chromium,webkit]) {
             await library.setInputFiles(Array.from({length:6},(_,i)=>shot(i+'.jpg')));
             assert.match(await form.locator('[data-file-error]').innerText(),/six photos/);
             assert.equal(await form.locator('.listing-thumbs img').count(),1);
-            await library.setInputFiles({name:'new.webp',mimeType:'image/webp',
-                buffer:readFileSync('public/images/marketplace/tr/ginger-root-pottery.webp')});
+            const webp = readFileSync('public/images/marketplace/tr/ginger-root-pottery.webp').toString('base64');
+            const chooseUntyped = name => library.evaluate((input, {name, webp}) => {
+                const bytes = Uint8Array.from(atob(webp), char => char.charCodeAt(0));
+                const transfer = new DataTransfer();
+                transfer.items.add(new File([bytes], name));
+                input.files = transfer.files;
+                input.dispatchEvent(new Event('change', {bubbles:true}));
+            }, {name, webp});
+            await chooseUntyped('new.avif');
+            assert.match(await form.locator('[data-file-error]').innerText(), /Choose JPG, PNG or WebP photos/);
+            await chooseUntyped('new.webp');
+            assert.equal(await form.locator('[data-file-error]').textContent(),'');
+            assert.equal(await form.locator('.listing-thumbs img').count(),2);
             await form.locator('[name=title]').fill('Ash mug');
             await form.locator('[name=price]').fill('29.50');
             await form.locator('[name=category]').fill('Pottery');

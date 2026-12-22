@@ -99,8 +99,15 @@ function attachPhotos(form) {
     function add(event) {
         const files = Array.from(event.target.files);
         if (event.target === camera) camera.value = '';
+        const recognizedPhoto = file => {
+            if (!file.type || file.type === 'application/octet-stream') {
+                // Some file pickers omit the media type. Laravel still inspects the upload.
+                return /\.(jpe?g|png|webp)$/i.test(file.name);
+            }
+            return ['image/jpeg','image/png','image/webp'].includes(file.type);
+        };
         const reason = files.some(file => file.size > 8 * 1024 * 1024) ? 'Choose photos up to 8 MB each.' :
-            files.some(file => !['image/jpeg','image/png','image/webp'].includes(file.type)) ? 'Choose JPG, PNG or WebP photos.' :
+            files.some(file => !recognizedPhoto(file)) ? 'Choose JPG, PNG or WebP photos.' :
             files.length + (merge ? selected.length : 0) + urls() > 6 ? 'Use up to six photos, including links.' : '';
         if (!merge) {
             selected.length = 0;
