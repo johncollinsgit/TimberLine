@@ -30,7 +30,7 @@ final class ShopAgain
     {
         return config('marketplace.shop_again') && (int) $order->identity_id === $buyer->id
             && $order->checkout && $order->checkout->provider !== MarketplaceHostedShopify::PROVIDER
-            && $this->purchase->eligibleOrder($order)
+            && $this->purchase->eligibleRetainedOrder($order)
             && $this->eligibleLines($order, $buyer)->isNotEmpty();
     }
 

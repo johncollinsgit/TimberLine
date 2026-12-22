@@ -277,6 +277,53 @@ test('receipt eligibility is checked again on submit', function (): void {
     }
 });
 
+test('a reconciled partial refund starts a fresh review with the units the shopper kept', function (): void {
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $returned = shopAgainPurchase($this->order, $this->other, 1200);
+    $returned->update(['refunded_quantity' => 1]);
+    $this->line->update(['quantity' => 3, 'refunded_quantity' => 1]);
+    $checkout = $this->order->checkout;
+    $snapshot = $checkout->snapshot;
+    $snapshot['lines'][0]['quantity'] = 3;
+    $checkout->update(compact('snapshot'));
+    $this->order->update(['status' => 'partially_refunded', 'total_cents' => 5400, 'merchandise_cents' => 5400]);
+    $receipt = $this->get($this->receipt)->assertOk();
+    shopAgainCapture('retained-receipt', $receipt);
+    $receipt->assertSee('Shop again')->assertSee($this->again, false);
+
+    $review = $this->get($this->again)->assertOk()->assertSee('$13.50 each')->assertDontSee($this->other->title);
+    $items = $review->viewData('items');
+    expect($items->has($returned->id))->toBeFalse()->and($items->get($this->line->id)['units'])->toBe(2);
+    $key = $this->line->id;
+    $selection = shopAgainForm($review);
+    $selection['items'] = [$key => array_replace($selection['items'][$key], ['quantity' => 2])];
+
+    $this->tool->update(['price_cents' => 1800]);
+    $this->postJson($this->again, $selection)->assertUnprocessable()->assertJsonValidationErrors('items');
+    expect(session('marketplace_cart', []))->toBe([]);
+    $latest = $this->get($this->again)->assertOk()->assertSee('$16.20 each')->assertDontSee($this->other->title);
+    shopAgainCapture('retained-review', $latest);
+    $fresh = shopAgainForm($latest);
+    $fresh['items'] = [$key => array_replace($fresh['items'][$key], ['quantity' => 2])];
+
+    $this->order->update(['fulfillment_details' => ['stripe_disputes' => ['pending']]]);
+    $this->post($this->again, $fresh)->assertRedirect($this->receipt);
+    expect(session('marketplace_cart', []))->toBe([]);
+    $this->order->update(['fulfillment_details' => []]);
+    $this->post($this->again, $fresh)->assertRedirect($this->bag);
+    $this->post($this->again, $fresh)->assertRedirect($this->bag);
+    $bag = $this->get($this->bag)->assertOk()->assertSee($this->tool->title)->assertDontSee($this->other->title);
+    shopAgainCapture('retained-bag', $bag);
+    expect(session('marketplace_cart'))->toBe([
+        $this->tool->id.':shipping' => ['listing_id' => $this->tool->id, 'quantity' => 2, 'group' => 'shipping'],
+    ])->and($bag->viewData('groups')['shipping']['subtotal_cents'])->toBe(3600)
+        ->and($this->order->fresh()->total_cents)->toBe(5400)->and($returned->fresh()->refunded_quantity)->toBe(1)
+        ->and(Checkout::count())->toBe(1)->and(StockReservation::count())->toBe(0);
+    Http::assertNothingSent();
+});
+
 test('all selected items are reviewed together and a separate bag line survives every attempt', function (): void {
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
         $this->withVite();

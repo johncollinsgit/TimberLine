@@ -273,6 +273,8 @@ Build Vite, run ShopAgainTest with BASKET_PREVIEW_FIXTURES=1 and run node script
 
 ### Reviewing a repeat purchase
 
+After a reconciled partial refund, **Shop again** opens a fresh review for fulfilled items the shopper kept, starting with the retained quantities. Items fully refunded are excluded. A disputed or unsettled receipt cannot start a repeat order. The new bag uses current availability, prices and delivery options.
+
 - New marketplace checkout lines record the source variant, Shopify variant when present and printed option label in the encrypted checkout snapshot. Receipt metadata is separate from provider requests and the retry fingerprint. A changed product name, changed option or older receipt without enough variant evidence sends the shopper to the current item. Plain items and older receipts with matching Shopify variant IDs remain supported. Existing receipts are never rewritten.
 - Rebuild choices using the current offer, available quantity and local deadline. A previous pickup or delivery method that is no longer offered leaves delivery unselected. A failed offer check carries only selected lines, quantities and delivery choices to the next review for this member and receipt. It never carries old agreements. A shopper must review any revised pickup terms. For invalid quantities, show the required action in place of a partial subtotal. The merchandise subtotal stays visible while the shopper chooses delivery.
 - Offer one optional item from the same maker when a compatible refill has current inventory and delivery. For example, a named scent with a cotton wick can accompany a wick trimmer, and a handmade soap bar can accompany a soap dish. Suggestions never enter the bag automatically.
