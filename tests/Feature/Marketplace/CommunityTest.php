@@ -314,6 +314,59 @@ describe('maker workspace posts', function (): void {
             $this->get($start)->assertOk()->assertSeeText('Write a recap')->assertDontSeeText('Submit for review')->assertDontSee('Booth B4');
         });
 
+        it('takes a shopper from the past date to its approved recap and maker without offering expired pickup', function () {
+            config(['marketplace.basket_design_preview' => true]);
+            if (getenv('RECAP_FIXTURES')) {
+                $this->withVite();
+            }
+            $render = function ($name, $response) {
+                $response->assertOk();
+                if (getenv('RECAP_FIXTURES')) {
+                    $path = storage_path('framework/testing/basket-review');
+                    \Illuminate\Support\Facades\File::ensureDirectoryExists($path);
+                    file_put_contents($path.'/recap-'.$name.'.html', $response->getContent());
+                }
+
+                return $response;
+            };
+            $pickup = \App\Models\Marketplace\PickupLocation::create(['name' => 'Spring tent', 'address' => '10 Test Street',
+                'instructions' => 'Look for the yellow tent.', 'active' => true, 'shopify_location_gid' => 'eb:pickup:77']);
+            $this->event->update(['pickup_location_id' => $pickup->id, 'pickup_cutoff_at' => $this->event->starts_at->copy()->subDay()]);
+            $date = $this->market.'/markets/spring-market';
+            $this->withSession(['marketplace_identity' => $this->other->id]);
+            $this->get($date)->assertOk()->assertSeeText('Reserve for event pickup');
+            $this->travelTo($this->event->ends_at);
+            $this->get($this->storyRoute)->assertOk()->assertSeeText('Market recap')->assertDontSeeText('Meet a maker');
+            $this->post($this->storyRoute, $this->intro)->assertSessionHasErrors('story_format');
+            $this->travel(1)->minute();
+            $render('dashboard', $this->get($this->market.'/organizer?when=past&date='.$this->event->id))
+                ->assertSeeText('Write a recap')->assertSee($this->storyRoute);
+            $render('editor', $this->get($this->storyRoute));
+            $post = [...$this->intro, 'story_format' => 'recap', 'body' => 'Thanks for joining us at the pottery table.'];
+            $this->post($this->storyRoute, $post)->assertRedirect($this->community.'/mine');
+            $entry = CommunityEntry::sole();
+            $thread = $this->community.'/posts/'.$entry->id;
+            $this->get($date)->assertOk()->assertDontSee($thread);
+            $this->actingAs($this->operator)->post($this->review.'/'.$entry->id, ['action' => 'approve'])->assertRedirect();
+            $this->withSession(['marketplace_identity' => $this->shopper->id]);
+            $render('post', $this->get($thread))->assertSee('/makers/cedar')->assertSee('/markets/spring-market');
+            $closed = fn ($page) => $page->assertSeeText('Past market')->assertSee('Clay Studio')
+                ->assertDontSee('Booth B4')->assertDontSee('Private booth notes')->assertDontSeeText('Reserve for event pickup')
+                ->assertDontSeeText('Start checkout by')->assertDontSeeText('Look for the yellow tent.')
+                ->assertDontSeeText('Plan your visit')->assertDontSeeText('Get directions')->assertDontSeeText('Add to Google Calendar');
+            $closed($render('guide', $this->get($date)))->assertSeeText('Read recap')->assertSee($thread);
+            $render('shop', $this->get($this->market.'/makers/cedar'));
+            DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $this->shopper->id,
+                'high_id' => $this->other->id, 'high_blocked' => true]);
+            $this->get($date)->assertOk()->assertDontSee($thread);
+            $this->withSession(['marketplace_identity' => null])->get($date)->assertOk()->assertSee($thread);
+            $entry->update(['reported_at' => now()]);
+            $this->get($date)->assertOk()->assertDontSee($thread);
+            $entry->update(['reported_at' => null]);
+            $this->event->organizers()->delete();
+            $closed($render('standard', $this->get($date)))->assertDontSee($thread)->assertSee('/makers/cedar');
+        });
+
         it('allows recaps only after closing and drops booth directions', function () {
             $this->travel(4)->days();
             $this->withSession(['marketplace_identity' => $this->other->id])->get($this->storyRoute)->assertOk()

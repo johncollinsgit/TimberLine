@@ -2,7 +2,7 @@
 <div class="inforow"><svg><use href="#pin"/></svg><div>
     @if($profile['place'] !== $profile['address'])<strong>{{ $profile['place'] }}</strong>@endif
     <p>{{ $profile['address'] }}</p>
-    @if(!($basketEvent ?? false) || filled($profile['address']))
+    @if(!($pastDate ?? false) && (!($basketEvent ?? false) || filled($profile['address'])))
         <a target="_blank" rel="noopener" href="{{ $directions }}">Get directions</a>
     @endif
 </div></div>
