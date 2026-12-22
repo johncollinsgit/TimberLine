@@ -20,7 +20,7 @@
     <a class="button compact secondary studio-more" href="{{ route('marketplace.public.community.show', $entry->id) }}">Read journal</a>
 @endif
 @if($destinations)
-    <div class="studio-links">
+    <div @class(['studio-links', 'studio-links-recap' => $story['format'] === 'recap'])>
         @foreach($destinations as $destination)
             @if($notice && isset($destination['market']))
                 <a class="lineup-date" href="{{ $destination['url'] }}">
@@ -29,7 +29,14 @@
                 </a>
                 @continue
             @endif
-            <a href="{{ $destination['url'] }}">
+            @if(!empty($destination['booth']))
+                <a class="studio-booth-link" href="{{ $destination['url'] }}">
+                    <span><b>{{ $destination['market'] }}</b> · <span class="studio-booth-number">{{ $destination['booth'] }}</span><small>{{ $destination['date'] }}</small></span>
+                    <strong>{{ $destination['action'] }}</strong>
+                </a>
+                @continue
+            @endif
+            <a href="{{ $destination['url'] }}" @if(isset($destination['market'])) class="studio-event-link" @endif>
                 @if(!empty($destination['photo']))<img src="{{ $destination['photo'] }}" width="38" height="38" alt="" loading="lazy">@endif
                 <span>{{ $destination['label'] }}</span><strong>{{ $destination['action'] }}</strong>
             </a>

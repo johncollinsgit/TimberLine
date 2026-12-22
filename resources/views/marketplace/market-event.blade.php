@@ -11,6 +11,7 @@
     @endif
     @php
         $pastDate = ! $market->ends_at->isFuture();
+        $canVisit = !$pastDate && !$market->hasCancellationNotice;
         $start = $market->starts_at->timezone($market->timezone);
         $end = $market->ends_at->timezone($market->timezone);
         $dates = $start->isSameDay($end)
@@ -20,10 +21,11 @@
             'location' => $market->address, 'details' => route('marketplace.public.markets.show', $market->slug)]);
     @endphp
     <h1>{{ $market->name }}</h1>
+    @if($market->hasCancellationNotice)<p class="notice" role="status">This market date is cancelled.</p>@endif
     @if($basketPreview ?? false)
         @include('marketplace.partials.basket-market-blurb', ['about' => $market->description])
     @endif
-    @if($market->ends_at->isFuture() && $market->makers->isNotEmpty())
+    @if($canVisit && $market->makers->isNotEmpty())
         <a class="button compact" href="{{ route('marketplace.public.markets.shop',$market->slug) }}">Shop this market</a>
     @endif
     <div class="event-guide-body">
@@ -38,6 +40,8 @@
             @if($pastDate)
                 @if(filled($market->address))<p>{{ $market->address }}</p>@endif
                 @include('marketplace.partials.market-recap')
+            @elseif($market->hasCancellationNotice)
+                @if(filled($market->address))<p>{{ $market->address }}</p>@endif
             @elseif($basketPreview ?? false)
                 @if(filled($market->address))<p>{{ $market->address }}</p>@endif
                 @include('marketplace.partials.basket-market-location')
@@ -45,7 +49,7 @@
                 <p>{{ $market->address }}</p>
                 <a class="button" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ rawurlencode($market->address) }}">Get directions</a>
             @endif
-            @if($market->ends_at->isFuture())
+            @if($canVisit)
                 @php($planner = app(\App\Services\Marketplace\MarketplaceAccess::class)->identity(request()))
                 @include('marketplace.partials.going', ['going'=>$planner && DB::table('marketplace_market_rsvps')->where(['identity_id'=>$planner->id,'market_id'=>$market->id])->exists()])
             @endif
@@ -53,7 +57,7 @@
                 @include('marketplace.applications.event-action', ['market' => $market])
             @endif
             @unless($pastDate) @include('marketplace.plus.save') @endunless
-            @if($market->ends_at->isFuture())
+            @if($canVisit)
                 <a class="text-link" rel="external" href="https://calendar.google.com/calendar/render?{{ $calendar }}">Add to Google Calendar</a>
             @endif
             @if($market->source?->external())
@@ -79,9 +83,9 @@
             @unless($pastDate || ($basketPreview ?? false) || $market->hasCancellationNotice)
                 @include('marketplace.applications.invitation', ['market' => $market])
             @endunless
-            <section class="panel"><h2>Meet the makers</h2>
-                @forelse($market->makers as $maker)
-                    <a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong>@unless($pastDate || $market->hasCancellationNotice)<small>{{ \App\Services\Marketplace\EventBooths::label($maker->pivot->booth) }}</small>@endunless</span></a>
+            <section class="panel" id="directory"><h2>Meet the makers</h2>
+                @forelse($roster as $maker)
+                    <a class="board-maker" @if($focusedMaker?->is($maker)) data-focused-maker @endif href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong>@unless($pastDate || $market->hasCancellationNotice)<small>{{ \App\Services\Marketplace\EventBooths::label($maker->pivot->booth) }}</small>@endunless</span></a>
                 @empty
                     @if($pastDate)<a class="button secondary" href="{{ route('marketplace.public.makers') }}">Find makers</a>
                     @else<p>The maker lineup has yet to be announced.</p>@endif
