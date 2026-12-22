@@ -26,6 +26,8 @@ This is the product plan for the period between market days. Keep the [invited p
 
 ### Organizer decisions and booth assignment
 
+When an organizer assigns, moves or clears a confirmed maker’s booth, the maker’s in-app notification opens that market date and shows the current assignment. The alert also works for events without online pickup. Resaving the same assignment leaves the inbox alone.
+
 Open an application to offer a space. Application answers and organizer-only scoring each have their own section. After saving or correcting a decision, return to the same application. The maker sees only the decision and their message. Confirming adds the maker to the roster. Assign booth then opens the confirmed maker’s row on the map. Only the organizer can save an assignment.
 
 ### Top Maker private pilot

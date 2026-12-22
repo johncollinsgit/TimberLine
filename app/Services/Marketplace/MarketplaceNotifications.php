@@ -21,6 +21,8 @@ class MarketplaceNotifications
 
     public const QUALITY_REVIEW = 'maker_quality_review';
 
+    public const MAKER_BOOTH = 'maker_booth';
+
     public function inbox(Identity $identity): Builder
     {
         return DB::table('marketplace_customer_notifications')
@@ -41,6 +43,8 @@ class MarketplaceNotifications
                 Order::select('id')->where('email_hash', hash('sha256', $identity->email))))
             ->where(fn ($q) => $q->where('kind', '!=', 'pickup_booth')->orWhereIn('subject_id',
                 OrderLine::select('id')->whereIn('order_id', Order::forBuyer($identity)->where('test_mode', false)->select('id'))))
+            ->where(fn ($q) => $q->where('kind', '!=', self::MAKER_BOOTH)->orWhereIn('subject_id',
+                Market::select('id')->where('status', 'published')->whereNull('superseded_by_market_id')))
             ->where(fn ($q) => $q->whereNotIn('kind', ['video_question', 'video_reply'])
                 ->orWhereIn('subject_id', VideoComments::visible()->forParticipant($identity)->select('id')))
             ->where(fn ($q) => $q->whereNotIn('kind', ['community_like', 'community_reply', 'social_recommendation'])
@@ -243,6 +247,12 @@ class MarketplaceNotifications
             $description = ' is ready for pickup · '.$booth;
         }
         $this->pickupOrderNotice($line, 'pickup_'.$action, (string) $line->id, \Illuminate\Support\Str::limit($line->title, 120).$description);
+    }
+
+    public function makerBoothChanged(Maker $maker, Market $market, int $auditId): void
+    {
+        $message = \Illuminate\Support\Str::limit($market->name, 90).' · Booth updated for '.\Illuminate\Support\Str::limit($maker->name, 90);
+        $this->notifyOwners($maker, self::MAKER_BOOTH, (string) $auditId, $message, subject: $market->id);
     }
 
     public function pickupOrderNotice(OrderLine $line, string $kind, string $event, string $message): bool

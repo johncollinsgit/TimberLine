@@ -17,6 +17,8 @@
     <p>{{ $market->dateLabel() }} · {{ $market->address }}</p>
     @if($market->hasCancellationNotice)
         <p class="call-note">The organizer cancelled this date.</p>
+    @elseif(!$popup && $maker?->status === 'approved' && $participation?->status === 'approved')
+        <p class="call-note"><strong>{{ \App\Services\Marketplace\EventBooths::label($participation->booth) }}</strong></p>
     @endif
     @if($maker && ! $popup && (!($basketPreview ?? false) || $entry || $shops->count() > 1))
         <div class="inline-actions">
@@ -56,7 +58,7 @@
                     @if($entry->submission['terms'] ?? null)<p class="call-note">{{ $entry->submission['terms'] }}</p>@endif
                     <p>Confirm to accept the terms and add your shop to the public roster for this date.</p>
                 @elseif($entry->status === 'confirmed')
-                    <p>You’re on the roster. {{ $participation?->booth ? 'Find your space at booth '.$participation->booth.'.' : 'Your booth assignment will appear here.' }}</p>
+                    <p>You’re on the roster.</p>
                 @elseif($entry->status === 'waitlisted')
                     <p>We’ll leave a note in your inbox if the organizer offers you a space.</p>
                 @endif

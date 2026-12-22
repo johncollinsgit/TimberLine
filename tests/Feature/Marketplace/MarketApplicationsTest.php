@@ -394,9 +394,42 @@ test('an encrypted draft, review, offer and separate maker confirmation produce 
     $this->withSession($this->org)->post($this->manage.'/booths', $booth)->assertSessionHasNoErrors();
     $this->post($this->manage.'/booths', $booth)->assertConflict();
     $this->get($this->manage)->assertOk()->assertSee('A4 · current')->assertSee('0 fully paid, confirmed booths')->assertSee('$0.00');
-    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSee('booth A4');
+    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSeeText('Booth A4');
     $this->post($this->host.'/maker/'.$this->shop->id.'/markets', ['market_id' => $this->market->id, 'action' => 'withdraw'])->assertRedirect();
     expect(MakerApplication::sole()->status)->toBe('withdrawn');
+});
+
+test('confirmed makers can open the current booth from a private alert even without online pickup', function (): void {
+    $this->assertNull($this->market->pickup_location_id);
+    $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->post($this->submit, $this->form)->assertSessionHasNoErrors();
+    $this->withSession($this->org)->post($this->review, ['action' => 'offer', 'revision' => 1])->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->post($this->submit, ['action' => 'confirm', 'revision' => 2])->assertSessionHasNoErrors();
+
+    $notices = $this->host.'/account/notifications';
+    $destination = $this->apply.'?maker='.$this->shop->id;
+    $label = 'Paper fair · Booth updated for Linwood Studio';
+    $this->get($notices)->assertOk()->assertDontSeeText($label);
+    $booth = ['maker_id' => $this->shop->id, 'revision' => 1];
+    $this->withSession($this->org)->post($this->manage.'/booths', [...$booth, 'booth' => 'A4'])->assertSessionHasNoErrors();
+    $this->post($this->manage.'/booths', [...$booth, 'previous' => 'A4', 'booth' => 'A4'])->assertSessionHasNoErrors();
+    $this->get($notices)->assertOk()->assertDontSeeText($label);
+    $alert = $this->withSession($this->owner)->get($notices)->assertOk()->assertSeeText($label)->assertSeeText('View booth');
+    expect(substr_count($alert->getContent(), $label))->toBe(1);
+    $alert->assertSee($destination, false);
+    $this->get($destination)->assertOk()->assertSeeText('Booth A4');
+
+    $this->withSession($this->org)->post($this->manage.'/booths', [...$booth, 'previous' => 'A4', 'booth' => 'B2'])->assertSessionHasNoErrors();
+    $this->post($this->manage.'/booths', [...$booth, 'previous' => 'A4', 'booth' => 'A3'])->assertConflict();
+    $this->withSession($this->owner)->get($destination)->assertOk()->assertSeeText('Booth B2')->assertDontSeeText('Booth A4');
+    $this->withSession($this->org)->post($this->manage.'/booths', [...$booth, 'previous' => 'B2', 'booth' => ''])->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->get($destination)->assertOk()->assertSeeText('Booth pending')->assertDontSeeText('Booth B2');
+    $alert = $this->get($notices)->assertOk()->assertDontSeeText('Booth A4')->assertDontSeeText('Booth B2');
+    expect(substr_count($alert->getContent(), $label))->toBe(3);
+
+    $this->member->memberships()->where('maker_id', $this->shop->id)->update(['active' => false]);
+    $this->get($notices)->assertOk()->assertDontSeeText($label);
+    $this->get($destination)->assertForbidden();
 });
 
 test('a decision returns to the same application and keeps public feedback separate from scoring', function () {
@@ -434,7 +467,7 @@ test('a decision returns to the same application and keeps public feedback separ
     $confirmed = $this->withSession($this->org)->get($target)->assertOk()->assertSeeInOrder(['Assign booth', 'Application answers', 'Letterpress stationery']);
     $capture($confirmed, 'confirmed');
     $this->post($this->manage.'/booths', ['maker_id' => $this->shop->id, 'revision' => 1, 'booth' => 'A4'])->assertSessionHasNoErrors();
-    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSee('booth A4')->assertDontSee('Internal note');
+    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSeeText('Booth A4')->assertDontSee('Internal note');
 });
 
 test('a cancellation notice closes intake even for a form loaded while the date was open', function () {

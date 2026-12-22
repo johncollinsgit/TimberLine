@@ -18,19 +18,27 @@ final class EventBoothChanges
 
     public function changing(Market $market, int $makerId, ?string $booth): void
     {
-        if (! $market->pickup_location_id || $market->status !== 'published' || ! $market->ends_at->isFuture()) {
+        if ($market->status !== 'published' || $market->superseded_by_market_id || ! $market->ends_at->isFuture()) {
             return;
         }
         $row = DB::table('marketplace_market_makers')->where('market_id', $market->id)
             ->where('maker_id', $makerId)->where('status', 'approved')->lockForUpdate()->first();
         $next = EventBooths::label($booth);
-        if (! $row || ($previous = EventBooths::label($row->booth)) === $next
-            || ! app(EventBooths::class)->current($market->id, $makerId)) {
+        if (! $row || ($previous = EventBooths::label($row->booth)) === $next) {
             return;
         }
-        $change = Audit::create(['action' => self::ACTION, 'subject_id' => $market->id,
+        app(MarketNotices::class)->attach($market->newCollection([$market]));
+        $maker = Maker::where('status', 'approved')->find($makerId);
+        if ($market->hasCancellationNotice || ! $maker) {
+            return;
+        }
+        $pickup = $market->pickup_location_id && $market->pickupLocation()->where('active', true)->exists();
+        $change = Audit::create(['action' => $pickup ? self::ACTION : 'market.maker_booth_changed', 'subject_id' => $market->id,
             'details' => ['maker_id' => $makerId, 'previous' => $previous, 'current' => $next]]);
-        $maker = Maker::findOrFail($makerId);
+        $this->notifications->makerBoothChanged($maker, $market, $change->id);
+        if (! $pickup) {
+            return;
+        }
         OrderLine::where('maker_id', $makerId)->whereNull('fulfilled_at')->whereColumn('refunded_quantity', '<', 'quantity')
             ->whereHas('eventPickup', fn ($q) => $q->where('market_id', $market->id)->whereNull('collected_at'))
             ->whereHas('order', fn ($q) => $q->where('group_key', 'pickup:'.$market->pickup_location_id)
