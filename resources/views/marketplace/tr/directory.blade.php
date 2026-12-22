@@ -112,7 +112,7 @@
     @include('marketplace.applications.event-action', ['market' => $event])
 @endif
 <div class="guide-actions">
-    @if($visitNotes && !$pastDate)
+    @if($visitNotes && !$pastDate && !$event?->hasCancellationNotice)
         <button type="button" class="guide-action" data-plan aria-haspopup="dialog"><svg aria-hidden="true"><use href="#pin"/></svg>Plan your visit</button>
     @endif
     @include('marketplace.tr.contact-organizer')

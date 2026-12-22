@@ -6,10 +6,13 @@
     @include('marketplace.partials.organizer-tools', ['deskPage'=>'applications'])
     <h1>{{ $market->name }}</h1>
     <p>{{ $market->dateLabel() }} · {{ $market->address }}</p>
-    <nav class="feed-tabs" aria-label="Plan this date">
+    @if($market->hasCancellationNotice)
+        <p class="notice" role="status"><strong>Date canceled.</strong> Applications and booth history are still available.</p>
+    @endif
+    <nav class="feed-tabs" aria-label="{{ $market->hasCancellationNotice ? 'Date history' : 'Plan this date' }}">
         @if($editable)<a href="#settings" data-open-call-settings>Application settings</a>@endif
         <a href="#review">Applications ({{ $entries->count() }})</a>
-        <a href="#booths">Booths ({{ $reserved }} reserved{{ $call->capacity ? ' of '.$call->capacity : '' }})</a>
+        <a href="#booths">{{ $market->hasCancellationNotice ? 'Booth history' : 'Booths ('.$reserved.' reserved'.($call->capacity ? ' of '.$call->capacity : '').')' }}</a>
 
     </nav>
     @if($editable)
@@ -93,8 +96,8 @@
                 $canDecide = $editable && $market->starts_at->isFuture() && ($reviewable || $entry->status === 'offered');
                 $assigned = $entry->status === 'confirmed' ? $roster->firstWhere('id', $shop->id)?->pivot : null;
                 $label = match ($entry->status) {
-                    'submitted' => 'New',
-                    'offered' => 'Awaiting confirmation',
+                    'submitted' => $market->hasCancellationNotice ? 'Submitted' : 'New',
+                    'offered' => $market->hasCancellationNotice ? 'Offer closed' : 'Awaiting confirmation',
                     default => ucfirst($entry->status),
                 };
             @endphp
@@ -114,7 +117,7 @@
                                 @if($editable)<a class="button compact" href="{{ route('marketplace.public.applications.manage', ['marketId' => $market->id, 'booth_maker' => $shop->id]) }}#booth-maker-{{ $shop->id }}">{{ filled($assigned->booth) ? 'Edit booth' : 'Assign booth' }}</a>@endif
                             </div>
                         @endif
-                        @if($entry->status === 'offered')<p>The maker must confirm before you can assign a booth.</p>@endif
+                        @if($entry->status === 'offered' && !$market->hasCancellationNotice)<p>The maker must confirm before you can assign a booth.</p>@endif
                         @if($selected && $nextApplication)
                             <a class="button compact next-application" href="{{ route('marketplace.public.applications.manage', ['marketId' => $market->id, 'application' => $nextApplication, 'queue' => $queue]) }}#application-{{ $nextApplication }}">Next application</a>
                         @endif
@@ -139,14 +142,16 @@
         @endforelse
     </section>
     @include('marketplace.applications.booths')
-    <details class="paper booking-estimate">
-        <summary><span>{{ $estimate['enrolled'] ? 'Booking estimate' : 'Optional organizer pilot' }}</span>
-            <strong>{{ '$'.number_format($estimate['cents'] / 100, 2) }}</strong>
-        </summary>
-        <p>{{ $estimate['paid'] }} fully paid, confirmed {{ $estimate['paid'] === 1 ? 'booth' : 'booths' }}.
-            {{ $estimate['free'] ? 'Your first enrolled event is free.' : 'The maximum for this date is $'.number_format($estimate['cap'] / 100, 2).'.' }}</p>
-        <a class="button compact secondary" href="{{ route('marketplace.public.organizer.payments', $market->id) }}#booking-fees">View booth pricing</a>
-    </details>
+    @if(!$market->hasCancellationNotice || $estimate['enrolled'])
+        <details class="paper booking-estimate">
+            <summary><span>{{ $estimate['enrolled'] ? 'Booking estimate' : 'Optional organizer pilot' }}</span>
+                <strong>{{ '$'.number_format($estimate['cents'] / 100, 2) }}</strong>
+            </summary>
+            <p>{{ $estimate['paid'] }} fully paid, confirmed {{ $estimate['paid'] === 1 ? 'booth' : 'booths' }}.
+                {{ $estimate['free'] ? 'Your first enrolled event is free.' : 'The maximum for this date is $'.number_format($estimate['cap'] / 100, 2).'.' }}</p>
+            <a class="button compact secondary" href="{{ route('marketplace.public.organizer.payments', $market->id) }}#booking-fees">View booth pricing</a>
+        </details>
+    @endif
 </div>
 @endsection
 @push('scripts')

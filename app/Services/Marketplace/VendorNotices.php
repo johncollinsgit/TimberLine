@@ -37,6 +37,9 @@ class VendorNotices
     public function send(Market $market, VendorAccount $vendor, array $channels, array $items, int $ownerId, string $action, ?string $slot = null): void
     {
         abort_if($market->status !== 'published' || ! $vendor->active(), 409);
+        if (app(MarketNotices::class)->cancelled($market)) {
+            throw ValidationException::withMessages(['channels' => 'This date was canceled. Booth notices are paused.']);
+        }
         if ($vendor->last_notice_at?->gt(now()->subHour())) {
             throw ValidationException::withMessages(['channels' => 'A notice went out within the last hour. Give this vendor time to respond.']);
         }
@@ -101,7 +104,8 @@ class VendorNotices
             || $notice->created_at->lt(now()->subDay()) || ! $this->authorized($market->id, $data['owner'])
             || $vendor->billingEmail() !== $data['recipient'] || $vendor->invite_token !== $data['token']
             || ($vendor->details['mail_id'] ?? null) !== $id
-            || ($scheduled && ! $this->scheduleActive($vendor, $data))) {
+            || ($scheduled && ! $this->scheduleActive($vendor, $data))
+            || app(MarketNotices::class)->cancelled($market)) {
             $notice->update(['status' => 'cancelled']);
 
             return;

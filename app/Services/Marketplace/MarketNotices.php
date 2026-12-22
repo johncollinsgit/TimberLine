@@ -140,6 +140,13 @@ final class MarketNotices
         }
     }
 
+    public function cancelled(Market $date): bool
+    {
+        $this->attach($date->newCollection([$date]));
+
+        return $date->hasCancellationNotice;
+    }
+
     public function guide(string $venue, Collection $dates, ?Market $event): array
     {
         $keys = $dates->map(fn ($date) => 'market:'.$date->id)->all();

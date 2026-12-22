@@ -31,7 +31,7 @@
     @endif
     <div class="event-guide-body">
         <aside class="event-visit" aria-labelledby="visit-title">
-            <h2 id="visit-title">{{ $pastDate ? 'Past market' : 'Plan your visit' }}</h2>
+            <h2 id="visit-title">{{ $market->hasCancellationNotice ? 'Canceled date' : ($pastDate ? 'Past market' : 'Plan your visit') }}</h2>
             <p><strong>@if($start->isSameDay($end))
                 <time datetime="{{ $start->toIso8601String() }}">{{ $start->format('l, F j, Y') }}</time><br>
                 {{ $start->format('g:i a') }}–<time datetime="{{ $end->toIso8601String() }}">{{ $end->format('g:i a T') }}</time>

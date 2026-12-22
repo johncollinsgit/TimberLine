@@ -683,6 +683,55 @@ test('an organizer cannot review their own shop or assign the same booth through
     $this->postJson($this->manage.'/booths', ['maker_id' => $b->id, 'revision' => 2, 'booth' => 'A2'])->assertConflict();
 });
 
+test('a canceled date keeps organizer history and rejects decisions and booth changes from open forms', function () {
+    if (getenv('CANCELED_DESK_FIXTURES')) {
+        config(['marketplace.basket_design_preview' => true]);
+        $this->withVite();
+    }
+    $capture = function ($response, string $name): void {
+        if (getenv('CANCELED_DESK_FIXTURES')) {
+            $directory = storage_path('framework/testing/basket-review');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+            file_put_contents($directory.'/canceled-desk-'.$name.'.html', $response->getContent());
+        }
+    };
+    $this->withSession($this->org)->post($this->manage.'/settings', [...$this->settings, 'capacity' => 3])->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->post($this->submit, $this->form)->assertSessionHasNoErrors();
+    $booked = Maker::create(['name' => 'Fern Studio', 'slug' => 'fern-studio', 'city' => 'Easley',
+        'story' => 'Handmade pottery', 'status' => 'approved']);
+    $this->market->makers()->attach($booked->id, ['status' => 'approved', 'booth' => 'A2']);
+    $target = $this->manage.'?application='.$this->shop->id.'#application-'.$this->shop->id;
+    $this->withSession($this->org);
+    $open = $this->get($target)->assertOk()->assertSeeText('Offer a space')->assertSeeText('Save booth');
+    $capture($open, 'open');
+
+    DB::transaction(fn () => app(MarketNotices::class)->save('market:'.$this->market->id, $this->market->id,
+        ['notice_text' => 'Weather closure', 'notice_type' => 'cancelled'], false));
+
+    $closed = $this->get($target)->assertOk();
+    $capture($closed, 'closed');
+    $closed->assertSeeText('Date canceled.')->assertSeeText('Letterpress stationery')->assertSeeText('Fern Studio · A2')
+        ->assertDontSeeText('Offer a space')->assertDontSeeText('Save booth')->assertDontSeeText('Open map & check-in');
+    $this->from($target)->post($this->review, ['action' => 'offer', 'revision' => 1])
+        ->assertRedirect($target)->assertSessionHasErrors('market');
+    $this->postJson($this->review, ['action' => 'revision', 'revision' => 1, 'feedback' => 'Try again tomorrow'])
+        ->assertUnprocessable()->assertJsonValidationErrors('market');
+    $this->postJson($this->manage.'/booths', ['maker_id' => $booked->id, 'booth' => 'A4', 'previous' => 'A2', 'revision' => 1])
+        ->assertUnprocessable()->assertJsonValidationErrors('market');
+    $this->postJson($this->manage.'/settings', ['mode' => 'invite', 'revision' => 1])
+        ->assertUnprocessable()->assertJsonValidationErrors('market');
+    expect($this->market->makers()->sole()->pivot->booth)->toBe('A2');
+    expect(MakerApplication::sole()->status)->toBe('submitted')->and(MarketCall::sole()->revision)->toBe(1);
+    $this->assertDatabaseMissing('marketplace_customer_notifications', ['kind' => 'application_result', 'identity_id' => $this->member->id]);
+    $maker = $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSeeText('The organizer cancelled this date.')
+        ->assertSeeText('Letterpress stationery')->assertDontSeeText('Confirm my attendance');
+    $capture($maker, 'maker');
+    $this->flushSession();
+    $shopper = $this->get($this->host.'/markets/'.$this->market->slug)->assertOk()->assertSeeText('Canceled date')
+        ->assertDontSeeText('Add to Google Calendar')->assertDontSeeText('Shop this market')->assertDontSeeText('Get directions');
+    $capture($shopper, 'shopper');
+});
+
 test('only fully paid confirmed booths enter the opt-in event estimate with the applicable cap', function () {
     $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertSessionHasNoErrors();
     $plan = app(MarketPlan::class);

@@ -189,6 +189,7 @@ class ApplicationsController extends Controller
     {
         $identity = $this->identity($request);
         $market = $this->applications->managed($marketId, $identity);
+        app(MarketNotices::class)->attach($market->newCollection([$market]));
         $call = $this->applications->settings($marketId);
         $entries = MakerApplication::where('market_id', $marketId)->whereNotNull('submitted_at')
             ->with('maker')->oldest('submitted_at')->get()->sortByDesc(fn ($entry) => $entry->score() ?? 0);
@@ -197,7 +198,7 @@ class ApplicationsController extends Controller
         $held = VendorAccount::where('market_id', $marketId)->whereIn('status', VendorAccount::ACTIVE)->whereNotNull('booth')->get();
         $reserved = $this->applications->reserved($marketId);
         $estimate = app(MarketPlan::class)->quote($marketId, $identity->id);
-        $editable = in_array($market->status, ['draft', 'published'], true) && $market->ends_at->isFuture();
+        $editable = ! $market->hasCancellationNotice && in_array($market->status, ['draft', 'published'], true) && $market->ends_at->isFuture();
         $personal = $entries->filter(fn ($entry) => $owned->contains($entry->maker_id) || ($entry->submission['identity_id'] ?? null) === $identity->id)
             ->pluck('maker_id');
         $queue = $request->query('queue');

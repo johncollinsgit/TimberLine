@@ -282,6 +282,8 @@ Set REVIEW_DISCOVERY_FIXTURES=1 when running ProductReviewsTest to exercise the 
 
 Apply the RSVP choices and application alert migrations before enabling these paths. MARKETPLACE_MARKET_REMINDERS and MARKETPLACE_SHOP_AGAIN default to off. Required transactional pickup reminders also depend on the existing order mail configuration and scheduler. Verify mail and callback delivery in an authorized environment before enabling the pickup rollout. Private screenshots and in-memory delivery tests do not establish live readiness.
 
+A published cancellation keeps the date, applications and assigned booth history accessible. The application desk rejects offers and booth edits from previously opened forms. The vendor reminder worker rechecks the notice before sending. A booth payment that arrives late is recorded without confirming the maker for the canceled date. The public guide retains the cancellation and removes visit actions.
+
 ### Signed-out shoppers opening an order
 
 An Orders, receipt or Shop again link keeps its destination through sign-in. Only the view name and numeric order reference travel with sign-in. Check the signed-in buyer again before redirecting. A missing or unrelated receipt opens the buyer’s own Orders with a neutral notice. Older guest receipts remain viewable by the verified buyer. They cannot start Shop again. The separate Shopify receipt flow remains unchanged.

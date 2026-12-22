@@ -10,6 +10,16 @@
     $selectedBoothRow = $editable && $confirmed->contains('id', $boothMaker);
     $applicants = $entries->pluck('maker_id');
 @endphp
+@if($market->hasCancellationNotice)
+    <section id="booths" class="paper">
+        <h2>Booth history</h2>
+        @forelse($confirmed as $shop)
+            <p>{{ $shop->name }} · {{ $shop->pivot->booth ?: 'Unassigned' }}</p>
+        @empty
+            <p>No booths were assigned.</p>
+        @endforelse
+    </section>
+@else
 <section id="booths" class="paper">
     <div class="booth-heading">
         <div>
@@ -109,3 +119,4 @@
 })();
 </script>
 @endpush
+@endif

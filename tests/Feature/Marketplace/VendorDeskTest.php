@@ -247,6 +247,42 @@ it('rechecks queued notice authorization and uses only the enabled event transpo
     Http::assertSentCount(1);
 });
 
+it('suppresses queued booth email and new invitations for a canceled date', function () {
+    config(['marketplace_alerts.email_enabled' => true, 'services.sendgrid.api_key' => 'fixture']);
+    Http::fake(['https://api.sendgrid.com/*' => Http::response('', 202)]);
+    $this->withSession($this->org)->post($this->url, [...$this->guest, 'channels' => ['email']])->assertSessionHasNoErrors();
+    $notice = Operation::where('kind', VendorNotices::MAIL)->where('status', 'queued')->sole();
+    $vendor = VendorAccount::sole();
+    DB::transaction(fn () => app(MarketNotices::class)->save('market:'.$this->market->id, $this->market->id,
+        ['notice_text' => 'Weather closure', 'notice_type' => 'cancelled'], false));
+
+    app()->call([new \App\Jobs\DeliverVendorNotice($notice->id), 'handle']);
+    expect($notice->fresh()->status)->toBe('cancelled');
+    $this->postJson($this->url.'/'.$vendor->id, [
+        'revision' => $vendor->revision, 'action' => 'offer', 'channels' => ['email'],
+    ])->assertUnprocessable()->assertJsonValidationErrors('channels');
+    $this->postJson($this->url, [...$this->guest, 'contact_email' => 'new@example.test'])->assertConflict();
+    expect(VendorAccount::count())->toBe(1);
+    Http::assertNothingSent();
+});
+
+it('records an already paid booth after cancellation without confirming the maker', function () {
+    $this->withSession($this->org)->post($this->participant, [
+        'action' => 'invite', 'maker_id' => $this->shop->id, 'booth' => 'A1',
+    ])->assertRedirect();
+    $this->post($this->url, ['maker_id' => $this->shop->id, 'revision' => 0, 'fee' => '75.15'])->assertSessionHasNoErrors();
+    $vendor = VendorAccount::sole();
+    $this->withSession($this->owner)->post($vendor->privateUrl(), $this->accept)->assertRedirect();
+    expect($vendor->refresh()->accepted_at)->not->toBeNull();
+
+    DB::transaction(fn () => app(MarketNotices::class)->save('market:'.$this->market->id, $this->market->id,
+        ['notice_text' => 'Weather closure', 'notice_type' => 'cancelled'], false));
+    app(VendorDesk::class)->recordSquarePayment($vendor, 'cancelled-market-payment-fixture', 7515);
+    expect($vendor->refresh()->paid_cents)->toBe(7515)
+        ->and($vendor->status)->toBe('invited')
+        ->and($this->market->makers()->sole()->pivot->status)->toBe('invited');
+});
+
 it('uses one hosted application space and checks the current agreement before confirming on acceptance', function () {
     $apps = app(MarketApplications::class);
     $id = $this->market->id;

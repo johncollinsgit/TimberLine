@@ -1,11 +1,11 @@
 @php
     $directions = 'https://www.google.com/maps/dir/?api=1&destination='.rawurlencode($profile['address']);
-    $showDirections = !($pastDate ?? false) && !$event?->hasCancellationNotice && (!($basketEvent ?? false) || filled($profile['address']));
+    $showDirections = !($pastDate ?? false) && (!($basketEvent ?? false) || filled($profile['address']));
 @endphp
 <div class="inforow"><svg><use href="#pin"/></svg><div>
     @if($profile['place'] !== $profile['address'])<strong>{{ $profile['place'] }}</strong>@endif
     <p>{{ $profile['address'] }}</p>
-    @if($showDirections || ($boothFinder ?? false))
+    @if(!$event?->hasCancellationNotice && ($showDirections || ($boothFinder ?? false)))
         <div class="visit-wayfinding">
             @if($showDirections)<a target="_blank" rel="noopener" href="{{ $directions }}">Get directions</a>@endif
             @if($boothFinder ?? false)<a href="#directory" data-find-booth>Find a booth</a>@endif

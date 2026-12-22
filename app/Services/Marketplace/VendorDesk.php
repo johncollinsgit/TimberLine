@@ -65,6 +65,7 @@ class VendorDesk
     {
         return DB::transaction(function () use ($marketId, $identity, $data) {
             $market = $this->applications->managed($marketId, $identity, true);
+            abort_if(app(MarketNotices::class)->cancelled($market), 409, 'This date was canceled.');
             $settings = $this->settings($marketId);
             $this->revision($settings['revision'], $data['revision']);
             $pivot = null;
@@ -155,6 +156,7 @@ class VendorDesk
                 $vendor->hold_until = now()->max($vendor->hold_until)->addHours($vendor->details['hold_hours'])->min($market->starts_at);
             } elseif ($action === 'renew') {
                 abort_if($vendor->maker_id || $vendor->active(), 409);
+                abort_if(app(MarketNotices::class)->cancelled($market), 409, 'This date was canceled.');
                 $this->roomForGuest($market);
                 $this->roster->reopen($market, $vendor, null);
             } elseif ($action === 'rotate') {

@@ -47,10 +47,18 @@ class MarketApplications
         return MarketCall::find($marketId) ?? new MarketCall(['market_id' => $marketId, 'mode' => 'listing', 'revision' => 0, 'details' => []]);
     }
 
+    private function requireScheduledDate(Market $market): void
+    {
+        if (app(MarketNotices::class)->cancelled($market)) {
+            throw ValidationException::withMessages(['market' => 'This date was canceled. You can still view its applications and booths.']);
+        }
+    }
+
     public function configure(int $marketId, Identity $identity, array $data): void
     {
         DB::transaction(function () use ($marketId, $identity, $data) {
             $market = $this->managed($marketId, $identity, true);
+            $this->requireScheduledDate($market);
             $call = $this->settings($marketId);
             $this->checkRevision($call->revision, $data['revision']);
             $close = empty($data['closes_at']) ? null : Carbon::createFromFormat('!Y-m-d\TH:i', $data['closes_at'], $market->timezone)->utc();
@@ -84,11 +92,8 @@ class MarketApplications
             $pair = ['market_id' => $marketId, 'maker_id' => $makerId];
             $roster = DB::table('marketplace_market_makers')->where($pair)->lockForUpdate()->first();
             abort_if($market->starts_at->isPast(), 409, 'This market has already started.');
-            if ($action !== 'withdraw') {
-                // A cancellation notice leaves the listing published and the form revision intact.
-                app(MarketNotices::class)->attach($market->newCollection([$market]));
-                abort_if($market->hasCancellationNotice, 409, 'The organizer cancelled this date.');
-            }
+            // A cancellation notice leaves the listing published and the form revision intact.
+            abort_if($action !== 'withdraw' && app(MarketNotices::class)->cancelled($market), 409, 'The organizer cancelled this date.');
             app(VendorRoster::class)->applicationChange($market, $entry, $action);
             if ($action === 'withdraw') {
                 abort_unless($entry->exists && in_array($entry->status, ['draft', 'submitted', 'revision', 'waitlisted', 'offered'], true), 409);
@@ -157,6 +162,7 @@ class MarketApplications
     {
         DB::transaction(function () use ($marketId, $makerId, $identity, $data) {
             $market = $this->managed($marketId, $identity, true);
+            $this->requireScheduledDate($market);
             abort_if($market->starts_at->isPast(), 409);
             $entry = MakerApplication::findOrFail(MakerApplication::keyFor($marketId, $makerId));
             $this->checkRevision($entry->revision, $data['revision']);
@@ -216,6 +222,7 @@ class MarketApplications
     {
         $entry = MakerApplication::find(MakerApplication::keyFor($market->id, $maker->id));
         if (in_array($status, ['invited', 'approved', 'applied'], true)) {
+            $this->requireScheduledDate($market);
             abort_if($entry && in_array($entry->status, ['submitted', 'waitlisted', 'offered', 'revision'], true),
                 409, 'Review this maker in Applications & booths first.');
             if ($status !== 'applied') {
