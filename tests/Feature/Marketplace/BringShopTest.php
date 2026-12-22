@@ -530,7 +530,9 @@ it('opens the first product from shop setup and keeps it private until delivery 
     expect($listing->needsDeliverySetup())->toBeTrue()->and($listing->stock_quantity)->toBe(0);
     expect(Storage::disk('public')->allFiles())->toHaveCount(1);
     $this->flushHeaders();
-    $capture($this->get('https://marketsandmakers.test'.$url)->assertOk()->assertSeeText('Private draft · Add delivery for review'), 'saved');
+    $capture($this->get('https://marketsandmakers.test'.$url)->assertOk()
+        ->assertSeeText('Private draft')->assertSeeText('Add pickup or shipping')
+        ->assertSee('href="#listing-delivery-'.$listing->id.'"', false), 'saved');
     $this->get($setup)->assertOk()->assertDontSeeText('Start with a product');
 
     $this->maker->update(['status' => 'approved']);
@@ -542,6 +544,7 @@ it('opens the first product from shop setup and keeps it private until delivery 
     $this->post($base.'/listings', $data + ['listing_id' => $listing->id, 'shipping' => '1'])
         ->assertSessionHasNoErrors()->assertRedirect();
     expect($listing->fresh()->shipping)->toBeTrue()->and($listing->fresh()->needsDeliverySetup())->toBeFalse();
+    $this->get('https://marketsandmakers.test'.$url)->assertOk()->assertDontSee('data-listing-delivery-link', false);
     $this->withSession(['marketplace_identity' => Identity::create(['email' => 'unrelated@example.test', 'active' => true])->id])
         ->post($base.'/listings', $data + ['listing_id' => $listing->id])->assertForbidden();
 });

@@ -63,7 +63,7 @@
         <details class="full listing-delivery-options" @if($value('shipping', $editing?->shipping) || $selectedLocations || ($restoring && $errors->listing->hasAny(['shipping', 'pickup_location_ids']))) open @endif>
             <summary>Delivery (optional for now)</summary>
     @endif
-    <fieldset class="full listing-delivery" id="listing-delivery-{{ $editing?->id ?? 'new' }}">
+    <fieldset class="full listing-delivery" id="listing-delivery-{{ $editing?->id ?? 'new' }}" tabindex="-1">
         <legend @class(['sr-only' => $canDeferDelivery])>Delivery</legend>
         <label class="check"><input type="checkbox" name="shipping" value="1" @checked($value('shipping', $editing?->shipping))> US shipping</label>
         @foreach($pickupOptions as $location)

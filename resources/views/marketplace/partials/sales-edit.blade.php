@@ -1,10 +1,11 @@
 @php($firstReview = $listing->status === 'pending' && !$listing->published_revision)
+@php($needsDelivery = $listing->needsDeliverySetup())
 <div class="mm-record-body">
 <article @class(['panel', 'listing-first-review' => $firstReview])>
 @if($firstReview)
     <div class="listing-review-product">
         @include('marketplace.partials.sales-image', ['photo' => $listing->images[0] ?? null])
-        <div><h3>{{ $listing->title }}</h3><p role="status">{{ $listing->needsDeliverySetup() ? 'Private draft · Add delivery for review' : 'In review · Hidden from the shop' }}</p></div>
+        <div><h3>{{ $listing->title }}</h3><p role="status">{{ $needsDelivery ? 'Private draft' : 'In review · Hidden from the shop' }}</p></div>
         <strong>${{ number_format($listing->price_cents / 100, 2) }}</strong>
     </div>
     <details class="listing-fees"><summary>Selling fees</summary>
@@ -16,10 +17,13 @@
 @php($amounts=$rateService->preview($listing))@if($amounts)<p class="earnings">For a single-item order, you receive <strong>${{ number_format($amounts['maker_cents']/100,2) }}</strong> · Total seller fees ${{ number_format($amounts['fee_cents']/100,2) }} · Shipping is separate.</p>@else<p class="earnings">The current fee exceeds this product’s price. Update the price or ask Markets and Makers to revise the rate before this item can sell.</p>@endif
 @if($firstReview)</details>@endif
 <div class="inline-actions">
+@if($needsDelivery)
+    <a href="#listing-delivery-{{ $listing->id }}" class="button compact" data-listing-delivery-link>Add pickup or shipping</a>
+@endif
 @if(!$firstReview)<span class="fine-print">@unless($shopifyStock){{ $listing->stock_quantity }} units last confirmed · @endunless{{ $listing->published_revision ? 'Published' : 'Not published' }}</span>@endif
 <form action="/maker/{{ $maker->id }}/listings/{{ $listing->id }}/pause" method="post">
 @csrf
-<button @class(['button secondary compact' => $firstReview, 'text-button' => !$firstReview])>Pause listing</button>
+<button @class(['button secondary compact' => $firstReview && !$needsDelivery, 'text-button' => !$firstReview || $needsDelivery])>Pause listing</button>
 </form></div>
 <details id="edit-product-{{ $listing->id }}" @if($errors->listing->any() && $listing->id === (int) old('listing_id')) open @endif><summary>Edit product</summary>
 <div class="section-box">
