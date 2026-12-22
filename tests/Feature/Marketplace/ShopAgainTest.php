@@ -862,6 +862,15 @@ test('a repeat purchase finds an available gift for a later item and asks before
 
     $product = $this->get(route('marketplace.public.product', $coasters->slug))->assertOk()->assertSeeText($coasters->title);
     shopAgainCapture('gift-item', $product);
+    $this->post($this->bag.'/add', ['listing_id' => $coasters->id, 'quantity' => 1, 'group' => 'shipping'])
+        ->assertRedirect($this->bag);
+    $bag = $this->get($this->bag)->assertOk()->assertSeeText($coasters->title)->assertDontSeeText($this->other->title);
+    shopAgainCapture('gift-bag', $bag);
+    $this->get($this->again)->assertOk()->assertSeeText('View bag')->assertDontSeeText('View coasters');
+    expect(array_column(session('marketplace_cart'), 'listing_id'))->toBe([$coasters->id]);
+
+    $this->withSession(['marketplace_cart' => []]);
+    $page = $this->get($this->again)->assertOk();
     $key = 'companion-'.$coasters->id;
     $selection = shopAgainForm($page);
     $selection['items'] = [$key => [
@@ -869,8 +878,5 @@ test('a repeat purchase finds an available gift for a later item and asks before
         'offers' => ['shipping' => $page->viewData('items')[$key]['options']['shipping']['token']],
     ]];
     $this->post($this->again, $selection)->assertRedirect($this->bag);
-    $bag = $this->get($this->bag)->assertOk()->assertSeeText($coasters->title)->assertDontSeeText($this->other->title);
-    shopAgainCapture('gift-bag', $bag);
-    $this->get($this->again)->assertOk()->assertSeeText('View bag')->assertDontSeeText('View coasters');
     expect(array_column(session('marketplace_cart'), 'listing_id'))->toBe([$coasters->id]);
 });

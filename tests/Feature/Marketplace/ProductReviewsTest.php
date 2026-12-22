@@ -242,6 +242,7 @@ test('only the member on the order can submit or remove a review', function (): 
 });
 
 test('the exact review reopens after sign-in and requires a new submission', function (string $method): void {
+    config(['marketplace.shop_again' => true]);
     $fixture = getenv('BASKET_PREVIEW_FIXTURES');
     if ($fixture) {
         $this->withVite();

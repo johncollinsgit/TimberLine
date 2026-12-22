@@ -90,13 +90,13 @@ for (const engine of [chromium, webkit]) {
             await issue.locator('textarea').fill('A private question about my purchase');
             assert.ok(await issue.locator('[name=order_id]').inputValue());
             assert.equal(await issue.locator('[name=answer]').count(), 0);
-            const capture = async stage => {
+            const captureSupport = async stage => {
                 if (output && [390,1440].includes(width) && engine === chromium) {
                     await page.locator('.mb-order-care').scrollIntoViewIfNeeded();
                     await page.screenshot({path:output+'-'+stage+'-'+width+'.png', animations:'disabled'});
                 }
             };
-            await capture('before');
+            await captureSupport('before');
             await issue.getByRole('button',{name:'Send to support'}).tap();
             await issue.getByText('We couldn’t confirm delivery. Retry with the same message.').waitFor();
             await issue.getByRole('button',{name:'Try again'}).tap();
@@ -108,7 +108,7 @@ for (const engine of [chromium, webkit]) {
             await receipt.getByText(reference,{exact:true}).waitFor();
             assert.equal(await page.getByText('A private question about my purchase').count(),0);
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-            await capture('after');
+            await captureSupport('after');
             await progress.locator('a').tap();
             await page.locator('h1').filter({hasText:'Sage Studio'}).first().waitFor();
             assert.equal(page.url(), 'https://feedback.market.test/makers/sage-studio');
