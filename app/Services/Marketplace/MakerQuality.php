@@ -12,6 +12,7 @@ use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\LazyCollection;
 
 final class MakerQuality
 {
@@ -28,33 +29,16 @@ final class MakerQuality
     /** Private baseline only. Never used to order search results or award a badge. */
     public function snapshot(Maker $maker): array
     {
-        $end = CarbonImmutable::now('UTC');
-        $window = [$end->subDays(90), $end];
+        $window = $this->window();
         $team = Membership::where('maker_id', $maker->id)->pluck('identity_id');
         $orders = $timed = $onTime = 0;
         $buyers = [];
-        $query = Order::where('status', 'paid')->where('test_mode', false)
-            ->whereNotNull('identity_id')->whereNotIn('identity_id', $team)
-            ->whereHas('lines', fn ($q) => $q->where('maker_id', $maker->id)->whereBetween('fulfilled_at', $window))
-            ->with(['lines' => fn ($q) => $q->where('maker_id', $maker->id)->with(['eventPickup', 'returns'])]);
-
-        foreach ($query->lazyById(100)->chunk(100) as $chunk) {
-            $batch = $chunk->collect();
-            $identities = Identity::whereIn('id', $batch->pluck('identity_id'))->where('active', true)->get()->keyBy('id');
-            $ready = $this->readyTimes($batch->flatMap(fn ($order) => $order->lines->pluck('id')));
-            foreach ($batch as $order) {
-                $buyer = $identities->get($order->identity_id);
-                if (! $buyer || $order->email_hash !== hash('sha256', $buyer->email) || ! $this->purchases->eligibleOrder($order)) {
-                    continue;
-                }
-                $lines = $order->lines->filter(fn ($line) => $line->quantity > $line->refunded_quantity);
-                if ($lines->isEmpty() || ! $lines->every(fn ($line) => $this->purchases->eligibleLine($line->setRelation('maker', $maker)))
-                    || $lines->max('fulfilled_at')->lt($window[0])) {
-                    continue;
-                }
+        foreach ($this->qualifyingOrders($maker, $window, $team)->chunk(100) as $batch) {
+            $ready = $this->readyTimes($batch->flatMap(fn ($row) => $row['lines']->pluck('id'))->collect());
+            foreach ($batch as $row) {
                 $orders++;
-                $buyers[$buyer->id] = true;
-                $result = $this->orderTiming($lines, $ready);
+                $buyers[$row['order']->identity_id] = true;
+                $result = $this->orderTiming($row['lines'], $ready);
                 if ($result !== null) {
                     $timed++;
                     $onTime += (int) $result;
@@ -69,13 +53,92 @@ final class MakerQuality
         return compact('orders', 'shoppers', 'weeks', 'timed', 'onTime', 'meets');
     }
 
+    public function timingRecords(Maker $maker, ?string $number = null, ?int $orderId = null): Collection
+    {
+        $team = Membership::where('maker_id', $maker->id)->pluck('identity_id');
+        $rows = $this->qualifyingOrders($maker, $this->window(), $team, $number, $orderId)->take(8)->collect();
+        $ready = $this->readyTimes($rows->flatMap(fn ($row) => $row['lines']->pluck('id')));
+
+        return $rows->map(function (array $row) use ($ready): array {
+            $order = $row['order'];
+            $timing = $this->orderTiming($row['lines'], $ready);
+
+            return [
+                'id' => $order->id,
+                'number' => $order->number,
+                'fulfilled' => $row['lines']->max('fulfilled_at')->toIso8601String(),
+                'result' => match ($timing) {
+                    true => 'On time',
+                    false => 'Late',
+                    null => 'Timing unavailable',
+                },
+                'lines' => $row['lines']->map(function (OrderLine $line) use ($order, $ready): array {
+                    $evidence = $this->lineTiming($line, $ready->get($line->id));
+                    if ($evidence['state'] === 'outside_market') {
+                        $evidence['state'] = match (true) {
+                            $line->eventPickup?->status === 'shipped', $order->group_key === 'shipping' => 'shipping',
+                            str_starts_with($order->group_key, 'pickup:') => 'store_pickup',
+                            default => 'outside_market',
+                        };
+                    }
+                    $zone = $line->eventPickup?->terms['timezone'] ?? null;
+                    if (is_string($zone) && in_array($zone, timezone_identifiers_list(), true)) {
+                        $evidence['timezone'] = $zone;
+                    }
+
+                    return ['title' => $line->title, ...$evidence];
+                })->values()->all(),
+            ];
+        })->values();
+    }
+
+    private function window(): array
+    {
+        $end = CarbonImmutable::now('UTC');
+
+        return [$end->subDays(90), $end];
+    }
+
+    private function qualifyingOrders(Maker $maker, array $window, Collection $team, ?string $number = null, ?int $orderId = null): LazyCollection
+    {
+        $query = Order::where('status', 'paid')->where('test_mode', false)
+            ->whereNotNull('identity_id')->whereNotIn('identity_id', $team)
+            ->when($number !== null, fn ($q) => $q->where('number', $number))
+            ->when($orderId !== null, fn ($q) => $q->whereKey($orderId))
+            ->whereHas('lines', fn ($q) => $q->where('maker_id', $maker->id)->whereBetween('fulfilled_at', $window))
+            ->with(['lines' => fn ($q) => $q->where('maker_id', $maker->id)->with(['eventPickup', 'returns'])]);
+
+        return $query->lazyByIdDesc(100)->chunk(100)->flatMap(function ($chunk) use ($maker, $window) {
+            $batch = $chunk->collect();
+            $identities = Identity::whereIn('id', $batch->pluck('identity_id'))->where('active', true)->get()->keyBy('id');
+
+            return $batch->map(function (Order $order) use ($identities, $maker, $window) {
+                $buyer = $identities->get($order->identity_id);
+                if (! $buyer || $order->email_hash !== hash('sha256', $buyer->email) || ! $this->purchases->eligibleOrder($order)) {
+                    return null;
+                }
+                $lines = $order->lines->filter(fn ($line) => $line->quantity > $line->refunded_quantity);
+                if ($lines->isEmpty() || ! $lines->every(fn ($line) => $this->purchases->eligibleLine($line->setRelation('maker', $maker)))
+                    || $lines->max('fulfilled_at')->lt($window[0])) {
+                    return null;
+                }
+
+                return compact('order', 'lines');
+            })->filter()->values();
+        })->values();
+    }
+
     public function orderTiming(Collection $lines, ?Collection $ready = null): ?bool
     {
         if ($lines->isEmpty()) {
             return null;
         }
         $ready ??= $this->readyTimes($lines->pluck('id'));
-        $results = $lines->map(fn ($line) => $this->onTime($line, $ready->get($line->id)));
+        $results = $lines->map(fn ($line) => match ($this->lineTiming($line, $ready->get($line->id))['state']) {
+            'on_time' => true,
+            'late' => false,
+            default => null,
+        });
 
         return $results->containsStrict(null) ? null : ! $results->containsStrict(false);
     }
@@ -90,17 +153,27 @@ final class MakerQuality
         return $ready->union($shopify);
     }
 
-    private function onTime(OrderLine $line, ?string $ready): ?bool
+    private function lineTiming(OrderLine $line, ?string $ready): array
     {
         $pickup = $line->eventPickup;
-        $start = $pickup?->terms['starts_at'] ?? null;
-        if (! $ready || ! is_string($start) || $pickup->status !== 'collected' || isset($pickup->private_details['alternative_terms'])
-            || ! CarbonImmutable::canBeCreatedFromFormat($start, DATE_ATOM)) {
-            return null;
+        if ($pickup?->status !== 'collected') {
+            return ['state' => 'outside_market'];
         }
-        $stamp = CarbonImmutable::parse($ready, 'UTC');
+        if (isset($pickup->private_details['alternative_terms'])) {
+            return ['state' => 'changed_pickup'];
+        }
+        $start = $pickup->terms['starts_at'] ?? null;
+        if (! is_string($start) || ! CarbonImmutable::canBeCreatedFromFormat($start, DATE_ATOM)) {
+            return ['state' => 'missing_opening'];
+        }
+        if (! $ready) {
+            return ['state' => 'missing_ready', 'opening' => $start];
+        }
 
-        return $stamp->gt($line->fulfilled_at) ? null : $stamp->lte(CarbonImmutable::parse($start));
+        $stamp = CarbonImmutable::parse($ready, 'UTC');
+        $state = $stamp->gt($line->fulfilled_at) ? 'ready_after_fulfillment' : ($stamp->lte(CarbonImmutable::parse($start)) ? 'on_time' : 'late');
+
+        return ['state' => $state, 'opening' => $start, 'ready' => $stamp->toIso8601String()];
     }
 
     private function helpfulWeeks(Maker $maker, array $window, Collection $team): int
