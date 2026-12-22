@@ -117,6 +117,9 @@ export function mountVideoDraft(form, addTagRow) {
     display();
 
     return {
+        savedUploadToken() {
+            return upload?.token;
+        },
         takeUpload(fingerprint, legacyKey) {
             if (upload?.fingerprint === fingerprint) return upload.token;
             try {

@@ -11,7 +11,7 @@ async function readBytes(req: IncomingMessage) {
     return Buffer.concat(chunks);
 }
 
-async function checkRecovery(page: Page, raw: boolean, interruption: 'disconnect' | 'pause' | 'timeout' = 'disconnect', capture?: string) {
+async function checkRecovery(page: Page, raw: boolean, interruption: 'disconnect' | 'pause' | 'timeout' = 'disconnect', capture?: string, replacement?: Buffer) {
     const video = Buffer.concat([readFileSync('public/images/public-site/everbranch-studio-hero-loop.mp4'), Buffer.alloc(1400000)]);
     const sha256 = (input: Uint8Array | string) => createHash('sha256').update(input).digest('hex');
     const parts = new Map<number, Buffer>();
@@ -22,6 +22,7 @@ async function checkRecovery(page: Page, raw: boolean, interruption: 'disconnect
     let interrupted = false;
     let fingerprint = '';
     const uploadPaths: string[] = [];
+    const cancelledPaths: string[] = [];
     const publicRoot = resolve('public') + sep;
     const mediaTypes: Record<string, string> = {'.avif':'image/avif','.css':'text/css','.jpg':'image/jpeg','.png':'image/png',
         '.svg':'image/svg+xml','.webp':'image/webp','.woff2':'font/woff2'};
@@ -49,6 +50,13 @@ async function checkRecovery(page: Page, raw: boolean, interruption: 'disconnect
                     } catch { res.writeHead(404).end(); }
                     return;
                 }
+            }
+            if (req.method === 'DELETE' && path === uploadPaths[0]) {
+                expect(replacement).toBeDefined();
+                cancelledPaths.push(path);
+                parts.clear();
+                res.writeHead(200, {'Content-Type':'application/json'}).end('{"cancelled":true}');
+                return;
             }
             if (req.method !== 'POST') {
                 res.writeHead(404).end();
@@ -80,11 +88,13 @@ async function checkRecovery(page: Page, raw: boolean, interruption: 'disconnect
                     return;
                 }
             } else if (path.endsWith('/finish')) {
-                expect(sha256(Buffer.concat([...parts.values()]))).toBe(sha256(video));
+                expect(sha256(Buffer.concat([...parts.values()]))).toBe(sha256(replacement ?? video));
                 expect(sha256([...parts.values()].map(sha256).join(''))).toBe(fingerprint);
             } else if (path.includes('/uploads/')) {
+                const expectedVideo = uploadPaths.length ? (replacement ?? video) : video;
+                if (replacement && uploadPaths.length) expect(cancelledPaths).toEqual([uploadPaths[0]]);
                 uploadPaths.push(path);
-                expect(Number(fields!.get('size'))).toBe(video.length);
+                expect(Number(fields!.get('size'))).toBe(expectedVideo.length);
                 fingerprint = String(fields!.get('fingerprint'));
             } else if (/\/maker\/\d+\/studio$/.test(path)) {
                 expect(size).toBeLessThan(10000);
@@ -142,13 +152,13 @@ async function checkRecovery(page: Page, raw: boolean, interruption: 'disconnect
         expect(parts.size).toBe(1);
         await expect(page.getByLabel('Title',{exact:true})).toHaveValue('Chunked video test');
         await expect(page.getByText('Select the same video to continue.',{exact:false})).toBeVisible();
-        await page.locator('[data-video-file]').setInputFiles({name:'workshop.mp4',mimeType:'video/mp4',buffer:video});
+        await page.locator('[data-video-file]').setInputFiles({name:'workshop.mp4',mimeType:'video/mp4',buffer:replacement ?? video});
         await page.getByRole('button',{name:'Save draft'}).click();
         await expect.poll(() => errors.length ? errors.join('\n') : saved).toBe(true);
         await expect(page.getByText('Draft saved')).toBeVisible();
-        expect(visits).toEqual(interruption === 'pause' ? [0,1,1,2] : [0,0,1,1,2]);
+        expect(visits).toEqual(replacement ? [0,0,1,0] : interruption === 'pause' ? [0,1,1,2] : [0,0,1,1,2]);
         expect(uploadPaths).toHaveLength(interruption === 'pause' ? 3 : 2);
-        expect(new Set(uploadPaths).size).toBe(1);
+        expect(new Set(uploadPaths).size).toBe(replacement ? 2 : 1);
     } finally {
         server.closeAllConnections();
         await new Promise<void>(done => server.close(() => done()));
@@ -169,6 +179,12 @@ for (const raw of [false, true]) {
         await checkRecovery(page, raw);
     });
 }
+
+test('replacing an interrupted upload releases its slot before staging the new clip', async ({page}) => {
+    const replacement = readFileSync('tests/e2e/marketplace/fixtures/motion.mp4');
+    expect(replacement.length).toBeLessThan(1024 * 1024 - 16384);
+    await checkRecovery(page, true, 'disconnect', undefined, replacement);
+});
 
 test('a maker can download a camera recording and reattach it after reloading Studio', async ({page}, testInfo) => {
     await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());

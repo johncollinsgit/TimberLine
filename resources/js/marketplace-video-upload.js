@@ -20,7 +20,7 @@ async function digest(value) {
     return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-async function uploadRequest(url, csrf, fields, retryNotice, signal, raw = false) {
+async function uploadRequest(url, csrf, fields, retryNotice, signal, {raw = false, method = 'POST'} = {}) {
     let lastError;
     for (let attempt = 0; attempt < 4; attempt++) {
         signal.throwIfAborted();
@@ -43,7 +43,7 @@ async function uploadRequest(url, csrf, fields, retryNotice, signal, raw = false
                     else if (value !== null && value !== undefined) body.append(key, String(value));
                 }
             }
-            const response = await fetch(url, {method:'POST', body, credentials:'same-origin', headers, signal:request.signal});
+            const response = await fetch(url, {method, body, credentials:'same-origin', headers, signal:request.signal});
             const data = await response.json().catch(() => {
                 request.signal.throwIfAborted();
                 return {};
@@ -122,10 +122,11 @@ export function attachVideoUpload(editor, draft) {
         if (event.defaultPrevented || stagedSubmit) return;
         if (busy) { event.preventDefault(); return; }
         const source = file.files[0];
-        // Native form uploads remain usable for small files and existing drafts.
+        // Small files can use the native form unless they replace a staged upload.
         const coverSize = editor.elements.cover?.files[0]?.size || 0;
         const captionSize = new TextEncoder().encode(editor.elements.captions?.value || '').length;
-        if (!source || source.size + coverSize + captionSize + 16384 <= CHUNK) return;
+        const previousToken = draft.savedUploadToken();
+        if (!source || (!previousToken && source.size + coverSize + captionSize + 16384 <= CHUNK)) return;
         event.preventDefault();
         if (!crypto.subtle || !crypto.randomUUID) {
             display('Open this editor over HTTPS in an up-to-date browser to upload large videos.', 0);
@@ -159,14 +160,18 @@ export function attachVideoUpload(editor, draft) {
             }
             signal.throwIfAborted();
             const key = prepared.fingerprint;
+            const retrying = () => display('Connection interrupted. Retrying the current request…', bar.value);
             if (activeKey !== key || !activeToken) {
                 const legacyKey = ['maker-video-v1', base, editor.dataset.videoId || 'new', editor.elements.revision.value, key].join(':');
+                const resumedToken = draft.takeUpload(key, legacyKey);
+                if (previousToken && previousToken !== resumedToken) {
+                    await uploadRequest(base + '/' + previousToken, csrf, {}, retrying, signal, {method:'DELETE'});
+                }
                 activeKey = key;
-                activeToken = draft.takeUpload(key, legacyKey) || crypto.randomUUID();
+                activeToken = resumedToken || crypto.randomUUID();
                 draft.rememberUpload(key, activeToken);
             }
             const url = base + '/' + activeToken;
-            const retrying = () => display('Connection interrupted. Retrying the current request…', bar.value);
             const info = await uploadRequest(url, csrf, {size: source.size, fingerprint: prepared.fingerprint,
                 video_id: editor.dataset.videoId || null, revision: editor.elements.revision.value}, retrying, signal);
             if (info.chunk_bytes !== CHUNK || !Number.isInteger(info.next_index) || info.next_index < 0 || info.next_index > prepared.sums.length) {
@@ -178,7 +183,7 @@ export function attachVideoUpload(editor, draft) {
                 const part = info.raw_chunks === true ? await slice.arrayBuffer() : slice;
                 const percent = Math.floor(index * CHUNK / source.size * 100);
                 display('Uploading video · ' + percent + '%', percent);
-                await uploadRequest(url + '/parts/' + index, csrf, {part, checksum: prepared.sums[index]}, retrying, signal, info.raw_chunks === true);
+                await uploadRequest(url + '/parts/' + index, csrf, {part, checksum: prepared.sums[index]}, retrying, signal, {raw:info.raw_chunks === true});
             }
             display('Verifying completed video…', 100);
             const finished = await uploadRequest(url + '/finish', csrf, {}, retrying, signal);
