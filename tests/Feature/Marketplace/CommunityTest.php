@@ -498,6 +498,60 @@ describe('maker workspace posts', function (): void {
             $this->get($date)->assertOk()->assertDontSeeText('Next market');
         });
 
+        it('links an independent organizer recap to the next matching public date', function (): void {
+            $fixture = getenv('INDEPENDENT_RECAP_FIXTURES');
+            if ($fixture) {
+                $this->withVite();
+            }
+            config(['marketplace.basket_design_preview' => true]);
+            $capture = function (string $stage, $response) use ($fixture): void {
+                if ($fixture) {
+                    $dir = storage_path('framework/testing/basket-review');
+                    \Illuminate\Support\Facades\File::ensureDirectoryExists($dir);
+                    file_put_contents($dir.'/independent-recap-'.$stage.'.html', $response->getContent());
+                }
+            };
+            $this->travel(4)->days();
+            $this->withSession(['marketplace_identity' => $this->other->id])
+                ->post($this->storyRoute, [...$this->intro, 'story_format' => 'recap', 'body' => 'Clay Studio thanks everyone who came.'])
+                ->assertRedirect($this->community.'/mine');
+            $entry = CommunityEntry::sole();
+            $this->actingAs($this->operator)->post($this->review.'/'.$entry->id, ['action' => 'approve'])->assertRedirect();
+
+            $date = function (string $slug, int $days, Identity $organizer, string $assignment = 'approved', array $changes = []): Market {
+                $next = $this->event->replicate();
+                $next->fill($changes + ['slug' => $slug, 'starts_at' => now()->addDays($days)->setTime(14, 0),
+                    'ends_at' => now()->addDays($days)->setTime(18, 0)])->save();
+                $next->organizers()->create(['identity_id' => $organizer->id, 'status' => $assignment, 'requested_name' => $next->name]);
+
+                return $next;
+            };
+            $similar = $date('another-organizer', 1, $this->shopper);
+            $pending = $date('unapproved-organizer', 2, $this->other, 'requested');
+            $different = $date('different-address', 3, $this->other, changes: ['address' => '20 Other Street']);
+            $differentName = $date('different-market', 3, $this->other, changes: ['name' => 'Craft Fair']);
+            $cancelled = $date('independent-date-cancelled', 4, $this->other);
+            app(\App\Services\Marketplace\MarketNotices::class)->save('market:'.$cancelled->id, $cancelled->id,
+                ['notice_text' => 'This date is canceled.', 'notice_type' => 'cancelled'], false);
+            $next = $date('independent-next-date', 5, $this->other);
+
+            $this->flushSession();
+            $past = $this->market.'/markets/'.$this->event->slug;
+            $recap = $this->community.'/posts/'.$entry->id;
+            $page = $this->get($past)->assertOk()->assertSeeText('Read recap')->assertSee($recap);
+            $capture('past', $page);
+            $page->assertSeeText('Next market')->assertSee('/markets/'.$next->slug)
+                ->assertSeeText($next->starts_at->copy()->timezone($next->timezone)->format('D, M j'))
+                ->assertDontSee('/markets/'.$similar->slug)->assertDontSee('/markets/'.$pending->slug)
+                ->assertDontSee('/markets/'.$different->slug)->assertDontSee('/markets/'.$differentName->slug)
+                ->assertDontSee('/markets/'.$cancelled->slug);
+            $capture('post', $this->get($recap)->assertOk()->assertSeeText('Clay Studio thanks everyone who came.')->assertDontSee('Booth B4'));
+            $capture('next', $this->get($this->market.'/markets/'.$next->slug)->assertOk()->assertSeeText($next->name)->assertDontSeeText('Next market'));
+
+            $next->organizers()->update(['status' => 'revoked']);
+            $this->get($past)->assertOk()->assertSee($recap)->assertDontSeeText('Next market');
+        });
+
         it('allows recaps only after closing and drops booth directions', function () {
             $this->travel(4)->days();
             $this->withSession(['marketplace_identity' => $this->other->id])->get($this->storyRoute)->assertOk()

@@ -31,14 +31,26 @@ final class MarketPages
 
     public function nextDate(Market $market): ?Market
     {
-        if ($market->ends_at->isFuture() || ! ($venue = $this->venue($market))) {
+        if ($market->ends_at->isFuture()) {
             return null;
         }
 
-        $dates = Market::where('status', 'published')->whereNull('superseded_by_market_id')
-            ->where('starts_at', '>', now())
-            ->whereHas('source', fn ($source) => $source->where('venue_slug', $venue))
-            ->orderBy('starts_at')->orderBy('id')->get(['id', 'slug', 'starts_at', 'ends_at', 'timezone']);
+        $upcoming = Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('starts_at', '>', now());
+        if ($venue = $this->venue($market)) {
+            $upcoming->whereHas('source', fn ($source) => $source->where('venue_slug', $venue));
+        } else {
+            if (blank($market->name) || blank($market->address)) {
+                return null;
+            }
+            // Match independent dates by event name, address and an approved organizer.
+            $organizers = $market->organizers()->where('status', 'approved')
+                ->whereHas('identity', fn ($identity) => $identity->where('active', true))
+                ->select('identity_id')->getQuery();
+            $upcoming->where('name', $market->name)->where('address', $market->address)
+                ->whereHas('organizers', fn ($query) => $query->where('status', 'approved')->whereIn('identity_id', $organizers));
+        }
+
+        $dates = $upcoming->orderBy('starts_at')->orderBy('id')->get(['id', 'slug', 'starts_at', 'ends_at', 'timezone']);
         app(MarketNotices::class)->attach($dates);
 
         return $dates->first(fn (Market $date) => ! $date->hasCancellationNotice);

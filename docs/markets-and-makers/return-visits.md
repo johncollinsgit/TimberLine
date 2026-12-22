@@ -300,7 +300,7 @@ At the scheduled end time the organizer can submit a recap with up to four confi
 
 The recap shortcut selects the latest published, unreported top-level recap for the exact date from an active account that still represents the market. It respects blocks in either direction. The shortcut stays hidden for a cancellation notice, a date moved into the future or an unlisted date. The shared link goes to the original discussion and the featured maker opens their current shop.
 
-On a past date at a known venue, **Next market** opens the earliest future published date in that venue's calendar. It leaves out cancellations, superseded dates and unpublished drafts. If the venue has no eligible date, the recap and maker links still work.
+On a past date at a known venue, **Next market** opens the earliest future published date in that venue's calendar. For independent markets, dates match by event name, address and an active organizer approved for both dates. Cancellations, superseded dates and unpublished drafts stay out of the suggestions. The recap and maker links remain available when there is no eligible date.
 
 Run CommunityTest with RECAP_FIXTURES=1 and then run node scripts/qa/marketplace-recap.mjs. HTTP tests cover submission, approval, blocks, reporting, end time and loss of organizer access. The browser uses isolated rendered pages and captures the form locally. It exercises draft recovery and the shopper route through the approved recap, roster and shop.
 
