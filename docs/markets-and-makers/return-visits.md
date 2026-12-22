@@ -96,6 +96,8 @@ Build assets and run BasketWatchTest with BASKET_PREVIEW_FIXTURES=1. Set CLIP_QU
 
 The original question shows **View latest reply** when the shop has answered that specific question. It opens the linked reply on its actual history page. An ordinary chat message does not become an answer. If the latest reply is removed, the question links to the previous linked reply when one exists. Opening an unavailable reply leaves other alerts unread. Build Vite and run `BringToMarketTest` with `MARKETPLACE_LINKED_REPLY_FIXTURES=1`, then run `node scripts/qa/marketplace-linked-replies.mjs` to check the two directions on phone and desktop.
 
+When a private product question starts from a Short, the focused question and its linked replies offer **Watch original Short**. Opening an alert in a fresh tab brings the answer into view within the message list and keeps the maker and Back to alerts visible. Only the public video, edition and exact tag are saved with the private question. If the edition changes, the tag disappears, or the viewer blocks the maker, the conversation remains readable and the video link disappears. The public link contains no conversation details. Playback time and feed position stay in the original tab.
+
 Run MakerConversationsTest for an older reply, a prefetched page, retries, separate unread counts and lost access. BasketWatchTest covers the item-linked question and the separate return to video.
 
 ## Opening video notifications

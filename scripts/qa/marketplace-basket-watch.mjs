@@ -378,6 +378,10 @@ async function checkQuestionReturn(page, origin, engine) {
             return v.currentTime;
         });
         await page.locator('[data-current] [data-clip-cues]').click();
+        const clipSource = await row.evaluate(product => {
+            const clip = product.closest('[data-clip-id]');
+            return [clip.dataset.clipId, clip.dataset.clipEdition, product.id.replace('watch-product-', '')].join(':');
+        });
         const earlyQuestion = !baseline && width===1440;
         skipProductModule = earlyQuestion;
         await row.locator('.clip-shop-row').click();
@@ -406,6 +410,7 @@ async function checkQuestionReturn(page, origin, engine) {
         assert.equal(sends,1);
         assert.equal(posts[1].get('body'),draft);
         assert.equal(posts[1].get('product'),'listing:1');
+        if (!baseline) assert.equal(posts[1].get('clip_source'),clipSource);
         assert.equal(posts.length,2);
         const handedOff = await page.evaluate(()=>{
             const saved = sessionStorage.getItem('qa:handoff');
