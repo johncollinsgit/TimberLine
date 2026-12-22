@@ -18,7 +18,7 @@ for (const engine of [chromium, webkit]) {
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
         page.setDefaultTimeout(5000);
-        let requests, choices, signedIn, marketMode, marketFollow, timelineMode, pickerMarket, pickerRequests;
+        let requests, choices, signedIn, marketMode, marketFollow, timelineMode, pickerMarket, pickerRequests, townSaved;
         await page.route('**/*', async route => {
             const request = route.request();
             const url = new URL(request.url());
@@ -38,6 +38,12 @@ for (const engine of [chromium, webkit]) {
             }
             const render = name => route.fulfill({contentType:'text/html; charset=utf-8', body:pageHtml(name)});
             const renderMarket = name => route.fulfill({contentType:'text/html; charset=utf-8', body:marketHtml(name)});
+            if (request.method() === 'POST' && url.pathname === '/account/profile/town') {
+                const form = new URLSearchParams(request.postData());
+                assert.equal(form.get('town'), 'Greenville, SC');
+                townSaved = true;
+                return route.fulfill({contentType:'text/html',body:'<script>location.replace("/stories?feed=following&find=1#feed")</script>'});
+            }
             if (request.method() === 'POST' && /^\/markets\/venues\/market-\d+\/follow$/.test(url.pathname)) {
                 if (request.headers().accept === 'application/json') {
                     const fields = await new Response(request.postDataBuffer(), {
@@ -83,6 +89,7 @@ for (const engine of [chromium, webkit]) {
                 const near = url.searchParams.get('near');
                 const find = url.searchParams.get('find') === '1';
                 if (pickerMarket) return render(find ? 'market-selected' : 'market-only');
+                if (townSaved && !near) return render('market-after-town');
                 const name = near === 'Easley' ? 'easley' : near === 'River' && find ? 'existing' :
                     choices.size === 2 ? (find ? 'more' : 'two') : choices.size ? 'stream' : 'following';
                 return render(name);
@@ -99,6 +106,7 @@ for (const engine of [chromium, webkit]) {
             signedIn = false;
             marketMode = false;
             timelineMode = false;
+            townSaved = false;
             marketFollow = false;
             pickerMarket = false;
             pickerRequests = [];
@@ -235,11 +243,14 @@ for (const engine of [chromium, webkit]) {
             timelineMode = false;
             marketMode = false;
             choices.clear();
-            if (process.env.FOLLOW_OUTPUT && statSync('storage/framework/testing/basket-review/start-market-before.html',{throwIfNoEntry:false})) {
-                await page.goto(origin+'/start-market-before');
-                await check('local-market-before');
-            }
-            await page.goto(base);
+            await page.goto(origin+'/start-market-before');
+            const town = page.locator('.start-town');
+            await town.getByText('Set your town',{exact:true}).tap();
+            await town.getByRole('textbox',{name:'Your town or city'}).fill('Greenville, SC');
+            await check('local-market-before');
+            await town.getByRole('button',{name:'Save town'}).tap();
+            await page.waitForURL(base+'&find=1#feed');
+            const pickerUrl = page.url();
             const marketCard = page.locator('.start-market');
             await marketCard.getByRole('link',{name:/Example Saturday Market/}).waitFor();
             await marketCard.scrollIntoViewIfNeeded();
@@ -250,7 +261,7 @@ for (const engine of [chromium, webkit]) {
             await followMarket.tap();
             await marketCard.getByRole('button',{name:'Unfollow Example Saturday Market',exact:true}).waitFor();
             assert.deepEqual(pickerRequests[0],pickerRequests[1]);
-            assert.equal(page.url(),base);
+            assert.equal(page.url(),pickerUrl);
             await see.tap();
             await page.getByText('Meet the neighbors behind your favorite local shops.',{exact:true}).waitFor();
             assert.equal(await page.getByText(/Fresh from the kiln/).count(),0);

@@ -6,6 +6,7 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Operation;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as Markets;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -88,40 +89,56 @@ final class MarketFollows
             return collect();
         }
         $blocked = app(MakerCommunity::class)->blockedPeople($member);
-        $dates = app(PublicDiscovery::class)->matchingMarkets($explicit ? $place : $city)
+        $dates = new Markets;
+        $notices = app(MarketNotices::class);
+        app(PublicDiscovery::class)->matchingMarkets($explicit ? $place : $city)
             ->where(fn (Builder $query) => $query
                 ->whereHas('source', fn ($source) => $source->whereIn('venue_slug', array_keys(config('marketplace_venues', []))))
                 ->orWhereHas('organizers', fn ($organizer) => $organizer->where('status', 'approved')
                     ->whereNotIn('identity_id', $blocked)
                     ->whereHas('identity', fn ($identity) => $identity->where('active', true))))
-            ->with('source')->orderBy('starts_at')->orderBy('id')->limit(30)->get();
-        if (! $explicit) {
-            // A saved town matches a public address component, not part of another city or event title.
-            $dates = $dates->filter(function (Market $date) use ($city, $region, $part) {
-                $parts = array_map($part, explode(',', (string) $date->address));
-                $cityIndex = array_search($city, $parts, true);
+            ->with('source')->orderBy('starts_at')->orderBy('id')
+            ->chunk(30, function (Markets $batch) use ($dates, $notices, $explicit, $city, $region, $part): bool {
+                if (! $explicit) {
+                    // A saved town matches an address component, never part of another city or an event title.
+                    $batch = $batch->filter(function (Market $date) use ($city, $region, $part): bool {
+                        $parts = array_map($part, explode(',', (string) $date->address));
+                        $cityIndex = array_search($city, $parts, true);
 
-                return $cityIndex !== false && ($region === '' ||
-                    preg_replace('/\s+[0-9]{5}(?:-[0-9]{4})?$/D', '', $parts[$cityIndex + 1] ?? '') === $region);
+                        return $cityIndex !== false && ($region === '' ||
+                            preg_replace('/\s+[0-9]{5}(?:-[0-9]{4})?$/D', '', $parts[$cityIndex + 1] ?? '') === $region);
+                    });
+                }
+                if ($batch->isEmpty()) {
+                    return true;
+                }
+                $notices->attach($batch);
+                foreach ($batch as $date) {
+                    $key = $this->dateKey($date);
+                    if ($date->hasCancellationNotice || $dates->has($key)) {
+                        continue;
+                    }
+                    $dates->put($key, $date);
+                    if ($dates->count() === 2) {
+                        return false;
+                    }
+                }
+
+                return true;
             });
-        }
         if ($dates->isEmpty()) {
             return collect();
         }
-        app(MarketNotices::class)->attach($dates);
-        $dates = $dates->reject(fn ($date) => $date->hasCancellationNotice)->unique(fn ($date) => $this->dateKey($date))->take(2);
         $covers = app(MarketCovers::class);
         $covers->attach($dates);
         $following = $this->venues($member);
 
-        return $dates->map(function (Market $date) use ($following, $covers) {
-            $key = $this->dateKey($date);
-
+        return $dates->map(function (Market $date, string $key) use ($following, $covers) {
             return [
                 'date' => $date, 'key' => $key, 'name' => config('marketplace_venues')[$key]['name'] ?? $date->name,
                 'following' => in_array($key, $following, true), 'cover' => $covers->display($date, 'card'),
             ];
-        });
+        })->values();
     }
 
     public function confirmSuggestion(string $venue, int $id): void

@@ -124,14 +124,16 @@ it('finds a nearby public market from Following and keeps its updates separate f
         }
     };
     $feed = $this->base.'/stories?feed=following';
-    $follow = route('marketplace.public.markets.follow', 'market-'.$this->market->id);
+    $follow = $this->base.'/markets/venues/market-'.$this->market->id.'/follow';
     $fields = ['following' => 1, 'feed' => 'following', 'date' => $this->market->id];
     $this->postJson($follow, $fields)->assertForbidden();
     $this->post($follow, $fields)->assertStatus(303)->assertRedirect($this->base.'/account?role=customer&return_to=following')
         ->assertSessionMissing('mm_follow_venue');
-    $this->withSession(['marketplace_identity' => $this->customer->id])->get($feed)->assertOk()->assertDontSee('Upcoming markets');
+    $export($this->withSession(['marketplace_identity' => $this->customer->id])->get($feed)->assertOk()
+        ->assertSee('Set your town')->assertDontSee('Upcoming markets'), 'before');
     $this->get($feed.'&find=1&near=Example+Saturday')->assertSeeText('Upcoming markets')->assertSeeText($this->market->name);
-    DB::table('marketplace_customer_profiles')->insert(['identity_id' => $this->customer->id, 'town' => 'Greenville, SC', 'bio' => 'Private biography']);
+    $this->post($this->base.'/account/profile/town', ['town' => 'Greenville, SC'])->assertRedirect($feed.'&find=1#feed');
+    DB::table('marketplace_customer_profiles')->where('identity_id', $this->customer->id)->update(['bio' => 'Private biography']);
     foreach (['Other Greenville' => 'Greenville, NC', 'Greater Greenville Fair' => 'North Greenville, SC', 'No organizer yet' => 'Greenville, SC'] as $name => $address) {
         $date = $this->market->replicate();
         $date->fill(['name' => $name, 'slug' => Str::slug($name), 'address' => $address])->save();
@@ -145,10 +147,18 @@ it('finds a nearby public market from Following and keeps its updates separate f
     app(\App\Services\Marketplace\MarketNotices::class)->save('market:'.$cancelled->id, $cancelled->id, [
         'notice_type' => 'cancelled', 'notice_text' => 'This date was cancelled.',
     ], false);
-    $this->get($feed)->assertOk()->assertSeeTextInOrder(['Upcoming markets', $this->market->name])
+    // Earlier matches in a different state must not consume every candidate slot.
+    foreach (range(1, 31) as $index) {
+        $date = $this->market->replicate()->fill(['name' => 'Across the border '.$index, 'slug' => 'border-'.$index,
+            'address' => 'Greenville, NC', 'starts_at' => $this->market->starts_at->copy()->subHour()]);
+        $date->save();
+        $date->organizers()->create(['identity_id' => $this->owner->id, 'status' => 'approved', 'requested_name' => $date->name]);
+    }
+    $export($this->get($feed.'&find=1')->assertOk()->assertSeeTextInOrder(['Upcoming markets', $this->market->name])
         ->assertDontSee('value="Greenville, SC"', false)->assertDontSeeText('Private biography')
+        ->assertDontSeeText('Across the border')
         ->assertDontSeeText('Other Greenville')->assertDontSeeText('Greater Greenville Fair')
-        ->assertDontSeeText('No organizer yet')->assertDontSeeText('Cancelled local date');
+        ->assertDontSeeText('No organizer yet')->assertDontSeeText('Cancelled local date'), 'after-town');
     $this->postJson($follow, ['date' => $cancelled->id] + $fields)->assertGone();
     $this->postJson(route('marketplace.public.markets.follow', 'market-'.$cancelled->id), ['date' => $cancelled->id] + $fields)->assertGone();
     foreach ([1, 1] as $choice) {

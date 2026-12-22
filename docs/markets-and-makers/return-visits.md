@@ -54,7 +54,7 @@ Guests can browse makers or sign in to return to Following. The fixed destinatio
 
 Following opens local suggestions when empty. A shopper can follow several makers, undo a selection or retry an interrupted request. See posts and the Following tab open the chronological feed. Find makers & markets returns to the picker. Default maker suggestions skip existing follows. A direct search shows existing follows as checked. No private town is added to the URL. The desktop sidebar links to the member’s followed shops. Without JavaScript each follow opens Following immediately.
 
-The same picker can show up to two upcoming markets. A default suggestion needs a match in the public address for the shopper’s saved town. An explicit search can also match a market or venue name. Cancelled, superseded and expired dates are excluded, and repeat dates at one venue share a single suggestion. Following from the card opens the existing chronological feed and stays separate from attendance, saved event reminders and notification preferences.
+The same picker shows up to two upcoming markets. Default suggestions match the public address to the shopper’s saved town and state, when provided. An explicit search can also match a market or venue name. Earlier dates from a different town or state, cancelled dates and repeated dates at the same venue do not crowd out eligible markets. Following from the card opens the existing chronological feed and stays separate from attendance, saved event reminders and notification preferences.
 
 Use **Set your town** in the picker to save the town to your private profile and refresh local suggestions. The form updates the same town as Account → Profile. Saving a town leaves the rest of the profile, follows and feed order intact.
 
