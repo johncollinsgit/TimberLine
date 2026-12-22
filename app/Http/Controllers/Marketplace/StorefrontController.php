@@ -535,7 +535,8 @@ class StorefrontController extends Controller
         }
 
         $customerSession = null;
-        if (! $checking && ! $paused && ! $request->has('returned') && $attempt->status === 'card_ready'
+        $withoutSavedCards = $request->query('payment') === 'one-time';
+        if (! $withoutSavedCards && ! $checking && ! $paused && ! $request->has('returned') && $attempt->status === 'card_ready'
             && isset($attempt->provider_cart['stripe_customer']) && $attempt->expires_at->isFuture()) {
             $customerSession = app(\App\Services\Marketplace\MarketplaceSavedCards::class)
                 ->session($attempt, app(MarketplaceAccess::class)->identity($request));
@@ -544,7 +545,7 @@ class StorefrontController extends Controller
             $paused = ! $checking && $attempt->status === 'card_ready' && ! app(MarketplacePilotAccess::class)->canOffer($attempt);
         }
 
-        return response()->view('marketplace.checkout-status', compact('customerSession', 'attempt', 'choices', 'remaining', 'canViewOrder', 'paused', 'checking', 'makerNames'))
+        return response()->view('marketplace.checkout-status', compact('customerSession', 'withoutSavedCards', 'attempt', 'choices', 'remaining', 'canViewOrder', 'paused', 'checking', 'makerNames'))
             ->header('Cache-Control', 'private, no-store');
     }
 

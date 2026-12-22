@@ -259,7 +259,9 @@
             <div id="mm-wallets"></div>
             <div class="card-divider">or pay by card</div>
         </div>
-        @if(isset($card['stripe_customer']) && empty($customerSession))
+        @if($withoutSavedCards ?? false)
+            <p class="fine-print" role="status">Enter a card for this order. Saving is off.</p>
+        @elseif(isset($card['stripe_customer']) && empty($customerSession))
             <p class="fine-print" role="status">Saved cards unavailable. Enter a card for this order.</p>
         @endif
         <div id="mm-stripe"></div>
@@ -272,7 +274,10 @@
             Place order · {{ $money($totals['total']) }}
         </button>
         <button type="button" class="button" id="mm-card-status" hidden>Check payment status</button>
-        <a class="button" href="{{ route('marketplace.public.checkout.status', $attempt->uuid) }}" id="mm-card-retry" hidden>Reload card form</a>
+        <a class="button" href="{{ route('marketplace.public.checkout.status', ['uuid' => $attempt->uuid, 'payment' => ($withoutSavedCards ?? false) ? 'one-time' : null]) }}" id="mm-card-retry" hidden>Reload card form</a>
+        @if(!empty($customerSession))
+            <a class="button" href="{{ route('marketplace.public.checkout.status', ['uuid' => $attempt->uuid, 'payment' => 'one-time']) }}" id="mm-card-one-time" hidden>Enter a one-time card</a>
+        @endif
     </form>
     @push('scripts')
     <script>
@@ -342,13 +347,16 @@
             express.inert = false;
             button.disabled = !cardReady || button.hidden;
         };
-        const unavailable = () => {
+        const unavailable = (canUseOneTime = false) => {
+            const oneTime = document.getElementById('mm-card-one-time');
+            const offerOneTime = canUseOneTime && oneTime;
             cardReady = false;
-            error.textContent = 'Card form unavailable.';
+            error.textContent = offerOneTime ? 'Saved cards couldn’t load.' : 'Card form unavailable.';
             button.disabled = true;
             button.hidden = true;
             document.getElementById('mm-stripe').hidden = true;
-            document.getElementById('mm-card-retry').hidden = false;
+            if (oneTime) oneTime.hidden = !offerOneTime;
+            document.getElementById('mm-card-retry').hidden = !!offerOneTime;
         };
         if (new URLSearchParams(location.search).has('returned')) {
             history.replaceState({}, '', location.pathname);
@@ -427,38 +435,44 @@
             unavailable();
             return;
         }
-        const stripe = Stripe(@js(config('marketplace.stripe_platform.publishable_key')));
-        const elements = stripe.elements({
-            clientSecret: @js($card['client_secret']),
-            @if(!empty($customerSession))
-            customerSessionClientSecret: @js($customerSession),
-            @endif
-            appearance: {
-                theme: 'stripe',
-                labels: 'floating',
-                variables: {
-                    colorPrimary: '#204f3b', colorText: '#172d23', colorDanger: '#953a1e',
-                    fontSizeBase: '16px', fontFamily: 'system-ui, sans-serif', borderRadius: '8px', spacingUnit: '4px'
-                },
-                rules: {
-                    '.Input': { border: '1px solid #b6c5bb', boxShadow: 'none' }
+        let stripe, elements;
+        try {
+            stripe = Stripe(@js(config('marketplace.stripe_platform.publishable_key')));
+            elements = stripe.elements({
+                clientSecret: @js($card['client_secret']),
+                @if(!empty($customerSession))
+                customerSessionClientSecret: @js($customerSession),
+                @endif
+                appearance: {
+                    theme: 'stripe',
+                    labels: 'floating',
+                    variables: {
+                        colorPrimary: '#204f3b', colorText: '#172d23', colorDanger: '#953a1e',
+                        fontSizeBase: '16px', fontFamily: 'system-ui, sans-serif', borderRadius: '8px', spacingUnit: '4px'
+                    },
+                    rules: {
+                        '.Input': { border: '1px solid #b6c5bb', boxShadow: 'none' }
+                    }
                 }
-            }
-        });
-        const payment = elements.create('payment', {
-            fields: {billingDetails: {email: 'never'}},
-            layout: {type: 'accordion', defaultCollapsed: false},
-            wallets: {applePay: 'never', googlePay: 'never', link: 'never'}
-        });
-        payment.on('ready', () => {
-            cardReady = true;
-            @if(!empty($customerSession))
-            document.getElementById('mm-stripe').toggleAttribute('data-returning', true);
-            @endif
-            if (!submitting && !sheetOpen) retry();
-        });
-        payment.on('loaderror', unavailable);
-        payment.mount('#mm-stripe');
+            });
+            const payment = elements.create('payment', {
+                fields: {billingDetails: {email: 'never'}},
+                layout: {type: 'accordion', defaultCollapsed: false},
+                wallets: {applePay: 'never', googlePay: 'never', link: 'never'}
+            });
+            payment.on('ready', () => {
+                cardReady = true;
+                @if(!empty($customerSession))
+                document.getElementById('mm-stripe').toggleAttribute('data-returning', true);
+                @endif
+                if (!submitting && !sheetOpen) retry();
+            });
+            payment.on('loaderror', () => unavailable(true));
+            payment.mount('#mm-stripe');
+        } catch {
+            unavailable(true);
+            return;
+        }
 
         // Every method confirms the same reserved, server-quoted PaymentIntent.
         const confirmOrder = async (wallet = null) => {

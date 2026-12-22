@@ -68,6 +68,8 @@ A signed-in shopper with a fresh native quote can use the [Payment Element with 
 
 Stripe owns consent, saving for on-session use, choosing another card and removal. Only explicitly redisplayable methods qualify. No default future usage, automatic confirmation or off-session charge. The buyer confirms the current total. The existing wallet, bank challenge, reservation, cancellation and webhook paths still apply.
 
+If the saved-card form fails after loading Stripe.js, **Enter a one-time card** reopens the same checkout without creating a Customer Session. The existing reservation and amount still apply. The usual account and bag checks run before a shopper can confirm payment. Reloading the one-time form keeps saving off for that view.
+
 Run NativeMarketplaceTest with MARKETPLACE_CONSOLE_FIXTURES=1 and the current Vite build, then `node scripts/qa/marketplace-card-window.mjs`. The browser uses offline controls. Separately verify an unchecked save box, decline and retry, a different shopper, re-entry after signing out, a subsequent purchase, removal and a bank challenge on the real sandbox form before enabling this feature.
 
 ### Interrupted checkout

@@ -3207,9 +3207,19 @@ test('marketplace saved cards use one platform customer and private per-view ses
     config(['marketplace.basket_design_preview' => true]);
     sellerPilotExport($this, 'card-saved', $url);
     $priorSessions = count($state->sessions);
+    $oneTime = $url.'?payment=one-time';
+    $this->get($oneTime)->assertOk()->assertDontSee('customerSessionClientSecret')
+        ->assertSee('pi_order_secret_test')->assertSeeText('Saving is off.')->assertSeeText('$12.84');
+    sellerPilotExport($this, 'card-saved-once', $oneTime);
+    expect(count($state->sessions))->toBe($priorSessions)
+        ->and($shop->deltas)->toBe([-1])
+        ->and($row->fresh()->expires_at->equalTo($row->expires_at))->toBeTrue()
+        ->and($state->captures)->toBe(0);
     $this->withSession(['marketplace_identity' => $f['identity']->id])->get($url)->assertNotFound();
+    $this->get($oneTime)->assertNotFound();
     $this->getJson($url)->assertNotFound();
     $this->withSession(['marketplace_identity' => null])->get($url)->assertNotFound();
+    $this->get($oneTime)->assertNotFound();
     $this->getJson($url)->assertNotFound();
     $this->withSession(['marketplace_identity' => $buyer->id]);
     $status = $this->getJson($url)->assertOk()->assertExactJson(['finished' => false, 'card_state' => 'card_ready']);
