@@ -51,7 +51,9 @@
         @php($accessMode = in_array(request('access'), ['reset', 'email'], true) ? request('access') : null)
         @php($context = array_filter(['role' => $role, ...request()->only('maker', 'follow', 'security'), ...\App\Services\Marketplace\MemberSession::organizerIntent(['role' => $role, ...request()->only('claim_market', 'action')]), ...\App\Services\Marketplace\MemberSession::shopperIntent(request()->only(\App\Services\Marketplace\MemberSession::SHOPPER_DESTINATIONS))]))
         <h1 id="account-entry-title">{{ $joining ? match ($role) { 'customer' => 'Join as a Shopper', 'maker' => 'Start your maker page', 'market' => 'Organize a market', default => 'Create your account' } : match ($accessMode) { 'reset' => 'Set or reset your password', 'email' => 'Sign in with an email link', default => ($basketPreview ?? false) ? 'Sign in' : 'Sign in to Markets & Makers' } }}</h1>
-        @if($returnItem)
+        @if($resumingPayouts)
+            <p class="account-entry-note">Sign in to return to payout setup.</p>
+        @elseif($returnItem)
             <p class="account-entry-note">You’ll return to <strong>{{ $returnItem->title }}@if(filled($returnItem->variant_label)) · {{ $returnItem->variant_label }}@endif</strong>.</p>
         @elseif(isset($context['return_clip']) && !$followMaker)
             <p class="account-entry-note">You’ll return to this Short.</p>
