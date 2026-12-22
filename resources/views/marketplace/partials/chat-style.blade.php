@@ -66,6 +66,9 @@
 .mm-chat .chat-question-action{align-self:start;text-decoration:none;border:1px solid #cad7cb;border-radius:10px;padding:0 10px}
 .mm-chat .chat-body:has(+ .chat-question-action){display:block;margin-bottom:5px}
 .mm-chat .chat-question-action:hover{background:#eaf1e6}
+.mm-chat .chat-sent .chat-question-action{background:#f4f6ef;border-color:transparent}
+.mm-chat .chat-sent .chat-question-action:hover{background:#e5eddf}
+.mm-chat .chat-sent .chat-focus-label{color:#d7e7dd}
 .mm-chat .chat-compose:focus-within{outline:2px solid #38735a;outline-offset:2px}
 .mm-chat .chat-compose textarea{display:block;field-sizing:content;resize:none;flex:1;min-width:0;min-height:44px;max-height:8rem;font-size:1rem;line-height:22px;box-sizing:border-box;padding:11px 4px 11px 12px;border:none;outline:none;background:transparent;color:#193b2e;box-shadow:none}
 .mm-chat .chat-compose .chat-send{background:#1d503d;color:white}
