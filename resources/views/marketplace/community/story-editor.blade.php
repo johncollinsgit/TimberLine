@@ -27,6 +27,9 @@
     $prior = fn ($key, $fallback = '') => $retry ? (is_string(old($key)) ? old($key) : '') : ($defaults[$key] ?? $fallback);
     $format = $prior('story_format', array_key_first($formats));
     if (!isset($formats[$format])) $format = array_key_first($formats);
+    $recapSelected = $past ? array_map('strval', array_filter((array) ($retry ? old('vendors', []) : ($saved['vendors'] ?? [$saved['vendor'] ?? null])), 'is_scalar')) : [];
+    $confirmedRecapCount = $past ? count(array_intersect($recapSelected, $vendors->keys()->all())) : 0;
+    $recapLimit = \App\Services\Marketplace\StudioStories::RECAP_MAKER_LIMIT;
     $selectedMarket = (int) $prior('market', $market ?? 0);
     $key = $prior('request_key');
     $name = $writingForShop ? $maker->name : $event->name;
@@ -117,11 +120,29 @@
                     </div>
                 </div>
             @endif
-            @if(!$direct && !$writingForShop && $vendors->isNotEmpty())
-                <label>{{ $past ? 'Featured maker (optional)' : 'Maker' }}<select name="vendor">
-                    <option value="">{{ $past ? 'No featured maker' : 'Choose a maker' }}</option>
+            @if(!$direct && $past && ($vendors->isNotEmpty() || $recapSelected))
+                <details class="studio-recap-picker" data-recap-picker="{{ $recapLimit }}" @if($confirmedRecapCount !== count($recapSelected)) data-missing-makers @endif>
+                    <summary>
+                        <strong>Featured makers</strong>
+                        <span data-recap-count aria-live="polite">{{ $confirmedRecapCount ? $confirmedRecapCount.' selected' : 'Optional' }}</span>
+                        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 8 8 8 8-8"/></svg>
+                    </summary>
+                    <div class="studio-recap-options">
+                        @if($vendors->isNotEmpty())<small>Choose up to {{ $recapLimit }}.</small>@endif
+                        @foreach($vendors as $vendorId => $vendor)
+                            <label>
+                                <input type="checkbox" name="vendors[]" data-recap-maker value="{{ $vendorId }}" @checked(in_array((string) $vendorId, $recapSelected, true))>
+                                @if($vendor['photo'])<img src="{{ $vendor['photo'] }}" alt="" width="32" height="32" loading="lazy">@endif
+                                <span>{{ $vendor['name'] }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+                </details>
+            @elseif(!$direct && !$writingForShop && !$past && $vendors->isNotEmpty())
+                <label>Maker<select name="vendor">
+                    <option value="">Choose a maker</option>
                     @foreach($vendors as $vendorId => $vendor)
-                        <option value="{{ $vendorId }}" @selected((int) $prior('vendor') === $vendorId)>{{ $vendor['name'] }}{{ !$past && $vendor['booth'] ? ' · '.$vendor['booth'] : '' }}</option>
+                        <option value="{{ $vendorId }}" @selected((int) $prior('vendor') === $vendorId)>{{ $vendor['name'] }}{{ $vendor['booth'] ? ' · '.$vendor['booth'] : '' }}</option>
                     @endforeach
                 </select></label>
             @endif

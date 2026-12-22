@@ -84,7 +84,7 @@ function draw(){
  }
  const visit=m=>document.body.hasAttribute('data-past-date')&&m.approved
   ? '<a class="visit-maker" href="/makers/'+encodeURIComponent(m.slug)+'" aria-label="Visit '+safe(m.name)+'">Visit maker</a>' : ''
- grid.innerHTML=results.slice(0,limit).map(m=>'<article class="card"><a href="'+prefix+safe(m.slug)+'" data-maker="'+m.i+'"><div class="frame">'+photo(m)+'</div><h3>'+safe(m.name)+'</h3><p>'+safe(m.sub)+'</p></a>'+fav(m)+visit(m)+'</article>').join('')||'<div class="empty">'+(only&&!favorites.size?'Tap a heart to save a maker on this device.':'No matches. Try another product or category.')+'</div>'
+ grid.innerHTML=results.slice(0,limit).map(m=>'<article class="card"'+(m.focused?' data-focused-maker':'')+'><a href="'+prefix+safe(m.slug)+'" data-maker="'+m.i+'"><div class="frame" aria-hidden="true">'+photo(m)+'</div><h3>'+safe(m.name)+'</h3><p>'+safe(m.sub)+'</p></a>'+fav(m)+visit(m)+'</article>').join('')||'<div class="empty">'+(only&&!favorites.size?'Tap a heart to save a maker on this device.':'No matches. Try another product or category.')+'</div>'
 }
 function filter(){limit=18;draw()}
 function reset(on=false){only=on;q.value='';cat.value='';filter()}
@@ -98,7 +98,15 @@ function show(html,cls=''){
  if(!panel.open){lastFocus=document.activeElement;panel.showModal()}
  panel.scrollTop=0;panel.querySelector('.close').focus({preventScroll:true})
 }
-function closePanel(){if(panel.open)panel.close();document.title=guideTitle;if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true})}
+function closePanel(){
+ if(panel.open){
+  panel.close()
+  const trigger=lastFocus
+  // History navigation can restore the directory anchor after the popstate handler.
+  requestAnimationFrame(()=>{if(!panel.open&&trigger?.isConnected)trigger.focus({preventScroll:true})})
+ }
+ document.title=guideTitle
+}
 function go(path,replace=panel.open){
  const hash=path?prefix+path:''
  if(!path&&history.state?.tr){history.back();return}
@@ -187,7 +195,13 @@ document.addEventListener('click',e=>{
  if('close' in d)go('')
  if('map' in d)go('map')
  if('plan' in d)go('visit')
- if('maker' in d){if(e.metaKey||e.ctrlKey)return;e.preventDefault();if(d.row)fromMap=true;go(get(d.maker)?.slug)}
+ if('maker' in d){
+  if(e.metaKey||e.ctrlKey)return
+  e.preventDefault()
+  if(!panel.open)b.focus({preventScroll:true})
+  if(d.row)fromMap=true
+  go(get(d.maker)?.slug)
+ }
 
  if('fav' in d){let m=get(d.fav);favorites.has(m.slug)?favorites.delete(m.slug):favorites.add(m.slug);try{localStorage.setItem(key,JSON.stringify([...favorites]))}catch{}
  draw();if(panel.open){b.outerHTML=fav(m,true);panel.querySelector('.fav').focus({preventScroll:true})}else grid.querySelector('[data-fav="'+m.i+'"]')?.focus({preventScroll:true})}

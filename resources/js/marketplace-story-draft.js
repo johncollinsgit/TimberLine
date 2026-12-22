@@ -24,12 +24,15 @@ function watchDraft(form) {
     const skip = form.querySelector('[data-skip-photo]');
     const expected = input('photo_expected');
     const createShort = form.querySelector('.studio-tools a');
+    const recapPicker = form.querySelector('[data-recap-picker]');
+    const recapOptions = [...form.querySelectorAll('[data-recap-maker]')];
+    const selectedMakers = () => recapOptions.filter(option => option.checked).map(option => option.value);
     const image = form.querySelector('[data-photo-preview]');
     const resume = form.querySelector('[data-resume]');
     const scope = input('draft_scope').value;
     const storageKey = prefix + scope;
     const names = ['story_format', 'heading', 'body', 'market', 'product', 'vendor', 'alt'];
-    let missingLinks = false;
+    let missingLinks = recapPicker?.hasAttribute('data-missing-makers') ?? false;
     let restoringPhoto = false;
     let photoRef;
 
@@ -41,6 +44,11 @@ function watchDraft(form) {
             input('heading').required = journal;
         }
         if (input('vendor')) input('vendor').required = kind === 'introduction';
+        if (recapPicker) {
+            const count = selectedMakers().length;
+            recapPicker.querySelector('[data-recap-count]').textContent = count ? count + ' selected' : 'Optional';
+            for (const option of recapOptions) option.disabled = !option.checked && count >= Number(recapPicker.dataset.recapPicker);
+        }
         body.rows = journal ? 7 : 3;
         body.maxLength = journal ? 12000 : 3000;
         body.required = journal || (!keptPhoto && !photo?.files.length);
@@ -80,6 +88,8 @@ function watchDraft(form) {
         if (!input('story_format')) return false;
         try {
             const values = Object.fromEntries(names.filter(input).map(name => [name, input(name).value]));
+            const makers = selectedMakers();
+            if (makers.length) values.vendors = makers;
             const hadPhoto = expected?.value === '1' || Boolean(photo?.files.length);
             if (!Object.entries(values).some(([name, value]) => name !== 'story_format' && value) && !hadPhoto) {
                 sessionStorage.removeItem(storageKey);
@@ -113,6 +123,7 @@ function watchDraft(form) {
             }
             if (!draft || !input('story_format')) return false;
             for (const name of names) {
+                if (name === 'vendor' && recapPicker && draft.values.story_format === 'recap') continue;
                 const value = draft.values[name];
                 if (typeof value !== 'string') continue;
                 const field = input(name);
@@ -123,6 +134,12 @@ function watchDraft(form) {
                 }
                 field.value = value;
                 if (field.value !== value) missingLinks = true;
+            }
+            if (draft.values.story_format === 'recap') {
+                const selected = Array.isArray(draft.values.vendors) ? draft.values.vendors :
+                    [draft.values.vendor].filter(Boolean);
+                for (const option of recapOptions) option.checked = selected.includes(option.value);
+                missingLinks ||= selectedMakers().length !== selected.length;
             }
             input('request_key').value = draft.key;
             if (expected && draft.hadPhoto) {
