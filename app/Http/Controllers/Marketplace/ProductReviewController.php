@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\ProductReview;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\ProductReviews;
@@ -22,6 +23,17 @@ class ProductReviewController extends Controller
         abort_unless($member, 403);
 
         return $member;
+    }
+
+    public function manage(Request $request, int $review)
+    {
+        $buyer = $this->member($request);
+        $entry = ProductReview::visibleTo($buyer)->where('identity_id', $buyer->id)->findOrFail($review);
+        $line = OrderLine::whereHas('order', fn ($order) => $order->forBuyer($buyer)->where('identity_id', $buyer->id))
+            ->where('maker_id', $entry->maker_id)->where('listing_id', $entry->listing_id)->findOrFail($entry->order_line_id);
+
+        return redirect()->route('marketplace.public.reviews.show', [$line->order_id, $line->id])
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function show(Request $request, int $orderId, int $lineId)

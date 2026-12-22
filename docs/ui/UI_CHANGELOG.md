@@ -1,3 +1,7 @@
+## Maker & Basket · Published reviews · December 21, 2026
+
+**View my public review** opens the shopper’s own contribution, even after newer reviews push it to another page. **Manage my review** takes the author back to private controls. Other signed-in shoppers can still report the review. The author sees why a fully refunded item has no private stamp. Private support and removal controls use chevrons.
+
 ## Maker & Basket · Shop again · December 21, 2026
 
 When the last pickup option closes on an open page, the item leaves the subtotal. **Visit shop** replaces the expired controls. If other items are available, the shopper can confirm the new subtotal with **Add remaining items**. The pickup terms use a chevron.

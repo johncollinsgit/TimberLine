@@ -39,7 +39,7 @@ for (const engine of [chromium, webkit]) {
                     submissions.push([url.pathname, new URLSearchParams(request.postData())]);
                     if (url.pathname === reviewUrl.pathname) state = 'pending';
                 }
-                const body = url.pathname === productUrl.pathname ? fixture('product') :
+                const body = url.pathname === productUrl.pathname ? fixture(state === 'other' ? 'other' : 'focused') :
                     url.pathname === orderUrl.pathname ? receipt : state === 'form' ? form : fixture(state);
                 return route.fulfill({contentType:'text/html', body});
             }
@@ -140,9 +140,30 @@ for (const engine of [chromium, webkit]) {
             assert.notEqual(reports[2].get('request_id'), reports[1].get('request_id'));
             assert.ok(await message.isHidden());
             await page.goto(reviewUrl.href);
-            await page.getByRole('link', {name:'See product reviews'}).tap();
-            await page.waitForURL(productUrl.href + '#product-reviews');
-            await page.getByText('The handle was too small for me.').waitFor();
+            const view = page.getByRole('link', {name:'View my public review'});
+            const target = new URL(await view.getAttribute('href'));
+            assert.equal(target.hash, '#product-review-' + target.searchParams.get('review'));
+            await view.tap();
+            await page.waitForURL(target.href);
+            const own = page.locator('.review-entry:target');
+            await own.getByText('The handle was too small for me.').waitFor();
+            assert.equal(await own.getByText('Report review').count(),0);
+            await page.getByRole('link',{name:'Newer reviews'}).waitFor();
+            const manage = own.getByRole('link',{name:'Manage my review'});
+            assert.ok((await manage.boundingBox()).height>=44);
+            assert.ok((await manage.getAttribute('href')).endsWith('/account/reviews/'+target.searchParams.get('review')));
+            await manage.tap();
+            await page.getByText('Review stamp earned', {exact:false}).waitFor();
+            await fits();
+            state = 'refunded';
+            await page.goto(reviewUrl.href);
+            await page.getByText(/No stamp for a fully refunded item/).waitFor();
+            assert.equal(await page.locator('.review-stamp').count(),0);
+            await fits();
+            state = 'other';
+            await page.goto(productUrl.href+'#product-reviews');
+            assert.equal(await page.getByText('Manage my review').count(),0);
+            assert.equal(await page.getByText(/fully refunded/).count(),0);
             await page.locator('.review-entry summary').tap();
             await page.locator('.review-entry select').selectOption('privacy');
             await fits();
