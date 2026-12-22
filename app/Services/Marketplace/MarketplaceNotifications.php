@@ -10,6 +10,7 @@ use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
+use App\Models\Marketplace\ProductReview;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,8 @@ use Illuminate\Support\Facades\DB;
 class MarketplaceNotifications
 {
     public const MESSAGES = ['maker_chat', 'shopper_chat', 'market_question', 'market_answer', 'buyer_order_message', 'maker_order_message', 'pickup_contact_chat'];
+
+    public const PRODUCT_REVIEW_DECISION = 'product_review_decision';
 
     public function inbox(Identity $identity): Builder
     {
@@ -37,7 +40,13 @@ class MarketplaceNotifications
             ->where(fn ($q) => $q->whereNotIn('kind', ['video_question', 'video_reply'])
                 ->orWhereIn('subject_id', VideoComments::visible()->forParticipant($identity)->select('id')))
             ->where(fn ($q) => $q->whereNotIn('kind', ['community_like', 'community_reply', 'social_recommendation'])
-                ->orWhereIn('subject_id', CommunityEntry::visible()->forParticipant($identity)->select('id')));
+                ->orWhereIn('subject_id', CommunityEntry::visible()->forParticipant($identity)->select('id')))
+            ->where(function ($query) use ($identity) {
+                $query->where('kind', '!=', self::PRODUCT_REVIEW_DECISION);
+                if (config('marketplace.product_reviews')) {
+                    $query->orWhereIn('subject_id', ProductReview::decidedFor($identity)->select('id'));
+                }
+            });
     }
 
     /** Only attach public excerpts to the matching recipient's already-scoped inbox rows. */
@@ -115,6 +124,28 @@ class MarketplaceNotifications
         if ($item->status === 'published' && $item->parent_id && $item->parent->identity_id !== $item->identity_id) {
             $this->record($item->parent->identity_id, 'community_reply', (string) $item->id, $item->id, null, 'Someone commented on your post.');
         }
+    }
+
+    public function productReviewDecision(ProductReview $review): void
+    {
+        $kind = self::PRODUCT_REVIEW_DECISION;
+        $notices = DB::table('marketplace_customer_notifications')
+            ->where(['identity_id' => $review->identity_id, 'kind' => $kind, 'subject_id' => $review->id]);
+        $message = match ($review->status) {
+            'published' => 'Your review was approved.',
+            'rejected' => 'Your review wasn’t published.',
+            'hidden' => 'Your review was taken down.',
+            default => null,
+        };
+        if ($message === null) {
+            $notices->delete();
+
+            return;
+        }
+
+        $event = $review->id.':'.$review->status;
+        $notices->where('event_key', '!=', $this->deliveryKey($kind, $event))->delete();
+        $this->record($review->identity_id, $kind, $event, $review->id, null, $message);
     }
 
     /** Keep all private text and shopper names out of the notification stream. */

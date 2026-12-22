@@ -122,7 +122,14 @@
             <li>
                 <div>
                     @unless($item->read_at)<small class="notice-unread">Unread</small>@endunless
-                    @if($product = $products[$item->event_key] ?? null)
+                    @if($item->kind === \App\Services\Marketplace\MarketplaceNotifications::PRODUCT_REVIEW_DECISION && ($reviewLine = $reviewUpdates->get($item->subject_id)?->line))
+                        <div class="notice-product">
+                            @if($photo = $reviewLine->order?->itemPhoto($reviewLine))
+                                <img src="{{ $photo }}" alt="" width="64" height="64" referrerpolicy="no-referrer">
+                            @endif
+                            <div><strong>{{ $item->message }}</strong><span>{{ $reviewLine->title }}</span></div>
+                        </div>
+                    @elseif($product = $products[$item->event_key] ?? null)
                         <div class="notice-product">
                             @if($product['image_url'])
                                 <img src="{{ $product['image_url'] }}" alt="" width="64" height="64" referrerpolicy="no-referrer">
@@ -140,7 +147,14 @@
                     <time datetime="{{ $created->toIso8601String() }}">{{ $created->diffInSeconds(now()) < 60 ? 'Just now' : $created->diffForHumans() }}</time>
                 </div>
                 <div class="inline-actions">
-                    @if(in_array($item->kind, ['market_question', 'market_answer'], true))
+                    @if($item->kind === \App\Services\Marketplace\MarketplaceNotifications::PRODUCT_REVIEW_DECISION)
+                        @if($reviewUpdates->has($item->subject_id))
+                            <form method="post" action="{{ route('marketplace.public.account.notifications.review', $item->event_key) }}">
+                                @csrf
+                                <button type="submit" class="button notice-action">View my review</button>
+                            </form>
+                        @endif
+                    @elseif(in_array($item->kind, ['market_question', 'market_answer'], true))
                         <a class="text-link" href="{{ route('marketplace.public.account.market-chat', $item->subject_id) }}">Open market conversation</a>
                     @elseif($item->kind === 'pickup_contact_chat')
                         <a class="text-link" href="{{ route('marketplace.public.account.pickup-chat', $item->subject_id) }}">Open pickup chat</a>

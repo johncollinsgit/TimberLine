@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
+use App\Models\Marketplace\ProductReview;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\OrderEmailItem;
@@ -80,10 +81,13 @@ class NotificationController extends Controller
         $boothLines = $items->getCollection()->where('kind', 'pickup_booth')->pluck('subject_id');
         $boothOrders = $boothLines->isEmpty() ? [] : OrderLine::whereKey($boothLines)
             ->whereIn('order_id', Order::forBuyer($identity)->where('test_mode', false)->select('id'))->pluck('order_id', 'id');
+        $reviewIds = $items->getCollection()->where('kind', MarketplaceNotifications::PRODUCT_REVIEW_DECISION)->pluck('subject_id');
+        $reviewUpdates = $reviewIds->isEmpty() ? collect() : ProductReview::decidedFor($identity)->whereKey($reviewIds)
+            ->with('line.order.checkout')->get(['id', 'order_line_id'])->keyBy('id');
 
         $study = app(ReturnStudy::class)->choice($identity);
 
-        return response()->view('marketplace.notifications', compact('study', 'identity', 'videoAlerts', 'items', 'messages', 'shops', 'products', 'boothOrders'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.notifications', compact('study', 'identity', 'videoAlerts', 'items', 'messages', 'shops', 'products', 'boothOrders', 'reviewUpdates'))->header('Cache-Control', 'private, no-store');
     }
 
     public function study(Request $request, MarketplaceAccess $access, ReturnStudy $study)
@@ -176,6 +180,21 @@ class NotificationController extends Controller
             'alerts' => $request->boolean('messages') ? 'messages' : 'all',
             'alerts_page' => $from['page'] ?? 1,
         ], 303)->withFragment('message-'.$params['message']);
+    }
+
+    public function openProductReview(Request $request, MarketplaceAccess $access, MarketplaceNotifications $notifications, string $key)
+    {
+        $identity = $access->identity($request) ?? abort(403);
+        $notice = $notifications->inbox($identity)->where('kind', MarketplaceNotifications::PRODUCT_REVIEW_DECISION)->where('event_key', $key);
+        $id = $notice->value('subject_id');
+        $line = $id ? ProductReview::decidedFor($identity)->with('line:id,order_id')->find($id)?->line : null;
+        if (! $line) {
+            return to_route('marketplace.public.account.notifications', [], 303)->with('status', 'This review is no longer available.');
+        }
+
+        $notice->whereNull('read_at')->update(['read_at' => now()]);
+
+        return to_route('marketplace.public.reviews.show', [$line->order_id, $line->id], 303);
     }
 
     public function read(Request $request, MarketplaceAccess $access, MarketplaceNotifications $notifications, ?string $key = null)

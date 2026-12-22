@@ -17,7 +17,7 @@ final class ProductReviews
 {
     private const PER_PAGE = 5;
 
-    public function __construct(private VerifiedPurchase $purchase) {}
+    public function __construct(private VerifiedPurchase $purchase, private MarketplaceNotifications $notifications) {}
 
     /** Called with an order already scoped by Order::forBuyer. A guest email match is insufficient. */
     public function forOrder(Order $order, Identity $buyer, bool $lock = false): Collection
@@ -108,6 +108,7 @@ final class ProductReviews
                 ->lockForUpdate()->firstOrFail();
             $review->update(['status' => 'withdrawn', 'body' => null, 'rating' => null, 'reason' => null]);
             $review->reports()->whereNull('resolved_at')->update(['resolved_at' => now()]);
+            $this->notifications->productReviewDecision($review);
         }, 3);
     }
 
@@ -189,6 +190,9 @@ final class ProductReviews
             $reports->update(['resolved_at' => now()]);
             Audit::create(['actor_user_id' => $operator, 'action' => 'product_review.'.$action,
                 'subject_id' => $id, 'details' => ['reason' => $reason]]);
+            if ($action !== 'dismiss') {
+                $this->notifications->productReviewDecision($review);
+            }
         }, 3);
     }
 }
