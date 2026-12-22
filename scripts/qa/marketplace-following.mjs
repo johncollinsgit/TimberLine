@@ -6,8 +6,11 @@ import assert from 'node:assert/strict';
 
 const origin = 'https://marketsandmakers.test';
 const base = origin + '/stories?feed=following';
+const market = origin + '/markets/example-market';
 const assets = resolve('public');
 const pageHtml = name => readFileSync('storage/framework/testing/basket-review/start-' + name + '.html','utf8');
+const marketHtml = name => readFileSync('storage/framework/testing/basket-review/follow-market-' + name + '.html','utf8');
+const nextTimeline = JSON.parse(readFileSync('storage/framework/testing/basket-review/start-timeline-next.json','utf8'));
 for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
@@ -15,7 +18,7 @@ for (const engine of [chromium, webkit]) {
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
         page.setDefaultTimeout(5000);
-        let requests, choices, signedIn;
+        let requests, choices, signedIn, marketMode, marketFollow, timelineMode;
         await page.route('**/*', async route => {
             const request = route.request();
             const url = new URL(request.url());
@@ -34,6 +37,13 @@ for (const engine of [chromium, webkit]) {
                 return route.fulfill({json:{selected}});
             }
             const render = name => route.fulfill({contentType:'text/html; charset=utf-8', body:pageHtml(name)});
+            const renderMarket = name => route.fulfill({contentType:'text/html; charset=utf-8', body:marketHtml(name)});
+            if (request.method() === 'POST' && /^\/markets\/venues\/market-\d+\/follow$/.test(url.pathname)) {
+                const fields = new URLSearchParams(request.postData());
+                assert.equal(fields.get('following'), marketFollow ? '0' : '1');
+                marketFollow = !marketFollow;
+                return renderMarket(marketFollow ? 'selected' : 'guide');
+            }
             if (url.pathname === '/account' && url.search === '?role=customer&return_to=following') return render('login');
             if (url.pathname === '/account/password' && request.method() === 'POST') {
                 const form = new URLSearchParams(request.postData());
@@ -45,8 +55,19 @@ for (const engine of [chromium, webkit]) {
                 return route.fulfill({contentType:'text/html',body:'<script>location.replace("/stories?feed=following")</script>'});
             }
             if (request.method() !== 'GET') return route.abort();
+            if (timelineMode && url.pathname === '/stories') {
+                if (url.searchParams.has('after') && request.headers().accept === 'application/json') return route.fulfill({json:nextTimeline});
+                const stage = url.searchParams.has('after') ? 'stable' : url.searchParams.has('posts') ? 'offset' : 'first';
+                const body = pageHtml('timeline-' + stage).replace('<head>',
+                    '<head><script>Object.defineProperty(navigator,"connection",{value:{saveData:true}})</script>');
+                return route.fulfill({contentType:'text/html; charset=utf-8',body});
+            }
+            if (timelineMode && /^\/community\/posts\/\d+$/.test(url.pathname)) return render('timeline-discussion');
+            if (marketMode && url.href === market) return renderMarket(marketFollow ? 'selected' : 'guide');
+            if (marketMode && /^\/community\/posts\/\d+$/.test(url.pathname)) return renderMarket('discussion');
             if (url.pathname === '/stories' && url.searchParams.get('feed') === 'following') {
                 if (!signedIn) return render('guest');
+                if (marketMode) return renderMarket(marketFollow ? 'stream' : 'unfollowed');
                 const near = url.searchParams.get('near');
                 const find = url.searchParams.get('find') === '1';
                 const name = near === 'Easley' ? 'easley' : near === 'River' && find ? 'existing' :
@@ -59,6 +80,9 @@ for (const engine of [chromium, webkit]) {
         });
         for (const width of [320,390,768,1440]) {
             signedIn = false;
+            marketMode = false;
+            timelineMode = false;
+            marketFollow = false;
             requests = [];
             choices = new Set();
             await page.setViewportSize({width, height:844});
@@ -137,8 +161,59 @@ for (const engine of [chromium, webkit]) {
             await see.tap();
             await page.waitForURL(base);
             assert.equal(requests.length,5);
+
+            marketMode = true;
+            await page.goto(market);
+            const marketForm = page.locator('.venue-follow:visible').first();
+            await marketForm.getByRole('button',{name:'Follow Example Saturday Market',exact:true}).tap();
+            const updates = marketForm.getByRole('link',{name:'See updates',exact:true});
+            await updates.waitFor();
+            assert.ok((await updates.boundingBox()).height >= 44);
+            await check('market-guide');
+            await updates.tap();
+            await page.waitForURL(base);
+            const stories = page.locator('#feed .community-entry');
+            const storiesText = await stories.allTextContents();
+            assert.match(storiesText[0], /Fresh from the kiln/);
+            assert.match(storiesText[1], /Meet the neighbors/);
+            await check('market-feed');
+            const comments = stories.nth(1).getByRole('link',{name:'Comments',exact:true});
+            const destination = await comments.getAttribute('href');
+            await comments.tap();
+            await page.waitForURL(destination);
+            await page.getByText('Meet the neighbors behind your favorite local shops.',{exact:true}).waitFor();
+
+            await page.goto(market);
+            await marketForm.getByRole('button',{name:'Unfollow Example Saturday Market',exact:true}).tap();
+            await updates.waitFor({state:'hidden'});
+            await page.goto(base);
+            await page.getByText(/Fresh from the kiln/).first().waitFor();
+            assert.equal(await page.getByText(/Meet the neighbors/).count(),0);
+
+            timelineMode = true;
+            await page.goto(base + '&posts=2#feed');
+            await page.getByText('Timeline story 9.',{exact:true}).scrollIntoViewIfNeeded();
+            assert.equal(await page.getByText('Timeline story 10.',{exact:true}).count(),0);
+            await check('timeline-offset');
+            await page.goto(base);
+            const load = page.getByRole('link',{name:'Load more',exact:true});
+            const continuation = new URL(await load.getAttribute('href'));
+            assert.ok(continuation.searchParams.has('after'));
+            await load.tap();
+            const post = page.locator('#feed .community-entry').filter({hasText:'Timeline story 10.'});
+            await post.waitFor();
+            assert.equal(await post.getAttribute('data-feed-cursor'), continuation.searchParams.get('after'));
+            assert.equal(await page.getByText('Timeline story 11.',{exact:true}).count(),1);
+            assert.equal(await page.getByText('A new post arrived.',{exact:true}).count(),0);
+            await check('timeline-stable');
+            await post.getByRole('link',{name:'Comments',exact:true}).tap();
+            await page.waitForURL(/\/community\/posts\/\d+#comments$/);
+            await page.goBack();
+            await page.waitForURL(url=>url.searchParams.get('after') === continuation.searchParams.get('after') && url.hash.startsWith('#'));
+            await page.reload();
+            await post.waitFor();
             assert.deepEqual(errors,[]);
-            console.log(engine.name(),width,'follow, retry, undo, find more and return passed');
+            console.log(engine.name(),width,'follows, chronological updates, stable continuation and discussion return passed');
         }
     } finally {
         await browser.close();

@@ -21,6 +21,7 @@
                 <p class="detail-price">{{ $item['price_is_from'] ? 'From ' : '' }}${{ number_format($item['price_cents'] / 100, 2) }}</p>
             </div>
             @if(filled($item['variant_label'] ?? null))<p>{{ $item['variant_label'] }}</p>@endif
+            @include('marketplace.reviews.summary')
             @if($item['affiliate'] ?? false)<p>Markets &amp; Makers may earn a commission if you buy this barrel.</p>@endif
             @if($item['purchase_mode'] === 'quote')
                 <a class="button" rel="sponsored external" href="{{ $item['product_url'] }}">Request a quote from {{ $maker->name }}</a>
