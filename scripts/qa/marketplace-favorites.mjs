@@ -1,0 +1,108 @@
+// Export the isolated account with FAVORITES_FIXTURES=1 on CustomerFavoritesTest.
+import {chromium, webkit} from '@playwright/test';
+import {readFileSync, statSync} from 'node:fs';
+import {resolve, sep} from 'node:path';
+import assert from 'node:assert/strict';
+
+const origin = 'https://marketsandmakers.test';
+const assets = resolve('public');
+const fixture = name => readFileSync('storage/framework/testing/basket-review/favorites-' + name + '.html','utf8');
+for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+        for (const width of [320, 390, 768, 1440]) {
+            const page = await browser.newPage({viewport: {width, height: width < 600 ? 844 : 930}, hasTouch:true, serviceWorkers:'block'});
+            page.setDefaultTimeout(5000);
+            const errors = [], writes = [];
+            page.on('pageerror', e => errors.push(e.message));
+            await page.addInitScript(() => {
+                Object.defineProperty(navigator, 'share', {configurable:true, value:async ({url}) => { window.sent = url; }});
+            });
+            let shared = false;
+            await page.route('**/*', async route => {
+                const req = route.request();
+                const url = new URL(req.url());
+                if (url.origin !== origin) return route.abort();
+                const show = name => route.fulfill({contentType:'text/html', body:fixture(name)});
+                if (req.method() === 'POST') {
+                    const data = new URLSearchParams(req.postData());
+                    writes.push([url.pathname, data.get('view'), data.get('enabled')]);
+                    if (url.pathname !== '/account/top-eight/sharing' || !data.has('_token')) return route.abort();
+                    shared = data.get('enabled') === '1';
+                    return show(shared ? 'share' : 'makers');
+                }
+                if (url.pathname === '/account/favorites') {
+                    const view = url.searchParams.get('view') || 'saved';
+                    return show(shared && view === 'makers' ? 'share' : view);
+                }
+                if (url.pathname.startsWith('/top-eight/') && shared) return show('public');
+                const file = resolve(assets, '.' + url.pathname);
+                if (file.startsWith(assets + sep) && statSync(file, {throwIfNoEntry:false})?.isFile()) return route.fulfill({path:file});
+                return route.abort();
+            });
+            const root = page.locator('.saved-finds');
+            const tab = key => root.locator('.finds-tabs a[href$="view=' + key + '"]');
+            async function check(name) {
+                await root.locator('.finds-tabs a[aria-current="page"][href$="view=' + name + '"]').waitFor();
+                await page.waitForLoadState('load');
+                await page.evaluate(() => document.fonts.ready);
+                assert.equal(await tab(name).getAttribute('aria-current'), 'page');
+                assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+                const sizes = await root.locator('button:visible, a:visible, select').evaluateAll(links => links.map(link => {
+                    const b = link.getBoundingClientRect();
+                    return [link.textContent.trim(), b.x, b.right, b.height];
+                }));
+                for (const [label,left,right,height] of sizes) {
+                    assert(left >= 0 && right <= width + 1 && height >= 44, JSON.stringify({width,label,left,right,height}));
+                }
+            }
+            await page.goto(origin + '/account/favorites');
+            await check('saved');
+            assert((await root.locator('.shop-product-link').first().boundingBox()).y < 320);
+            assert.equal(await root.locator('.shop-product-link').count(), 2);
+            for (const card of await root.locator('.shop-maker-card').all()) {
+                const product = await card.locator('.shop-product-link').boundingBox();
+                const maker = await card.locator('.shop-maker-icon').boundingBox();
+                assert(maker.y >= product.y + product.height - 1, 'Maker link overlaps product');
+            }
+            assert.equal(await root.locator('#share-url').count(), 0);
+            await tab('liked').tap();
+            await check('liked');
+            assert.equal(await root.locator('.shop-product-link').count(), 1);
+            await page.goBack();
+            await check('saved');
+            await tab('makers').tap();
+            await check('makers');
+            await root.getByLabel('Position for Willow Lane').selectOption('1');
+            assert.deepEqual(writes, []);
+            await root.getByRole('button', {name:'Create share link'}).tap();
+            await root.locator('#share-url').waitFor();
+            await check('makers');
+            const link = await root.locator('#share-url').inputValue();
+            assert(link.startsWith(origin + '/top-eight/'));
+            const send = root.getByRole('button', {name:'Share link', exact:true});
+            await send.tap();
+            assert.equal(await page.evaluate(() => window.sent), link);
+            await page.evaluate(() => {
+                Object.defineProperty(navigator, 'share', {value:undefined});
+                Object.defineProperty(navigator, 'clipboard', {value:{writeText:async () => { throw new Error('Denied'); }}});
+            });
+            await send.tap();
+            await root.getByText('Select and copy this link').waitFor();
+            assert(await root.locator('#share-url').evaluate(input => input.selectionStart === 0 && input.selectionEnd === input.value.length));
+            await root.getByRole('link', {name:'View shared list'}).tap();
+            await page.waitForURL(link);
+            await page.locator('.top-eight-list').waitFor();
+            assert.equal(page.url(), link);
+            assert.equal(await page.locator('.top-eight-controls,.favorite-products,#share-url').count(), 0);
+            await page.goto(origin + '/account/favorites?view=makers');
+            await root.getByRole('button', {name:'Turn off sharing'}).tap();
+            await root.getByText('Private list').waitFor();
+            assert.equal(await root.locator('#share-url').count(), 0);
+            assert.deepEqual(writes, ['1','0'].map(v => ['/account/top-eight/sharing','makers',v]));
+            assert.deepEqual(errors, []);
+            console.log(engine.name(), width, 'passed');
+            await page.close();
+        }
+    } finally { await browser.close(); }
+}

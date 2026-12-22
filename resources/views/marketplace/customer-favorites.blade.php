@@ -1,52 +1,82 @@
 @extends('marketplace.layout')
 @section('title', 'Your favorites')
 @section('content')
-<div class="page-shell customer-account favorite-page">
-    <a class="back-link" href="{{ route('marketplace.public.account') }}">Your account</a>
-    <h1>Your favorites</h1>
-    <section aria-labelledby="favorite-makers">
-        <div class="board-heading">
-            <h2 id="favorite-makers">Your Top 8 makers</h2>
-            <a href="{{ route('marketplace.public.makers') }}">Find makers</a>
-        </div>
-        @if($makers->isEmpty())
-            <p>Add makers from their shops, then choose their order here.</p>
-        @else
-            @include('marketplace.partials.top-eight', ['editable' => true])
-        @endif
-        @if($shareKey)
-            <div class="top-eight-sharing">
-                <label for="share-url">Anyone with this link can view your Top 8.</label>
-                <input id="share-url" type="url" readonly value="{{ route('marketplace.public.top-eight.shared', $shareKey) }}">
-                <div class="inline-actions">
-                    <a class="text-link" href="{{ route('marketplace.public.top-eight.shared', $shareKey) }}">View shared list</a>
+<div class="page-shell customer-account favorite-page saved-finds">
+    <div class="finds-heading">
+        <h1>Your favorites</h1>
+        <a class="button secondary" href="{{ route('marketplace.public.account') }}">Account</a>
+    </div>
+    <nav aria-label="Favorites" class="finds-tabs">
+        @foreach(['saved' => ['Saved', $savedCount], 'liked' => ['Liked', $liked->total()], 'makers' => ['Top 8', $makers->count()]] as $tab => [$label, $count])
+            <a href="{{ route('marketplace.public.account.favorites', ['view' => $tab]) }}" @if($view === $tab) aria-current="page" @endif>
+                {{ $label }} <span>{{ $count }}</span>
+            </a>
+        @endforeach
+    </nav>
+    @if($view === 'makers')
+        <section aria-labelledby="favorite-makers">
+            <div class="finds-heading">
+                <h2 id="favorite-makers">Your Top 8 makers</h2>
+                <a class="button secondary" href="{{ route('marketplace.public.makers') }}">Find makers</a>
+            </div>
+            @if($makers->isEmpty())
+                <p>Open a shop and choose Add to Top 8.</p>
+            @endif
+            @if($shareKey)
+                <div class="top-eight-sharing">
+                    @if($makers->isNotEmpty())
+                        <strong>Link sharing is on</strong>
+                        <p>Anyone with the link sees your current list. It also appears on your profile if you share your Passport.</p>
+                        <div data-share-post class="finds-share">
+                            <input id="share-url" aria-label="Top 8 link" type="url" readonly value="{{ route('marketplace.public.top-eight.shared', $shareKey) }}">
+                            <button class="button" type="button" hidden data-title="My Top 8 makers">Share link</button>
+                            <small role="status"></small>
+                        </div>
+                    @else
+                        <p>Your link will work again when a maker is available.</p>
+                    @endif
+                    <div class="finds-actions">
+                        @if($makers->isNotEmpty())
+                            <a class="button secondary" href="{{ route('marketplace.public.top-eight.shared', $shareKey) }}">View shared list</a>
+                        @endif
+                        <form method="post" action="{{ route('marketplace.public.account.top-eight.share') }}">
+                            @csrf<input type="hidden" name="view" value="makers"><input type="hidden" name="enabled" value="0">
+                            <button class="button secondary">Turn off sharing</button>
+                        </form>
+                    </div>
+                </div>
+            @elseif($makers->isNotEmpty())
+                <div class="top-eight-sharing">
+                    <strong>Private list</strong>
+                    <p>Sharing can notify makers and show this list on your public Passport. Saved and liked products stay private.</p>
                     <form method="post" action="{{ route('marketplace.public.account.top-eight.share') }}">
-                        @csrf<input type="hidden" name="enabled" value="0"><button class="text-button">Turn off sharing</button>
+                        @csrf<input type="hidden" name="view" value="makers"><input type="hidden" name="enabled" value="1">
+                        <button class="button secondary">Create share link</button>
                     </form>
                 </div>
-            </div>
-        @elseif($makers->isNotEmpty())
-            <div class="top-eight-sharing">
-                <p>Only you can see your Top 8. Create a link to share your ranked makers.</p>
-                <form method="post" action="{{ route('marketplace.public.account.top-eight.share') }}">
-                    @csrf<input type="hidden" name="enabled" value="1"><button class="button secondary">Create share link</button>
-                </form>
-            </div>
-        @endif
-    </section>
-    @foreach(['saved' => $saved, 'liked' => $liked] as $kind => $listings)
+            @endif
+            @if($makers->isNotEmpty())
+                @include('marketplace.partials.top-eight', ['editable' => true])
+            @endif
+        </section>
+    @else
+        @php($kind = $view)
+        @php($listings = $kind === 'saved' ? $saved : $liked)
         <section aria-labelledby="{{ $kind }}-products">
-            <div class="board-heading"><h2 id="{{ $kind }}-products">{{ ucfirst($kind) }} products</h2></div>
+            <div class="finds-heading">
+                <h2 id="{{ $kind }}-products">{{ ucfirst($kind) }} products</h2>
+                <span>Private</span>
+            </div>
             @if($listings->isEmpty() && ($kind !== 'saved' || ($savedReferrals->isEmpty() && $selections->isEmpty() && $taggedProducts->isEmpty())))
-                <p>{{ $kind === 'saved' ? 'Save a product from its page to find it here.' : 'Products you like will appear here.' }}</p>
-                <a class="text-link" href="{{ route('marketplace.public.shop') }}">Browse the shop</a>
+                <p>{{ $kind === 'saved' ? 'Save a product to find it here.' : 'Products you like will appear here.' }}</p>
+                <a class="button" href="{{ route('marketplace.public.shop') }}">Browse the shop</a>
             @else
                 <div class="product-grid favorite-products">
                     @foreach($listings as $listing)
                         <div>
                             @include('marketplace.partials.card')
                             <form method="post" action="{{ route('marketplace.public.product.preference', ['slug' => $listing->slug, 'kind' => $kind]) }}">
-                                @csrf<input type="hidden" name="from" value="favorites"><input type="hidden" name="selected" value="0">
+                                @csrf<input type="hidden" name="from" value="favorites"><input type="hidden" name="view" value="{{ $kind }}"><input type="hidden" name="selected" value="0">
                                 <button class="text-button">{{ $kind === 'saved' ? 'Unsave' : 'Unlike' }}<span class="sr-only"> {{ $listing->title }}</span></button>
                             </form>
                         </div>
@@ -68,6 +98,6 @@
             @endif
             {{ $listings->links('marketplace.partials.pagination') }}
         </section>
-    @endforeach
+    @endif
 </div>
 @endsection

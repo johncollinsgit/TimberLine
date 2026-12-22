@@ -266,6 +266,8 @@ test('sharing a Top 8 is optional, conceals private details and revokes the old 
     $this->get($url)->assertOk();
     $maker->update(['status' => 'pending']);
     $this->get($url)->assertNotFound();
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->get($dashboard.'?view=makers')
+        ->assertSeeText('Turn off sharing')->assertDontSeeText('View shared list')->assertDontSee($key);
     $maker->update(['status' => 'approved']);
     $this->shopper->update(['active' => false]);
     $this->get($url)->assertNotFound();
@@ -370,3 +372,63 @@ test('Following survives shopper sign-in without automatically following anyone'
     $this->assertDatabaseCount('marketplace_maker_follows', 0);
     expect(\App\Services\Marketplace\MemberSession::shopperIntent(['return_to' => 'https://example.test']))->toBe([]);
 })->with(['password', 'signup', 'email']);
+
+test('saved finds, likes and ranked makers have separate return paths and revocable sharing', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    $capture = getenv('FAVORITES_FIXTURES');
+    if ($capture) {
+        $this->withVite();
+    }
+    $record = function (string $name, $response) use ($capture) {
+        $response->assertOk();
+        if ($capture) {
+            $dir = storage_path('framework/testing/basket-review');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($dir);
+            file_put_contents($dir.'/favorites-'.$name.'.html', $response->getContent());
+        }
+
+        return $response;
+    };
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $base = $this->market.'/account/favorites';
+    $share = $this->market.'/account/top-eight/sharing';
+    $record('empty', $this->get($base));
+    foreach (['ceramics' => 'Sage Studio', 'flowers' => 'Petal Row', 'handwoven' => 'Willow Lane'] as $subject => $name) {
+        $maker = Maker::create(['slug' => $subject, 'name' => $name, 'city' => 'Easley', 'story' => 'Handmade in Easley',
+            'image_url' => '/images/marketplace/categories/'.$subject.'.jpg', 'status' => 'approved']);
+        $this->post($this->market.'/makers/'.$subject.'/top-eight', ['action' => 'add'])->assertRedirect();
+        $title = ['ceramics' => 'Stoneware cup', 'flowers' => 'Garden bouquet', 'handwoven' => 'Woven basket'][$subject];
+        $maker->listings()->create(['title' => $title, 'slug' => $subject, 'category' => 'Home', 'description' => $title, 'shipping' => true,
+            'price_cents' => $subject === 'ceramics' ? 2800 : 1600, 'status' => 'approved', 'images' => ['/images/marketplace/categories/'.$subject.'.jpg']]);
+        $kind = $subject === 'flowers' ? 'liked' : 'saved';
+        $this->post($this->market.'/products/'.$subject.'/preferences/'.$kind, ['selected' => 1])->assertRedirect();
+    }
+    $makers = $base.'?view=makers';
+    $record('saved', $this->get($base))->assertSee('Stoneware cup')->assertSee('Woven basket')->assertDontSee('Garden bouquet')
+        ->assertDontSee('Create share link')->assertViewHas('savedCount', 2);
+    $record('liked', $this->get($base.'?view=liked'))->assertSee('Garden bouquet')->assertDontSee('Stoneware cup');
+    $record('makers', $this->get($makers))->assertSee('Private list')->assertDontSee('Garden bouquet')->assertDontSee('Stoneware cup');
+    $this->post($this->market.'/products/flowers/preferences/liked', ['from' => 'favorites', 'view' => 'liked', 'selected' => 0])
+        ->assertRedirect($base.'?view=liked');
+    $this->post($this->market.'/products/flowers/preferences/liked', ['selected' => 1])->assertRedirect();
+    $this->post($this->market.'/makers/handwoven/top-eight', ['action' => 'rank', 'position' => 1, 'from' => 'favorites', 'view' => 'makers'])
+        ->assertRedirect($makers);
+    $this->get($makers)->assertSeeInOrder(['Willow Lane', 'Sage Studio', 'Petal Row']);
+    $this->post($share, ['enabled' => 1, 'view' => 'makers'])->assertRedirect($makers);
+    $record('share', $this->get($makers))->assertSee('Link sharing is on');
+    $other = favoriteMaker(4);
+    $profile = $this->market.'/makers/'.$other->slug;
+    $this->get($profile)->assertOk()->assertSeeText('Add to shared Top 8');
+    $this->post($profile.'/top-eight', ['action' => 'add', 'shared' => 0])->assertSessionHasErrors('maker');
+    $this->post($profile.'/top-eight', ['action' => 'add'])->assertSessionHasErrors('maker');
+    $this->get($makers)->assertDontSee('Studio 4');
+    $this->post($profile.'/top-eight', ['action' => 'add', 'shared' => 1])->assertSessionHasNoErrors();
+    $this->get($makers)->assertSee('Studio 4');
+    $key = CustomerTopEight::find($this->shopper->id)->share_key;
+    $url = $this->market.'/top-eight/'.$key;
+    $record('public', $this->get($url))->assertDontSee('Garden bouquet')->assertDontSee('Stoneware cup')->assertDontSee('Private Shopper');
+    $this->post($share, ['enabled' => 0, 'view' => 'makers'])->assertRedirect($makers);
+    $this->get($url)->assertNotFound();
+    $this->get($makers)->assertSee('Private list')->assertDontSee($key);
+    $this->get($base)->assertSee('Stoneware cup')->assertDontSee('Garden bouquet');
+});

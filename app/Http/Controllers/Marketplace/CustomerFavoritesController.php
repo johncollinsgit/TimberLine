@@ -27,16 +27,25 @@ class CustomerFavoritesController extends Controller
         $savedReferralIds = $this->favorites->savedReferralIds($identity);
         $referrals = $savedReferralIds->isEmpty() ? collect() : app(EditorialShopCatalog::class)->items()->keyBy('preference_id');
 
+        $makers = $this->favorites->makers($list);
+        $saved = $this->favorites->products($identity, 'saved');
+        $liked = $this->favorites->products($identity, 'liked');
+        $selections = $this->favorites->savedSelections($identity)->orderBy('title')->paginate(8, ['*'], 'selections')->withQueryString();
+        $taggedProducts = $this->favorites->savedTags($identity)->latest('id')->paginate(8, ['*'], 'tags')->withQueryString();
+        $savedReferrals = $savedReferralIds->map(fn (int $id) => $referrals->get($id))->filter()->values();
+        $savedCount = $saved->total() + $selections->total() + $taggedProducts->total() + $savedReferrals->count();
+        $view = match ($request->query('view')) {
+            'makers' => 'makers',
+            'liked' => 'liked',
+            'saved' => 'saved',
+            default => $savedCount ? 'saved' : ($liked->total() ? 'liked' : ($makers->isNotEmpty() ? 'makers' : 'saved')),
+        };
+
         return response()->view('marketplace.customer-favorites', [
-            'makers' => $this->favorites->makers($list),
+            ...compact('view', 'makers', 'saved', 'liked', 'savedCount', 'selections', 'taggedProducts', 'savedReferrals'),
             'shareKey' => $list?->share_key,
-            'saved' => $this->favorites->products($identity, 'saved'),
-            'selections' => $this->favorites->savedSelections($identity)->orderBy('title')->paginate(8, ['*'], 'selections')->withQueryString(),
-            'taggedProducts' => $this->favorites->savedTags($identity)->latest('id')->paginate(8, ['*'], 'tags')->withQueryString(),
             'shopIdentity' => $identity,
             'savedReferralIds' => $savedReferralIds,
-            'savedReferrals' => $savedReferralIds->map(fn (int $id) => $referrals->get($id))->filter()->values(),
-            'liked' => $this->favorites->products($identity, 'liked'),
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -59,7 +68,7 @@ class CustomerFavoritesController extends Controller
         }
 
         return $request->input('from') === 'favorites'
-            ? redirect()->route('marketplace.public.account.favorites')
+            ? $this->returnToList($request, $kind)
             : redirect()->route('marketplace.public.product', $slug);
     }
 
@@ -118,14 +127,15 @@ class CustomerFavoritesController extends Controller
         abort_unless($identity, 403);
         $data = $request->validate([
             'action' => 'required|in:add,remove,rank',
+            'shared' => 'sometimes|boolean',
             'position' => 'required_if:action,rank|integer|between:1,8',
             'from' => 'sometimes|in:favorites',
         ]);
         $maker = Maker::where('status', 'approved')->where('slug', $slug)->firstOrFail();
-        $this->favorites->changeMaker($identity, $maker, $data['action'], isset($data['position']) ? (int) $data['position'] : null);
+        $this->favorites->changeMaker($identity, $maker, $data['action'], isset($data['position']) ? (int) $data['position'] : null, $request->boolean('shared'));
 
         return $request->input('from') === 'favorites'
-            ? redirect()->route('marketplace.public.account.favorites')
+            ? $this->returnToList($request, 'makers')
             : redirect()->route('marketplace.public.maker', $slug);
     }
 
@@ -136,7 +146,12 @@ class CustomerFavoritesController extends Controller
         $request->validate(['enabled' => 'required|boolean']);
         $this->favorites->share($identity, $request->boolean('enabled'));
 
-        return redirect()->route('marketplace.public.account.favorites');
+        return $this->returnToList($request, 'makers');
+    }
+
+    private function returnToList(Request $request, string $view)
+    {
+        return redirect()->route('marketplace.public.account.favorites', $request->input('view') === $view ? ['view' => $view] : []);
     }
 
     public function shared(string $key)
