@@ -57,6 +57,7 @@
                 'again' => 'Shop again · Check today’s prices and availability.',
                 'review', 'reviewed' => 'Sign in to return to your review.',
                 'following' => 'You’ll return to Following.',
+                'profile' => 'You’ll return to this profile.',
                 default => 'You’ll return to the discussion.',
             } }}</p>
         @elseif($joining && !$followMaker)

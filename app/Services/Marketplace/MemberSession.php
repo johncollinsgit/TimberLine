@@ -20,6 +20,8 @@ class MemberSession
 {
     public const SHOPPER_RETURN = '/^(?:following|orders|(?:comment|entry|receipt|again|reviewed)-[1-9][0-9]{0,17}|review-[1-9][0-9]{0,17}-[1-9][0-9]{0,17})$/D';
 
+    private const PROFILE_RETURN = '/^profile-([1-9][0-9]{0,17})(?:-(photos|makers|about))?$/D';
+
     public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_store', 'return_clip', 'return_to'];
 
     /** A public slug carries the requested shop, never permission to manage it. */
@@ -75,11 +77,16 @@ class MemberSession
             return ['return_clip' => $clip];
         }
         $view = $intent['return_to'] ?? null;
-        if (is_string($view) && preg_match(self::SHOPPER_RETURN, $view)) {
+        if (self::acceptsShopperReturn($view)) {
             return ['return_to' => $view];
         }
 
         return [];
+    }
+
+    public static function acceptsShopperReturn(mixed $view): bool
+    {
+        return is_string($view) && (preg_match(self::SHOPPER_RETURN, $view) || preg_match(self::PROFILE_RETURN, $view));
     }
 
     public static function orderSignIn(string $view, int $status = 302): RedirectResponse
@@ -123,6 +130,23 @@ class MemberSession
         }
 
         return redirect()->route('marketplace.public.account.order', $order->id);
+    }
+
+    public static function profileReturn(Identity $viewer, ?string $view): ?RedirectResponse
+    {
+        if (! $view || ! preg_match(self::PROFILE_RETURN, $view, $match)) {
+            return null;
+        }
+        $target = (int) $match[1];
+        $community = app(MakerCommunity::class);
+        if (! $community->people()->where('p.identity_id', $target)->where('p.discoverable', true)
+            ->whereNotIn('p.identity_id', $community->blockedPeople($viewer))->exists()) {
+            return redirect()->route('marketplace.public.social.hub')->with('status', 'This profile is no longer available.');
+        }
+
+        $profile = redirect()->route('marketplace.public.social.profile', ['person', $target]);
+
+        return isset($match[2]) ? $profile->withFragment($match[2]) : $profile;
     }
 
     /** A panel is a destination only. A follow still needs the existing verified maker intent. */
@@ -323,8 +347,8 @@ class MemberSession
         }
 
         if ($destination['role'] === 'customer' && ($community = self::shopperIntent($destination)['return_to'] ?? null)) {
-            if ($orderPage = self::orderReturn($identity, $community)) {
-                return $orderPage;
+            if ($returnPage = self::orderReturn($identity, $community) ?? self::profileReturn($identity, $community)) {
+                return $returnPage;
             }
             if ($community === 'following') {
                 return redirect()->route('marketplace.public.stories', ['feed' => 'following']);

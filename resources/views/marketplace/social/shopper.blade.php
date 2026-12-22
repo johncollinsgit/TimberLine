@@ -38,7 +38,7 @@
                 @elseif($viewer)
                     <a class="button compact" href="{{ $settings }}">Set up profile</a>
                 @else
-                    <a class="button compact" href="{{ route('marketplace.public.account') }}">Sign in</a>
+                    <a class="button compact" data-profile-login href="{{ route('marketplace.public.account', ['role' => 'customer', 'return_to' => 'profile-'.$target]) }}">Sign in</a>
                 @endif
                 <details class="sp-share" data-share-post>
                     <summary aria-label="Share profile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V2m-5 5 5-5 5 5M7 10H4v12h16V10h-3"/></svg></summary>

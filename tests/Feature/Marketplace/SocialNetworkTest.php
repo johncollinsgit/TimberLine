@@ -1,8 +1,10 @@
 <?php
 
+use App\Mail\MarketplaceSignInMail;
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Order;
@@ -11,6 +13,8 @@ use App\Services\Marketplace\MakerSupporters;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
@@ -345,8 +349,17 @@ test('shoppers choose their public timeline and can revoke posts, photos, tags a
         file_put_contents($directory.'/shopper-profile-review.html', $page->getContent());
         $this->withoutVite();
     }
-    $this->withSession(['marketplace_identity' => null])->get($url)->assertOk()
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $guest = $this->withSession(['marketplace_identity' => null])->get($url)->assertOk()
         ->assertSee('Market ceramics')->assertDontSee('Block profile')->assertDontSee('Add friend');
+    if (isset($directory)) {
+        file_put_contents($directory.'/shopper-profile-guest.html', $guest->getContent());
+        $login = $this->get('https://circle.test/account?role=customer&return_to=profile-'.$this->fan->id.'-photos')->assertOk();
+        file_put_contents($directory.'/shopper-profile-sign-in.html', $login->getContent());
+        $this->withoutVite();
+    }
     $this->withSession(['marketplace_identity' => $visitor->id]);
     $list->update(['share_key' => null]);
     $listing->update(['stock_quantity' => 0]);
@@ -362,6 +375,52 @@ test('shoppers choose their public timeline and can revoke posts, photos, tags a
     $this->post($url.'/friend', ['actor' => 'person:'.$visitor->id, 'action' => 'block'])->assertRedirect();
     $this->get($url)->assertNotFound();
 });
+
+test('a profile guest returns to their selected public tab after signing in', function (string $method) {
+    config(['marketplace.basket_design_preview' => true]);
+    Mail::fake();
+    $viewer = Identity::create(['email' => 'visitor@social.test', 'active' => true]);
+    DB::table('marketplace_social_people')->insert([
+        'identity_id' => $this->fan->id, 'public_name' => 'A market regular', 'discoverable' => true,
+    ]);
+    DB::table('marketplace_customer_profiles')->insert([
+        'identity_id' => $this->fan->id, 'town' => 'Private hometown', 'bio' => 'Private shopping notes',
+    ]);
+    $profile = $this->network.'/profiles/person/'.$this->fan->id;
+    $account = 'https://circle.test/account';
+    $intent = 'profile-'.$this->fan->id;
+    $context = ['role' => 'customer', 'return_to' => $intent.'-about'];
+    $login = $account.'?role=customer&return_to='.$context['return_to'];
+    $this->get($profile)->assertOk()->assertSee($account.'?role=customer&return_to='.$intent);
+    $this->get($login)->assertOk()->assertSee('You’ll return to this profile.')
+        ->assertSee('name="return_to" value="'.$context['return_to'].'"', false);
+
+    if ($method === 'password') {
+        IdentityFactor::create(['identity_id' => $viewer->id, 'version' => 1, 'password_hash' => Hash::make('local-only-example')]);
+        $this->from($login)->post($account.'/password', [...$context, 'email' => $viewer->email, 'password' => 'mistyped'])->assertRedirect($login);
+        $result = $this->post($account.'/password', [...$context, 'email' => $viewer->email, 'password' => 'local-only-example']);
+    } else {
+        $this->post($account.'/link', [...$context, 'email' => $viewer->email, 'entry' => 'signin'])->assertRedirect($login);
+        $link = Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl;
+        $this->flushSession();
+        $this->get($link)->assertOk()->assertSee('name="return_to" value="'.$context['return_to'].'"', false);
+        parse_str(parse_url($link, PHP_URL_QUERY), $fields);
+        $result = $this->post(strtok($link, '?'), ['role' => 'customer', ...$fields]);
+    }
+    $result->assertRedirect($profile.'#about');
+    $this->get($account.'?role=customer&return_to='.$intent)->assertRedirect($profile);
+    $this->get($profile)->assertOk()->assertSee('A market regular')->assertDontSee('Private hometown')
+        ->assertDontSee('Private shopping notes')->assertDontSee($this->fan->email);
+    $this->assertDatabaseCount('marketplace_friendships', 0);
+
+    DB::table('marketplace_social_people')->where('identity_id', $this->fan->id)->update(['discoverable' => false]);
+    $this->get($login)->assertRedirect($this->network)->assertSessionHas('status', 'This profile is no longer available.');
+    DB::table('marketplace_social_people')->where('identity_id', $this->fan->id)->update(['discoverable' => true]);
+    DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $this->fan->id,
+        'high_id' => $viewer->id, 'low_blocked' => true]);
+    $this->get($login)->assertRedirect($this->network);
+    $this->get($profile)->assertNotFound();
+})->with(['password', 'email']);
 
 test('a private shopper can block and unblock a public profile without enabling discovery', function (bool $basket) {
     config(['marketplace.basket_design_preview' => $basket]);
