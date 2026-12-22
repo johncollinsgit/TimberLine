@@ -106,7 +106,8 @@ final class StudioStories
             'product' => 'prohibited', 'market' => 'prohibited',
         ]);
         $kind = $input['story_format'];
-        if (($kind === 'recap' && $market->ends_at->isFuture()) || ($kind !== 'recap' && $market->ends_at->isPast())) {
+        $ended = ! $market->ends_at->isFuture();
+        if (($kind === 'recap') !== $ended) {
             throw ValidationException::withMessages(['story_format' => 'The market date changed. Open the date again to choose a post.']);
         }
         $vendor = $request->integer('vendor');
@@ -115,6 +116,21 @@ final class StudioStories
         }
 
         return array_filter(['format' => $kind, 'event' => $market->id, 'vendor' => $vendor]);
+    }
+
+    /** Only promote a public recap from a current organizer of this exact date. */
+    public function recapId(Market $market, ?Identity $viewer): ?int
+    {
+        if ($market->status !== 'published' || $market->superseded_by_market_id || $market->ends_at->isFuture() || $market->hasCancellationNotice) {
+            return null;
+        }
+
+        return CommunityEntry::visible()->whereNull('parent_id')->whereNull('reported_at')
+            ->where('actor_kind', 'market')->where('market_id', $market->id)
+            ->where('story_context->event', $market->id)->where('story_context->format', 'recap')
+            ->whereIn('identity_id', MarketOrganizer::where('market_id', $market->id)->where('status', 'approved')->select('identity_id'))
+            ->when($viewer, fn ($query) => $query->whereNotIn('identity_id', app(MakerCommunity::class)->blockedPeople($viewer)))
+            ->latest('published_at')->latest('id')->value('id');
     }
 
     public function lineupNotice(CommunityEntry $entry, array $links): ?string
@@ -158,7 +174,7 @@ final class StudioStories
         if ($shop && ! $vendor) {
             return $links;
         }
-        $ended = $event->ends_at->isPast();
+        $ended = ! $event->ends_at->isFuture();
         if (! $ended && $story['format'] === 'recap') {
             return $links;
         }

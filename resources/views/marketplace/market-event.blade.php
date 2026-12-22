@@ -10,6 +10,7 @@
         <a class="text-link" href="{{ route('marketplace.public.tr') }}">Explore the TR maker directory and map</a>
     @endif
     @php
+        $pastDate = ! $market->ends_at->isFuture();
         $start = $market->starts_at->timezone($market->timezone);
         $end = $market->ends_at->timezone($market->timezone);
         $dates = $start->isSameDay($end)
@@ -26,15 +27,18 @@
         <a class="button compact" href="{{ route('marketplace.public.markets.shop',$market->slug) }}">Shop this market</a>
     @endif
     <div class="event-guide-body">
-        <aside class="event-visit" aria-label="Plan your visit">
-            <h2>Plan your visit</h2>
+        <aside class="event-visit" aria-labelledby="visit-title">
+            <h2 id="visit-title">{{ $pastDate ? 'Past market' : 'Plan your visit' }}</h2>
             <p><strong>@if($start->isSameDay($end))
                 <time datetime="{{ $start->toIso8601String() }}">{{ $start->format('l, F j, Y') }}</time><br>
                 {{ $start->format('g:i a') }}–<time datetime="{{ $end->toIso8601String() }}">{{ $end->format('g:i a T') }}</time>
             @else
                 {{ $market->dateLabel() }}
             @endif</strong></p>
-            @if($basketPreview ?? false)
+            @if($pastDate)
+                @if(filled($market->address))<p>{{ $market->address }}</p>@endif
+                @include('marketplace.partials.market-recap')
+            @elseif($basketPreview ?? false)
                 @if(filled($market->address))<p>{{ $market->address }}</p>@endif
                 @include('marketplace.partials.basket-market-location')
             @else
@@ -48,7 +52,7 @@
             @if($basketPreview ?? false)
                 @include('marketplace.applications.event-action', ['market' => $market])
             @endif
-            @include('marketplace.plus.save')
+            @unless($pastDate) @include('marketplace.plus.save') @endunless
             @if($market->ends_at->isFuture())
                 <a class="text-link" rel="external" href="https://calendar.google.com/calendar/render?{{ $calendar }}">Add to Google Calendar</a>
             @endif
@@ -61,23 +65,28 @@
         </aside>
         <div class="event-story">
             @include('marketplace.partials.event-cover', ['size' => 'hero'])
-            @if(str_starts_with($market->source?->source_key ?? '', 'village:2026-12-'))
+            @if(!$pastDate && str_starts_with($market->source?->source_key ?? '', 'village:2026-12-'))
                 <p>The organizer announced extended hours starting Friday, December 11. <a class="text-link" href="https://www.instagram.com/p/DglyaIxOjhT/">Check the latest market hours</a>.</p>
             @endif
             @if(!($basketPreview ?? false) && $market->description)<p class="preserve-lines">{{ $market->description }}</p>@endif
             <div class="inline-actions event-actions">
-                <a class="text-link" href="{{ route('marketplace.public.community.index', ['market' => $market->slug]) }}">Organizer posts &amp; photos</a>
+                @unless($pastDate)
+                    <a class="text-link" href="{{ route('marketplace.public.community.index', ['market' => $market->slug]) }}">Organizer posts &amp; photos</a>
+                @endunless
                 @if(str_starts_with($market->source?->source_key ?? '', 'pendleton:christkindlmarkt-'))<a class="text-link" href="https://www.townofpendleton.org/Community-Life/Public-Events/Christkindlmarkt">Browse the town’s market photo gallery</a>@endif
                 @if($venue)<a class="text-link" href="{{ route('marketplace.public.markets.venue', $market->source->venue_slug) }}">{{ $venue['name'] }}</a>@endif
             </div>
-            @unless(($basketPreview ?? false) || $market->hasCancellationNotice)
+            @unless($pastDate || ($basketPreview ?? false) || $market->hasCancellationNotice)
                 @include('marketplace.applications.invitation', ['market' => $market])
             @endunless
             <section class="panel"><h2>Meet the makers</h2>
                 @forelse($market->makers as $maker)
-                    <a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong>@unless($market->hasCancellationNotice)<small>{{ \App\Services\Marketplace\EventBooths::label($maker->pivot->booth) }}</small>@endunless</span></a>
-                @empty<p>The maker lineup has yet to be announced.</p>@endforelse
-                @if($market->pickup_location_id && !$market->hasCancellationNotice)
+                    <a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong>@unless($pastDate || $market->hasCancellationNotice)<small>{{ \App\Services\Marketplace\EventBooths::label($maker->pivot->booth) }}</small>@endunless</span></a>
+                @empty
+                    @if($pastDate)<a class="button secondary" href="{{ route('marketplace.public.makers') }}">Find makers</a>
+                    @else<p>The maker lineup has yet to be announced.</p>@endif
+                @endforelse
+                @if(!$pastDate && $market->pickup_location_id && !$market->hasCancellationNotice)
                     <h3>Reserve for event pickup</h3>
                     @include('marketplace.partials.event-pickup-details')
                     @if($pickupOffers->isEmpty())<p>No maker items are accepting reservations for this date.</p>@else

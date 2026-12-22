@@ -3,6 +3,7 @@
     $photos = $brand['banners'] ?: ($brand['fallback_banners'] ?? []);
     $visitNotes = array_filter(array_replace($brand['fallback_visit'] ?? [], array_filter($brand['visit'], 'strlen')));
     $announcements = app(\App\Services\Marketplace\MarketNotices::class)->guide($venue, $dates, $event);
+    $pastDate = $event && ! $event->ends_at->isFuture();
     $basketEvent = ($basketPreview ?? false) && $event && ! $isTr;
 @endphp
 <!DOCTYPE html>
@@ -25,7 +26,7 @@
     @vite('resources/js/marketplace-pickup-clock.js')
 @endif
 </head>
-<body data-directory="{{ $isTr ? 'Tr' : 'market' }}" data-save-key="{{ $isTr ? 'tr:2026:favorites' : 'market:'.$venue.':favorites' }}" data-name="{{ $pageName }}">
+<body @if($pastDate) data-past-date @endif data-directory="{{ $isTr ? 'Tr' : 'market' }}" data-save-key="{{ $isTr ? 'tr:2026:favorites' : 'market:'.$venue.':favorites' }}" data-name="{{ $pageName }}">
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
 <symbol id="heart" viewBox="0 0 24 24"><path d="M20.7 5.7a5.5 5.5 0 0 0-7.8 0L12 6.6l-.9-.9a5.5 5.5 0 0 0-7.8 7.8L12 22l8.7-8.5a5.5 5.5 0 0 0 0-7.8Z"/></symbol>
 <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 5.5-8 12-8 12S4 15.5 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></symbol>
@@ -92,15 +93,15 @@
     @if($canFollow) @include('marketplace.partials.follow-market') @endif
     @if($isTr)
         <button type="button" class="outline" data-map aria-haspopup="dialog"><svg aria-hidden="true"><use href="#fold"/></svg>Market map</button>
-    @elseif(!$basketEvent || filled($profile['address']))
+    @elseif(!$pastDate && (!$basketEvent || filled($profile['address'])))
         <a class="outline" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ rawurlencode($profile['address']) }}"><svg aria-hidden="true"><use href="#pin"/></svg>Directions</a>
     @endif
 </div>
 </section>
-@if($basketEvent)
+@if($basketEvent && (!$pastDate || filled($brand['about'] ?: $profile['about'])))
     <div class="mb-guide-overview">
         @include('marketplace.partials.basket-market-blurb', ['about' => $brand['about'] ?: $profile['about']])
-        @include('marketplace.partials.basket-market-location', ['market' => $event, 'showDirections' => false])
+        @unless($pastDate) @include('marketplace.partials.basket-market-location', ['market' => $event, 'showDirections' => false]) @endunless
     </div>
 @endif
 @include('marketplace.tr.schedule')
@@ -108,7 +109,7 @@
     @include('marketplace.applications.event-action', ['market' => $event])
 @endif
 <div class="guide-actions">
-    @if($visitNotes)
+    @if($visitNotes && !$pastDate)
         <button type="button" class="guide-action" data-plan aria-haspopup="dialog"><svg aria-hidden="true"><use href="#pin"/></svg>Plan your visit</button>
     @endif
     @include('marketplace.tr.contact-organizer')
@@ -118,7 +119,7 @@
             <a href="{{ route('marketplace.public.tr.connect',0) }}" aria-label="Notify me when an organizer joins">Organizer alerts</a>
         </div>
     @endif
-    @unless($basketEvent)
+    @unless($basketEvent || $pastDate)
         @include('marketplace.tr.applications')
     @endunless
 </div>
@@ -126,7 +127,7 @@
 @if($event) @include('marketplace.tr.date-tools') @endif
 @if($isTr && $brand['about'])<p class="market-about tr-mobile">{{ $brand['about'] }}</p>@endif
 @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
-<section id="directory" aria-label="Maker directory">
+<section id="directory" aria-label="Maker directory" @if($pastDate && $makers->count() <= 3) data-small-roster @endif>
 <div class="tools">
 <h2 id="heading">Meet the makers</h2>
 <label class="search"><svg><use href="#find"/></svg><input id="q" aria-label="Search makers or products" type="search" placeholder="Search makers or products"></label>
@@ -152,6 +153,6 @@
 <dialog id="panel" aria-labelledby="title"></dialog>
 @include('marketplace.tr.chat-actions', ['rows' => $makers])
 <script>const makers = {{ Js::from($makers) }};</script>
-<script src="/images/marketplace/tr/market.js?v=market-guide-7"></script>
+<script src="/images/marketplace/tr/market.js?v=market-guide-8"></script>
 
 </body></html>

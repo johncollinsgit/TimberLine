@@ -1,6 +1,6 @@
 @php
     $thanks = $writingForShop && isset($neighbor);
-    $past = !$writingForShop && $event->ends_at->isPast();
+    $past = !$writingForShop && !$event->ends_at->isFuture();
     $direct = !$writingForShop && !$revision && isset($introduction);
     $featured = $direct && !$past ? $vendors->get($introduction) : null;
     $formats = ['update' => 'Quick post'];
@@ -116,8 +116,8 @@
                 </div>
             @endif
             @if(!$direct && !$writingForShop && $vendors->isNotEmpty())
-                <label>Maker<select name="vendor">
-                    <option value="">Choose a maker</option>
+                <label>{{ $past ? 'Featured maker (optional)' : 'Maker' }}<select name="vendor">
+                    <option value="">{{ $past ? 'No featured maker' : 'Choose a maker' }}</option>
                     @foreach($vendors as $vendorId => $vendor)
                         <option value="{{ $vendorId }}" @selected((int) $prior('vendor') === $vendorId)>{{ $vendor['name'] }}{{ !$past && $vendor['booth'] ? ' · '.$vendor['booth'] : '' }}</option>
                     @endforeach
