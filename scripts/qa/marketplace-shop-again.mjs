@@ -8,8 +8,9 @@ import {resolve, sep} from 'node:path';
 const assets = resolve('public');
 const output = process.env.BASKET_PREVIEW_OUTPUT;
 if (output) mkdirSync(output, {recursive:true});
-const html = Object.fromEntries(['before','receipt','form','bag','event','multi','stale','revised','closed','only','partial','shop','companion','companion-bag'].map(name =>
+const html = Object.fromEntries(['before','receipt','form','bag','event','multi','stale','revised','closed','only','partial','shop','companion','companion-bag','gift','gift-item','gift-bag'].map(name =>
     [name, readFileSync('storage/framework/testing/basket-review/again-' + name + '.html', 'utf8')]));
+if (process.env.BASKET_GIFT_BEFORE) html['gift-before'] = readFileSync(process.env.BASKET_GIFT_BEFORE, 'utf8');
 const again = new URL(html.receipt.match(/href="([^"]+\/orders\/\d+\/shop-again)"/)[1]);
 const order = again.href.slice(0, -'/shop-again'.length);
 const cart = new URL('/cart', again).href;
@@ -27,6 +28,7 @@ for (const engine of [chromium, webkit]) {
             let state = 'before';
             let companionBag = false;
             const submissions = [];
+            const giftAdditions = [];
             page.setDefaultTimeout(5000);
             page.on('pageerror', error => errors.push(error.message));
             await page.route('**/*', route => {
@@ -37,10 +39,15 @@ for (const engine of [chromium, webkit]) {
                         submissions.push(new URLSearchParams(request.postData()));
                         return route.fulfill({contentType:'text/html', body:html.bag.replace('</body>','<p>Selection captured</p></body>')});
                     }
+                    if (request.method() === 'POST' && url.href === cart + '/add' && state === 'gift') {
+                        giftAdditions.push(new URLSearchParams(request.postData()));
+                        return route.fulfill({contentType:'text/html', body:'<p>Gift selection captured</p>'});
+                    }
                     const name = url.href === again.origin+'/makers/cedar-grove-studio?section=products' ? 'shop'
                         : url.pathname === '/products/cedar-pine-soy-candle' ? 'companion'
+                        : url.pathname === '/products/woven-coaster-set' ? 'gift-item'
                         : url.href === order ? (state === 'before' ? 'before' : 'receipt')
-                        : url.href === cart ? (companionBag ? 'companion-bag' : 'bag') : url.href === again.href ? state : null;
+                        : url.href === cart ? (state === 'gift' ? 'gift-bag' : companionBag ? 'companion-bag' : 'bag') : url.href === again.href ? state : null;
                     if (!name) return route.abort();
                     return route.fulfill({contentType:'text/html', body:html[name]});
                 }
@@ -301,6 +308,37 @@ for (const engine of [chromium, webkit]) {
             const changed=await send();
             assert.equal(changed.get(key+'[group]'),'shipping');
             assert.ok(![...changed.keys()].some(field=>field.includes(group)));
+
+            if (html['gift-before'] && output && engine === chromium) {
+                state = 'gift-before';
+                await page.goto(again.href);
+                await check('gift-before');
+                assert.equal(await page.getByRole('link', {name:'View coasters'}).count(), 0);
+            }
+            state = 'gift';
+            await page.goto(again.href);
+            await summary(2, '$24.30');
+            await check('gift');
+            await quantity.last().fill('2');
+            await summary(3, '$35.10');
+            await page.getByRole('link', {name:'View coasters', exact:true}).tap();
+            await page.getByRole('link', {name:'Back to Shop again', exact:true}).waitFor();
+            assert.equal(giftAdditions.length, 0);
+            const giftForm = page.locator('form[data-add-to-bag]');
+            const giftId = await giftForm.locator('[name=listing_id]').inputValue();
+            const giftUrl = page.url();
+            await giftForm.getByRole('button', {name:'Add to your bag', exact:true}).tap();
+            await page.getByText('Gift selection captured').waitFor();
+            assert.equal(giftAdditions.length, 1);
+            assert.equal(giftAdditions[0].get('listing_id'), giftId);
+            assert.equal(giftAdditions[0].get('quantity'), '1');
+            await page.goto(cart, {referer:giftUrl});
+            assert.equal(await page.locator('.cart-line').count(), 1);
+            await page.locator('.cart-line').getByText('Woven coaster set', {exact:true}).waitFor();
+            await page.getByRole('link', {name:'Resume Shop again', exact:true}).tap();
+            await page.waitForURL(again.href);
+            await page.getByText('Choices restored.', {exact:false}).waitFor();
+            await summary(3, '$35.10');
             assert.deepEqual(errors, []);
             await page.close();
             console.log(label + ' verified Shop again, updated bag, pickup terms and multi-item selection');
