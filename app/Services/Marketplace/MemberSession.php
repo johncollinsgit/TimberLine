@@ -82,6 +82,29 @@ class MemberSession
         return [];
     }
 
+    /** These destinations only open something to browse. They never apply a preference. */
+    public static function browseReturn(array $intent): ?RedirectResponse
+    {
+        if (isset($intent['return_store'])) {
+            $option = ChannelVariant::publiclyVisible()->find($intent['return_store']);
+            if (! ($option?->snapshot['available'] ?? false)) {
+                return redirect()->route('marketplace.public.shop')->with('status', 'That option is no longer available.');
+            }
+
+            return redirect()->route('marketplace.public.selected-catalog.visit', $option->id)->withFragment('product-actions');
+        }
+        if (isset($intent['return_item'])) {
+            $listing = Listing::publiclyVisible()->find($intent['return_item']);
+            if (! $listing) {
+                return redirect()->route('marketplace.public.shop')->with('status', 'That item is no longer available.');
+            }
+
+            return redirect()->route('marketplace.public.product', $listing->slug)->withFragment('product-actions');
+        }
+
+        return self::returnToClip($intent);
+    }
+
     public static function orderSignIn(string $view): RedirectResponse
     {
         return redirect()->route('marketplace.public.account', ['role' => 'customer', 'return_to' => $view])
@@ -110,29 +133,7 @@ class MemberSession
         return redirect()->route('marketplace.public.account.order', $order->id);
     }
 
-    /** These destinations only open something to browse. They never apply a preference. */
-    public static function browseReturn(array $intent): ?RedirectResponse
-    {
-        if (isset($intent['return_store'])) {
-            $option = ChannelVariant::publiclyVisible()->find($intent['return_store']);
-            if (! ($option?->snapshot['available'] ?? false)) {
-                return redirect()->route('marketplace.public.shop')->with('status', 'That option is no longer available.');
-            }
-
-            return redirect()->route('marketplace.public.selected-catalog.visit', $option->id)->withFragment('product-actions');
-        }
-        if (isset($intent['return_item'])) {
-            $listing = Listing::publiclyVisible()->find($intent['return_item']);
-            if (! $listing) {
-                return redirect()->route('marketplace.public.shop')->with('status', 'That item is no longer available.');
-            }
-
-            return redirect()->route('marketplace.public.product', $listing->slug)->withFragment('product-actions');
-        }
-
-        return self::returnToClip($intent);
-    }
-
+    /** A panel is a destination only. A follow still needs the existing verified maker intent. */
     private static function returnToClip(array $destination, ?Maker $followed = null): ?RedirectResponse
     {
         $clip = self::shopperIntent($destination)['return_clip'] ?? null;
