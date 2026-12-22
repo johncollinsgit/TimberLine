@@ -74,19 +74,22 @@ class MarketController extends Controller
             ->header('Cache-Control', 'private, no-store');
     }
 
-    public function show(string $slug)
+    public function show(Request $request, string $slug)
     {
+        $focus = $request->query('maker');
         $alias = Market::where('slug', $slug)->value('superseded_by_market_id');
         if ($alias) {
             $canonical = Market::where('status', 'published')->whereKey($alias)->firstOrFail(['slug']);
 
-            return redirect()->route('marketplace.public.markets.show', $canonical->slug, 301);
+            return redirect()->route('marketplace.public.markets.show', ['slug' => $canonical->slug, 'maker' => is_string($focus) ? $focus : null], 301);
         }
         $market = Market::where('slug', $slug)->whereNull('superseded_by_market_id')->where('status', 'published')->with(['source', 'makers' => fn ($q) => $q
             ->where('marketplace_makers.status', 'approved')->where('marketplace_market_makers.status', 'approved')->orderBy('name')])->firstOrFail();
         $venue = config('marketplace_venues')[$market->source?->venue_slug] ?? null;
 
         app(\App\Services\Marketplace\MarketNotices::class)->attach($market->newCollection([$market]));
+        $focusedMaker = is_string($focus) && $market->ends_at->isFuture() && ! $market->hasCancellationNotice
+            ? $market->makers->firstWhere('slug', $focus) : null;
         $pickupOffers = $market->ends_at->isFuture() ? app(EventPickupCatalog::class)->available($market) : collect();
 
         app(MarketCovers::class)->attach($market->newCollection([$market]));
@@ -103,10 +106,12 @@ class MarketController extends Controller
                 'calendar_url' => $venue['calendar_url'] ?? null,
             ];
 
-            return $this->guide($profile, $scope ?? 'market-'.$market->id, $market->newCollection([$market]), $brand, $market, $pickupOffers, $claimed);
+            return $this->guide($profile, $scope ?? 'market-'.$market->id, $market->newCollection([$market]), $brand, $market, $pickupOffers, $claimed, $focusedMaker);
         }
 
-        return response()->view('marketplace.market-event', compact('market', 'venue', 'pickupOffers'))
+        $roster = $focusedMaker ? $market->makers->sortByDesc(fn (Maker $maker) => $maker->is($focusedMaker)) : $market->makers;
+
+        return response()->view('marketplace.market-event', compact('market', 'venue', 'pickupOffers', 'roster', 'focusedMaker'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -141,7 +146,7 @@ class MarketController extends Controller
     }
 
     private function guide(array $profile, string $venue, \Illuminate\Database\Eloquent\Collection $dates, array $brand,
-        ?Market $event = null, ?\Illuminate\Support\Collection $pickupOffers = null, bool $claimed = true)
+        ?Market $event = null, ?\Illuminate\Support\Collection $pickupOffers = null, bool $claimed = true, ?Maker $focusedMaker = null)
     {
         $pages = app(MarketPages::class);
         $planner = app(MarketplaceAccess::class)->identity(request());
@@ -149,7 +154,7 @@ class MarketController extends Controller
         $following = $canFollow && $planner && app(MarketFollows::class)->following($planner, $venue);
         $cover = $pages->cover($dates->first(), $profile['address']);
         $post = $dates->first() ? app(MarketCovers::class)->instagram($dates->first()) : null;
-        $makers = $pages->makers($dates, $event !== null && $event->ends_at->isFuture() && ! $event->hasCancellationNotice);
+        $makers = $pages->makers($dates, $event !== null && $event->ends_at->isFuture() && ! $event->hasCancellationNotice, $focusedMaker?->id);
         $dates = $dates->filter(fn ($date) => $date->ends_at->isFuture())->values();
         $attending = $planner ? DB::table('marketplace_market_rsvps')->where('identity_id', $planner->id)
             ->whereIn('market_id', $dates->modelKeys())->pluck('market_id')->all() : [];
