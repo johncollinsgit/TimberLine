@@ -334,6 +334,10 @@ A shared Shopify option has to belong to the approved maker and pass visibility,
 
 Build assets, run CommunityTest with STORY_PRODUCT_FIXTURES=1 and run `node scripts/qa/marketplace-studio-products.mjs`. The browser test uses isolated server renders, including a price change and an unavailable option. The HTTP test simulates a sellout during refresh.
 
+Makers can link a published Short or longer video alongside a product and a market date. The editor lists recent playable uploads from their own shop. A post points to the approved video revision and opens it in Watch. Viewers return to the original Community card or post. Removing a video or publishing a new revision removes the old link and leaves the story intact. Pending posts with an unavailable link can be edited from My posts.
+
+Run CommunityTest with STORY_VIDEO_FIXTURES=1, then run `node scripts/qa/marketplace-studio-videos.mjs` to check draft recovery, playback and return on mobile and desktop.
+
 ## Shopify settings
 
 Catalog connected means a maker can choose products. The Shopify checkout row shows Test only for a development store and Off when paid access is unavailable or the specific installation is outside the launch selection. Check eligibility opens seller setup. It is never a promise that an item can be bought. Review Shopify billing is offered for supported paid stores. Choosing Shop Pay does not enable marketplace sales, accept commission terms or change billing. Existing per-item, stock, ownership and checkout checks still apply.

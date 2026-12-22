@@ -22,6 +22,7 @@ function rememberPlace(feed) {
     });
     const saved = history.state?.makerFeed;
     if (!saved || location.hash !== '#' + saved.id || !Number.isFinite(saved.top)) return;
+    if (history.state?.watchPlace?.id === saved.id) return;
     const post = document.getElementById(saved.id);
     if (!post || !feed.contains(post)) return;
     const restore = () => requestAnimationFrame(() => {

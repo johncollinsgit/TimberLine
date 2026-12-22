@@ -31,8 +31,13 @@ function watchDraft(form) {
     const resume = form.querySelector('[data-resume]');
     const scope = input('draft_scope').value;
     const storageKey = prefix + scope;
-    const names = ['story_format', 'heading', 'body', 'market', 'product', 'vendor', 'alt'];
+    const names = ['story_format', 'heading', 'body', 'market', 'product', 'video_ref', 'vendor', 'alt'];
     let missingLinks = recapPicker?.hasAttribute('data-missing-makers') ?? false;
+    const unavailable = {
+        product: 'Product unavailable. Choose another or post without it.',
+        video_ref: 'Video unavailable. Choose another or post without it.',
+    };
+    const missingChoices = new Set();
     let restoringPhoto = false;
     let photoRef;
 
@@ -105,7 +110,8 @@ function watchDraft(form) {
     function showRecovery(message = '') {
         const missingPhoto = expected?.value === '1' && !photo.files.length && !restoringPhoto;
         resume.textContent = [missingPhoto ? 'Your draft is missing its photo.' : message,
-            missingLinks ? 'Check your links and post type.' : ''].filter(Boolean).join(' ');
+            missingLinks ? 'Check your links and post type.' : '',
+            ...Array.from(missingChoices, name => unavailable[name])].filter(Boolean).join(' ');
         resume.hidden = !resume.textContent;
     }
 
@@ -129,7 +135,11 @@ function watchDraft(form) {
                 const field = input(name);
                 if (!field || (field.type === 'hidden' && field.value !== value) ||
                     (field.options && !Array.from(field.options).some(option => option.value === value))) {
-                    missingLinks = true;
+                    if (Object.hasOwn(unavailable, name)) {
+                        if (value) missingChoices.add(name);
+                    } else {
+                        missingLinks = true;
+                    }
                     continue;
                 }
                 field.value = value;
@@ -235,6 +245,7 @@ function watchDraft(form) {
     }
     const changed = event => {
         if (event.target === photo) return;
+        if (missingChoices.delete(event.target.name)) showRecovery();
         format();
         save();
     };

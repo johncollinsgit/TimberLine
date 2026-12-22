@@ -156,9 +156,13 @@ class CommunityController extends Controller
         abort_unless($maker->status === 'approved', 403);
         abort_unless($this->authors->choices($viewer)->has('maker:'.$id), 403);
 
+        $revision = $this->stories->editor($request, $viewer, 'maker', $id);
+        $selectedVideo = old('video_ref', $revision?->story_context['video_ref'] ?? null);
+
         return view('marketplace.maker-update', [
-            'revision' => $this->stories->editor($request, $viewer, 'maker', $id),
+            'revision' => $revision,
             'maker' => $maker, 'viewer' => $viewer, 'studio' => MakerVideo::invited($id), 'products' => $this->stories->products($maker),
+            'videos' => $request->filled('neighbor') ? collect() : $this->stories->videos($maker, is_string($selectedVideo) ? $selectedVideo : null),
             ...$updates->context($request, $maker),
         ]);
     }
@@ -176,6 +180,7 @@ class CommunityController extends Controller
 
             return $this->receipt($item);
         }
+        $request->validate(['video_ref' => 'prohibited']);
         $this->submit($request, $photos, null, $context['footer']);
 
         return redirect()->route('marketplace.public.maker.dashboard', $id)->with('status', 'Update submitted for review.');

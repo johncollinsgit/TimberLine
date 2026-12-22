@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 beforeEach(function (): void {
@@ -256,6 +257,86 @@ describe('maker workspace posts', function (): void {
             $this->get($thread)->assertOk()->assertSeeText('Booth 9')->assertDontSeeText('Booth B4')->assertDontSeeText('Breakfast bowl');
             $this->event->update(['status' => 'cancelled']);
             $this->get($thread)->assertOk()->assertDontSeeText('Market details')->assertDontSeeText('Booth 9');
+        });
+
+        it('links only the makers own published video revision and keeps the post when it changes', function () {
+            config(['marketplace.basket_design_preview' => true]);
+            $disk = Storage::fake('marketplace_video');
+            $make = function (string $title, array $fields = []) use ($disk) {
+                $file = 'render/'.Str::slug($title).'.mp4';
+                $disk->put($file, 'isolated video fixture');
+                $disk->put($file.'.jpg', file_get_contents(public_path('images/marketplace/categories/ceramics.jpg')));
+
+                return MakerVideo::create([...[
+                    'maker_id' => $this->maker->id, 'title' => $title, 'format' => 'short', 'source_path' => 'raw/'.$file,
+                    'source_type' => 'video/mp4', 'render_path' => $file, 'status' => 'approved', 'publish_at' => now(), 'revision' => 2,
+                ], ...$fields]);
+            };
+            $capture = function ($page, string $name) {
+                if (getenv('STORY_VIDEO_FIXTURES')) {
+                    $path = storage_path('framework/testing/basket-review');
+                    \Illuminate\Support\Facades\File::ensureDirectoryExists($path);
+                    file_put_contents($path.'/story-video-'.$name.'.html', $page->getContent());
+                }
+            };
+            if (getenv('STORY_VIDEO_FIXTURES')) {
+                $this->withVite();
+                $capture($this->get($this->compose)->assertOk()->assertDontSeeText('Link a video'), 'before');
+            }
+            $clip = $make('Glazing the breakfast bowl');
+            $film = $make('From clay to kiln', ['format' => 'long']);
+            $later = $make('Scheduled clip', ['publish_at' => now()->addDay()]);
+            $draft = $make('Private clip', ['status' => 'draft']);
+            $missing = $make('Missing render', ['render_path' => 'render/missing.mp4']);
+            $outside = Maker::create(['slug' => 'other-kiln', 'name' => 'Other Kiln', 'city' => 'Easley', 'story' => 'Local clay.', 'status' => 'approved']);
+            $foreign = $make('Other shop clip', ['maker_id' => $outside->id]);
+            $unlisted = $make('Unlisted clip', ['status' => 'unlisted']);
+            $page = $this->get($this->compose)->assertOk()->assertSeeText('Glazing the breakfast bowl')->assertSeeText('From clay to kiln');
+            $capture($page, 'editor');
+            foreach ([$later, $draft, $missing, $foreign, $unlisted] as $unavailable) {
+                $page->assertDontSeeText($unavailable->title);
+                $this->post($this->compose, [...$this->journal, 'video_ref' => $unavailable->id.':2'])->assertSessionHasErrors('video_ref');
+            }
+            $this->post($this->compose, [...$this->journal, 'video_ref' => $clip->id.':1'])->assertSessionHasErrors('video_ref');
+            $this->post($this->compose, [...$this->journal, 'video_ref' => 'https://outside.test/film'])->assertSessionHasErrors('video_ref');
+            expect(CommunityEntry::count())->toBe(0);
+            $story = [...$this->journal, 'video_ref' => $clip->id.':2',
+                'body' => 'I dip each breakfast bowl twice before it goes into the kiln. The oatmeal glaze comes out a little different every time.'];
+            $this->post($this->compose, $story)->assertRedirect($this->community.'/mine');
+            $this->post($this->compose, $story)->assertRedirect($this->community.'/mine');
+            $post = CommunityEntry::sole();
+            $thread = $this->community.'/posts/'.$post->id;
+            $short = $this->market.'/watch/'.$clip->id.'?story_revision=2';
+            expect($post->story_context['video_ref'])->toBe($clip->id.':2');
+            $this->withSession(['marketplace_identity' => $this->other->id])->get($thread)->assertNotFound();
+            $this->actingAs($this->operator)->post($this->review.'/'.$post->id, ['action' => 'approve'])->assertRedirect();
+            session()->forget('status');
+            $capture($this->get($thread)->assertOk()->assertSee($short)->assertSeeText('Watch Short')
+                ->assertSeeText('Breakfast bowl')->assertSeeText('Booth B4'), 'post');
+            $capture($this->get($this->market.'/stories')->assertOk()->assertSee($short), 'feed');
+            $capture($this->get($short)->assertOk()->assertSee('data-clips')->assertSeeText($clip->title), 'short');
+            $poster = $this->market.'/watch/'.$clip->id.'/poster.jpg?story_revision=2';
+            $this->get($poster)->assertOk();
+            $this->withSession(['marketplace_identity' => $this->shopper->id]);
+            $this->post($this->compose, [...$story, 'story_format' => 'update', 'body' => 'A tour of our kiln.', 'request_key' => (string) Str::uuid(),
+                'video_ref' => $film->id.':2'])->assertRedirect();
+            $waiting = CommunityEntry::latest('id')->firstOrFail();
+            expect($waiting->status)->toBe('pending');
+            $film->update(['revision' => 3]);
+            $this->post($this->review.'/'.$waiting->id, ['action' => 'approve'])->assertConflict();
+            $this->get($this->compose.'?revise='.$waiting->id)->assertOk()->assertSeeText('Video unavailable');
+            $repair = ['request_key' => $waiting->request_key, 'edit_entry' => $waiting->id, 'story_version' => 0,
+                'story_format' => 'update', 'body' => 'A tour of our kiln.'];
+            $this->post($this->compose, [...$story, ...$repair, 'video_ref' => $film->id.':3'])->assertRedirect();
+            $this->post($this->review.'/'.$waiting->id, ['action' => 'approve', 'story_version' => 1])->assertRedirect();
+            $long = $this->market.'/watch/'.$film->id.'?story_revision=3';
+            $capture($this->get($this->community.'/posts/'.$waiting->id)->assertOk()->assertSee($long)->assertSeeText('Watch video'), 'long-post');
+            $capture($this->get($long)->assertOk()->assertSeeText($film->title), 'long');
+            $clip->update(['revision' => 3]);
+            $capture($this->get($thread)->assertOk()->assertSeeText('The oatmeal glaze comes out a little different every time.')
+                ->assertDontSee($short)->assertDontSeeText('Watch Short'), 'withdrawn');
+            $this->get($short)->assertNotFound();
+            $this->get($poster)->assertNotFound();
         });
 
         it('keeps the featured Shopify option with its maker, photo and current price from draft through reopening', function () {

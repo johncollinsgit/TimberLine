@@ -180,8 +180,10 @@
     min-height:46px; font:400 16px/1.3 var(--sans);
 }
 .studio-choice svg { flex:none }
-.studio-product-field.has-product,.studio-product-field.has-product + label { grid-column:1/-1 }
-.studio-product-field.has-product + label { grid-template-columns:auto minmax(0,1fr); align-items:center; gap:12px }
+.studio-product-field.has-product,
+.studio-picks:has(.has-product) [data-market-picker],
+.studio-picks [data-video-picker] { grid-column:1/-1 }
+.studio-picks:has(.has-product) [data-market-picker] { grid-template-columns:auto minmax(0,1fr); align-items:center; gap:12px }
 .has-product [data-choice-text],.studio-results button {
     display:flex; min-width:0; align-items:center; gap:10px; overflow-wrap:anywhere;
     text-align:left; font:600 15px/1.35 var(--sans); color:#22362b;

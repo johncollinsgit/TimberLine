@@ -46,6 +46,16 @@
                 </a>
                 @continue
             @endif
+            @if(!empty($destination['video']))
+                <a class="studio-product" href="{{ $destination['url'] }}">
+                    @if($destination['photo'])
+                        <img src="{{ $destination['photo'] }}" alt="" width="58" height="58" loading="lazy">
+                    @endif
+                    <span>{{ $destination['label'] }}</span>
+                    <strong>{{ $destination['action'] }}</strong>
+                </a>
+                @continue
+            @endif
             <a href="{{ $destination['url'] }}" @if(isset($destination['market'])) class="studio-event-link" @endif>
                 @if(!empty($destination['photo']))<img src="{{ $destination['photo'] }}" width="38" height="38" alt="" loading="lazy">@endif
                 <span>{{ $destination['label'] }}</span><strong>{{ $destination['action'] }}</strong>

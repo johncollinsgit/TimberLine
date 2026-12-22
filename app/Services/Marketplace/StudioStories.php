@@ -7,15 +7,19 @@ use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketOrganizer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 final class StudioStories
 {
     public const RECAP_MAKER_LIMIT = 4;
+
+    private const VIDEO_REFERENCE = '/^([1-9][0-9]{0,17}):([0-9]{1,9})$/D';
 
     public function organizer(Identity $identity, int $marketId): Market
     {
@@ -106,23 +110,52 @@ final class StudioStories
         return $items;
     }
 
+    public function videos(Maker $maker, ?string $selected = null): Collection
+    {
+        $videos = MakerVideo::published()->where('maker_id', $maker->id)->where('source_type', '!=', MakerVideo::YOUTUBE)
+            ->latest('publish_at')->latest('id')->limit(24)->get()
+            ->filter(fn (MakerVideo $video) => $video->isPlayable())
+            ->keyBy(fn (MakerVideo $video) => $video->id.':'.$video->revision);
+        if ($selected && ! $videos->has($selected) && ($video = $this->video($maker, $selected))) {
+            $videos->put($selected, $video);
+        }
+
+        return $videos;
+    }
+
+    private function video(Maker $maker, string $reference): ?MakerVideo
+    {
+        if (! preg_match(self::VIDEO_REFERENCE, $reference, $parts)) {
+            return null;
+        }
+        $video = MakerVideo::published()->where('maker_id', $maker->id)->where('source_type', '!=', MakerVideo::YOUTUBE)
+            ->where('revision', (int) $parts[2])->find((int) $parts[1]);
+
+        return $video?->isPlayable() ? $video : null;
+    }
+
     public function makerStory(Request $request, Maker $maker): array
     {
         $input = $request->validate([
             'story_format' => 'required|in:update,journal',
             'heading' => 'required_if:story_format,journal|nullable|string|max:120',
             'product' => ['nullable', 'string', 'regex:/^(marketplace|editorial|selection):[1-9][0-9]{0,17}$/D'],
+            'video_ref' => ['nullable', 'string', 'regex:'.self::VIDEO_REFERENCE],
             'market' => 'nullable|integer|min:1',
             'neighbor' => 'prohibited',
-        ]);
+        ], ['video_ref.regex' => 'Choose a video from your shop.']);
         if (! empty($input['product']) && ! $this->products($maker, $input['product'])->has($input['product'])) {
             throw ValidationException::withMessages(['product' => 'That product is no longer available. Choose another or remove it.']);
+        }
+        if (! empty($input['video_ref']) && ! $this->video($maker, $input['video_ref'])) {
+            throw ValidationException::withMessages(['video_ref' => 'That video is unavailable. Choose another or remove it.']);
         }
 
         return array_filter([
             'format' => $input['story_format'],
             'title' => $input['story_format'] === 'journal' ? $input['heading'] : null,
             'product' => $input['product'] ?? null,
+            'video_ref' => $input['video_ref'] ?? null,
             'event' => $request->integer('market'),
         ], fn ($value) => $value !== null && $value !== 0);
     }
@@ -134,7 +167,7 @@ final class StudioStories
             'vendor' => 'required_if:story_format,introduction|nullable|integer|min:1',
             'vendors' => 'prohibited_unless:story_format,recap|prohibits:vendor|array|list|max:'.self::RECAP_MAKER_LIMIT,
             'vendors.*' => 'required|integer|min:1|distinct',
-            'product' => 'prohibited', 'market' => 'prohibited',
+            'product' => 'prohibited', 'market' => 'prohibited', 'video_ref' => 'prohibited',
         ], ['vendors.max' => 'Choose up to '.self::RECAP_MAKER_LIMIT.' featured makers.']);
         $kind = $input['story_format'];
         $ended = ! $market->ends_at->isFuture();
@@ -212,6 +245,17 @@ final class StudioStories
                 ];
             }
         }
+        if ($shop?->status === 'approved' && isset($story['video_ref']) && ($video = $this->video($shop, $story['video_ref']))) {
+            $parameters = ['videoId' => $video->id, 'story_revision' => $video->revision];
+            $links['video'] = [
+                'label' => $video->title,
+                'action' => $video->format === 'short' ? 'Watch Short' : 'Watch video',
+                'video' => true,
+                'photo' => Storage::disk('marketplace_video')->exists($video->render_path.'.jpg')
+                    ? route('marketplace.public.watch.poster', $parameters) : null,
+                'url' => route('marketplace.public.watch.show', $parameters),
+            ];
+        }
         if (! isset($story['event'])) {
             return $links;
         }
@@ -278,6 +322,9 @@ final class StudioStories
         $links ??= $this->links($entry);
         if (isset($entry->story_context['product']) && ! isset($links['product'])) {
             return 'This product is unavailable. Change or remove the link.';
+        }
+        if (isset($entry->story_context['video_ref']) && ! isset($links['video'])) {
+            return 'This video is unavailable. Change or remove the link.';
         }
         if (isset($entry->story_context['vendor']) && ! isset($links['vendor'])) {
             return 'This maker is no longer confirmed.';
