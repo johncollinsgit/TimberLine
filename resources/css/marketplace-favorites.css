@@ -145,6 +145,16 @@
 .saved-finds .top-eight-cover ~ .craft-avatar { display: none; }
 .saved-finds .top-eight-controls, .saved-finds .top-eight-controls form { gap: 6px; }
 .saved-finds .top-eight-controls form:only-child { margin-left: auto; }
+.saved-finds .top-eight-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin: 12px 0; }
+.top-eight-search input { min-width: 0; min-height: 44px; width: 100%; font: inherit; font-size: 16px; background: var(--white); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.top-eight-picker .top-eight-sharing-note { color: var(--muted); font-size: 14px; margin: 6px 0; }
+.top-eight-choices { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 8px; margin: 0; padding: 0; }
+.top-eight-choices li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 14px; padding: 8px; background: var(--white); min-width: 0; }
+.top-eight-choice { display: flex; align-items: center; gap: 8px; min-height: 48px; text-decoration: none; overflow-wrap: anywhere; }
+.top-eight-choice :is(img, .craft-avatar) { flex: none; width: 52px; height: 52px; border-radius: 9px; object-fit: cover; }
+.top-eight-choice :is(strong, small) { display: block; line-height: 1.3; }
+.top-eight-choice small { color: var(--muted); }
+.saved-finds .top-eight-choices button { white-space: normal; max-width: 8.5rem; }
 @media(max-width: 600px) {
     .saved-finds .favorite-products { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px 10px; }
     .finds-tabs a { font-size: 15px; gap: 6px; }

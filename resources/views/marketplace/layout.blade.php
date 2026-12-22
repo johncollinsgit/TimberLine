@@ -77,7 +77,7 @@
     @endif
     <div class="header-actions">
         @if($homeSearch)
-            <a href="{{ $marketRoot }}/account/favorites" class="home-bookmark" aria-label="Saved finds" title="Saved finds">
+            <a href="{{ $marketRoot }}/account/favorites?view=saved" class="home-bookmark" aria-label="Saved finds" title="Saved finds">
                 <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7"><path d="M5 3h14v18l-7-4-7 4z"/></svg>
             </a>
         @endif

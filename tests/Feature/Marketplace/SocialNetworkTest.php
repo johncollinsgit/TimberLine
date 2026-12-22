@@ -434,7 +434,7 @@ test('friend choices survive a new session without revealing a private list or s
     $this->post($person.$this->fan->id.'/friend', ['actor' => 'person:'.$this->owner->id, 'action' => 'accept'])->assertRedirect();
     $this->flushSession();
     $this->withSession(['marketplace_identity' => $this->fan->id])->get($this->network)
-        ->assertOk()->assertSeeText('This friendship is private.')->assertSee('#favorite-makers')->assertSeeText('Privacy & alerts');
+        ->assertOk()->assertSeeText('This friendship is private.')->assertSee('/account/favorites?view=makers')->assertSeeText('Privacy & alerts');
     $profile = DB::table('marketplace_social_people')->where('identity_id', $this->fan->id)->sole();
     expect((bool) $profile->notify_friend)->toBeFalse()->and((bool) $profile->notify_circle)->toBeTrue()
         ->and((bool) $profile->share_passport)->toBeFalse()->and((bool) $profile->recognition)->toBeFalse()

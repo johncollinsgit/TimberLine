@@ -57,6 +57,7 @@
                 'receipt' => 'Sign in to see your receipt.',
                 'again' => 'Shop again · Check today’s prices and availability.',
                 'review', 'reviewed' => 'Sign in to return to your review.',
+                'top' => 'Sign in to get back to your Top 8.',
                 'following' => 'You’ll return to Following.',
                 default => 'You’ll return to the discussion.',
             } }}</p>
