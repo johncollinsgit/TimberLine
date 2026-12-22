@@ -67,6 +67,22 @@
 .bag .legal { padding:0 4px }
 .bag .legal a { text-decoration:underline }
 .bag .hosted .button, .bag .hosted .hosted-pay-options { width:100%; margin-top:8px }
+.market-public-site .page-shell.bag:has(.bag-return) { width:min(calc(100% - 24px), 870px); margin-inline:auto; padding-inline:0 }
+.bag .bag-return-header { display:flex; gap:12px; flex-wrap:wrap; align-items:center; justify-content:space-between; margin:0 0 10px }
+.bag .bag-return-header:last-child { margin:0 }
+.bag .bag-return-empty { background:var(--mb-white,#fffdf9) }
+.bag .bag-return-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+.bag .bag-return .button { min-height:44px; padding:8px 12px; font-size:14px }
+.bag .bag-saved-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr)); gap:8px }
+.bag .bag-saved-card {
+    display:flex; align-items:center; gap:10px; min-height:74px; min-width:0; padding:8px;
+    color:var(--leaf); background:var(--mb-white,#fffdf9); border:1px solid var(--line);
+    border-radius:11px; text-decoration:none;
+}
+.bag .bag-saved-card:hover { background:#eef2e9 }
+.bag .bag-saved-card img { width:56px; height:56px; flex:none; object-fit:cover; border-radius:7px }
+.bag .bag-saved-card strong,.bag .bag-saved-card span { display:block; font-size:.9rem; line-height:1.35 }
+.bag .bag-saved-card small { display:block; color:var(--muted); font-size:.82rem; line-height:1.35 }
 @media (min-width:830px) {
     .bag .group { display:grid; grid-template-columns:minmax(0,1fr) minmax(320px,40%); gap:26px; align-items:start }
     .bag .summary { padding:0 0 0 24px; border-top:0; border-left:1px solid var(--line) }
@@ -262,11 +278,7 @@
     @endif
     @include('marketplace.partials.hosted-shop-bag')
     @unless($checkoutCount)
-        <div class="empty-state">
-            <img src="{{ (($basketPreview ?? false) ? '/images/marketplace/basket/basket.svg' : '/images/marketplace/markets-makers-mark.png?v=tent') }}" width="56" height="56" alt="">
-            <h2>Your bag is empty.</h2>
-            <a class="button" href="/shop">Explore the goods</a>
-        </div>
+        @include('marketplace.partials.bag-return')
     @endunless
 </div>
 @endsection

@@ -19,6 +19,16 @@ final class CustomerOrders
 
     public function __construct(private PurchaseHistory $history, private VerifiedMarketSale $booths) {}
 
+    public function recentFulfilledMaker(Identity $buyer): ?Maker
+    {
+        return OrderLine::with('maker')->where('fulfillment_status', 'fulfilled')->where('fulfilled_at', '<=', now())
+            ->whereColumn('quantity', '>', 'refunded_quantity')
+            ->whereHas('order', fn ($order) => $order->forBuyer($buyer)->where('identity_id', $buyer->id)
+                ->where('status', 'paid')->where('test_mode', false)->where('review_required', false))
+            ->whereHas('maker', fn ($maker) => $maker->where('status', 'approved'))
+            ->latest('fulfilled_at')->latest('id')->first()?->maker;
+    }
+
     public function forBuyer(Identity $buyer): array
     {
         // Page the merged history before loading line items, encrypted checkout data and photos.

@@ -1,6 +1,7 @@
 <?php
 
 use App\Mail\MarketplaceSignInMail;
+use App\Models\Marketplace\ChannelVariant;
 use App\Models\Marketplace\CustomerTopEight;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\IdentityFactor;
@@ -10,11 +11,16 @@ use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
+use App\Models\ShopifyStore;
+use App\Models\Tenant;
+use App\Services\Marketplace\CustomerFavorites;
 use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\MemberSession;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -43,6 +49,89 @@ function favoriteMaker(int $number): Maker
 {
     return Maker::create(['name' => 'Studio '.$number, 'slug' => 'studio-'.$number, 'city' => 'Easley', 'story' => 'Local textiles', 'status' => 'approved']);
 }
+
+test('an empty bag leads the signed-in shopper back to their current saves and most recent fulfilled maker', function (): void {
+    $fixture = getenv('EMPTY_BAG_FIXTURES');
+    if ($fixture) {
+        $this->withVite();
+        config(['marketplace.basket_design_preview' => true]);
+    }
+    $capture = function (string $stage, $response) use ($fixture): void {
+        if ($fixture) {
+            $directory = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($directory);
+            File::put($directory.'/empty-bag-'.$stage.'.html', $response->getContent());
+        }
+    };
+    Http::fake();
+    $maker = favoriteMaker(71);
+    $maker->update(['name' => 'Juniper Studio']);
+    $otherMaker = favoriteMaker(72);
+    $buyer = $this->shopper;
+    $other = Identity::create(['email' => 'other-bag@example.test', 'active' => true]);
+    foreach (['saved-mug' => ['Blue stoneware mug', 3, $buyer], 'saved-candle' => ['Cedar candle', 2, $buyer],
+        'sold-out' => ['Sold out item', 0, $buyer], 'private-test' => ['Another shopper’s save', 3, $other]] as $slug => [$title, $quantity, $shopper]) {
+        $listing = Listing::create(['maker_id' => $maker->id, 'title' => $title, 'slug' => $slug, 'status' => 'approved',
+            'price_cents' => 1800, 'stock_quantity' => $quantity, 'category' => 'Home', 'description' => $title,
+            'images' => [str_contains($slug, 'candle') ? '/images/marketplace/categories/candles.jpg' : '/images/marketplace/categories/ceramics.jpg']]);
+        app(CustomerFavorites::class)->setPreference($shopper, $listing, 'saved', true);
+    }
+    $tenant = Tenant::create(['name' => 'Fern Paper Co.', 'slug' => 'fern-paper']);
+    $paper = favoriteMaker(73);
+    $paper->update(['name' => 'Fern Paper Co.', 'tenant_id' => $tenant->id]);
+    $domain = 'fern-paper-fixture.myshopify.com';
+    $store = ShopifyStore::create(['tenant_id' => $tenant->id, 'shop_domain' => $domain, 'store_key' => 'fern-paper', 'store_role' => 'retail',
+        'access_token' => 'fixture', 'installed_at' => now()]);
+    foreach (['101' => ['Botanical art print', true, now()], '102' => ['Sold out print', false, now()],
+        '103' => ['Stale print', true, now()->subHours(2)]] as $id => [$title, $available, $checked]) {
+        $option = ChannelVariant::create(['maker_id' => $paper->id, 'shopify_store_id' => $store->id, 'shop_domain' => $domain,
+            'product_id' => '99', 'variant_id' => (string) $id, 'title' => $title, 'visible' => true, 'checked_at' => $checked,
+            'snapshot' => ['available' => $available, 'option' => '8 × 10 in', 'photo' => '/images/marketplace/categories/art-prints.jpg', 'price_cents' => 2700]]);
+        app(CustomerFavorites::class)->saveSelection($buyer, $option->id, true);
+    }
+    $addOrder = function (int $checkout, Maker $shop, Identity $shopper, bool $test = false, int $refunded = 0): void {
+        $reference = Str::random(8);
+        $order = Order::create(['checkout_id' => $checkout, 'connection_id' => 1, 'provider_order_gid' => $reference,
+            'number' => 'MB-'.$reference, 'identity_id' => $shopper->id, 'email_hash' => hash('sha256', $shopper->email),
+            'customer' => ['email' => $shopper->email], 'currency' => 'USD',
+            'status' => 'paid', 'group_key' => 'pickup:6', 'test_mode' => $test, 'review_required' => false,
+            'merchandise_cents' => 1800, 'shipping_cents' => 0, 'tax_cents' => 0, 'total_cents' => 1800]);
+        OrderLine::create(['order_id' => $order->id, 'maker_id' => $shop->id, 'listing_id' => 0, 'provider_line_gid' => $reference, 'title' => 'Purchased item',
+            'quantity' => 1, 'refunded_quantity' => $refunded, 'unit_price_cents' => 1800, 'maker_unit_cents' => 1500, 'rate_id' => 1,
+            'fulfillment_status' => 'fulfilled', 'fulfilled_at' => now()]);
+    };
+    $addOrder(1, $maker, $buyer);
+    $addOrder(2, $otherMaker, $buyer, test: true);
+    $addOrder(3, $otherMaker, $buyer, refunded: 1);
+    $addOrder(4, $otherMaker, $other);
+    $signedIn = ['marketplace_identity' => $buyer->id];
+    $this->withSession($signedIn);
+    $page = $this->get($this->market.'/cart')->assertOk();
+    $print = ChannelVariant::where('variant_id', '101')->sole();
+    $capture('after', $page->assertHeaderContains('Cache-Control', 'no-store')->assertHeaderContains('Cache-Control', 'private')->assertSeeText('Saved for later')
+        ->assertSeeText('Blue stoneware mug')->assertSee('/products/saved-mug')->assertSeeText('Cedar candle')
+        ->assertSeeText('Botanical art print')->assertSeeText('8 × 10 in')->assertSee(route('marketplace.public.selected-catalog.visit', $print->id))
+        ->assertDontSeeText('Sold out print')->assertDontSeeText('Stale print')
+        ->assertSeeText('Shop Juniper Studio again')->assertSee('/makers/studio-71')
+        ->assertDontSeeText('Sold out item')->assertDontSeeText('Another shopper’s save')
+        ->assertDontSeeText('Shop Studio 72 again')->assertDontSeeText('Secure checkout'));
+    $capture('product', $this->get($this->market.'/products/saved-mug')->assertOk()->assertSeeText('Blue stoneware mug'));
+    $capture('maker', $this->get($this->market.'/makers/studio-71')->assertOk()->assertSeeText('Juniper Studio'));
+    $capture('saved', $this->get($this->market.'/account/favorites?view=saved')->assertOk()->assertSeeText('Blue stoneware mug'));
+    expect(session('marketplace_cart', []))->toBe([]);
+    $mug = Listing::where('slug', 'saved-mug')->value('id');
+    $this->withSession(['marketplace_cart' => [$mug.':shipping' => ['listing_id' => $mug, 'quantity' => 1, 'group' => 'shipping']]])
+        ->get($this->market.'/cart')->assertOk()->assertDontSeeText('Saved for later')->assertDontSeeText('Shop Juniper Studio again');
+    $this->flushSession();
+    $capture('guest', $this->get($this->market.'/cart')->assertOk()->assertSeeText('Explore the goods')
+        ->assertDontSeeText('Saved for later')->assertDontSeeText('Juniper Studio'));
+    $this->withSession(['marketplace_identity' => $other->id])->get($this->market.'/cart')->assertOk()
+        ->assertDontSeeText('Blue stoneware mug')->assertDontSeeText('Shop Juniper Studio again');
+    $maker->update(['status' => 'pending']);
+    $this->withSession($signedIn)->get($this->market.'/cart')->assertOk()->assertDontSeeText('Blue stoneware mug')
+        ->assertDontSeeText('Shop Juniper Studio again');
+    Http::assertNothingSent();
+});
 
 test('a shopper saves an exact reviewed referral privately, independently of native listings and shop filters', function (): void {
     $items = collect(config('marketplace_editorial_shop.products'));

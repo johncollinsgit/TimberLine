@@ -1,3 +1,7 @@
+## Maker & Basket · Return from an empty bag · December 22, 2026
+
+An empty bag can open a shopper’s saved products or return to a maker from a fulfilled order. Product cards link to the exact item. Shoppers who browse as guests see a direct shop button.
+
 ## Maker & Basket · Blocking a profile · December 21, 2026
 
 Use **Profile options** on a shopper’s page to block them. A private shopper can do this without setting a public name. **Friends** lists profiles you blocked and lets you unblock them. Threads and Shorts show only the comments available to the signed-in viewer. Counts, badges and links follow that same rule.
