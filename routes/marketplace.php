@@ -374,6 +374,7 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     Route::get('/launch', [\App\Http\Controllers\Marketplace\LaunchController::class, 'show'])->name('launch');
     Route::post('/launch', [\App\Http\Controllers\Marketplace\LaunchController::class, 'activate'])->name('launch.activate');
     Route::post('/launch/receipt', [\App\Http\Controllers\Marketplace\LaunchController::class, 'receipt'])->name('launch.receipt');
+    Route::post('/launch/funds', [\App\Http\Controllers\Marketplace\LaunchController::class, 'funds'])->middleware('throttle:3,5,mm-funds-check')->name('launch.funds');
     Route::post('/launch/pause', [\App\Http\Controllers\Marketplace\LaunchController::class, 'pause'])->name('launch.pause');
     Route::post('/settings', [OperatorController::class, 'settings'])->name('settings');
     Route::post('/wallet', [\App\Http\Controllers\Marketplace\WalletController::class, 'connect'])->middleware('throttle:5,10')->name('wallet.connect');

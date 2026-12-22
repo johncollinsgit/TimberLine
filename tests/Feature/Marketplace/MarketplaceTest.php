@@ -1163,6 +1163,7 @@ test('the operator launch checklist links each current blocker and keeps funds e
         ->assertSeeInOrder(['Operator', 'Approve studio pickup for this item.', 'Review pickup approval', 'Complete tax setup.', 'Review tax approval', 'Platform', 'Verify live Stripe payment callbacks before launch.', 'View callback checks'])
         ->assertSee('#launch-pilot-delivery', false)->assertSee('#launch-tax', false)->assertSee('markets-and-makers-connect.md#first-live-pilot', false)
         ->assertSeeText('Last funds check')->assertSeeText('Dec 21, 6:00 am EST')->assertSeeText('Check needed')
+        ->assertSeeText('Check marketplace funds')->assertSee('action="'.$launch.'/funds"', false)
         ->assertDontSee('name="channels[]"', false)->assertDontSeeText('Finish Stripe onboarding')->assertDontSeeText('Rehearse launch');
     $this->get($h.'/marketplace/operations?tab=payments&launch_review=1')->assertOk()
         ->assertSee('id="marketplace-checkout-settings"  open', false)->assertSee('id="launch-tax"', false);
@@ -1171,6 +1172,31 @@ test('the operator launch checklist links each current blocker and keeps funds e
         ->assertSessionHasErrors('channels');
     expect($settings->fresh()->checkout_enabled)->toBeFalse();
     Http::assertNothingSent();
+});
+
+test('only a marketplace operator can explicitly refresh the reserve without opening checkout', function (): void {
+    $operator = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    config(['marketplace.checkout_provider' => 'everbranch']);
+    $tenant = Tenant::create(['name' => 'Fixture Marketplace', 'slug' => 'fixture-marketplace']);
+    \App\Models\Marketplace\Store::create(['tenant_id' => $tenant->id, 'name' => 'Fixture Marketplace', 'host' => 'marketsandmakers.test', 'verified_at' => now()]);
+    $settings = app(MarketplaceAccess::class)->settings();
+    $settings->update(['checkout_enabled' => false]);
+    $launch = 'https://app.theeverbranch.test/marketplace/operations/launch';
+    $this->actingAs($operator)->post($launch.'/funds')->assertForbidden();
+
+    $operator->tenants()->attach($tenant->id, ['role' => 'owner', 'membership_active' => true]);
+    $funds = $this->mock(\App\Services\Marketplace\MarketplaceCashControl::class);
+    $pending = ['state' => 'review', 'waiting_for_reserve' => true, 'checked_at' => now()->toIso8601String(),
+        'message' => 'Check again after Stripe settles the deposit.',
+        'reserve_cents' => 0, 'refund_target_cents' => 50000, 'refund_pending_cents' => 50000];
+    $funds->shouldReceive('required')->andReturnTrue();
+    $funds->shouldReceive('refresh')->once()->andReturn($pending);
+    $funds->shouldReceive('status')->once()->andReturn($pending);
+    $funds->shouldReceive('configured')->once()->andReturnFalse();
+    $this->post($launch.'/funds')->assertRedirect($launch.'#launch-refund-reserve');
+    $this->get($launch)->assertOk()->assertSeeText('Deposit pending')
+        ->assertSeeInOrder(['Available', '$0.00', 'Required', '$500.00', 'Pending', '$500.00']);
+    expect($settings->fresh()->checkout_enabled)->toBeFalse();
 });
 
 test('ordinary terms require fresh consent only for native economic changes and preserve the original checkout', function () {
