@@ -709,6 +709,9 @@ it('saves a private photo draft once and submits the same product after delivery
     $photoUrl = $draft->editorImages()[0];
     $media = $this->get($photoUrl)->assertOk();
     expect($media->headers->hasCacheControlDirective('no-store'))->toBeTrue();
+    $preview = $base.'/listings/'.$draft->id.'/preview';
+    $this->get($preview)->assertOk()->assertSee('src="'.$photoUrl.'"', false)->assertDontSee($private)
+        ->assertSeeText('Price not set')->assertHeader('X-Robots-Tag', 'noindex, nofollow');
     if ($label = getenv('PRODUCT_SAVE_CAPTURE')) {
         $this->withVite();
         config(['marketplace.basket_design_preview' => true]);
@@ -724,6 +727,7 @@ it('saves a private photo draft once and submits the same product after delivery
 
     $other = Identity::create(['email' => 'other@example.test', 'active' => true]);
     $this->withSession(['marketplace_identity' => $other->id])->get($photoUrl)->assertForbidden();
+    $this->get($preview)->assertForbidden();
     $this->post($url, ['listing_id' => $draft->id, 'draft_revision' => $draft->revision, 'listing_action' => 'submit'])->assertForbidden();
     $this->withSession(['marketplace_identity' => $this->owner->id]);
     $details = ['listing_id' => $draft->id, 'draft_revision' => $draft->revision, 'listing_action' => 'submit',

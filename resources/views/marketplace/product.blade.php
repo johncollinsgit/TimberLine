@@ -2,6 +2,7 @@
 @section('title', $listing->title)
 @section('content')
 @php($productPreview = isset($previewBack))
+@php($productPhotos = $productPreview ? $listing->editorImages() : ($listing->images ?? []))
 <article class="market-shop shop-good">
     @if($productPreview)
         <div class="shop-good-preview">
@@ -17,19 +18,23 @@
     @endif
     <div class="shop-good-intro">
         <div class="product-gallery" data-product-photos @if($productPreview)data-private-gallery @endif>
-            @forelse($listing->images ?? [] as $image)
+            @forelse($productPhotos as $image)
                 <img class="shop-good-photo" src="{{ $image }}" alt="{{ $listing->title }}{{ $loop->first ? '' : ', detail '.$loop->iteration }}" @if(!$loop->first) loading="lazy" @endif>
             @empty
                 @if($productPreview)<p class="shop-good-no-photo">No product photos yet.</p>@endif
             @endforelse
-            @if(count($listing->images ?? []) > 1)
-                <button type="button" class="product-gallery-open" data-product-open-gallery aria-haspopup="dialog" hidden>{{ count($listing->images) }} photos</button>
+            @if(count($productPhotos) > 1)
+                <button type="button" class="product-gallery-open" data-product-open-gallery aria-haspopup="dialog" hidden>{{ count($productPhotos) }} photos</button>
             @endif
         </div>
         <div class="shop-good-summary">
             <div class="shop-good-title">
                 <h1>{{ $listing->title }}</h1>
-                <p class="detail-price">${{ number_format($listing->price_cents / 100, 2) }}</p>
+                @if($productPreview && $listing->status === 'draft' && $listing->price_cents === 0)
+                    <p class="detail-price">Price not set</p>
+                @else
+                    <p class="detail-price">${{ number_format($listing->price_cents / 100, 2) }}</p>
+                @endif
             </div>
             @if($listing->variant_label)<p>{{ $listing->variant_label }}</p>@endif
             @unless($productPreview)
