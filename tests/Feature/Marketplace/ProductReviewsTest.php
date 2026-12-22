@@ -1,6 +1,8 @@
 <?php
 
+use App\Models\Marketplace\EventPickupLine;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Membership;
@@ -12,6 +14,7 @@ use App\Models\User;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
@@ -83,7 +86,14 @@ test('a shopper can review a collected item separately from private feedback and
     $this->get($history)->assertNotFound();
     $this->post($this->url, $this->payload)->assertNotFound();
     config(['marketplace.product_reviews' => true]);
+    $pickup = EventPickupLine::create(['order_line_id' => $this->line->id, 'market_id' => 4,
+        'organizer_assignment_id' => 1, 'organizer_identity_id' => $this->vendor->id, 'status' => 'reserved',
+        'terms' => ['market' => 'Spring Market', 'terms' => 'Collect at the booth.', 'kind' => 'resellable', 'timezone' => 'America/New_York'],
+        'reminder_at' => now(), 'resolve_at' => now()->addDay()]);
     $this->get($history)->assertOk()->assertSeeText('No reviews yet.');
+    $this->get($this->receipt)->assertOk()->assertDontSeeText('Review item');
+    $this->postJson($this->url, $this->payload)->assertUnprocessable();
+    $pickup->update(['status' => 'collected', 'collected_at' => now()]);
     $save('receipt', $this->get($this->receipt)->assertOk()->assertSee('Review item')->assertSee('Report a problem'));
     $save('form', $this->get($this->url)->assertOk()->assertSee('Any rating earns one private stamp')->assertSee('Submit public review'));
     $this->post($this->answer, ['answer' => 'no'])->assertRedirect();
@@ -105,8 +115,9 @@ test('a shopper can review a collected item separately from private feedback and
     $save('published', $this->get($this->url)->assertOk()->assertSee('Review stamp earned')->assertSee('View my public review')->assertSee('?review='.$review->id.'#product-review-'.$review->id));
     $historyPage = $this->get($history)->assertOk()
         ->assertSeeText('Stamp earned')->assertSee($this->url)->assertDontSeeText($review->body);
+    $save('history-published', $historyPage);
     expect($historyPage->headers->get('Cache-Control'))->toContain('no-store', 'private');
-    $this->get($this->base.'/account')->assertSeeText('Review stamps')->assertSee($history);
+    $save('passport', $this->get($this->base.'/account')->assertSeeText('Review stamps')->assertSee($history));
     $page = $this->get($this->receipt)->assertOk()->assertSee('Your review')->assertSee('Remove answer');
     expect(substr_count($page->getContent(), 'Review stamp earned'))->toBe(1);
     $save('product', $this->get($this->shop)->assertOk()->assertSee($review->body)->assertSee('1 out of 5 stars')
@@ -124,11 +135,17 @@ test('a shopper can review a collected item separately from private feedback and
     $save('other', $this->get($this->shop)->assertOk()->assertSee('Report review')->assertDontSee('Manage my review'));
     $this->flushSession();
     $this->get($manage)->assertForbidden();
-    $this->get($history)->assertRedirect($this->base.'/account?role=customer&return_to=reviews');
+    $login = $this->base.'/account?role=customer&return_to=reviews';
+    $this->get($history)->assertRedirect($login);
+    $this->get($login)->assertOk()->assertSeeText('Sign in to see your reviews.')->assertDontSeeText($this->line->title);
     $this->get($this->shop)->assertOk()->assertSee($review->body)->assertDontSee('Manage my review')->assertDontSee('MB-1042')->assertDontSee($this->buyer->email);
+    IdentityFactor::create(['identity_id' => $this->buyer->id, 'version' => 1, 'password_hash' => Hash::make('local-only-example')]);
+    $this->post($this->base.'/account/password', ['role' => 'customer', 'return_to' => 'reviews',
+        'email' => $this->buyer->email, 'password' => 'local-only-example'])->assertRedirect($history);
+    $this->get($history)->assertOk()->assertSeeText('Stamp earned')->assertSee($this->url);
     $this->line->update(['refunded_quantity' => 2]);
     $this->withSession($this->asBuyer)->get($this->receipt)->assertOk()->assertDontSee('Review stamp earned')->assertSee('Your review');
-    $this->get($history)->assertOk()->assertSeeText('Stamp removed after full refund')->assertDontSeeText('Stamp earned');
+    $save('history-refunded', $this->get($history)->assertOk()->assertSeeText('Stamp removed after full refund')->assertDontSeeText('Stamp earned'));
     $this->get($this->shop)->assertOk()->assertSee($review->body);
     $save('refunded', $this->get($this->url)->assertOk()->assertDontSee('Review stamp earned')->assertSee('No stamp for a fully refunded item'));
     $this->get($this->shop)->assertDontSee('fully refunded')->assertDontSee('MB-1042')->assertSee('Manage my review')->assertDontSee('Report review');
@@ -287,9 +304,12 @@ test('the original shopper can correct a moderated review without duplicating it
     $edited = ['body' => 'I found the handle too small for everyday use.'] + $moderated + $this->payload;
 
     $edit = $this->url.'?edit=1';
+    $history = $this->base.'/account/reviews';
     $this->withSession(['marketplace_identity' => $this->vendor->id])->get($edit)->assertNotFound();
     $this->postJson($this->url, $edited)->assertNotFound();
     $this->withSession($this->asBuyer);
+    $save('history', $this->get($history)->assertOk()->assertSee($edit)
+        ->assertSeeText('Edit and resubmit')->assertDontSeeText($this->payload['body']));
     $save('status', $this->get($this->url)->assertOk()->assertSee('Edit and resubmit')->assertDontSee('Review stamp earned'));
     $save('edit', $this->get($edit)->assertOk()->assertSee('Personal information')->assertSee('Resubmit review')
         ->assertSee($this->payload['body'])->assertSee('name="revision" value="'.$moderated['revision'].'"', false));
@@ -298,6 +318,7 @@ test('the original shopper can correct a moderated review without duplicating it
 
     $this->line->update(['refunded_quantity' => $action === 'hide' ? 0 : 2]);
     $this->product->update(['status' => 'archived']);
+    $this->get($history)->assertOk()->assertSeeText('View review')->assertDontSee($edit);
     $this->postJson($this->url, $edited)->assertUnprocessable()->assertJsonValidationErrors('review');
     $this->product->update(['status' => 'approved']);
     $this->post($this->url, $edited)->assertRedirect($this->url);
@@ -306,6 +327,7 @@ test('the original shopper can correct a moderated review without duplicating it
         'id' => $id, 'rating' => 1, 'status' => 'pending', 'body' => $edited['body'],
     ]);
     $save('pending', $this->get($this->url)->assertOk()->assertSee('Awaiting moderation')->assertDontSee('Review stamp earned'));
+    $save('history-pending', $this->get($history)->assertOk()->assertSeeText('Awaiting moderation')->assertDontSeeText('Edit and resubmit'));
     $this->get($this->shop)->assertDontSee($edited['body'])->assertDontSee($this->payload['body']);
     $this->post($decision, ['action' => 'publish'] + $first)->assertConflict();
     $this->get($this->queue)->assertOk()->assertSee('Revised by shopper')->assertSee($edited['body'])->assertDontSee($this->payload['body']);

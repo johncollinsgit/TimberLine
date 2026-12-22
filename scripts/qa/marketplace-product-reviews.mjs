@@ -12,6 +12,8 @@ const form = fixture('form');
 const reviewUrl = new URL(receipt.match(/href="([^"]+\/lines\/\d+\/review)"/)[1]);
 const orderUrl = new URL(reviewUrl.href.split('/lines/')[0]);
 const productUrl = new URL('/products/cup', orderUrl);
+const accountUrl = new URL('/account', orderUrl);
+const historyUrl = new URL('/account/reviews', orderUrl);
 
 for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
@@ -44,8 +46,17 @@ for (const engine of [chromium, webkit]) {
                 if (state === 'correction-status' && url.pathname === reviewUrl.pathname && url.searchParams.has('edit')) {
                     return route.fulfill({contentType:'text/html', body:fixture('correction-edit')});
                 }
-                const body = url.pathname === productUrl.pathname ? fixture(state === 'other' ? 'other' : 'focused') :
-                    url.pathname === orderUrl.pathname ? receipt : state === 'form' ? form : fixture(state);
+                let body;
+                if (url.pathname === historyUrl.pathname) {
+                    const history = {'correction-status':'correction-history', 'correction-pending':'correction-history-pending'};
+                    body = fixture(history[state] ?? 'history-' + state);
+                } else if (url.pathname === accountUrl.pathname) {
+                    body = fixture('passport');
+                } else if (url.pathname === productUrl.pathname) {
+                    body = fixture(state === 'other' ? 'other' : 'focused');
+                } else {
+                    body = url.pathname === orderUrl.pathname ? receipt : state === 'form' ? form : fixture(state);
+                }
                 return route.fulfill({contentType:'text/html', body});
             }
             if (request.method() !== 'GET') return route.abort();
@@ -131,6 +142,12 @@ for (const engine of [chromium, webkit]) {
             state = 'published';
             await page.goto(reviewUrl.href);
             await page.getByText('Review stamp earned', {exact:false}).waitFor();
+            await page.getByRole('link', {name:'My reviews', exact:true}).tap();
+            await page.waitForURL(historyUrl.href);
+            await page.getByText('Stamp earned', {exact:true}).waitFor();
+            await fits();
+            await capture('history-published');
+            await page.getByRole('link', {name:/View review.*Speckled stoneware cup/}).tap();
             await page.locator('.review-sheet summary').tap();
             assert.ok(await page.getByRole('button', {name:'Remove permanently'}).isVisible());
             await page.getByRole('link', {name:'View order'}).tap();
@@ -165,6 +182,10 @@ for (const engine of [chromium, webkit]) {
             await page.getByText(/No stamp for a fully refunded item/).waitFor();
             assert.equal(await page.locator('.review-stamp').count(),0);
             await fits();
+            await page.getByRole('link', {name:'My reviews', exact:true}).tap();
+            await page.getByText('Stamp removed after full refund').waitFor();
+            await fits();
+            await capture('history-refunded');
             state = 'other';
             await page.goto(productUrl.href+'#product-reviews');
             assert.equal(await page.getByText('Manage my review').count(),0);
@@ -194,7 +215,14 @@ for (const engine of [chromium, webkit]) {
             assert.ok((await correct.boundingBox()).height >= 44);
             await fits();
             await capture('correction-status');
-            await correct.tap();
+            await page.goto(accountUrl.href);
+            await page.locator('#review-stamps').getByRole('link', {name:'My reviews'}).tap();
+            await page.waitForURL(historyUrl.href);
+            const correctFromHistory = page.getByRole('link', {name:/Edit and resubmit.*Speckled stoneware cup/});
+            assert.ok((await correctFromHistory.boundingBox()).height >= 44);
+            await fits();
+            await capture('history-needs-edit');
+            await correctFromHistory.tap();
             const submitCorrection = page.getByRole('button', {name:'Resubmit review'});
             await submitCorrection.waitFor();
             const consent = page.getByRole('checkbox', {name:'Publish without my name after moderation.'});
@@ -214,6 +242,10 @@ for (const engine of [chromium, webkit]) {
             assert.equal(submissions[2][1].get('rating'), '1');
             assert.equal(submissions[2][1].get('body'), 'I found the handle too small for everyday use.');
             assert.match(submissions[2][1].get('revision'), /^[1-9]\d*$/);
+            await page.getByRole('link', {name:'My reviews', exact:true}).tap();
+            await page.getByText('Awaiting moderation').waitFor();
+            assert.equal(await page.getByRole('link', {name:/Edit and resubmit/}).count(), 0);
+            await fits();
         }
         assert.deepEqual(errors, []);
         console.log(engine.name() + ' verified receipt, private help, review consent, reporting and moderation correction at four widths');
