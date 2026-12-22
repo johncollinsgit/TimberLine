@@ -6,11 +6,15 @@
     $stories = app(\App\Services\Marketplace\StudioStories::class);
     $destinations = $resolvedLinks ?? $stories->links($entry);
     $notice = isset($resolvedLinks) ? null : $stories->lineupNotice($entry, $destinations);
+    $cancelled = $destinations['event']['cancelled'] ?? false;
     $excerpt = $story['format'] === 'journal' && !($fullStory ?? false) && mb_strlen($entry->body) > 260;
 @endphp
-@if($notice)
-    <div class="lineup-note"><strong>Lineup changed</strong><p>{{ $notice }}</p></div>
-    @if($entry->body)
+@if($notice || $cancelled)
+    <div class="lineup-note">
+        <strong>{{ $cancelled ? 'Market canceled' : 'Lineup changed' }}</strong>
+        @unless($cancelled)<p>{{ $notice }}</p>@endunless
+    </div>
+    @if($notice && $entry->body)
         <details class="studio-original"><summary>Original post</summary><p class="preserve-lines">{{ $entry->body }}</p></details>
     @endif
 @elseif($formatLabel)<span class="studio-format">{{ $formatLabel }}</span>@endif
@@ -22,7 +26,7 @@
 @if($destinations)
     <div @class(['studio-links', 'studio-links-recap' => $story['format'] === 'recap'])>
         @foreach($destinations as $destination)
-            @if($notice && isset($destination['market']))
+            @if(($notice || $cancelled) && isset($destination['market']))
                 <a class="lineup-date" href="{{ $destination['url'] }}">
                     <span><b>{{ $destination['market'] }}</b>@foreach(explode(' · ', $destination['date']) as $part)<span>{{ $part }}</span>@endforeach</span>
                     <strong>Market details</strong>
