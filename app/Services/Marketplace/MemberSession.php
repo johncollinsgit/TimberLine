@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 
 class MemberSession
 {
-    public const SHOPPER_RETURN = '/^(?:following|orders|(?:comment|entry|receipt|again)-[1-9][0-9]{0,17})$/D';
+    public const SHOPPER_RETURN = '/^(?:following|orders|(?:comment|entry|receipt|again|film)-[1-9][0-9]{0,17})$/D';
 
     public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_store', 'return_clip', 'return_to'];
 
@@ -316,6 +316,15 @@ class MemberSession
             }
 
             [$target, $id] = explode('-', $community);
+            if ($target === 'film') {
+                $film = MakerVideo::published()->where('format', 'long')->find($id);
+                if (! $film || ! $film->isPlayable()) {
+                    return redirect()->route('marketplace.public.watch')->with('status', 'That video is no longer available.');
+                }
+
+                return redirect()->route('marketplace.public.watch.show', ['videoId' => $film->id, 'comments' => $film->id])
+                    ->withFragment('video-comments-'.$film->id);
+            }
             $entry = CommunityEntry::visible()->forParticipant($identity)->find($id);
             if (! $entry || ($target === 'comment' && $entry->parent_id)) {
                 return redirect()->route('marketplace.public.stories')->with('status', 'This discussion is no longer available.');

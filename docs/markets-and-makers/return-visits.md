@@ -100,6 +100,8 @@ Run MakerConversationsTest for an older reply, a prefetched page, retries, separ
 
 ## Opening video notifications
 
+**Sign in to comment** on a longer video reopens that video's discussion after sign-in. An explicit sign-in click from a native player keeps only the public video ID, edition and playback position in this tab for ten minutes. If the edition still matches, the cover offers **Play from** the saved time. Returning opens the discussion with playback paused and leaves the comment form empty. The continuation works without tab storage. It is separate from the Watch preference to remember viewing positions across visits.
+
 Show only the public display name and an excerpt of the current approved comment. Use the video's maker image if available. The notification list and its open action both check the recipient's inbox, current membership, blocks, edition, publication, playable media and comment settings. Messages stay separate. The open action is a CSRF-protected POST. The server chooses the target from the notice, clears that single unread flag and redirects to the existing public discussion URL. No notification key or account information goes into the shared URL. If the discussion disappears while the list is open, return to notifications with a short explanation. The public discussion permalink retains its existing behavior.
 
 Build Vite, then run VideoCommentsTest with BASKET_PREVIEW_FIXTURES=1. Run node scripts/qa/marketplace-video-alerts.mjs for shopper and maker trips at four widths in Chromium and WebKit. VIDEO_ALERT_OUTPUT sets the local capture prefix. Browser fixtures use a loopback redirect. The feature tests cover the real permission checks, read state, replay, moderation and selection of older answers.

@@ -2,11 +2,14 @@
 
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Membership;
 use App\Models\User;
 use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
@@ -73,6 +76,40 @@ test('video comments need consent and review and stay out of unrelated posts and
     $this->post($this->review.'/'.$item->id, ['action' => 'hide'])->assertRedirect();
     $this->get($this->page)->assertDontSeeText($item->body);
     $this->post($report, ['reason' => 'Hidden'])->assertNotFound();
+});
+
+test('signing in to a long film reopens its comments without submitting anything', function () {
+    $this->film->update(['format' => 'long']);
+    IdentityFactor::create(['identity_id' => $this->shopper->id, 'version' => 1, 'password_hash' => Hash::make('fictional-watch-only')]);
+    $export = function (string $name, $page) {
+        if (getenv('BASKET_PREVIEW_FIXTURES')) {
+            $directory = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($directory);
+            File::put($directory.'/video-alert-'.$name.'.html', $page->getContent());
+        }
+    };
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        config(['marketplace.basket_design_preview' => true]);
+        $this->withVite();
+    }
+    $intent = ['role' => 'customer', 'return_to' => 'film-'.$this->film->id];
+    $signin = $this->host.'/account?'.http_build_query($intent);
+    $password = $this->host.'/account/password';
+    $export('long-guest', $this->get($this->backToFilm)->assertOk()->assertSee($signin)->assertSee('data-film-login', false));
+    $export('long-signin', $this->get($signin)->assertOk()->assertSee('You’ll return to this video’s comments.')
+        ->assertSee('name="return_to" value="'.$intent['return_to'].'"', false));
+    $credentials = ['email' => $this->shopper->email, 'password' => 'fictional-watch-only'];
+    $this->post($password, $intent + ['password' => 'incorrect'] + $credentials)
+        ->assertRedirect($this->host.'/account?return_to=film-'.$this->film->id.'&role=customer')->assertSessionHasErrors('email');
+    $this->post($password, $intent + $credentials)->assertRedirect($this->backToFilm);
+    $export('long-returned', $this->get($this->backToFilm)->assertOk()->assertSee('data-video-thread class="watch-about"  open', false)
+        ->assertSee('data-public-comment', false)->assertDontSeeText($this->question['body']));
+    $this->assertDatabaseCount('marketplace_community_entries', 0);
+    $this->post($this->host.'/account/logout')->assertRedirect();
+    $this->film->update(['status' => 'pending']);
+    $this->post($password, $intent + $credentials)->assertRedirect($this->host.'/watch');
+    $this->assertDatabaseCount('marketplace_community_entries', 0);
+    Http::assertNothingSent();
 });
 
 test('comments remain bound to the exact public edition even across moderation, replay, and withdrawal', function () {

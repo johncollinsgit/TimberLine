@@ -133,6 +133,58 @@ async function checkLongReply(page, origin, width, engine) {
     assert.equal(await form.locator('textarea').inputValue(),'');
 }
 
+async function checkLongSignIn(page, origin, width, engine) {
+    const url = origin+'/watch/1?comments=1';
+    const signin = origin+'/account?role=customer&return_to=film-1';
+    const film = page.locator('video[data-watch-player]');
+    let signedIn = false;
+    for (const [path, fixture] of [[url, () => signedIn ? 'long-returned' : 'long-guest'],[signin, () => 'long-signin']]) {
+        await page.route(path, route => route.fulfill({contentType:'text/html; charset=utf-8',
+            body:html(fixture()).replaceAll('https://community-market.test', origin)}));
+    }
+    await page.route(origin+'/account/password', route => {
+        const fields = new URLSearchParams(route.request().postData());
+        assert.equal(fields.get('return_to'), 'film-1');
+        assert.equal(fields.get('role'), 'customer');
+        signedIn = true;
+        return route.fulfill({contentType:'text/html', body:'<script>location.replace("/watch/1?comments=1#video-comments-1")</script>'});
+    });
+    await page.goto(url);
+    await page.locator('[data-load-film]').click();
+    await page.waitForFunction(()=>document.querySelector('video[data-watch-player]')?.currentTime >= 2.05);
+    await film.evaluate(video => video.pause());
+    await page.getByRole('link', {name:'Sign in to comment'}).click();
+    await page.waitForURL(signin);
+    await page.waitForFunction(()=>JSON.parse(sessionStorage.getItem('mm.film.sign-in.v1'))?.at === '2');
+    await page.locator('input[name=email]').fill('nonpublic@example.test');
+    await page.locator('input[name=password]').fill('fictional-watch-only');
+    await page.getByRole('button',{name:'Sign in',exact:true}).click();
+    await page.waitForURL(url+'#video-comments-1');
+    await page.locator('[data-video-thread][open] [data-public-comment]').waitFor();
+    assert.equal(await film.count(),0);
+    assert.equal(await page.locator('textarea[name=body]').inputValue(),'');
+    assert.equal(await page.locator('input[name=promise]').isChecked(),false);
+    const play = page.locator('[data-load-film]');
+    await play.getByText('Play from 0:02',{exact:true}).waitFor();
+    assert.match(await play.textContent(), /Play from 0:02/);
+    if (engine===chromium && process.env.LONG_SIGNIN_OUTPUT) {
+        await play.scrollIntoViewIfNeeded();
+        await page.screenshot({path:process.env.LONG_SIGNIN_OUTPUT+'-'+width+'.png',animations:'disabled'});
+    }
+    await page.evaluate(()=>{
+        document.addEventListener('seeked', event => {
+            if (event.target.matches('video[data-watch-player]')) event.target.dataset.resumedAt = String(event.target.currentTime);
+        }, {capture:true});
+    });
+    await play.click();
+    await page.waitForFunction(()=>{
+        const time = Number(document.querySelector('video[data-watch-player]')?.dataset.resumedAt);
+        return time >= 1.9 && time < 2.6;
+    });
+    await page.reload();
+    assert.doesNotMatch(await play.textContent(), /Play from 0:02/);
+}
+
 for (const role of roles) {
     const inbox = '/account/notifications';
     const target = '/watch/1?comments=1&answer='+role.id;
@@ -210,7 +262,10 @@ for (const role of roles) {
                     await page.waitForURL(origin+inbox+'#video-notice-'+role.id);
                     await card.waitFor();
                     assert.deepEqual(writes,[url]);
-                    if (role.name==='maker') await checkLongReply(page,origin,width,engine);
+                    if (role.name==='maker') {
+                        await checkLongReply(page,origin,width,engine);
+                        await checkLongSignIn(page,origin,width,engine);
+                    }
                     assert.deepEqual(errors,[]);
                     await page.close();
                 }

@@ -2,6 +2,18 @@ import {attachPlayer, clock} from './marketplace-player.js';
 import {receiveNext} from './marketplace-autoplay.js';
 
 let stopCurrent = null;
+const signInPosition = 'mm.film.sign-in.v1';
+
+function takeSignInPosition(detail, params) {
+    if (!detail?.dataset.filmId || params.get('comments') !== detail.dataset.filmId) return null;
+    try {
+        const saved = JSON.parse(sessionStorage.getItem(signInPosition));
+        if (saved?.id !== detail.dataset.filmId) return null;
+        sessionStorage.removeItem(signInPosition);
+        if (saved.revision === detail.dataset.filmRevision && saved.until > Date.now() && /^\d{1,6}$/.test(saved.at)) return saved.at;
+    } catch { /* The discussion still opens without tab storage. */ }
+    return null;
+}
 
 export function mountFilm(stage, recordPlay, clip = null) {
     const cover = stage.querySelector('[data-load-film]');
@@ -12,7 +24,23 @@ export function mountFilm(stage, recordPlay, clip = null) {
     let counted = false;
     const bindings = clip ? new AbortController() : null;
     const params = new URL(location.href).searchParams;
-    const at = clip ? clip.start : params.get('t');
+    const at = clip ? clip.start : (params.get('t') ?? takeSignInPosition(detail, params));
+
+    if (!clip && detail?.dataset.filmId) {
+        detail.addEventListener('click', event => {
+            if (!event.target.closest('a[data-film-login]') || event.defaultPrevented
+                || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            const seconds = Math.floor(video?.currentTime);
+            try {
+                sessionStorage.removeItem(signInPosition);
+                if (!Number.isInteger(seconds) || seconds <= 0) return;
+                sessionStorage.setItem(signInPosition, JSON.stringify({
+                    id: detail.dataset.filmId, revision: detail.dataset.filmRevision,
+                    at: String(seconds), until: Date.now() + 600_000,
+                }));
+            } catch { /* The regular sign-in link still works. */ }
+        });
+    }
 
     function played() {
         if (!counted) {
@@ -64,8 +92,14 @@ export function mountFilm(stage, recordPlay, clip = null) {
                 video.currentTime = at;
             }, {once:true, signal:bindings.signal});
         } else if (detail && /^\d{1,6}$/.test(at)) {
-            video.addEventListener('loadedmetadata', () => {
-                if (Number(at) < video.duration) video.currentTime = Number(at);
+            const start = Number(at);
+            video.addEventListener('loadeddata', () => {
+                if (start <= 0 || start >= video.duration) return;
+                // WebKit can acknowledge an early seek before settling on the requested frame.
+                video.addEventListener('seeked', () => {
+                    if (video.currentTime < start - .5) video.currentTime = start;
+                }, {once:true});
+                video.currentTime = start;
             }, {once:true});
         }
         cover.hidden = true;

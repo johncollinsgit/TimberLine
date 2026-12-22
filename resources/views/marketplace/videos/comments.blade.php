@@ -5,7 +5,12 @@
     ['viewer' => $commentViewer, 'authors' => $commentAuthors, 'comments' => $filmComments, 'origin' => $clipOrigin, 'focus' => $focusAnswer, 'top' => $top] =
         app(\App\Services\Marketplace\VideoComments::class)->panel(request(), $video);
     $shortDiscussion = $shortDiscussion ?? false;
-    $commentLogin = route('marketplace.public.account', $shortDiscussion ? ['role' => 'customer', 'return_clip' => $video->id.'-comments'] : []);
+    $longDiscussion = $video->format === 'long';
+    $commentLogin = route('marketplace.public.account', match (true) {
+        $shortDiscussion => ['role' => 'customer', 'return_clip' => $video->id.'-comments'],
+        $longDiscussion => ['role' => 'customer', 'return_to' => 'film-'.$video->id],
+        default => [],
+    });
     $commentErrors = $errors->getBag('videoComment'.$video->id);
     $commentRetry = $commentErrors->any();
     $shopReply = $commentAuthors->has('maker:'.$video->maker_id);
@@ -64,7 +69,7 @@
             <div role="alert" tabindex="-1" data-comment-error hidden>
                 <span></span>
                 <a class="button secondary compact" data-check-comments href="{{ route('marketplace.public.community.mine') }}">My contributions</a>
-                <a class="button secondary compact" data-comment-login @if($shortDiscussion) data-clip-login @endif href="{{ $commentLogin }}">Sign in</a>
+                <a class="button secondary compact" data-comment-login @if($shortDiscussion) data-clip-login @elseif($longDiscussion) data-film-login @endif href="{{ $commentLogin }}">Sign in</a>
             </div>
             <label class="film-text"><span class="sr-only">Leave a comment</span>
                 <textarea name="body" rows="2" required maxlength="1500" placeholder="{{ $shortDiscussion ? 'Ask or comment…' : 'What caught your eye?' }}">{{ $commentRetry && is_string(old('body')) ? old('body') : '' }}</textarea>
@@ -102,7 +107,7 @@
         @if($shortDiscussion)
             <a class="button compact" data-clip-login href="{{ $commentLogin }}">Sign in to comment</a>
         @else
-            <p><a class="button secondary compact" href="{{ $commentLogin }}">Sign in to comment</a> or report a concern.</p>
+            <p><a class="button secondary compact" @if($longDiscussion) data-film-login @endif href="{{ $commentLogin }}">Sign in to comment</a></p>
         @endif
     @endif
     @forelse($filmComments as $comment)

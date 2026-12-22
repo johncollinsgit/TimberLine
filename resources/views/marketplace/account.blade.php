@@ -55,6 +55,7 @@
                 'orders' => 'Sign in to see your orders.',
                 'receipt' => 'Sign in to see your receipt.',
                 'again' => 'Shop again · Check today’s prices and availability.',
+                'film' => 'You’ll return to this video’s comments.',
                 'following' => 'You’ll return to Following.',
                 default => 'You’ll return to the discussion.',
             } }}</p>
