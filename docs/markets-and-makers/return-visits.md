@@ -293,6 +293,8 @@ From Bring your shop, an owner can open Add a product or preview a website. An e
 
 The product editor puts photos first. A compatible phone can combine camera shots and library files, preview them locally and remove individual selections. Public image links remain optional. The six-image limit includes both sources. The server checks delivery and assignment before storing uploads. A successful submission enters review. A failed server submission restores the text and requests the files again.
 
+Submitting a new product opens its exact record. An unchanged retry opens the same record and reuses the first upload. The same form cannot silently create another product or overwrite a product after it was submitted. A listing stays hidden while awaiting first review.
+
 Build the app and run BringShopTest with MAKER_PHOTO_FIXTURES=1, then run node scripts/qa/marketplace-maker-intake.mjs. The browser check feeds files into both controls and inspects the submitted multipart request. The HTTP test verifies actual private listing state, scoped storage and preservation of a separate import. Physical camera capture requires a device.
 
 ## Return from a Shopify receipt

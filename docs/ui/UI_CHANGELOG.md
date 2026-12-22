@@ -34,6 +34,11 @@ When the last pickup option closes on an open page, the item leaves the subtotal
 
 **Back to video** returns shoppers to the featured product and the moment they paused after asking the maker a private question. Canceling still takes them back to the product. The return button only appears in a conversation opened from the Short.
 
+## Maker & Basket · Product submission recovery · December 22, 2026
+
+- After a first product save, open that product and show its review status.
+- Replaying the same upload keeps a single saved product and photo set.
+
 ## Maker & Basket · Photo recovery · December 21, 2026
 
 When a maker or organizer reopens an unfinished post that had a photo, the editor shows **Reattach** and **Skip photo**. Editing text and refreshing again keep the reminder. The author can still submit a text-only post after choosing Skip photo. Market details wrap more evenly on phones.

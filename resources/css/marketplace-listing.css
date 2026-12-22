@@ -9,8 +9,25 @@
 .mm-console .listing-entry details { margin:0; padding:0; border:0; background:none }
 .mm-console .listing-entry details summary { display:flex; align-items:center; gap:8px; list-style:none; cursor:pointer; min-height:44px; padding:0; font-size:14px; font-weight:550 }
 .mm-console .listing-entry details summary::-webkit-details-marker { display:none }
-.mm-console .listing-entry details summary::after { content:"+"; font:500 21px/1 var(--sans,sans-serif) }
-.mm-console .listing-entry details[open] summary::after { content:"−" }
+.mm-console .listing-entry details summary::after,.listing-first-review > details > summary::after {
+    content:"";width:10px;height:10px;flex:none;border:solid currentColor;border-width:0 2px 2px 0;
+    margin-inline:3px;transform:translateY(-2px) rotate(45deg)
+}
+.mm-console .listing-entry details[open] summary::after,.listing-first-review > details[open] > summary::after {transform:translateY(2px) rotate(225deg)}
+.listing-first-review .listing-review-product {display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:start;padding-block:4px 10px}
+.listing-first-review .listing-review-product .ms-photo {width:56px;height:56px}
+.listing-first-review .listing-review-product :is(h3,p) {margin:0}
+.listing-first-review .listing-review-product h3 {font-size:1.06rem}
+.listing-first-review .listing-review-product p {font-size:.85rem;line-height:1.35;color:#566459;margin-top:3px}
+.listing-first-review > details > summary {min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:10px;list-style:none}
+.listing-first-review > details > summary::-webkit-details-marker {display:none}
+.record-dialog .listing-first-review > details {margin:0;padding:0}
+.record-dialog .listing-first-review > details > summary {padding:0}
+.record-dialog .listing-first-review > .inline-actions {margin:6px 0}
+.record-dialog .listing-first-review > .inline-actions form {margin:0}
+.record-dialog .listing-first-review > .inline-actions button {min-height:44px}
+.record-dialog:has(.listing-first-review) .record-bar :is([data-step]:disabled,[data-position]:has(+ [data-step]:disabled)) {display:none}
+
 .mm-console .listing-entry .listing-media { background:#f6f6f0; padding:12px 12px 0; border-radius:12px }
 .mm-console .listing-entry .listing-media small { display:block; color:#576159; font-size:12px; margin:7px 0 0 }
 .mm-console .listing-media [role=alert]:not(:empty) { display:block; font-size:14px; color:#993c27; padding-bottom:10px }

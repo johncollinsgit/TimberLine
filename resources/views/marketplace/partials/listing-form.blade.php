@@ -12,7 +12,11 @@
 @endphp
 <form action="/maker/{{ $maker->id }}/listings" method="post" enctype="multipart/form-data" class="form-grid listing-entry" data-listing-entry>
     @csrf
-    @if($editing)<input type="hidden" name="listing_id" value="{{ $editing->id }}">@endif
+    @if($editing)
+        <input type="hidden" name="listing_id" value="{{ $editing->id }}">
+    @else
+        <input type="hidden" name="submission_id" value="{{ $restoring && is_string(old('submission_id')) && Str::isUuid(old('submission_id')) ? old('submission_id') : (string) Str::uuid() }}">
+    @endif
     @if($restoring)
         <div class="notice error full" role="alert">
             <strong>Check your product</strong>
