@@ -32,13 +32,26 @@ final class MakerQuality
         $window = $this->window();
         $team = Membership::where('maker_id', $maker->id)->pluck('identity_id');
         $orders = $timed = $onTime = 0;
+        $shipped = $carrierScanned = 0;
         $buyers = [];
         foreach ($this->qualifyingOrders($maker, $window, $team)->chunk(100) as $batch) {
             $ready = $this->readyTimes($batch->flatMap(fn ($row) => $row['lines']->pluck('id'))->collect());
             foreach ($batch as $row) {
                 $orders++;
+                ['order' => $order, 'lines' => $lines] = $row;
                 $buyers[$row['order']->identity_id] = true;
-                $result = $this->orderTiming($row['lines'], $ready);
+                if ($order->group_key === 'shipping') {
+                    $shipped++;
+                    $tracking = $order->fulfillment_details['fedex_tracking'] ?? [];
+                    if ($lines->every(function ($line) use ($tracking) {
+                        $packages = collect($tracking[$line->id] ?? []);
+
+                        return $packages->isNotEmpty() && $packages->every(fn ($package) => ! empty($package['first_carrier_scan_at']));
+                    })) {
+                        $carrierScanned++;
+                    }
+                }
+                $result = $this->orderTiming($lines, $ready);
                 if ($result !== null) {
                     $timed++;
                     $onTime += (int) $result;
@@ -50,7 +63,7 @@ final class MakerQuality
         $weeks = $this->helpfulWeeks($maker, $window, $team);
         $meets = $orders >= 10 && $shoppers >= 5 && $weeks >= 3 && $timed === $orders && 100 * $onTime >= 95 * $timed;
 
-        return compact('orders', 'shoppers', 'weeks', 'timed', 'onTime', 'meets');
+        return compact('orders', 'shoppers', 'weeks', 'timed', 'onTime', 'meets', 'shipped', 'carrierScanned');
     }
 
     public function timingRecords(Maker $maker, ?string $number = null, ?int $orderId = null): Collection

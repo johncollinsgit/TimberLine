@@ -132,6 +132,26 @@ it('excludes missing evidence, internal activity, review holds and unfinished li
     expect(($this->snapshot)()['timed'])->toBe(0);
 });
 
+it('shows shipping scan coverage only when every retained package has a recorded scan', function () {
+    $this->order->update(['group_key' => 'shipping']);
+    $this->line->update(['tracking_number' => 'MAKER123']);
+    expect(($this->snapshot)())->toMatchArray(['shipped' => 1, 'carrierScanned' => 0, 'timed' => 0]);
+    $this->withSession($this->ownerSession)->get($this->url)->assertOk()->assertSeeText('Shipped orders with carrier scans')->assertSeeText('0 of 1');
+    ($this->fixture)($this->url, 'scan-before');
+
+    $packages = [$this->line->id => [
+        ['number' => '1234567890', 'status' => 'delivered', 'first_carrier_scan_at' => now()->subHour()->toIso8601String()],
+        ['number' => '1234567892', 'status' => 'in_transit'],
+    ]];
+    $this->order->update(['fulfillment_details' => ['fedex_tracking' => $packages]]);
+    expect(($this->snapshot)())->toMatchArray(['shipped' => 1, 'carrierScanned' => 0, 'timed' => 0]);
+    $packages[$this->line->id][1]['first_carrier_scan_at'] = now()->subMinutes(30)->toIso8601String();
+    $this->order->update(['fulfillment_details' => ['fedex_tracking' => $packages]]);
+    expect(($this->snapshot)())->toMatchArray(['shipped' => 1, 'carrierScanned' => 1, 'timed' => 0]);
+    $this->get($this->url)->assertOk()->assertSeeText('1 of 1')->assertSeeText('Shipping timing is unscored.');
+    ($this->fixture)($this->url, 'scan-after');
+});
+
 it('restricts access and preserves a private human review across refreshes and retries', function () {
     config(['marketplace.top_maker_preview' => false]);
     $this->withSession($this->ownerSession)->get($this->url)->assertNotFound();
