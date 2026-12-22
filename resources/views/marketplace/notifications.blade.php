@@ -30,7 +30,7 @@
         </details>
         @if(session('study_result'))<p role="status">{{ session('study_result') }}</p>@endif
         @if($study ?? null)
-            <details class="notice-video" id="return-study">
+            <details class="notice-video" id="return-study" @if(session('study_private_changed')) open @endif>
                 <summary>Shopping study · {{ $study['joined'] ? 'Joined' : 'Optional' }}</summary>
                 <p>For 90 days, share visit days, shop suggestions, reply opens and order issues. We compare public replies, orders, refunds, blocks and muted alerts.</p>
                 <p>The team sees totals. No messages or card details. Leave anytime to erase study data.</p>
@@ -41,6 +41,19 @@
                         {{ $study['joined'] ? 'Leave and erase study data' : 'Join the study' }}
                     </button>
                 </form>
+                @if($study['privateReplies'] || $study['canEnablePrivate'])
+                    <div class="notice-study-option">
+                        <p><strong>Private product questions</strong><br>Optional. Share reply times and when you open a reply. Message text stays private.</p>
+                        <form method="post" action="{{ route('marketplace.public.account.notifications.study') }}">
+                            @csrf
+                            <input type="hidden" name="version" value="{{ $study['version'] }}">
+                            <input type="hidden" name="scope" value="private_replies">
+                            <button class="button compact secondary" name="enabled" value="{{ $study['privateReplies'] ? 0 : 1 }}">
+                                {{ $study['privateReplies'] ? 'Stop and erase reply data' : 'Count my private replies' }}
+                            </button>
+                        </form>
+                    </div>
+                @endif
             </details>
         @endif
     @endunless
