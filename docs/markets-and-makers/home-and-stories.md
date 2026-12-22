@@ -78,3 +78,7 @@ and `public-navigation.spec.ts`. The browser uses rendered fictional fixtures an
 blocks external requests. These checks establish layout, routing and access
 behavior; they do not establish real email delivery, OAuth, payment or shipping
 acceptance. Use a physical phone for final production acceptance after deployment.
+
+### Find an unsent post
+
+**My posts → Unsent posts** lists drafts from this tab for the signed-in maker’s shops and organizer’s dates. Continue draft opens the existing editor with the original choices. A roster introduction returns to the same maker. A submitted or expired draft stays out of this list. Draft text remains in the editor. With the studio recovery fixtures, run `node scripts/qa/marketplace-unsent-posts.mjs` to test that handoff.
