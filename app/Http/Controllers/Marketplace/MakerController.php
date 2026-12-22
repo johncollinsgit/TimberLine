@@ -211,9 +211,14 @@ class MakerController extends Controller
         }
 
         if ($request->filled('submission_id')) {
-            return redirect()->route('marketplace.public.maker.dashboard', [
+            $target = route('marketplace.public.maker.dashboard', [
                 'id' => $maker->id, 'tab' => 'products', 'detail' => 'product-'.$listing->id,
-            ], 303)->withFragment('product-'.$listing->id);
+            ], false).'#product-'.$listing->id;
+            if ($request->expectsJson()) {
+                return response()->json(['url' => $target])->header('Cache-Control', 'private, no-store');
+            }
+
+            return redirect()->to($target, 303);
         }
 
         return back()->with('status', 'Listing saved for review.');

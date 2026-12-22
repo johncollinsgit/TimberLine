@@ -48,6 +48,11 @@
 .mm-console .listing-delivery .check { display:flex; flex-direction:row; align-items:center; min-height:44px; gap:9px }
 .mm-console .listing-delivery .check input { width:20px; height:20px; margin:0 }
 .mm-console .listing-entry button.button { width:100%; min-height:46px; font-size:15px }
+.mm-console .listing-save-feedback:not([hidden]) { margin-bottom:10px; padding:10px 12px; border-radius:10px; border:1px solid #d4baa4; background:#fdf5ea; color:#6d3927; font-size:.9rem; line-height:1.4 }
+.mm-console .listing-save-feedback ul:not([hidden]) { margin:4px 0 0; padding-inline-start:18px }
+.mm-console .listing-save-feedback a:not([hidden]) { margin-top:8px; min-height:44px }
+.mm-console [data-listing-save-progress]:empty { display:none }
+.mm-console [data-listing-save-progress] { margin:0 0 8px }
 .mm-console .listing-entry :is(input,button,textarea,summary) { scroll-margin-bottom:105px }
 @media(max-width:360px){ .mm-console #new-product{padding:10px} .mm-console .listing-picks .listing-choose { padding:5px 3px; gap:4px; white-space:nowrap; font-size:13px } }
 .mm-console #products:has(#new-product[open]) > [data-empty-shop] { display:none }

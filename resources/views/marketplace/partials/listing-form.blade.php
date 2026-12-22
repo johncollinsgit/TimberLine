@@ -80,7 +80,16 @@
         @endif
     </fieldset>
     <div class="full">
-        <button class="button">{{ $editing ? 'Save changes for review' : 'Submit listing for review' }}</button>
+        @unless($editing)
+            <div data-listing-save-feedback class="listing-save-feedback" role="alert" tabindex="-1" hidden>
+                <strong></strong>
+                <ul hidden></ul>
+                <a data-listing-reopen href="{{ route('marketplace.public.maker.dashboard', ['id' => $maker->id, 'tab' => 'products']) }}" target="_blank" rel="noopener" class="button secondary compact" hidden>Open Products in a new tab</a>
+                <a data-listing-sign-in href="{{ route('marketplace.public.account', ['role' => 'maker', 'maker' => $maker->slug]) }}" target="_blank" rel="noopener" class="button secondary compact" hidden>Sign in</a>
+            </div>
+            <p data-listing-save-progress role="status"></p>
+        @endunless
+        <button class="button" type="submit" data-listing-save>{{ $editing ? 'Save changes for review' : 'Submit listing for review' }}</button>
         @if($editing)<p class="fine-print">Changes need review. Paid orders keep their original terms.</p>@endif
     </div>
 </form>

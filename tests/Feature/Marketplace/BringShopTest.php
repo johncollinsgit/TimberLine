@@ -518,20 +518,27 @@ it('reopens the first saved product after a retry without duplicating its photos
     $this->from($products)->post($base.'/listings', [...$draft, 'shipping' => '0', 'photos' => [$photo()]])->assertSessionHasErrorsIn('listing', 'shipping');
     expect(Listing::count())->toBe(0);
     $invalid = $this->get($products)->assertOk();
-    $saved = $this->from($products)->post($base.'/listings', $draft + ['photos' => [$photo()]]);
+    $capture($invalid, 'invalid');
+    $ui = ['Accept' => 'application/json'];
+    $this->post($base.'/listings', [...$draft, 'shipping' => '0', 'photos' => [$photo()]], $ui)
+        ->assertUnprocessable()->assertJsonValidationErrors('shipping');
+    expect(Listing::count())->toBe(0);
+    $saved = $this->from($products)->post($base.'/listings', $draft + ['photos' => [$photo()]], $ui);
     $listing = Listing::sole();
     $target = $products.'&detail=product-'.$listing->id.'#product-'.$listing->id;
-    if ($saved->status() === 302) {
-        $capture($this->get($products)->assertOk(), 'result');
-    }
-    $saved->assertStatus(303)->assertRedirect($target);
+    $saved->assertOk()->assertExactJson(['url' => Str::after($target, 'https://marketsandmakers.test')]);
+    expect($saved->headers->get('Cache-Control'))->toContain('private', 'no-store');
     $invalid->assertSee('value="'.$draft['submission_id'].'"', false);
     $this->post($base.'/listings', $draft + ['photos' => [$photo()], 'variant_label' => null, 'lead_time' => null, 'image_urls' => null])
         ->assertStatus(303)->assertRedirect($target);
+    $this->post($base.'/listings', $draft + ['photos' => [$photo()]], $ui)
+        ->assertOk()->assertExactJson(['url' => Str::after($target, 'https://marketsandmakers.test')]);
     $result = $this->get($target)->assertOk()->assertSeeText('Ash mug')->assertSee('In review · Hidden from the shop', false);
     $capture($result, 'result');
     $this->post($base.'/listings', [...$draft, 'title' => 'Changed after saving', 'photos' => [$photo()]])
         ->assertSessionHasErrorsIn('listing', 'submission_id');
+    $this->post($base.'/listings', [...$draft, 'title' => 'Changed after saving', 'photos' => [$photo()]], $ui)
+        ->assertUnprocessable()->assertJsonValidationErrors('submission_id');
     expect(Listing::count())->toBe(1)->and(Listing::sole()->title)->toBe('Ash mug')
         ->and(Operation::where('kind', 'mm_product_submission')->count())->toBe(1)
         ->and(\Illuminate\Support\Facades\Storage::disk('public')->allFiles())->toHaveCount(1);
