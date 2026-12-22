@@ -73,13 +73,22 @@ function questionProduct(ref) {
 export function questionReturn(link) {
     const maker = makerRoom(location);
     const ref = document.referrer && new URL(document.referrer);
-    const visit = take('question');
-    if (!maker || maker !== visit?.maker || ref?.origin !== location.origin) return;
-    const {product, playback, submitted} = visit;
-    if (submitted ? ref.pathname !== location.pathname : ref.pathname !== product) return;
+    if (!maker || ref?.origin !== location.origin) return;
     const room = link.closest('.chat-room');
     const draft = room.querySelector('form.mm-ask-item');
-    if (!submitted && draft?.querySelector('.mm-thread-item')?.pathname !== product) return;
+    const questionItem = draft?.querySelector('.mm-thread-item')?.pathname;
+    let visit = take('question');
+    // A shopper may submit from the server-rendered product before its module loads.
+    if (!visit && questionItem === ref.pathname) {
+        const pending = take('product');
+        if (pending?.path === questionItem) {
+            visit = {step:'question', maker, product:questionItem, playback:pending.playback};
+        }
+    }
+    if (maker !== visit?.maker) return;
+    const {product, playback, submitted} = visit;
+    if (submitted ? ref.pathname !== location.pathname : ref.pathname !== product) return;
+    if (!submitted && questionItem !== product) return;
 
     link.href = '/watch/' + playback.clip;
     link.hidden = false;
