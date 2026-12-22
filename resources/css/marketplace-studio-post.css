@@ -27,6 +27,14 @@
 .studio-post .studio-tools:has([data-skip-photo]:not([hidden])) .studio-choose { background:#194834; color:white; border-color:#194834 }
 .studio-post .studio-photo { padding:0 }
 .studio-photo img { width:100%; max-height:240px; object-fit:contain; border-radius:10px; background:#eef2e8 }
+.studio-photo[data-photo-fields]:has(img:not([hidden])) {
+    grid-template-columns:clamp(96px,28vw,170px) minmax(0,1fr);
+    align-items:start;
+    gap:10px;
+}
+.studio-photo[data-photo-fields] img { height:clamp(110px,28vw,150px) }
+.studio-photo-details { display:grid; gap:7px; min-width:0 }
+.studio-photo-details button { justify-self:start; padding-inline:12px }
 .studio-post :is(select,textarea,input:not([type])) { color:#183d30; min-height:46px; min-width:0; width:100%; padding:10px; font:400 16px/1.4 var(--sans); border:1px solid #acbead; background:white; border-radius:10px; text-overflow:ellipsis }
 .studio-post .button { min-height:47px; background:#13392c; font-size:16px; border-radius:11px }
 .studio-post .studio-help { text-align:center; margin-top:-5px }

@@ -111,8 +111,10 @@
                 </div>
                 <div class="studio-photo" data-photo-fields>
                     <img data-photo-preview hidden alt="Selected photo">
-                    <label>Describe your photo<input name="alt" maxlength="200" value="{{ $prior('alt') }}" placeholder="What’s in the picture?"></label>
-                    <button type="button" class="studio-btn" data-remove-photo hidden>Remove photo</button>
+                    <div class="studio-photo-details">
+                        <label>Describe your photo<input name="alt" maxlength="200" value="{{ $prior('alt') }}" placeholder="What’s in the picture?"></label>
+                        <button type="button" class="studio-btn" data-remove-photo hidden>Remove photo</button>
+                    </div>
                 </div>
             @endif
             @if(!$direct && !$writingForShop && $vendors->isNotEmpty())
@@ -158,5 +160,5 @@
     </form>
 </section>
 @push('scripts')
-    @include('marketplace.community.story-draft')
+    @vite('resources/js/marketplace-story-draft.js')
 @endpush

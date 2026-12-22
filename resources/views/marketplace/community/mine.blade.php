@@ -6,15 +6,9 @@
         <h1>My posts</h1><a class="button compact secondary" href="{{ route('marketplace.public.stories') }}">Browse stories</a>
     </header>
     @if(session('story_receipt'))
+        <span hidden data-story-receipt="{{ session('story_key') }}"></span>
         @push('scripts')
-            <script>
-                try {
-                    const key = @json(session('story_key'));
-                    for (const name of Object.keys(sessionStorage)) {
-                        if (name.startsWith('mm:story:') && JSON.parse(sessionStorage.getItem(name))?.key === key) sessionStorage.removeItem(name);
-                    }
-                } catch {}
-            </script>
+            @vite('resources/js/marketplace-story-draft.js')
         @endpush
     @endif
     @forelse($entries as $entry)
