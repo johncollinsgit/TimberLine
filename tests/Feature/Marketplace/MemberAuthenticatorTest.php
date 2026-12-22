@@ -58,7 +58,8 @@ test('ordinary account activity leaves the separate three-link sign-in allowance
     $this->post($url, $data)->assertRedirect();
     $count = LoginLink::count();
     $limited = $this->post($url, $data)->assertStatus(429)->assertHeader('Retry-After')
-        ->assertSee('try again in 10 minutes')->assertSee('role=maker');
+        ->assertSeeText('Try again in 10 minutes.')->assertSeeText('Back to sign-in')
+        ->assertViewHas('retryUrl', $this->host.'/account?role=maker&access=email');
     expect(LoginLink::count())->toBe($count);
     $this->travel((int) $limited->headers->get('Retry-After') + 1)->seconds();
     $this->post($url, $data)->assertRedirect();

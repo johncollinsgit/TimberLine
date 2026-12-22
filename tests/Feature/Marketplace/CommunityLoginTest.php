@@ -3,6 +3,7 @@
 use App\Mail\MarketplaceSignInMail;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\IdentityFactor;
+use App\Models\Marketplace\LoginLink;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
@@ -32,6 +33,40 @@ beforeEach(function () {
     Route::setRoutes($routes);
     Mail::fake();
     $this->withoutVite();
+});
+
+test('distinct people can join from the same market network with a bounded signup allowance', function () {
+    $maker = $this->site.'/join/maker';
+    $organizer = $this->site.'/join/organizer';
+    foreach (range(1, 12) as $person) {
+        $this->post($person === 1 ? $organizer : $maker, ['email' => "table-{$person}@example.test"])->assertRedirect();
+    }
+    $this->post($maker, ['email' => 'extra-table@example.test'])->assertTooManyRequests()
+        ->assertHeader('Retry-After')->assertHeader('Cache-Control', 'no-store, private')
+        ->assertSeeText('This network has reached its link limit.')->assertSee($maker)->assertSeeText('Back to sign-up');
+
+    Mail::assertSentCount(12);
+    expect(LoginLink::count())->toBe(12);
+
+    $this->travel(11)->minutes();
+    $this->post($maker, ['email' => 'extra-table@example.test'])->assertRedirect();
+    Mail::assertSentCount(13);
+});
+
+test('sign-in and sign-up share one retry allowance per normalized email address', function () {
+    $email = 'maker-retry@example.test';
+    Identity::create(['email' => $email, 'active' => true]);
+    $maker = $this->site.'/join/maker';
+    $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.10'])->post($maker, ['email' => strtoupper($email)])->assertRedirect();
+    $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.11'])->post($this->site.'/account/link', ['email' => $email, 'entry' => 'signin'])->assertRedirect();
+    $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.12'])->post($maker, ['email' => $email])->assertRedirect();
+    $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.13'])->post($maker, ['email' => ' '.$email.' '])->assertTooManyRequests()
+        ->assertSeeText('Check your inbox for the latest link.')->assertSee($maker);
+
+    Mail::assertSentCount(3);
+    expect(LoginLink::where('email', $email)->count())->toBe(3);
+    $this->post($maker, ['email' => 'different-maker@example.test'])->assertRedirect();
+    Mail::assertSentCount(4);
 });
 
 test('community providers reuse the registered callback and link a confirmed inbox once', function (string $provider) {
