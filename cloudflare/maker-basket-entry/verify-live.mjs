@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 const alias = 'https://makerandbasket.com';
 const primary = 'https://marketsandmakers.com';
 const item = '/shop/goods/modern-forestry-nmeiji/candle-wick-trimmer';
+const recruitment = ['/join', '/join/shopper', '/join/maker', '/join/organizer', '/invite', '/invite/market'];
 const pages = ['/', '/shop', '/markets', '/makers', '/stories', '/market-feed', '/watch', '/sell', '/seller-fees',
     '/makers/modern-forestry-nmeiji', '/markets/spring-fair', '/products/wick-trimmer', '/shop/category/candle-care', item, '/watch/27'];
 
@@ -30,7 +31,14 @@ async function check(path, method, status, destination = null) {
 for (const path of [item, '/account']) {
     await check(path, 'GET', path === item ? 302 : 404, path === item ? primary + path + '#' : null);
 }
-console.log('Product link and excluded account path passed.');
+for (const path of recruitment) {
+    for (const method of ['GET', 'HEAD']) await check(path, method, 302, primary + path + '#');
+    const response = await fetch(primary + path, {redirect: 'manual', signal: AbortSignal.timeout(10000)});
+    assert.equal(response.status, 200, path);
+    assert.match(await response.text(), /Maker &(?:amp;)? Basket/);
+}
+await check('/join/maker?test=1', 'GET', 404);
+console.log('Product and recruitment links passed. Account and contextual signup links remain at the primary site.');
 if (!process.argv.includes('--detail-only')) {
     for (const path of pages) {
         for (const method of ['GET', 'HEAD']) await check(path, method, 302, primary + path + '#');

@@ -1,7 +1,10 @@
-// Keep in step with MarketplaceBasketAlias. The alias never opens a session or fetches the origin.
+// Discovery paths match MarketplaceBasketAlias. The Worker also handles public recruitment links.
 const alias = 'https://makerandbasket.com';
 const primary = 'https://marketsandmakers.com';
-const pages = new Set(['/', '/shop', '/markets', '/makers', '/stories', '/market-feed', '/watch', '/sell', '/seller-fees']);
+const pages = new Set([
+    '/', '/shop', '/markets', '/makers', '/stories', '/market-feed', '/watch', '/sell', '/seller-fees',
+    '/join', '/join/shopper', '/join/maker', '/join/organizer', '/invite', '/invite/market',
+]);
 const slug = '[a-z0-9][a-z0-9-]{0,149}';
 const detail = new RegExp('^/(?:(?:makers|markets|products|shop/category)/' + slug +
     '|shop/goods/' + slug + '/' + slug + '|watch/[1-9][0-9]{0,17})$');

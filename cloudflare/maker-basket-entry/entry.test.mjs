@@ -39,6 +39,21 @@ test('GET and HEAD keep public destinations, without a new session', () => {
     }
 });
 
+test('public recruitment links preserve the chosen role and leave signup submissions at the primary site', () => {
+    for (const path of ['/join', '/join/shopper', '/join/maker', '/join/organizer', '/invite', '/invite/market']) {
+        for (const method of ['GET', 'HEAD']) {
+            const response = render(path, {method});
+            check(response, path);
+            assert.equal(response.body, null);
+        }
+        check(render(path, {method: 'POST', body: 'fixture'}));
+        check(render(path + '?event=42'));
+    }
+    for (const path of ['/join/admin', '/join/maker/auth/google', '/invite/market/private', '/join/maker?signature=fixture']) {
+        check(render(path));
+    }
+});
+
 test('wrong hosts, unlisted pages, private links and callback requests stop at the edge', () => {
     for (const host of ['http://makerandbasket.com', 'https://makerandbasket.com:8043', 'https://www.makerandbasket.com', primary]) {
         check(handle(new Request(host + '/shop'), mark));
@@ -97,5 +112,7 @@ test('acceptance script checks the public contract without contacting a provider
         return handle(new Request(url, options), mark);
     });
     await import('./verify-live.mjs');
-    assert.equal(primaryPaths.length, 4);
+    for (const path of ['/join/maker', '/join/organizer', '/invite/market']) {
+        assert.ok(primaryPaths.includes(primary + path));
+    }
 });
