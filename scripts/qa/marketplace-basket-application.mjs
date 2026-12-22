@@ -96,6 +96,11 @@ for (const engine of [chromium, webkit]) {
             assert.equal(await page.locator('.review-entry[open]').count(), 1);
             assert.ok(await selected.getByRole('button', {name: 'Offer a space'}).isVisible());
             await measure('#review');
+            const search = page.getByRole('searchbox', {name: 'Find a shop'});
+            await search.fill('does not match');
+            assert.ok(await page.getByText('No applications match those filters.').isVisible());
+            await search.clear();
+            assert.ok(await selected.getByRole('button', {name: 'Offer a space'}).isVisible());
             if (capture) await page.screenshot({path: output + '-selected-' + width + '.png', animations:'disabled'});
             console.log(engine.name(), width, 'application, inbox link and focused organizer review passed');
         }

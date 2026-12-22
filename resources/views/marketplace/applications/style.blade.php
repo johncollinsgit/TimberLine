@@ -44,6 +44,7 @@
 .mm-call .review-filters {margin-bottom:12px}
 .mm-call .review-filters :is(input,select) {min-height:44px;font-size:16px}
 @media(max-width:580px){.mm-call .review-filters.form-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}}
+@media(max-width:430px){.mm-call .review-filters.form-grid{grid-template-columns:minmax(0,1fr);gap:6px}}
 .mm-call .review-entry {border-top:1px solid #ded9c9}
 .mm-call :is(#settings > summary,.review-entry > summary,.review-panel > summary) {display:flex;align-items:center;gap:10px;min-height:44px;list-style:none}
 .mm-call :is(#settings > summary,.review-entry > summary,.review-panel > summary)::-webkit-details-marker {display:none}
