@@ -2,6 +2,7 @@
 @section('title', 'Your review')
 @push('head')
     <link rel="stylesheet" href="/images/marketplace/basket/reviews.css">
+    @vite('resources/js/marketplace-review-draft.js')
 @endpush
 @section('content')
 @php
@@ -13,16 +14,17 @@
         <h1>{{ $entry && !$review ? 'Review item' : 'Your review' }}</h1>
         <a class="button secondary" href="{{ route('marketplace.public.account.order', $order->id) }}">View order</a>
     </header>
-    <section class="review-sheet">
+    <section class="review-sheet" data-review-draft="{{ $draftKey }}">
         <div class="review-item">
             @include('marketplace.partials.sales-image', ['photo' => $order->itemPhoto($line) ?: $line->maker?->avatarUrl()])
             <div><strong>{{ $line->title }}</strong><small>{{ $line->maker?->name }}</small></div>
         </div>
         @if(!$entry)
-            <p>This purchase isn’t eligible for a review.</p>
+            <p>{{ $line->refunded_quantity >= $line->quantity ? 'This item was fully refunded.' : 'This purchase isn’t eligible for a review.' }}</p>
         @elseif(!$review)
-            <form method="post" action="{{ route('marketplace.public.reviews.store', $params) }}" class="write-review">
+            <form method="post" action="{{ route('marketplace.public.reviews.store', $params) }}" class="write-review" @if($restoreDraft) data-review-retry @endif>
                 @csrf
+                <p class="review-draft-note" data-review-restored role="status" hidden>Draft restored. Confirm before posting.</p>
                 <fieldset>
                     <legend>How was the item?</legend>
                     <div class="review-stars">

@@ -3173,6 +3173,27 @@ test('two invited studio shoppers can bag the last Shopify unit but only one can
         ->and($shop->deltas)->toBe([-1])->and($shop->available)->toBe(0);
 });
 
+test('bag and payment recovery requests do not exhaust the checkout start limit', function () {
+    extract(marketStudioPilot($this));
+    config(['marketplace.stripe_platform.saved_cards' => true]);
+    marketPilotReviewFixture();
+    $addition = (string) Str::uuid();
+    for ($attempt = 0; $attempt < 10; $attempt++) {
+        $this->post($base.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => $group, 'addition' => $addition])
+            ->assertRedirect('/cart');
+    }
+    $uuid = (string) Str::uuid();
+    $checkout = $base.'/checkout/'.$uuid;
+    for ($attempt = 0; $attempt < 10; $attempt++) {
+        $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
+    }
+    $this->post($base.'/checkout', compact('uuid', 'group'))->assertTooManyRequests();
+    $this->postJson($checkout.'/check-access')->assertOk()->assertJsonPath('approved', true);
+    $this->post($checkout.'/refresh')->assertRedirect($checkout);
+    $row = Checkout::sole();
+    expect($row->status)->toBe('card_ready')->and($state->captures)->toBe(0)->and($shop->deltas)->toBe([-1]);
+});
+
 test('marketplace saved cards use one platform customer and private per-view sessions for the signed-in buyer', function () {
     extract(marketStudioPilot($this));
     config(['marketplace.stripe_platform.saved_cards' => true]);

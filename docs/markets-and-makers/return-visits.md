@@ -76,6 +76,8 @@ For an idle payment form linked to a Stripe customer, switching apps or leaving 
 
 An in-progress confirmation shows a payment status message and offers **Check payment status** after 12 seconds. That action starts reconciliation for the same checkout once. A late provider response cannot send a second status request from that page. If the payment countdown reaches zero while the wallet sheet is open, leave the sheet in place. Closing it or trying to confirm after expiry checks the original order without offering a fresh payment.
 
+Adding to the bag, starting checkout, verifying access, checking status and canceling each have their own rate limit. A shopper can still check a payment or cancel it after reaching the limit for starting checkout.
+
 Run the card window browser suite after exporting current fixtures. The offline payment stand-in exercises a simulated app switch, a cached page return, a temporary outage, retry and a rejected member. Validate a physical app switch and wallet handoff separately when testing a supported device. These tests leave the saved-card flag unchanged.
 
 ### Stripe form evidence, December 21, 2026
@@ -83,6 +85,12 @@ Run the card window browser suite after exporting current fixtures. The offline 
 A local rendering of the signed-in card window used real Stripe.js, sandbox PaymentIntents with manual capture and fresh Customer Sessions in the dedicated test account. The bag access and refresh responses were local fixtures. The save choice started clear. The first card declined. Explicit opt-in on retry produced an authorization. A fresh browser showed the saved Visa. Choosing another card and returning to Saved caused no authorization. Place order authorized a second test payment. Removal detached the card at Stripe and a fresh session showed no card. A separate test customer saw no saved method. A simulated 3D Secure challenge reached authorization with Save unchecked, and Stripe listed no attached card for that customer. All temporary authorizations were canceled and test customers removed. No funds were captured.
 
 The wallet element rejected a row limit combined with disabled overflow. Keep overflow automatic with a row limit. Keep the card form expanded and Link out of both elements. Require a matching sandbox publishable key for the same platform that creates the intent. Only accept sessions that confirm saving for on-session use, removal and explicit redisplay. Otherwise fall back to one-time entry. These checks do not verify a real device wallet, a full deployed sign-in cycle, live money or production availability.
+
+### Marketplace checkout sandbox evidence, December 22, 2026
+
+The application routes ran against a disposable database and the dedicated Markets & Makers Stripe sandbox. A buyer signed in, opened a $12.84 pickup checkout, retried a decline on the same intent, and authorized with on-session saving. After canceling, signing out and signing back in, the buyer reopened checkout with the same Stripe customer and authorized the saved card again. Removing the card left a fresh Customer Session with an empty list. A one-time card authorization left the list empty. A second signed-in shopper could not open or approve the first shopper’s checkout, and received a separate customer with an empty list.
+
+Stripe confirmed four canceled intents, zero captured, and removal of both test customers. The app rendered the private payment form with real sandbox Customer Sessions. This run used Stripe test payment methods for confirmation and fixtures for inventory and tax. The earlier Stripe.js exercise covers the provider controls, and physical wallet and deployed checkout acceptance remain separate.
 
 ## Back to a Short from a private question
 
@@ -221,17 +229,21 @@ MarketPassport counts each member's qualifying order once, even after repeated v
 The private walkthrough uses a one-star example. It shows actual screens rendered with an isolated order. No shopper text from production appears in the study.
 
 - From a receipt, **Review item** opens a separate form. The shopper chooses one to five stars and writes a review. Publication requires explicit consent. Private answers, order help and returns each keep their existing purpose.
+- A review link keeps its exact item or published review through sign-in. The return checks the signed-in buyer and original order. An expired submission opens a fresh form and never replays the POST. The latest unfinished rating and review text can be restored in the same tab for 20 minutes, for the same buyer and line. The draft carries no publication consent or private support message. Once the tab displays a saved or ineligible review, it clears the draft for that item.
 - Report a problem privately opens the support form on the receipt or review. It sends only the support message and validated order context to marketplace support. Repeating an unchanged request returns the original reference. Editing a delivered request requires a separate confirmation. Support reports never publish a review, contact the maker or grant a stamp. The optional return study counts the new report once per order, without collecting text.
 - At submission, verify the signed-in member and order email, retained value, fulfillment or event handoff, active listing and maker, prior shop memberships, payment holds and returns. A guest email match alone does not qualify. Recheck the purchase under a lock. One unique review belongs to each order line across retries and quantity changes.
 - Operators use Community moderation. Review text appears without the star rating in the queue. Publishing, rejecting, hiding or dismissing reports requires an authorized operator and creates an audit entry. Rejections and removals require a reason. Reports alone leave a review visible. The shopper can withdraw a review even after a refund. Withdrawal removes rating and body and keeps a record to prevent another award.
 - Public product pages show approved reviews for that exact listing and maker. Editorial items require a confirmed catalog binding. The public view omits reviewer names, profiles, order references and private feedback. Other signed-in viewers can report a review. The author can open **Manage my review**. That route checks review ownership and order access again. The public product link carries only the review identifier. It locates the author’s page using visible reviews in publication order, with higher IDs first for ties. Blocked relationships and inactive authors are excluded. A full refund explains the missing stamp only on the private review screen.
 - Display one private, nonmonetary review stamp on the receipt and review status for each published, eligible line. Every rating gets the same treatment. A full refund removes recognition and leaves the review available. This never grants Passport pickup progress, a coupon, cash, a MarketPerks redemption or a change in maker payouts.
+- When a product has visible reviews, its rating and verified review count link to the reviews. The rating filter includes counts for each star level. Filtering leaves the product-wide average intact. Both the summary and the list use the same visibility rules.
 
 ### Release and verification
 
 The additive migration creates marketplace_product_reviews and marketplace_product_review_reports. Apply it before enabling MARKETPLACE_PRODUCT_REVIEWS. The flag defaults to false, independently of the brand preview. Keep it off in production pending review. Turning it off retains data. The marketplace checkout, financial settings and production DNS are unchanged.
 
 Run ProductReviewsTest, OrderFeedbackTest and CommunityTest in the isolated test environment. With a current asset build, set BASKET_PREVIEW_FIXTURES=1 for the tests, then run node scripts/qa/marketplace-product-reviews.mjs and node scripts/qa/marketplace-pickup-passport.mjs. The HTTP tests perform the writes. The browser checks use the resulting local HTML and capture form submissions without sending them to a provider. Keep fixture HTML local.
+
+Set REVIEW_DISCOVERY_FIXTURES=1 when running ProductReviewsTest to exercise the product rating link and filter with node scripts/qa/marketplace-review-discovery.mjs.
 
 ## Attendance and repeat purchases
 
@@ -316,9 +328,11 @@ A heart likes one public comment or reply. It does not save the product, follow 
 
 From Bring your shop, an owner can open Add a product or preview a website. An existing store selection and any private import stay intact. A CSV export is a secondary, collapsed option, with its own permission and template.
 
-The product editor puts photos first. A compatible phone can combine camera shots and library files, preview them locally and remove individual selections. Public image links remain optional. The six-image limit includes both sources. The server checks delivery and assignment before storing uploads. A successful submission enters review. A failed server submission restores the text and requests the files again.
+The product editor puts photos first. A compatible phone can combine camera shots and library files, preview them locally and remove individual selections. Public image links remain optional. The six-image limit includes both sources. The server checks delivery and assignment before storing uploads. With JavaScript, a new product’s rejected submission keeps its fields and selected files in the open form. The standard form still restores text and asks for the files again.
 
-Build the app and run BringShopTest with MAKER_PHOTO_FIXTURES=1, then run node scripts/qa/marketplace-maker-intake.mjs. The browser check feeds files into both controls and inspects the submitted multipart request. The HTTP test verifies actual private listing state, scoped storage and preservation of a separate import. Physical camera capture requires a device.
+Submitting a new product opens its exact record. After a lost response, **Retry save** uses the same product, photos and submission ID. If sign-in expired, reopen it in a second tab and retry from the original form. The retry reads a fresh session token from Products before it submits. Processing the same submission twice returns the existing record and leaves its files intact. A listing stays hidden while awaiting first review.
+
+Build the app and run BringShopTest with MAKER_PHOTO_FIXTURES=1 and PRODUCT_SAVE_CAPTURE=retry, then run node scripts/qa/marketplace-maker-intake.mjs. The browser check feeds files into both controls and follows validation, a dropped response, session renewal and the resulting product. The HTTP tests verify actual private listing state, idempotent uploads, scoped storage and preservation of a separate import. Physical camera capture requires a device.
 
 ## Return from a Shopify receipt
 
