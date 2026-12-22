@@ -3,12 +3,14 @@
 namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\ChannelVariant;
+use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Market;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -23,6 +25,35 @@ class PublicDiscovery
     public function makers(string $term, int $page = 1, int $limit = 24): Paginator
     {
         return $this->matchingMakers($term)->orderBy('name')->orderBy('id')->simplePaginate($limit, page: $page);
+    }
+
+    public function makerDirectory(string $term, string $view, ?Identity $viewer): array
+    {
+        $town = $viewer ? trim((string) DB::table('marketplace_customer_profiles')->where('identity_id', $viewer->id)->value('town')) : '';
+        $view = $view === 'local' && $town === '' ? 'all' : $view;
+        $blocked = $viewer ? app(MakerCommunity::class)->blockedShops($viewer) : [];
+        $directory = fn (string $search) => $this->matchingMakers($search)->whereNotIn('id', $blocked)
+            ->with(['listings' => fn ($query) => $query->publiclyVisible()->whereJsonLength('images', '>', 0)
+                ->select('id', 'maker_id', 'images')->latest('id')->limit(1)]);
+
+        $matches = $directory($term);
+        if ($view === 'local') {
+            $matches->whereRaw('lower(city) = lower(?)', [$town]);
+        }
+        if ($view === 'new') {
+            $matches->recentlyOpened()->latest('approved_at');
+        }
+        $makers = $matches->orderBy('name')->orderBy('id')->paginate(8)
+            ->appends(['q' => $term === '' ? null : $term, 'view' => $view === 'all' ? null : $view]);
+
+        $suggested = collect();
+        if ($makers->onFirstPage() && $makers->count() < 3 && ($term !== '' || ($view === 'local' && $makers->isEmpty()))) {
+            $suggested = $directory('')->recentlyOpened()->whereNotIn('id', $makers->getCollection()->modelKeys())
+                ->when($town !== '', fn ($query) => $query->orderByRaw('case when lower(city) = lower(?) then 0 else 1 end', [$town]))
+                ->latest('approved_at')->latest('id')->limit(3)->get();
+        }
+
+        return ['makers' => $makers, 'suggested' => $suggested, 'term' => $term, 'view' => $view, 'hasTown' => $town !== ''];
     }
 
     public function markets(string $term, int $page = 1, int $limit = 36): Paginator

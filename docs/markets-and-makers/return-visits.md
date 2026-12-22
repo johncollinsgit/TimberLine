@@ -54,6 +54,10 @@ Guests can browse makers or sign in to return to Following. The fixed destinatio
 
 Following opens local suggestions when empty. A shopper can follow several makers, undo a selection or retry an interrupted request. See posts and the Following tab open the chronological feed. Find makers returns to the picker. Default suggestions skip existing follows. A direct search shows existing follows as checked. No private town is added to the URL. The desktop sidebar links to the member’s followed shops. Without JavaScript each follow opens Following immediately.
 
+The public maker directory offers **New shops** based on creation and approval in the last 30 days. Signed-in shoppers with a saved town can use **My town** without putting that town into the URL. Sparse searches show a separate short list of new makers, local first when a town is saved. Cards use the maker’s public cover or a photo from an approved product. Following from the directory returns to the same search and card. The directory and suggestions omit shops attached to a blocked person.
+
+Run MarketplaceTest with MAKER_DIRECTORY_FIXTURES=1, then run node scripts/qa/marketplace-makers-directory.mjs. The browser uses isolated pages and exercises search, visiting a shop, and returning to the same card after following or unfollowing. HTTP tests verify the writes, authorization, and location filtering.
+
 On a followed market, **See updates** opens the same feed. Public organizer posts appear among maker posts by publication time. Following a venue includes its public dates and recaps. Following an independent event applies to that date. Cancelled, superseded, unpublished and blocked posts are excluded before pagination. Following a market makes no attendance or notification changes.
 
 Following loads older posts from the last ordered publication, using the post type and ID to break ties. Newer arrivals and removed posts do not shift the next group. Back from a discussion or Short can reopen the same group and post, while the Following tab opens the latest posts. Existing numbered links still work. Follows, visibility and blocks are checked again on each request.

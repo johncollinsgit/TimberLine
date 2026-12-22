@@ -193,11 +193,11 @@ class StorefrontController extends Controller
     {
         $identity = $access->identity($request);
 
-        $term = trim($request->validate(['q' => 'nullable|string|max:100'])['q'] ?? '');
+        $filters = $request->validate(['q' => 'nullable|string|max:100', 'view' => 'nullable|in:all,new,local']);
+        $directory = app(PublicDiscovery::class)->makerDirectory(trim($filters['q'] ?? ''), $filters['view'] ?? 'all', $identity);
 
         return response()->view('marketplace.makers', [
-            'makers' => app(PublicDiscovery::class)->matchingMakers($term)
-                ->orderBy('name')->orderBy('id')->paginate(8)->appends(['q' => $term ?: null]),
+            ...$directory,
             'identity' => $identity,
             'followedMakers' => $identity ? DB::table('marketplace_maker_follows')->where('identity_id', $identity->id)->pluck('maker_id')->flip() : collect(),
         ])->header('Cache-Control', 'private, no-store');
@@ -331,7 +331,9 @@ class StorefrontController extends Controller
         abort_unless($identity, 403);
         $context = $request->validate(['following' => 'required|boolean', 'feed' => 'sometimes|in:all,following',
             'posts' => 'sometimes|integer|min:1', 'post_anchor' => ['sometimes', 'regex:/^post-(maker|video|listing)-[0-9]+$/D'],
-            'after' => ['sometimes', 'regex:/^[A-Za-z0-9_-]{1,250}$/D']]);
+            'after' => ['sometimes', 'regex:/^[A-Za-z0-9_-]{1,250}$/D'],
+            'directory' => 'sometimes|array:view,q,page', 'directory.view' => 'nullable|in:all,new,local',
+            'directory.q' => 'nullable|string|max:100', 'directory.page' => 'nullable|integer|min:1']);
         if ($request->boolean('following')) {
             abort_if(app(MakerCommunity::class)->blockedShops($identity)->where('maker_id', $maker->id)->exists(), 404);
             app(MakerFollows::class)->follow($identity, $maker);
@@ -341,6 +343,16 @@ class StorefrontController extends Controller
 
         if ($request->expectsJson()) {
             return response()->json(['selected' => $request->boolean('following')])->header('Cache-Control', 'private, no-store');
+        }
+
+        if (isset($context['directory'])) {
+            $directory = $context['directory'];
+
+            return redirect()->route('marketplace.public.makers', array_filter([
+                'view' => ($directory['view'] ?? 'all') !== 'all' ? $directory['view'] : null,
+                'q' => trim($directory['q'] ?? ''),
+                'page' => ($directory['page'] ?? 1) > 1 ? $directory['page'] : null,
+            ], fn ($value) => $value !== null && $value !== ''))->withFragment('maker-'.$maker->id);
         }
 
         if (isset($context['feed'])) {

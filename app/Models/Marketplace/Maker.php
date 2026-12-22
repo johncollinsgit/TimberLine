@@ -2,6 +2,7 @@
 
 namespace App\Models\Marketplace;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class Maker extends Model
@@ -11,6 +12,13 @@ class Maker extends Model
     protected $guarded = [];
 
     protected $hidden = ['private_details'];
+
+    public function scopeRecentlyOpened(Builder $query): Builder
+    {
+        $window = [now()->subDays(30), now()];
+
+        return $query->whereBetween('approved_at', $window)->whereBetween('created_at', $window);
+    }
 
     public function channelArt(): ?string
     {

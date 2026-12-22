@@ -1,3 +1,7 @@
+## Maker & Basket · Maker directory · December 22, 2026
+
+New shops have a dedicated view. Shoppers can use their saved town and see new shops to try after a sparse search. Phone cards use two columns, real maker photos where available, and clear shop and follow buttons.
+
 ## Maker & Basket · Blocking a profile · December 21, 2026
 
 Use **Profile options** on a shopper’s page to block them. A private shopper can do this without setting a public name. **Friends** lists profiles you blocked and lets you unblock them. Threads and Shorts show only the comments available to the signed-in viewer. Counts, badges and links follow that same rule.

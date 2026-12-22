@@ -99,9 +99,7 @@ class MarketplaceFeed
         // A stable daily place for a newly opened local shop, independent of ads and reviews.
         $new = null;
         if ($town !== '') {
-            $window = [now()->subDays(30), now()];
-            $local = (clone $makers)->whereRaw('lower(city) = lower(?)', [$town])
-                ->whereBetween('approved_at', $window)->whereBetween('created_at', $window);
+            $local = (clone $makers)->whereRaw('lower(city) = lower(?)', [$town])->recentlyOpened();
             $count = $local->count();
             if ($count) {
                 $offset = (intdiv(now()->timestamp, 86400) + $viewer->id) % $count;
