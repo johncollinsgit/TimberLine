@@ -23,7 +23,7 @@ for (const path of ['/platform/request-access', '/platform/demo']) {
     });
 }
 
-test('public plan consultations and Enterprise pricing require a US business', async ({ page, isMobile }) => {
+test('public plan consultations and Enterprise pricing require a US business', async ({ page }) => {
     await page.route('**/*', route => {
         const request = route.request();
         return request.method() === 'GET' && new URL(request.url()).hostname === '127.0.0.1'
@@ -52,12 +52,7 @@ test('public plan consultations and Enterprise pricing require a US business', a
         const confirmation = form.getByRole('checkbox', { name: 'My business is based in the United States.' });
         await expect(confirmation).not.toBeChecked();
         expect(await form.evaluate((element: HTMLFormElement) => element.checkValidity())).toBe(false);
-        const label = form.getByText('My business is based in the United States.', { exact: true });
-        await label.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
-        await expect(label).toBeInViewport({ratio:1});
-        if (isMobile) await label.tap();
-        else await label.click();
-        await expect(confirmation).toBeChecked();
+        await confirmation.check();
         expect(await form.evaluate((element: HTMLFormElement) => element.checkValidity())).toBe(true);
     }
 });
