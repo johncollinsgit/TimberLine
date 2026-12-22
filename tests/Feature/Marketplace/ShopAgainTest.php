@@ -832,3 +832,45 @@ test('Shop again skips a missing first pairing and rechecks a later refill’s p
         ->and(Order::count())->toBe(1)->and(StockReservation::count())->toBe(0);
     Http::assertNothingSent();
 });
+
+test('a repeat purchase finds an available gift for a later item and asks before including it', function () {
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $this->candle->update(['shipping' => false]);
+    $this->other->update(['title' => 'Speckled stoneware cup', 'category' => 'Ceramics']);
+    shopAgainPurchase($this->order, $this->other, 1200);
+
+    $coasters = $this->other->replicate();
+    $coasters->fill(['title' => 'Woven coaster set', 'slug' => 'woven-coaster-set',
+        'category' => 'Home goods', 'price_cents' => 2000, 'images' => ['/images/marketplace/categories/handwoven.jpg']])->save();
+    app(MarketplaceCatalog::class)->allocate($coasters, 5, 'eb:shipping:'.$this->maker->id, (string) Str::uuid(), null, $this->seller);
+
+    $noDelivery = $coasters->replicate();
+    $noDelivery->fill(['title' => 'Glazed coasters', 'slug' => 'glazed-coasters'])->save();
+    app(MarketplaceCatalog::class)->allocate($noDelivery, 1, 'eb:shipping:'.$this->maker->id, (string) Str::uuid(), null, $this->seller);
+    $noDelivery->update(['shipping' => false]);
+
+    $page = $this->get($this->again)->assertOk();
+    shopAgainCapture('gift', $page);
+    $page->assertSeeText('Pair it with coasters')->assertSeeText('Woven coaster set')->assertSeeText('$18.00')
+        ->assertSeeText('Include gift')
+        ->assertSee(route('marketplace.public.product', $coasters->slug), false)->assertDontSeeText('Glazed coasters')
+        ->assertDontSeeText('View candle');
+    expect(shopAgainForm($page)['items'])->toHaveCount(2)
+        ->and(session('marketplace_cart', []))->toBe([]);
+
+    $product = $this->get(route('marketplace.public.product', $coasters->slug))->assertOk()->assertSeeText($coasters->title);
+    shopAgainCapture('gift-item', $product);
+    $key = 'companion-'.$coasters->id;
+    $selection = shopAgainForm($page);
+    $selection['items'] = [$key => [
+        'include' => '1', 'quantity' => 1, 'group' => 'shipping',
+        'offers' => ['shipping' => $page->viewData('items')[$key]['options']['shipping']['token']],
+    ]];
+    $this->post($this->again, $selection)->assertRedirect($this->bag);
+    $bag = $this->get($this->bag)->assertOk()->assertSeeText($coasters->title)->assertDontSeeText($this->other->title);
+    shopAgainCapture('gift-bag', $bag);
+    $this->get($this->again)->assertOk()->assertSeeText('View bag')->assertDontSeeText('View coasters');
+    expect(array_column(session('marketplace_cart'), 'listing_id'))->toBe([$coasters->id]);
+});

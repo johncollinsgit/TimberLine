@@ -70,7 +70,7 @@
                         <div class="repeat-controls">
                             @if($optional || $items->count() > 1 || !$included)
                                 <label><input type="checkbox" data-include name="{{ $name }}[include]" value="1" @checked($included)>
-                                    {{ $optional ? 'Include refill' : 'Include' }}<span class="sr-only"> {{ $title }}</span></label>
+                                    {{ $optional ? $item['includeLabel'] : 'Include' }}<span class="sr-only"> {{ $title }}</span></label>
                             @else
                                 <input type="hidden" name="{{ $name }}[include]" value="1">
                             @endif

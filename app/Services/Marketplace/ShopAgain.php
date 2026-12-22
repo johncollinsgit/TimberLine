@@ -148,38 +148,44 @@ final class ShopAgain
 
     private function companion(Request $request, Identity $buyer, Collection $lines, array $exclude, array $settings): ?array
     {
+        $searched = [];
         foreach ($lines as $line) {
             $pair = match (true) {
-                (bool) preg_match('/\b(?:wick trimmers?|candle (?:snuffers?|holders?)|wick dippers?)\b/i', $line->title) => ['Pair it with a candle', 'View candle', '%candle%', '/\b(?:candles?|cotton wick|wood(?:en)? wick)\b/i'],
-                (bool) preg_match('/\bsoap (?:dishes|dish|holders?|savers?)\b/i', $line->title) => ['A fresh bar for your dish', 'View soap', '%soap%', '/\b(?:soap bars?|bar soap|handmade soaps?|cold process soaps?)\b/i'],
+                (bool) preg_match('/\b(?:wick trimmers?|candle (?:snuffers?|holders?)|wick dippers?)\b/i', $line->title) => ['Pair it with a candle', 'View candle', 'category', '%candle%', '/\b(?:candles?|cotton wick|wood(?:en)? wick)\b/i', 'Include refill'],
+                (bool) preg_match('/\bsoap (?:dishes|dish|holders?|savers?)\b/i', $line->title) => ['A fresh bar for your dish', 'View soap', 'category', '%soap%', '/\b(?:soap bars?|bar soap|handmade soaps?|cold process soaps?)\b/i', 'Include refill'],
+                (bool) preg_match('/\b(?:mugs?|tea ?cups?|(?:stoneware|ceramic|pottery|porcelain|coffee) cups?)\b/i', $line->title) => ['Pair it with coasters', 'View coasters', 'title', '%coaster%', '/\bcoasters?\b/i', 'Include gift'],
                 default => null,
             };
-            if ($pair && ($refill = $this->matchingRefill($request, $buyer, $line, $exclude, $settings, $pair))) {
-                return $refill;
+            if (! $pair || isset($searched[$line->maker_id][$pair[1]])) {
+                continue;
+            }
+            $searched[$line->maker_id][$pair[1]] = true;
+            if ($suggestion = $this->matchingCompanion($request, $buyer, $line, $exclude, $settings, $pair)) {
+                return $suggestion;
             }
         }
 
         return null;
     }
 
-    private function matchingRefill(Request $request, Identity $buyer, OrderLine $line, array $exclude, array $settings, array $pair): ?array
+    private function matchingCompanion(Request $request, Identity $buyer, OrderLine $line, array $exclude, array $settings, array $pair): ?array
     {
-        [$heading, $action, $category, $pattern] = $pair;
+        [$heading, $action, $field, $search, $pattern, $includeLabel] = $pair;
         $candidates = Listing::publiclyVisible()->with('maker', 'levels')->where('maker_id', $line->maker_id)
-            ->whereNotIn('id', $exclude)->where('category', 'like', $category)
+            ->whereNotIn('id', $exclude)->where($field, 'like', $search)
             ->where('stock_quantity', '>', 0)->orderByDesc('id')->take(32)->get()
             ->filter(function (Listing $listing) use ($pattern) {
                 $label = $listing->title.' '.$listing->variant_label;
 
                 return preg_match($pattern, $label)
-                    && ! preg_match('/\b(?:snuffers?|tools?|trimmers?|dippers?|holders?|accessories|kits?|wax melts?|dishes|dish|savers?|dispensers?)\b/i', $label);
+                    && ! preg_match('/\b(?:snuffers?|tools?|trimmers?|dippers?|holders?|accessories|kits?|wax melts?|dishes|dish|savers?|dispensers?|molds?|moulds?|patterns?|blanks?)\b/i', $label);
             })
             ->filter(fn ($listing) => $this->canOrder($buyer, $listing))->take(8);
         $options = $this->delivery->forNewItems($request, $candidates);
         $item = $candidates->first(fn ($listing) => ! empty($options[$listing->id]));
 
         return $item ? ['listing' => $item, 'price' => $this->unitPrice($item, $settings), 'heading' => $heading,
-            'action' => $action, 'options' => $options[$item->id]] : null;
+            'action' => $action, 'includeLabel' => $includeLabel, 'options' => $options[$item->id]] : null;
     }
 
     public function add(Request $request, Collection $items, array $selection): void
