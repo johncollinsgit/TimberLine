@@ -339,6 +339,10 @@ Submitting a new product opens its exact record. After a lost response, **Retry 
 
 Build the app and run BringShopTest with MAKER_PHOTO_FIXTURES=1 and PRODUCT_SAVE_CAPTURE=retry, then run node scripts/qa/marketplace-maker-intake.mjs. The browser check feeds files into both controls and follows validation, a dropped response, session renewal and the resulting product. The HTTP tests verify actual private listing state, idempotent uploads, scoped storage and preservation of a separate import. Physical camera capture requires a device.
 
+## Recovering a Studio upload
+
+If a large video upload loses its sign-in session, keep the editor open, sign in from the link in a separate tab, and choose **Retry upload**. Studio checks access and the current draft version, then continues from the last part the server verified. If another tab saved a newer version, open the current draft to review it. The original tab keeps its unsaved edits and selected file.
+
 ## Return from a Shopify receipt
 
 **Orders → Shopify receipts** lists checkouts for the signed-in shopper. A guest can reopen a checkout only in the original guest session. **Check status** reloads the same receipt. It makes no new cart and submits no payment. An expired link can still receive a later confirmation. **Return to Shopify checkout** appears only for an eligible cart and the existing server checks run again when pressed.

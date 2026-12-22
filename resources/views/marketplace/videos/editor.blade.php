@@ -181,9 +181,17 @@
         </div>
         @if(in_array($video->status, ['approved','unlisted']))<p class="studio-warning">Saving any edit removes this version from Watch and disables its shared link until the new edit is approved.</p>@endif
         <p data-studio-warning role="alert" hidden></p>
-            <div data-upload-panel hidden><progress max="100" aria-label="Video upload progress"></progress> <span role="status" aria-live="polite"></span>
+        <div data-upload-panel hidden>
+            <progress max="100" aria-label="Video upload progress"></progress>
+            <span role="status" aria-live="polite"></span>
+            <div class="inline-actions">
+                <a class="button compact" data-upload-signin href="{{ route('marketplace.public.account', ['role' => 'maker', 'maker' => $maker->slug]) }}"
+                    target="_blank" rel="noopener" hidden>Sign in (new tab)</a>
+                <a class="button compact" data-upload-current href="{{ $video->exists ? route('marketplace.public.maker.videos.edit', [$maker->id, $video->id]) : route('marketplace.public.maker.videos.new', [$maker->id, 'format' => $video->format]) }}"
+                    target="_blank" rel="noopener" hidden>Open current draft</a>
                 <button type="button" class="button secondary compact" data-retry-upload hidden>Retry upload</button>
             </div>
+        </div>
 
         <div class="studio-actions">
             <button type="submit" name="action" value="draft" class="button secondary">Save draft</button>
