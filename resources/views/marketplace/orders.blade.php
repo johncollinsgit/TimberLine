@@ -34,7 +34,12 @@
                                 <small>{{ $first['title'] ?? $order['source'] }}{{ $more > 0 ? ' +'.$more : '' }}</small>
                             </span>
                         </span>
-                        <span><span class="ms-pill">{{ $ready ? 'Ready' : ($collected ? 'Collected' : Str::before($order['source'], ' · ')) }}</span></span>
+                        <span><span class="ms-pill">{{ match (true) {
+                            $ready => 'Ready',
+                            $order['fully_refunded'] ?? false => 'Refunded',
+                            $collected => 'Collected',
+                            default => Str::before($order['source'], ' · '),
+                        } }}</span></span>
                         <span>{{ $order['date']->format('M j, Y') }}</span>
                         <span class="ms-money">{{ isset($order['total']) ? '$'.number_format($order['total']/100,2) : '—' }}</span>
                     </summary>
@@ -84,7 +89,9 @@
                                                         @endif
                                                     </div>
                                                 @endif
-                                                @if(!empty($item['refunded']))
+                                                @if(!empty($item['fully_refunded']))
+                                                    <span>Refunded</span>
+                                                @elseif(!empty($item['refunded']))
                                                     <span>{{ $item['refunded'] }} refunded</span>
                                                 @elseif(!empty($item['manual_handoff']))
                                                     <span>Handoff reported by maker</span>

@@ -7,12 +7,15 @@ import {resolve, sep} from 'node:path';
 const html = readFileSync('storage/framework/testing/basket-review/pickup.html', 'utf8');
 const history = readFileSync('storage/framework/testing/basket-review/history.html', 'utf8');
 const shop = readFileSync('storage/framework/testing/basket-review/pickup-shop.html', 'utf8');
+const refunded = readFileSync('storage/framework/testing/basket-review/pickup-refunded.html', 'utf8');
+const refundedHistory = readFileSync('storage/framework/testing/basket-review/history-refunded.html', 'utf8');
 const assets = resolve('public');
 for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
         const page = await browser.newPage({hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block'});
         const errors = [];
+        let showRefund = false;
         page.on('pageerror', error => errors.push(error.message));
         page.setDefaultTimeout(5000);
         await page.route('**/*', route => {
@@ -21,7 +24,8 @@ for (const engine of [chromium, webkit]) {
             if (request.method() !== 'GET') return route.abort();
             if (url.pathname === '/makers/sage-studio') return route.fulfill({contentType:'text/html', body:shop});
             if (request.isNavigationRequest()) {
-                return route.fulfill({contentType: 'text/html', body: url.pathname === '/account/orders' ? history : html});
+                const body = url.pathname === '/account/orders' ? (showRefund ? refundedHistory : history) : (showRefund ? refunded : html);
+                return route.fulfill({contentType:'text/html',body});
             }
             if (['xhr', 'fetch'].includes(request.resourceType())) return route.fulfill({json: {}});
             const file = resolve(assets, '.' + decodeURIComponent(url.pathname));
@@ -32,6 +36,7 @@ for (const engine of [chromium, webkit]) {
         });
         for (const width of [320, 390, 768, 1440]) {
             await page.setViewportSize({width, height:844});
+            showRefund = false;
             await page.goto('https://feedback.market.test/account/orders');
             const record = page.locator('.ms-orders summary').first();
             await record.tap();
@@ -42,11 +47,24 @@ for (const engine of [chromium, webkit]) {
             assert.ok(await record.evaluate(el => document.activeElement === el));
             await record.tap();
             const open = popup.getByRole('link', {name:'View full order'});
+            await popup.getByText('Oat glaze · 10 oz',{exact:true}).waitFor();
             assert.match(await open.getAttribute('href'), /account[/]orders[/][0-9]+$/);
             await open.tap();
             await page.locator('.pickup-progress').waitFor();
+            await page.getByText('Oat glaze · 10 oz',{exact:true}).waitFor();
             await page.evaluate(() => document.fonts.ready);
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+            const capture = async state => {
+                if (process.env.PICKUP_RECEIPT_OUTPUT && engine.name() === (width <= 390 ? 'webkit' : 'chromium')) {
+                    await page.screenshot({path:`${process.env.PICKUP_RECEIPT_OUTPUT}-${state}-${width}.png`,animations:'disabled'});
+                }
+            };
+            await capture('collected');
+            const returnAction = page.getByText('Request a return',{exact:true});
+            assert.ok((await returnAction.boundingBox()).height >= 44);
+            await returnAction.tap();
+            await page.getByLabel('How many items?').waitFor();
+            await returnAction.tap();
             const progress = page.locator('.pickup-progress');
             assert.equal(await progress.locator('progress').getAttribute('value'), '1');
             assert.equal(await progress.locator('progress').getAttribute('max'), '3');
@@ -65,6 +83,24 @@ for (const engine of [chromium, webkit]) {
             await progress.locator('a').tap();
             await page.locator('h1').filter({hasText:'Sage Studio'}).first().waitFor();
             assert.equal(page.url(), 'https://feedback.market.test/makers/sage-studio');
+
+            showRefund = true;
+            await page.goto('https://feedback.market.test/account/orders');
+            await record.getByText('Refunded',{exact:true}).waitFor();
+            await record.tap();
+            await popup.getByText('Oat glaze · 10 oz',{exact:true}).waitFor();
+            await popup.getByRole('link',{name:'View full order'}).tap();
+            await page.getByText('Refunded',{exact:true}).waitFor();
+            await page.getByText('Original total',{exact:true}).waitFor();
+            assert.equal(await page.getByText('Collected',{exact:true}).count(),0);
+            assert.equal(await page.getByRole('region',{name:'Market Passport'}).count(),0);
+            const refundHelp = page.locator('.order-problem summary');
+            await refundHelp.tap();
+            await page.getByText('Only Maker & Basket support sees this message.',{exact:true}).waitFor();
+            await refundHelp.tap();
+            await page.evaluate(() => document.fonts.ready);
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+            await capture('refunded');
         }
         assert.deepEqual(errors, []);
         console.log(engine.name(), 'passed receipt interactions at four widths');

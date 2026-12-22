@@ -209,6 +209,8 @@ MarketPassport counts each member's qualifying order once, even after repeated v
 
 “Would you buy again?” stays private. The separate support form retains the order reference. A public review has its own form, consent, moderation and private recognition. Run OrderFeedbackTest with BASKET_PREVIEW_FIXTURES=1 and a current asset build, then node scripts/qa/marketplace-pickup-passport.mjs. Keep generated HTML local.
 
+The order popup, receipt and private review form use the option saved at checkout. Catalog edits cannot rename a purchase. Older orders without a recorded option show the purchased title on its own. Refunded items are labeled **Refunded**, while a retained collected item can still count toward Passport. The pickup receipt keeps its payment breakdown through pickup and refunds. Its original total comes from the order and the refund label comes from recorded refunded quantities.
+
 ## Verified product reviews
 
 [Compare receipts](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/reviews) · [Submission and moderation](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/verified) · [Published review](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/published)

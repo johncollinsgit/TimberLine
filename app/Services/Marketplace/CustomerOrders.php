@@ -83,10 +83,12 @@ final class CustomerOrders
     {
         $pickup = str_starts_with($order->group_key, 'pickup:');
         $location = $pickup ? ($order->fulfillment_details['pickup']['name'] ?? $order->checkout?->snapshot['pickup']['name'] ?? null) : null;
+        $retained = $order->lines->reject->fullyRefunded();
 
         return ['id' => $order->id,
             'collected' => $pickup && $order->status === 'paid' && ! $order->review_required
-                && $order->lines->isNotEmpty() && $order->lines->every(fn ($line) => $line->collectedAtPickup()),
+                && $retained->isNotEmpty() && $retained->every(fn ($line) => $line->collectedAtPickup()),
+            'fully_refunded' => $order->lines->isNotEmpty() && $retained->isEmpty(),
             'messages' => $order->status === 'paid' && ! $order->review_required,
             'date' => $order->created_at, 'number' => $order->number, 'total' => $order->total_cents,
             'source' => $order->review_required ? 'Under review' : ($pickup ? 'Pickup order' : 'Shipping'),
@@ -99,6 +101,7 @@ final class CustomerOrders
                 $event = $pickup ? $line->eventPickup : null;
 
                 return ['line' => $line->id, 'ready' => $order->canShowPickupCode($line), 'title' => $line->title, 'maker_id' => $line->maker_id, 'quantity' => $line->quantity,
+                    'option' => $order->itemOption($line), 'fully_refunded' => $line->fullyRefunded(),
                     'photo' => $order->itemPhoto($line) ?? ($listing?->images[0] ?? null), 'url' => $listing ? route('marketplace.public.product', $listing->slug) : null,
                     'market_id' => $event?->market_id, 'market_name' => $event?->terms['market'] ?? null,
                     'tracking' => $order->fulfillment_details['fedex_tracking'][$line->id] ?? [],

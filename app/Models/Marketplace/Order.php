@@ -37,15 +37,27 @@ class Order extends Model
     /** Only show a photograph belonging to this order line and this maker. */
     public function itemPhoto(?OrderLine $line): ?string
     {
-        if (! $line || $line->order_id !== $this->id) {
+        return $line ? ($this->itemSnapshot($line)['images'][0] ?? null) : null;
+    }
+
+    /** The name on a receipt comes from the purchase, even after a catalog edit. */
+    public function itemOption(OrderLine $line): ?string
+    {
+        $label = $this->itemSnapshot($line)['receipt_option']['label'] ?? null;
+        $label = is_string($label) ? trim($label) : '';
+
+        return $label !== '' && strcasecmp($label, 'Default Title') !== 0 ? $label : null;
+    }
+
+    private function itemSnapshot(OrderLine $line): ?array
+    {
+        if ($line->order_id !== $this->id) {
             return null;
         }
 
-        $item = collect($this->checkout?->snapshot['lines'] ?? [])
-            ->first(fn ($item) => (int) ($item['maker_id'] ?? 0) === (int) $line->maker_id
+        return collect($this->checkout?->snapshot['lines'] ?? [])
+            ->first(fn ($item) => $line->listing_id && (int) ($item['maker_id'] ?? 0) === (int) $line->maker_id
                 && (int) ($item['listing_id'] ?? 0) === (int) $line->listing_id);
-
-        return $item['images'][0] ?? null;
     }
 
     public function canShowPickupCode(OrderLine $line): bool
