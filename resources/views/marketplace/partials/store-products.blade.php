@@ -1,6 +1,6 @@
 @if($storeProducts->total())
     <section aria-labelledby="store-products">
-        <h2 id="store-products">From makers’ stores</h2>
+        <h2 id="store-products" @class(['sr-only' => $profileOnly ?? false])>{{ isset($profileOnly) ? 'From the maker’s store' : 'From makers’ stores' }}</h2>
         <div class="market-product-grid">
             @foreach($storeProducts as $product)
                 @continue(! $product['selected'])

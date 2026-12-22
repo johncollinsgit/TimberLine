@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Checkout;
+use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\PaymentEvent;
 use App\Services\Marketplace\HostedCheckoutResume;
@@ -78,7 +79,11 @@ class ChannelCheckoutController extends Controller
         $checkout = $this->ownedCheckout($request, $uuid, $access);
         $canResume = $resume->available($checkout);
 
-        return response()->view('marketplace.channel-receipt', compact('checkout', 'canResume'))->header('Cache-Control', 'private, no-store');
+        $makerId = (int) ($checkout->snapshot['maker_id'] ?? 0);
+        $maker = $checkout->group_key === 'shop:'.$makerId
+            ? Maker::where('status', 'approved')->find($makerId) : null;
+
+        return response()->view('marketplace.channel-receipt', compact('checkout', 'canResume', 'maker'))->header('Cache-Control', 'private, no-store');
     }
 
     public function resume(Request $request, string $uuid, MarketplaceAccess $access, HostedCheckoutResume $resume)
@@ -105,7 +110,7 @@ class ChannelCheckoutController extends Controller
         }
         $receipts = $query->latest('id')->paginate(20);
 
-        return response()->view('marketplace.channel-receipts', compact('receipts'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.channel-receipts', ['receipts' => $receipts, 'signedIn' => (bool) $identity])->header('Cache-Control', 'private, no-store');
     }
 
     public function maker(Request $request, int $id, MarketplaceAccess $access)
