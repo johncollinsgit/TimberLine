@@ -38,8 +38,9 @@
 .mm-call.call-response summary {min-height:44px;display:flex;align-items:center;gap:.5rem;justify-content:space-between;list-style:none}
 .mm-call.call-response summary::-webkit-details-marker {display:none}
 .mm-call :is(#settings > summary,.review-entry > summary,.review-panel > summary)::after,
+.mm-call .booking-estimate > summary::after,
 .mm-call.call-response summary::after {content:'';width:10px;height:10px;flex:none;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);margin:0 4px 0 1px}
-.mm-call :is(#settings,.review-entry,.review-panel)[open]>summary::after,.mm-call.call-response details[open]>summary::after {transform:translateY(2px) rotate(225deg)}
+.mm-call :is(#settings,.review-entry,.review-panel,.booking-estimate)[open]>summary::after,.mm-call.call-response details[open]>summary::after {transform:translateY(2px) rotate(225deg)}
 .mm-call #settings > summary {justify-content:space-between}
 .mm-call .review-queues {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 12px}
 .mm-call .review-queues a {display:flex;gap:5px;justify-content:center;align-items:center;text-align:center;
@@ -73,7 +74,29 @@
 .mm-call :is(.review-booth,.review-alternatives) {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .mm-call .review-booth {justify-content:space-between}
 .mm-call #booths form {scroll-margin-top:6rem}
-.mm-call #booths form:target {outline:2px solid #506b53;outline-offset:3px;border-radius:8px}
+.mm-call .booth-heading,.mm-call .booth-controls {display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap}
+.mm-call .booth-heading h2,.mm-call .booth-heading p {margin:0}
+.mm-call .booth-heading p {font-size:.9rem;color:#536655}
+.mm-call .booth-assignment {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,19rem);gap:8px 12px;align-items:center;margin:0;padding:.7rem .65rem}
+.mm-call .booth-assignment h3 {margin:0;font:650 1rem/1.35 var(--sans,system-ui,sans-serif)}
+.mm-call #booths .booth-assignment:target {background:#f0f4e9;border-radius:10px;outline:2px solid #506b53;outline-offset:0}
+.mm-call .booth-controls {flex-wrap:nowrap;grid-column:2;grid-row:1}
+.mm-call .booth-controls select {flex:1;min-width:0;min-height:44px;font-size:16px;margin:0}
+.mm-call #booths .button {min-height:44px;margin:0}
+.mm-call .booth-return {grid-column:1/-1;justify-self:start}
+.mm-call #booths .booth-feedback {grid-column:1/-1;margin:0;font-size:.92rem;color:#295537}
+.mm-call #booths .booth-error {color:#8c3c2d}
+.mm-call #booths .booth-reservations {margin-top:8px}
+.mm-call .booking-estimate.paper {padding-block:.35rem}
+.mm-call .booking-estimate > summary {display:flex;align-items:center;gap:10px;min-height:44px;list-style:none}
+.mm-call .booking-estimate summary::-webkit-details-marker {display:none}
+.mm-call .booking-estimate summary > span {flex:1}
+.mm-call .booking-estimate p {margin:.25rem 0 .6rem}
+.mm-call .booking-estimate .button {min-height:44px;margin:0 0 .65rem}
+@media(max-width:580px){
+    .mm-call .booth-assignment {grid-template-columns:minmax(0,1fr)}
+    .mm-call .booth-controls {grid-column:1;grid-row:auto}
+}
 @media(max-width:480px){.mm-call .offer-space {width:100%}.mm-call .review-state {max-width:7rem}}
 @media(max-width:360px){.mm-call .review-queues a {font-size:13px;padding-inline:4px}.mm-call .review-body .next-application {width:100%}}
 .mm-call.call-response form.inline-actions {display:grid;grid-template-columns:1fr;gap:.25rem}

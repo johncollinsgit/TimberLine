@@ -20,6 +20,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class ApplicationsController extends Controller
 {
@@ -268,11 +269,25 @@ class ApplicationsController extends Controller
     public function assign(Request $request, int $marketId)
     {
         $identity = $this->identity($request);
-        $data = $request->validate(['maker_id' => 'required|integer|min:1', 'revision' => 'required|integer|min:0',
-            'booth' => 'nullable|string|max:100', 'previous' => 'nullable|string|max:100']);
-        $this->applications->assign($marketId, $identity, $data);
+        $makerId = filter_var($request->input('maker_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
+        $target = route('marketplace.public.applications.manage', ['marketId' => $marketId, 'booth_maker' => $makerId])
+            .($makerId ? '#booth-maker-'.$makerId : '#booths');
+        try {
+            $data = $request->validate(['maker_id' => 'required|integer|min:1', 'revision' => 'required|integer|min:0',
+                'booth' => 'nullable|string|max:100', 'previous' => 'nullable|string|max:100']);
+            $this->applications->assign($marketId, $identity, $data);
+        } catch (ValidationException $error) {
+            throw $error->errorBag('boothAssignment')->redirectTo($target);
+        } catch (HttpExceptionInterface $error) {
+            if ($request->expectsJson() || ! in_array($error->getStatusCode(), [409, 422], true)) {
+                throw $error;
+            }
+            $message = $error->getMessage() ?: 'Choose a booth from the current map.';
 
-        return redirect()->to(route('marketplace.public.applications.manage', $marketId).'#booths')->with('status', 'Booth map updated.');
+            return redirect()->to($target)->withErrors(['booth' => $message], 'boothAssignment');
+        }
+
+        return redirect()->to($target)->with('booth_saved', [$marketId, $makerId]);
     }
 
     private function publicUrl(string $field, mixed $value, \Closure $fail): void

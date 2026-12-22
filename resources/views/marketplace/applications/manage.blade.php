@@ -111,7 +111,7 @@
                         @if($assigned?->status === 'approved' && $shop->status === 'approved')
                             <div class="review-booth">
                                 <span>{{ filled($assigned->booth) ? 'Booth '.$assigned->booth : 'Booth unassigned' }}</span>
-                                @if($editable)<a class="button compact" href="#booth-maker-{{ $shop->id }}">{{ filled($assigned->booth) ? 'Edit booth' : 'Assign booth' }}</a>@endif
+                                @if($editable)<a class="button compact" href="{{ route('marketplace.public.applications.manage', ['marketId' => $market->id, 'booth_maker' => $shop->id]) }}#booth-maker-{{ $shop->id }}">{{ filled($assigned->booth) ? 'Edit booth' : 'Assign booth' }}</a>@endif
                             </div>
                         @endif
                         @if($entry->status === 'offered')<p>The maker must confirm before you can assign a booth.</p>@endif
@@ -139,13 +139,14 @@
         @endforelse
     </section>
     @include('marketplace.applications.booths')
-    <section class="paper">
-        <h2>{{ $estimate['enrolled'] ? 'Booking estimate' : 'Optional organizer pilot' }}</h2>
-        <p>{{ $estimate['paid'] }} fully paid, confirmed {{ $estimate['paid'] === 1 ? 'booth' : 'booths' }} ·
-            <strong>{{ '$'.number_format($estimate['cents'] / 100, 2) }}</strong> estimated for this date.
+    <details class="paper booking-estimate">
+        <summary><span>{{ $estimate['enrolled'] ? 'Booking estimate' : 'Optional organizer pilot' }}</span>
+            <strong>{{ '$'.number_format($estimate['cents'] / 100, 2) }}</strong>
+        </summary>
+        <p>{{ $estimate['paid'] }} fully paid, confirmed {{ $estimate['paid'] === 1 ? 'booth' : 'booths' }}.
             {{ $estimate['free'] ? 'Your first enrolled event is free.' : 'The maximum for this date is $'.number_format($estimate['cap'] / 100, 2).'.' }}</p>
-        <a class="text-link" href="{{ route('marketplace.public.organizer.payments', $market->id) }}#booking-fees">Review pricing &amp; booth payments</a>
-    </section>
+        <a class="button compact secondary" href="{{ route('marketplace.public.organizer.payments', $market->id) }}#booking-fees">View booth pricing</a>
+    </details>
 </div>
 @endsection
 @push('scripts')
