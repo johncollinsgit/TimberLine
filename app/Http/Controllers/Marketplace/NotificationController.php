@@ -88,7 +88,15 @@ class NotificationController extends Controller
     public function study(Request $request, MarketplaceAccess $access, ReturnStudy $study)
     {
         $identity = $access->identity($request) ?? abort(403);
-        $data = $request->validate(['enabled' => 'required|boolean', 'version' => 'required|string|max:80']);
+        $data = $request->validate(['enabled' => 'required|boolean', 'version' => 'required|string|max:80', 'scope' => 'nullable|in:private_replies']);
+        if (($data['scope'] ?? null) === 'private_replies') {
+            $enabled = $request->boolean('enabled');
+            $study->choosePrivateReplies($identity, $enabled, $data['version']);
+
+            return redirect(route('marketplace.public.account.notifications').'#return-study')
+                ->with('study_result', $enabled ? 'Private reply measurement is on.' : 'Your private reply study data was deleted.')
+                ->with('study_private_changed', true);
+        }
         $study->choose($identity, $request->boolean('enabled'), $data['version']);
 
         return to_route('marketplace.public.account.notifications')

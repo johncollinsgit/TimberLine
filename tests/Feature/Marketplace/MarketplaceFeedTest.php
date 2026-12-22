@@ -46,7 +46,7 @@ it('opens with different recent makers and preserves every post exactly once acr
     $sequence = [];
     foreach (range(1, 9) as $number) {
         request()->query->set('posts', $number);
-        $page = $this->feed->page(null, false);
+        ['posts' => $page] = $this->feed->page(null, false);
         expect($page->total())->toBe(68)->and($page->currentPage())->toBe($number)->and($page->count())->toBe($number === 9 ? 4 : 8);
         if ($number < 9) {
             expect($page->nextPageUrl())->toContain('posts='.($number + 1).'#feed');
@@ -59,7 +59,7 @@ it('opens with different recent makers and preserves every post exactly once acr
     expect($sequence)->toBe([...$opening, ...array_diff($chronological, $opening)]);
     $this->travel(8)->days();
     request()->query->set('posts', 1);
-    expect(($this->keys)($this->feed->page(null, false)))->toBe($opening);
+    expect(($this->keys)($this->feed->page(null, false)['posts']))->toBe($opening);
 });
 
 it('keeps archived work in order and filters ineligible posts before mixing makers', function () {
@@ -81,11 +81,11 @@ it('keeps archived work in order and filters ineligible posts before mixing make
     CommunityEntry::create([...$entry, 'request_key' => Str::uuid(), 'maker_id' => $glass->id, 'status' => 'pending']);
     CommunityEntry::create([...$entry, 'request_key' => Str::uuid(), 'maker_id' => null]);
     $films = collect(range(1, 7))->map(fn () => 'video:'.($this->film)($clay, now())->id)->reverse()->values()->all();
-    $page = $this->feed->page(null, false);
+    ['posts' => $page] = $this->feed->page(null, false);
     expect($page->total())->toBe(12)
         ->and(($this->keys)($page))->toBe(['listing:'.$bowl->id, 'community:'.$update->id, ...array_slice($films, 0, 6)]);
     $owner->update(['active' => false]);
-    expect(($this->keys)($this->feed->page(null, false)))->toBe(['listing:'.$bowl->id, ...$films]);
+    expect(($this->keys)($this->feed->page(null, false)['posts']))->toBe(['listing:'.$bowl->id, ...$films]);
 });
 
 it('keeps Following chronological and private even when discovery promotes a different maker', function () {
@@ -101,9 +101,9 @@ it('keeps Following chronological and private even when discovery promotes a dif
     foreach ([$clay, $wood] as $maker) {
         DB::table('marketplace_maker_follows')->insert(['identity_id' => $viewer->id, 'maker_id' => $maker->id]);
     }
-    $page = $this->feed->page($viewer, true);
+    ['posts' => $page, 'nextPage' => $nextPage] = $this->feed->page($viewer, true);
     expect(($this->keys)($page))->toBe(['video:'.$newest->id, 'video:'.$next->id, 'video:'.$older->id, 'maker:'.$clay->id, 'maker:'.$wood->id])
-        ->and($this->feed->invitation($page, $viewer, true))->toBeNull()
-        ->and($this->feed->page($stranger, true)->total())->toBe(0)
-        ->and($this->feed->page(null, true)->total())->toBe(0);
+        ->and($nextPage)->toBeNull()
+        ->and($this->feed->page($stranger, true)['posts']->count())->toBe(0)
+        ->and($this->feed->page(null, true)['posts']->count())->toBe(0);
 });

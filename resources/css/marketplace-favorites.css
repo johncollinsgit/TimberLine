@@ -82,6 +82,7 @@
 .mm-chat.mm-notifications .notice-video>summary::after{content:"";width:10px;height:10px;border:solid currentColor;border-width:0 2.5px 2.5px 0;transform:rotate(45deg);margin:-4px 5px 0 0}
 .mm-chat.mm-notifications .notice-video[open]>summary::after{transform:rotate(225deg);margin-top:5px}
 .mm-chat.mm-notifications .notice-video[open]{padding-bottom:12px}
+.mm-chat.mm-notifications .notice-study-option{border-top:1px solid #deded1;margin-top:12px;padding-top:12px}
 .mm-notifications .notice-tabs{margin-bottom:0}
 .mm-notifications .notice-discussion{scroll-margin-block:90px;display:grid;gap:10px}
 .mm-notifications .notice-film{display:flex;align-items:center;gap:12px;line-height:1.36}

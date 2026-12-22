@@ -364,7 +364,15 @@ async function checkQuestionReturn(page, origin, engine) {
         sends = 0;
         posts.length = 0;
         await page.setViewportSize({width,height});
-        await page.goto(origin+'/stories');
+        const cursor = width === 1440 && !baseline
+            ? Buffer.from(JSON.stringify({posted_at:'2026-05-02 10:00:00',kind:'video',id:22,_pointsToNextItems:true})).toString('base64url')
+            : null;
+        const feed = origin + '/stories' + (cursor ? '?feed=following' : '');
+        await page.goto(feed);
+        if (cursor) await post.evaluate((card, position) => {
+            card.dataset.feedPage = '2';
+            card.dataset.feedCursor = position;
+        }, cursor);
         await page.evaluate(()=>document.fonts.ready);
         await post.locator('.post-clip').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
         await page.waitForTimeout(200);
@@ -434,7 +442,7 @@ async function checkQuestionReturn(page, origin, engine) {
         await drawer.locator('.clip-close').click();
         assert.equal(await video.evaluate(v=>v.paused),true);
         await page.locator('[data-watch-back]').click();
-        await page.waitForURL(origin+'/stories#post-video-2');
+        await page.waitForURL(feed + (cursor ? '&posts=2&after=' + cursor : '') + '#post-video-2');
         await page.waitForFunction(y=>Math.abs(document.querySelector('#post-video-2').getBoundingClientRect().top-y)<4,position.y);
         assert.ok(!await page.evaluate(value=>JSON.stringify(sessionStorage).includes(value),draft));
         await page.goto(origin+room);

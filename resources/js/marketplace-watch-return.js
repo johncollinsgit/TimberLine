@@ -35,9 +35,12 @@ function remember(root) {
         const page = card.dataset.feedPage || root.dataset.feedPage;
         if (page === '1') source.searchParams.delete('posts');
         else if (page) source.searchParams.set('posts', page);
+        const cursor = card.dataset.feedCursor ?? root.dataset.feedCursor;
+        if (cursor) source.searchParams.set('after', cursor);
+        else if (page) source.searchParams.delete('after');
         const place = {id: card.id, top: card.getBoundingClientRect().top, left: card.closest('.cinema-rail')?.scrollLeft};
         try { history.replaceState({...history.state, watchPlace: place}, '', source); } catch { /* Native Back still works. */ }
-        store({place, path: source.pathname, page, target: target.pathname + target.search});
+        store({place, path: source.pathname, page, cursor, target: target.pathname + target.search});
     });
 
     // Native traversal keeps history.state. Older WebKit may have followed a real anchor instead.
@@ -74,6 +77,8 @@ function back(link) {
     if (!prior && community && place && arrival?.page) {
         if (arrival.page === '1') source.searchParams.delete('posts');
         else source.searchParams.set('posts', arrival.page);
+        if (arrival.cursor) source.searchParams.set('after', arrival.cursor);
+        else source.searchParams.delete('after');
     }
     const video = location.pathname.match(/^\/watch\/(\d+)$/)?.[1];
     if (place) source.hash = place.id;

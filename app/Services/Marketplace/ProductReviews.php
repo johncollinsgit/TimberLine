@@ -6,6 +6,7 @@ use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Order;
+use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\ProductReview;
 use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Support\Collection;
@@ -49,6 +50,17 @@ final class ProductReviews
             return [$line->id => ['review' => $review, 'stamp' => $retained && $review?->status === 'published'
                 && (int) $line->maker_id === (int) $review->maker_id && (int) $line->listing_id === (int) $review->listing_id]];
         });
+    }
+
+    public function publishedAuthorLine(Identity $buyer, int $review): ?OrderLine
+    {
+        $entry = ProductReview::visibleTo($buyer)->where('identity_id', $buyer->id)->find($review);
+        if (! $entry) {
+            return null;
+        }
+
+        return OrderLine::whereHas('order', fn ($order) => $order->forBuyer($buyer)->where('identity_id', $buyer->id))
+            ->where('maker_id', $entry->maker_id)->where('listing_id', $entry->listing_id)->find($entry->order_line_id);
     }
 
     public function form(Identity $buyer, int $orderId, int $lineId, bool $lock = false): array
@@ -99,14 +111,26 @@ final class ProductReviews
         }, 3);
     }
 
-    public function forProduct(?Listing $listing, ?Identity $viewer): ?Paginator
+    /** @return array{productReviews: ?Paginator, productReviewSummary: ?array{average: float, count: int, ratings: array<int, int>}, productReviewRating: ?int} */
+    public function forProduct(?Listing $listing, ?Identity $viewer): array
     {
+        $empty = ['productReviews' => null, 'productReviewSummary' => null, 'productReviewRating' => null];
         if (! config('marketplace.product_reviews') || ! $listing) {
-            return null;
+            return $empty;
         }
 
         $reviews = ProductReview::visibleTo($viewer)->where('listing_id', $listing->id)
-            ->where('maker_id', $listing->maker_id);
+            ->where('maker_id', $listing->maker_id)->whereBetween('rating', [1, 5]);
+        $ratings = (clone $reviews)->select('rating')->selectRaw('count(*) as total')->groupBy('rating')
+            ->pluck('total', 'rating')->map(fn ($total) => (int) $total);
+        $count = $ratings->sum();
+        if ($count === 0) {
+            return $empty;
+        }
+
+        $average = $ratings->map(fn ($total, $stars) => $total * $stars)->sum() / $count;
+        $filter = request()->query('review_rating');
+        $rating = in_array($filter, ['1', '2', '3', '4', '5'], true) ? (int) $filter : null;
         $page = null;
         // Resolve the position against this viewer's feed, including ties and blocks.
         $focus = request()->integer('review');
@@ -116,14 +140,23 @@ final class ProductReviews
                 $ahead = (clone $reviews)->where(fn ($q) => $q->where('published_at', '>', $target->published_at)
                     ->orWhere(fn ($tie) => $tie->where('published_at', $target->published_at)->where('id', '>', $target->id)))->count();
                 $page = intdiv($ahead, self::PER_PAGE) + 1;
+                $rating = null;
             }
         }
 
-        return $reviews->select(['id', 'rating', 'body', 'published_at'])
+        $items = $reviews->when($rating, fn ($query) => $query->where('rating', $rating))
+            ->select(['id', 'rating', 'body', 'published_at'])
             ->selectRaw('case when identity_id = ? then 1 else 0 end as own_review', [$viewer?->id])
             ->latest('published_at')->latest('id')
             ->simplePaginate(self::PER_PAGE, ['*'], 'reviews', $page)
-            ->appends(request()->except(['review', 'reviews']))->fragment('product-reviews');
+            ->appends(request()->except(['review', 'reviews', 'review_rating']) + ['review_rating' => $rating])
+            ->fragment('product-reviews');
+
+        return [
+            'productReviews' => $items,
+            'productReviewSummary' => ['average' => $average, 'count' => $count, 'ratings' => $ratings->all()],
+            'productReviewRating' => $rating,
+        ];
     }
 
     public function report(Identity $viewer, int $id, string $reason): void

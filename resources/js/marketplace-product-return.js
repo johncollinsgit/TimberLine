@@ -23,7 +23,7 @@ function watchOrigin() {
     if (!origin?.path || !/^\/(?:stories|watch)(?:[?#]|$)/.test(origin.path)) return;
     const url = new URL(origin.path, location.href);
     for (const name of [...url.searchParams.keys()]) {
-        if (!['posts','page','format','theme','playlist','maker','q','feed','tab','sort'].includes(name)) url.searchParams.delete(name);
+        if (!['posts','after','page','format','theme','playlist','maker','q','feed','tab','sort'].includes(name)) url.searchParams.delete(name);
     }
     return {path:url.pathname + url.search + url.hash, place:origin.place};
 }

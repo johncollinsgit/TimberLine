@@ -9,6 +9,8 @@ use App\Models\Marketplace\MakerMessage;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /** Exact, public catalog references for authorized conversations. Never infer an item from message text. */
@@ -170,10 +172,49 @@ final class ConversationProducts
         return $replies;
     }
 
-    private function replyReferences(int $thread): \Illuminate\Database\Eloquent\Builder
+    /** Return eligible question IDs and their timely, explicitly linked reply IDs. */
+    public function replyWindows(Identity $shopper, array $questionIds, CarbonImmutable $since, CarbonImmutable $end): array
+    {
+        $lastQuestion = $end->subHours(48);
+        if (! $questionIds || $lastQuestion->lt($since)) {
+            return [];
+        }
+        $questions = DB::table('marketplace_maker_messages as message')
+            ->join('marketplace_maker_conversations as thread', 'thread.id', '=', 'message.conversation_id')
+            ->join('marketplace_makers as maker', 'maker.id', '=', 'thread.maker_id')
+            ->where('thread.identity_id', $shopper->id)->where('maker.status', 'approved')
+            ->whereNotIn('thread.maker_id', $shopper->memberships()->select('maker_id'))
+            ->where('message.from_maker', false)->whereIntegerInRaw('message.id', $questionIds)
+            ->whereBetween('message.created_at', [$since, $lastQuestion])
+            ->get(['message.id', 'message.created_at', 'thread.id as thread_id', 'thread.maker_id'])->keyBy('id');
+        if ($questions->isEmpty()) {
+            return [];
+        }
+
+        $windows = array_fill_keys($questions->keys()->all(), []);
+        $replies = $this->replyReferences($questions->pluck('thread_id')->unique()->all())
+            ->whereBetween('message.created_at', [$questions->min('created_at'), $end])
+            ->addSelect(['message.conversation_id', 'message.created_at as sent_at']);
+        foreach ($replies->cursor() as $reply) {
+            $reference = $reply->payload;
+            $question = $questions->get($reference['question_message_id'] ?? null);
+            if (! $question || (int) $question->thread_id !== (int) $reply->conversation_id
+                || (int) $question->thread_id !== ($reference['thread_id'] ?? null) || (int) $question->maker_id !== ($reference['maker_id'] ?? null)) {
+                continue;
+            }
+            $asked = CarbonImmutable::parse($question->created_at, 'UTC');
+            if (CarbonImmutable::parse($reply->sent_at, 'UTC')->between($asked, $asked->addHours(48))) {
+                $windows[$question->id][] = $reply->subject_id;
+            }
+        }
+
+        return $windows;
+    }
+
+    private function replyReferences(int|array $thread): \Illuminate\Database\Eloquent\Builder
     {
         return Operation::query()->join('marketplace_maker_messages as message', 'message.id', '=', 'marketplace_operations.subject_id')
-            ->where('message.conversation_id', $thread)->where('message.from_maker', true)
+            ->whereIntegerInRaw('message.conversation_id', (array) $thread)->where('message.from_maker', true)
             ->where('marketplace_operations.kind', self::KIND)->where('marketplace_operations.status', 'saved')
             ->select(['marketplace_operations.subject_id', 'marketplace_operations.payload']);
     }
