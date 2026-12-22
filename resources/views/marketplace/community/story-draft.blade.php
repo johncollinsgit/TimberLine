@@ -10,7 +10,10 @@
     const skip = form.querySelector('[data-skip-photo]');
     const expected = input('photo_expected');
     const createShort = form.querySelector('.studio-tools a');
-    let missingLinks = false;
+    const recapPicker = form.querySelector('[data-recap-picker]');
+    const recapOptions = [...form.querySelectorAll('[data-recap-maker]')];
+    const selectedMakers = () => recapOptions.filter(option => option.checked).map(option => option.value);
+    let missingLinks = recapPicker?.hasAttribute('data-missing-makers') ?? false;
     const image = form.querySelector('[data-photo-preview]');
     const resume = form.querySelector('[data-resume]');
     const storageKey = 'mm:story:' + input('draft_scope').value;
@@ -28,6 +31,11 @@
             input('heading').required = journal;
         }
         if (input('vendor')) input('vendor').required = kind === 'introduction';
+        if (recapPicker) {
+            const count = selectedMakers().length;
+            recapPicker.querySelector('[data-recap-count]').textContent = count ? count + ' selected' : 'Optional';
+            for (const option of recapOptions) option.disabled = !option.checked && count >= Number(recapPicker.dataset.recapPicker);
+        }
         body.rows = journal ? 7 : 3;
         body.maxLength = journal ? 12000 : 3000;
         body.required = journal || (!keptPhoto && !photo?.files.length);
@@ -64,6 +72,8 @@
         if (!input('story_format')) return;
         try {
             const values = Object.fromEntries(names.filter(input).map(name => [name, input(name).value]));
+            const makers = selectedMakers();
+            if (makers.length) values.vendors = makers;
             const hadPhoto = expected?.value === '1' || Boolean(photo?.files.length);
             if (!Object.entries(values).some(([name, value]) => name !== 'story_format' && value) && !hadPhoto) {
                 sessionStorage.removeItem(storageKey);
@@ -96,6 +106,7 @@
                 return;
             }
             for (const name of names) {
+                if (name === 'vendor' && recapPicker && draft.values.story_format === 'recap') continue;
                 const value = draft.values[name];
                 if (typeof value !== 'string') continue;
                 const field = input(name);
@@ -106,6 +117,12 @@
                 }
                 field.value = value;
                 if (field.value !== value) missingLinks = true;
+            }
+            if (draft.values.story_format === 'recap') {
+                const selected = Array.isArray(draft.values.vendors) ? draft.values.vendors :
+                    [draft.values.vendor].filter(Boolean);
+                for (const option of recapOptions) option.checked = selected.includes(option.value);
+                missingLinks ||= selectedMakers().length !== selected.length;
             }
             input('request_key').value = draft.key;
             if (expected && draft.hadPhoto) expected.value = '1';
