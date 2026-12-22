@@ -138,7 +138,7 @@ Build Vite and run BasketWatchTest, CommunityTest and VideoCommentsTest with `BA
 
 ## Returning from a featured item
 
-The product drawer gives each reviewed option its own price, product button and private save. Save privately bookmarks that item. It does not follow the shop, add to the public discussion or select another finish. The listing links back to the video for same-site visits. Browser Back reopens the selected tag with a fresh check. A failed request offers a retry. A missing option leads back to the shop.
+The product drawer checks current options every time it opens, including on Browser Back. The maker’s shop stays accessible during the check. A failed request offers a retry, and a missing option leaves the maker’s shop available. Each current option has its own price, product button and private bookmark. Favorites shows the exact saved option. The listing links back to the video for same-site visits.
 
 An immediate return uses the player's browser history entry and checks the clip and edition. It carries no new watch-library preference, public timestamp or save state in shared links. The player respects reduced motion, data saving and autoplay limits. A paused video stays paused. A playing tag resumes on closing the drawer where supported. The Community or Watch card is the next return destination in the design preview.
 

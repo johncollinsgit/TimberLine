@@ -227,7 +227,7 @@ export function mountClips(root, recordPlay) {
         if (visit) {
             const sheet = frame.querySelector('[data-sheet="shop"]');
             sheet.showModal();
-            openClipShop(sheet, visit.tag, true);
+            openClipShop(sheet, visit.tag);
             if (automatic() && !document.hidden) player?.loadPaused();
             sheet.toggleAttribute('data-resume-tag', visit.resume);
             sheet.addEventListener('close', () => {
@@ -475,7 +475,7 @@ export function mountClips(root, recordPlay) {
             const frame = frames[current];
             const visit = takeClipProduct(frame, true);
             const sheet = frame?.querySelector('[data-sheet="shop"][open]');
-            if (visit && sheet) openClipShop(sheet, visit.tag, true);
+            if (visit && sheet) openClipShop(sheet, visit.tag);
         }
         restore();
     });

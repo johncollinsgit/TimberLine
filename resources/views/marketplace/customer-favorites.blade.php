@@ -75,11 +75,16 @@
             @else
                 <div class="product-grid favorite-products">
                     @foreach($listings as $listing)
+                        @php
+                            $option = trim((string) $listing->variant_label);
+                            $cardTitle = $option !== '' && $option !== 'Default Title'
+                                ? $listing->title.' · '.$option : $listing->title;
+                        @endphp
                         <div>
-                            @include('marketplace.partials.card')
+                            @include('marketplace.partials.card', ['cardTitle' => $cardTitle])
                             <form method="post" action="{{ route('marketplace.public.product.preference', ['slug' => $listing->slug, 'kind' => $kind]) }}">
                                 @csrf<input type="hidden" name="from" value="favorites"><input type="hidden" name="view" value="{{ $kind }}"><input type="hidden" name="selected" value="0">
-                                <button class="text-button">{{ $kind === 'saved' ? 'Unsave' : 'Unlike' }}<span class="sr-only"> {{ $listing->title }}</span></button>
+                                <button class="text-button">{{ $kind === 'saved' ? 'Unsave' : 'Unlike' }}<span class="sr-only"> {{ $cardTitle }}</span></button>
                             </form>
                         </div>
                     @endforeach

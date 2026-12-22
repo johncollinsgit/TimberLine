@@ -225,6 +225,8 @@ it('keeps each tagged option attached to its private save and its own product pa
         ->assertSeeText('Unsave product')->assertSeeText('Like product')->assertDontSeeText('Moss');
     $saved = $this->getJson($base.'/shop')->assertOk()->json('html');
     expect(substr_count($saved, '>Saved privately</button>'))->toBe(1);
+    $this->get($this->origin.'/account/favorites?view=saved')->assertOk()
+        ->assertSeeText('Stoneware cup · Oat')->assertDontSeeText('Stoneware cup · Moss');
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
         config(['marketplace.checkout_provider' => 'everbranch']);
         $tenant = \App\Models\Tenant::create(['name' => 'Marketplace', 'slug' => 'market-store']);

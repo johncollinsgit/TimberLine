@@ -633,12 +633,22 @@ async function checkConnectedReturn(page, origin, engine) {
 async function checkTaggedReturn(page, origin, engine) {
     const local = name => html('tagged-'+name).replaceAll('https://marketsandmakers.test', origin);
     let selection = 'shop', offline = false;
+    let firstShopRequest = true;
+    let releaseFirstShop;
+    const firstShop = new Promise(resolve => { releaseFirstShop = resolve; });
     const saves = [];
     const drawer = page.locator('[data-current] [data-sheet=shop][open]');
     const row = drawer.locator('[data-clip-product]').first();
     const video = page.locator('[data-current] video[data-watch-player]');
     await page.route(origin+'/watch/2', route => route.fulfill({contentType:'text/html',body:local('film')}));
-    await page.route(origin+'/watch/2/shop', route => offline ? route.abort() : route.fulfill({json:{html:local(selection)}}));
+    await page.route(origin+'/watch/2/shop', async route => {
+        if (firstShopRequest) {
+            firstShopRequest = false;
+            await firstShop;
+            return route.abort();
+        }
+        return offline ? route.abort() : route.fulfill({json:{html:local(selection)}});
+    });
     await page.route(origin+'/products/cup-oat/preferences/saved', route => {
         assert.equal(route.request().method(),'POST');
         saves.push(route.request().postData());
@@ -667,6 +677,24 @@ async function checkTaggedReturn(page, origin, engine) {
         return v.currentTime;
     });
     await page.locator('[data-current] [data-clip-cues]').click();
+    if (process.env.CLIP_REFRESH_OUTPUT && engine === chromium) {
+        for (const [width, height] of [[390,844],[1440,900]]) {
+            await page.setViewportSize({width,height});
+            await page.screenshot({path:process.env.CLIP_REFRESH_OUTPUT+'-'+width+'.png',animations:'disabled'});
+        }
+        await page.setViewportSize({width:390,height:740});
+    }
+    try {
+        await drawer.getByText('Checking products and dates…').waitFor({timeout:2000});
+        assert.equal(await drawer.locator('[data-clip-product]').count(),0);
+        await drawer.getByRole('link',{name:/Visit shop/}).waitFor();
+    } finally {
+        releaseFirstShop();
+    }
+    const refreshRetry = drawer.getByRole('button',{name:'Try again'});
+    await refreshRetry.waitFor();
+    assert.equal(await drawer.locator('[data-clip-product]').count(),0);
+    await refreshRetry.click();
     await row.getByRole('button',{name:'Save privately'}).click();
     await row.getByRole('button',{name:'Saved privately'}).waitFor();
     assert.ok((await row.innerText()).includes('Oat'));
@@ -733,7 +761,7 @@ async function checkTaggedReturn(page, origin, engine) {
     await retry.click();
     await drawer.getByText('This option is no longer available.',{exact:false}).first().waitFor();
     assert.equal(await drawer.locator('[data-clip-product]').count(),0);
-    await drawer.getByRole('link',{name:/Visit shop/}).waitFor();
+    assert.equal(await drawer.getByRole('link',{name:/Visit shop/}).count(),1);
     await drawer.locator('.clip-close').click();
     await playing(page);
     const back = page.locator('[data-watch-back]');
