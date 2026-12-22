@@ -452,7 +452,35 @@ describe('maker workspace posts', function (): void {
                 ->assertDontSee('Booth B4')->assertDontSee('Private booth notes')->assertDontSeeText('Reserve for event pickup')
                 ->assertDontSeeText('Start checkout by')->assertDontSeeText('Look for the yellow tent.')
                 ->assertDontSeeText('Plan your visit')->assertDontSeeText('Get directions')->assertDontSeeText('Add to Google Calendar');
-            $closed($render('guide', $this->get($date)))->assertSeeText('Read recap')->assertSee($thread);
+            $closed($render('guide-before', $this->get($date)))->assertDontSeeText('Next market');
+            $source = function (Market $market, string $venue = 'bridgeway-station'): void {
+                $market->source()->create(['source_key' => 'local:pin:'.$market->slug, 'source_url' => 'https://market.example.test/'.$market->slug,
+                    'verified_on' => now()->toDateString(), 'venue_slug' => $venue, 'content_hash' => hash('sha256', $market->slug)]);
+            };
+            $newDate = function (string $slug, string $name, int $after, array $fields = []) use ($source): Market {
+                $next = Market::create($fields + ['slug' => $slug, 'name' => $name, 'kind' => 'market', 'status' => 'published',
+                    'address' => '10 Test Street', 'timezone' => 'America/New_York', 'starts_at' => now()->addDays($after)->setTime(14, 0),
+                    'ends_at' => now()->addDays($after)->setTime(18, 0), 'created_by' => $this->operator->id]);
+                $source($next);
+
+                return $next;
+            };
+            $source($this->event);
+            $next = $newDate('spring-market-next-date', 'Spring Market Next Date', 8);
+            $cancelled = $newDate('venue-cancelled', 'Venue Cancelled', 6);
+            $newDate('unpublished-market', 'Unpublished Market', 2, ['status' => 'draft']);
+            $newDate('superseded-market', 'Superseded Market', 3, ['superseded_by_market_id' => $next->id]);
+            $elsewhere = $newDate('elsewhere-market', 'Market Elsewhere', 4);
+            $elsewhere->source()->update(['venue_slug' => 'pendleton-village-green']);
+            app(\App\Services\Marketplace\MarketNotices::class)->save('venue:bridgeway-station', 0, [
+                'notice_text' => 'This date is cancelled.', 'notice_type' => 'cancelled', 'notice_for' => $cancelled->id,
+            ], false);
+            $nextPath = '/markets/spring-market-next-date';
+            $nextOn = fn ($page) => $page->assertSeeText('Next market')->assertSee($nextPath)
+                ->assertDontSee('/markets/venue-cancelled')->assertDontSee('/markets/unpublished-market')
+                ->assertDontSee('/markets/superseded-market')->assertDontSee('/markets/elsewhere-market');
+            $nextOn($closed($render('guide', $this->get($date))))->assertSeeText('Read recap')->assertSee($thread);
+            $render('next', $this->get($this->market.$nextPath))->assertSeeText($next->name)->assertDontSeeText('Next market');
             $render('shop', $this->get($this->market.'/makers/cedar'));
             $render('weaver', $this->get($this->market.'/makers/loom-and-pine'));
             $this->event->makers()->detach($weaver->id);
@@ -465,7 +493,9 @@ describe('maker workspace posts', function (): void {
             $this->get($date)->assertOk()->assertDontSee($thread);
             $entry->update(['reported_at' => null]);
             $this->event->organizers()->delete();
-            $closed($render('standard', $this->get($date)))->assertDontSee($thread)->assertSee('/makers/cedar');
+            $nextOn($closed($render('standard', $this->get($date))))->assertDontSee($thread)->assertSee('/makers/cedar');
+            $next->update(['status' => 'cancelled']);
+            $this->get($date)->assertOk()->assertDontSeeText('Next market');
         });
 
         it('allows recaps only after closing and drops booth directions', function () {

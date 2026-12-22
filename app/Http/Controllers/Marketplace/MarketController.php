@@ -110,8 +110,9 @@ class MarketController extends Controller
         }
 
         $roster = $focusedMaker ? $market->makers->sortByDesc(fn (Maker $maker) => $maker->is($focusedMaker)) : $market->makers;
+        $nextDate = $pages->nextDate($market);
 
-        return response()->view('marketplace.market-event', compact('market', 'venue', 'pickupOffers', 'roster', 'focusedMaker'))
+        return response()->view('marketplace.market-event', compact('market', 'venue', 'pickupOffers', 'roster', 'focusedMaker', 'nextDate'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -160,10 +161,11 @@ class MarketController extends Controller
             ->whereIn('market_id', $dates->modelKeys())->pluck('market_id')->all() : [];
         $media = $event ? route('marketplace.public.markets.media', $event->slug) :
             route('marketplace.public.markets.venue-media', $venue);
+        $nextDate = $event ? $pages->nextDate($event) : null;
         $isTr = false;
 
         return response()->view('marketplace.tr.directory', compact('profile', 'venue', 'planner', 'following',
-            'makers', 'dates', 'attending', 'brand', 'cover', 'event', 'pickupOffers', 'claimed', 'canFollow', 'isTr', 'media', 'post'))
+            'makers', 'dates', 'attending', 'brand', 'cover', 'event', 'pickupOffers', 'claimed', 'canFollow', 'isTr', 'media', 'post', 'nextDate'))
             ->header('Cache-Control', 'private, no-store');
     }
 

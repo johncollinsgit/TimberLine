@@ -29,6 +29,21 @@ final class MarketPages
         return isset(config('marketplace_venues')[$slug]) ? $slug : null;
     }
 
+    public function nextDate(Market $market): ?Market
+    {
+        if ($market->ends_at->isFuture() || ! ($venue = $this->venue($market))) {
+            return null;
+        }
+
+        $dates = Market::where('status', 'published')->whereNull('superseded_by_market_id')
+            ->where('starts_at', '>', now())
+            ->whereHas('source', fn ($source) => $source->where('venue_slug', $venue))
+            ->orderBy('starts_at')->orderBy('id')->get(['id', 'slug', 'starts_at', 'ends_at', 'timezone']);
+        app(MarketNotices::class)->attach($dates);
+
+        return $dates->first(fn (Market $date) => ! $date->hasCancellationNotice);
+    }
+
     public function dateBrand(Market $market): array
     {
         $venue = $this->venue($market);

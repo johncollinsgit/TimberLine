@@ -7,7 +7,9 @@ import assert from 'node:assert/strict';
 const origin = 'https://community-market.test';
 const root = resolve('public');
 const date = '/markets/spring-market';
+const nextDate = '/markets/spring-market-next-date';
 const message = 'Thanks for joining us at the pottery table.';
+const output = process.env.RECAP_OUTPUT;
 for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
@@ -29,7 +31,9 @@ for (const engine of [chromium, webkit]) {
                 }
                 if (url.pathname === '/organizer') return show('dashboard');
                 if (/^\/organizer\/markets\/\d+\/story$/.test(url.pathname)) return show('editor');
+                if (url.pathname === date && url.searchParams.has('before')) return show('guide-before');
                 if (url.pathname === date) return show(claimed ? 'guide' : 'standard');
+                if (url.pathname === nextDate) return show('next');
                 if (/^\/community\/posts\/\d+$/.test(url.pathname)) return show('post');
                 if (url.pathname === '/makers/cedar') return show('shop');
                 if (url.pathname === '/makers/loom-and-pine') return show('weaver');
@@ -41,6 +45,9 @@ for (const engine of [chromium, webkit]) {
                 await page.waitForLoadState('load');
                 await page.evaluate(() => document.fonts.ready);
                 assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),page.url());
+            }
+            async function capture(stage) {
+                if (output && engine === chromium) await page.screenshot({path:output+'-'+stage+'-'+width+'.png',animations:'disabled'});
             }
             await page.goto(origin+'/organizer?when=past');
             await page.getByRole('link',{name:'Write a recap'}).first().tap();
@@ -70,9 +77,19 @@ for (const engine of [chromium, webkit]) {
             assert.equal(data.get('body'),message);
             assert.ok(data.get('request_key'));
             // The PHP test approves the exact fixture, then renders the public views.
+            await page.goto(origin+date+'?before=1');
+            await fit();
+            assert.equal(await page.getByRole('link',{name:/Next market/}).count(),0);
+            await page.getByRole('link',{name:'Read recap'}).scrollIntoViewIfNeeded();
+            await capture('before');
             await page.goto(origin+date);
             await fit();
             const recap = page.getByRole('link',{name:'Read recap'});
+            const next = page.getByRole('link',{name:/Next market/});
+            assert.equal(await next.getAttribute('href'),origin+nextDate);
+            await next.scrollIntoViewIfNeeded();
+            assert((await next.boundingBox()).height >= 44);
+            await capture('after');
             const visit = page.locator('#directory .visit-maker').first();
             for (const item of [recap, visit]) assert((await item.boundingBox()).height >= 44);
             const save = page.locator('#grid .fav').first();
@@ -101,6 +118,10 @@ for (const engine of [chromium, webkit]) {
             await page.goto(origin+date);
             await fit();
             assert.equal(await recap.count(),0);
+            await next.tap();
+            await page.waitForURL(origin+nextDate);
+            await page.getByRole('heading',{name:'Spring Market Next Date'}).first().waitFor();
+            await page.goBack();
             await page.locator('a.board-maker').tap();
             await page.waitForURL(origin+'/makers/cedar');
             assert.deepEqual(errors,[]);
