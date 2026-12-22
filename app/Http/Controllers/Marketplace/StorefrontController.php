@@ -13,6 +13,7 @@ use App\Models\Marketplace\Order;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\Setting;
 use App\Services\Marketplace\CustomerFavorites;
+use App\Services\Marketplace\CustomerOrders;
 use App\Services\Marketplace\EditorialShopCatalog;
 use App\Services\Marketplace\HomeProducts;
 use App\Services\Marketplace\HostedShopBag;
@@ -365,6 +366,9 @@ class StorefrontController extends Controller
         $checkoutReady = $checkout->blockers() === [];
         $native = config('marketplace.checkout_provider') === 'everbranch';
         $holds = $checkout->cardHolds($request)->orderBy('id')->get()->keyBy('group_key');
+        $shopGroups = app(HostedShopBag::class)->groups($request);
+        $buyer = app(MarketplaceAccess::class)->identity($request);
+        $returningShopper = ! $groups && ! $shopGroups ? $buyer : null;
         $prices = [];
         $pilot = app(MarketplacePilotAccess::class);
         if ($native && $checkoutReady) {
@@ -381,14 +385,15 @@ class StorefrontController extends Controller
         }
 
         return response()->view('marketplace.cart', [
-            ...compact('groups', 'delivery', 'quote', 'rated', 'holds', 'prices', 'checkoutReady'),
+            ...compact('groups', 'shopGroups', 'delivery', 'quote', 'rated', 'holds', 'prices', 'checkoutReady'),
             'freeShipping' => ! empty($settings['free_shipping_promotion']),
             'addressHint' => $rated && ! $quote && isset($prices['shipping']) ? $fedex->addressHint($request) : null,
-            'shopGroups' => app(HostedShopBag::class)->groups($request),
             'shopPayReady' => $native && app(\App\Services\Marketplace\MarketplaceWallet::class)->ready(),
             'paypalReady' => $native && $checkoutReady && app(\App\Services\Marketplace\MarketplacePayPal::class)->ready(),
-            'repeatOwner' => config('marketplace.shop_again') && ($buyer = app(MarketplaceAccess::class)->identity($request))
-                ? ShopAgain::draftOwner($buyer) : null,
+            'repeatOwner' => config('marketplace.shop_again') && $buyer ? ShopAgain::draftOwner($buyer) : null,
+            'returningShopper' => $returningShopper !== null,
+            'savedFinds' => $returningShopper ? app(CustomerFavorites::class)->forEmptyBag($returningShopper) : collect(),
+            'recentMaker' => $returningShopper ? app(CustomerOrders::class)->recentFulfilledMaker($returningShopper) : null,
         ])->header('Cache-Control', 'private, no-store');
     }
 
