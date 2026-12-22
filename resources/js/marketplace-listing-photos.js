@@ -99,18 +99,35 @@ function attachPhotos(form) {
     function add(event) {
         const files = Array.from(event.target.files);
         if (event.target === camera) camera.value = '';
-        const reason = files.some(file => file.size > 8 * 1024 * 1024) ? 'Choose photos up to 8 MB each.' :
-            files.some(file => !['image/jpeg','image/png','image/webp'].includes(file.type)) ? 'Choose JPG, PNG or WebP photos.' :
-            files.length + (merge ? selected.length : 0) + urls() > 6 ? 'Use up to six photos, including links.' : '';
+        const accepted = [];
+        const rejected = [];
+        const advice = new Set();
+        for (const file of files) {
+            const issue = file.size > 8 * 1024 * 1024 ? 'Choose photos up to 8 MB each.' :
+                !['image/jpeg','image/png','image/webp'].includes(file.type) ? 'Choose JPG, PNG or WebP photos.' : '';
+            if (issue) {
+                rejected.push(file.name);
+                advice.add(issue);
+            } else {
+                accepted.push(file);
+            }
+        }
+
+        const tooMany = accepted.length + (merge ? selected.length : 0) + urls() > 6;
         if (!merge) {
             selected.length = 0;
-            if (reason) input.value = '';
+            if (tooMany || rejected.length) input.value = '';
         }
-        if (!reason) selected.push(...files);
+        if (!tooMany && (merge || !rejected.length)) selected.push(...accepted);
         if (merge) syncInput();
         validateCount();
         render();
-        message(reason);
+        if (tooMany) {
+            message('Use up to six photos, including links.');
+        } else if (rejected.length) {
+            const names = rejected.length === 1 ? rejected[0] : rejected.length + ' files';
+            message((merge ? names + ' couldn’t be added. ' : '') + [...advice].join(' '));
+        }
     }
     input.addEventListener('change', add);
     camera.addEventListener('change', add);

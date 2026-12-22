@@ -104,8 +104,22 @@ for (const engine of [chromium,webkit]) {
             await library.setInputFiles(Array.from({length:6},(_,i)=>shot(i+'.jpg')));
             assert.match(await form.locator('[data-file-error]').innerText(),/six photos/);
             assert.equal(await form.locator('.listing-thumbs img').count(),1);
-            await library.setInputFiles({name:'new.webp',mimeType:'image/webp',
-                buffer:readFileSync('public/images/marketplace/tr/ginger-root-pottery.webp')});
+            const unsupported = {name:'phone-photo.heic',mimeType:'image/heic',buffer:Buffer.from('unsupported test file')};
+            await library.setInputFiles([
+                unsupported,
+                {name:'large.jpg',mimeType:'image/jpeg',buffer:Buffer.alloc(8 * 1024 * 1024 + 1)},
+            ]);
+            const warning = form.locator('[data-file-error]');
+            assert.match(await warning.innerText(),/2 files.*8 MB/);
+            assert.deepEqual(await library.evaluate(input=>Array.from(input.files,f=>f.name)),['camera.jpg']);
+            await library.setInputFiles([
+                unsupported,
+                {name:'new.webp',mimeType:'image/webp',buffer:readFileSync('public/images/marketplace/tr/ginger-root-pottery.webp')},
+            ]);
+            await capture('mixed-photos',true);
+            assert.deepEqual(await library.evaluate(input=>Array.from(input.files,f=>f.name)),['camera.jpg','new.webp']);
+            assert.match(await warning.innerText(),/phone-photo\.heic.*JPG, PNG or WebP/);
+            await fits();
             await form.locator('[name=title]').fill('Ash mug');
             await form.locator('[name=price]').fill('29.50');
             await form.locator('[name=category]').fill('Pottery');
