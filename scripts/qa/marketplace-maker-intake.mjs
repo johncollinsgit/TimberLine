@@ -25,6 +25,7 @@ for (const engine of [chromium,webkit]) {
             let testingDraft=false;
             const saved = '/maker/1?tab=products&detail=product-1#product-1';
             const savedDraft = '/maker/1?tab=products&detail=product-1#edit-product-1';
+            const draftPreview = '/maker/1/listings/1/preview';
             page.on('pageerror',e=>errors.push(e.message));
             await page.route('**/*',async route=>{
                 const req=route.request(),url=new URL(req.url());
@@ -60,6 +61,9 @@ for (const engine of [chromium,webkit]) {
                 });
                 if (url.pathname==='/maker/1/bring'||url.pathname==='/maker/1') return route.fulfill({
                     contentType:'text/html',body:pageBody(url.pathname.endsWith('/bring')?'intake':'empty')
+                });
+                if (testingDraft && url.pathname===draftPreview) return route.fulfill({
+                    contentType:'text/html',body:pageBody('save-retry-draft-preview')
                 });
                 if (testingDraft && url.pathname===privatePhotoPath) return route.fulfill({path:photo});
                 if (url.pathname.startsWith('/storage/marketplace/')) return route.fulfill({path:photo});
@@ -224,6 +228,22 @@ for (const engine of [chromium,webkit]) {
                 assert.deepEqual(fields.getAll('photos[]').map(file=>file.name),['private-draft.jpg']);
             }
             await capture('private-draft');
+            await page.getByRole('link',{name:'Preview product',exact:true}).click();
+            await page.waitForURL(origin+draftPreview);
+            await expect(page.getByRole('heading',{name:'Blue glaze cup'})).toBeVisible();
+            await expect(page.getByText('Price not set',{exact:true})).toBeVisible();
+            await expect(page.getByRole('button',{name:'Add to bag'})).toHaveCount(0);
+            const previewPhoto=page.getByRole('button',{name:'Blue glaze cup',exact:true});
+            await expect.poll(() => previewPhoto.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+            await capture('draft-preview');
+            await previewPhoto.press('Enter');
+            const gallery=page.getByRole('dialog');
+            await expect(gallery.getByRole('button',{name:'Share photo'})).toHaveCount(0);
+            await gallery.getByRole('button',{name:'Close photos'}).click();
+            await expect(previewPhoto).toBeFocused();
+            await page.getByRole('link',{name:'Back to product',exact:true}).click();
+            await page.waitForURL(origin+savedDraft.split('#')[0]);
+            await expect(page.getByRole('img',{name:'Saved product photo'})).toBeVisible();
             await fits();
             assert.deepEqual(errors,[]);
             await page.close();

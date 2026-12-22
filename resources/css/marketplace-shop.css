@@ -136,6 +136,11 @@ a.shop-product-link:active .shop-maker-photo { opacity: .9; }
 .shop-no-matches a { display: inline-block; margin-right: 16px; }
 .shop-good-path { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; margin-bottom: .5rem; }
 .shop-good-path a, .shop-good-author { display: inline-flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
+.shop-good-preview {display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 16px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+.shop-good-preview small {display:block;color:var(--muted);overflow-wrap:anywhere}
+.shop-good-preview > div {min-width:0}
+.shop-good-preview > a {min-height:44px;flex:none}
+.shop-good-no-photo {padding:16px;border:1px dashed var(--line);border-radius:12px;color:var(--muted)}
 .shop-good-intro { display: grid; grid-template-columns: minmax(0,1.12fr) minmax(0,1fr); align-items: start; gap: clamp(20px,5vw,80px); }
 .shop-good-photo { width: 100%; height: auto; max-height: 640px; object-fit: contain; border-radius: 14px; background: var(--paper); }
 .shop-good-summary { min-width: 0; max-width: 34rem; width: 100%; margin-inline: auto; overflow-wrap: anywhere; }
@@ -178,6 +183,13 @@ a.shop-product-link:active .shop-maker-photo { opacity: .9; }
 .shop-good-links a:is(:hover,:focus-visible), .shop-good-maker .shop-save-action:hover { background: #e9f1e5; border-color: var(--leaf); }
 .shop-good .shop-good-intro .product-gallery { min-width: 0; align-content: start; gap: 10px; }
 .shop-good .shop-good-intro .product-gallery img { height: auto; }
+.shop-good .product-gallery {position:relative}
+.shop-good .product-gallery-open {
+    position:absolute;inset:12px 12px auto auto;z-index:1;min-width:44px;min-height:44px;
+    padding:0 14px;border:1px solid var(--line);border-radius:24px;background:var(--white,#fff);
+    color:var(--ink);font:600 .875rem var(--sans,system-ui);box-shadow:0 2px 10px #18241e22;cursor:pointer
+}
+.shop-good .product-gallery-open:is(:focus-visible,:hover) {background:#eef2eb;border-color:var(--leaf)}
 .shop-good > section > h2, .shop-good > section .heading-row h2 { font-size: clamp(1.25rem, 2vw, 1.65rem); line-height: 1.2; scroll-margin-top: 80px; }
 .shop-good-author { gap: .75rem; }
 .shop-good-author strong, .shop-good-author small { display: block; }

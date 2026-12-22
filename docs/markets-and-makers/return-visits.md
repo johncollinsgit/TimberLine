@@ -338,7 +338,9 @@ The product editor puts photos first. A compatible phone can combine camera shot
 
 Submitting a new product opens its exact record. After a lost response, **Retry save** uses the same product, photos and submission ID. **Retry private draft** keeps the private save action and the original draft request. If sign-in expired, reopen it in a second tab and retry from the original form. The retry reads a fresh session token from Products before it submits. Processing the same new submission twice returns the existing record and leaves its files intact. A listing stays hidden while awaiting first review.
 
-Build the app and run BringShopTest with MAKER_PHOTO_FIXTURES=1 and PRODUCT_SAVE_CAPTURE=retry, then run node scripts/qa/marketplace-maker-intake.mjs. The browser check feeds files into both controls and follows validation, a dropped response, session renewal and the resulting product. The HTTP tests verify actual private listing state, idempotent uploads, scoped storage and preservation of a separate import. Physical camera capture requires a device.
+**Preview product** opens the saved record in the storefront layout, including its private photos. Missing details show **Untitled product** or **Price not set**. The shop’s access controls also protect the preview and its photos. **Back to product** returns to the exact record for editing. The private preview omits purchase, review and photo-sharing controls.
+
+Build the app and run BringShopTest with MAKER_PHOTO_FIXTURES=1, PRODUCT_SAVE_CAPTURE=retry and PRIVATE_PRODUCT_CAPTURE=owner. Then run `node scripts/qa/marketplace-maker-intake.mjs` and `node scripts/qa/marketplace-private-product-preview.mjs`. The browser checks cover validation, a dropped response, session renewal, the private draft and the preview gallery. The HTTP tests verify saved records, storage permissions and upload retries. Physical camera capture requires a device.
 
 ## Return from a Shopify receipt
 

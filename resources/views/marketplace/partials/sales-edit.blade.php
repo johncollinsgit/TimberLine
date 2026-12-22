@@ -25,6 +25,9 @@
 <button @class(['button secondary compact' => $firstReview, 'text-button' => !$firstReview])>Pause listing</button>
 </form></div>
 @endif
+<div class="listing-preview-action">
+    <a class="button secondary compact" href="{{ route('marketplace.public.maker.product-preview', [$maker->id, $listing->id]) }}">Preview product</a>
+</div>
 <details id="edit-product-{{ $listing->id }}" @if(($privateDraft && request('detail') === 'product-'.$listing->id) || ($errors->listing->any() && $listing->id === (int) old('listing_id'))) open @endif><summary>{{ $privateDraft ? 'Edit draft' : 'Edit product' }}</summary>
 <div class="section-box">
 @include('marketplace.partials.listing-form',['editing'=>$listing])</div></details>
