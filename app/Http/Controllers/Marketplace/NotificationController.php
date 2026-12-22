@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
+use App\Services\Marketplace\ConversationSignIn;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\OrderEmailItem;
@@ -30,7 +31,7 @@ class NotificationController extends Controller
     {
         $identity = $access->identity($request);
         if (! $identity) {
-            return redirect()->route('marketplace.public.account');
+            return app(ConversationSignIn::class)->start($request, 'alerts');
         }
 
         $messages = $request->boolean('messages');

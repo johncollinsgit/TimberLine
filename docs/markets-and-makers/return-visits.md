@@ -92,6 +92,8 @@ Build assets and run BasketWatchTest with BASKET_PREVIEW_FIXTURES=1. Set CLIP_QU
 
 **Reply to question** in a maker’s inbox keeps the original item with the answer. The shopper can open **View question** from that answer to jump to the original message, even after the conversation spans several pages. The link stays inside the private conversation and leaves other alerts unread.
 
+Opening an inbox, alert list or private thread while signed out prompts for sign-in. A short-lived handle keeps the destination in the current browser session. It carries no message text or identifiers in the sign-in URL. After sign-in, check the buyer’s own thread or the maker’s current ownership before opening the exact message. An expired handle, different browser or account without access opens that account’s own inbox.
+
 Run MakerConversationsTest for an older reply, a prefetched page, retries, separate unread counts and lost access. BasketWatchTest covers the item-linked question and the separate return to video.
 
 ## Opening video notifications

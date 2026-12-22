@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 
 class MemberSession
 {
-    public const SHOPPER_RETURN = '/^(?:following|orders|(?:comment|entry|receipt|again)-[1-9][0-9]{0,17})$/D';
+    public const SHOPPER_RETURN = '/^(?:following|orders|inbox-[A-Za-z0-9]{24}|(?:comment|entry|receipt|again)-[1-9][0-9]{0,17})$/D';
 
     public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_store', 'return_clip', 'return_to'];
 
@@ -308,6 +308,9 @@ class MemberSession
         }
 
         if ($destination['role'] === 'customer' && ($community = self::shopperIntent($destination)['return_to'] ?? null)) {
+            if ($conversation = app(ConversationSignIn::class)->restore($request, $identity, $community)) {
+                return $conversation;
+            }
             if ($orderPage = self::orderReturn($identity, $community)) {
                 return $orderPage;
             }

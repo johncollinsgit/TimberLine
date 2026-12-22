@@ -7,6 +7,7 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerMessage;
 use App\Services\Marketplace\ConversationProducts;
+use App\Services\Marketplace\ConversationSignIn;
 use App\Services\Marketplace\MakerCommunity;
 use App\Services\Marketplace\MakerConversations;
 use App\Services\Marketplace\MakerFollows;
@@ -72,7 +73,9 @@ class MakerConversationController extends Controller
 
     public function inbox(Request $request)
     {
-        $shopper = $this->shopper($request);
+        if (! $shopper = $this->access->identity($request)) {
+            return app(ConversationSignIn::class)->start($request, 'inbox');
+        }
         if ($request->boolean('new')) {
             return $this->findMaker($request, $shopper);
         }
@@ -115,7 +118,9 @@ class MakerConversationController extends Controller
 
     public function shopperThread(Request $request, int $id)
     {
-        $shopper = $this->shopper($request);
+        if (! $shopper = $this->access->identity($request)) {
+            return app(ConversationSignIn::class)->start($request, 'shopper', $id);
+        }
         $maker = Maker::findOrFail($id);
         $thread = $this->conversations->pair($shopper->id, $id)->first();
         $follow = $this->conversations->follow($shopper->id, $id)->first();
@@ -216,6 +221,9 @@ class MakerConversationController extends Controller
 
     public function makerThread(Request $request, int $id, int $threadId)
     {
+        if (! $this->access->identity($request)) {
+            return app(ConversationSignIn::class)->start($request, 'maker', $id, $threadId);
+        }
         $maker = $this->inboxOwner($request, $id);
         $thread = $this->ownedThread($id, $threadId);
         $follow = $this->conversations->follow($thread->identity_id, $id)->first();
