@@ -8,6 +8,7 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Membership;
+use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
 use Illuminate\Database\Query\Builder;
@@ -17,6 +18,8 @@ use Illuminate\Support\Facades\DB;
 class MarketplaceNotifications
 {
     public const MESSAGES = ['maker_chat', 'shopper_chat', 'market_question', 'market_answer', 'buyer_order_message', 'maker_order_message', 'pickup_contact_chat'];
+
+    public const QUALITY_REVIEW = 'maker_quality_review';
 
     public function inbox(Identity $identity): Builder
     {
@@ -28,6 +31,10 @@ class MarketplaceNotifications
                 MarketOrganizer::select('market_id')->where('identity_id', $identity->id)->where('status', 'approved')))
             ->where(fn ($q) => $q->whereNull('maker_id')->orWhereIn('maker_id', Membership::select('maker_id')
                 ->where('identity_id', $identity->id)->where('role', 'owner')->where('active', true)))
+            ->when(config('marketplace.top_maker_preview'),
+                fn ($q) => $q->where(fn ($notices) => $notices->where('kind', '!=', self::QUALITY_REVIEW)
+                    ->orWhereIn('maker_id', Maker::where('status', 'approved')->select('id'))),
+                fn ($q) => $q->where('kind', '!=', self::QUALITY_REVIEW))
             ->where(fn ($q) => $q->where('kind', '!=', 'buyer_order_message')->orWhereIn('subject_id',
                 Order::forBuyer($identity)->where('status', 'paid')->where('review_required', false)->where('test_mode', false)->select('id')))
             ->where(fn ($q) => $q->whereNotIn('kind', ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option', 'return_update'])->orWhereIn('subject_id',
@@ -289,6 +296,12 @@ class MarketplaceNotifications
     public function makerReturnRequested(Maker $maker, int $caseId): void
     {
         $this->notifyOwners($maker, 'return_requested', (string) $caseId, 'A customer requested a return. Review the item and reply with your instructions.');
+    }
+
+    public function makerQualityAnswered(Operation $review): void
+    {
+        $this->record((int) $review->payload['owner'], self::QUALITY_REVIEW, (string) $review->id, $review->id,
+            $review->subject_id, 'The team replied to your Top Maker review.');
     }
 
     public function makerPackingReminder(\App\Models\Marketplace\EventPickupLine $pickup, string $label): void

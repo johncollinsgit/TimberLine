@@ -12,14 +12,15 @@
             <div><dt>Fulfilled orders</dt><dd>{{ $score['orders'] }} of 10</dd></div>
             <div><dt>Independent shoppers</dt><dd>{{ $score['shoppers'] }} of 5</dd></div>
             <div>
-                <dt>Ready on time</dt>
-                <dd>{{ $score['timed'] ? floor(1000 * $score['onTime'] / $score['timed']) / 10 .'%' : 'Unknown' }} · Goal 95%</dd>
+                <dt>Ready on time <span class="mq-target">95% target</span></dt>
+                <dd>{{ $score['timed'] && $score['timed'] === $score['orders'] ? floor(1000 * $score['onTime'] / $score['timed']) / 10 .'%' : 'Incomplete' }}</dd>
                 @if($score['orders'])
                     <dd class="mq-detail">
                         @if($score['timed']){{ $score['onTime'] }} of {{ $score['timed'] }} ready by market opening.@endif
                         @if($score['orders'] > $score['timed'])
                             Timing unavailable for {{ $score['orders'] - $score['timed'] }} {{ Str::plural('order', $score['orders'] - $score['timed']) }}.
                         @endif
+                        <a class="mq-action" href="{{ route('marketplace.public.maker.quality.timing', $maker->id) }}">Review order timing</a>
                     </dd>
                 @endif
             </div>
@@ -34,26 +35,39 @@
         </details>
     </div>
     @if($pending || $appeal)
-        <section class="mq-card" role="status">
-            <h2>{{ $pending ? 'Review requested' : 'Review complete' }}</h2>
+        @php($reviewPending = $appeal ? $appeal->status === 'pending' : $pending)
+        <section class="mq-card" role="status" id="quality-review">
+            <h2>{{ $reviewPending ? 'Review requested' : 'Review complete' }}</h2>
             @if($appeal)
                 <small>{{ \App\Services\Marketplace\MakerQuality::REASONS[$appeal->payload['reason']] }} · {{ $appeal->created_at->format('M j') }}</small>
+                @if($reviewedOrder = $appeal->payload['timing_order'] ?? null)
+                    <p><strong>{{ $reviewedOrder['number'] }}</strong> · {{ $reviewedOrder['result'] }} at submission</p>
+                @endif
                 <p>{{ $appeal->payload['note'] }}</p>
-                @unless($pending)<strong>Team reply</strong><p>{{ $appeal->result['answer'] }}</p>@endunless
+                @unless($reviewPending)<strong>Team reply</strong><p>{{ $appeal->result['answer'] }}</p>@endunless
             @endif
-            @if($pending)<p>Check here for the team’s reply.</p>@endif
+            @if($reviewPending)<p>We’ll notify you when the team replies.</p>@endif
+            @if($historical)<a class="button compact secondary" href="{{ route('marketplace.public.maker.quality', $maker->id) }}">Back to Top Maker</a>@endif
         </section>
     @endif
-    @unless($pending)
-        <details class="mq-card" @if($errors->any()) open @endif>
+    @unless($pending || $historical)
+        <details class="mq-card" id="quality-request" @if($errors->any() || $order || $missingOrder) open @endif>
             <summary>Request a review</summary>
             <form method="post" action="{{ route('marketplace.public.maker.quality.appeal', $maker->id) }}">
                 @csrf
                 <input type="hidden" name="request_key" value="{{ Str::uuid() }}">
+                @if($order)
+                    <input type="hidden" name="order_id" value="{{ $order['id'] }}">
+                    <div class="mq-context">
+                        <strong>{{ $order['number'] }}</strong><span>{{ $order['result'] }}</span>
+                    </div>
+                @elseif($missingOrder)
+                    <p>This order is no longer eligible. You can still request a general review.</p>
+                @endif
                 <label>What looks wrong?
                     <select name="reason" required>
                         @foreach(\App\Services\Marketplace\MakerQuality::REASONS as $key => $reason)
-                            <option value="{{ $key }}" @selected(old('reason') === $key)>{{ $reason }}</option>
+                            <option value="{{ $key }}" @selected(old('reason', $order ? 'ready' : '') === $key)>{{ $reason }}</option>
                         @endforeach
                     </select>
                 </label>
