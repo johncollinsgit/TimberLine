@@ -146,6 +146,7 @@
                 </script>
             @endpush
         @endif
+        @include('marketplace.partials.repeat-return', ['identity' => $viewer])
     </section>
 </div>
 @endsection

@@ -327,6 +327,60 @@ test('a multi-item repeat review retains an explicit include control when only o
         ->assertSee('data-include name="items['.$second->id.'][include]"', false)->assertSee('No delivery available');
 });
 
+test('a repeat purchase can return to its own open checkout before starting over', function (): void {
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $owner = 'repeat-checkout-owner';
+    $this->withSession(['marketplace_cart_owner' => $owner]);
+    $original = shopAgainForm($this->get($this->again)->assertOk());
+    $hold = Checkout::create(['uuid' => Str::uuid(), 'session_hash' => hash('sha256', $owner), 'provider' => 'stripe',
+        'identity_id' => $this->buyer->id, 'group_key' => 'shipping', 'status' => 'unknown',
+        'snapshot' => ['lines' => []], 'expires_at' => now()->addMinutes(5)]);
+    $payment = $this->base.'/checkout/'.$hold->uuid;
+    $page = $this->get($this->again)->assertOk()->assertSeeText('Checkout in progress')->assertSeeText('Open checkout')
+        ->assertSee($payment)->assertSeeText('Delivery on hold')->assertDontSeeText('No delivery available')
+        ->assertDontSeeText('Ship to me')->assertDontSeeText('Add to bag')->assertDontSeeText('Explore the shop');
+    shopAgainCapture('held', $page);
+    shopAgainCapture('held-status', $this->get($payment)->assertOk()
+        ->assertSee('data-repeat-return', false)->assertSeeText('Checking your order.'));
+    $this->postJson($this->again, $original)->assertUnprocessable()->assertJsonValidationErrors('items');
+    expect(session('marketplace_cart', []))->toBe([]);
+
+    $this->withSession(['marketplace_cart_owner' => 'another-bag'])
+        ->get($this->again)->assertOk()->assertSeeText('Ship to me')->assertDontSee($payment);
+    $this->get($payment)->assertNotFound();
+    $this->withSession(['marketplace_cart_owner' => $owner]);
+    $hold->update(['identity_id' => $this->seller->id]);
+    $this->get($this->again)->assertOk()->assertDontSee($payment)->assertDontSeeText('Add to bag');
+    $this->get($payment)->assertNotFound();
+    $hold->update(['identity_id' => $this->buyer->id]);
+
+    [, , , $pickup] = shopAgainEvent($this->maker, $this->tool, $this->seller);
+    $alternative = $this->get($this->again)->assertOk()->assertSee($payment)->assertSeeText('Pickup · Saturday Market');
+    $line = $alternative->viewData('items')->get($this->line->id);
+    expect($line['preferred'])->toBeNull()->and(array_keys($line['options']))->toBe([$pickup]);
+    $selection = shopAgainForm($alternative);
+    $selection['items'][$this->line->id]['group'] = $pickup;
+    $this->postJson($this->again, $selection)->assertUnprocessable()->assertJsonValidationErrors('items');
+    $selection['items'][$this->line->id]['accepted'] = [$pickup => '1'];
+    $this->post($this->again, $selection)->assertRedirect($this->bag);
+    expect(array_keys(session('marketplace_cart')))->toBe([$this->tool->id.':'.$pickup])
+        ->and($hold->refresh()->status)->toBe('unknown');
+    $this->post($this->bag.'/remove', ['key' => $this->tool->id.':'.$pickup])->assertRedirect($this->bag);
+
+    $hold->update(['status' => 'cancelled']);
+    $this->tool->update(['price_cents' => 2000]);
+    $fresh = $this->get($this->again)->assertOk()->assertSeeText('$18.00 each')
+        ->assertSeeText('Ship to me')->assertDontSeeText('Open checkout');
+    shopAgainCapture('held-reopened', $fresh);
+    $this->postJson($this->again, $original)->assertUnprocessable()->assertJsonValidationErrors('items');
+    $this->post($this->again, shopAgainForm($fresh))->assertRedirect($this->bag);
+    expect(array_keys(session('marketplace_cart')))->toBe([$this->tool->id.':shipping'])
+        ->and(Order::count())->toBe(1)->and(Checkout::count())->toBe(2)->and(StockReservation::count())->toBe(0);
+    Http::assertNothingSent();
+});
+
 test('retained quantities and a changed promotion need fresh choices and omitted items stay out', function (): void {
     $second = shopAgainPurchase($this->order, $this->other, 1200);
     $this->line->update(['quantity' => 3, 'refunded_quantity' => 1]);

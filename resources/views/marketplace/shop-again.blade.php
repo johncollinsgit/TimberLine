@@ -24,6 +24,13 @@
         data-shop-again data-repeat-draft="{{ $draftKey }}" data-repeat-owner="{{ $draftOwner }}" @if($review !== null) data-repeat-revised @endif>
         @csrf
         <input type="hidden" name="attempt" value="{{ $attempt }}">
+        @if($openCheckout)
+            <div class="repeat-open">
+                <p><strong>Checkout in progress</strong> Review your open payment for this delivery.</p>
+                <a @class(['button', 'secondary' => $selectable->isNotEmpty()]) data-repeat-visit
+                    href="{{ route('marketplace.public.checkout.status', $openCheckout->uuid) }}">Open checkout</a>
+            </div>
+        @endif
         <div class="repeat-items">
             @forelse($items as $id => $item)
                 @php
@@ -117,6 +124,8 @@
                         </div>
                     @elseif($item['already'])
                         <p>Already in your bag.</p>
+                    @elseif($item['awaitingCheckout'])
+                        <p>Delivery on hold</p>
                     @elseif($line->maker?->status === 'approved')
                         <div class="repeat-missing">
                             <span>{{ $product && $ready ? 'No delivery available' : 'Unavailable' }}</span>
@@ -149,7 +158,7 @@
                     </div>
                     <a class="button secondary" data-repeat-visit href="{{ route('marketplace.public.product', $gift->slug) }}">{{ $suggestion['action'] }}</a>
                 </section>
-            @elseif($selectable->isEmpty() && !$hasBag)
+            @elseif($selectable->isEmpty() && !$hasBag && !$openCheckout)
                 <a class="button" href="{{ route('marketplace.public.shop') }}">Explore the shop</a>
             @endif
         </aside>

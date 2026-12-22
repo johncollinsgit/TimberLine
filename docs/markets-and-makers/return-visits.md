@@ -281,6 +281,8 @@ Build Vite, run ShopAgainTest with BASKET_PREVIEW_FIXTURES=1 and run node script
 
 If a shopper adds the suggested item to their bag, **Resume Shop again** returns to the same receipt and choices. The bag keeps the suggestion as a separate item. The review recomputes its prices and pickup details, and the shopper confirms the current pickup terms before adding any more items.
 
+If an existing checkout blocks the original or another eligible delivery option, **Open checkout** takes the shopper to that payment in the same bag session. Other delivery options still require a fresh choice. **Back to Shop again** restores that tab’s review and checks current offers. Opening either page never submits a payment or releases a hold. Run `node scripts/qa/marketplace-shop-again-recovery.mjs` with the ShopAgainTest browser fixtures to check the round trip.
+
 ### Pickup email verification
 
 The order email queue retains the Stripe scope for ordinary receipts. For pickup reminders only, native Shop Pay and PayPal orders must also match the active merchant or wallet, recorded checkout, provider, capture, identity, pickup group, live environment and store. Recheck at dispatch and check provider identity again when processing delivery evidence. Keep external hosted orders out of this path. Cover changed account, test mode, mismatched order, changed buyer and changed tenant. No new live capability is enabled by the local tests.
