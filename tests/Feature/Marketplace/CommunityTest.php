@@ -348,10 +348,10 @@ describe('maker workspace posts', function (): void {
                 $this->withVite();
             }
 
-            $eventUrl = route('marketplace.public.markets.show', $this->event->slug);
+            $eventUrl = $this->market.route('marketplace.public.markets.show', $this->event->slug, absolute: false);
             $focusUrl = $eventUrl.'?maker='.$this->maker->slug;
             $boothLink = $focusUrl.'#directory';
-            $assignment = route('marketplace.public.organizer.participants', $this->event->id);
+            $assignment = $this->market.route('marketplace.public.organizer.participants', $this->event->id, absolute: false);
             $change = ['action' => 'booth', 'maker_id' => $this->maker->id, 'booth' => 'C12'];
             $this->withSession(['marketplace_identity' => $viewer->id])->post($assignment, $change)->assertNotFound();
             $this->withSession(['marketplace_identity' => $this->other->id])->post($this->storyRoute, $this->intro)

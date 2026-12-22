@@ -71,8 +71,15 @@ test('market story switches fields and offers only confirmed makers', async ({pa
 
 test('recap leaves out outdated booth instructions', async ({page}) => {
     await show(page, 'recap');
-    await expect(page.locator('[name=story_format]')).toHaveValue('recap');
-    await expect(page.locator('[name=vendor]')).not.toContainText('Booth B4');
+    const form = page.locator('[data-studio-post]');
+    const picker = form.locator('[data-recap-picker]');
+    await expect(form.locator('[name=story_format]')).toHaveValue('recap');
+    await picker.locator('summary').click();
+    await expect(picker).not.toContainText('Booth B4');
+    const maker = picker.getByRole('checkbox', {name:'Fieldwork test maker', exact:true});
+    await maker.check();
+    await expect(picker.locator('summary')).toContainText('1 selected');
+    expect(await form.evaluate(el => new FormData(el as HTMLFormElement).getAll('vendors[]'))).toEqual([await maker.inputValue()]);
     await fits(page);
 });
 
