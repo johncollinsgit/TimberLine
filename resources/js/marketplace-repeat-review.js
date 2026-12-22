@@ -78,8 +78,11 @@ export function mountRepeatReturn() {
     const flow = read(visit);
     const referrer = new URL(document.referrer);
     if (!flow || flow.owner !== link.dataset.repeatReturn || !reviewPath.test(flow.from)
-        || referrer.origin !== location.origin || referrer.pathname !== flow.from
-        || flow.destination !== location.pathname + location.search || !read(flow.key)) return;
+        || referrer.origin !== location.origin || !read(flow.key)) return;
+
+    const fromReview = referrer.pathname === flow.from && flow.destination === location.pathname + location.search;
+    const fromVisitedItem = link.hasAttribute('data-repeat-bag') && flow.destination === referrer.pathname + referrer.search;
+    if (!fromReview && !fromVisitedItem) return;
 
     link.href = flow.from;
     link.hidden = false;

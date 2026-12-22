@@ -48,6 +48,9 @@
 .bag .fine-print{margin:6px 0;line-height:1.4;font-size:13px}
 
 .bag .bag-heading, .bag .amount, .bag .group-heading { display:flex; justify-content:space-between; align-items:center; gap:12px }
+.bag .bag-heading .mm-repeat-return { margin:0 }
+.bag .bag-heading .mm-repeat-return[hidden] { display:none }
+.bag-heading .mm-repeat-return:not([hidden]) + .bag-keep-shopping { display:none }
 .bag .panel h2 { font-size:20px; margin:0; line-height:1.2 }
 .bag .group-heading { justify-content:flex-start; gap:8px; margin-bottom:6px }
 .bag .group-heading svg { flex:none }
@@ -81,7 +84,13 @@
     @endphp
     <div class="bag-heading">
         <h1>Your bag</h1>
-        @if($checkoutCount)<a class="link" href="/shop">Keep shopping</a>@endif
+        @if($checkoutCount)
+            @if($repeatOwner ?? null)
+                <a class="link mm-repeat-return" href="{{ route('marketplace.public.account.orders') }}"
+                    data-repeat-return="{{ $repeatOwner }}" data-repeat-bag hidden>Resume Shop again</a>
+            @endif
+            <a class="link bag-keep-shopping" href="{{ route('marketplace.public.shop') }}">Keep shopping</a>
+        @endif
     </div>
     @if($checkoutCount > 1)
         <p>{{ $checkoutCount }} checkout groups · Pay for each separately. The rest stays in your bag.</p>

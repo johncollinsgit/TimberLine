@@ -26,6 +26,7 @@ use App\Services\Marketplace\MarketplaceNativeCheckout;
 use App\Services\Marketplace\MarketplacePilotAccess;
 use App\Services\Marketplace\MarketplaceShopCategories;
 use App\Services\Marketplace\PublicDiscovery;
+use App\Services\Marketplace\ShopAgain;
 use App\Services\Marketplace\ShopifyVideoAttribution;
 use App\Services\Marketplace\StoreProductCards;
 use App\Services\Marketplace\VideoEngagement;
@@ -381,6 +382,8 @@ class StorefrontController extends Controller
             'shopGroups' => app(HostedShopBag::class)->groups($request),
             'shopPayReady' => $native && app(\App\Services\Marketplace\MarketplaceWallet::class)->ready(),
             'paypalReady' => $native && $checkoutReady && app(\App\Services\Marketplace\MarketplacePayPal::class)->ready(),
+            'repeatOwner' => config('marketplace.shop_again') && ($buyer = app(MarketplaceAccess::class)->identity($request))
+                ? ShopAgain::draftOwner($buyer) : null,
         ])->header('Cache-Control', 'private, no-store');
     }
 

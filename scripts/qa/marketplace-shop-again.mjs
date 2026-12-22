@@ -8,7 +8,7 @@ import {resolve, sep} from 'node:path';
 const assets = resolve('public');
 const output = process.env.BASKET_PREVIEW_OUTPUT;
 if (output) mkdirSync(output, {recursive:true});
-const html = Object.fromEntries(['before','receipt','form','bag','event','multi','stale','revised','closed','only','partial','shop','companion'].map(name =>
+const html = Object.fromEntries(['before','receipt','form','bag','event','multi','stale','revised','closed','only','partial','shop','companion','companion-bag'].map(name =>
     [name, readFileSync('storage/framework/testing/basket-review/again-' + name + '.html', 'utf8')]));
 const again = new URL(html.receipt.match(/href="([^"]+\/orders\/\d+\/shop-again)"/)[1]);
 const order = again.href.slice(0, -'/shop-again'.length);
@@ -25,6 +25,7 @@ for (const engine of [chromium, webkit]) {
             await page.clock.install();
             const errors = [];
             let state = 'before';
+            let companionBag = false;
             const submissions = [];
             page.setDefaultTimeout(5000);
             page.on('pageerror', error => errors.push(error.message));
@@ -39,7 +40,7 @@ for (const engine of [chromium, webkit]) {
                     const name = url.href === again.origin+'/makers/cedar-grove-studio?section=products' ? 'shop'
                         : url.pathname === '/products/cedar-pine-soy-candle' ? 'companion'
                         : url.href === order ? (state === 'before' ? 'before' : 'receipt')
-                        : url.href === cart ? 'bag' : url.href === again.href ? state : null;
+                        : url.href === cart ? (companionBag ? 'companion-bag' : 'bag') : url.href === again.href ? state : null;
                     if (!name) return route.abort();
                     return route.fulfill({contentType:'text/html', body:html[name]});
                 }
@@ -202,7 +203,20 @@ for (const engine of [chromium, webkit]) {
             const back = page.getByRole('link',{name:'Back to Shop again',exact:true});
             await back.waitFor();
             assert.equal(await back.getAttribute('href'),again.pathname);
-            await back.tap();
+            if (width === 390 || width === 1440) {
+                const companionUrl = page.url();
+                companionBag = true;
+                await page.goto(cart, {referer:companionUrl});
+                const resume = page.getByRole('link',{name:'Resume Shop again',exact:true});
+                await resume.waitFor();
+                await page.locator('.cart-line').getByText('Cedar & pine soy candle',{exact:true}).waitFor();
+                assert.ok(await page.getByRole('link',{name:'Keep shopping',exact:true}).isHidden());
+                assert.equal(await resume.getAttribute('href'),again.pathname);
+                await resume.tap();
+                companionBag = false;
+            } else {
+                await back.tap();
+            }
             await page.waitForURL(again.href);
             await page.getByText('Choices restored.',{exact:false}).waitFor();
             assert.equal(await quantity.inputValue(),'2');

@@ -559,6 +559,26 @@ test('a changed listing or variant cannot substitute for the original item', fun
     $this->get($this->again)->assertOk()->assertDontSee('Add to bag');
 });
 
+test('a refill goes into the bag separately and offers a private way to resume the original review', function () {
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $review = $this->get($this->again)->assertOk()->assertSee('View candle');
+    $this->post($this->bag.'/add', ['listing_id' => $this->candle->id, 'quantity' => 1, 'group' => 'shipping'])
+        ->assertRedirect($this->bag);
+    $bag = $this->get($this->bag)->assertOk()->assertSeeText($this->candle->title)->assertDontSeeText($this->tool->title)
+        ->assertSee('data-repeat-return="'.$review->viewData('draftOwner').'" data-repeat-bag hidden', false)
+        ->assertDontSee($this->again, false);
+    shopAgainCapture('companion-bag', $bag);
+    $current = $this->get($this->again)->assertOk()->assertSeeText('View bag')->assertDontSeeText('View candle');
+    expect(shopAgainForm($current)['items'])->toHaveCount(1);
+    $cart = session('marketplace_cart');
+    expect(array_column($cart, 'listing_id'))->toBe([$this->candle->id])
+        ->and(Checkout::count())->toBe(1);
+    $this->flushSession();
+    $this->withSession(['marketplace_cart' => $cart])->get($this->bag)->assertOk()->assertDontSee('data-repeat-bag');
+});
+
 test('a tool can pair with a named scent or soap refill from its maker without adding it', function () {
     $this->candle->update(['title' => 'Autumn No. 9', 'variant_label' => '8 oz Cotton Wick']);
     $this->get($this->again)->assertOk()->assertSee('Autumn No. 9')->assertSee('8 oz Cotton Wick')
