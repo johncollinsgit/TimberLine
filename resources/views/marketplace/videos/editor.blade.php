@@ -68,6 +68,7 @@
                 <div class="studio-buttons">
                     <button type="button" class="button secondary compact" data-record hidden>Record with camera</button>
                     <button type="button" class="button secondary compact" data-stop hidden>Finish recording</button>
+                    <a class="button secondary compact" data-download-recording hidden download>Download recording</a>
                 </div>
                 <span data-record-status role="status"></span>
             </aside>

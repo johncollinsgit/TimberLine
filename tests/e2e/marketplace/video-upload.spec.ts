@@ -19,14 +19,16 @@ async function checkRecovery(page: Page, raw: boolean) {
     const errors: string[] = [];
     const html = readFileSync('storage/framework/testing/marketplace-console/video-editor.html', 'utf8');
     let saved = false;
+    let interrupted = false;
     let fingerprint = '';
+    const uploadPaths: string[] = [];
     let origin: string;
 
     // Read requests from the actual wire. WebKit debugging APIs omit binary file parts.
     const server = createServer(async (req, res) => {
         try {
             const path = new URL(req.url!, origin).pathname;
-            if (path === '/qa/video') {
+            if (path === '/qa/video' || /^\/maker\/\d+\/studio\/new$/.test(path)) {
                 res.writeHead(200, {'Content-Type':'text/html'}).end(html.replaceAll('https://marketsandmakers.test', origin).replaceAll('http://localhost', origin));
                 return;
             }
@@ -52,12 +54,18 @@ async function checkRecovery(page: Page, raw: boolean) {
                 expect(size).toBeLessThan(2 * 1048576);
                 expect(checksum).toBe(sha256(part));
                 visits.push(i);
+                if (i === 1 && !interrupted) {
+                    interrupted = true;
+                    res.writeHead(419, {'Content-Type':'application/json'}).end('{"message":"Sign in again."}');
+                    return;
+                }
                 parts.set(i, part);
                 if (visits.length === 1) { req.socket.destroy(); return; }
             } else if (path.endsWith('/finish')) {
                 expect(sha256(Buffer.concat([...parts.values()]))).toBe(sha256(video));
                 expect(sha256([...parts.values()].map(sha256).join(''))).toBe(fingerprint);
             } else if (path.includes('/uploads/')) {
+                uploadPaths.push(path);
                 expect(Number(fields!.get('size'))).toBe(video.length);
                 fingerprint = String(fields!.get('fingerprint'));
             } else if (/\/maker\/\d+\/studio$/.test(path)) {
@@ -74,7 +82,7 @@ async function checkRecovery(page: Page, raw: boolean) {
                 return;
             }
             res.writeHead(200, {'Content-Type':'application/json'}).end(JSON.stringify({
-                state:'receiving', next_index:parts.size, chunk_bytes:1048576, raw_chunks:raw,
+                state:path.endsWith('/finish') ? 'ready' : 'receiving', next_index:parts.size, chunk_bytes:1048576, raw_chunks:raw,
             }));
         } catch (error) {
             errors.push(String(error));
@@ -91,14 +99,18 @@ async function checkRecovery(page: Page, raw: boolean) {
         await page.goto(origin+'/qa/video');
         await page.locator('[data-video-file]').setInputFiles({name:'workshop.mp4',mimeType:'video/mp4',buffer:video});
         await page.getByLabel('Title',{exact:true}).fill('Chunked video test');
-        await page.reload();
+        await page.getByRole('button',{name:'Save draft'}).click();
+        await page.getByRole('link',{name:'Reopen editor'}).click();
+        expect(parts.size).toBe(1);
         await expect(page.getByLabel('Title',{exact:true})).toHaveValue('Chunked video test');
         await expect(page.getByText('Select the same video to continue.',{exact:false})).toBeVisible();
         await page.locator('[data-video-file]').setInputFiles({name:'workshop.mp4',mimeType:'video/mp4',buffer:video});
         await page.getByRole('button',{name:'Save draft'}).click();
         await expect.poll(() => errors.length ? errors.join('\n') : saved).toBe(true);
         await expect(page.getByText('Draft saved')).toBeVisible();
-        expect(visits).toEqual([0,0,1,2]);
+        expect(visits).toEqual([0,0,1,1,2]);
+        expect(uploadPaths).toHaveLength(2);
+        expect(new Set(uploadPaths).size).toBe(1);
     } finally {
         server.closeAllConnections();
         await new Promise<void>(done => server.close(() => done()));
@@ -110,3 +122,51 @@ for (const raw of [false, true]) {
         await checkRecovery(page, raw);
     });
 }
+
+test('a maker can download a camera recording and reattach it after reloading Studio', async ({page}, testInfo) => {
+    await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
+    await page.setExtraHTTPHeaders({'X-Marketplace-Video':'editor'});
+    await page.addInitScript(() => {
+        // Keep camera permission and media bytes isolated from the device.
+        Object.defineProperty(navigator, 'mediaDevices', {value:{getUserMedia:async () => ({getTracks:() => []})}});
+        Object.defineProperty(HTMLMediaElement.prototype, 'srcObject', {configurable:true, writable:true, value:null});
+        class FixtureRecorder extends EventTarget {
+            static isTypeSupported(type: string) { return type === 'video/mp4'; }
+            state = 'inactive';
+            start() { this.state = 'recording'; }
+            async stop() {
+                this.state = 'inactive';
+                const data = await (await fetch('/qa/motion.mp4')).blob();
+                this.dispatchEvent(Object.assign(new Event('dataavailable'), {data}));
+                this.dispatchEvent(new Event('stop'));
+            }
+        }
+        Object.defineProperty(window, 'MediaRecorder', {value:FixtureRecorder});
+    });
+    const writes: string[] = [];
+    page.on('request', request => { if (request.method() === 'POST') writes.push(request.url()); });
+    await page.goto('/qa/video');
+    await page.getByRole('button',{name:'Record with camera'}).click();
+    await page.getByRole('button',{name:'Finish recording'}).click();
+    await expect(page.locator('[data-video-file]')).toHaveValue(/maker-recording\.mp4$/);
+    await page.getByLabel('Title',{exact:true}).fill('Morning at the pottery wheel');
+    if (process.env.MAKER_CAMERA_CAPTURE) {
+        await page.locator('.studio-preview').evaluate(preview => preview.scrollIntoView({block:'center'}));
+        await page.screenshot({path:process.env.MAKER_CAMERA_CAPTURE + '-' + testInfo.project.name + '.png', animations:'disabled'});
+    }
+    const link = page.getByRole('link',{name:'Download recording'});
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute('href', /^blob:/);
+    const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+    expect(download.suggestedFilename()).toBe('maker-recording.mp4');
+    const recording = readFileSync((await download.path())!);
+    expect(recording.equals(readFileSync('tests/e2e/marketplace/fixtures/motion.mp4'))).toBe(true);
+    await page.reload();
+    await expect(page.getByLabel('Title',{exact:true})).toHaveValue('Morning at the pottery wheel');
+    await expect(page.getByText('Select the same video to continue.',{exact:false})).toBeVisible();
+    await expect(link).toBeHidden();
+    await page.locator('[data-video-file]').setInputFiles({name:download.suggestedFilename(),mimeType:'video/mp4',buffer:recording});
+    await expect(page.locator('[data-source-preview]')).toHaveAttribute('src', /^blob:/);
+    await expect(page.getByText('Select the same video to continue.',{exact:false})).toBeHidden();
+    expect(writes).toEqual([]);
+});

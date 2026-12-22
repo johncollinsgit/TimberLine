@@ -146,7 +146,10 @@ export function attachVideoUpload(editor, draft) {
                 await uploadRequest(url + '/parts/' + index, csrf, {part, checksum: prepared.sums[index]}, retrying, 'POST', info.raw_chunks === true);
             }
             display('Verifying completed video…', 100);
-            await uploadRequest(url + '/finish', csrf, {}, retrying);
+            const finished = await uploadRequest(url + '/finish', csrf, {}, retrying);
+            if (finished.state !== 'ready' && finished.state !== 'applied') {
+                throw Error('The completed video could not be confirmed.');
+            }
             tokenInput.value = activeToken;
             restore();
             file.required = false;

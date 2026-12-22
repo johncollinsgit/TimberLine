@@ -80,7 +80,7 @@ body:has(.mm-studio) .site-header .market-wordmark { width:7.5rem; }
 .mm-studio .studio-resume:not([hidden]) { display:flex; flex-wrap:wrap; gap:.4rem .85rem; align-items:center; justify-content:space-between; margin:.1rem 0 .8rem; padding:.65rem .8rem; border:1px solid #d8dfd1; background:#edf1e7; color:#344c3b; border-radius:.65rem; }
 .studio-resume .studio-buttons:has(> :not([hidden])) { display:flex; }
 .studio-resume .studio-buttons:not(:has(> :not([hidden]))) { display:none; }
-.mm-studio .studio-resume .button,.mm-studio [data-reopen-editor] { min-height:44px; }
+.mm-studio .studio-resume .button,.mm-studio [data-reopen-editor],.mm-studio [data-download-recording] { min-height:44px; }
 .mm-studio [data-needs-source] .studio-drop { min-height:44px; padding:.7rem; }
 .mm-studio [data-needs-source] .studio-drop :is(svg,small) { display:none; }
 .mm-studio [data-upload-panel] { position:sticky; bottom:5rem; z-index:4; border:1px solid var(--line); background:white; padding:1rem; border-radius:.8rem; }

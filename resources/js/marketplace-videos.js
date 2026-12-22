@@ -76,9 +76,12 @@ if (editor) {
     const file = editor.querySelector('[data-video-file]');
     const preview = editor.querySelector('[data-source-preview]');
     const status = editor.querySelector('[data-record-status]');
+    const download = editor.querySelector('[data-download-recording]');
     let previewUrl;
     function showFile() {
         editor.elements.source_sha256.value = '';
+        download.hidden = true;
+        download.removeAttribute('href');
         if (previewUrl) URL.revokeObjectURL(previewUrl);
         if (!file.files.length) return;
         previewUrl = URL.createObjectURL(file.files[0]);
@@ -163,8 +166,11 @@ if (editor) {
                     record.disabled = false;
                     recording = false;
                     file.disabled = false;
-                    if (oversized) {
-                        status.textContent = 'Recording exceeded the upload limit. Record a shorter clip or upload an edited file.';
+                    if (oversized || !size) {
+                        download.hidden = !download.hasAttribute('href');
+                        status.textContent = oversized
+                            ? 'Recording exceeded the upload limit. Record a shorter clip or upload a video.'
+                            : 'The camera saved no footage. Record again or upload a video.';
                         return;
                     }
                     const transfer = new DataTransfer();
@@ -172,10 +178,14 @@ if (editor) {
                     transfer.items.add(new File(chunks, 'maker-recording.' + extension, {type: mime}));
                     file.files = transfer.files;
                     file.dispatchEvent(new Event('change'));
-                    status.textContent = 'Recording ready. Preview the footage before saving.';
+                    download.href = previewUrl;
+                    download.download = file.files[0].name;
+                    download.hidden = false;
+                    status.textContent = 'Recording ready. Download a copy before leaving Studio.';
                 }, {once: true});
                 recorder.start(1000);
                 recording = true;
+                download.hidden = true;
                 file.disabled = true;
                 preview.srcObject = stream;
                 preview.hidden = false;
