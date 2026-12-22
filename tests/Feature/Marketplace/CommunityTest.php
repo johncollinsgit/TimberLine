@@ -87,6 +87,21 @@ describe('maker workspace posts', function (): void {
             if (getenv('STUDIO_RECOVERY_FIXTURES')) {
                 $this->withVite();
             }
+            $mine = $this->get($this->community.'/mine')->assertOk();
+            expect($mine->headers->hasCacheControlDirective('no-store'))->toBeTrue();
+            $scope = $organizer ? 'event-'.$this->event->id : 'shop-'.$this->maker->id;
+            $foreign = $organizer ? 'shop-'.$this->maker->id : 'event-'.$this->event->id;
+            $mine->assertSee('data-workspace="'.$scope.'"', false)->assertDontSee('data-workspace="'.$foreign.'"', false);
+            if ($organizer) {
+                $mine->assertSeeText('Apr 10 · 10 am EDT');
+            }
+            $capture($mine, 'drafts');
+            if ($organizer) {
+                $capture($this->get($url.'?introduce='.$this->maker->id)->assertOk(), 'introduction');
+                $this->travelTo($this->event->ends_at->addMinute());
+                $capture($this->get($url)->assertOk()->assertSee('Market recap'), 'recap');
+                $this->travelTo(\Illuminate\Support\Carbon::parse('2027-04-08 12:00:00', 'UTC'));
+            }
             $page = $this->get($url)->assertOk()->assertSee('data-skip-photo');
             $capture($page, 'start');
             preg_match('/name="request_key" value="([^"]+)"/', $page->getContent(), $key);
@@ -315,7 +330,72 @@ describe('maker workspace posts', function (): void {
             $this->get($start)->assertOk()->assertSeeText('Write a recap')->assertDontSeeText('Submit for review')->assertDontSee('Booth B4');
         });
 
-        it('takes a shopper from the past date to its approved recap and maker without offering expired pickup', function () {
+        it('lets a shopper find the latest confirmed booth from a published introduction', function () {
+            config(['marketplace.basket_design_preview' => true]);
+            \Illuminate\Support\Facades\Http::preventStrayRequests();
+            $viewer = Identity::create(['email' => 'weekend-shopper@example.test', 'active' => true]);
+            $first = Maker::create(['slug' => 'acorn-paper', 'name' => 'Acorn Paper', 'city' => 'Easley',
+                'story' => 'Printed goods', 'status' => 'approved']);
+            $this->event->makers()->attach($first->id, ['status' => 'approved', 'booth' => 'A2']);
+            $capture = function ($page, string $name): void {
+                if (getenv('BOOTH_LINK_FIXTURES')) {
+                    $path = storage_path('framework/testing/basket-review');
+                    \Illuminate\Support\Facades\File::ensureDirectoryExists($path);
+                    \Illuminate\Support\Facades\File::put($path.'/booth-link-'.$name.'.html', $page->getContent());
+                }
+            };
+            if (getenv('BOOTH_LINK_FIXTURES')) {
+                $this->withVite();
+            }
+
+            $eventUrl = $this->market.route('marketplace.public.markets.show', $this->event->slug, absolute: false);
+            $focusUrl = $eventUrl.'?maker='.$this->maker->slug;
+            $boothLink = $focusUrl.'#directory';
+            $assignment = $this->market.route('marketplace.public.organizer.participants', $this->event->id, absolute: false);
+            $change = ['action' => 'booth', 'maker_id' => $this->maker->id, 'booth' => 'C12'];
+            $this->withSession(['marketplace_identity' => $viewer->id])->post($assignment, $change)->assertNotFound();
+            $this->withSession(['marketplace_identity' => $this->other->id])->post($this->storyRoute, $this->intro)
+                ->assertRedirect($this->community.'/mine');
+            $entry = CommunityEntry::sole();
+            $this->actingAs($this->operator)->post($this->review.'/'.$entry->id, ['action' => 'approve'])->assertRedirect();
+            $thread = $this->community.'/posts/'.$entry->id;
+            $this->withSession(['marketplace_identity' => $viewer->id]);
+            $this->get($thread)->assertOk()->assertSeeText('Find booth')->assertSee($boothLink, false)->assertSeeText('Booth B4');
+            $before = $this->get($eventUrl)->assertOk()->assertViewIs('marketplace.tr.directory');
+            expect($before->viewData('makers')->pluck('name')->all())->toBe(['Acorn Paper', 'Clay Studio']);
+            $capture($before, 'before');
+
+            $this->withSession(['marketplace_identity' => $this->other->id])->post($assignment, $change)->assertRedirect();
+            $this->withSession(['marketplace_identity' => $viewer->id, 'status' => null]);
+            $after = $this->get($focusUrl)->assertOk()->assertDontSeeText('Booth B4')->assertDontSee('Private booth notes')
+                ->assertDontSeeText('Market roster updated.');
+            expect($after->viewData('makers')->first())->toMatchArray(['slug' => $this->maker->slug, 'sub' => 'Booth C12', 'focused' => true]);
+            $capture($after, 'after');
+            $capture($this->get($thread)->assertOk()->assertSeeText('Booth C12')->assertSee($boothLink, false)->assertDontSeeText('Booth B4'), 'post');
+            expect($this->get($eventUrl.'?maker[]=cedar')->assertOk()->viewData('makers')->first()['slug'])->toBe($first->slug);
+            $alias = $this->event->replicate()->fill(['slug' => 'original-spring-market', 'superseded_by_market_id' => $this->event->id]);
+            $alias->save();
+            $this->get(route('marketplace.public.markets.show', ['slug' => $alias->slug, 'maker' => $this->maker->slug]))
+                ->assertMovedPermanently()->assertRedirect($focusUrl);
+
+            $notice = app(\App\Services\Marketplace\MarketNotices::class);
+            $notice->save('market:'.$this->event->id, $this->event->id, ['notice_text' => 'Closed for storms.', 'notice_type' => 'cancelled'], false);
+            $this->get($thread)->assertOk()->assertSeeText('Market details')->assertDontSeeText('Find booth')->assertDontSeeText('Booth C12');
+            $cancelled = $this->get($focusUrl)->assertOk()->assertSeeText('Closed for storms.')->assertDontSeeText('Booth C12');
+            expect($cancelled->viewData('makers')->first()['slug'])->toBe($first->slug);
+            $notice->save('market:'.$this->event->id, $this->event->id, [], true);
+
+            \App\Models\Marketplace\MarketOrganizer::where('market_id', $this->event->id)->update(['status' => 'declined']);
+            $fallback = $this->get($focusUrl)->assertOk()->assertViewIs('marketplace.market-event')
+                ->assertSee('data-focused-maker', false)->assertSee('id="directory"', false)->assertSeeText('Booth C12');
+            expect($fallback->viewData('roster')->first()->slug)->toBe($this->maker->slug);
+            $this->event->makers()->detach($this->maker->id);
+            $this->get($focusUrl)->assertOk()->assertDontSee('data-focused-maker')->assertDontSeeText('Booth C12');
+            $this->get($thread)->assertOk()->assertDontSeeText('Find booth')->assertDontSee($boothLink, false);
+            \Illuminate\Support\Facades\Http::assertNothingSent();
+        });
+
+        it('takes a shopper from the past date to its approved recap and makers without offering expired pickup', function () {
             config(['marketplace.basket_design_preview' => true]);
             if (getenv('RECAP_FIXTURES')) {
                 $this->withVite();
@@ -332,31 +412,51 @@ describe('maker workspace posts', function (): void {
             };
             $pickup = \App\Models\Marketplace\PickupLocation::create(['name' => 'Spring tent', 'address' => '10 Test Street',
                 'instructions' => 'Look for the yellow tent.', 'active' => true, 'shopify_location_gid' => 'eb:pickup:77']);
+            $weaver = Maker::create(['slug' => 'loom-and-pine', 'name' => 'Loom & Pine', 'city' => 'Easley', 'story' => 'Table linens', 'status' => 'approved']);
+            $outsider = Maker::create(['slug' => 'other-date-studio', 'name' => 'Other Date Studio', 'city' => 'Easley', 'story' => 'Art prints', 'status' => 'approved']);
+            $this->event->makers()->attach($weaver->id, ['status' => 'approved', 'booth' => 'F8']);
             $this->event->update(['pickup_location_id' => $pickup->id, 'pickup_cutoff_at' => $this->event->starts_at->copy()->subDay()]);
             $date = $this->market.'/markets/spring-market';
             $this->withSession(['marketplace_identity' => $this->other->id]);
             $this->get($date)->assertOk()->assertSeeText('Reserve for event pickup');
+            $this->post($this->storyRoute, [...$this->intro, 'vendors' => [$weaver->id]])->assertSessionHasErrors('vendors');
             $this->travelTo($this->event->ends_at);
             $this->get($this->storyRoute)->assertOk()->assertSeeText('Market recap')->assertDontSeeText('Meet a maker');
             $this->post($this->storyRoute, $this->intro)->assertSessionHasErrors('story_format');
             $this->travel(1)->minute();
             $render('dashboard', $this->get($this->market.'/organizer?when=past&date='.$this->event->id))
                 ->assertSeeText('Write a recap')->assertSee($this->storyRoute);
-            $render('editor', $this->get($this->storyRoute));
-            $post = [...$this->intro, 'story_format' => 'recap', 'body' => 'Thanks for joining us at the pottery table.'];
+            $render('editor', $this->get($this->storyRoute))->assertSeeText('Loom & Pine')->assertDontSeeText('Other Date Studio');
+            $post = [...$this->note, 'story_format' => 'recap', 'body' => 'Thanks for joining us at the pottery table.',
+                'vendors' => [$this->maker->id, $weaver->id]];
+            $this->post($this->storyRoute, [...$post, 'vendors' => [$this->maker->id, $outsider->id]])->assertSessionHasErrors('vendors');
+            $this->post($this->storyRoute, [...$post, 'vendors' => [$weaver->id, $weaver->id]])->assertSessionHasErrors('vendors.1');
+            $this->post($this->storyRoute, [...$post, 'vendors' => range(1, 5)])->assertSessionHasErrors('vendors');
             $this->post($this->storyRoute, $post)->assertRedirect($this->community.'/mine');
+            $this->post($this->storyRoute, [...$post, 'vendors' => array_reverse($post['vendors'])])->assertRedirect($this->community.'/mine');
             $entry = CommunityEntry::sole();
+            expect($entry->story_context['vendors'])->toBe($post['vendors']);
+            $this->get($this->storyRoute.'?revise='.$entry->id)->assertOk()
+                ->assertSee('value="'.$weaver->id.'" checked', false);
             $thread = $this->community.'/posts/'.$entry->id;
             $this->get($date)->assertOk()->assertDontSee($thread);
+            $this->event->makers()->detach($weaver->id);
+            $this->get($this->community.'/mine')->assertSeeText('A featured maker is no longer confirmed. Check your recap.');
+            $this->actingAs($this->operator)->post($this->review.'/'.$entry->id, ['action' => 'approve'])->assertConflict();
+            $this->event->makers()->attach($weaver->id, ['status' => 'approved', 'booth' => 'F8']);
             $this->actingAs($this->operator)->post($this->review.'/'.$entry->id, ['action' => 'approve'])->assertRedirect();
             $this->withSession(['marketplace_identity' => $this->shopper->id]);
-            $render('post', $this->get($thread))->assertSee('/makers/cedar')->assertSee('/markets/spring-market');
+            $render('post', $this->get($thread))->assertSee('/makers/cedar')->assertSee('/makers/loom-and-pine')
+                ->assertSee('/markets/spring-market')->assertDontSee('Booth F8')->assertDontSee('Booth B4');
             $closed = fn ($page) => $page->assertSeeText('Past market')->assertSee('Clay Studio')
                 ->assertDontSee('Booth B4')->assertDontSee('Private booth notes')->assertDontSeeText('Reserve for event pickup')
                 ->assertDontSeeText('Start checkout by')->assertDontSeeText('Look for the yellow tent.')
                 ->assertDontSeeText('Plan your visit')->assertDontSeeText('Get directions')->assertDontSeeText('Add to Google Calendar');
             $closed($render('guide', $this->get($date)))->assertSeeText('Read recap')->assertSee($thread);
             $render('shop', $this->get($this->market.'/makers/cedar'));
+            $render('weaver', $this->get($this->market.'/makers/loom-and-pine'));
+            $this->event->makers()->detach($weaver->id);
+            $this->get($thread)->assertOk()->assertSee('/makers/cedar')->assertDontSee('/makers/loom-and-pine');
             DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $this->shopper->id,
                 'high_id' => $this->other->id, 'high_blocked' => true]);
             $this->get($date)->assertOk()->assertDontSee($thread);
@@ -375,6 +475,8 @@ describe('maker workspace posts', function (): void {
             $this->post($this->storyRoute, $this->intro)->assertSessionHasErrors('story_format');
             $this->post($this->storyRoute, [...$this->intro, 'story_format' => 'update'])->assertSessionHasErrors('story_format');
             $this->post($this->storyRoute, [...$this->intro, 'story_format' => 'recap'])->assertRedirect($this->community.'/mine');
+            $this->post($this->storyRoute, [...$this->note, 'story_format' => 'recap', 'vendors' => [$this->maker->id]])
+                ->assertRedirect($this->community.'/mine');
             $entry = CommunityEntry::sole();
             $this->actingAs($this->operator)->post($this->review.'/'.$entry->id, ['action' => 'approve'])->assertRedirect();
             $this->get($this->community.'/posts/'.$entry->id)->assertOk()->assertSeeText('Past market')->assertSeeText('Visit maker')->assertDontSeeText('Booth B4');

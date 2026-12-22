@@ -10,7 +10,9 @@ use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Membership;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Pagination\Cursor;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -94,24 +96,8 @@ class MarketplaceFeed
     {
         // Rank by the member's town without placing it in a link or returning it to the browser.
         $town = $term === '' ? ($town ?? $this->suggestionTown($viewer)) : '';
-        $following = DB::table('marketplace_maker_follows')->select('maker_id')->where('identity_id', $viewer->id);
-        $makers = app(PublicDiscovery::class)->matchingMakers($term)
-            ->when($term === '', fn ($query) => $query->whereNotIn('id', $following))
-            ->whereNotIn('id', app(MakerCommunity::class)->blockedShops($viewer, excludeOwn: true));
-
-        // A stable daily place for a newly opened local shop, independent of ads and reviews.
-        $new = null;
-        if ($town !== '') {
-            $window = [now()->subDays(30), now()];
-            $local = (clone $makers)->whereRaw('lower(city) = lower(?)', [$town])
-                ->whereBetween('approved_at', $window)->whereBetween('created_at', $window);
-            $count = $local->count();
-            if ($count) {
-                $offset = (intdiv(now()->timestamp, 86400) + $viewer->id) % $count;
-                $new = $local->orderBy('id')->offset($offset)->first();
-            }
-        }
-        $selection = $makers->when($new, fn ($q) => $q->whereKeyNot($new->id))
+        $new = $this->newLocalMaker($viewer, $town);
+        $selection = $this->suggestibleMakers($viewer, $term)->when($new, fn ($q) => $q->whereKeyNot($new->id))
             ->when($town !== '', fn ($q) => $q->orderByRaw('case when lower(city) = lower(?) then 0 else 1 end', [$town]))
             ->orderByDesc('approved_at')->orderByDesc('id')->limit($new ? 3 : 4)->get();
         if ($new) {
@@ -120,20 +106,45 @@ class MarketplaceFeed
         }
 
         if ($term !== '' && $selection->isNotEmpty()) {
-            $matches = $following->whereIn('maker_id', $selection->modelKeys())->pluck('maker_id')->flip();
+            $matches = DB::table('marketplace_maker_follows')->where('identity_id', $viewer->id)
+                ->whereIn('maker_id', $selection->modelKeys())->pluck('maker_id')->flip();
             $selection->each(fn ($maker) => $maker->setAttribute('already_followed', $matches->has($maker->id)));
         }
 
         return $selection;
     }
 
-    public function page(?Identity $identity, bool $following): LengthAwarePaginator
+    public function newLocalMaker(Identity $viewer, string $town): ?Maker
+    {
+        if ($town === '') {
+            return null;
+        }
+
+        // Both discovery surfaces offer the same rotating spot, independent of ads and reviews.
+        $today = CarbonImmutable::now('UTC');
+        $window = [$today->subDays(30), $today];
+        $local = $this->suggestibleMakers($viewer, '')->whereRaw('lower(city) = lower(?)', [$town])
+            ->whereBetween('approved_at', $window)->whereBetween('created_at', $window);
+        $count = $local->count();
+
+        return $count ? $local->orderBy('id')->offset((intdiv($today->timestamp, 86400) + $viewer->id) % $count)->first() : null;
+    }
+
+    private function suggestibleMakers(Identity $viewer, string $term): EloquentBuilder
+    {
+        return app(PublicDiscovery::class)->matchingMakers($term)
+            ->when($term === '', fn ($query) => $query->whereNotIn('id', DB::table('marketplace_maker_follows')
+                ->where('identity_id', $viewer->id)->select('maker_id')))
+            ->whereNotIn('id', app(MakerCommunity::class)->blockedShops($viewer, excludeOwn: true));
+    }
+
+    public function page(?Identity $identity, bool $following): array
     {
         $makers = Maker::where('status', 'approved');
         $listings = Listing::where('status', 'approved')->whereHas('maker', fn ($query) => $query->where('status', 'approved'));
         $videos = MakerVideo::published();
-        $profiles = (clone $makers)->selectRaw("'maker' as kind, id, id as maker_id, coalesce(approved_at, created_at) as posted_at");
-        $goods = (clone $listings)->selectRaw("'listing' as kind, id, maker_id, created_at as posted_at");
+        $profiles = (clone $makers)->selectRaw("'maker' as kind, id, id as maker_id, coalesce(approved_at, created_at, '1970-01-01 00:00:00') as posted_at");
+        $goods = (clone $listings)->selectRaw("'listing' as kind, id, maker_id, coalesce(created_at, '1970-01-01 00:00:00') as posted_at");
         $films = (clone $videos)->selectRaw("'video' as kind, id, maker_id, publish_at as posted_at");
         $community = CommunityEntry::published()->whereNull('parent_id')->where('published_at', '<=', now())
             // Circle conversations stay inside their circle, even for a member.
@@ -144,24 +155,34 @@ class MarketplaceFeed
         if ($identity) {
             $community->whereNotIn('identity_id', app(MakerCommunity::class)->blockedPeople($identity));
         }
-        $updates = (clone $community)->selectRaw("'community' as kind, id, maker_id, published_at as posted_at");
+        if ($following) {
+            $followed = DB::table('marketplace_maker_follows')->select('maker_id')->where('identity_id', $identity?->id ?? 0);
+            $profiles->whereIn('id', clone $followed);
+            $goods->whereIn('maker_id', clone $followed);
+            $films->whereIn('maker_id', clone $followed);
+            $community->where(function ($authors) use ($identity, $followed): void {
+                $authors->where(fn ($makers) => $makers->where('actor_kind', 'maker')->whereIn('maker_id', $followed));
+                if ($identity) {
+                    $authors->orWhere(fn ($markets) => $markets->where('actor_kind', 'market')
+                        ->whereIn('market_id', app(MarketFollows::class)->dates($identity)->select('id')));
+                }
+            });
+        }
+        $updates = $community->selectRaw("'community' as kind, id, maker_id, published_at as posted_at");
         $query = DB::query()->fromSub($profiles->unionAll($goods)->unionAll($films)->unionAll($updates), 'posts');
         if ($identity) {
             $query->where(fn ($q) => $q->whereNull('maker_id')
                 ->orWhereNotIn('maker_id', app(MakerCommunity::class)->blockedShops($identity)));
         }
-        if ($following) {
-            $query->whereIn('maker_id', DB::table('marketplace_maker_follows')->select('maker_id')->where('identity_id', $identity?->id ?? 0));
-        }
         $query->orderByDesc('posted_at')->orderBy('kind')->orderByDesc('id');
-        $page = $this->paginate($query, $following)->withQueryString()->fragment('feed');
-        $groups = $page->getCollection()->groupBy('kind');
+        [$posts, $feedPage, $feedCursor, $nextPage, $previousPage] = $this->pageLinks($query, $following);
+        $groups = $posts->getCollection()->groupBy('kind');
         $records = [];
         foreach (['maker' => $makers, 'listing' => $listings->with('maker'), 'video' => $videos->with('maker')] as $kind => $source) {
             $records[$kind] = $source->whereKey($groups->get($kind, collect())->pluck('id'))->get()->keyBy('id');
         }
         $records['community'] = CommunityEntry::forFeed($identity)->whereKey($groups->get('community', collect())->pluck('id'))->get()->keyBy('id');
-        $posts = $page->getCollection()->map(function ($row) use ($records) {
+        $cards = $posts->getCollection()->map(function ($row) use ($records) {
             $record = $records[$row->kind]->get($row->id);
             if (! $record) {
                 return null;
@@ -169,14 +190,50 @@ class MarketplaceFeed
 
             return ['kind' => $row->kind, 'record' => $record, 'maker' => $row->kind === 'maker' ? $record : $record->maker];
         })->filter()->values();
-        $page->setCollection($posts);
+        $posts->setCollection($cards);
 
-        return $page;
+        return compact('posts', 'feedPage', 'feedCursor', 'nextPage', 'previousPage');
     }
 
-    private function paginate(Builder $query, bool $following): LengthAwarePaginator
+    private function pageLinks(Builder $query, bool $following): array
     {
         $number = LengthAwarePaginator::resolveCurrentPage('posts');
+        abort_if($number > intdiv(PHP_INT_MAX, self::PAGE_SIZE), 404);
+        $encoded = $following ? request()->query('after') : null;
+        // Existing numbered links continue to work. New requests advance from the last delivered ordered row.
+        if (! $following || ($number > 1 && $encoded === null)) {
+            $page = $this->paginate($query, $following, $number)->withQueryString()->fragment('feed');
+
+            return [$page, $number, null, $page->nextPageUrl(), $page->previousPageUrl()];
+        }
+
+        $cursor = $encoded === null ? null : $this->followingCursor($encoded);
+        $page = $query->cursorPaginate(self::PAGE_SIZE, ['*'], 'after', $cursor);
+        $link = static fn (?Cursor $position, int $pageNumber) => $position
+            ? LengthAwarePaginator::resolveCurrentPath().'?'.http_build_query([
+                'feed' => 'following', 'posts' => $pageNumber, 'after' => $position->encode(),
+            ]).'#feed' : null;
+
+        return [$page, $number, $encoded, $link($page->nextCursor(), $number + 1), $link($page->previousCursor(), max(1, $number - 1))];
+    }
+
+    private function followingCursor(mixed $value): Cursor
+    {
+        abort_unless(is_string($value) && preg_match('/^[A-Za-z0-9_-]{1,250}$/D', $value), 404);
+        $decoded = base64_decode(strtr($value, '-_', '+/'), true);
+        $parts = $decoded === false ? null : json_decode($decoded, true);
+        abort_unless(is_array($parts) && is_bool($parts['_pointsToNextItems'] ?? null)
+            && in_array($parts['kind'] ?? null, ['maker', 'listing', 'video', 'community'], true)
+            && filter_var($parts['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false
+            && is_string($parts['posted_at'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/D', $parts['posted_at']), 404);
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $parts['posted_at']);
+        abort_unless($date && $date->format('Y-m-d H:i:s') === $parts['posted_at'], 404);
+
+        return new Cursor(['posted_at' => $parts['posted_at'], 'kind' => $parts['kind'], 'id' => (int) $parts['id']], $parts['_pointsToNextItems']);
+    }
+
+    private function paginate(Builder $query, bool $following, int $number): LengthAwarePaginator
+    {
         if ($following || $number > self::DISCOVERY_PAGES) {
             return $query->paginate(self::PAGE_SIZE, ['*'], 'posts', $number);
         }

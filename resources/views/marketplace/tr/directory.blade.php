@@ -13,13 +13,13 @@
 @if($basketEvent)
     <title>{{ $pageName }} · Maker &amp; Basket</title>
     @include('marketplace.partials.basket-head')
-    <link rel="stylesheet" href="/images/marketplace/basket/event.css">
+    <link rel="stylesheet" href="/images/marketplace/basket/event.css?v=market-guide-9">
 @else
 <title>{{ $pageName }} · {{ \App\Services\Marketplace\MarketplaceBrand::name() }}</title>
 @endif
 
 @if($brand['logo'])<link rel="icon" href="{{ $brand['logo'] }}">@endif
-<link rel="stylesheet" href="/images/marketplace/tr/market.css?v=market-guide-6"><link rel="stylesheet" href="/images/marketplace/tr/chat.css?v=1">
+<link rel="stylesheet" href="/images/marketplace/tr/market.css?v=market-guide-7"><link rel="stylesheet" href="/images/marketplace/tr/chat.css?v=1">
 <link rel="stylesheet" href="/images/marketplace/tr/connect.css?v=2">
 @include('marketplace.tr.theme')
 @if($event && $pickupOffers?->isNotEmpty())
@@ -93,7 +93,7 @@
     @if($canFollow) @include('marketplace.partials.follow-market') @endif
     @if($isTr)
         <button type="button" class="outline" data-map aria-haspopup="dialog"><svg aria-hidden="true"><use href="#fold"/></svg>Market map</button>
-    @elseif(!$pastDate && (!$basketEvent || filled($profile['address'])))
+    @elseif(!$pastDate && !$event?->hasCancellationNotice && (!$basketEvent || filled($profile['address'])))
         <a class="outline" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ rawurlencode($profile['address']) }}"><svg aria-hidden="true"><use href="#pin"/></svg>Directions</a>
     @endif
 </div>
@@ -101,7 +101,7 @@
 @if($basketEvent && (!$pastDate || filled($brand['about'] ?: $profile['about'])))
     <div class="mb-guide-overview">
         @include('marketplace.partials.basket-market-blurb', ['about' => $brand['about'] ?: $profile['about']])
-        @unless($pastDate) @include('marketplace.partials.basket-market-location', ['market' => $event, 'showDirections' => false]) @endunless
+        @unless($pastDate || $event->hasCancellationNotice) @include('marketplace.partials.basket-market-location', ['market' => $event, 'showDirections' => false]) @endunless
     </div>
 @endif
 @include('marketplace.tr.schedule')
@@ -136,7 +136,7 @@
 <div class="meta"><span id="status" role="status"></span><button id="reset" hidden>Show all</button></div>
 <div id="grid">
     @foreach($makers as $listed)
-        @if($listed['approved'])<a href="{{ route('marketplace.public.maker',$listed['slug']) }}">{{ $listed['name'] }} · {{ $listed['sub'] }}</a>@endif
+        @if($listed['approved'])<a @if(!empty($listed['focused'])) data-focused-maker @endif href="{{ route('marketplace.public.maker',$listed['slug']) }}">{{ $listed['name'] }} · {{ $listed['sub'] }}</a>@endif
     @endforeach
 </div>
 <button class="outline" id="more">Show more makers</button>
@@ -153,6 +153,6 @@
 <dialog id="panel" aria-labelledby="title"></dialog>
 @include('marketplace.tr.chat-actions', ['rows' => $makers])
 <script>const makers = {{ Js::from($makers) }};</script>
-<script src="/images/marketplace/tr/market.js?v=market-guide-8"></script>
+<script src="/images/marketplace/tr/market.js?v=market-guide-9"></script>
 
 </body></html>

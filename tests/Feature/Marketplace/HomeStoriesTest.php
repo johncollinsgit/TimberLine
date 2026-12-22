@@ -6,6 +6,7 @@ use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketOrganizer;
+use App\Models\Marketplace\MarketSource;
 use App\Models\Marketplace\Membership;
 use App\Models\User;
 use Illuminate\Routing\RouteCollection;
@@ -78,6 +79,70 @@ it('sets and clears a private town from Following without changing profile or fo
     $this->post($endpoint, ['action' => 'save', 'town' => 'Easley'])->assertForbidden();
 });
 
+it('offers a rotating new local shop alongside a populated chronological Following feed', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    $this->freezeSecond();
+    $url = $this->base.'/stories?feed=following';
+    $finder = $url.'&find=1';
+    $endpoint = $this->base.'/stories/town';
+    $this->withSession(['marketplace_identity' => $this->customer->id]);
+    $this->post($this->base.'/makers/example-clay/follow', ['feed' => 'following', 'following' => 1])->assertRedirect($url.'#feed');
+    $this->note->replicate()->fill(['request_key' => Str::uuid(), 'body' => 'New mugs', 'published_at' => now()])->save();
+    $makers = [];
+    foreach (['linen' => 'Greenville', 'clay' => 'Greenville', 'outside' => 'Easley', 'closed' => 'Greenville', 'legacy' => 'Greenville', 'team' => 'Greenville', 'blocked' => 'Greenville'] as $slug => $city) {
+        $makers[$slug] = Maker::create(['slug' => 'nearby-'.$slug, 'name' => ucfirst($slug).' Studio', 'city' => $city,
+            'story' => 'Locally made', 'status' => $slug === 'closed' ? 'pending' : 'approved',
+            'approved_at' => now()->subDay(), 'created_at' => $slug === 'legacy' ? now()->subDays(60) : now()->subDay(),
+            'image_url' => '/images/marketplace/categories/ceramics.jpg']);
+    }
+    Membership::create(['maker_id' => $makers['team']->id, 'identity_id' => $this->customer->id, 'role' => 'owner', 'active' => true]);
+    $blocked = Identity::create(['email' => 'blocked-owner@example.test', 'active' => true]);
+    Membership::create(['maker_id' => $makers['blocked']->id, 'identity_id' => $blocked->id, 'role' => 'owner', 'active' => true]);
+    DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $this->customer->id, 'high_id' => $blocked->id, 'low_blocked' => true]);
+    $capture = function ($page, string $step) {
+        if (getenv('BASKET_PREVIEW_FIXTURES')) {
+            $dir = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($dir);
+            File::put($dir.'/start-local-'.$step.'.html', $page->getContent());
+        }
+    };
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $before = $this->get($url)->assertOk()->assertDontSee('data-new-nearby', false);
+    $capture($before, 'before');
+    $capture($this->get($finder)->assertOk()->assertSeeText('Choose town'), 'setup');
+    $this->post($endpoint, ['action' => 'save', 'town' => 'gReEnViLLe'])->assertRedirect($finder.'#local-town');
+    $picker = $this->get($finder)->assertOk()->assertSeeText('Change town')->assertDontSee('gReEnViLLe');
+    $capture($picker, 'finder');
+    $first = $this->get($url)->assertOk()->assertSee('data-new-nearby', false)
+        ->assertSeeInOrder(['New mugs', $this->note->body])->assertDontSee('gReEnViLLe');
+    $nextMaker = $first->viewData('newNearby');
+    expect($nextMaker->id)->toBeIn([$makers['linen']->id, $makers['clay']->id])
+        ->and($picker->viewData('makers')->first()->id)->toBe($nextMaker->id)
+        ->and($this->get($url)->viewData('newNearby')->id)->toBe($nextMaker->id)
+        ->and($first->viewData('posts')->map(fn ($post) => [$post['kind'], $post['record']->id])->all())
+        ->toBe($before->viewData('posts')->map(fn ($post) => [$post['kind'], $post['record']->id])->all());
+    expect($this->getJson($url)->assertOk()->json('html'))->not->toContain('data-new-nearby', '/makers/'.$nextMaker->slug);
+    $this->get($url.'&posts=2')->assertOk()->assertDontSee('data-new-nearby', false);
+    $capture($first, 'after');
+    $profile = $this->base.'/makers/'.$nextMaker->slug;
+    $capture($this->get($profile)->assertOk()->assertSeeText($nextMaker->name), 'profile');
+    expect(DB::table('marketplace_maker_follows')->where('identity_id', $this->customer->id)->count())->toBe(1);
+
+    $this->travel(1)->days();
+    $second = $this->get($url)->assertOk()->viewData('newNearby');
+    expect($second->id)->not->toBe($nextMaker->id);
+    $this->postJson($profile.'/follow', ['feed' => 'following', 'following' => 1])->assertOk()->assertExactJson(['selected' => true]);
+    $this->postJson($this->base.'/makers/'.$second->slug.'/follow', ['feed' => 'following', 'following' => 1])
+        ->assertOk()->assertExactJson(['selected' => true]);
+    $this->get($url)->assertOk()->assertDontSee('data-new-nearby', false);
+    $this->post($endpoint, ['action' => 'clear'])->assertRedirect($finder.'#local-town');
+    $this->get($url)->assertOk()->assertDontSee('data-new-nearby', false);
+    expect(DB::table('marketplace_maker_follows')->where('identity_id', $this->customer->id)->count())->toBe(3);
+    Http::assertNothingSent();
+});
+
 it('opens Following with makers from the shopper’s town and then shows only their choices, newest first', function () {
     config(['marketplace.basket_design_preview' => true]);
     $this->maker->update(['approved_at' => now()->subDays(40)]);
@@ -146,6 +211,77 @@ it('opens Following with makers from the shopper’s town and then shows only th
     $this->postJson($this->base.'/makers/candles/follow', ['following' => 1])->assertNotFound();
     $this->flushSession();
     $this->postJson($river, ['following' => 1])->assertForbidden();
+    Http::assertNothingSent();
+});
+
+it('joins a followed event and a maker in publication order and opens the original discussion', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    $export = function ($page, string $name) {
+        if (getenv('BASKET_PREVIEW_FIXTURES')) {
+            $dir = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($dir);
+            File::put($dir.'/follow-market-'.$name.'.html', $page->getContent());
+        }
+    };
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $this->withSession(['marketplace_identity' => $this->customer->id]);
+    $guide = $this->base.route('marketplace.public.markets.show', $this->market->slug, absolute: false);
+    $feed = $this->base.route('marketplace.public.stories', ['feed' => 'following'], absolute: false);
+    $follow = $this->base.route('marketplace.public.markets.follow', 'market-'.$this->market->id, absolute: false);
+    $discussion = $this->base.route('marketplace.public.community.show', $this->update->id, absolute: false);
+    $export($this->get($guide)->assertOk(), 'guide');
+    $this->post($follow, ['following' => 1])->assertRedirect($guide);
+    $marketOnly = $this->get($feed)->assertOk();
+    $this->post($this->base.'/makers/example-clay/follow', ['following' => 1, 'feed' => 'following'])->assertRedirect($feed.'#feed');
+    $export($selected = $this->get($guide)->assertOk(), 'selected');
+    $export($stream = $this->get($feed)->assertOk(), 'stream');
+    $export($this->get($discussion)->assertOk()->assertSeeText($this->update->body), 'discussion');
+    $selected->assertSee('See updates')->assertSee('href="'.$feed.'"', false);
+    $marketOnly->assertSeeText($this->update->body)->assertDontSee('data-first-follow')->assertDontSeeText($this->note->body);
+    $stream->assertSeeInOrder([$this->note->body, $this->update->body])->assertSee($discussion.'#comments');
+    $this->getJson($feed)->assertJsonPath('page', 1)->assertSee($this->update->body);
+    $this->post($follow, ['following' => 0])->assertRedirect($guide);
+    $export($this->get($feed)->assertSeeText($this->note->body)->assertDontSeeText($this->update->body), 'unfollowed');
+    $this->post($follow, ['following' => 1])->assertRedirect($guide);
+    $this->flushSession();
+    $this->withSession(['marketplace_identity' => $this->owner->id])->get($feed)->assertDontSeeText($this->update->body);
+    $this->withSession(['marketplace_identity' => $this->customer->id])->get($feed)->assertSeeText($this->update->body);
+    Http::assertNothingSent();
+});
+
+it('includes other public dates of a followed venue and leaves hidden or superseded dates out', function () {
+    $venue = array_key_first(config('marketplace_venues'));
+    $feed = route('marketplace.public.stories', ['feed' => 'following']);
+    $this->withSession(['marketplace_identity' => $this->customer->id]);
+    $this->post(route('marketplace.public.markets.follow', $venue), ['following' => 1])->assertRedirect();
+
+    foreach (['recap', 'next-date', 'superseded', 'unrelated', 'cancelled', 'scheduled', 'unapproved-post', 'other-author'] as $index => $slug) {
+        $date = $this->market->replicate()->fill([
+            'slug' => $slug, 'status' => $slug === 'cancelled' ? 'cancelled' : 'published',
+            'superseded_by_market_id' => $slug === 'superseded' ? $this->market->id : null,
+            'ends_at' => $slug === 'recap' ? now()->subDay() : now()->addWeek(),
+        ]);
+        $date->save();
+        MarketSource::create(['market_id' => $date->id, 'source_key' => 'test:'.$slug, 'source_url' => 'https://example.test/market',
+            'verified_on' => now(), 'content_hash' => str_repeat('a', 64), 'venue_slug' => $slug === 'unrelated' ? 'other-venue' : $venue]);
+        $this->update->replicate()->fill([
+            'request_key' => Str::uuid(), 'market_id' => $date->id, 'body' => 'Story for '.$slug,
+            'identity_id' => $slug === 'other-author' ? $this->customer->id : $this->owner->id,
+            'published_at' => $slug === 'scheduled' ? now()->addDay() : now()->subMinutes(10 - $index),
+            'status' => $slug === 'unapproved-post' ? 'pending' : 'published',
+        ])->save();
+    }
+    $page = $this->get($feed)->assertOk()->assertSeeInOrder(['Story for other-author', 'Story for next-date', 'Story for recap'])
+        ->assertDontSeeText($this->update->body);
+    foreach (['superseded', 'unrelated', 'cancelled', 'scheduled', 'unapproved-post'] as $hidden) {
+        $page->assertDontSeeText('Story for '.$hidden);
+    }
+    expect($page->viewData('posts')->count())->toBe(3)->and($page->viewData('nextPage'))->toBeNull();
+    DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $this->owner->id,
+        'high_id' => $this->customer->id, 'high_blocked' => true]);
+    $this->get($feed)->assertOk()->assertSeeText('Story for other-author')->assertDontSeeText('Story for recap');
     Http::assertNothingSent();
 });
 
@@ -247,7 +383,7 @@ it('preserves legacy feed links and pages without sending them back to the new h
         $this->withVite();
     }
     $following = $this->get($this->base.'/stories?feed=following')->assertOk()->assertSee('data-feed-next');
-    $next = $following->viewData('posts')->nextPageUrl();
+    $next = $following->viewData('nextPage');
     expect($next)->toContain('feed=following');
     $more = $this->getJson($next)->assertOk()->assertJsonPath('scope', $following->viewData('feedScope'))
         ->assertJsonPath('page', 2);
@@ -258,6 +394,54 @@ it('preserves legacy feed links and pages without sending them back to the new h
         file_put_contents($dir.'/community-following.html', $following->getContent());
         file_put_contents($dir.'/community-next.json', $more->getContent());
     }
+});
+
+it('continues Following from the last ordered post when newer stories arrive or are removed', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    $this->withSession(['marketplace_identity' => $this->customer->id]);
+    app(\App\Services\Marketplace\MakerFollows::class)->follow($this->customer, $this->maker);
+    $ranked = collect(range(1, 18))->mapWithKeys(function ($rank) {
+        $story = $this->note->replicate()->fill([
+            'published_at' => now()->subSeconds(30)->startOfSecond(),
+            'request_key' => Str::uuid(), 'body' => 'Timeline story '.$rank.'.',
+        ]);
+        $story->save();
+
+        return [$rank => $story];
+    });
+    $capture = function ($response, string $name, string $format = 'html') {
+        if (getenv('BASKET_PREVIEW_FIXTURES')) {
+            $dir = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($dir);
+            File::put($dir.'/start-timeline-'.$name.'.'.$format, $response->getContent());
+        }
+    };
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $url = $this->base.'/stories?feed=following';
+    $first = $this->get($url)->assertOk()->assertSeeInOrder(['Timeline story 18.', 'Timeline story 11.'])->assertDontSeeText('Timeline story 10.');
+    $capture($first, 'first');
+    $next = $first->viewData('nextPage');
+    expect($next)->toContain('posts=2&after=');
+
+    $this->note->replicate()->fill(['published_at' => now(), 'request_key' => Str::uuid(), 'body' => 'A new post arrived.'])->save();
+    CommunityEntry::whereKey([$ranked[17]->id, $ranked[16]->id])->update(['status' => 'withdrawn']);
+
+    $capture($this->get($url.'&posts=2')->assertOk()->assertSeeText('Timeline story 9.')->assertDontSeeText('Timeline story 10.'), 'offset');
+    $more = $this->getJson($next)->assertOk()->assertJsonPath('page', 2)->assertJsonPath('scope', $first->viewData('feedScope'));
+    expect($more->json('html'))->toContain('Timeline story 10.', 'Timeline story 3.')->not->toContain('Timeline story 11.', 'A new post arrived.');
+    $capture($more, 'next', 'json');
+    $stable = $this->get($next)->assertOk()->assertSeeInOrder(['Timeline story 10.', 'Timeline story 3.']);
+    expect($stable->viewData('posts')->pluck('record.id')->all())->toBe($ranked->only(range(3, 10))->reverse()->pluck('id')->all());
+    $capture($stable, 'stable');
+    $capture($this->get($this->base.'/community/posts/'.$ranked[10]->id)->assertOk(), 'discussion');
+    $this->get($stable->viewData('previousPage'))->assertOk()->assertDontSeeText('Timeline story 10.');
+    $this->get($url)->assertOk()->assertSeeText('A new post arrived.');
+    $this->get($url.'&after=e30')->assertNotFound();
+    $other = Identity::create(['email' => 'unfollowed@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $other->id])->get($next)->assertOk()->assertSeeText('Back to latest posts')
+        ->assertDontSeeText('Timeline story 10.');
 });
 
 it('renders the six customer and business journeys for the browser without sending messages or charging', function () {
@@ -462,7 +646,7 @@ it('applies a block after following across posts, pagination, suggestions and th
     foreach ([$url, $this->base.'/stories'] as $page) {
         $stream = $this->get($page)->assertOk()->assertSee($other->name)->assertDontSee($this->maker->name)
             ->assertDontSeeText($this->note->body)->assertDontSeeText($this->update->body);
-        expect($stream->viewData('posts')->total())->toBe(1);
+        expect($stream->viewData('posts')->count())->toBe(1)->and($stream->viewData('nextPage'))->toBeNull();
         $this->getJson($page)->assertOk()->assertDontSee($this->maker->name)->assertDontSee($this->note->body);
     }
     $this->get($url.'&find=1&near=Example')->assertDontSee($this->maker->name);
