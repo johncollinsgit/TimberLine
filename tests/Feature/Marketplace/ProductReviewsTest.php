@@ -162,6 +162,62 @@ test('the published review link follows its author to the right page after new r
     $this->get($this->shop.'?reviews=2')->assertOk()->assertSee($review->body)->assertDontSee('Manage my review');
 });
 
+test('shoppers can see the verified rating and find critical reviews without exposing other reviews', function (): void {
+    $fixture = getenv('REVIEW_DISCOVERY_FIXTURES');
+    if ($fixture) {
+        $this->withVite();
+    }
+    $capture = function (string $stage, $response) use ($fixture): void {
+        if ($fixture) {
+            $directory = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($directory);
+            File::put($directory.'/review-discovery-'.$stage.'.html', $response->getContent());
+        }
+    };
+    $this->withSession($this->asBuyer)->post($this->url, $this->payload)->assertRedirect();
+    $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();
+    $original = ProductReview::sole();
+    $peers = [];
+    foreach ([5, 5, 4, 4, 4, 2] as $index => $rating) {
+        $peer = Identity::create(['email' => 'reviewer-'.$index.'@example.test', 'active' => true]);
+        $peers[] = $peer;
+        $original->replicate()->fill([
+            'order_line_id' => 100 + $index, 'identity_id' => $peer->id, 'rating' => $rating,
+            'body' => 'Verified feedback '.$index, 'published_at' => now()->subSeconds(6 - $index),
+        ])->save();
+    }
+    $different = $this->product->replicate();
+    $different->fill(['slug' => 'other-cup', 'title' => 'Different cup'])->save();
+    foreach (['pending', 'hidden', 'different', 'inactive'] as $index => $state) {
+        $author = Identity::create(['email' => 'excluded-'.$index.'@example.test', 'active' => $state !== 'inactive']);
+        $original->replicate()->fill([
+            'order_line_id' => 120 + $index, 'identity_id' => $author->id, 'rating' => 1, 'body' => 'Excluded '.$state,
+            'status' => in_array($state, ['pending', 'hidden'], true) ? $state : 'published',
+            'listing_id' => $state === 'different' ? $different->id : $this->product->id,
+        ])->save();
+    }
+    $this->flushSession();
+    $page = $this->get($this->shop)->assertOk();
+    $capture('product', $page->assertSee('3.6 out of 5 from 7 verified buyer reviews')->assertSee('href="#product-reviews"', false)
+        ->assertDontSeeText('Excluded pending')->assertDontSeeText('Excluded hidden')->assertDontSeeText('Excluded different')->assertDontSeeText('Excluded inactive'));
+    $capture('filtered', $this->get($this->shop.'?review_rating=1')->assertOk()->assertSeeText($original->body)
+        ->assertDontSeeText('Verified feedback')->assertSeeText('1 star (1)')->assertSee('3.6 out of 5 from 7 verified buyer reviews'));
+    $this->get($this->shop.'?review_rating=3')->assertOk()->assertSeeText('No reviews with this rating.');
+    $this->get($this->shop.'?review_rating[]=1')->assertOk()->assertSee('3.6 out of 5 from 7 verified buyer reviews')->assertSeeText('Verified feedback');
+    $counts = $this->withSession($this->asBuyer)->get($this->shop.'?review_rating=5&review='.$original->id)->assertSeeText($original->body)
+        ->assertSeeText('Manage my review')->assertSee('3.6 out of 5 from 7 verified buyer reviews');
+    expect($counts->viewData('productReviewRating'))->toBeNull();
+    DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $this->buyer->id,
+        'high_id' => $peers[0]->id, 'high_blocked' => true]);
+    $this->get($this->shop.'?review_rating=5')->assertOk()->assertSee('3.3 out of 5 from 6 verified buyer reviews')
+        ->assertSeeText('5 stars (1)')->assertSeeText('Verified feedback 1')->assertDontSeeText('Verified feedback 0');
+    $this->get($this->base.'/products/other-cup')->assertOk()->assertSee('1.0 out of 5 from 1 verified buyer review')
+        ->assertDontSeeText('Verified feedback');
+    config(['marketplace.product_reviews' => false]);
+    $this->get($this->shop)->assertOk()->assertDontSee('review-jump')->assertDontSeeText('Verified buyer reviews');
+    Http::assertNothingSent();
+});
+
 test('all ratings receive identical recognition, including after partial refunds', function (int $rating): void {
     $this->withSession($this->asBuyer)->post($this->url, ['rating' => $rating] + $this->payload)->assertRedirect();
     $this->actingAs($this->operator)->post(($this->decide)(), ['action' => 'publish'])->assertRedirect();

@@ -70,6 +70,18 @@
 .review-page p,.review-entry p { margin:8px 0; line-height:1.5; }
 .review-list { margin-top:24px; max-width:720px; scroll-margin-top:6rem; }
 .review-list small { margin-top:6px; }
+.shop-good .review-jump {
+    display:inline-flex; align-items:center; gap:7px; min-height:44px; padding:6px 12px;
+    margin:0 0 6px; border:1px solid var(--mb-line,#d9ded6); border-radius:10px;
+    color:var(--mb-olive,#214332); background:var(--mb-white,#fff); font-size:.91rem; text-decoration:none;
+}
+.review-jump:hover { text-decoration:underline; }
+.review-jump svg { width:17px; height:17px; flex:none; fill:#ac641a; color:#ac641a; }
+.review-list .review-filter { display:flex; align-items:stretch; gap:8px; margin:12px 0; }
+.review-list .review-filter select {
+    width:auto; min-width:0; min-height:44px; font-size:1rem;
+}
+.review-list .review-filter button { min-height:44px; margin:0; padding:6px 12px; }
 .review-entry { padding:14px 16px; }
 .review-rating { display:inline-flex; gap:3px; align-items:center; color:#746b5b; }
 .review-rating svg { display:block; width:19px; height:19px; }
