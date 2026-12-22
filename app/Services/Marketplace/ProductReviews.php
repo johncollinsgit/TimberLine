@@ -9,6 +9,7 @@ use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\ProductReview;
 use Illuminate\Contracts\Pagination\Paginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -18,6 +19,26 @@ final class ProductReviews
     private const PER_PAGE = 5;
 
     public function __construct(private VerifiedPurchase $purchase) {}
+
+    private function buyerLines(Identity $buyer): Builder
+    {
+        return OrderLine::whereHas('order', fn ($query) => $query->forBuyer($buyer)->where('identity_id', $buyer->id));
+    }
+
+    public function buyerHasLine(Identity $buyer, int $orderId, int $lineId): bool
+    {
+        return $this->buyerLines($buyer)->where('order_id', $orderId)->whereKey($lineId)->exists();
+    }
+
+    public function publishedLineForBuyer(Identity $buyer, int $reviewId): ?OrderLine
+    {
+        $review = ProductReview::visibleTo($buyer)->where('identity_id', $buyer->id)->find($reviewId);
+
+        return $review
+            ? $this->buyerLines($buyer)->where('maker_id', $review->maker_id)->where('listing_id', $review->listing_id)
+                ->find($review->order_line_id, ['id', 'order_id'])
+            : null;
+    }
 
     /** Called with an order already scoped by Order::forBuyer. A guest email match is insufficient. */
     public function forOrder(Order $order, Identity $buyer, bool $lock = false): Collection
