@@ -11,6 +11,9 @@
 <details id="edit-product-{{ $listing->id }}" @if($errors->listing->any() && $listing->id === (int) old('listing_id')) open @endif><summary>Edit product</summary>
 <div class="section-box">
 @include('marketplace.partials.listing-form',['editing'=>$listing])</div></details>
+<div class="listing-preview-action">
+    <a class="button compact" href="{{ route('marketplace.public.maker.product-preview', [$maker->id, $listing->id]) }}">Preview product</a>
+</div>
 @if($shopifyStock)
 <p>Manage stock in Shopify.@if($canPlanMarkets) <a class="text-link" href="{{ route('marketplace.public.maker.delivery', ['id'=>$maker->id,'step'=>'items','listing'=>$listing->id]) }}">Pickup &amp; shipping</a>@endif</p>
 @else

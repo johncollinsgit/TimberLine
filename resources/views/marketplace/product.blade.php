@@ -1,16 +1,29 @@
 @extends('marketplace.layout')
 @section('title', $listing->title)
 @section('content')
+@php($productPreview = isset($previewBack))
 <article class="market-shop shop-good">
-    <nav aria-label="Product navigation" class="shop-good-path">
-        <a href="{{ route('marketplace.public.shop') }}" data-shop-origin>Shop</a><span aria-hidden="true">/</span>
-        <a href="{{ route('marketplace.public.maker', $listing->maker->slug) }}">{{ $listing->maker->name }}</a>
-    </nav>
+    @if($productPreview)
+        <div class="shop-good-preview">
+            <div><strong>Private preview</strong><small>{{ $listing->maker->name }}@if($listing->status === 'pending') · In review @endif</small></div>
+            <a class="button secondary compact" href="{{ $previewBack }}">Back to product</a>
+        </div>
+    @else
+        <nav aria-label="Product navigation" class="shop-good-path">
+            <a href="{{ route('marketplace.public.shop') }}" data-shop-origin>Shop</a><span aria-hidden="true">/</span>
+            <a href="{{ route('marketplace.public.maker', $listing->maker->slug) }}">{{ $listing->maker->name }}</a>
+        </nav>
+    @endif
     <div class="shop-good-intro">
-        <div class="product-gallery" data-product-photos>
-            @foreach($listing->images ?? [] as $image)
+        <div class="product-gallery" data-product-photos @if($productPreview)data-private-gallery @endif>
+            @forelse($listing->images ?? [] as $image)
                 <img class="shop-good-photo" src="{{ $image }}" alt="{{ $listing->title }}{{ $loop->first ? '' : ', detail '.$loop->iteration }}" @if(!$loop->first) loading="lazy" @endif>
-            @endforeach
+            @empty
+                @if($productPreview)<p class="shop-good-no-photo">No product photos yet.</p>@endif
+            @endforelse
+            @if(count($listing->images ?? []) > 1)
+                <button type="button" class="product-gallery-open" data-product-open-gallery aria-haspopup="dialog" hidden>{{ count($listing->images) }} photos</button>
+            @endif
         </div>
         <div class="shop-good-summary">
             <div class="shop-good-title">
@@ -18,21 +31,27 @@
                 <p class="detail-price">${{ number_format($listing->price_cents / 100, 2) }}</p>
             </div>
             @if($listing->variant_label)<p>{{ $listing->variant_label }}</p>@endif
-            @if($inviteOnly)
-                @include('marketplace.partials.pickup-invitation')
-            @else
-                @include('marketplace.pickup.product')
-            @endif
+            @unless($productPreview)
+                @if($inviteOnly)
+                    @include('marketplace.partials.pickup-invitation')
+                @else
+                    @include('marketplace.pickup.product')
+                @endif
+            @endunless
             @if(filled($listing->description) && trim($listing->description) !== $listing->title)
                 <p class="preserve-lines">{{ $listing->description }}</p>
             @endif
-            @include('marketplace.partials.product-preferences')
-            @include('marketplace.partials.bring-to-market', ['requestMaker' => $listing->maker, 'requestShopper' => $identity, 'requestItem' => 'listing:'.$listing->id])
-            @include('marketplace.partials.product-links', ['maker' => $listing->maker])
+            @unless($productPreview)
+                @include('marketplace.partials.product-preferences')
+                @include('marketplace.partials.bring-to-market', ['requestMaker' => $listing->maker, 'requestShopper' => $identity, 'requestItem' => 'listing:'.$listing->id])
+                @include('marketplace.partials.product-links', ['maker' => $listing->maker])
+            @endunless
         </div>
     </div>
-    @include('marketplace.reviews.product', ['signedIn' => !empty($identity)])
-    @include('marketplace.partials.maker-people')
-    @include('marketplace.partials.product-market-map', ['maker' => $listing->maker])
+    @unless($productPreview)
+        @include('marketplace.reviews.product', ['signedIn' => !empty($identity)])
+        @include('marketplace.partials.maker-people')
+        @include('marketplace.partials.product-market-map', ['maker' => $listing->maker])
+    @endunless
 </article>
 @endsection
