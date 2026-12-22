@@ -317,6 +317,33 @@ it('rechecks the Short and rejects mismatched follow destinations when consuming
     Http::assertNothingSent();
 })->with(['other maker', 'unpublished', 'missing file']);
 
+it('reopens a Short shop or maker follow after sign-in without applying a stale choice', function (string $panel) {
+    ($this->film)('First film', ['format' => 'long']);
+    $clip = ($this->film)('Along the stalls');
+    $account = $this->origin.'/account';
+    $intent = ['role' => 'customer', 'return_clip' => $clip->id.'-'.$panel];
+    $viewer = Identity::create(['name' => 'Robin', 'email' => 'robin@example.test', 'active' => true]);
+    IdentityFactor::create(['identity_id' => $viewer->id, 'version' => 1, 'password_hash' => Hash::make('example-local')]);
+    $login = $account.'?'.http_build_query($intent);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $page = $this->get($login)->assertOk()->assertSee('name="return_clip" value="'.$intent['return_clip'].'"', false)
+        ->assertDontSeeText('Sign in and follow');
+    $redirect = $this->origin.'/watch/'.$clip->id.'#resume-'.$panel;
+    $this->post($account.'/password', $intent + ['email' => $viewer->email, 'password' => 'example-local'])->assertRedirect($redirect);
+    $this->get($login)->assertRedirect($redirect);
+    $this->assertDatabaseCount('marketplace_maker_follows', 0);
+    $this->assertDatabaseCount('marketplace_product_preferences', 0);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $dir = storage_path('framework/testing/basket-review');
+        File::ensureDirectoryExists($dir);
+        File::put($dir.'/expiry-login-'.$panel.'.html', $page->getContent());
+    }
+    $clip->update(['status' => 'draft']);
+    $this->get($login)->assertRedirect($this->origin.'/watch');
+})->with(['shop', 'follow']);
+
 it('shares a private Shopify option between the Short, its product page and favorites', function () {
     ($this->film)('Long film', ['format' => 'long']);
     $video = ($this->film)('Along the stalls');
@@ -367,6 +394,7 @@ it('shares a private Shopify option between the Short, its product page and favo
     $intent = ['role' => 'customer', 'email' => $buyer->email, 'password' => 'example-local', 'return_store' => $row->id];
     IdentityFactor::create(['identity_id' => $buyer->id, 'version' => 1, 'password_hash' => Hash::make('example-local')]);
     $this->post($account.'/password', $intent)->assertRedirect($product.'#product-actions');
+    $this->get($account.'?role=customer&return_store='.$row->id)->assertRedirect($product.'#product-actions');
     $this->assertDatabaseCount('marketplace_product_preferences', 0);
     $save('film', $this->get($watch)->assertOk()->assertSee('data-clip-destination="'.$product.'"', false)->getContent());
     $save('shop', $this->getJson($watch.'/shop')->assertOk()->json('html'));

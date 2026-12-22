@@ -317,6 +317,7 @@ test('product sign-in goes back to the current public option and requires a sepa
         return;
     }
     $result->assertRedirect($product.'#product-actions');
+    $this->get($account.'?'.http_build_query($context))->assertRedirect($product.'#product-actions');
     $this->get($product)->assertOk()->assertSeeText('Save product');
     $this->postJson($product.'/preferences/saved', ['selected' => 1])->assertOk();
     $this->assertDatabaseCount('marketplace_product_preferences', 1);

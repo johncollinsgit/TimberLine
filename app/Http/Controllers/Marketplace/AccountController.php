@@ -73,6 +73,10 @@ class AccountController extends Controller
                 }
             }
         }
+        if ($identity && ! $joining && $role === 'customer' && ! $request->hasAny(['maker', 'security'])
+            && ($browsePage = MemberSession::browseReturn($intent))) {
+            return $browsePage;
+        }
         $organizerInvitation = $joining && $role === 'market' && in_array($request->query('via'), [OrganizerInvites::LINK['via'], 'organizer_invite'], true)
             && ! $request->hasAny(['claim_market', 'action']);
         if ($organizerInvitation && ! $identity) {

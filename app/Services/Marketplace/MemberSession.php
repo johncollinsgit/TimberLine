@@ -71,7 +71,7 @@ class MemberSession
         }
 
         $clip = $intent['return_clip'] ?? null;
-        if (is_string($clip) && preg_match('/^[1-9][0-9]{0,17}-(comments|like|report|follow)$/D', $clip)) {
+        if (is_string($clip) && preg_match('/^[1-9][0-9]{0,17}-(comments|like|report|follow|shop)$/D', $clip)) {
             return ['return_clip' => $clip];
         }
         $view = $intent['return_to'] ?? null;
@@ -110,15 +110,37 @@ class MemberSession
         return redirect()->route('marketplace.public.account.order', $order->id);
     }
 
-    /** A panel is a destination only. A follow still needs the existing verified maker intent. */
-    private function returnToClip(array $destination, ?Maker $followed = null): ?RedirectResponse
+    /** These destinations only open something to browse. They never apply a preference. */
+    public static function browseReturn(array $intent): ?RedirectResponse
+    {
+        if (isset($intent['return_store'])) {
+            $option = ChannelVariant::publiclyVisible()->find($intent['return_store']);
+            if (! ($option?->snapshot['available'] ?? false)) {
+                return redirect()->route('marketplace.public.shop')->with('status', 'That option is no longer available.');
+            }
+
+            return redirect()->route('marketplace.public.selected-catalog.visit', $option->id)->withFragment('product-actions');
+        }
+        if (isset($intent['return_item'])) {
+            $listing = Listing::publiclyVisible()->find($intent['return_item']);
+            if (! $listing) {
+                return redirect()->route('marketplace.public.shop')->with('status', 'That item is no longer available.');
+            }
+
+            return redirect()->route('marketplace.public.product', $listing->slug)->withFragment('product-actions');
+        }
+
+        return self::returnToClip($intent);
+    }
+
+    private static function returnToClip(array $destination, ?Maker $followed = null): ?RedirectResponse
     {
         $clip = self::shopperIntent($destination)['return_clip'] ?? null;
         if (! $clip) {
             return null;
         }
         [$id, $panel] = explode('-', $clip);
-        if (($panel === 'follow') !== ($followed !== null)) {
+        if ($followed && $panel !== 'follow') {
             return null;
         }
         $film = MakerVideo::published()->where('format', 'short')
@@ -231,7 +253,7 @@ class MemberSession
                 app(MakerFollows::class)->follow($identity, $maker);
 
                 if ($destination['role'] === 'customer') {
-                    return $this->returnToClip($destination, $maker)
+                    return self::returnToClip($destination, $maker)
                         ?? redirect()->route('marketplace.public.maker', $maker->slug)->with('status', 'You are following '.$maker->name.'.');
                 }
             } elseif ($destination['role'] === 'customer') {
@@ -285,26 +307,8 @@ class MemberSession
             }
         }
 
-        if ($destination['role'] === 'customer' && ($selection = self::shopperIntent($destination)['return_store'] ?? null)) {
-            $option = ChannelVariant::publiclyVisible()->find($selection);
-            if (! ($option?->snapshot['available'] ?? false)) {
-                return redirect()->route('marketplace.public.shop')->with('status', 'That option is no longer available.');
-            }
-
-            return redirect()->route('marketplace.public.selected-catalog.visit', $option->id)->withFragment('product-actions');
-        }
-
-        if ($destination['role'] === 'customer' && ($item = self::shopperIntent($destination)['return_item'] ?? null)) {
-            $listing = Listing::publiclyVisible()->find($item);
-            if (! $listing) {
-                return redirect()->route('marketplace.public.shop')->with('status', 'That item is no longer available.');
-            }
-
-            return redirect()->route('marketplace.public.product', $listing->slug)->withFragment('product-actions');
-        }
-
-        if ($destination['role'] === 'customer' && ($clip = $this->returnToClip($destination))) {
-            return $clip;
+        if ($destination['role'] === 'customer' && ($page = self::browseReturn(self::shopperIntent($destination)))) {
+            return $page;
         }
 
         if ($destination['role'] === 'customer' && ($community = self::shopperIntent($destination)['return_to'] ?? null)) {

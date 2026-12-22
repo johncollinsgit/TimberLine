@@ -8,6 +8,8 @@ document.addEventListener('submit', async event => {
     const matching = () => [...document.querySelectorAll(selector)].filter(other => other.action === form.action);
     if (matching().some(other => other.querySelector('button').disabled)) return;
     const status = form.querySelector('[role=status]');
+    const choice = form.querySelector('button');
+    const hadFocus = document.activeElement === choice;
     for (const other of matching()) {
         other.querySelector('[role=status]').textContent = '';
         other.querySelector('button').disabled = true;
@@ -20,8 +22,19 @@ document.addEventListener('submit', async event => {
             signal:controller.signal, redirect:'error',
         });
         if (!response.ok) {
-            status.textContent = [401,403,419].includes(response.status) ? 'Sign in again to continue.'
-                : [404,410].includes(response.status) ? 'This is no longer available.' : 'Couldn’t update. Try again.';
+            if ([401,403,419].includes(response.status) && form.dataset.choiceLogin) {
+                const login = document.createElement('a');
+                login.href = form.dataset.choiceLogin;
+                login.className = 'button compact secondary choice-login';
+                login.textContent = 'Sign in again';
+                if (form.matches('[data-clip-choice]')) login.setAttribute('data-clip-login', '');
+                else login.setAttribute('data-item-login', '');
+                status.replaceChildren(login);
+                if (hadFocus && [choice, document.body].includes(document.activeElement)) login.focus({preventScroll:true});
+            } else {
+                status.textContent = [401,403,419].includes(response.status) ? 'Sign in again to continue.'
+                    : [404,410].includes(response.status) ? 'This is no longer available.' : 'Couldn’t update. Try again.';
+            }
             return;
         }
         const {selected} = await response.json();

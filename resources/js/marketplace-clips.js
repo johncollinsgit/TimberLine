@@ -224,15 +224,17 @@ export function mountClips(root, recordPlay) {
         const saved = panel && position?.clip === frame.dataset.clipId && position.edition === frame.dataset.clipEdition
             && Number.isFinite(position.time) && position.time >= 0 ? position : null;
         const player=prepare(frame,prior ? null : visit?.time ?? saved?.time ?? params.get('t'));
-        if (visit) {
+        if (visit || panel === 'shop') {
+            if (!visit) rememberAddress(frame);
             const sheet = frame.querySelector('[data-sheet="shop"]');
             sheet.showModal();
-            openClipShop(sheet, visit.tag, true);
+            openClipShop(sheet, visit?.tag ?? saved?.tag, true);
             if (automatic() && !document.hidden) player?.loadPaused();
-            sheet.toggleAttribute('data-resume-tag', visit.resume);
+            const resumeFromShop = Boolean((visit ?? saved)?.resume);
+            sheet.toggleAttribute('data-resume-tag', resumeFromShop);
             sheet.addEventListener('close', () => {
                 sheet.removeAttribute('data-resume-tag');
-                if (visit.resume && automatic() && !document.hidden && frames[current] === frame) player?.play();
+                if (resumeFromShop && automatic() && !document.hidden && frames[current] === frame) player?.play();
             }, {once:true});
         } else if (panel) {
             // Return to the requested control without posting, liking or sending a report.

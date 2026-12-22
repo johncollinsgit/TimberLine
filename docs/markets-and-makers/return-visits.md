@@ -112,6 +112,8 @@ Ask, Like and Report reopen the relevant control. The shopper must still type an
 
 Run BasketWatchTest with BASKET_PREVIEW_FIXTURES=1 after building Vite. CLIP_LOGIN_ONLY=1 runs the focused sign-in trips in scripts/qa/marketplace-basket-watch.mjs. CLIP_LOGIN_OUTPUT selects a local capture prefix. The player uses a synthetic clip and the browser intercepts account writes. Application tests verify real records in an isolated database.
 
+If a session ends while saving an item, liking a product or following in Shorts, **Sign in again** reopens the product or the same Short. The same tab restores the selected item and playback position when the edition still matches. After sign-in, choose the action again. A still-active account can return directly with fresh controls. If the selected item disappears from the Short, the shop shows its current availability. Run the browser test with `CLIP_EXPIRY_ONLY=1` to exercise failed requests, sign-in and explicit retry.
+
 ## Saving a connected store option from Shorts
 
 A public Shopify option uses one private favorite across the clip, product and saved list. The catalog source, maker, store domain and variant must match exactly one public selection. Unmatched video items keep their own tag. Older saved tags resolve to their current public selection without a write. Removing that option also clears matching older bookmarks for that shopper.

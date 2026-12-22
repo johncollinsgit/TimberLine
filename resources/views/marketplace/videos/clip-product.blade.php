@@ -38,7 +38,8 @@
         @endif
         @if(isset($saveActions[$tag->id]))
             @php($saveAction = $saveActions[$tag->id])
-            <form method="post" action="{{ $saveAction['url'] }}" class="clip-choice" data-clip-choice>
+            <form method="post" action="{{ $saveAction['url'] }}" class="clip-choice" data-clip-choice
+                data-choice-login="{{ route('marketplace.public.account', ['role' => 'customer', 'return_clip' => $video->id.'-shop']) }}">
                 @csrf
                 <input type="hidden" name="selected" value="{{ $saveAction['active'] ? 0 : 1 }}">
                 <button type="submit" aria-describedby="clip-item-{{ $tag->id }}" aria-pressed="{{ $saveAction['active'] ? 'true' : 'false' }}" data-off="Save privately" data-on="Saved privately">{{ $saveAction['active'] ? 'Saved privately' : 'Save privately' }}</button>

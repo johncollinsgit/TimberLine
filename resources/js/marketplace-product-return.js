@@ -120,13 +120,6 @@ export function productReturn(link) {
     if (direct) {
         const visit = take('product');
         if (visit?.path === location.pathname) playback = visit.playback;
-        // Switching a store option replaces the whole product, including its login link.
-        if (playback) document.addEventListener('click', event => {
-            if (!sameTab(event)) return;
-            const login = event.target.closest('#product-actions [data-item-login]');
-            const current = login?.closest('#product-actions').dataset.item;
-            if (current) put({step:'login', item:current, playback}, 1200);
-        });
     } else if (location.hash === '#product-actions' && actions?.querySelector('[data-product-choice]')) {
         const visit = take('login');
         if (visit?.item === item) playback = visit.playback;
@@ -136,7 +129,16 @@ export function productReturn(link) {
     link.textContent = 'Back to video';
     link.classList.add('button', 'compact', 'secondary');
     link.href = direct ? ref.href : '/watch/' + playback.clip;
-    if (playback) rememberQuestion(playback);
+    if (playback) {
+        rememberQuestion(playback);
+        // A changed store option or an expired session can replace the login link.
+        document.addEventListener('click', event => {
+            if (!sameTab(event)) return;
+            const login = event.target.closest('#product-actions [data-item-login]');
+            const current = login?.closest('#product-actions').dataset.item;
+            if (current) put({step:'login', item:current, playback}, 1200);
+        });
+    }
     link.addEventListener('click', event => {
         if (!sameTab(event)) return;
         const nav = window.navigation;
@@ -164,10 +166,13 @@ export function rememberClipLogin(root) {
         const frame = trigger?.closest('[data-clip][data-current]');
         if (!frame || !sameTab(event) || trigger.target) return;
         const video = frame.querySelector('video[data-watch-player]');
+        const product = trigger.closest('[data-clip-product]');
         const panel = new URL(trigger.href || trigger.dataset.signIn, location.href).searchParams.get('return_clip');
         put({step:'clip-login', panel, playback:{
             clip:frame.dataset.clipId, edition:frame.dataset.clipEdition, time:video?.currentTime || 0,
             paused:!video || video.paused, origin:watchOrigin(),
+            tag:product?.id.match(/^watch-product-([1-9]\d*)$/)?.[1],
+            resume:Boolean(trigger.closest('[data-resume-tag]')),
         }}, 1200);
     });
 }
@@ -177,7 +182,7 @@ let arrival;
 export function watchArrival() {
     if (arrival) return arrival;
     const id = location.pathname.match(/^\/watch\/([1-9]\d*)$/)?.[1];
-    const panel = id && location.hash.match(/^#resume-(comments|report|like|follow)$/)?.[1];
+    const panel = id && location.hash.match(/^#resume-(comments|report|like|follow|shop)$/)?.[1];
     if (panel) {
         const visit = take('clip-login');
         const playback = visit?.panel === id+'-'+panel && visit.playback.clip === id ? visit.playback : null;
