@@ -24,6 +24,10 @@ This is the product plan for the period between market days. Keep the [invited p
 5. For returning buyers, evaluate [Stripe saved payment methods](https://docs.stripe.com/payments/save-customer-payment-methods) with a platform-scoped Customer and CustomerSession, an unchecked opt-in, signed-in customer selection and removal. Card details stay at Stripe. Preserve eligible wallets, verification, manual capture and explicit purchase confirmation. Never use maker bank accounts, login email matching, a different platform’s customer IDs or off-session charging.
 6. Improve mobile setup. Prioritize a camera, manual entry and a website. Keep CSV a secondary desktop import. Separate Shopify catalog health from checkout status, put booth decisions before submitted answers and separate internal scoring from applicant feedback.
 
+### Organizer decisions and booth assignment
+
+Open an application to offer a space. Application answers and organizer-only scoring each have their own section. After saving or correcting a decision, return to the same application. The maker sees only the decision and their message. Confirming adds the maker to the roster. Assign booth then opens the confirmed maker’s row on the map. Only the organizer can save an assignment.
+
 ### Top Maker private pilot
 
 The optional `MARKETPLACE_TOP_MAKER_PREVIEW` flag defaults to false. Approved owners can open More → Top Maker when enabled. Only the shop owner and authorized operations team can review progress or a correction request. The private pilot grants no public badge, money, discount or search boost. Establish timing coverage and review the impact on shipping and studio pickup shops before considering any award.

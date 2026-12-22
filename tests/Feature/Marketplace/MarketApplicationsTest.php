@@ -399,6 +399,44 @@ test('an encrypted draft, review, offer and separate maker confirmation produce 
     expect(MakerApplication::sole()->status)->toBe('withdrawn');
 });
 
+test('a decision returns to the same application and keeps public feedback separate from scoring', function () {
+    if (getenv('REVIEW_CAPTURE')) {
+        $this->withVite();
+        config(['marketplace.basket_design_preview' => true]);
+    }
+    $capture = function ($response, string $stage) {
+        if ($label = getenv('REVIEW_CAPTURE')) {
+            $dir = storage_path('framework/testing/basket-review');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($dir);
+            file_put_contents($dir.'/organizer-'.$label.'-'.$stage.'.html', $response->getContent());
+        }
+    };
+    $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->post($this->submit, $this->form)->assertSessionHasNoErrors();
+    $this->withSession($this->org);
+    $initial = $this->get($this->manage)->assertOk();
+    $capture($initial, 'review');
+    $initial->assertSeeInOrder(['Offer a space', 'Application answers', 'Letterpress stationery']);
+    $target = $this->manage.'?application='.$this->shop->id.'#application-'.$this->shop->id;
+    $this->post($this->review, ['action' => 'revision', 'revision' => 1, 'feedback' => ''])
+        ->assertRedirect($target)->assertSessionHasErrors('feedback');
+    $this->get($target)->assertOk()->assertSee('id="application-'.$this->shop->id.'" open', false)->assertSee('The feedback field is required');
+    $this->post($this->review, ['action' => 'score', 'revision' => 1, 'score' => 4, 'note' => 'Internal note'])
+        ->assertRedirect($target)->assertSessionHasNoErrors();
+    $this->get($target)->assertOk()->assertSee('id="application-'.$this->shop->id.'" open', false)->assertSee('Internal note');
+    $this->post($this->review, ['action' => 'offer', 'revision' => 2, 'feedback' => 'Welcome to the fair'])->assertRedirect($target);
+    $this->get($target)->assertOk()->assertSeeText('Awaiting confirmation')->assertSee('Welcome to the fair');
+    $this->withSession($this->owner);
+    $offer = $this->get($this->apply)->assertOk()->assertSeeInOrder(['Confirm my attendance', 'What you submitted'])
+        ->assertSee('Welcome to the fair')->assertDontSee('Internal note');
+    $capture($offer, 'maker');
+    $this->post($this->submit, ['action' => 'confirm', 'revision' => 3])->assertSessionHasNoErrors();
+    $confirmed = $this->withSession($this->org)->get($target)->assertOk()->assertSeeInOrder(['Assign booth', 'Application answers', 'Letterpress stationery']);
+    $capture($confirmed, 'confirmed');
+    $this->post($this->manage.'/booths', ['maker_id' => $this->shop->id, 'revision' => 1, 'booth' => 'A4'])->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSee('booth A4')->assertDontSee('Internal note');
+});
+
 test('a cancellation notice closes intake even for a form loaded while the date was open', function () {
     $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertRedirect()->assertSessionHasNoErrors();
     $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSeeText('Send application');
