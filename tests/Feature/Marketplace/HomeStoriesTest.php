@@ -89,11 +89,16 @@ it('offers a rotating new local shop alongside a populated chronological Followi
     $this->post($this->base.'/makers/example-clay/follow', ['feed' => 'following', 'following' => 1])->assertRedirect($url.'#feed');
     $this->note->replicate()->fill(['request_key' => Str::uuid(), 'body' => 'New mugs', 'published_at' => now()])->save();
     $makers = [];
-    foreach (['linen' => 'Greenville', 'clay' => 'Greenville', 'outside' => 'Easley', 'closed' => 'Greenville', 'legacy' => 'Greenville', 'team' => 'Greenville', 'blocked' => 'Greenville'] as $slug => $city) {
-        $makers[$slug] = Maker::create(['slug' => 'nearby-'.$slug, 'name' => ucfirst($slug).' Studio', 'city' => $city,
+    foreach (['linen' => 'Greenville', 'candles' => 'Greenville', 'outside' => 'Easley', 'closed' => 'Greenville', 'legacy' => 'Greenville', 'team' => 'Greenville', 'blocked' => 'Greenville'] as $slug => $city) {
+        [$name, $photo] = match ($slug) {
+            'linen' => ['Bright Loom', 'handwoven'],
+            'candles' => ['Grove Light', 'candles'],
+            default => [ucfirst($slug).' Studio', 'ceramics'],
+        };
+        $makers[$slug] = Maker::create(['slug' => 'nearby-'.$slug, 'name' => $name, 'city' => $city,
             'story' => 'Locally made', 'status' => $slug === 'closed' ? 'pending' : 'approved',
             'approved_at' => now()->subDay(), 'created_at' => $slug === 'legacy' ? now()->subDays(60) : now()->subDay(),
-            'image_url' => '/images/marketplace/categories/ceramics.jpg']);
+            'image_url' => '/images/marketplace/categories/'.$photo.'.jpg']);
     }
     Membership::create(['maker_id' => $makers['team']->id, 'identity_id' => $this->customer->id, 'role' => 'owner', 'active' => true]);
     $blocked = Identity::create(['email' => 'blocked-owner@example.test', 'active' => true]);
@@ -118,7 +123,7 @@ it('offers a rotating new local shop alongside a populated chronological Followi
     $first = $this->get($url)->assertOk()->assertSee('data-new-nearby', false)
         ->assertSeeInOrder(['New mugs', $this->note->body])->assertDontSee('gReEnViLLe');
     $nextMaker = $first->viewData('newNearby');
-    expect($nextMaker->id)->toBeIn([$makers['linen']->id, $makers['clay']->id])
+    expect($nextMaker->id)->toBeIn([$makers['linen']->id, $makers['candles']->id])
         ->and($picker->viewData('makers')->first()->id)->toBe($nextMaker->id)
         ->and($this->get($url)->viewData('newNearby')->id)->toBe($nextMaker->id)
         ->and($first->viewData('posts')->map(fn ($post) => [$post['kind'], $post['record']->id])->all())
