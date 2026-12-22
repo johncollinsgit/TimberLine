@@ -31,7 +31,7 @@ body.large #big{position:fixed;inset:0;background:white;width:100%;height:100%;z
 <h1>{{ $booth ? $label : ($organizer ? 'Plan your next market' : 'Scan to explore the app') }}</h1>
 <button id="big" aria-label="Enlarge or close QR code" aria-pressed="false"><img id="code" width="880" height="880" src="{{ $image }}" alt="QR code for {{ $url }}"></button>
 <p class="sub">{{ $booth ? 'Scan to follow my work and find my next market.' : ($organizer ? 'Manage booth spaces, fees and paperwork.' : 'Add it to your home screen or look around first.') }}</p>
-<a href="{{ $url }}" id="target">{{ $booth ? 'Visit my maker page' : ($organizer ? 'Explore the market demo' : 'Open '.\App\Services\Marketplace\MarketplaceBrand::name()) }}</a>
+<a href="{{ $url }}" id="target">{{ $booth ? 'Visit my maker page' : ($organizer ? 'Explore the market demo' : 'Start my maker page') }}</a>
 @unless($booth)<p class="switch"><a href="{{ $organizer ? '/invite' : '/invite/market' }}">{{ $organizer ? 'Show the maker QR instead' : 'Show the organizer QR instead' }}</a></p>@endunless
 <div class="actions"><button id="share">Share link</button><button id="save">Save QR</button><button id="print">Print</button></div>
 <p role="status" id="feedback"></p>
@@ -41,7 +41,7 @@ body.large #big{position:fixed;inset:0;background:white;width:100%;height:100%;z
 @elseif(!$booth)
 <label>Where are you meeting makers?<select id="event"><option value="">Any market</option></select></label>
 <p>Choosing a market only records where the invitation started. Makers apply for events separately.</p>
-<p>@if($label)Use Save QR to keep this market’s code in your photos.@else Save this invitation to your home screen to show the code offline.@endif Makers can scan it to explore the app, install it or join for free. They’ll need a connection.</p>
+<p>@if($label)Use Save QR to keep this market’s code in your photos.@else Save this invitation to your home screen to show the code offline.@endif Makers can scan to start their shop, browse or get the app.</p>
 <a href="/makers">Show a maker profile</a> · <a href="/markets">Browse markets</a>
 @else
 <p>Print this sign for your booth or tap the code to fill your screen. Visitors can browse before joining.</p>

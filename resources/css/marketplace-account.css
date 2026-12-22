@@ -9,6 +9,28 @@
 }
 .account-entry .password-actions a { display:inline-flex; align-items:center; min-height:44px; }
 .mail-step .button { width:100%; }
+.market-public-site .market-guest-account #main:has(.maker-invite-entry) { padding-block: clamp(1rem, 3vh, 2rem); }
+.market-public-site .market-guest-account #main .account-entry.maker-invite-entry {
+    display: grid; align-items: center; gap: clamp(.85rem, 3.2vw, 2.75rem);
+    width: min(100%, 58rem); margin-inline: auto; padding: clamp(.9rem, 3vw, 2.25rem);
+}
+.maker-invite-entry .maker-invite-art {
+    display: block; width: 100%; height: clamp(100px, 17svh, 140px);
+    object-fit: cover; object-position: center 57%; border-radius: 14px;
+}
+.market-public-site #main .account-entry.maker-invite-entry h1 { margin: 0 0 .4rem; }
+.maker-invite-entry .account-entry-note { margin: 0 0 .9rem; }
+.market-public-site #main .maker-invite-entry .account-entry-links {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
+}
+.market-public-site #main .maker-invite-entry .account-entry-links a {
+    display: inline-flex; justify-content: center; align-items: center; min-height: 44px; padding: 6px 3px;
+    text-align: center; font-size: .9rem; overflow-wrap: normal;
+}
+@media (min-width: 760px) {
+    .maker-invite-entry { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+    .maker-invite-entry .maker-invite-art { height: auto; aspect-ratio: 4 / 3; }
+}
 .market-guest-account #main:has(.mail-step) > .notice[role=status] { display:none; }
 .customer-account .account-columns section.account-settings { margin-top:0; }
 .customer-account.page-shell { max-width:69rem; margin-inline:auto; }
