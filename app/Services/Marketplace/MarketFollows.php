@@ -5,6 +5,7 @@ namespace App\Services\Marketplace;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Operation;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Ramsey\Uuid\Uuid;
 
@@ -70,6 +71,24 @@ final class MarketFollows
     public function venues(Identity $member): array
     {
         return array_keys($this->links($member));
+    }
+
+    /** A venue follow applies to its public dates. An independent event follow applies to one date. */
+    public function dates(Identity $member): Builder
+    {
+        $venues = $dates = [];
+        $configured = config('marketplace_venues', []);
+        foreach ($this->venues($member) as $key) {
+            if (isset($configured[$key])) {
+                $venues[] = $key;
+            } else {
+                $dates[] = (int) substr($key, strlen('market-'));
+            }
+        }
+
+        return Market::where('status', 'published')->whereNull('superseded_by_market_id')
+            ->where(fn (Builder $query) => $query->whereKey($dates)
+                ->orWhereHas('source', fn (Builder $source) => $source->whereIn('venue_slug', $venues)));
     }
 
     public function following(Identity $member, string $venue): bool
