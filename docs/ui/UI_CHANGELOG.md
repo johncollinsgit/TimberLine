@@ -38,13 +38,13 @@ When the last pickup option closes on an open page, the item leaves the subtotal
 
 When a maker or organizer reopens an unfinished post that had a photo, the editor shows **Reattach** and **Skip photo**. Editing text and refreshing again keep the reminder. The author can still submit a text-only post after choosing Skip photo. Market details wrap more evenly on phones.
 
-## Maker & Basket · Local maker suggestions · December 22, 2026
-
-- Choose, change or clear a private town from Find makers. Highlight local shops in suggestions while preserving the chronological Following feed.
-
 ## Maker & Basket · Following · December 21, 2026
 
 Guests can sign in from Following or browse makers. After sign-in, shoppers return to their latest posts or local suggestions. Existing follows stay saved when a block hides a shop. Shoppers can still unfollow it.
+
+## Maker & Basket · Local maker suggestions · December 22, 2026
+
+- Choose, change or clear a private town from Find makers. Highlight local shops in suggestions while preserving the chronological Following feed.
 
 ## Maker & Basket · Application review · December 22, 2026
 
