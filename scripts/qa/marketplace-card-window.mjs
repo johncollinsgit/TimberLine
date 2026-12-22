@@ -145,7 +145,10 @@ async function check(engine, browser, width) {
         const url = new URL(request.url());
         if (url.href === 'https://js.stripe.com/clover/stripe.js') {
             if (cardUnavailable) return route.abort();
-            return route.fulfill({ contentType: 'application/javascript', body: 'window.testWallet = ' + JSON.stringify(testWallet) + ';window.failSavedCard = ' + failSavedCard + ';' + offlineCard });
+            return route.fulfill({
+                contentType: 'application/javascript', headers: {'Cache-Control':'no-store'},
+                body: 'window.testWallet = ' + JSON.stringify(testWallet) + ';window.failSavedCard = ' + failSavedCard + ';' + offlineCard
+            });
         }
         if (url.origin !== origin) return route.abort();
         if (url.pathname.endsWith('/check-access') && request.method() === 'POST') {
@@ -330,7 +333,7 @@ async function check(engine, browser, width) {
         await page.goto(url);
         await page.evaluate(() => window.showTestCard());
         const wallet = page.getByRole('button', { name: 'Test ' + method });
-        assert(await wallet.isVisible());
+        await wallet.waitFor({state:'visible'});
         const walletOptions = await page.evaluate(() => window.walletTest.options);
         assert.equal(walletOptions.emailRequired, screen !== 'studio');
         assert.equal(walletOptions.paymentMethods[method], 'auto');
