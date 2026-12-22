@@ -5,6 +5,7 @@ namespace App\Services\Marketplace;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerMessage;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
 use Illuminate\Support\Str;
@@ -74,12 +75,33 @@ final class ConversationProducts
     /** The reference is written inside the same transaction and retry boundary as the message. */
     public function attach(int $message, int $thread, int $maker, array $item, ?int $quantity = null): void
     {
+        $this->store($message, [
+            'maker_id' => $maker, 'thread_id' => $thread, 'key' => $item['key'], 'title' => $item['title'],
+            'price_cents' => $item['unit_price_cents'], 'price_is_from' => $item['price_is_from'], 'quantity' => $quantity,
+        ]);
+    }
+
+    public function question(int $maker, int $thread, int $message): ?array
+    {
+        if ($message < 1 || ! MakerMessage::where('conversation_id', $thread)->where('from_maker', false)->whereKey($message)->exists()) {
+            return null;
+        }
+
+        $ref = Operation::where('kind', self::KIND)->where('subject_id', $message)->first()?->payload;
+
+        return ($ref['thread_id'] ?? null) === $thread && ($ref['maker_id'] ?? null) === $maker ? $ref : null;
+    }
+
+    public function attachReply(int $message, int $question, array $ref): void
+    {
+        $this->store($message, array_replace($ref, ['quantity' => null, 'question_message_id' => $question]));
+    }
+
+    private function store(int $message, array $ref): void
+    {
         Operation::create([
-            'uuid' => (string) Str::uuid(), 'kind' => self::KIND, 'connection_id' => 0, 'subject_id' => $message, 'status' => 'saved',
-            'payload' => [
-                'maker_id' => $maker, 'thread_id' => $thread, 'key' => $item['key'], 'title' => $item['title'],
-                'price_cents' => $item['unit_price_cents'], 'price_is_from' => $item['price_is_from'], 'quantity' => $quantity,
-            ],
+            'uuid' => (string) Str::uuid(), 'kind' => self::KIND, 'connection_id' => 0, 'subject_id' => $message,
+            'status' => 'saved', 'payload' => $ref,
         ]);
     }
 
@@ -90,6 +112,9 @@ final class ConversationProducts
         $refs = $rows->mapWithKeys(fn ($row) => [$row->subject_id => $row->payload])
             ->filter(fn ($ref) => $ref['thread_id'] === $threadId && $ref['maker_id'] === $maker->id);
         $catalog = $this->catalog($maker, $refs->pluck('key')->all());
+        $questionIds = $refs->pluck('question_message_id')->filter()->unique();
+        $questions = $questionIds->isEmpty() ? collect() : MakerMessage::where('conversation_id', $threadId)
+            ->where('from_maker', false)->whereKey($questionIds->all())->pluck('id')->flip();
         $cards = [];
         foreach ($refs as $id => $ref) {
             $current = $catalog[$ref['key']] ?? null;
@@ -100,6 +125,7 @@ final class ConversationProducts
                 'title' => $ref['title'], 'maker' => $maker->name, 'quantity' => $ref['quantity'],
                 'unit_price_cents' => $ref['price_cents'], 'price_is_from' => $ref['price_is_from'], 'line_total_cents' => null,
                 'url' => $current['url'] ?? null, 'image_url' => $current['image_url'] ?? null,
+                'question_message_id' => $questions->has($ref['question_message_id'] ?? null) ? $ref['question_message_id'] : null,
             ];
         }
 
