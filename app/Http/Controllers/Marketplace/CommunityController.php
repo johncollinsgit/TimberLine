@@ -140,7 +140,7 @@ class CommunityController extends Controller
         $postIds = $published->whereNull('video_id')->modelKeys();
         $posts = $postIds ? CommunityEntry::visible()->forParticipant($viewer)->whereKey($postIds)->pluck('id')->flip() : collect();
 
-        return view('marketplace.community.mine', compact('entries', 'actors', 'discussions', 'posts'));
+        return view('marketplace.community.mine', compact('viewer', 'entries', 'actors', 'discussions', 'posts'));
     }
 
     public function makerUpdate(Request $request, int $id, MakerUpdates $updates)

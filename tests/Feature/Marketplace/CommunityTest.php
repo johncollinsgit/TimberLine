@@ -87,6 +87,21 @@ describe('maker workspace posts', function (): void {
             if (getenv('STUDIO_RECOVERY_FIXTURES')) {
                 $this->withVite();
             }
+            $mine = $this->get($this->community.'/mine')->assertOk();
+            expect($mine->headers->hasCacheControlDirective('no-store'))->toBeTrue();
+            $scope = $organizer ? 'event-'.$this->event->id : 'shop-'.$this->maker->id;
+            $foreign = $organizer ? 'shop-'.$this->maker->id : 'event-'.$this->event->id;
+            $mine->assertSee('data-workspace="'.$scope.'"', false)->assertDontSee('data-workspace="'.$foreign.'"', false);
+            if ($organizer) {
+                $mine->assertSeeText('Apr 10 · 10 am EDT');
+            }
+            $capture($mine, 'drafts');
+            if ($organizer) {
+                $capture($this->get($url.'?introduce='.$this->maker->id)->assertOk(), 'introduction');
+                $this->travelTo($this->event->ends_at->addMinute());
+                $capture($this->get($url)->assertOk()->assertSee('Market recap'), 'recap');
+                $this->travelTo(\Illuminate\Support\Carbon::parse('2027-04-08 12:00:00', 'UTC'));
+            }
             $page = $this->get($url)->assertOk()->assertSee('data-skip-photo');
             $capture($page, 'start');
             preg_match('/name="request_key" value="([^"]+)"/', $page->getContent(), $key);
