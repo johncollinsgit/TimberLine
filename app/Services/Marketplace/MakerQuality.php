@@ -32,6 +32,7 @@ final class MakerQuality
         $window = [$end->subDays(90), $end];
         $team = Membership::where('maker_id', $maker->id)->pluck('identity_id');
         $orders = $timed = $onTime = 0;
+        $shipped = $carrierScanned = 0;
         $buyers = [];
         $query = Order::where('status', 'paid')->where('test_mode', false)
             ->whereNotNull('identity_id')->whereNotIn('identity_id', $team)
@@ -54,6 +55,17 @@ final class MakerQuality
                 }
                 $orders++;
                 $buyers[$buyer->id] = true;
+                if ($order->group_key === 'shipping') {
+                    $shipped++;
+                    $tracking = $order->fulfillment_details['fedex_tracking'] ?? [];
+                    if ($lines->every(function ($line) use ($tracking) {
+                        $packages = collect($tracking[$line->id] ?? []);
+
+                        return $packages->isNotEmpty() && $packages->every(fn ($package) => ! empty($package['first_carrier_scan_at']));
+                    })) {
+                        $carrierScanned++;
+                    }
+                }
                 $result = $this->orderTiming($lines, $ready);
                 if ($result !== null) {
                     $timed++;
@@ -66,7 +78,7 @@ final class MakerQuality
         $weeks = $this->helpfulWeeks($maker, $window, $team);
         $meets = $orders >= 10 && $shoppers >= 5 && $weeks >= 3 && $timed === $orders && 100 * $onTime >= 95 * $timed;
 
-        return compact('orders', 'shoppers', 'weeks', 'timed', 'onTime', 'meets');
+        return compact('orders', 'shoppers', 'weeks', 'timed', 'onTime', 'meets', 'shipped', 'carrierScanned');
     }
 
     public function orderTiming(Collection $lines, ?Collection $ready = null): ?bool

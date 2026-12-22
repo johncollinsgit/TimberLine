@@ -24,11 +24,14 @@
                 @endif
             </div>
             <div><dt>Weeks with helpful replies</dt><dd>{{ $score['weeks'] }} of 3</dd></div>
+            @if($score['shipped'])
+                <div><dt>Shipped orders with carrier scans</dt><dd>{{ $score['carrierScanned'] }} of {{ $score['shipped'] }}</dd></div>
+            @endif
         </dl>
         <details>
             <summary>What counts?</summary>
             <p>Each paid order from a signed-in shopper counts once after your items are fulfilled. We skip test orders, your team’s purchases, full refunds and orders under review.</p>
-            <p>We use the first ready time for every item at a market. Missing times, changed pickups and shipping leave the timing goal open.</p>
+            <p>For market pickup, we compare the first ready time for every item with market opening. For shipping, we report scan coverage when every package has a verified scan. Shipping timing is unscored.</p>
             <p>A week counts when the original poster likes your public reply in Community or Watch. Weeks start Monday in UTC.</p>
             <p>Reviews and ads have no effect. This preview gives no public badge or search boost.</p>
         </details>

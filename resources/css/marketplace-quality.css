@@ -28,16 +28,17 @@
     gap: 6px 10px;
     align-items: baseline;
     grid-template-columns: minmax(0,1fr) auto;
-    padding-block: 14px;
+    padding-block: 12px;
     border-bottom: 1px solid #e6e5da;
     font-size: 15px;
 }
 .maker-quality dd { font-variant-numeric: tabular-nums; font-weight: 650; }
+.mm-console .maker-quality dl dd:not(.mq-detail) { white-space:nowrap; text-align:right; }
 .mm-console .maker-quality :is(.mq-detail,details p,small) { grid-column: 1/-1; color: #506151; font-size: 14px; font-weight: 400; }
 .maker-quality summary { display: flex; justify-content: space-between; cursor:pointer; align-items: center; min-height: 50px; font-weight: 650; }
 .maker-quality summary::-webkit-details-marker { display: none; }
-.maker-quality summary::after { content: '+'; font-size: 22px; }
-.maker-quality [open] > summary::after { content: '−'; }
+.maker-quality summary::after { content:''; width:10px; height:10px; flex:none; margin:0 5px 0 12px; border:solid currentColor; border-width:0 2px 2px 0; transform:translateY(-2px) rotate(45deg); }
+.maker-quality [open] > summary::after { transform:translateY(2px) rotate(225deg); }
 .mm-console .maker-quality details p { margin-bottom: 12px; }
 .mm-console .maker-quality form { display:grid; gap:12px; padding-block: 4px 14px; }
 .mm-console .maker-quality label { display:grid; gap: 5px; font-size: 14px; }

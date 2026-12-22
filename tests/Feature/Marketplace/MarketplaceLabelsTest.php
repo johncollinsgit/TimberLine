@@ -114,6 +114,9 @@ function mmFedExOrder(bool $live = false): object
         }
         if (isset($provider->tracker[$i])) {
             $shipment['tracker'] = ['id' => $provider->tracker[$i], 'tracking_code' => $shipment['tracking_code'], 'status' => $provider->state[$i] ?? 'pre_transit'];
+            if (isset($provider->scans[$i])) {
+                $shipment['tracker']['tracking_details'] = $provider->scans[$i];
+            }
         }
         if ($provider->bad) {
             data_set($shipment, $provider->bad, 'invalid');
@@ -446,6 +449,65 @@ it('does not contact the carrier for test shipments during scheduled refresh', f
     $calls = Http::recorded()->count();
     $this->travel(45)->minutes();
     expect($this->labels->refreshTracking())->toBe(0)->and(Http::recorded()->count())->toBe($calls);
+});
+
+it('preserves the earliest scan confirmed by the original tracker independently for each package', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    $f = mmFedExOrder(true);
+    foreach ([0, 2] as $index) {
+        $this->labels->buy($f->order, $f->maker->id, $index, 625, $f->owner->id);
+    }
+    $this->labels->dispatch($f->order, $f->maker->id, $f->owner->id);
+    $ledger = LedgerEntry::all()->toArray();
+    $receipt = 'https://marketsandmakers.test/account/orders/'.$f->order->id;
+    $buyer = ['marketplace_identity' => $f->buyer->id];
+    $owner = ['marketplace_identity' => $f->owner->id];
+    $this->withSession($buyer)->get($receipt)->assertOk()->assertDontSeeText('First FedEx scan');
+    mmShippingPage($this, 'scan-before-receipt', $receipt);
+    $this->withSession($owner)->get($f->url)->assertOk()->assertDontSeeText('First FedEx scan');
+    mmShippingPage($this, 'scan-before-maker', $f->url);
+
+    $calls = Http::recorded()->count();
+    $paid = $f->checkout->paid_at->toImmutable()->utc();
+    $first = $paid->addMinutes(8);
+    $earlier = $paid->addMinutes(4);
+    $second = $paid->addMinutes(20);
+    $this->travel(40)->minutes();
+    $f->provider->tracker = [0 => 'trk_one', 2 => 'trk_two'];
+    $f->provider->state = [0 => 'out_for_delivery', 2 => 'delivered'];
+    $f->provider->scans = [
+        0 => [
+            ['status' => 'out_for_delivery', 'datetime' => $paid->addMinutes(25)->toIso8601String()],
+            ['status' => 'pre_transit', 'datetime' => $paid->addMinute()->toIso8601String()],
+            ['status' => 'in_transit', 'status_detail' => 'label_created', 'datetime' => $paid->addMinutes(2)->toIso8601String()],
+            ['status' => 'in_transit', 'datetime' => $first->timezone('America/Chicago')->toIso8601String()],
+            ['status' => 'in_transit', 'datetime' => $paid->subDay()->toIso8601String()],
+        ],
+        2 => [
+            ['status' => 'delivered', 'datetime' => $second->format('Y-m-d\TH:i:s\Z')],
+            ['status' => 'in_transit', 'datetime' => '2026-02-31T09:30:00Z'],
+            ['status' => 'in_transit', 'datetime' => now()->addHour()->toIso8601String()],
+        ],
+    ];
+    expect($this->labels->refreshTracking())->toBe(2);
+    $tracking = fn () => $f->order->fresh()->fulfillment_details['fedex_tracking'][$f->line->id];
+    expect(array_column($tracking(), 'first_carrier_scan_at'))->toBe([$first->toIso8601String(), $second->toIso8601String()]);
+
+    $primary = Operation::where('kind', MarketplaceLabels::KIND)->get()->sole(fn ($op) => $op->payload['index'] === 0);
+    $f->provider->state[0] = 'in_transit';
+    $f->provider->scans[0] = [['status' => 'in_transit', 'datetime' => $earlier->toIso8601String()]];
+    $this->labels->refresh($primary);
+    expect($tracking()[0])->toMatchArray(['status' => 'out_for_delivery', 'first_carrier_scan_at' => $earlier->toIso8601String()]);
+    $f->provider->scans = [0 => []];
+    $this->labels->refresh($primary);
+    expect($primary->fresh()->result['first_carrier_scan_at'])->toBe($earlier->toIso8601String());
+    expect(array_column($tracking(), 'first_carrier_scan_at'))->toBe([$earlier->toIso8601String(), $second->toIso8601String()]);
+    expect(Http::recorded()->slice($calls)->every(fn ($call) => $call[0]->method() === 'GET'))->toBeTrue()
+        ->and(LedgerEntry::all()->toArray())->toBe($ledger);
+    $this->withSession($buyer)->get($receipt)->assertOk()->assertSeeText('First FedEx scan')->assertSeeText('Track FedEx');
+    mmShippingPage($this, 'scan-after-receipt', $receipt);
+    $this->withSession($owner)->get($f->url)->assertOk()->assertSeeText('First FedEx scan');
+    mmShippingPage($this, 'scan-after-maker', $f->url);
 });
 
 it('does not imply a carrier scan when a maker entered their own tracking', function () {
