@@ -42,7 +42,12 @@
         <nav class="account-entry-links join-return"><a class="account-sign-in" href="{{ route('marketplace.public.account', request()->only(['role','claim_market','maker','market','follow','return_item','return_store','return_clip','return_to'])) }}">@include('marketplace.partials.icon', ['name'=>'user']) Sign in</a><a href="{{ route('marketplace.public.home') }}">Browse first</a></nav>
     </section>
     @else
-    <section class="account-entry" aria-labelledby="account-entry-title">
+    @php($makerInvitation = $joining && $role === 'maker' && request()->query('via') === 'invite')
+    <section @class(['account-entry', 'maker-invite-entry' => $makerInvitation]) aria-labelledby="account-entry-title">
+        @if($makerInvitation)
+            <img class="maker-invite-art" src="/images/marketplace/pottery-workbench.webp" alt="" width="1140" height="760" fetchpriority="high">
+        @endif
+        <div>
         @php($accessMode = in_array(request('access'), ['reset', 'email'], true) ? request('access') : null)
         @php($context = array_filter(['role' => $role, ...request()->only('maker', 'follow', 'security'), ...\App\Services\Marketplace\MemberSession::organizerIntent(['role' => $role, ...request()->only('claim_market', 'action')]), ...\App\Services\Marketplace\MemberSession::shopperIntent(request()->only(\App\Services\Marketplace\MemberSession::SHOPPER_DESTINATIONS))]))
         <h1 id="account-entry-title">{{ $joining ? match ($role) { 'customer' => 'Join as a Shopper', 'maker' => 'Start your maker page', 'market' => 'Organize a market', default => 'Create your account' } : match ($accessMode) { 'reset' => 'Set or reset your password', 'email' => 'Sign in with an email link', default => ($basketPreview ?? false) ? 'Sign in' : 'Sign in to Markets & Makers' } }}</h1>
@@ -62,13 +67,15 @@
         @elseif($joining && !$followMaker)
             <p class="account-entry-note">{{ match ($role) {
                 'customer' => 'Follow the makers you love, plan market visits and keep your purchases together.',
-                'maker' => ($basketPreview ?? false)
-                    ? 'Start with a product photo or bring products from an existing shop.'
-                    : 'Connect your shop, then choose exactly which products to bring over.',
+                'maker' => match (true) {
+                    $makerInvitation => 'Sell your work and find markets.',
+                    $basketPreview ?? false => 'Start with a product photo or bring products from an existing shop.',
+                    default => 'Connect your shop, then choose exactly which products to bring over.',
+                },
                 'market' => 'Claim a market or propose a date. Your organizer access is verified before setup.',
                 default => 'One account can use more than one workspace.'
             } }}</p>
-            @if(!$pendingProvider && $role !== 'customer')
+            @if(!$pendingProvider && $role !== 'customer' && !$makerInvitation)
                 <a class="join-demo-link" href="{{ $role === 'market' ? route('marketplace.public.demo.market') : route('marketplace.public.demo.soap') }}">{{ $role === 'market' ? 'Preview a market workspace' : 'Explore a demo soap shop' }}</a>
             @endif
         @endif
@@ -91,8 +98,10 @@
                 @if($role === 'maker')<input type="hidden" name="maker_guide" value="1">@endif
                 @unless($pendingProvider)
                     <label>Email address<input type="email" name="email" value="{{ old('email') }}" autocomplete="email" required></label>
-                    <button class="button">Continue with email</button>
-                    <small>We’ll email a link to verify your address and set a password. It expires in 15 minutes.</small>
+                    <button class="button">{{ $makerInvitation ? 'Email me a link' : 'Continue with email' }}</button>
+                    @unless($makerInvitation)
+                        <small>We’ll email a link to verify your address and set a password. It expires in 15 minutes.</small>
+                    @endunless
                 @endunless
                 @include('marketplace.partials.social-login', ['signup' => true, 'accountForm' => true, 'onlyProvider' => $pendingProvider, 'hideFacebook' => $role === 'customer' && !$pendingProvider])
             </form>
@@ -118,15 +127,17 @@
             @include('marketplace.partials.social-login', ['signIn' => true])
         @endif
         <nav class="account-entry-links" aria-label="More ways to visit">
-            @if($joining)<a href="{{ route('marketplace.public.join', ['provider'=>$pendingProvider]) }}">Change role</a>@endif
-            @if($joining || $accessMode)<a class="account-sign-in" href="{{ route('marketplace.public.account', $context) }}">{{ $joining ? 'Sign in' : 'Back to sign in' }}</a>@endif
+            @if($joining && !$makerInvitation)<a href="{{ route('marketplace.public.join', ['provider'=>$pendingProvider]) }}">Change role</a>@endif
+            @if($joining || $accessMode)<a @class(['account-sign-in' => !$makerInvitation, 'button secondary' => $makerInvitation]) href="{{ route('marketplace.public.account', $context) }}">{{ $joining ? 'Sign in' : 'Back to sign in' }}</a>@endif
             @unless($joining)
                 @unless($accessMode)<a href="{{ route('marketplace.public.account', [...$context, 'access' => 'email']) }}">Email me a sign-in link</a>@endunless
                 <a href="{{ route('marketplace.public.join', $context) }}">{{ ($basketPreview ?? false) ? 'Create an account' : 'New here? Create an account' }}</a>
             @endunless
             @if($pendingProvider)<a href="{{ route('marketplace.public.join', Arr::except($context, 'security')) }}">Other sign-up options</a>@endif
             <a href="{{ route('marketplace.public.home') }}">Browse first</a>
+            @if($makerInvitation)<a href="{{ route('marketplace.public.get-app') }}">Get the app</a>@endif
         </nav>
+        </div>
     </section>
     @endif
 @else

@@ -78,8 +78,8 @@ class AccountController extends Controller
         if ($organizerInvitation && ! $identity) {
             OrganizerInvites::opened($request);
         }
-        if (($invitation || $organizerInvitation) && ! $request->filled('provider') && ! $followMaker && ! $request->session()->has('errors')) {
-            if ($organizerInvitation && $access->canUseOrganizerApp($request)) {
+        if ($organizerInvitation && ! $request->filled('provider') && ! $followMaker && ! $request->session()->has('errors')) {
+            if ($access->canUseOrganizerApp($request)) {
                 return redirect()->route('marketplace.public.organizer.app');
             }
 
