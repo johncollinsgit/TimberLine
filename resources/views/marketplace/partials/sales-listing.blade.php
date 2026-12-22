@@ -4,7 +4,8 @@
 @endphp
 <details class="mm-record" data-mm-row data-mm-status="{{ $listing->status }}" data-mm-detail="product-{{ $listing->id }}"
          data-ms-amount="{{ $listing->price_cents }}" @if($shopifyStock) data-ms-flag="shared" @else data-ms-count="{{ $listing->stock_quantity }}" @endif
-         @if(!$operator && $errors->listing->any() && $listing->id === (int) old('listing_id')) open @endif>
+         @unless($operator) id="product-{{ $listing->id }}" @endunless
+         @if(!$operator && (request('detail') === 'product-'.$listing->id || ($errors->listing->any() && $listing->id === (int) old('listing_id')))) open @endif>
     <summary>
         <span class="ms-item">
             @include('marketplace.partials.sales-image', ['photo'=>$listing->images[0] ?? null])
