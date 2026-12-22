@@ -8,11 +8,11 @@ import {resolve, sep} from 'node:path';
 const assets = resolve('public');
 const output = process.env.BASKET_PREVIEW_OUTPUT;
 if (output) mkdirSync(output, {recursive:true});
-const html = Object.fromEntries(['before','receipt','form','bag','event','multi','stale-before','stale','revised','closed','only','partial','shop'].map(name =>
+const html = Object.fromEntries(['before','receipt','form','bag','event','multi','stale-before','stale','revised','closed','only','partial','shop','companion','companion-bag'].map(name =>
     [name, readFileSync('storage/framework/testing/basket-review/again-' + name + '.html', 'utf8')]));
 const again = new URL(html.receipt.match(/href="([^"]+\/orders\/\d+\/shop-again)"/)[1]);
 const reviewUrls = Object.fromEntries(['stale','revised','closed'].map(name =>
-    [name, html[name].match(/<form action="([^"]+)" method="post" data-shop-again>/)[1]]));
+    [name, html[name].match(/<form action="([^"]+\/shop-again\?review=[^"]+)" method="post"/)[1]]));
 const order = again.href.slice(0, -'/shop-again'.length);
 const cart = new URL('/cart', again).href;
 
@@ -27,6 +27,7 @@ for (const engine of [chromium, webkit]) {
             await page.clock.install();
             const errors = [];
             let state = 'before';
+            let companionBag = false;
             const submissions = [];
             page.setDefaultTimeout(5000);
             page.on('pageerror', error => errors.push(error.message));
@@ -36,12 +37,13 @@ for (const engine of [chromium, webkit]) {
                 if (request.isNavigationRequest()) {
                     if (request.method() === 'POST' && (url.href === again.href || Object.values(reviewUrls).includes(url.href))) {
                         submissions.push(new URLSearchParams(request.postData()));
-                        return route.fulfill({contentType:'text/html', body:'<p>Selection captured</p>'});
+                        return route.fulfill({contentType:'text/html', body:html.bag.replace('</body>','<p>Selection captured</p></body>')});
                     }
                     const review = Object.keys(reviewUrls).find(name => reviewUrls[name] === url.href);
                     const name = review || (url.href === again.origin+'/makers/cedar-grove-studio?section=products' ? 'shop'
+                        : url.pathname === '/products/cedar-pine-soy-candle' ? 'companion'
                         : url.href === order ? (state === 'before' ? 'before' : 'receipt')
-                        : url.href === cart ? 'bag' : url.href === again.href ? state : null);
+                        : url.href === cart ? (companionBag ? 'companion-bag' : 'bag') : url.href === again.href ? state : null);
                     if (!name) return route.abort();
                     return route.fulfill({contentType:'text/html', body:html[name]});
                 }
@@ -85,6 +87,7 @@ for (const engine of [chromium, webkit]) {
                 const action = await page.locator('[data-shop-again]').getAttribute('action');
                 await Promise.all([page.waitForResponse(r => r.request().method() === 'POST' && r.url() === action), submit.tap()]);
                 await page.getByText('Selection captured').waitFor();
+                await page.waitForFunction(()=>Object.keys(sessionStorage).every(key=>!key.startsWith('marketplace:repeat-review:')));
                 assert.equal(submissions.length, count + 1);
                 return submissions.at(-1);
             };
@@ -200,6 +203,33 @@ for (const engine of [chromium, webkit]) {
             assert.ok(await agree.isDisabled() && !await agree.isVisible());
             await pickup.tap();
             if (!await agree.isChecked()) await agree.tap();
+            await page.getByRole('link',{name:'View candle',exact:true}).tap();
+            const back = page.getByRole('link',{name:'Back to Shop again',exact:true});
+            await back.waitFor();
+            assert.equal(await back.getAttribute('href'),again.pathname);
+            if (width === 390 || width === 1440) {
+                const companionUrl = page.url();
+                companionBag = true;
+                await page.goto(cart, {referer:companionUrl});
+                const resume = page.getByRole('link',{name:'Resume Shop again',exact:true});
+                await resume.waitFor();
+                await page.locator('.cart-line').getByText('Cedar & pine soy candle',{exact:true}).waitFor();
+                assert.ok(await page.getByRole('link',{name:'Keep shopping',exact:true}).isHidden());
+                assert.equal(await resume.getAttribute('href'),again.pathname);
+                await resume.tap();
+                companionBag = false;
+            } else {
+                await back.tap();
+            }
+            await page.waitForURL(again.href);
+            await page.getByText('Choices restored.',{exact:false}).waitFor();
+            assert.equal(await quantity.inputValue(),'2');
+            assert.ok(await pickup.isChecked() && !await agree.isChecked());
+            assert.equal(submissions.length,1);
+            await page.reload();
+            assert.equal(await quantity.inputValue(),'2');
+            assert.ok(await pickup.isChecked() && !await agree.isChecked());
+            await agree.tap();
             const reservation = await send();
             assert.equal(reservation.get(key+'[quantity]'), '2');
             assert.equal(reservation.get(key+'[group]'), group);
@@ -215,6 +245,26 @@ for (const engine of [chromium, webkit]) {
             assert.equal(await page.locator('[data-shop-again]').evaluate(form=>form.checkValidity()),false);
             await agree.tap();
             assert.equal(await page.locator('[data-shop-again]').evaluate(form=>form.checkValidity()),true);
+            await quantity.fill('1');
+            await page.getByRole('link',{name:'View candle',exact:true}).tap();
+            await back.waitFor();
+            assert.equal(new URL(await back.getAttribute('href'),again).href,reviewUrls.revised);
+            if (width === 390 || width === 1440) {
+                companionBag = true;
+                await page.goto(cart, {referer:page.url()});
+                const resume = page.getByRole('link',{name:'Resume Shop again',exact:true});
+                await resume.waitFor();
+                assert.equal(new URL(await resume.getAttribute('href'),again).href,reviewUrls.revised);
+                await resume.tap();
+                companionBag = false;
+            } else {
+                await back.tap();
+            }
+            await page.waitForURL(reviewUrls.revised);
+            await page.reload();
+            await summary(1, '$13.50');
+            assert.ok(await pickup.isChecked() && !await agree.isChecked());
+            await check('revised-detour');
 
             state = 'event';
             await page.goto(again.href);

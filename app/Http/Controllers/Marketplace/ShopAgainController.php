@@ -34,11 +34,14 @@ final class ShopAgainController extends Controller
         $reviewId = $request->query('review');
         $reviewId = is_string($reviewId) && Str::isUuid($reviewId) ? $reviewId : null;
         $reviewScope = $buyer->id.':'.$order->id.':';
+        $draftOwner = ShopAgain::draftOwner($buyer);
+        $draftKey = $draftOwner.':'.$order->id;
         $reviews = array_filter($session->get(self::REVIEWS, []), fn (array $review) => $review['expires'] > now()->timestamp);
         $savedReview = $reviewId !== null ? ($reviews[$reviewScope.$reviewId] ?? null) : null;
         if ($request->isMethod('GET')) {
             return response()->view('marketplace.shop-again', $again->page($request, $order, $buyer)
                 + ['attempt' => (string) Str::uuid(), 'reviewId' => $savedReview ? $reviewId : null,
+                    'draftOwner' => $draftOwner, 'draftKey' => $reviewId === null ? $draftKey : $draftKey.':'.$reviewId,
                     'review' => $reviewId === null ? null : ($savedReview['items'] ?? []),
                     'reviewNotice' => $reviewId === null ? null : ($savedReview['notice'] ?? 'This review expired. Choose what you’d like to add.')])
                 ->header('Cache-Control', 'private, no-store');
@@ -59,7 +62,7 @@ final class ShopAgainController extends Controller
         $seen = $session->get('marketplace_repeat_additions', []);
         $key = $reviewScope.$data['attempt'];
         if (in_array($key, $seen, true)) {
-            return redirect()->route('marketplace.public.cart');
+            return to_route('marketplace.public.cart')->with('repeat_finished', $draftKey);
         }
         $page = $again->page($request, $order, $buyer);
         try {
@@ -72,10 +75,11 @@ final class ShopAgainController extends Controller
             $selection = collect($data['items'])->intersectByKeys($page['items'])
                 ->filter(fn ($row) => ! empty($row['include']))
                 ->map(fn ($row) => ['quantity' => $row['quantity'] ?? '', 'group' => $row['group'] ?? null])->all();
-            $nextReview = $savedReview ? $reviewId : (string) Str::uuid();
-            $reviewKey = $reviewScope.$nextReview;
-            unset($reviews[$reviewKey]);
-            $reviews[$reviewKey] = ['items' => $selection, 'notice' => collect($error->errors())->flatten()->first(),
+            if ($savedReview) {
+                unset($reviews[$reviewScope.$reviewId]);
+            }
+            $nextReview = (string) Str::uuid();
+            $reviews[$reviewScope.$nextReview] = ['items' => $selection, 'notice' => collect($error->errors())->flatten()->first(),
                 'expires' => now()->addMinutes(30)->timestamp];
             $session->put(self::REVIEWS, array_slice($reviews, -8, preserve_keys: true));
 
@@ -87,6 +91,6 @@ final class ShopAgainController extends Controller
         }
         $session->put('marketplace_repeat_additions', array_slice([...$seen, $key], -40));
 
-        return redirect()->route('marketplace.public.cart')->with('status', 'Added to your bag.');
+        return to_route('marketplace.public.cart')->with('status', 'Added to your bag.')->with('repeat_finished', $draftKey);
     }
 }

@@ -19,7 +19,9 @@
         <p class="repeat-change" role="alert">{{ $reviewNotice }}</p>
     @endif
     @unless($ready)<p class="notice">Checkout is paused. You can still visit the shops below.</p>@endunless
-    <form action="{{ route('marketplace.public.account.shop-again', ['id' => $order->id, 'review' => $reviewId]) }}" method="post" data-shop-again>
+    <p class="repeat-resumed" data-repeat-resumed role="status" hidden>Choices restored. Review today’s prices and delivery.</p>
+    <form action="{{ route('marketplace.public.account.shop-again', ['id' => $order->id, 'review' => $reviewId]) }}" method="post" autocomplete="off"
+        data-shop-again data-repeat-draft="{{ $draftKey }}" data-repeat-owner="{{ $draftOwner }}" @if($review !== null && $reviewId === null) data-repeat-expired @endif>
         @csrf
         <input type="hidden" name="attempt" value="{{ $attempt }}">
         <div class="repeat-items">
@@ -38,7 +40,7 @@
                     $limit = $choices[$preferred]['limit'] ?? 99;
                     $quantity = $review[$id]['quantity'] ?? min($limit, $original);
                 @endphp
-                <article class="repeat-card" @if($choices) data-repeat-item="{{ $item['price'] }}" @endif>
+                <article class="repeat-card" @if($choices) data-repeat-item="{{ $item['price'] }}" data-repeat-line="{{ $id }}" @endif>
                     <div class="repeat-product">
                         @if($photo)<img src="{{ $photo }}" alt="" width="76" height="76" referrerpolicy="no-referrer">
                         @else<span class="repeat-placeholder">@include('marketplace.partials.maker-glyph', ['glyph' => 'bag'])</span>@endif
@@ -58,7 +60,7 @@
                     </div>
                     @if($choices)
                         <div class="repeat-controls">
-                            @if($selectable->count() > 1 || !$included)
+                            @if($items->count() > 1 || !$included)
                                 <label><input type="checkbox" data-include name="{{ $name }}[include]" value="1" @checked($included)>
                                     Include<span class="sr-only"> {{ $title }}</span></label>
                             @else
@@ -105,20 +107,20 @@
                         @if(collect($choices)->contains(fn ($option) => isset($option['window'])))
                             <div class="repeat-expired" hidden>
                                 <span>Pickup closed</span>
-                                <a class="button secondary" href="{{ route('marketplace.public.maker', ['slug' => $line->maker->slug, 'section' => 'products']) }}">Visit shop</a>
+                                <a class="button secondary" data-repeat-visit href="{{ route('marketplace.public.maker', ['slug' => $line->maker->slug, 'section' => 'products']) }}">Visit shop</a>
                             </div>
                         @endif
                     @elseif($item['changed'])
                         <div class="repeat-missing">
                             <span>Check the current options.</span>
-                            <a class="button secondary" href="{{ route('marketplace.public.product', $item['changed']->slug) }}">View item</a>
+                            <a class="button secondary" data-repeat-visit href="{{ route('marketplace.public.product', $item['changed']->slug) }}">View item</a>
                         </div>
                     @elseif($item['already'])
                         <p>Already in your bag.</p>
                     @elseif($line->maker?->status === 'approved')
                         <div class="repeat-missing">
                             <span>{{ $product && $ready ? 'No delivery available' : 'Unavailable' }}</span>
-                            <a class="button secondary" href="{{ route('marketplace.public.maker', ['slug' => $line->maker->slug, 'section' => 'products']) }}">Visit shop</a>
+                            <a class="button secondary" data-repeat-visit href="{{ route('marketplace.public.maker', ['slug' => $line->maker->slug, 'section' => 'products']) }}">Visit shop</a>
                         </div>
                     @else
                         <p>This item is no longer available.</p>
@@ -145,7 +147,7 @@
                         @if($gift->images)<img src="{{ $gift->images[0] }}" alt="" width="76" height="76">@endif
                         <div><strong>{{ $gift->title }}</strong>@if($gift->variant_label)<small>{{ $gift->variant_label }}</small>@endif<small>{{ $gift->maker->name }} · ${{ number_format($suggestion['price'] / 100, 2) }}</small></div>
                     </div>
-                    <a class="button secondary" href="{{ route('marketplace.public.product', $gift->slug) }}">{{ $suggestion['action'] }}</a>
+                    <a class="button secondary" data-repeat-visit href="{{ route('marketplace.public.product', $gift->slug) }}">{{ $suggestion['action'] }}</a>
                 </section>
             @elseif($selectable->isEmpty() && !$hasBag)
                 <a class="button" href="{{ route('marketplace.public.shop') }}">Explore the shop</a>

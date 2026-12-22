@@ -142,10 +142,14 @@ test('a retained tool uses the current discount and a candle suggestion stays ou
         ->assertSee('Ship to me')->assertSee('Pair it with a candle')->assertSee($this->candle->title)->assertSee('$21.60')
         ->assertDontSee($this->other->title)->assertSee('data-repeat-item="1350"', false);
     shopAgainCapture('form', $page);
+    $companion = $this->get($this->base.'/products/'.$this->candle->slug)->assertOk()
+        ->assertSee('data-repeat-return="'.$page->viewData('draftOwner').'"', false)->assertDontSee($this->again, false);
+    shopAgainCapture('companion', $companion);
     $payload = shopAgainForm($page);
     $this->post($this->again, $payload)->assertRedirect($this->bag);
     $bag = $this->get($this->bag)->assertOk()->assertSee($this->tool->title)->assertDontSee($this->candle->title);
-    $bag->assertSeeInOrder(['Before savings', '$15.00', 'After savings', '$13.50', 'Items before savings', '$15.00', 'Market savings', '$1.50', 'Before tax', '$19.50']);
+    $bag->assertSee('data-repeat-finished="'.$page->viewData('draftKey').'"', false)
+        ->assertSeeInOrder(['Before savings', '$15.00', 'After savings', '$13.50', 'Items before savings', '$15.00', 'Market savings', '$1.50', 'Before tax', '$19.50']);
     shopAgainCapture('bag', $bag);
     expect($bag->viewData('prices')['shipping']['discount'])->toBe(150)
         ->and($bag->viewData('groups')['shipping']['subtotal_cents'])->toBe(1500);
@@ -314,6 +318,13 @@ test('newly unavailable merchandise and a paused store cannot be added from a sa
     $this->get($this->again)->assertOk()->assertSee('Checkout is paused')->assertDontSee('Add to bag')->assertDontSee('Pair it with a candle');
     $this->postJson($this->again, $payload)->assertUnprocessable()->assertJsonValidationErrors('items');
     expect(session('marketplace_cart', []))->toBe([]);
+});
+
+test('a multi-item repeat review retains an explicit include control when only one item can be added', function (): void {
+    $second = shopAgainPurchase($this->order, $this->other, 1200);
+    $this->tool->levels()->update(['quantity' => 0]);
+    $this->get($this->again)->assertOk()
+        ->assertSee('data-include name="items['.$second->id.'][include]"', false)->assertSee('No delivery available');
 });
 
 test('retained quantities and a changed promotion need fresh choices and omitted items stay out', function (): void {
@@ -576,6 +587,26 @@ test('a changed listing or variant cannot substitute for the original item', fun
     $this->get($this->again)->assertOk()->assertSee('Add to bag');
     $this->tool->update(['shopify_variant_gid' => 'gid://shopify/ProductVariant/9']);
     $this->get($this->again)->assertOk()->assertDontSee('Add to bag');
+});
+
+test('a refill goes into the bag separately and offers a private way to resume the original review', function () {
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $review = $this->get($this->again)->assertOk()->assertSee('View candle');
+    $this->post($this->bag.'/add', ['listing_id' => $this->candle->id, 'quantity' => 1, 'group' => 'shipping'])
+        ->assertRedirect($this->bag);
+    $bag = $this->get($this->bag)->assertOk()->assertSeeText($this->candle->title)->assertDontSeeText($this->tool->title)
+        ->assertSee('data-repeat-return="'.$review->viewData('draftOwner').'" data-repeat-bag hidden', false)
+        ->assertDontSee($this->again, false);
+    shopAgainCapture('companion-bag', $bag);
+    $current = $this->get($this->again)->assertOk()->assertSeeText('View bag')->assertDontSeeText('View candle');
+    expect(shopAgainForm($current)['items'])->toHaveCount(1);
+    $cart = session('marketplace_cart');
+    expect(array_column($cart, 'listing_id'))->toBe([$this->candle->id])
+        ->and(Checkout::count())->toBe(1);
+    $this->flushSession();
+    $this->withSession(['marketplace_cart' => $cart])->get($this->bag)->assertOk()->assertDontSee('data-repeat-bag');
 });
 
 test('a tool can pair with a named scent or soap refill from its maker without adding it', function () {
