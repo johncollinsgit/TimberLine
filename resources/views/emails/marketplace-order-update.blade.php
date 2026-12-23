@@ -24,6 +24,7 @@
                     <p style="margin:0 0 5px;color:#596948;font:bold 13px/1.35 Arial,Helvetica,sans-serif;letter-spacing:.6px">{{ $receipt['number'] }}</p>
                     <h1 class="receipt-title" style="margin:0 0 6px;color:#19382b;font:normal 32px/1.15 Georgia,'Times New Roman',serif">{{ $heading }}</h1>
                     <p style="margin:0 0 16px;color:#384f40;font:16px/1.4 Arial,Helvetica,sans-serif">{{ $summary }}</p>
+                    @include('emails.partials.marketplace-pickup-place')
                     @include('emails.partials.marketplace-order-items', ['items' => $receipt['items']])
                     @if($amount !== null)
                         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-top:1px solid #c7d1bf">

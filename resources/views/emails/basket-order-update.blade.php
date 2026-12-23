@@ -5,6 +5,7 @@
     @else
         <p style="margin:0 0 14px">{{ $summary }}</p>
     @endif
+    @include('emails.partials.marketplace-pickup-place')
     @include('emails.partials.marketplace-order-items', ['items' => $receipt['items']])
     @if($amount !== null)
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-top:1px solid #ddd9cd">
