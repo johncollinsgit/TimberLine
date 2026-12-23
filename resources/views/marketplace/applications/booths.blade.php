@@ -4,11 +4,33 @@
     $confirmed = $roster->filter(fn ($shop) => $shop->pivot->status === 'approved' && $shop->status === 'approved');
     $spaces = $call->booths();
     $available = array_filter($spaces, fn ($space) => ! $occupied->has(strtoupper($space)));
+    $boothMaker = request()->integer('booth_maker');
+    $boothFeedback = $errors->boothAssignment->first();
+    $boothSaved = session('booth_saved') === [$market->id, $boothMaker];
+    $selectedBoothRow = $editable && $confirmed->contains('id', $boothMaker);
+    $applicants = $entries->pluck('maker_id');
 @endphp
+@if($market->hasCancellationNotice)
+    <section id="booths" class="paper">
+        <h2>Booth history</h2>
+        @forelse($confirmed as $shop)
+            <p>{{ $shop->name }} · {{ $shop->pivot->booth ?: 'Unassigned' }}</p>
+        @empty
+            <p>No booths were assigned.</p>
+        @endforelse
+    </section>
+@else
 <section id="booths" class="paper">
-    <h2>Booth map</h2>
-    <a class="button compact secondary" href="{{ route('marketplace.public.organizer.layout', $market->id) }}">Open map &amp; check-in</a>
-    <p>{{ $confirmed->count() }} confirmed shops · {{ count($available) }} unassigned spaces. Invitations can hold a space. Set capacity above or <a class="text-link" href="{{ route('marketplace.public.organizer.vendors', $market->id) }}">manage private reservations</a>.</p>
+    <div class="booth-heading">
+        <div>
+            <h2>Booth map</h2>
+            <p>{{ $confirmed->count() }} confirmed · {{ count($available) }} open</p>
+        </div>
+        <a class="button compact secondary" href="{{ route('marketplace.public.organizer.layout', $market->id) }}">Map &amp; check-in</a>
+    </div>
+    @if(!$selectedBoothRow && $boothFeedback)
+        <p class="booth-feedback booth-error" role="alert">{{ $boothFeedback }}</p>
+    @endif
     @unless(isset($call->details['layout_labels']))
     <div class="floor" role="region" aria-label="Booth layout" tabindex="0">
         <div class="floor-grid" style="--cols:{{ (int) ($call->details['columns'] ?? 6) }}">
@@ -27,30 +49,43 @@
         <label id="space-maker" hidden>Place this shop
             <select>@foreach($confirmed as $shop)<option value="{{ $shop->id }}">{{ $shop->name }}</option>@endforeach</select>
         </label>
-        <p id="space-instructions" aria-live="polite">Pick an open space on the map or use a maker’s menu below. Save to publish the change.</p>
+        <p id="space-instructions" aria-live="polite">Pick a booth on the map or below.</p>
     @endif
     @foreach($confirmed as $shop)
         @if($editable)
-            <form id="booth-maker-{{ $shop->id }}" tabindex="-1" class="inline-actions call-line" method="post" action="{{ route('marketplace.public.applications.assign', $market->id) }}">
+            @php($focusedBooth = $boothMaker === $shop->id)
+            <form id="booth-maker-{{ $shop->id }}" tabindex="-1" class="booth-assignment call-line" method="post" action="{{ route('marketplace.public.applications.assign', $market->id) }}">
                 @csrf
                 <input type="hidden" name="revision" value="{{ $call->revision }}">
                 <input type="hidden" name="maker_id" value="{{ $shop->id }}">
                 <input type="hidden" name="previous" value="{{ $shop->pivot->booth }}">
-                <label>{{ $shop->name }}
-                    <select name="booth">
+                <h3>{{ $shop->name }}</h3>
+                @if($focusedBooth)
+                    @if($boothFeedback)
+                        <p class="booth-feedback booth-error" role="alert">{{ $boothFeedback }}</p>
+                    @elseif($boothSaved)
+                        <p class="booth-feedback" role="status">{{ filled($shop->pivot->booth) ? 'Booth '.$shop->pivot->booth.' saved.' : 'Booth cleared.' }}</p>
+                    @endif
+                @endif
+                <div class="booth-controls">
+                    <select name="booth" aria-label="{{ 'Booth for '.$shop->name }}">
                         <option value="">Unassigned</option>
                         @if(filled($shop->pivot->booth))
                             <option selected value="{{ $shop->pivot->booth }}">{{ $shop->pivot->booth }} · current</option>
                         @endif
                         @foreach($available as $space)<option value="{{ $space }}">{{ $space }}</option>@endforeach
                     </select>
-                </label>
-                <button type="submit" class="button compact secondary">Save booth</button>
+                    <button type="submit" class="button compact secondary">Save booth</button>
+                </div>
+                @if($focusedBooth && $applicants->contains($shop->id))
+                    <a class="button compact secondary booth-return" href="{{ route('marketplace.public.applications.manage', ['marketId' => $market->id, 'application' => $shop->id]) }}#application-{{ $shop->id }}">Back to application</a>
+                @endif
             </form>
         @else
             <p>{{ $shop->name }} · {{ $shop->pivot->booth ?: 'Unassigned' }}</p>
         @endif
     @endforeach
+    <a class="button compact secondary booth-reservations" href="{{ route('marketplace.public.organizer.vendors', $market->id) }}">Private reservations</a>
 </section>
 @push('scripts')
 <script>
@@ -76,7 +111,7 @@
             menu.form.reset();
             if (selected && menu.form.elements.maker_id.value === shop.value) {
                 menu.value = selected;
-                menu.focus({preventScroll:true});
+                menu.focus();
             }
         });
         if (help) help.textContent = selected ? 'Space ' + selected + ' selected. Save beside ' + shop.selectedOptions[0].textContent + '.' : 'Choose a booth below.';
@@ -84,3 +119,4 @@
 })();
 </script>
 @endpush
+@endif

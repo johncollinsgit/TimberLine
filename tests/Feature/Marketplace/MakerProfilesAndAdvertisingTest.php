@@ -150,6 +150,28 @@ test('maker recruitment uses the approved invitation and first party editorial s
     $this->get($this->host.'/makers/free-range-humanity-d8xcnj')->assertOk()->assertSeeText('Started as a podcast around 2017');
 });
 
+test('paid video packages stay hidden by default for visitors and makers without hiding advertising', function () {
+    expect(config('marketplace.promo_video_packages'))->toBeFalse();
+    $withoutPackages = fn ($page) => $page->assertOk()->assertDontSee('promo-video')
+        ->assertDontSee('evergrovesoftware.com/services/media')->assertDontSeeText('Evergrove promotional videos')
+        ->assertDontSeeText('View packages')->assertDontSeeText('$199')->assertDontSeeText('$499');
+    $withoutPackages($this->get($this->host.'/advertising?promo_video_packages=1')->assertSeeText('Reach local shoppers'));
+    $withoutPackages($this->withSession(['marketplace_identity' => $this->owner->id])
+        ->get($this->host.'/advertising?maker='.$this->maker->id)->assertSeeText('Advertising'));
+    $this->assertDatabaseCount('marketplace_ad_requests', 0);
+    $this->assertDatabaseCount('service_inquiries', 0);
+});
+
+test('the video package link displays the current public prices without forwarding shop data', function () {
+    config(['marketplace.promo_video_packages' => true]);
+    $link = 'href="https://evergrovesoftware.com/services/media?via=maker-and-basket#cost-media" rel="noreferrer"';
+    $this->get($this->host.'/advertising')->assertOk()->assertSee($link, false)->assertSeeText('One short for $199 or three for $499');
+    $this->withSession(['marketplace_identity' => $this->owner->id])
+        ->get($this->host.'/advertising?maker='.$this->maker->id)->assertOk()->assertSee($link, false);
+    $this->assertDatabaseCount('marketplace_ad_requests', 0);
+    $this->assertDatabaseCount('service_inquiries', 0);
+});
+
 test('advertising inquiries stay with the owner and operators can review then replace a verified daily report', function () {
     $campaign = ['placement' => 'maker_feed', 'title' => 'Spring mugs', 'brief' => 'Studio photo from kiln day', 'budget' => 60, 'desired_start' => today()->toDateString()];
     $endpoint = $this->host.'/maker/'.$this->maker->id.'/advertising';

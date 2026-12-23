@@ -6,6 +6,7 @@
     $conversation = $home['conversation'];
     $neighbor = $home['neighbor'];
     $ordersUrl = route('marketplace.public.maker.dashboard', ['id'=>$maker->id, 'tab'=>'orders']);
+    $firstProductUrl = route('marketplace.public.maker.dashboard', ['id'=>$maker->id, 'tab'=>'products', 'new'=>1]).'#new-product';
     $editUrl = route('marketplace.public.maker.profile.edit', $maker->id);
     if ($market) {
         $covers = app(\App\Services\Marketplace\MarketCovers::class);
@@ -57,7 +58,10 @@
             @endif
             <a href="{{ route('marketplace.public.booth', $maker->id) }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'qr']) Booth QR</a>
         @elseif($draft)
+            @if($home['firstProduct'])<a href="{{ $firstProductUrl }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'plus']) Add a product</a>
+            @else
             <a href="{{ $editUrl }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'pen']) Edit your page</a>
+            @endif
             <a href="{{ route('marketplace.public.bring', $maker->id) }}">Bring your shop</a>
         @else
             <a href="/account">My account</a>

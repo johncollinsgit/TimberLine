@@ -9,6 +9,7 @@ use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Operation;
 use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketLayout;
+use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\MarketplaceAccess;
 use Illuminate\Http\Request;
 
@@ -33,7 +34,7 @@ class MarketLayoutController extends Controller
         $cells = $this->layout->plan($call, $roster);
         $occupied = $roster->filter(fn ($row) => filled($row['booth']))->keyBy(fn ($row) => mb_strtolower(trim($row['booth'])));
         $available = array_filter($call->booths(), fn ($label) => ! $occupied->has(mb_strtolower($label)));
-        $editable = $market->ends_at->isFuture() && in_array($market->status, ['draft', 'published'], true);
+        $editable = ! app(MarketNotices::class)->cancelled($market) && $market->ends_at->isFuture() && in_array($market->status, ['draft', 'published'], true);
         $templates = $editable ? Market::whereNull('superseded_by_market_id')->whereKeyNot($marketId)
             ->whereIn('id', MarketOrganizer::where('identity_id', $identity->id)->where('status', 'approved')->select('market_id'))
             ->whereIn('id', Operation::where('kind', MarketLayout::MAP)->select('subject_id'))

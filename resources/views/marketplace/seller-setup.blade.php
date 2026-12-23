@@ -13,6 +13,9 @@
 .setup-guide .shop-title img{width:34px;height:34px;object-fit:cover;border-radius:50%}
 .setup-guide .shop-title a{margin-left:auto;flex:none;line-height:44px;font-size:14px}
 .mm-console .setup-guide .panel{padding:0 14px;margin:5px 0}
+.mm-console .setup-guide .panel.setup-first-product{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 14px;margin-bottom:10px}
+.setup-first-product .button{min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+@media(max-width:480px){.setup-first-product .button{width:100%}}
 .setup-guide summary,.setup-guide .step{display:flex;justify-content:space-between;gap:8px;align-items:center;min-height:44px;line-height:1.22;cursor:pointer;font-size:15px;text-decoration:none}
 .setup-guide summary span,.setup-guide .step span,.setup-guide .step:hover b{font-size:14px;color:#29563e;text-align:right;text-decoration:underline;text-underline-offset:3px}
 .setup-guide summary:after,.setup-guide summary::-webkit-details-marker{display:none}
@@ -61,6 +64,12 @@
         </section>
     @endif
     @if($maker->status==='pending')<p>Profile in review</p>@endif
+    @if($firstProduct)
+        <section class="panel setup-first-product" aria-label="First product">
+            <div><strong>Start with a product</strong><small>Save a photo and details while we review your shop.</small></div>
+            <a class="button" href="{{ route('marketplace.public.maker.dashboard', ['id'=>$maker->id,'tab'=>'products','new'=>1]) }}#new-product">Add a product</a>
+        </section>
+    @endif
     <section class="panel">
         <details @if(empty($plan['path'])) open @endif>
             <summary class="setup-path"><b id="path-title">How you sell</b><span>{{ $sellingPaths[$path] }}</span></summary>
@@ -121,18 +130,12 @@
             @if(!$studioSetup && isset($methods['pickup']) && $maker->status==='approved')
                 <a class="step" href="{{ route('marketplace.public.pickup.maker',$maker->id) }}"><b>Pickup locations</b><span>Set offers</span></a>
             @endif
-            @if(isset($methods['shopify']))
-                <details><summary><b>Shopify payments</b><span>Review</span></summary>
-                        <p>Customers pay your Shopify store. You pay your processor. Review commissions in <a href="/maker/{{ $maker->id }}/store-catalog">your catalog</a>.</p>
-                        <a class="text-link" href="/maker/{{ $maker->id }}/store-catalog?payments=1#shop-pay">Set up Shop Pay</a>
-                        @if(config('evergrove_channel.paid_enabled'))
-                            @foreach($billingDomains as $domain)
-                                <a class="text-link" href="https://admin.shopify.com/store/{{ Str::before($domain, '.') }}/charges/markets-makers/pricing_plans">Review Shopify billing for {{ $domain }}</a>
-                            @endforeach
-                        @elseif($connected)
-                            <p>Paid checkout opens after marketplace billing is verified.</p>
-                        @endif
-                </details>
+            @if(isset($methods['shopify']) && ! request()->attributes->has('studio_maker'))
+                @foreach($connections as $connection)
+                    <a class="step" href="{{ route('marketplace.public.selected-catalog.checkout', [$maker->id, $connection->id]) }}">
+                        <b>Shopify checkout<small>{{ $connection->payload['domain'] }}</small></b><span>View status</span>
+                    </a>
+                @endforeach
             @endif
             <details><summary><b>Preview your page</b><span>View</span></summary>
                 <h2>{{ $maker->name }}</h2><p>{{ $maker->city }}</p><p>{{ $maker->story }}</p>

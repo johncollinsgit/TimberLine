@@ -41,6 +41,7 @@ class VendorDeskController extends Controller
     {
         $identity = $this->access->identity($request) ?? abort(403);
         $market = $this->applications->managed($marketId, $identity);
+        app(MarketNotices::class)->attach($market->newCollection([$market]));
         $request->validate(['filter' => 'nullable|in:all,unpaid,forms,hold,closed', 'q' => 'nullable|string|max:120']);
         $settings = $this->desk->settings($marketId);
         $call = $this->applications->settings($marketId);

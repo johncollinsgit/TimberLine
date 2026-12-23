@@ -14,6 +14,8 @@ use Throwable;
 
 class EvergroveServiceInquiryController extends Controller
 {
+    private const SITE_FORMS = ['evergrove/site', 'evergrove/media/maker-and-basket'];
+
     public function store(Request $request, OperatorAlertService $operatorAlerts): RedirectResponse|JsonResponse
     {
         $businessSizeKeys = array_keys((array) config('evergrove.business_sizes', []));
@@ -28,7 +30,7 @@ class EvergroveServiceInquiryController extends Controller
             'website' => ['nullable', 'url', 'max:300'],
             'business_size' => ['nullable', 'string', Rule::in($businessSizeKeys)],
             'current_tools' => ['nullable', 'string', 'max:1000'],
-            'pain_point' => ['required_if:source_page,evergrove/site', 'nullable', 'string', 'max:5000'],
+            'pain_point' => ['required_if:source_page,'.implode(',', self::SITE_FORMS), 'nullable', 'string', 'max:5000'],
             'timeline' => ['nullable', 'string', Rule::in($timelineKeys)],
             'budget_range' => ['nullable', 'string', Rule::in($budgetKeys)],
             'source_page' => ['nullable', 'string', 'max:120'],
@@ -118,7 +120,7 @@ class EvergroveServiceInquiryController extends Controller
             }
         }
 
-        if ($sourcePage === 'evergrove/site' && $request->expectsJson()) {
+        if (in_array($sourcePage, self::SITE_FORMS, true) && $request->expectsJson()) {
             return response()->json(['saved' => true], 201);
         }
 

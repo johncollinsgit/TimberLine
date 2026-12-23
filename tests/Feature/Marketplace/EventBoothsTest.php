@@ -25,12 +25,14 @@ use App\Services\Marketplace\EventPacking;
 use App\Services\Marketplace\EventPickupOffers;
 use App\Services\Marketplace\EventPickupSettlement;
 use App\Services\Marketplace\MarketApplications;
+use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\MarketplaceFulfillment;
 use App\Services\Marketplace\OrderUpdateEmails;
 use App\Services\Marketplace\VendorRoster;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
@@ -106,6 +108,60 @@ function placeAtBooth($test, ?string $label): void
     $test->withSession(['marketplace_identity' => $test->host->id])->post($test->roster,
         ['maker_id' => $test->maker->id, 'action' => 'booth', 'booth' => $label])->assertRedirect()->assertSessionHasNoErrors();
 }
+
+test('shoppers reach the current booth roster from an active market and lose stale booth directions', function (): void {
+    $fixture = getenv('FIND_BOOTH_FIXTURES');
+    if ($fixture) {
+        $this->withVite();
+    }
+    config(['marketplace.basket_design_preview' => true]);
+    $this->travelTo(Carbon::parse('2026-12-12 13:00:00 UTC'));
+    $this->market->update(['image_url' => '/images/marketplace/welcome/market.webp']);
+    $this->maker->update(['image_url' => '/images/marketplace/categories/art-prints.jpg']);
+    $capture = function (string $name, $response) use ($fixture): void {
+        if ($fixture) {
+            $directory = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($directory);
+            File::put($directory.'/find-booth-'.$name.'.html', $response->getContent());
+        }
+    };
+    $neighbors = [
+        ['Acorn Ceramics', 'acorn-ceramics', 'B20', 'approved', '/images/marketplace/categories/ceramics.jpg'],
+        ['Fern Textile', 'fern-textile', null, 'approved', '/images/marketplace/categories/handwoven.jpg'],
+        ['Hidden Clay', 'hidden-clay', 'Z9', 'invited', '/images/marketplace/categories/ceramics.jpg'],
+    ];
+    foreach ($neighbors as [$name, $slug, $booth, $status, $image]) {
+        $maker = Maker::create(['name' => $name, 'slug' => $slug, 'status' => 'approved', 'city' => 'Easley', 'story' => 'Locally made', 'image_url' => $image]);
+        $this->market->makers()->attach($maker, ['status' => $status, 'booth' => $booth, 'notes' => 'Private roster note']);
+    }
+    placeAtBooth($this, 'B2');
+    $this->flushSession();
+    $url = $this->base.'/markets/winter';
+    $page = $this->get($url)->assertOk();
+    $capture('guide', $page->assertSeeText('Find a booth')->assertSee('href="#directory"', false)
+        ->assertSee('data-booth-roster', false)->assertSee('data-market-day', false)->assertSeeText('Booth B2')
+        ->assertSeeText('Booth B20')->assertDontSeeText('Hidden Clay')->assertDontSeeText('Private roster note'));
+    $this->get($url.'?maker=pine-studio#directory')->assertSee('data-focused-maker', false);
+    placeAtBooth($this, 'C7');
+    $this->flushSession();
+    $moved = $this->get($url)->assertOk()->assertSeeText('Booth C7');
+    expect($moved->viewData('makers')->firstWhere('id', $this->maker->id)['sub'])->toBe('Booth C7');
+    $capture('moved', $moved);
+    $open = $this->market->replicate();
+    $open->fill(['name' => 'Neighborhood fair', 'slug' => 'neighborhood-fair', 'pickup_location_id' => null])->save();
+    $open->makers()->attach($this->maker, ['status' => 'approved', 'booth' => 'A4']);
+    $open->makers()->attach(Maker::where('slug', 'acorn-ceramics')->sole(), ['status' => 'approved', 'booth' => 'A40']);
+    $capture('plain', $this->get($this->base.'/markets/neighborhood-fair')->assertOk()->assertViewIs('marketplace.market-event')
+        ->assertSeeText('Find a booth')->assertSeeText('Booth A4')->assertSee('data-booth-search', false));
+    app(MarketNotices::class)->save('market:'.$this->market->id, $this->market->id, [
+        'notice_type' => 'cancelled', 'notice_text' => 'This date is cancelled.',
+    ], false);
+    $capture('cancelled', $this->get($url)->assertOk()->assertDontSeeText('Find a booth')->assertDontSeeText('Booth C7')
+        ->assertDontSee('data-market-day', false));
+    $this->travelTo(Carbon::parse('2026-12-13 13:00:00 UTC'));
+    $this->get($this->base.'/markets/neighborhood-fair')->assertOk()->assertDontSeeText('Find a booth')->assertDontSeeText('Booth A4');
+    Http::assertNothingSent();
+});
 
 test('the branded date and shop agree on stock, confirmation, pending booths and private directions', function () {
     $line = boothPurchase($this);

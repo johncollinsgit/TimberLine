@@ -37,7 +37,9 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class OperatorController extends Controller
 {
@@ -113,7 +115,7 @@ class OperatorController extends Controller
             'walletConnection' => app(\App\Services\Marketplace\MarketplaceWallet::class)->connection(),
             'makers' => $makers, 'makerReview' => $makerReview,
             'pendingMakerCount' => $makerReview ? $makers->total() : (in_array($tab, ['overview', 'makers'], true) ? $pendingMakers->count() : 0),
-            'listings' => Listing::query()->with('maker', 'levels')->latest('id')->limit(100)->get(),
+            'listings' => Listing::query()->where('status', '!=', 'draft')->with('maker', 'levels')->latest('id')->limit(100)->get(),
             'orders' => $tab === 'orders' ? ($request->boolean('include_test') ? Order::with('lines.maker')->whereBetween('created_at', [$report['from']->utc(), $report['to']->utc()])->when($request->filled('maker'), fn ($q) => $q->whereHas('lines', fn ($line) => $line->where('maker_id', $request->integer('maker'))))->when($request->filled('customer'), fn ($q) => $q->where('email_hash', hash('sha256', strtolower(trim($request->query('customer'))))))->latest('id')->limit(2000)->get() : $report['salesOrders']) : Order::query()->with('lines.maker')->latest('id')->limit(50)->get(), 'statements' => Statement::query()->with('maker', 'entries')->latest('id')->limit(50)->get(),
             'rates' => RateAgreement::query()->latest('id')->limit(100)->get(), 'locations' => PickupLocation::query()->get(),
             'events' => WebhookEvent::query()->select('id', 'topic', 'status', 'failure_code', 'created_at')->latest('id')->limit(30)->get(),
@@ -202,7 +204,7 @@ class OperatorController extends Controller
         $returnFilters = $request->only(['q', 'status', 'from', 'to', 'maker', 'customer', 'include_test', 'detail', 'review', 'maker_page']);
         $request->query->set('maker', $id);
 
-        return view('marketplace.operator-maker', ['returnFilters' => $returnFilters, ...app(\App\Services\Marketplace\MarketplaceReporting::class)->overview($request), 'maker' => $maker, 'listings' => $maker->listings()->with('levels')->get(), 'statements' => Statement::where('maker_id', $id)->latest('id')->get(), 'links' => \App\Models\Marketplace\StoreLink::where('maker_id', $id)->where('status', 'shared')->get(), 'markets' => \App\Models\Marketplace\Market::whereHas('makers', fn ($q) => $q->where('marketplace_makers.id', $id))->with(['makers' => fn ($q) => $q->where('marketplace_makers.id', $id)])->orderBy('starts_at')->get()]);
+        return view('marketplace.operator-maker', ['returnFilters' => $returnFilters, ...app(\App\Services\Marketplace\MarketplaceReporting::class)->overview($request), 'maker' => $maker, 'listings' => $maker->listings()->where('status', '!=', 'draft')->with('levels')->get(), 'statements' => Statement::where('maker_id', $id)->latest('id')->get(), 'links' => \App\Models\Marketplace\StoreLink::where('maker_id', $id)->where('status', 'shared')->get(), 'markets' => \App\Models\Marketplace\Market::whereHas('makers', fn ($q) => $q->where('marketplace_makers.id', $id))->with(['makers' => fn ($q) => $q->where('marketplace_makers.id', $id)])->orderBy('starts_at')->get()]);
     }
 
     public function settings(Request $request, MarketplaceAccess $access)
@@ -298,12 +300,27 @@ class OperatorController extends Controller
     public function listing(Request $request, int $id, MarketplaceCatalog $catalog, MarketplaceShopify $shopify)
     {
         $data = $request->validate(['action' => 'required|in:approve,publish,pause,location,sync_inventory', 'uuid' => 'nullable|uuid', 'location_gid' => ['nullable', 'regex:#^gid://shopify/Location/[0-9]+$#']]);
-        $listing = Listing::query()->findOrFail($id);
-        if (config('marketplace.checkout_provider') === 'everbranch') {
-            if (in_array($data['action'], ['approve', 'publish'], true)) {
+        $listing = Listing::query()->where('status', '!=', 'draft')->findOrFail($id);
+        $native = config('marketplace.checkout_provider') === 'everbranch';
+        if ($data['action'] === 'approve' || ($native && $data['action'] === 'publish')) {
+            try {
                 $catalog->approve($listing, $request->user());
+            } catch (ValidationException|HttpExceptionInterface $exception) {
+                if ($request->expectsJson() || ($exception instanceof HttpExceptionInterface && $exception->getStatusCode() !== 422)) {
+                    throw $exception;
+                }
+
+                return redirect()->route('marketplace.operator.index', ['tab' => 'listings', 'detail' => 'product-'.$listing->id])
+                    ->with('listing_review_id', $listing->id)
+                    ->withErrors(['approval' => $exception->getMessage()], 'listingReview');
+            }
+            if ($native) {
                 $listing->forceFill(['published_revision' => $listing->revision, 'synced_at' => now()])->save();
             }
+
+            return back()->with('status', 'Listing updated.');
+        }
+        if ($native) {
             if ($data['action'] === 'pause') {
                 $listing->forceFill(['status' => 'paused', 'published_revision' => null])->save();
             }
@@ -317,8 +334,6 @@ class OperatorController extends Controller
             return back()->with('status', 'Listing updated.');
         }
         switch ($data['action']) {
-            case 'approve': $catalog->approve($listing, $request->user());
-                break;
             case 'publish': $shopify->publish($listing, $data['uuid'] ?? (string) Str::uuid(), $request->user()->id);
                 break;
             case 'pause': $listing->forceFill(['status' => 'paused'])->save();

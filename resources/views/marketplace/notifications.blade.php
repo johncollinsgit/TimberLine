@@ -119,6 +119,7 @@
                 </li>
                 @continue
             @endif
+            @php($canceledBooth = $item->kind === \App\Services\Marketplace\MarketplaceNotifications::MAKER_BOOTH && isset($canceledBooths[$item->subject_id]))
             <li>
                 <div>
                     @unless($item->read_at)<small class="notice-unread">Unread</small>@endunless
@@ -133,6 +134,10 @@
                                 <span>Qty {{ $product['quantity'] }}@if($product['line_total_cents'] !== null) · {{ \App\Services\Marketplace\MarketCloseout::money($product['line_total_cents']) }}@endif</span>
                             </div>
                         </div>
+                    @elseif($canceledBooth)
+                        <p>{{ $canceledBooths[$item->subject_id] }} · Market canceled</p>
+                    @elseif($item->kind === 'application_result' && str_ends_with($item->message, ' · '.\App\Models\Marketplace\MakerApplication::STATES['offered']))
+                        <p>{{ Str::beforeLast($item->message, ' · '.\App\Models\Marketplace\MakerApplication::STATES['offered']) }} · Space offered</p>
                     @else
                         <p>{{ in_array($item->kind, ['video_question', 'video_reply'], true) ? 'This discussion is no longer available.' : $item->message }}</p>
                     @endif
@@ -162,10 +167,18 @@
                         <a class="text-link" href="{{ route('marketplace.public.markets', ['market' => $item->subject_id]) }}">View market</a>
                     @elseif($item->kind === 'vendor_reminder')
                         <a class="text-link" href="{{ route('marketplace.public.vendor.show', $item->subject_id) }}">Review booth details</a>
+                    @elseif($canceledBooth)
+                        <a class="notice-action" href="{{ route('marketplace.public.applications.apply', ['marketId' => $item->subject_id, 'maker' => $item->maker_id]) }}">View date</a>
+                    @elseif($item->kind === \App\Services\Marketplace\MarketplaceNotifications::MAKER_BOOTH)
+                        <a class="notice-action" href="{{ route('marketplace.public.applications.apply', ['marketId' => $item->subject_id, 'maker' => $item->maker_id]) }}#your-booth">View booth</a>
                     @elseif($item->kind === 'application_result')
-                        <a class="text-link" href="{{ route('marketplace.public.applications.apply', ['marketId' => $item->subject_id, 'maker' => $item->maker_id]) }}">View application</a>
+                        <a class="notice-action" href="{{ route('marketplace.public.applications.apply', ['marketId' => $item->subject_id, 'maker' => $item->maker_id]) }}">View application</a>
                     @elseif($item->kind === 'application_review')
-                        <a class="text-link" href="{{ route('marketplace.public.applications.manage', $item->subject_id) }}#review">Review applications</a>
+                        @if($item->maker_id)
+                            <a class="notice-action" href="{{ route('marketplace.public.applications.manage', ['marketId' => $item->subject_id, 'application' => $item->maker_id]) }}#application-{{ $item->maker_id }}">Open application</a>
+                        @else
+                            <a class="notice-action" href="{{ route('marketplace.public.applications.manage', $item->subject_id) }}#review">Review applications</a>
+                        @endif
                     @elseif($item->kind === \App\Services\Marketplace\MarketplaceNotifications::QUALITY_REVIEW)
                         <a class="notice-action" href="{{ route('marketplace.public.maker.quality', ['id' => $item->maker_id, 'review' => $item->subject_id]) }}#quality-review">Read reply</a>
                     @elseif($item->kind === 'social_circle')

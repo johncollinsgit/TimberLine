@@ -4,6 +4,14 @@
 
 The managed pilot starts with an approved owner’s signed-in inquiry. Select a priced card, name the campaign, describe what to promote and choose a start date. The displayed price for one placement is the default maximum. The owner can request a higher budget except for a Monday spot. A stale rate version requires a new review. Existing proposals appear above the new inquiry form. Operators review requests in Everbranch → Markets & Makers → Advertising. Advertisers can request a Maker Feed spotlight, a relevant Shop category feature, or a market-day feature tied to confirmed attendance. Each proposal states the creative, destination, dates, geography, fixed total price and cancellation terms. The maker must approve the proposal before booking. Inquiries create no payment or delivery commitment.
 
+## Evergrove promotional videos
+
+Maker & Basket has paused sales of produced reels. Leave `MARKETPLACE_PROMO_VIDEO_PACKAGES` off. The public advertising page, maker view and HQ omit the booking link. Makers can still upload and watch videos, and ordinary advertising inquiries are unchanged. Retain existing attribution and invoice history.
+
+If the owner reopens this offer, verify the current rates and booking link on the public and maker advertising pages. The previous custom video packages were $199 for one short and $499 for three. On-site filming and ad placement are separate.
+
+Authorized staff can find the note in **Landlord → Messages & Inquiries** under the source `evergrove/media/maker-and-basket`. This link identifies the referring page without passing a shop ID or buyer data. Confirm scope, schedule and price directly before booking. Match the paid invoice to the inquiry and check for refunds before reporting income. A submitted note reserves no production time and collects no money.
+
 ## Delivery and reporting
 
 The pilot delivers one **Local Ad** at a time per supported placement on the public All makers feed or the home page. An operator reviews an inquiry for the corresponding placement and selects one approved product from its maker. The proposal records the headline, copy, exact product image and inclusive Eastern dates. The maker owner approves that revision and its $0 maximum charge in Advertising. A revised proposal, closure, withdrawal, suspended maker or removed product stops delivery. The Following feed and organic ordering stay independent. The pilot uses marketplace inventory only and charges no fee.

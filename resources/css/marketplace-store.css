@@ -346,7 +346,6 @@ dialog.mm-option-modal{width:min(480px,94vw);max-width:none;max-height:86vh;max-
 .mh-main .ms-checkout-state { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:7px 12px; border-top:1px solid var(--mh-border); margin-top:14px; padding-top:12px }
 .mh-main .ms-checkout-state > div { display:flex; justify-content:space-between; gap:8px; align-items:center; width:100%; font-size:16px }
 .mh-main .ms-checkout-state > div span { font-size:14px; color:#66491e; background:#f5ebd7; font-weight:600; border-radius:9px; padding:3px 9px; text-align:center }
-.mh-main .ms-checkout-state small { flex:1 1 130px; font-size:14px; line-height:1.35; color:#535f56 }
 .mh-main .ms-catalog :is(.ms-checkout-state,.ms-wallet-actions,.ms-agreements) .button { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:8px 11px; font-size:14px; text-decoration:none }
 .mh-main .ms-wallet-actions .button { flex:1 1 auto }
 .mh-main .ms-catalog .ms-agreements .button { width:100%; margin-bottom:8px; text-align:center }
@@ -357,6 +356,21 @@ dialog.mm-option-modal{width:min(480px,94vw);max-width:none;max-height:86vh;max-
     .mh-main .ms-catalog .ms-wallet-actions .button { padding:8px; text-align:center }
 }
 @media(max-width:355px) {
-    .mh-main .ms-checkout-state .button + .button,.mh-main .ms-checkout-state .button:has(+ .button) { width:100% }
     .mh-main .ms-checkout-state > div { font-size:14px }
+}
+.mh-main .ms-checkout-report h2 { overflow-wrap:anywhere; font:650 clamp(16px, 2.3vw, 21px)/1.3 var(--sans) }
+.mh-main .ms-checkout-report dl { margin:12px 0 }
+.mh-main .ms-checkout-report dl div {
+    display:flex; justify-content:space-between; gap:12px;
+    padding:10px 0; border-top:1px solid var(--mh-border); font-size:14px;
+}
+.mh-main .ms-checkout-report dl dd { margin:0; text-align:right; font-weight:650 }
+.mh-main .ms-checkout-report p { margin:10px 0; font-size:14px }
+.mh-main .ms-checkout-report .ms-store-actions { display:flex; justify-content:flex-start; align-items:stretch }
+.mh-main .ms-checkout-report .ms-store-actions .button {
+    width:100%; min-height:44px; justify-content:center; text-align:center; font-size:14px;
+}
+@media(max-width:540px) {
+    .mh-main .ms-checkout-state .button { flex:1 }
+    .mh-main .ms-checkout-report .ms-store-actions > * { flex:1 1 140px }
 }

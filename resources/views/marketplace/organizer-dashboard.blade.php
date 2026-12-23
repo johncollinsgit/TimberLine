@@ -47,13 +47,20 @@
             $market = $selected;
             $confirmed = $attendance->where('confirmed', true);
             $map = route('marketplace.public.organizer.layout', $market->id);
+            $applications = route('marketplace.public.applications.manage', [
+                'marketId' => $market->id,
+                'queue' => $submitted ? 'review' : null,
+                'settings' => $needsApplicationSetup ? 1 : null,
+            ]).($needsApplicationSetup ? '#settings' : '#review');
+            $applicationsTitle = $needsApplicationSetup ? 'Set up applications' : 'Applications';
             $start = $market->starts_at->timezone($market->timezone);
             $end = $market->ends_at->timezone($market->timezone);
             $roster = $rosters->get($market->id, collect());
             $editable = ! $past && in_array($market->status, ['draft','published'], true);
+            $rosterEditable = $editable && !$market->hasCancellationNotice;
             $pickup = $pickups->get('pickup:'.$market->pickup_location_id);
             $cutoff = app(\App\Services\Marketplace\EventPickupOffers::class)->cutoff($market)->timezone($market->timezone);
-            $available = $market->status === 'published' && $market->pickupLocation?->active && $cutoff->isFuture();
+            $available = !$market->hasCancellationNotice && $market->status === 'published' && $market->pickupLocation?->active && $cutoff->isFuture();
             $program = $market->pickupProgram;
             $designated = $program ? $market->organizers->firstWhere('id', $program->organizer_assignment_id) : null;
             $open = $available && $program?->active && $designated;
@@ -68,7 +75,7 @@
                         <button type="button" class="button compact secondary" popovertarget="mb-date-tools" popovertargetaction="hide">Close</button>
                     </div>
             @else
-            <header class="desk-line"><h2>{{ $market->name }}</h2><span class="badge">{{ ucfirst($market->status) }}</span></header>
+            <header class="desk-line"><h2>{{ $market->name }}</h2><span class="badge">{{ $market->hasCancellationNotice ? 'Canceled' : ucfirst($market->status) }}</span></header>
             <p><time datetime="{{ $start->toIso8601String() }}">{{ $start->format('D, M j, Y · g:i a') }}</time>–<time datetime="{{ $end->toIso8601String() }}">{{ $end->format($start->isSameDay($end) ? 'g:i a T' : 'D, M j, Y · g:i a T') }}</time><br>{{ $market->address }}</p>
             @includeWhen($shopperRsvps !== null, 'marketplace.partials.organizer-shopper-rsvps')
             @if($market->status === 'published' && !$market->superseded_by_market_id)
@@ -76,8 +83,8 @@
             @endif
             <nav class="desk-links" aria-label="Run this date">
                 <a href="{{ $map }}"><strong>Booth map</strong><span>{{ $confirmed->filter(fn ($row) => blank($row['booth']))->count() }} to place</span></a>
-                <a href="{{ $map }}#check-in"><strong>Check-in</strong><span>{{ $confirmed->whereNotNull('arrived')->count() }} of {{ $confirmed->count() }} here</span></a>
-                <a href="{{ route('marketplace.public.applications.manage', $market->id) }}"><strong>Applications</strong><span>{{ $submitted }} to review</span></a>
+                <a href="{{ $map }}#check-in"><strong>{{ $market->hasCancellationNotice ? 'Attendance' : 'Check-in' }}</strong><span>{{ $confirmed->whereNotNull('arrived')->count() }} of {{ $confirmed->count() }} here</span></a>
+                <a href="{{ $applications }}"><strong>{{ $applicationsTitle }}</strong><span>{{ $market->hasCancellationNotice ? 'History' : ($needsApplicationSetup ? 'Listing only' : $submitted.' to review') }}</span></a>
                 <a href="{{ route('marketplace.public.organizer.vendors', $market->id) }}"><strong>Vendor desk</strong><span>{{ $attendance->sum('forms') }} missing forms</span></a>
                 <a href="{{ route('marketplace.public.organizer.payments', $market->id) }}"><strong>Booth payments</strong><span>{{ '$'.number_format($attendance->sum('balance')/100, 2) }} due</span></a>
                 <a href="{{ route('marketplace.public.organizer.messages', $market->id) }}"><strong>Messages</strong><span>Team &amp; vendors</span></a>
@@ -90,7 +97,7 @@
                 @if($market->status === 'published' && $market->source?->venue_slug === \App\Services\Marketplace\TravelersRest::VENUE)
                     <a href="{{ route('marketplace.public.tr.admin', ['date' => $market->id]) }}">TR organizer desk</a>
                 @endif
-                @if($editable)
+                @if($rosterEditable)
                     <a href="{{ route('marketplace.public.organizer.vendors', ['marketId'=>$market->id,'reminders'=>1]) }}#reminders">Reminders</a>
                 @endif
                 @include('marketplace.partials.organizer-inbox-link')
@@ -114,7 +121,7 @@
                     @if($editable)<a class="text-link" href="{{ route('marketplace.public.organizer.setup', ['change_market' => $market->id]) }}">Edit market &amp; location</a>@endif
                 </details>
             @endif
-            @if($editable)
+            @if($rosterEditable)
                 <details data-panel="Invite" class="desk-box" @if($search !== '') open @endif><summary>Invite a maker</summary>
                     <form class="inline-actions" method="get" action="{{ route('marketplace.public.organizer.dashboard') }}">
                         <input type="hidden" name="date" value="{{ $market->id }}">
@@ -147,9 +154,9 @@
                             @if($editable)
                                 <form class="inline-actions {{ $status === 'approved' ? 'roster-actions' : '' }}" method="post" action="{{ route('marketplace.public.organizer.participants', $market->id) }}">@csrf
                                     <input type="hidden" name="maker_id" value="{{ $participant->id }}">
-                                    @if($status === 'applied')
+                                    @if($rosterEditable && $status === 'applied')
                                         <button class="button compact" name="action" value="approve">Approve request</button>
-                                    @elseif($status === 'approved')
+                                    @elseif($rosterEditable && $status === 'approved')
                                         @if($market->status === 'published' && !$market->superseded_by_market_id && $market->ends_at->isFuture())
                                             <a class="button compact" href="{{ route('marketplace.public.organizer.story', ['id' => $market->id, 'introduce' => $participant->id]) }}" aria-label="Introduce {{ $participant->name }}">Introduce</a>
                                         @endif

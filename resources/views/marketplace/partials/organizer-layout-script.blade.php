@@ -5,6 +5,7 @@
     const stage = byId('map-stage'), tools = byId('map-tools'), editor = byId('map-cell-editor');
     const message = byId('map-notice'), person = byId('map-person'), placement = byId('map-place');
     const copy = @js($preview), saved = @js($cells);
+    const unassigned = @js($market->hasCancellationNotice) ? 'closed' : 'open';
     const normalize = label => label.trim().toLowerCase();
     const occupants = new Map(Object.entries(@js($places)).map(([key, row]) => [normalize(row.booth), {...row, key}]));
     const roster = [...document.querySelectorAll('.arrival')];
@@ -69,7 +70,7 @@
         const grid = document.createDocumentFragment();
         cells.forEach((cell, i) => {
             const occupant = occupants.get(normalize(cell.label));
-            const state = cell.kind === 'landmark' ? 'landmark' : !occupant ? 'open'
+            const state = cell.kind === 'landmark' ? 'landmark' : !occupant ? unassigned
                 : occupant.arrived ? 'arrived' : occupant.confirmed ? 'reserved' : 'held';
             const button = document.createElement('button');
             button.type = 'button';
@@ -81,7 +82,7 @@
             button.setAttribute('aria-pressed', 'false');
             const label = document.createElement('span'), note = document.createElement('small');
             label.textContent = cell.label;
-            note.textContent = occupant?.name ?? (state === 'landmark' ? 'Landmark' : 'Open');
+            note.textContent = occupant?.name ?? (state === 'landmark' ? 'Landmark' : state === 'closed' ? 'Closed' : 'Open');
             button.title = cell.label + ' · ' + note.textContent + ' · ' + state;
             button.setAttribute('aria-label', button.title);
             button.append(label, note);

@@ -2,14 +2,13 @@
     $published = $market->status === 'published' && ! $market->superseded_by_market_id;
     $cover = $published ? app(\App\Services\Marketplace\MarketCovers::class)->display($market, 'card') : null;
     $art = ! $cover || $cover['scope'] === 'artwork';
-    $applications = route('marketplace.public.applications.manage', $market->id);
     $missing = $attendance->sum('forms');
     $balance = $attendance->sum('balance');
     $actions = [
-        ['applications', 'Applications', $submitted ? $submitted.' to review' : 'None pending', $applications],
+        ['applications', $applicationsTitle, $market->hasCancellationNotice ? 'History' : ($needsApplicationSetup ? 'Listing only' : ($submitted ? $submitted.' to review' : 'None pending')), $applications],
         ['vendors', 'Vendors', $missing ? $missing.' missing '.Str::plural('form', $missing) : $confirmed->count().' confirmed', route('marketplace.public.organizer.vendors', $market->id)],
-        ['map', 'Booth map', $confirmed->filter(fn ($row) => blank($row['booth']))->count().' to place', $map],
-        ['check', 'Check-in', $confirmed->whereNotNull('arrived')->count().' of '.$confirmed->count().' here', $map.'#check-in'],
+        ['map', 'Booth map', $market->hasCancellationNotice ? 'History' : $confirmed->filter(fn ($row) => blank($row['booth']))->count().' to place', $map],
+        ['check', $market->hasCancellationNotice ? 'Attendance' : 'Check-in', $confirmed->whereNotNull('arrived')->count().' of '.$confirmed->count().' here', $map.'#check-in'],
         ['fees', 'Booth payments', '$'.number_format($balance / 100, $balance % 100 ? 2 : 0).' due', route('marketplace.public.organizer.payments', $market->id)],
         ['messages', 'Messages', 'Team & vendors', route('marketplace.public.organizer.messages', $market->id)],
     ];
@@ -20,7 +19,7 @@
              alt="{{ $art ? '' : $cover['alt'] }}" width="680" height="425" @if($art) class="mb-market-art" @endif>
     </div>
     <div class="mb-market-info">
-        <span class="mb-desk-label"><span>{{ $past ? 'Past market' : 'Selected market' }} · </span>{{ ucfirst($market->status) }}</span>
+        <span class="mb-desk-label"><span>{{ $past ? 'Past market' : 'Selected market' }} · </span>{{ $market->hasCancellationNotice ? 'Canceled' : ucfirst($market->status) }}</span>
         <h2>{{ $market->name }}</h2>
         @if($start->isSameDay($end))
             <p class="mb-market-hours">
@@ -46,7 +45,7 @@
 </header>
 @includeWhen($shopperRsvps !== null, 'marketplace.partials.organizer-shopper-rsvps')
 <div class="desk-line mb-desk-heading">
-    <h2>{{ $past ? 'Market records' : 'Run this market' }}</h2>
+    <h2>{{ $past || $market->hasCancellationNotice ? 'Market records' : 'Run this market' }}</h2>
     <button type="button" class="button compact secondary" popovertarget="mb-date-tools">
         @include('marketplace.partials.maker-glyph', ['glyph' => 'more']) More tools
     </button>
@@ -70,7 +69,7 @@
         </a>
     @endforeach
 </nav>
-@if($submitted || $published)
+@if(!$market->hasCancellationNotice && ($submitted || $published))
     <div class="mb-next-task">
         @if($submitted)
             <div><strong>{{ $submitted }} vendor {{ Str::plural('application', $submitted) }}</strong></div>

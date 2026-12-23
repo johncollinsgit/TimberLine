@@ -59,7 +59,7 @@ it('records one consented native agreement and shows the frozen copy and next st
     $launch = $this->base.'/launch';
     $this->post($launch, ['revision' => app(SellerLaunch::class)->revision([]), 'action' => 'path', 'path' => 'marketplace'])->assertRedirect($launch);
     $this->get($launch)->assertOk()->assertSee('Maker agreement')->assertSee('?tab=agreements')->assertSee('?tab=earnings')
-        ->assertDontSee('Set up Shop Pay');
+        ->assertDontSeeText('Shopify catalog');
     $this->get($this->screen)->assertOk()->assertSeeText('10% commission')->assertSeeText('3% + 25¢ processing per paid order')
         ->assertSeeText('Evergrove Software LLC')->assertSeeText('at least 14 days')->assertSeeText('third US banking day')
         ->assertSeeText('ordinary buyer cancellations')->assertSeeText('Accept agreement')->assertDontSeeText('Accept cancellation terms');
@@ -227,7 +227,9 @@ it('respects existing acceptances without claiming a signature on new text and s
     $this->post($this->base.'/rates', $data)->assertRedirect($this->screen);
     $launch = $this->base.'/launch';
     $this->post($launch, ['revision' => app(SellerLaunch::class)->revision([]), 'action' => 'path', 'path' => 'shopify'])->assertRedirect($launch);
-    $this->get($launch)->assertOk()->assertSee('Set up Shop Pay')->assertDontSee('Set up payouts');
+    $this->get($launch)->assertOk()->assertSeeText('Shopify catalog')
+        ->assertSee('href="/maker/'.$this->maker->id.'/store-catalog"', false)
+        ->assertDontSeeText('Shopify checkout')->assertDontSeeText('Set up payouts');
     $this->get($this->screen)->assertOk()->assertSeeText('Review Shopify terms')->assertDontSee('Accept agreement');
     $this->post($this->base.'/rates', $data)->assertForbidden();
     expect(RateAcceptance::count())->toBe(1)->and(Audit::where('action', MakerAgreement::ACTION)->count())->toBe(0);

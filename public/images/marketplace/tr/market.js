@@ -67,9 +67,17 @@ let favorites=new Set(),only=false,limit=18,results=[],fromMap=false,lastFocus,a
 try{favorites=new Set(JSON.parse(localStorage.getItem(key)||'[]'))}catch{}
 function fav(m,long=false){let on=favorites.has(m.slug);return '<button class="fav '+(long?'outline':'')+'" data-fav="'+m.i+'" aria-label="Save '+safe(m.name)+'" aria-pressed="'+on+'">'+icon('heart')+(long?(on?'Saved':'Save'):'')+'</button>'}
 const normalize=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'')
+const boothRoster=$('#directory').hasAttribute('data-booth-roster')
+const marketDay=$('#directory').hasAttribute('data-market-day')
+const boothKey=s=>normalize((s||'').replace(/^booth\s+/i,''))
 function draw(){
  let term=normalize(q.value)
  results=makers.filter(m=>(!only||favorites.has(m.slug))&&(!cat.value||m.cat===cat.value)&&normalize([m.name,m.sub,m.detail,m.cat].join(' ')).includes(term))
+ if(boothRoster){
+  const rank=m=>term?Number(!!m.booth&&boothKey(m.booth)===boothKey(q.value))
+   :Number(!!m.focused)*2+Number(marketDay&&!!m.booth&&favorites.has(m.slug))
+  results.sort((a,b)=>rank(b)-rank(a))
+ }
  $('#heading').textContent=only?'Saved makers':'Meet the makers'
  $('#status').textContent=results.length+' maker'+(results.length===1?'':'s')
  $('#reset').hidden=!only&&!cat.value&&!q.value
@@ -188,6 +196,16 @@ function visit(){
 document.addEventListener('click',e=>{
  const b=e.target.closest('button,a');if(!b)return
  const d=b.dataset
+ if('findBooth' in d&&!e.metaKey&&!e.ctrlKey){
+  reset()
+  if(panel.open){
+   e.preventDefault()
+   history.replaceState(null,'',b.href)
+   closePanel()
+   requestAnimationFrame(()=>{$('#directory').focus({preventScroll:true});$('#directory').scrollIntoView()})
+  }
+  return
+ }
  if(b.matches('a')&&(b.hash?.startsWith(prefix+'event-')||b.hash===prefix+'calendar')){
   if(e.metaKey||e.ctrlKey)return
   e.preventDefault();go(b.hash.split('/')[2]);return
@@ -206,7 +224,7 @@ document.addEventListener('click',e=>{
  if('fav' in d){let m=get(d.fav);favorites.has(m.slug)?favorites.delete(m.slug):favorites.add(m.slug);try{localStorage.setItem(key,JSON.stringify([...favorites]))}catch{}
  draw();if(panel.open){b.outerHTML=fav(m,true);panel.querySelector('.fav').focus({preventScroll:true})}else grid.querySelector('[data-fav="'+m.i+'"]')?.focus({preventScroll:true})}
 })
-function hint(){q.placeholder=!isTr?'Search makers':innerWidth<360?'Search':innerWidth<1000?'Search makers':'Search makers or products'}
+function hint(){q.placeholder=boothRoster?'Maker or booth':!isTr?'Search makers':innerWidth<360?'Search':innerWidth<1000?'Search makers':'Search makers or products'}
 window.addEventListener('resize',hint);hint();draw();route()
 
 function marketMap(){

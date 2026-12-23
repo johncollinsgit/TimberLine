@@ -5,6 +5,8 @@
     $announcements = app(\App\Services\Marketplace\MarketNotices::class)->guide($venue, $dates, $event);
     $pastDate = $event && ! $event->ends_at->isFuture();
     $basketEvent = ($basketPreview ?? false) && $event && ! $isTr;
+    $boothFinder = $event && !$isTr && \App\Services\Marketplace\EventBooths::canBrowse($event);
+    $marketDay = $boothFinder && now($event->timezone)->gte($event->starts_at->copy()->tz($event->timezone)->startOfDay());
 @endphp
 <!DOCTYPE html>
 <html lang="en"@if($basketEvent) data-basket-preview @endif>
@@ -19,7 +21,7 @@
 @endif
 
 @if($brand['logo'])<link rel="icon" href="{{ $brand['logo'] }}">@endif
-<link rel="stylesheet" href="/images/marketplace/tr/market.css?v=market-guide-7"><link rel="stylesheet" href="/images/marketplace/tr/chat.css?v=1">
+<link rel="stylesheet" href="/images/marketplace/tr/market.css?v=market-guide-10"><link rel="stylesheet" href="/images/marketplace/tr/chat.css?v=1">
 <link rel="stylesheet" href="/images/marketplace/tr/connect.css?v=2">
 @include('marketplace.tr.theme')
 @if($event && $pickupOffers?->isNotEmpty())
@@ -89,13 +91,14 @@
         @if($post)<a href="https://www.instagram.com/{{ $post['type'] ?? 'p' }}/{{ $post['post'] }}/">{{ $post['title'] }} · Original post from {{ '@'.$post['handle'] }}</a>@endif
     </small>
 @endif
-<div class="mobile-actions">
+<div @class(['mobile-actions', 'with-booth-finder' => $boothFinder])>
     @if($canFollow) @include('marketplace.partials.follow-market') @endif
     @if($isTr)
         <button type="button" class="outline" data-map aria-haspopup="dialog"><svg aria-hidden="true"><use href="#fold"/></svg>Market map</button>
     @elseif(!$pastDate && !$event?->hasCancellationNotice && (!$basketEvent || filled($profile['address'])))
         <a class="outline" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ rawurlencode($profile['address']) }}"><svg aria-hidden="true"><use href="#pin"/></svg>Directions</a>
     @endif
+    @if($boothFinder)<a class="outline" href="#directory" data-find-booth><svg aria-hidden="true"><use href="#tenticon"/></svg>Find a booth</a>@endif
 </div>
 </section>
 @if($basketEvent && (!$pastDate || filled($brand['about'] ?: $profile['about'])))
@@ -109,7 +112,7 @@
     @include('marketplace.applications.event-action', ['market' => $event])
 @endif
 <div class="guide-actions">
-    @if($visitNotes && !$pastDate)
+    @if($visitNotes && !$pastDate && !$event?->hasCancellationNotice)
         <button type="button" class="guide-action" data-plan aria-haspopup="dialog"><svg aria-hidden="true"><use href="#pin"/></svg>Plan your visit</button>
     @endif
     @include('marketplace.tr.contact-organizer')
@@ -127,10 +130,12 @@
 @if($event) @include('marketplace.tr.date-tools') @endif
 @if($isTr && $brand['about'])<p class="market-about tr-mobile">{{ $brand['about'] }}</p>@endif
 @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
-<section id="directory" aria-label="Maker directory" @if($pastDate && $makers->count() <= 3) data-small-roster @endif>
+<section id="directory" aria-label="Maker directory" tabindex="-1" @if($boothFinder) data-booth-roster @endif
+    @if($marketDay) data-market-day @endif @if($pastDate && $makers->count() <= 3) data-small-roster @endif>
 <div class="tools">
 <h2 id="heading">Meet the makers</h2>
-<label class="search"><svg><use href="#find"/></svg><input id="q" aria-label="Search makers or products" type="search" placeholder="Search makers or products"></label>
+<label class="search"><svg><use href="#find"/></svg><input id="q" aria-label="{{ $boothFinder ? 'Search maker or booth' : 'Search makers or products' }}"
+    type="search" placeholder="{{ $boothFinder ? 'Maker or booth' : 'Search makers or products' }}"></label>
 <label class="filter"><select aria-label="{{ $isTr ? 'Category' : 'Maker city' }}" id="cat">@if($isTr)<option value="">All categories</option><option>Farm &amp; garden</option><option>Food &amp; drink</option><option>Handmade</option><option>Food trucks</option>@else<option value="">All cities</option>@foreach($makers->pluck('cat')->filter()->unique()->sort() as $city)<option>{{ $city }}</option>@endforeach @endif</select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg></label>
 </div>
 <div class="meta"><span id="status" role="status"></span><button id="reset" hidden>Show all</button></div>
@@ -153,6 +158,6 @@
 <dialog id="panel" aria-labelledby="title"></dialog>
 @include('marketplace.tr.chat-actions', ['rows' => $makers])
 <script>const makers = {{ Js::from($makers) }};</script>
-<script src="/images/marketplace/tr/market.js?v=market-guide-9"></script>
+<script src="/images/marketplace/tr/market.js?v=market-guide-10"></script>
 
 </body></html>

@@ -25,6 +25,7 @@ use App\Services\Marketplace\PaidMarketAttendance;
 use App\Services\Marketplace\TravelersRestManagers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class OrganizerController extends Controller
 {
@@ -50,7 +51,34 @@ class OrganizerController extends Controller
             ->whereNull('superseded_by_market_id')->whereIn('status', ['draft', 'published'])->where('ends_at', '>', now())->findOrFail($request->integer('change_market')) : null;
         $proposals = \App\Models\Marketplace\Operation::where('kind', OrganizerDatesController::KIND)->where('subject_id', $identity->id)->latest('id')->paginate(10, ['*'], 'proposals');
 
-        return view('marketplace.organizer-setup', compact('identity', 'claims', 'markets', 'selectedMarket', 'change', 'proposals', 'claimScopes'));
+        $setupView = match (true) {
+            (bool) $change, $request->query('action') === 'propose' => 'propose',
+            (bool) $selectedMarket, $request->query('view') === 'claim' => 'claim',
+            $request->query('view') === 'unlisted' => 'unlisted',
+            $request->query('view') === 'requests', $claims->total() + $proposals->total() > 0 => 'requests',
+            default => 'claim',
+        };
+        $claimDate = $setupView === 'claim' ? $markets->firstWhere('id', $selectedMarket) : null;
+        $query = $request->query('q');
+        $search = is_string($query) ? Str::limit(trim($query), 100, '') : '';
+        if ($setupView === 'claim' && $search !== '' && ! $claimDate) {
+            $normalize = fn (string $text) => str_replace(['travellers', '’', "'"], ['travelers', '', ''], Str::lower($text));
+            $terms = Str::of($normalize($search))->squish()->explode(' ')->filter();
+            $markets = $markets->filter(function (Market $market) use ($terms, $normalize) {
+                $venue = config('marketplace_venues')[$market->source?->venue_slug] ?? [];
+                $details = implode(' ', [$market->name, $market->address, $market->claim_label,
+                    $venue['name'] ?? '', $venue['place'] ?? '', ...($venue['aliases'] ?? [])]);
+
+                $details = $normalize($details);
+
+                return $terms->every(fn (string $term) => str_contains($details, $term));
+            });
+        }
+        $claims->appends(['view' => 'requests'])->fragment('requests');
+        $proposals->appends(['view' => 'requests'])->fragment('requests');
+
+        return response()->view('marketplace.organizer-setup', compact('identity', 'claims', 'markets', 'selectedMarket', 'change', 'proposals',
+            'claimScopes', 'claimDate', 'search', 'setupView'))->header('Cache-Control', 'private, no-store');
     }
 
     public function claim(Request $request, MarketplaceAccess $access)
@@ -83,7 +111,8 @@ class OrganizerController extends Controller
             Audit::create(['identity_id' => $identity->id, 'action' => 'market.organizer_requested', 'subject_id' => $claim->id]);
         });
 
-        return redirect()->route('marketplace.public.organizer.setup')->with('status', 'Your organizer request is on file. The Markets & Makers owner will review it before you can manage the market.');
+        return redirect()->route('marketplace.public.organizer.setup', ['view' => 'requests'])->withFragment('requests')
+            ->with('status', 'Organizer request saved.');
     }
 
     public function review(Request $request, int $assignmentId)
@@ -160,7 +189,15 @@ class OrganizerController extends Controller
             ->orderBy('starts_at', $past ? 'desc' : 'asc')->orderBy('id')->paginate(10, page: $page)->appends($request->only('when'));
         $selected = isset($target) ? $markets->firstWhere('id', $target->id) : $markets->first();
         $attendance = $selected ? app(MarketLayout::class)->roster($selected) : collect();
-        $submitted = $selected ? MakerApplication::where('market_id', $selected->id)->where('status', 'submitted')->count() : 0;
+        $openForReview = $selected && ! app(MarketNotices::class)->cancelled($selected)
+            && $selected->starts_at->isFuture() && in_array($selected->status, ['draft', 'published'], true);
+        $submitted = $openForReview
+            ? MakerApplication::where('market_id', $selected->id)->where('status', 'submitted')->whereNotNull('submitted_at')
+                ->whereNotIn('maker_id', $identity->memberships()->where('active', true)->select('maker_id'))
+                ->get(['submission'])->reject(fn ($entry) => ($entry->submission['identity_id'] ?? null) === $identity->id)->count()
+            : 0;
+        $needsApplicationSetup = $openForReview && ! $submitted
+            && app(MarketApplications::class)->settings($selected->id)->mode === 'listing';
         $rosters = DB::table('marketplace_market_makers as participation')->join('marketplace_makers as maker', 'maker.id', '=', 'participation.maker_id')
             ->where('participation.market_id', $selected?->id)->where('maker.status', 'approved')
             ->whereIn('participation.status', ['approved', 'applied', 'invited'])
@@ -191,14 +228,13 @@ class OrganizerController extends Controller
         $shopperRsvps = $selected && $selected->status === 'published' && config('marketplace.market_reminders')
             ? $this->shopperRsvps($selected, $past) : null;
 
-        return response()->view('marketplace.organizer-dashboard', compact('identity', 'statements', 'unsettled', 'markets', 'selected', 'attendance', 'shopperRsvps', 'submitted', 'past', 'rosters', 'pickups', 'pickupIds', 'search', 'candidates', 'support', 'plusFeature'))
+        return response()->view('marketplace.organizer-dashboard', compact('identity', 'statements', 'unsettled', 'markets', 'selected', 'attendance', 'shopperRsvps', 'submitted', 'needsApplicationSetup', 'past', 'rosters', 'pickups', 'pickupIds', 'search', 'candidates', 'support', 'plusFeature'))
             ->header('Cache-Control', 'private, no-store');
     }
 
     /** The approved date is the entire scope. A plan is neither a vendor check-in nor proof of a visit. */
     private function shopperRsvps(Market $date, bool $past): ?array
     {
-        app(MarketNotices::class)->attach($date->newCollection([$date]));
         if ($date->hasCancellationNotice) {
             return null;
         }

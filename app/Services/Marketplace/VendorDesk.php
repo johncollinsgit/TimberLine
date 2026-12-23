@@ -65,6 +65,7 @@ class VendorDesk
     {
         return DB::transaction(function () use ($marketId, $identity, $data) {
             $market = $this->applications->managed($marketId, $identity, true);
+            abort_if(app(MarketNotices::class)->cancelled($market), 409, 'This date was canceled.');
             $settings = $this->settings($marketId);
             $this->revision($settings['revision'], $data['revision']);
             $pivot = null;
@@ -123,6 +124,9 @@ class VendorDesk
             if ($action === 'save') {
                 $fee = array_key_exists('fee', $input) ? self::cents($input['fee']) : $vendor->fee_cents;
                 $booth = array_key_exists('booth', $input) ? $input['booth'] : $vendor->booth;
+                if ($vendor->booth !== $booth) {
+                    $this->applications->requireScheduledDate($market);
+                }
                 $due = array_key_exists('due_on', $input) ? $input['due_on'] : $vendor->due_on?->toDateString();
                 if ($vendor->fee_cents !== $fee || $vendor->booth !== $booth || $vendor->due_on?->toDateString() !== $due) {
                     app(BoothInvoices::class)->assertChangeAllowed($vendor);
@@ -155,6 +159,7 @@ class VendorDesk
                 $vendor->hold_until = now()->max($vendor->hold_until)->addHours($vendor->details['hold_hours'])->min($market->starts_at);
             } elseif ($action === 'renew') {
                 abort_if($vendor->maker_id || $vendor->active(), 409);
+                abort_if(app(MarketNotices::class)->cancelled($market), 409, 'This date was canceled.');
                 $this->roomForGuest($market);
                 $this->roster->reopen($market, $vendor, null);
             } elseif ($action === 'rotate') {

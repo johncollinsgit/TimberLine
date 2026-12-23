@@ -17,7 +17,9 @@
     } elseif ($approved) {
         $upNext = ['Find your next market', null, 'Browse events', '?tab=markets'];
     } elseif ($draft) {
-        $upNext = ['Page in review', 'Add photos and products in private.', 'Edit your page', $editUrl];
+        $upNext = $home['firstProduct']
+            ? ['Page in review', 'Start with a photo and product details.', 'Add a product', $firstProductUrl]
+            : ['Page in review', 'Finish your shop in private.', 'Edit your page', $editUrl];
     } else {
         $upNext = [ucfirst($maker->status), null, 'My account', '/account'];
     }

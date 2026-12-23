@@ -257,6 +257,7 @@ function show(i) {
     get('[data-prev]').hidden = !i;
     get('[data-next]').hidden = i + 1 >= group.length;
     get('[data-info] strong').textContent = item.name;
+    get('[data-share]').hidden = !item.share;
     destination.hidden = !item.action;
     destination.textContent = item.action || '';
     if (item.action) destination.href = item.href;
@@ -272,8 +273,8 @@ function show(i) {
     [...strip.children].forEach((el, pos) => el.setAttribute('aria-current', String(pos === i)));
     strip.children[i]?.scrollIntoView({block:'nearest', inline:'center', behavior: reduced.matches ? 'instant' : 'smooth'});
 }
-function open(trigger) {
-    origin = trigger;
+function open(trigger, focusTarget = trigger) {
+    origin = focusTarget;
     const entries = [...document.querySelectorAll('[data-photo-group]')].filter(a => a.dataset.photoGroup === trigger.dataset.photoGroup);
     group = entries.map(source => {
         const img = source.matches('img') ? source : source.querySelector('img');
@@ -281,7 +282,8 @@ function open(trigger) {
         return { source, entry, src: img.src || img.currentSrc, caption: img.alt || source.getAttribute('aria-label') || '',
             name: source.dataset.photoTitle || document.querySelector('main h1')?.textContent.trim() || 'Photo',
             action: source.dataset.photoAction, href: source.dataset.photoDestination || source.href || location.href,
-            share: entry || (source.dataset.photoAction === 'Maker posts' ? location.href : source.href) || location.href };
+            share: source.closest('[data-private-gallery]') ? null
+                : entry || (source.dataset.photoAction === 'Maker posts' ? location.href : source.href) || location.href };
     });
     strip.replaceChildren();
     strip.hidden = entries.length < 2;
@@ -307,6 +309,12 @@ for (const img of document.querySelectorAll('[data-product-photo], [data-product
         if (['Enter', ' '].includes(e.key)) { e.preventDefault(); img.click(); }
     });
 }
+for (const button of document.querySelectorAll('[data-product-open-gallery]')) {
+    const first = button.closest('[data-product-photos]')?.querySelector('img[data-photo-group="product"]');
+    if (!first) continue;
+    button.hidden = false;
+    button.addEventListener('click', () => open(first, button));
+}
 export function mountPhotos(root) {
     for (const source of root.querySelectorAll('[data-photo-group]')) {
         source.setAttribute('aria-haspopup', 'dialog');
@@ -328,6 +336,7 @@ get('[data-prev]').onclick = () => step(-1);
 get('[data-next]').onclick = () => step(1);
 get('[data-zoom]').onclick = () => gestures.toggle();
 get('[data-share]').onclick = async () => {
+    if (!current?.share) return;
     try {
         if (navigator.share) await navigator.share({ url: current.share, title: current.name });
         else { await navigator.clipboard.writeText(current.share); message('Link copied'); }

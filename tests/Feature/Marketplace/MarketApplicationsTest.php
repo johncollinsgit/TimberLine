@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerApplication;
@@ -125,6 +126,45 @@ test('only a date organizer can configure the hosted questionnaire and accepted 
     $this->withSession($this->owner)->post($this->submit, [...$this->form, 'answers' => ['biography' => 'Printmaker'],
         'extra_answers' => ['Woodcut prints', 'Local mills', 'Roller', 'One hour', 'Paper scraps']])->assertConflict();
     expect(MakerApplication::count())->toBe(0);
+});
+
+test('the organizer saves previewed questions for one date and the maker can submit them in the popup', function () {
+    $capture = function (string $name, $response) {
+        if (getenv('DATE_QUESTION_FIXTURES')) {
+            $directory = storage_path('framework/testing/basket-review');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+            file_put_contents($directory.'/date-questions-'.$name.'.html', $response->getContent());
+        }
+    };
+    if (getenv('DATE_QUESTION_FIXTURES')) {
+        $this->withVite();
+        config(['marketplace.basket_design_preview' => true]);
+    }
+    $settings = [...$this->settings, 'requirements' => ['biography' => 'optional']];
+    $this->withSession($this->org)->post($this->manage.'/settings', $settings)->assertRedirect()->assertSessionHasNoErrors();
+    $capture('editor', $this->get($this->manage)->assertOk()->assertSee('Preview questions')->assertSee('Save this date'));
+    $other = $this->market->replicate();
+    $other->slug = 'second-paper-fair';
+    $other->starts_at = $this->market->starts_at->addWeek();
+    $other->ends_at = $this->market->ends_at->addWeek();
+    $other->save();
+
+    $latest = [...$settings, 'revision' => 1, 'requirements' => ['biography' => 'optional', 'process' => 'required'],
+        'extra_questions' => ['How wide is your display?']];
+    $this->withSession($this->owner)->post($this->manage.'/settings', $latest)->assertNotFound();
+    $this->withSession($this->org)->post($this->manage.'/settings', $latest)->assertRedirect()->assertSessionHasNoErrors();
+    $capture('saved', $this->get($this->manage)->assertOk()->assertSee('How wide is your display?'));
+    expect(MarketCall::where('market_id', $other->id)->exists())->toBeFalse();
+
+    $popup = $this->apply.'?maker='.$this->shop->id.'&popup=1';
+    $submit = $this->submit.'?popup=1';
+    $session = $this->withSession($this->owner);
+    $capture('maker', $session->get($popup)->assertOk()->assertSee('Materials and techniques (required)')->assertSee('How wide is your display?'));
+    $answers = [...$this->form, 'call_revision' => 2, 'answers' => ['process' => 'Hand-pulled prints'], 'extra_answers' => ['Four feet']];
+    $this->postJson($submit, [...$answers, 'call_revision' => 1])->assertConflict();
+    $this->post($submit, $answers)->assertRedirect($popup)->assertSessionHasNoErrors();
+    $capture('submitted', $this->get($popup)->assertOk()->assertSee('Application sent'));
+    $this->withSession($this->org)->get($this->manage)->assertOk()->assertSee('Four feet')->assertSee('Hand-pulled prints');
 });
 
 test('private questionnaire drafts allow gaps but submit validates required, disabled and unknown responses', function () {
@@ -392,9 +432,9 @@ test('an encrypted draft, review, offer and separate maker confirmation produce 
     $booth = ['maker_id' => $this->shop->id, 'revision' => 2, 'booth' => 'A4'];
     $this->post($this->manage.'/booths', $booth)->assertNotFound();
     $this->withSession($this->org)->post($this->manage.'/booths', $booth)->assertSessionHasNoErrors();
-    $this->post($this->manage.'/booths', $booth)->assertConflict();
+    $this->postJson($this->manage.'/booths', $booth)->assertConflict();
     $this->get($this->manage)->assertOk()->assertSee('A4 · current')->assertSee('0 fully paid, confirmed booths')->assertSee('$0.00');
-    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSee('booth A4');
+    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSeeText('Booth A4');
     $this->post($this->host.'/maker/'.$this->shop->id.'/markets', ['market_id' => $this->market->id, 'action' => 'withdraw'])->assertRedirect();
     expect(MakerApplication::sole()->status)->toBe('withdrawn');
 });
@@ -411,7 +451,7 @@ test('a decision returns to the same application and keeps public feedback separ
             file_put_contents($dir.'/organizer-'.$label.'-'.$stage.'.html', $response->getContent());
         }
     };
-    $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertSessionHasNoErrors();
+    $this->withSession($this->org)->post($this->manage.'/settings', [...$this->settings, 'capacity' => 3])->assertSessionHasNoErrors();
     $this->withSession($this->owner)->post($this->submit, $this->form)->assertSessionHasNoErrors();
     $this->withSession($this->org);
     $initial = $this->get($this->manage)->assertOk();
@@ -425,7 +465,7 @@ test('a decision returns to the same application and keeps public feedback separ
         ->assertRedirect($target)->assertSessionHasNoErrors();
     $this->get($target)->assertOk()->assertSee('id="application-'.$this->shop->id.'" open', false)->assertSee('Internal note');
     $this->post($this->review, ['action' => 'offer', 'revision' => 2, 'feedback' => 'Welcome to the fair'])->assertRedirect($target);
-    $this->get($target)->assertOk()->assertSeeText('Awaiting confirmation')->assertSee('Welcome to the fair');
+    $capture($this->get($target)->assertOk()->assertSeeText('Awaiting confirmation')->assertSee('Welcome to the fair'), 'offered');
     $this->withSession($this->owner);
     $offer = $this->get($this->apply)->assertOk()->assertSeeInOrder(['Confirm my attendance', 'What you submitted'])
         ->assertSee('Welcome to the fair')->assertDontSee('Internal note');
@@ -433,8 +473,200 @@ test('a decision returns to the same application and keeps public feedback separ
     $this->post($this->submit, ['action' => 'confirm', 'revision' => 3])->assertSessionHasNoErrors();
     $confirmed = $this->withSession($this->org)->get($target)->assertOk()->assertSeeInOrder(['Assign booth', 'Application answers', 'Letterpress stationery']);
     $capture($confirmed, 'confirmed');
-    $this->post($this->manage.'/booths', ['maker_id' => $this->shop->id, 'revision' => 1, 'booth' => 'A4'])->assertSessionHasNoErrors();
-    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSee('booth A4')->assertDontSee('Internal note');
+    $boothTarget = $this->manage.'?booth_maker='.$this->shop->id.'#booth-maker-'.$this->shop->id;
+    $confirmed->assertSee($boothTarget);
+    $capture($this->get($boothTarget)->assertOk()->assertSeeText('Back to application')->assertSee($target), 'assign');
+    $booth = ['maker_id' => (string) $this->shop->id, 'revision' => '1', 'booth' => 'A4'];
+    $this->post($this->manage.'/booths', $booth)->assertRedirect($boothTarget)->assertSessionHasNoErrors();
+    $capture($this->get($boothTarget)->assertOk()->assertSeeText('Booth A4 saved.')->assertSeeText('A4 · current'), 'saved');
+    $this->post($this->manage.'/booths', $booth)->assertRedirect($boothTarget)
+        ->assertSessionHasErrors(['booth' => 'The roster changed. Review the current booth before saving.'], null, 'boothAssignment');
+    $capture($this->get($boothTarget)->assertOk()->assertSeeText('The roster changed. Review the current booth before saving.')
+        ->assertSeeText('A4 · current')->assertDontSeeText('Booth A4 saved.'), 'conflict');
+    $other = Maker::create(['name' => 'Willow Studio', 'slug' => 'willow', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Basketry']);
+    $this->market->makers()->attach($other, ['status' => 'approved', 'booth' => 'A3']);
+    $this->post($this->manage.'/booths', [...$booth, 'previous' => 'A4', 'booth' => 'A3'])->assertRedirect($boothTarget)
+        ->assertSessionHasErrors(['booth' => 'That booth is already reserved. Choose another space.'], null, 'boothAssignment');
+    $this->get($boothTarget)->assertOk()->assertSeeText('That booth is already reserved. Choose another space.')->assertSeeText('A4 · current');
+    $this->post($this->manage.'/booths', [...$booth, 'revision' => 0, 'previous' => 'A4', 'booth' => 'A5'])->assertRedirect($boothTarget)
+        ->assertSessionHasErrors(['booth' => 'The booth map changed. Choose from the current map.'], null, 'boothAssignment');
+    $this->get($boothTarget)->assertOk()->assertSeeText('A4 · current');
+    $this->post($this->manage.'/booths', [...$booth, 'previous' => 'A4', 'booth' => 'A5'])->assertRedirect($boothTarget);
+    $capture($this->get($boothTarget)->assertOk()->assertSeeText('Booth A5 saved.'), 'reassigned');
+    $capture($this->get($target)->assertOk()->assertSeeText('Booth A5')->assertSeeText('Edit booth'), 'updated-review');
+    $capture($this->withSession($this->owner)->get($this->apply)->assertOk()->assertSeeText('Booth A5')->assertDontSee('Internal note'), 'maker-booth');
+    $this->get($this->host.'/account/notifications')->assertOk()
+        ->assertSeeText('Space offered')->assertDontSeeText('awaiting your confirmation')->assertSeeText('Booth updated');
+    $this->get($boothTarget)->assertNotFound();
+    $this->flushSession();
+    $this->get($this->host.'/markets/'.$this->market->slug)->assertOk()->assertSeeText('Linwood Studio')
+        ->assertSeeText('A5')->assertDontSeeText('Letterpress stationery');
+    $this->withSession($this->org)->post($this->manage.'/booths', [...$booth, 'previous' => 'A5', 'booth' => ''])->assertRedirect($boothTarget);
+    $this->get($boothTarget)->assertOk()->assertSeeText('Booth cleared.')->assertDontSeeText('A5 · current');
+});
+
+test('organizer queues separate decisions from follow-up and keep the next application in reach', function () {
+    $captures = getenv('QUEUE_CAPTURE');
+    if ($captures) {
+        $this->withVite();
+        config(['marketplace.basket_design_preview' => true]);
+    }
+    $capture = function (string $key, $response) use ($captures): void {
+        if ($captures) {
+            $directory = storage_path('framework/testing/basket-review');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+            file_put_contents($directory.'/organizer-queue-'.$key.'.html', $response->getContent());
+        }
+    };
+    $this->withSession($this->org)->post($this->manage.'/settings', ['capacity' => 10] + $this->settings)->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->post($this->submit, $this->form)->assertSessionHasNoErrors();
+    $entry = MakerApplication::sole();
+    $shops = [];
+    foreach (['Pine & Ink' => 'submitted', 'Clay House' => 'offered', 'Sage Textiles' => 'confirmed',
+        'My Paper Goods' => 'submitted', 'Private Draft Shop' => 'draft'] as $name => $state) {
+        $shop = Maker::create(['name' => $name, 'slug' => Str::slug($name), 'city' => 'Easley', 'story' => 'Handmade goods', 'status' => 'approved']);
+        $shops[$name] = $shop->id;
+        $record = $entry->replicate();
+        $record->fill([
+            'id' => MakerApplication::keyFor($this->market->id, $shop->id), 'maker_id' => $shop->id, 'status' => $state,
+            'submitted_at' => $state === 'draft' ? null : $entry->submitted_at?->copy()->addSecond(),
+            'submission' => ['statement' => 'Work from '.$name, 'identity_id' => $name === 'My Paper Goods' ? $this->organizer->id : $this->member->id] + $entry->submission,
+        ])->save();
+    }
+    $this->withSession($this->org);
+    $dashboard = $this->get(route('marketplace.public.organizer.dashboard', ['date' => $this->market->id]))->assertOk();
+    $queue = $this->manage.'?queue=review';
+    $selected = $this->manage.'?application='.$this->shop->id.'&queue=review#application-'.$this->shop->id;
+    $dashboard->assertSee($queue.'#review', false);
+    $capture('dashboard', $dashboard);
+    $new = $this->get($queue)->assertOk()->assertSeeTextInOrder(['To review', 'Follow-up', 'All', 'Linwood Studio', 'Pine & Ink'])
+        ->assertDontSeeText('Clay House')->assertDontSeeText('Sage Textiles')->assertDontSeeText('My Paper Goods')->assertDontSeeText('Private Draft Shop');
+    $capture('review', $new);
+    $this->get($this->manage.'?queue=follow-up')->assertOk()->assertSeeText('Clay House')->assertDontSeeText('Pine & Ink');
+    $this->get($this->manage)->assertOk()->assertSeeText('Clay House')->assertSeeText('Sage Textiles')->assertSeeText('My Paper Goods')
+        ->assertDontSeeText('Private Draft Shop');
+    $this->post($this->review, ['action' => 'revision', 'revision' => 1, 'queue' => 'review'])->assertRedirect($selected)->assertSessionHasErrors('feedback');
+    $this->get($selected)->assertOk()->assertSee('id="application-'.$this->shop->id.'" open', false)->assertSee('The feedback field is required');
+    $this->post($this->review, ['action' => 'offer', 'revision' => 1, 'queue' => 'review', 'feedback' => 'Welcome'])
+        ->assertRedirect($selected)->assertSessionHasNoErrors();
+    $nextMaker = $shops['Pine & Ink'];
+    $next = $this->get($selected)->assertOk()->assertSeeText('Next application')->assertSeeText('Awaiting confirmation')
+        ->assertSee('application='.$nextMaker.'&amp;queue=review#application-'.$nextMaker, false);
+    $capture('after-offer', $next);
+    $focusNext = $this->manage.'?application='.$nextMaker.'&queue=review#application-'.$nextMaker;
+    $capture('next', $this->get($focusNext)->assertOk()->assertSee('id="application-'.$nextMaker.'" open', false));
+    $this->get($queue)->assertOk()->assertSeeText('Pine & Ink')->assertDontSeeText('Linwood Studio');
+    $capture('all', $this->get($this->manage)->assertOk());
+    $capture('follow-up', $this->get($this->manage.'?queue=follow-up')->assertOk()->assertSeeText('Linwood Studio'));
+    $this->post($this->manage.'/'.$nextMaker.'/review', ['action' => 'decline', 'revision' => 1, 'queue' => 'review'])
+        ->assertRedirect();
+    $this->get($queue)->assertOk()->assertSeeText('No applications need your review.');
+    $this->withSession($this->owner);
+    $this->get($queue)->assertNotFound();
+    $capture('maker-offer', $this->get($this->apply)->assertOk()->assertSeeInOrder(['Confirm my attendance', 'What you submitted']));
+    $this->post($this->submit, ['action' => 'confirm', 'revision' => 2])->assertSessionHasNoErrors();
+    $capture('maker-unassigned', $this->get($this->apply)->assertOk()->assertSeeText('Booth pending'));
+    $boothView = $this->manage.'?booth_maker='.$this->shop->id.'#booth-maker-'.$this->shop->id;
+    $this->withSession($this->org);
+    $applicationView = $this->manage.'?application='.$this->shop->id.'#application-'.$this->shop->id;
+    $capture('confirmed-review', $this->get($applicationView)->assertOk()->assertSee($boothView));
+    $capture('assign', $this->get($boothView)->assertOk()->assertSeeText('Back to application'));
+    $this->post($this->manage.'/booths', [
+        'maker_id' => $this->shop->id, 'revision' => 1, 'booth' => 'A4',
+    ])->assertSessionHasNoErrors();
+    $capture('assigned', $this->get($boothView)->assertOk()->assertSee('A4 · current'));
+    $capture('maker-confirmed', $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSeeText('Booth A4'));
+});
+
+test('confirmed makers get one booth alert for the current assignment even on a market without pickup', function () {
+    $alerts = $this->host.'/account/notifications';
+    $boothPage = $this->apply.'?maker='.$this->shop->id.'#your-booth';
+    $this->market->makers()->attach($this->shop->id, ['status' => 'approved']);
+    $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertSessionHasNoErrors();
+    $first = ['maker_id' => $this->shop->id, 'revision' => 1, 'booth' => 'A2'];
+    $this->post($this->manage.'/booths', $first)->assertRedirect($this->manage.'?booth_maker='.$this->shop->id.'#booth-maker-'.$this->shop->id)->assertSessionHasNoErrors();
+    $this->get($alerts)->assertOk()->assertDontSeeText('Booth updated');
+    $notices = fn () => DB::table('marketplace_customer_notifications')->where('kind', 'maker_booth');
+    $notice = $notices()->sole();
+    expect($notice->identity_id)->toBe($this->member->id);
+    $this->withSession($this->owner)->get($alerts)->assertOk()->assertSee('Paper fair · Linwood Studio · Booth updated')->assertSee($boothPage);
+    $this->get($this->apply)->assertOk()->assertSee('id="your-booth"', false)->assertSeeText('Booth A2');
+    $this->post($alerts.'/'.$notice->event_key.'/read')->assertRedirect();
+    expect($notices()->sole()->read_at)->not->toBeNull();
+
+    $this->withSession($this->org)->post($this->manage.'/booths', $first + ['previous' => 'A2'])->assertSessionHasNoErrors();
+    expect($notices()->sole()->read_at)->not->toBeNull();
+    $this->post($this->manage.'/booths', array_replace($first, ['previous' => 'A2', 'booth' => 'A4']))->assertSessionHasNoErrors();
+    $this->postJson($this->manage.'/booths', $first)->assertConflict();
+    expect($notices()->sole()->event_key)->toBe($notice->event_key)
+        ->and($notices()->sole()->read_at)->toBeNull();
+    $this->withSession($this->owner)->get($boothPage)->assertOk()->assertSeeText('Booth A4')->assertDontSeeText('Booth A2');
+
+    $this->withSession($this->org)->post($this->manage.'/booths', array_replace($first, ['previous' => 'A4', 'booth' => '']))->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSeeText('Booth pending')->assertDontSeeText('Booth A4');
+    $changes = Audit::where('action', 'market.maker_booth_changed')->where('subject_id', $this->market->id)->orderBy('id')->get();
+    expect($changes->pluck('details.current')->all())->toBe(['Booth A2', 'Booth A4', 'Booth pending'])
+        ->and($changes->pluck('details.previous')->all())->toBe(['Booth pending', 'Booth A2', 'Booth A4']);
+    $this->assertNull($this->market->pickup_location_id);
+    DB::transaction(fn () => app(MarketNotices::class)->save('market:'.$this->market->id, $this->market->id,
+        ['notice_text' => 'Weather closure', 'notice_type' => 'cancelled'], false));
+    $this->get($alerts)->assertOk()->assertSeeText('Paper fair · Market canceled')->assertSeeText('View date')
+        ->assertDontSeeText('View booth')->assertDontSee($boothPage);
+    DB::transaction(fn () => app(MarketNotices::class)->save('market:'.$this->market->id, $this->market->id, [], true));
+    $this->get($alerts)->assertOk()->assertSeeText('View booth')->assertSee($boothPage);
+    $this->member->memberships()->where('maker_id', $this->shop->id)->update(['active' => false]);
+    $this->get($alerts)->assertOk()->assertDontSeeText('Booth updated');
+    $this->get($boothPage)->assertForbidden();
+    $this->member->memberships()->where('maker_id', $this->shop->id)->update(['active' => true]);
+    $this->market->makers()->updateExistingPivot($this->shop->id, ['status' => 'withdrawn']);
+    $this->get($alerts)->assertOk()->assertDontSeeText('Booth updated');
+    $this->get($this->apply)->assertOk()->assertDontSee('id="your-booth"', false);
+});
+
+test('an organizer opens the right application from an alert and returns to the booth they publish', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    $inbox = $this->host.'/account/notifications';
+    $target = $this->manage.'?application='.$this->shop->id.'#application-'.$this->shop->id;
+    $boothPage = $this->manage.'?booth_maker='.$this->shop->id.'#booth-maker-'.$this->shop->id;
+    $public = $this->host.'/markets/'.$this->market->slug;
+
+    $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->post($this->submit, $this->form)->assertSessionHasNoErrors();
+    $this->withSession($this->org)->get($inbox)->assertOk()->assertSeeText('Linwood Studio applied to Paper fair.')
+        ->assertSeeText('Open application')->assertSee($target);
+    $this->get($target)->assertOk()->assertSee('id="application-'.$this->shop->id.'" open', false)->assertSee('Offer a space');
+    $this->post($this->review, ['action' => 'offer', 'revision' => 1])->assertSessionHasNoErrors();
+
+    $this->withSession($this->owner)->get($inbox)->assertOk()->assertSeeText('View application')->assertDontSee($target);
+    $this->post($this->submit, ['action' => 'confirm', 'revision' => 2])->assertSessionHasNoErrors();
+    $this->post($this->submit, ['action' => 'confirm', 'revision' => 2])->assertConflict();
+    $this->withSession($this->org)->get($inbox)->assertOk()->assertSeeText('Linwood Studio confirmed for Paper fair.')->assertSee($target);
+    $this->get($target)->assertOk()->assertSee('Assign booth')->assertSee('#booth-maker-'.$this->shop->id);
+    $this->post($this->manage.'/booths', ['maker_id' => $this->shop->id, 'revision' => 1, 'booth' => 'A4'])->assertRedirect($boothPage);
+    $this->get($boothPage)->assertOk()->assertSeeText('A4 · current');
+
+    $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSeeText('Booth A4');
+    $outsider = Identity::create(['email' => 'visitor@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $outsider->id])->get($public)->assertOk()->assertSeeText('Linwood Studio')->assertSeeText('Booth A4');
+    $this->get($inbox)->assertOk()->assertDontSee($target);
+    $this->get($target)->assertNotFound();
+
+    MarketOrganizer::where('identity_id', $this->organizer->id)->update(['status' => 'declined']);
+    $this->withSession($this->org)->get($inbox)->assertOk()->assertDontSeeText('Linwood Studio confirmed for Paper fair.');
+    $this->get($target)->assertNotFound();
+});
+
+test('a replaced date removes the organizer alert and closes its old application link', function () {
+    $this->withSession($this->org)->post($this->manage.'/settings', $this->settings)->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->post($this->submit, $this->form)->assertSessionHasNoErrors();
+    $target = $this->manage.'?application='.$this->shop->id.'#application-'.$this->shop->id;
+    $inbox = $this->host.'/account/notifications';
+    $this->withSession($this->org)->get($inbox)->assertOk()->assertSee($target);
+    $replacement = $this->market->replicate()->fill(['slug' => 'paper-fair-new-date']);
+    $replacement->save();
+    $this->market->update(['superseded_by_market_id' => $replacement->id]);
+    $this->get($inbox)->assertOk()->assertDontSee($target)->assertDontSeeText('Linwood Studio applied to Paper fair.');
+    $this->get($target)->assertNotFound();
 });
 
 test('a cancellation notice closes intake even for a form loaded while the date was open', function () {
@@ -509,7 +741,67 @@ test('an organizer cannot review their own shop or assign the same booth through
     $this->market->makers()->attach($a, ['status' => 'approved', 'booth' => 'A2']);
     $this->market->makers()->attach($b, ['status' => 'approved']);
     $this->post($url, ['action' => 'booth', 'maker_id' => $b->id, 'booth' => 'a2'])->assertConflict();
-    $this->post($this->manage.'/booths', ['maker_id' => $b->id, 'revision' => 2, 'booth' => 'A2'])->assertConflict();
+    $this->postJson($this->manage.'/booths', ['maker_id' => $b->id, 'revision' => 2, 'booth' => 'A2'])->assertConflict();
+});
+
+test('a canceled date keeps organizer history and rejects decisions and booth changes from open forms', function () {
+    if (getenv('CANCELED_DESK_FIXTURES')) {
+        config(['marketplace.basket_design_preview' => true]);
+        $this->withVite();
+    }
+    $capture = function ($response, string $name): void {
+        if (getenv('CANCELED_DESK_FIXTURES')) {
+            $directory = storage_path('framework/testing/basket-review');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+            file_put_contents($directory.'/canceled-desk-'.$name.'.html', $response->getContent());
+        }
+    };
+    $this->withSession($this->org)->post($this->manage.'/settings', [...$this->settings, 'capacity' => 3])->assertSessionHasNoErrors();
+    $this->withSession($this->owner)->post($this->submit, $this->form)->assertSessionHasNoErrors();
+    $booked = Maker::create(['name' => 'Fern Studio', 'slug' => 'fern-studio', 'city' => 'Easley',
+        'story' => 'Handmade pottery', 'status' => 'approved']);
+    $this->market->makers()->attach($booked->id, ['status' => 'approved', 'booth' => 'A2']);
+    $target = $this->manage.'?application='.$this->shop->id.'#application-'.$this->shop->id;
+    $this->withSession($this->org);
+    $open = $this->get($target)->assertOk()->assertSeeText('Offer a space')->assertSeeText('Save booth');
+    $capture($open, 'open');
+
+    $editor = $this->host.'/organizer/markets/'.$this->market->id.'/design';
+    $this->get($editor)->assertOk()->assertSee('name="notice_keep_closed" value="1"', false);
+    $this->post($editor, ['notice_text' => 'Weather closure', 'notice_type' => 'cancelled', 'notice_keep_closed' => '1',
+        'notice_until' => now($this->market->timezone)->toDateString()])->assertRedirect()->assertSessionHasNoErrors();
+    $notice = Operation::where('kind', 'market_announcement')->sole();
+    expect($notice->payload['expires'])->toBe($this->market->ends_at->timestamp);
+    // Display metadata cannot reopen the date after the organizer has chosen to keep it closed.
+    $notice->update(['payload' => [...$notice->payload, 'expires' => now()->addHours(4)->timestamp]]);
+    $this->travel(2)->days();
+
+    $closed = $this->get($target)->assertOk();
+    $capture($closed, 'closed');
+    $closed->assertSeeText('Date canceled.')->assertSeeText('Letterpress stationery')->assertSeeText('Fern Studio · A2')
+        ->assertDontSeeText('Offer a space')->assertDontSeeText('Save booth')->assertDontSeeText('Open map & check-in');
+    $this->get($this->manage.'?queue=review')->assertOk()->assertSeeText('Letterpress stationery')->assertDontSee('Application queues');
+    $this->from($target)->post($this->review, ['action' => 'offer', 'revision' => 1])
+        ->assertRedirect($target)->assertSessionHasErrors('market');
+    $this->postJson($this->review, ['action' => 'revision', 'revision' => 1, 'feedback' => 'Try again tomorrow'])
+        ->assertUnprocessable()->assertJsonValidationErrors('market');
+    $this->postJson($this->manage.'/booths', ['maker_id' => $booked->id, 'booth' => 'A4', 'previous' => 'A2', 'revision' => 1])
+        ->assertUnprocessable()->assertJsonValidationErrors('market');
+    $this->postJson($this->manage.'/settings', ['mode' => 'invite', 'revision' => 1])
+        ->assertUnprocessable()->assertJsonValidationErrors('market');
+    expect($this->market->makers()->sole()->pivot->booth)->toBe('A2');
+    expect(MakerApplication::sole()->status)->toBe('submitted')->and(MarketCall::sole()->revision)->toBe(1);
+    $this->assertDatabaseMissing('marketplace_customer_notifications', ['kind' => 'application_result', 'identity_id' => $this->member->id]);
+    $maker = $this->withSession($this->owner)->get($this->apply)->assertOk()->assertSeeText('The organizer cancelled this date.')
+        ->assertSeeText('Letterpress stationery')->assertDontSeeText('Confirm my attendance');
+    $capture($maker, 'maker');
+    $this->flushSession();
+    $shopper = $this->get($this->host.'/markets/'.$this->market->slug)->assertOk()->assertSeeText('Canceled date')
+        ->assertDontSeeText('Add to Google Calendar')->assertDontSeeText('Shop this market')->assertDontSeeText('Get directions');
+    $capture($shopper, 'shopper');
+
+    DB::transaction(fn () => app(MarketNotices::class)->save('market:'.$this->market->id, $this->market->id, [], true));
+    $this->withSession($this->org)->get($target)->assertOk()->assertSeeText('Offer a space')->assertSeeText('Save booth');
 });
 
 test('only fully paid confirmed booths enter the opt-in event estimate with the applicable cap', function () {

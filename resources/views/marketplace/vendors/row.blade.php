@@ -41,7 +41,7 @@
                 @csrf
                 <input type="hidden" name="revision" value="{{ $revision }}">
                 <div class="vd-fields">
-                    <label>Booth<input name="booth" value="{{ $vendor->booth }}" maxlength="100"></label>
+                    @unless($market->hasCancellationNotice)<label>Booth<input name="booth" value="{{ $vendor->booth }}" maxlength="100"></label>@endunless
                     <label>Fee in USD<input name="fee" inputmode="decimal" value="{{ $money($vendor->fee_cents) }}"></label>
                     <label>Due date<input type="date" name="due_on" value="{{ $vendor->due_on?->toDateString() }}"></label>
                 </div>
@@ -97,7 +97,7 @@
         @endif
     </details>
     @includeIf('marketplace.partials.vendor-invoice')
-    @if($open && $published && $editable)
+    @if($open && $published && $canInvite)
         <details>
             <summary>Invitation &amp; reminders</summary>
             @unless($vendor->maker_id)
@@ -155,7 +155,7 @@
                 @endif
             </form>
         </details>
-    @elseif(! $open && $editable && ! $vendor->maker_id && $market->starts_at->isFuture())
+    @elseif(! $open && $canInvite && ! $vendor->maker_id && $market->starts_at->isFuture())
         <form method="post" action="{{ $update }}">
             @csrf
             <input type="hidden" name="revision" value="{{ $revision }}">

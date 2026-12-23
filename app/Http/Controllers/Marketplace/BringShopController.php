@@ -74,6 +74,24 @@ class BringShopController extends Controller
         return $this->shops->publicSite($tenant);
     }
 
+    private function sharingScope(Maker $maker, array $source): ?array
+    {
+        if ($source['type'] === 'shopify') {
+            $install = $this->shopify->connections($maker)->find($source['install_id']);
+            if ($install && $install->payload['domain'] === $source['label']
+                && ($install->payload['installed_at'] ?? null) === ($source['installed_at'] ?? null)) {
+                return $this->shopify->selection($install);
+            }
+        }
+        if ($source['type'] === 'everbranch' && ($selection = $this->shops->selection($maker))
+            && ($selection['site_id'] ?? null) === $source['site_id'] && ($selection['collection_id'] ?? null) === $source['collection_id']) {
+            // Older selections shared the full collection, including new entries.
+            return $selection['scope'] ?? ['include' => [], 'exclude' => [], 'future' => true];
+        }
+
+        return null;
+    }
+
     /** Count each product once in each collection, even when several options share it. */
     private function pickerGroups(?array $draft): array
     {
@@ -110,6 +128,11 @@ class BringShopController extends Controller
         $future = $record->result['future'] ?? false;
         $revision = $record->result['revision'] ?? '';
         $review = $request->boolean('review') && $selected;
+        $changes = null;
+        if ($review && ($scope = $this->sharingScope($maker, $draft)) !== null) {
+            $sharedKeys = $this->intake->sharedKeys($draft, $scope);
+            $changes = ['added' => count(array_diff($selected, $sharedKeys)), 'hidden' => count(array_diff($sharedKeys, $selected))];
+        }
         $site = $this->site($maker);
         $collections = $site ? $this->shops->collections($site)->get(['id', 'title']) : collect();
         $shared = $this->shops->selection($maker);
@@ -117,7 +140,7 @@ class BringShopController extends Controller
         $url = $draft['url'] ?? $maker->private_details['bring_website'] ?? '';
         $platform = $draft['platform'] ?? ($url ? $this->web->platform($url) : 'Website');
 
-        return response()->view('marketplace.bring', compact('maker', 'draft', 'selected', 'future', 'revision', 'review', 'site', 'collections', 'shared', 'stores', 'url', 'platform', 'pickerCollections', 'pickerGroups'))
+        return response()->view('marketplace.bring', compact('maker', 'draft', 'selected', 'future', 'revision', 'review', 'changes', 'site', 'collections', 'shared', 'stores', 'url', 'platform', 'pickerCollections', 'pickerGroups'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -176,7 +199,7 @@ class BringShopController extends Controller
             if ($draft->exists) {
                 $request->validate(['replace' => 'required|accepted']);
             }
-            $this->intake->stage($draft, $source, $maker);
+            $this->intake->stage($draft, $source, $maker, $this->sharingScope($maker, $source));
             Audit::create(['subject_id' => $id, 'action' => PilotReviews::IMPORT_SUCCESS, 'details' => ['source' => $request->input('source')]]);
         });
 
@@ -232,13 +255,18 @@ class BringShopController extends Controller
                     $previous = $this->shops->selection($maker);
                     if (($previous['site_id'] ?? null) === $source['site_id']) {
                         $scope = $this->preserveExclusions($scope, $previous['scope'] ?? []);
+                        if (($previous['collection_id'] ?? null) === $source['collection_id']) {
+                            $scope = $this->preserveMissingPicks($scope, $previous['scope'] ?? [], $source);
+                        }
                     }
                     $details['everbranch_shop_collection'] = [...Arr::only($source, ['tenant_id', 'site_id', 'collection_id']), 'scope' => $scope];
                     $maker->update(['private_details' => $details]);
                 } else {
                     $install = $this->shopify->connections($maker)->lockForUpdate()->findOrFail($source['install_id']);
                     $this->checkCatalog($source, $this->shopify->preview($install));
-                    $this->shopify->share($install, $this->preserveExclusions($scope, $install->payload['catalog_scope'] ?? []));
+                    $previous = $this->shopify->selection($install);
+                    $scope = $this->preserveMissingPicks($scope, $previous, $source);
+                    $this->shopify->share($install, $this->preserveExclusions($scope, $previous));
                 }
                 $message = 'Selection shared. Price and availability stay connected to your original shop.';
             } else {
@@ -265,10 +293,19 @@ class BringShopController extends Controller
         return $scope;
     }
 
+    private function preserveMissingPicks(array $scope, array $previous, array $source): array
+    {
+        // Absence from the catalog preview is not an instruction to stop sharing an option.
+        $missing = array_diff($previous['include'] ?? [], array_column($source['items'], 'key'), $scope['exclude']);
+        $scope['include'] = array_values(array_unique([...$scope['include'], ...$missing]));
+
+        return $scope;
+    }
+
     private function checkCatalog(array $source, array $current): void
     {
         if ($source !== $current) {
-            throw ValidationException::withMessages(['source' => 'The source catalog changed during review. Load a fresh preview before sharing.']);
+            throw ValidationException::withMessages(['source' => 'The catalog changed. Refresh it to review the latest options.']);
         }
     }
 

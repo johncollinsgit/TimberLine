@@ -2,6 +2,17 @@
 
 Open /marketplace/operations/hq on the Everbranch application host with the existing operator permission. The public app and tenant staff without that permission cannot open it.
 
+## Reading business performance
+
+- **Marketplace today** stays current when you change the sales period. The shop count includes pending and approved shops with an active owner membership and an active account. Approved organizers count once per active account across market claims. These records include internal users. Verify independence separately before reporting acquisition.
+- **Market dates** includes published dates that have not ended, excluding replacements and active cancellation notices. Applications count submitted records for these dates, excluding drafts and withdrawals. Assigned booths count approved roster entries and separately confirmed outside vendors with booth locations. An offer alone does not count.
+- **Products** separates approved direct listings from public checkout. When public checkout is closed, invitation-only pilots count as zero publicly purchasable products. Otherwise follow the launch link and check stock and purchase eligibility. Opening HQ never requests a provider inventory refresh.
+- **Direct orders** includes paid orders with subsequent refunds. Gross merchandise uses unit prices before discounts and refunds. Fulfillment requires every retained line to pass the verified purchase checks. Repeat customers placed qualifying fulfilled orders on two or more local dates in the period. Guest orders, pilot buyers and purchases from a member’s own shops are excluded from repeats.
+- **Commission** uses the original marketplace fee for fulfilled orders. A missing or inconsistent fee breakdown or a partially refunded line leaves the total unverified. Review those orders before using the figure. The contribution estimate below uses a different calculation.
+- **Complaints and services** require manual review. Support messages have no complaint category. The [Evergrove inquiry process](markets-makers-advertising.md#evergrove-promotional-videos) records interest only. Verify paid invoices separately. Use the Carolina Barrel Co. referrals report to review qualifying orders, agreement dates and the return window. No estimated referral fees enter direct earnings.
+
+## Existing reports
+
 HQ reads live USD orders by creation date in the marketplace timezone. Retained amounts reflect the current refund state. Contribution equals net merchandise less the maker's retained share, organizer accrual, recorded processor costs, shipping subsidies and the platform portion of shipping refunds. Tax, shipping collections and test orders stay out. Orders under review and unknown processing fees are identified. Track externally hosted commission receivables separately from cash. Subscription income, payroll, taxes, ads and fixed overhead are outside this estimate.
 
 Current saves and follows, public posts, attributed products, invitations, sales and reports come from their own records. Video plays and product clicks are lifetime counters. Sales use the chosen period. A missing community promise or a filed report does not change approval by itself. Check the original content before intervening.

@@ -11,6 +11,26 @@ class Listing extends Model
 
     protected $guarded = [];
 
+    public function needsDeliverySetup(): bool
+    {
+        return in_array($this->status, ['draft', 'pending'], true) && $this->published_revision === null
+            && ! $this->shipping && empty($this->pickup_location_ids);
+    }
+
+    public function draftPhotoDirectory(): string
+    {
+        return 'marketplace-drafts/'.$this->maker_id;
+    }
+
+    public function editorImages(): array
+    {
+        $prefix = $this->draftPhotoDirectory().'/';
+
+        return array_map(fn ($image) => str_starts_with($image, $prefix)
+            ? route('marketplace.public.maker.draft-photo', [$this->maker_id, $this->id, basename($image)])
+            : $image, $this->images ?? []);
+    }
+
     public function scopePubliclyVisible(Builder $query): Builder
     {
         return $query->where('marketplace_listings.status', 'approved')

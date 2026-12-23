@@ -106,6 +106,25 @@ test('evergrove confirms a reviewed note only after saving it in the landlord qu
         ->and($note->calculator_payload['inputs']['service'])->toBe('model');
 });
 
+test('maker and basket media referrals keep the regular inquiry review and record a source only', function (): void {
+    $url = 'https://evergrovesoftware.com/services/';
+    $source = 'evergrove/media/maker-and-basket';
+    $this->get($url.'media?via=maker-and-basket')->assertOk()->assertSee('id="cost-media"', false)
+        ->assertSeeText('Custom promo short')->assertSeeText('$199')->assertSeeText('Three shorts')->assertSeeText('$499')
+        ->assertSee('name="source_page" value="'.$source.'"', false);
+    $this->get($url.'media')->assertOk()->assertDontSee($source);
+    $this->get($url.'website?via=maker-and-basket')->assertOk()->assertDontSee($source);
+    $this->assertDatabaseCount('service_inquiries', 0);
+
+    $fields = ['name' => 'Example shop', 'email' => 'shop@example.test', 'source_page' => $source];
+    $this->postJson($url.'inquiries', $fields)->assertJsonValidationErrors('pain_point');
+    $this->postJson($url.'inquiries', $fields + ['pain_point' => 'Custom promo short · $199 flat'])
+        ->assertCreated()->assertExactJson(['saved' => true]);
+    $note = ServiceInquiry::sole();
+    expect($note->status)->toBe('new')->and($note->source_page)->toBe($source)
+        ->and($note->pain_point)->toBe('Custom promo short · $199 flat');
+});
+
 test('everbranch public host keeps the everbranch product surface', function (): void {
     $this->get('http://theeverbranch.com/')
         ->assertOk()

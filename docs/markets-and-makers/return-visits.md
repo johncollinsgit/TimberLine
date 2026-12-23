@@ -26,7 +26,29 @@ This is the product plan for the period between market days. Keep the [invited p
 
 ### Organizer decisions and booth assignment
 
+On a listing-only date, **Set up applications** opens that date’s application settings. An organizer can keep the listing as it is, use an external form, invite makers directly, or enable the hosted form. The dashboard opens the review queue when there are submissions ready to review.
+
+Open **Application settings** from a specific market date to edit the questions for that date. Presets and standard question groups start collapsed. Each group shows its selected count. **Preview questions** shows the working selection, including additional questions and which answers are required. It opens without submitting the settings. **Save this date** stays within reach while editing. A maker who opened an earlier form must reload after the organizer changes the questions.
+
+Run `MarketApplicationsTest` with `DATE_QUESTION_FIXTURES=1`, then `node scripts/qa/marketplace-date-questions.mjs`. The HTTP test saves a date’s questions, submits the updated maker popup and checks the organizer’s saved answers. The browser exercises the organizer preview, preset undo, save and maker popup from phone to desktop widths with those fixtures.
+
+A maker can use **Find a market** from a product’s pickup settings and **Back to delivery** to return to the same item. Only a confirmed roster place with eligible pickup can become a pickup option. Applying does not publish the product or enable pickup.
+
+After saving a draft in Find an event, use **Continue draft** on the same card to reopen the form with its saved answers. The dialog still offers a full-page view. Submitted applications and drafts from closed events open their status page.
+
+New alerts show the maker and market. **Open application** takes an approved organizer directly to that submission, including a confirmation or withdrawal. Older notices still open the market’s application desk. Superseded dates and revoked organizers lose access to these notices.
+
 Open an application to offer a space. Application answers and organizer-only scoring each have their own section. After saving or correcting a decision, return to the same application. The maker sees only the decision and their message. Confirming adds the maker to the roster. Assign booth then opens the confirmed maker’s row on the map. Only the organizer can save an assignment.
+
+Saving or moving a booth returns the organizer to the same maker, confirms the booth alongside the controls and links back to the application. A stale roster or reserved space leaves the original assignment in place and shows the current options beside the affected maker. The maker’s application and the public lineup use the confirmed booth.
+
+Build the Vite assets and run `MarketApplicationsTest` with `REVIEW_CAPTURE=booth-return`, then run `node scripts/qa/marketplace-booth-assignment.mjs` for phone and desktop interaction checks. The HTTP test verifies the saved assignment, denied access and public lineup.
+
+Assigning, moving or clearing a confirmed maker’s booth refreshes one in-app notification for that shop and date. **View booth** opens the maker’s current assignment. Each change is recorded in the audit history. An unchanged save keeps the notification’s read status. The link follows the roster, including dates without online pickup. A later cancellation replaces booth directions with the canceled date. The notification disappears when participation ends. Application email and text choices still apply to application decisions.
+
+**Find a booth** takes shoppers from Directions to the confirmed roster on the same market date. Search puts an exact booth match first. On market day the branded guide shows makers saved on that device ahead of other makers when their booths are assigned. An existing link from a maker introduction still highlights that maker first. Cancelled or past dates hide booth directions. Reassigning a booth updates the public guide without changing any pickup terms.
+
+Run EventBoothsTest with FIND_BOOTH_FIXTURES=1 and run node scripts/qa/marketplace-find-booth.mjs to exercise the current roster in both event layouts.
 
 ### Top Maker private pilot
 
@@ -259,10 +281,15 @@ Set REVIEW_DISCOVERY_FIXTURES=1 when running ProductReviewsTest to exercise the 
 - A shopper can withdraw permission to show a name independently of attendance. Recheck the visible community name and organizer assignment. Never include shopper email addresses or phone numbers in the roster. Vendor check-in and expected shopper count are separate.
 - Use the event pickup schedule for paid orders. Queue one buyer reminder per order and market starting 24 hours before opening, including a later payment before the end of the market. Recheck the current date, market status, remaining quantities, identity, sender, merchant scope and delivery suppression. Skip collected, refunded, canceled or rerouted items. Avoid sending a second voluntary reminder for the paid visit. Keep optional text messages subject to verified consent and current event preferences.
 - Applications use one market per submission. Restore the intended event after sign-in and show existing drafts or decisions. Save alert choices per member, maker and market. The application alert preview is limited to local and testing environments with MARKETPLACE_BASKET_DESIGN_PREVIEW enabled.
+- The organizer dashboard opens **To review** when there are applications that organizer can decide. **Follow-up** groups open offers, change requests and waitlisted shops. **All applications** keeps the full record and status filters. An offer or another decision keeps the current application open and offers the next undecided application. Maker confirmation and booth assignment stay separate. Use MarketApplicationsTest with QUEUE_CAPTURE=1 and run `node scripts/qa/marketplace-organizer-queue.mjs` for the dashboard-to-booth flow.
 - [Shop again](https://maker-and-basket-preview.john-collins-4163.chatgpt.site/#/compare/again) is a fresh basket. Recheck ownership, variant, availability, current pricing and pickup terms. Do not silently add suggested products, charge the shopper or change an old receipt. Keep hosted checkout separate.
 - When a deadline passes on Shop again, disable the expired offer and clear its consent. Keep other options for that product available for explicit selection. With no options left, omit that line from the total and form, offer the maker’s shop and retain other lines. Only a shopper action adds the remaining items. The server rejects an expired selection as a whole, leaving the existing bag intact. Build assets, run ShopAgainTest with BASKET_PREVIEW_FIXTURES=1 and use node scripts/qa/marketplace-shop-again.mjs to exercise both expiration paths.
 
 Apply the RSVP choices and application alert migrations before enabling these paths. MARKETPLACE_MARKET_REMINDERS and MARKETPLACE_SHOP_AGAIN default to off. Required transactional pickup reminders also depend on the existing order mail configuration and scheduler. Verify mail and callback delivery in an authorized environment before enabling the pickup rollout. Private screenshots and in-memory delivery tests do not establish live readiness.
+
+A published cancellation keeps the date, applications and assigned booth history accessible. The application desk rejects offers and booth edits from previously opened forms. The booth map, check-in and outside vendor desk also reject stale assignments and attendance updates while the cancellation is active. Organizers can still review payments, record a refund and clear the notice from **Customize page**. The vendor reminder worker rechecks the notice before sending. A booth payment that arrives late is recorded without confirming the maker for the canceled date. The public guide retains the cancellation and removes visit actions.
+
+New cancellations posted from the announcement editor stay in the date’s history until the organizer clears or replaces the notice. An earlier display deadline cannot reopen application intake or booth assignment for those cancellations. Existing timed notices, weather and schedule announcements keep their chosen expiration.
 
 ### Signed-out shoppers opening an order
 
@@ -306,6 +333,12 @@ The recap shortcut selects the latest published, unreported top-level recap for 
 
 Run CommunityTest with RECAP_FIXTURES=1 and then run node scripts/qa/marketplace-recap.mjs. HTTP tests cover submission, approval, blocks, reporting, end time and loss of organizer access. The browser uses isolated rendered pages and captures the form locally. It exercises draft recovery and the shopper route through the approved recap, roster and shop.
 
+## Visiting a maker at a market
+
+A maker’s overview shows a direct booth link for their next confirmed appearance when it has an assignment. Each dated Markets card with a booth opens the maker’s entry on that roster. The link continues to find the maker after an organizer reassigns the booth. A cancelled date drops out of upcoming recommendations, stays visible under Cancelled dates, and stops offering directions, saves and calendar downloads. When a booth is assigned, calendar files link to the current roster entry so the link survives a booth change.
+
+Build Vite and run MakerTourTest with MAKER_APPEARANCE_FIXTURES=1, then run node scripts/qa/marketplace-maker-appearance.mjs to verify the profile, roster and cancellation flow.
+
 ## Correcting a pending post
 
 My posts checks the current product, confirmed maker and event date before offering **Edit post** or **Fix post**. A maker can unlink an unavailable listing. An organizer can replace a withdrawn vendor, post an update or turn a past event into a recap. The original post, photo and gallery permission stay together. Withdraw and create a new post to replace the photo.
@@ -329,15 +362,35 @@ A heart likes one public comment or reply. It does not save the product, follow 
 - Open a video discussion with the winner first. Resolve reply notifications using the same ordering even across pages. Keep story comment links chronological and link to the winner if it falls on another page. When a like changes the winner, update the link and badge together, including likes made in the photo viewer. Preserve photo discussions, reporting and withdrawal.
 - For local browser checks, build the app, run BasketWatchTest, VideoCommentsTest and CommunityTest with BASKET_PREVIEW_FIXTURES=1, then run node scripts/qa/marketplace-basket-watch.mjs. The browser uses local pages and simulated responses. Separate HTTP tests verify persistence, identity, moderation and ranking.
 
+## Preview a product privately
+
+Preview product shows the listing’s photos, price and description privately before publication. The preview uses the existing storefront layout and gallery, checks shop permissions, and returns to the exact product record. Checkout, saves, reviews and photo sharing are excluded from the preview.
+
 ## Bringing the first product
 
 From Bring your shop, an owner can open Add a product or preview a website. An existing store selection and any private import stay intact. A CSV export is a secondary, collapsed option, with its own permission and template.
 
-The product editor puts photos first. A compatible phone can combine camera shots and library files, preview them locally and remove individual selections. Public image links remain optional. The six-image limit includes both sources. The server checks delivery and assignment before storing uploads. With JavaScript, a new product’s rejected submission keeps its fields and selected files in the open form. The standard form still restores text and asks for the files again.
+When a website preview contains one product with up to 12 options, show its photo, option photos and prices directly. Start with every option unchecked. The existing review and content permission still apply before creating private drafts. An unreadable link stays in the form, and **Add a product by hand** opens the photo editor. Collection previews use the full picker. Run BringShopTest with WEBSITE_PICK_FIXTURES=1 and MARKETPLACE_BRING_FIXTURES=1, then run `node scripts/qa/marketplace-website-product.mjs`.
 
-Submitting a new product opens its exact record. After a lost response, **Retry save** uses the same product, photos and submission ID. If sign-in expired, reopen it in a second tab and retry from the original form. The retry reads a fresh session token from Products before it submits. Processing the same submission twice returns the existing record and leaves its files intact. A listing stays hidden while awaiting first review.
+New makers can open the first product directly from Shop setup or their maker home while the profile is under review. Photos and product details can be saved as a private draft before choosing delivery. The product is eligible for review only after the maker adds shipping or an approved pickup location.
 
-Build the app and run BringShopTest with MAKER_PHOTO_FIXTURES=1 and PRODUCT_SAVE_CAPTURE=retry, then run node scripts/qa/marketplace-maker-intake.mjs. The browser check feeds files into both controls and follows validation, a dropped response, session renewal and the resulting product. The HTTP tests verify actual private listing state, idempotent uploads, scoped storage and preservation of a separate import. Physical camera capture requires a device.
+The product editor puts photos first. A compatible phone can combine camera shots and library files, preview them locally and remove individual selections. Public image links remain optional. The six-image limit includes both sources. The server checks selected pickup locations before storing uploads. A product needs a delivery method before submission for review. With JavaScript, a new product’s rejected submission keeps its fields and selected files in the open form. The standard form still restores text and asks for the files again.
+
+**Save private draft** accepts a title or a photo before price, description and delivery are complete. The draft appears in Products and opens in the same shop after signing in on another device. Draft uploads are stored privately and served only to the shop. Repeating a draft creation opens the original product. Completing and submitting the draft moves it into the existing review flow with its photos. A stale edit cannot replace a newer draft.
+
+Submitting a new product opens its exact record. After a lost response, **Retry save** uses the same product, photos and submission ID. **Retry private draft** keeps the private save action and the original draft request. If sign-in expired, reopen it in a second tab and retry from the original form. The retry reads a fresh session token from Products before it submits. Processing the same new submission twice returns the existing record and leaves its files intact. A listing stays hidden while awaiting first review.
+
+When the browser lets the form edit the selected file list, a batch with an unsupported or oversized file keeps its supported photos. The form names a single rejected file or gives a count for several. If the usable files would exceed six with the existing photos and links, choose a smaller batch.
+
+When the file picker omits a media type, a JPG, PNG or WebP extension lets the photo reach server validation. The server checks the image contents before storing it.
+
+When you save a complete product without delivery, **Add pickup or shipping** opens the options for that product. Selecting an option changes **Save product** to **Submit listing for review**. Website and CSV products keep their import details and require delivery before approval.
+
+Build the app and run BringShopTest with MAKER_PHOTO_FIXTURES=1, FIRST_MAKER_PRODUCT_FIXTURES=1 and PRODUCT_SAVE_CAPTURE=retry, then run `node scripts/qa/marketplace-maker-intake.mjs`. The browser check feeds files into both controls and follows validation, a dropped response, session renewal and the resulting product. The HTTP tests verify actual private listing state, idempotent uploads, scoped storage and preservation of a separate import. Physical camera capture requires a device.
+
+**Preview product** opens the saved record in the storefront layout, including its private photos. Missing details show **Untitled product** or **Price not set**. The shop’s access controls also protect the preview and its photos. **Back to product** returns to the exact record for editing. The private preview omits purchase, review and photo-sharing controls.
+
+Add PRIVATE_PRODUCT_CAPTURE=owner to BringShopTest and run `node scripts/qa/marketplace-private-product-preview.mjs` to check the saved-record handoff and gallery. The HTTP tests verify saved records, storage permissions and upload retries.
 
 ## Return from a Shopify receipt
 
@@ -349,7 +402,9 @@ Build Vite and run HostedShopifyCheckoutTest with `SHOP_RECEIPT_FIXTURES=1`, the
 
 ## Shopify settings
 
-Catalog connected means a maker can choose products. The Shopify checkout row shows Test only for a development store and Off when paid access is unavailable or the specific installation is outside the launch selection. Check eligibility opens seller setup. It is never a promise that an item can be bought. Review Shopify billing is offered for supported paid stores. Choosing Shop Pay does not enable marketplace sales, accept commission terms or change billing. Existing per-item, stock, ownership and checkout checks still apply.
+Catalog connected means a maker can choose products. View checkout status opens the exact store from Shopify settings or Seller setup. The page shows shared variants, app billing and live checkout status. A maker can ask Shopify to verify the app plan for an eligible live store. The result applies to that check only. Launch review still requires Seller setup and the existing per-item commission, stock, ownership and checkout checks. Test stores show Test only. Shop Pay remains a separate preference.
+
+Opening a connected catalog starts with the options already shared for that store or Everbranch collection. Review shows how many options will be added or hidden. If price, inventory or catalog details change during review, Refresh catalog keeps choices for options still in the preview and shows the current details for a fresh confirmation. Already shared options temporarily missing from the same source keep their saved selection. Website and CSV imports still start as private drafts.
 
 Build the assets and run EvergroveChannelInstallationTest with MARKETPLACE_CONSOLE_FIXTURES=1, then run node scripts/qa/marketplace-shopify-settings.mjs. The isolated test changes a preference and verifies the checkout status stays separate.
 

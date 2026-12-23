@@ -15,21 +15,21 @@
 @endphp
 <fieldset class="full call-builder" data-mode="hosted" @if(! $hosted) hidden disabled @endif>
     <legend>Questions for makers</legend>
-    <p>Ask only what you need for this date. Makers can bring saved answers to questions marked “Reusable”.</p>
-    <div class="call-presets" data-presets hidden>
-        <strong>Start with suggestions</strong>
-        <p>Each set adds optional questions. You decide which answers to require.</p>
+    <p>Makers can prefill answers marked Reusable.</p>
+    <details class="call-group call-presets" data-presets hidden>
+        <summary>Suggested questions</summary>
         <div class="inline-actions">
             @foreach($suggestions as $title => $codes)
                 <button type="button" data-suggest="{{ $codes }}">{{ $title }}</button>
             @endforeach
-            <button type="button" class="text-button" data-undo disabled>Reset suggestions</button>
+            <button type="button" class="button secondary" data-undo disabled>Undo suggestions</button>
         </div>
         <p role="status" data-count></p>
-    </div>
+    </details>
     @foreach($questionGroups as $group => $questions)
-        <details class="call-group" @if($questions->keys()->contains(fn ($key) => in_array($choices[$key] ?? 'off', ['optional', 'required'], true) || $errors->has('requirements.'.$key))) open @endif>
-            <summary>{{ $group }} <span data-selected></span></summary>
+        @php($selectedCount = $questions->keys()->filter(fn ($key) => in_array($choices[$key] ?? 'off', ['optional', 'required'], true))->count())
+        <details class="call-group" @if($questions->keys()->contains(fn ($key) => $errors->has('requirements.'.$key))) open @endif>
+            <summary><span>{{ $group }} <small data-selected>{{ $selectedCount ? $selectedCount.' selected' : '' }}</small></span></summary>
             @foreach($questions as $code => $question)
                 @php($selection = $choices[$code] ?? 'off')
                 <div class="call-prompt">
@@ -47,15 +47,13 @@
         </details>
     @endforeach
     <div class="call-custom">
-        <strong>Write your own questions</strong>
-        <p>Every question you write requires an answer. Leave a field blank to remove it.</p>
-        <label>One question for every maker (optional)<input name="question" maxlength="500" value="{{ is_string($firstQuestion) ? $firstQuestion : '' }}"></label>
+        <label>Custom question <small>Makers must answer any question you add.</small><input name="question" maxlength="500" value="{{ is_string($firstQuestion) ? $firstQuestion : '' }}"></label>
         @for($i = 0; $i < 5; $i++)
             <label data-extra>Additional question {{ $i + 1 }}
                 <input name="extra_questions[{{ $i }}]" maxlength="500" value="{{ is_string($customQuestions[$i] ?? null) ? $customQuestions[$i] : '' }}">
             </label>
         @endfor
-        <button type="button" class="text-button" data-add-question hidden>Add another question</button>
+        <button type="button" class="button secondary" data-add-question hidden>Add another question</button>
     </div>
 </fieldset>
 @include('marketplace.applications.question-builder-style')
@@ -69,9 +67,9 @@
     const manual = new Set();
     const fields = [...builder.querySelectorAll('[data-code]')];
     const redraw = () => {
-        for (const group of builder.querySelectorAll('.call-group')) {
-            const selected = [...group.querySelectorAll('select')].filter(field => field.value !== 'off');
-            group.querySelector('[data-selected]').textContent = selected.length ? selected.length + ' selected' : '';
+        for (const count of builder.querySelectorAll('[data-selected]')) {
+            const selected = [...count.closest('details').querySelectorAll('select')].filter(field => field.value !== 'off');
+            count.textContent = selected.length ? selected.length + ' selected' : '';
         }
         const count = mode => fields.filter(field => field.value === mode).length;
         builder.querySelector('[data-count]').textContent = count('optional') + ' optional · ' + count('required') + ' required from the list';
@@ -90,7 +88,6 @@
             for (const field of fields) {
                 if (field.value !== 'off' || manual.has(field) || !codes.includes(field.dataset.code)) continue;
                 field.value = 'optional';
-                field.closest('details').open = true;
                 suggested.add(field);
             }
             redraw();

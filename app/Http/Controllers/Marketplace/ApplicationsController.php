@@ -20,9 +20,12 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class ApplicationsController extends Controller
 {
+    public const QUEUES = ['review' => 'To review', 'follow-up' => 'Follow-up', 'all' => 'All'];
+
     public function __construct(private MarketplaceAccess $access, private MarketApplications $applications) {}
 
     private function identity(Request $request): Identity
@@ -186,6 +189,7 @@ class ApplicationsController extends Controller
     {
         $identity = $this->identity($request);
         $market = $this->applications->managed($marketId, $identity);
+        app(MarketNotices::class)->attach($market->newCollection([$market]));
         $call = $this->applications->settings($marketId);
         $entries = MakerApplication::where('market_id', $marketId)->whereNotNull('submitted_at')
             ->with('maker')->oldest('submitted_at')->get()->sortByDesc(fn ($entry) => $entry->score() ?? 0);
@@ -194,9 +198,30 @@ class ApplicationsController extends Controller
         $held = VendorAccount::where('market_id', $marketId)->whereIn('status', VendorAccount::ACTIVE)->whereNotNull('booth')->get();
         $reserved = $this->applications->reserved($marketId);
         $estimate = app(MarketPlan::class)->quote($marketId, $identity->id);
-        $editable = in_array($market->status, ['draft', 'published'], true) && $market->ends_at->isFuture();
+        $editable = ! $market->hasCancellationNotice && in_array($market->status, ['draft', 'published'], true) && $market->ends_at->isFuture();
+        $personal = $entries->filter(fn ($entry) => $owned->contains($entry->maker_id) || ($entry->submission['identity_id'] ?? null) === $identity->id)
+            ->pluck('maker_id');
+        $queue = $request->query('queue');
+        $queue = ! $market->hasCancellationNotice && is_string($queue) && isset(self::QUEUES[$queue]) ? $queue : 'all';
+        $groups = [
+            'review' => $editable && $market->starts_at->isFuture()
+                ? $entries->where('status', 'submitted')->whereNotIn('maker_id', $personal) : collect(),
+            'follow-up' => $entries->whereIn('status', ['offered', 'revision', 'waitlisted']),
+            'all' => $entries,
+        ];
+        $focused = $entries->firstWhere('maker_id', $request->integer('application'));
+        $visible = $groups[$queue]->values();
+        $nextApplication = null;
+        if ($focused && ! $visible->contains('maker_id', $focused->maker_id)) {
+            if ($queue === 'review') {
+                $nextApplication = $visible->first()?->maker_id;
+            }
+            $visible->prepend($focused);
+        }
+        $queueCounts = array_map(fn ($group) => $group->count(), $groups);
 
-        return response()->view('marketplace.applications.manage', compact('held', 'market', 'identity', 'call', 'entries', 'owned', 'roster', 'reserved', 'estimate', 'editable'))
+        return response()->view('marketplace.applications.manage', compact('held', 'market', 'identity', 'call', 'entries', 'personal',
+            'roster', 'reserved', 'estimate', 'editable', 'queue', 'queueCounts', 'visible', 'nextApplication'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -224,7 +249,9 @@ class ApplicationsController extends Controller
     public function review(Request $request, int $marketId, int $makerId)
     {
         $identity = $this->identity($request);
-        $target = route('marketplace.public.applications.manage', ['marketId' => $marketId, 'application' => $makerId]).'#application-'.$makerId;
+        $queue = $request->input('queue');
+        $target = route('marketplace.public.applications.manage', ['marketId' => $marketId, 'application' => $makerId,
+            'queue' => is_string($queue) && isset(self::QUEUES[$queue]) && $queue !== 'all' ? $queue : null]).'#application-'.$makerId;
         try {
             $data = $request->validate([
                 'revision' => 'required|integer|min:1', 'action' => 'required|in:score,offer,revision,waitlist,decline',
@@ -243,11 +270,25 @@ class ApplicationsController extends Controller
     public function assign(Request $request, int $marketId)
     {
         $identity = $this->identity($request);
-        $data = $request->validate(['maker_id' => 'required|integer|min:1', 'revision' => 'required|integer|min:0',
-            'booth' => 'nullable|string|max:100', 'previous' => 'nullable|string|max:100']);
-        $this->applications->assign($marketId, $identity, $data);
+        $makerId = filter_var($request->input('maker_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
+        $target = route('marketplace.public.applications.manage', ['marketId' => $marketId, 'booth_maker' => $makerId])
+            .($makerId ? '#booth-maker-'.$makerId : '#booths');
+        try {
+            $data = $request->validate(['maker_id' => 'required|integer|min:1', 'revision' => 'required|integer|min:0',
+                'booth' => 'nullable|string|max:100', 'previous' => 'nullable|string|max:100']);
+            $this->applications->assign($marketId, $identity, $data);
+        } catch (ValidationException $error) {
+            throw $error->errorBag('boothAssignment')->redirectTo($target);
+        } catch (HttpExceptionInterface $error) {
+            if ($request->expectsJson() || ! in_array($error->getStatusCode(), [409, 422], true)) {
+                throw $error;
+            }
+            $message = $error->getMessage() ?: 'Choose a booth from the current map.';
 
-        return redirect()->to(route('marketplace.public.applications.manage', $marketId).'#booths')->with('status', 'Booth map updated.');
+            return redirect()->to($target)->withErrors(['booth' => $message], 'boothAssignment');
+        }
+
+        return redirect()->to($target)->with('booth_saved', [$marketId, $makerId]);
     }
 
     private function publicUrl(string $field, mixed $value, \Closure $fail): void

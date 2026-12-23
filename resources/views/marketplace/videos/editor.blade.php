@@ -109,6 +109,7 @@
                 </section>
                 <section class="studio-pane" data-pane id="studio-step-1">
                     <h2>Video elements</h2>
+                    <p class="notice" data-package-result role="status" hidden></p>
                     <h3>Trim</h3>
             <div class="studio-grid">
                 <label>Trim start (seconds)<input type="number" min="0" max="14399" name="trim_start" value="{{ old('trim_start', $video->trim_start ?? 0) }}"><button class="watch-time" type="button" data-trim="trim_start" hidden>Use playhead</button></label>

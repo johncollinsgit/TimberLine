@@ -14,6 +14,7 @@ use App\Models\Marketplace\OrderLine;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class MarketplaceNotifications
 {
@@ -23,6 +24,8 @@ class MarketplaceNotifications
 
     public const MAKER_PAGE_APPROVED = 'maker_page_approved';
 
+    public const MAKER_BOOTH = 'maker_booth';
+
     public function inbox(Identity $identity): Builder
     {
         return DB::table('marketplace_customer_notifications')
@@ -30,8 +33,10 @@ class MarketplaceNotifications
             ->where(fn ($q) => $q->whereNotIn('kind', ['market_question', 'market_answer'])
                 ->orWhereIn('subject_id', MarketOrganizerChat::noticeThreads($identity)))
             ->where(fn ($q) => $q->where('kind', '!=', 'application_review')->orWhereIn('subject_id',
-                MarketOrganizer::select('market_id')->where('identity_id', $identity->id)->where('status', 'approved')))
-            ->where(fn ($q) => $q->whereNull('maker_id')->orWhereIn('maker_id', Membership::select('maker_id')
+                MarketOrganizer::select('market_id')->where('identity_id', $identity->id)->where('status', 'approved')
+                    ->whereHas('market', fn ($market) => $market->whereNull('superseded_by_market_id'))))
+            // Application review notices use maker_id as the organizer's review target.
+            ->where(fn ($q) => $q->where('kind', 'application_review')->orWhereNull('maker_id')->orWhereIn('maker_id', Membership::select('maker_id')
                 ->where('identity_id', $identity->id)->where('role', 'owner')->where('active', true)))
             ->where(fn ($q) => $q->where('kind', '!=', self::MAKER_PAGE_APPROVED)
                 ->orWhereIn('maker_id', Maker::where('status', 'approved')->select('id')))
@@ -41,6 +46,13 @@ class MarketplaceNotifications
                 fn ($q) => $q->where('kind', '!=', self::QUALITY_REVIEW))
             ->where(fn ($q) => $q->where('kind', '!=', 'buyer_order_message')->orWhereIn('subject_id',
                 Order::forBuyer($identity)->where('status', 'paid')->where('review_required', false)->where('test_mode', false)->select('id')))
+            ->where(fn ($q) => $q->where('kind', '!=', self::MAKER_BOOTH)->orWhereExists(fn ($roster) => $roster->selectRaw('1')
+                ->from('marketplace_market_makers as roster')->join('marketplace_markets as market', 'market.id', '=', 'roster.market_id')
+                ->whereColumn('roster.market_id', 'marketplace_customer_notifications.subject_id')
+                ->whereColumn('roster.maker_id', 'marketplace_customer_notifications.maker_id')
+                ->where('roster.status', 'approved')->where('market.status', 'published')
+                ->whereIn('roster.maker_id', Maker::where('status', 'approved')->select('id'))
+                ->whereNull('market.superseded_by_market_id')->where('market.ends_at', '>', now())))
             ->where(fn ($q) => $q->whereNotIn('kind', ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option', 'return_update'])->orWhereIn('subject_id',
                 Order::select('id')->where('email_hash', hash('sha256', $identity->email))))
             ->where(fn ($q) => $q->where('kind', '!=', 'pickup_booth')->orWhereIn('subject_id',
@@ -223,6 +235,12 @@ class MarketplaceNotifications
         $this->notifyOwners($maker, self::MAKER_PAGE_APPROVED, (string) $maker->id, $maker->name.' is live.');
     }
 
+    public function makerBoothChanged(Maker $maker, Market $market): void
+    {
+        $message = Str::limit($market->name, 70).' · '.Str::limit($maker->name, 70).' · Booth updated';
+        $this->notifyOwners($maker, self::MAKER_BOOTH, $market->id.':'.$maker->id, $message, subject: $market->id, refresh: true);
+    }
+
     public function applicationDecision(Maker $maker, Market $market, string $decision, int $auditId): void
     {
         foreach ($maker->memberships()->where('active', true)->where('role', 'owner')->pluck('identity_id') as $recipient) {
@@ -230,10 +248,17 @@ class MarketplaceNotifications
         }
     }
 
-    public function applicationChanged(Market $market, string $status, int $auditId): void
+    public function applicationChanged(Market $market, Maker $maker, string $status, int $auditId): void
     {
+        $action = match ($status) {
+            'submitted' => 'applied to',
+            'confirmed' => 'confirmed for',
+            'withdrawn' => 'withdrew from',
+            default => 'updated their application for',
+        };
+        $message = Str::limit($maker->name, 80).' '.$action.' '.Str::limit($market->name, 120).'.';
         foreach ($market->organizers()->where('status', 'approved')->pluck('identity_id') as $recipient) {
-            $this->record($recipient, 'application_review', (string) $auditId, $market->id, null, $market->name.' · Maker application '.$status.'.');
+            $this->record($recipient, 'application_review', (string) $auditId, $market->id, $maker->id, $message);
         }
     }
 
@@ -389,13 +414,15 @@ class MarketplaceNotifications
         $this->record($subscriber->id, $makerId ? 'maker_joined' : 'tr_organizer', 'tr:'.$makerId, $subject, null, $message);
     }
 
-    private function notifyOwners(Maker $maker, string $kind, string $event, string $message, ?int $except = null, ?int $subject = null, ?int $video = null): int
-    {
+    private function notifyOwners(
+        Maker $maker, string $kind, string $event, string $message, ?int $except = null, ?int $subject = null,
+        ?int $video = null, bool $refresh = false
+    ): int {
         $owners = Membership::where('maker_id', $maker->id)->where('active', true)->where('role', 'owner')
             ->whereHas('identity', fn ($identity) => $identity->where('active', true))
             ->when($except, fn ($query) => $query->where('identity_id', '!=', $except))->distinct()->orderBy('identity_id')->pluck('identity_id');
         foreach ($owners as $recipient) {
-            $this->record($recipient, $kind, $event, $subject ?? $maker->id, $maker->id, $message, $video);
+            $this->record($recipient, $kind, $event, $subject ?? $maker->id, $maker->id, $message, $video, $refresh);
         }
 
         return $owners->count();
@@ -406,8 +433,10 @@ class MarketplaceNotifications
         return hash('sha256', $kind.':'.$event);
     }
 
-    private function record(int $recipient, string $kind, string $event, int $subject, ?int $makerId, string $message, ?int $video = null): bool
-    {
+    private function record(
+        int $recipient, string $kind, string $event, int $subject, ?int $makerId, string $message,
+        ?int $video = null, bool $refresh = false
+    ): bool {
         $row = [
             'identity_id' => $recipient,
             'event_key' => $this->deliveryKey($kind, $event),
@@ -415,7 +444,11 @@ class MarketplaceNotifications
             'message' => $message, 'created_at' => now(),
         ];
         if ($video === null) {
-            return (bool) DB::table('marketplace_customer_notifications')->insertOrIgnore($row);
+            $notices = DB::table('marketplace_customer_notifications');
+
+            return (bool) ($refresh
+                ? $notices->upsert([$row + ['read_at' => null]], ['identity_id', 'event_key'], ['message', 'created_at', 'read_at'])
+                : $notices->insertOrIgnore($row));
         }
 
         return DB::transaction(function () use ($recipient, $video, $row): bool {

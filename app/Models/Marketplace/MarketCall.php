@@ -18,7 +18,7 @@ class MarketCall extends Model
         'listing' => 'Listing only',
         'external' => 'Apply on another site',
         'invite' => 'Invitation only',
-        'hosted' => 'Apply on Markets and Makers',
+        'hosted' => 'Apply here',
     ];
 
     protected function casts(): array

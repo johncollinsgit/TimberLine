@@ -103,7 +103,7 @@ class ShopImportWebsite
         if (! $items && (! $intake || ! array_filter($profile))) {
             $message = $html === '' ? 'We couldn’t open that page.' : 'We couldn’t find products with USD prices on that page.';
             $next = $intake ? ' Try a product page or enter your details by hand. You can upload a CSV after applying.'
-                : ' Try a single product link or upload your '.$platform.' product CSV below.';
+                : ' Try a public product link or add the item by hand.';
             throw ValidationException::withMessages(['website' => $message.$next]);
         }
 

@@ -14,7 +14,7 @@
     </div>
     <form id="inquiry" method="post" action="/services/inquiries" hidden>
         @csrf
-        <input type="hidden" name="source_page" value="evergrove/site">
+        <input type="hidden" name="source_page" value="{{ ($section ?? null) === 'media' && request()->query('via') === 'maker-and-basket' ? 'evergrove/media/maker-and-basket' : 'evergrove/site' }}">
         <input type="text" name="contact_fax" tabindex="-1" autocomplete="off" hidden>
         <p id="package"></p>
         <div id="compose">

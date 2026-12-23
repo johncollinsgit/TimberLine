@@ -26,6 +26,7 @@ class SellerLaunchController extends Controller
 
         $data = $launch->summary($maker);
         $data['studioSetup'] = $launch->studioSetup($maker, $data);
+        $data['firstProduct'] = $maker->status === 'pending' && ! $maker->listings()->exists();
         $data['myPromise'] = app(MakerPromise::class)->signed($access->identity($request), $maker);
         if ($data['native']) {
             $data['pendingAgreements'] = app(MakerAgreement::class)->pending($maker);

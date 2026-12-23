@@ -1,17 +1,25 @@
 <?php
 
 use App\Mail\MarketplaceSignInMail;
+use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\IdentityFactor;
+use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerApplication;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
+use App\Models\Marketplace\Setting;
+use App\Models\Marketplace\Store;
+use App\Models\Marketplace\VendorAccount;
+use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Marketplace\MakerPromise;
+use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\MarketplaceHostedShopify;
 use App\Services\Marketplace\MarketplaceHq;
 use App\Services\Marketplace\OrganizerInvites;
@@ -19,6 +27,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     $this->site = 'https://marketsandmakers.test';
@@ -76,7 +85,7 @@ it('serves a session-free invite, a distinct booth code and only records invitat
     $this->get($this->site.'/join?role=market')->assertOk()->assertSee('name="role" value="market"', false)->assertSee('/demo/market')->assertDontSee('/demo/soap')
         ->assertSee('/images/marketplace/app.webmanifest')->assertDontSee('Market Desk')->assertDontSeeText('Organizer app');
     $this->get($this->site.'/invite/market')->assertOk()->assertHeader('X-Marketplace-Card', 'public')
-        ->assertSee('join/organizer?via=invite', false)->assertDontSee('Open the organizer app')->assertDontSee('csrf-token');
+        ->assertSee('join/organizer?via=invite', false)->assertSee('Set up a market')->assertDontSee('Open the organizer app')->assertDontSee('csrf-token');
     $this->get($this->site.'/organizer/app')->assertRedirect($this->site.'/account?role=market');
     $this->get($this->site.'/join?role=market&via=invite&claim_market=42')->assertSee('community-access');
     $this->get($this->site.'/join?role=maker&via=invite&provider=google')->assertOk()->assertSee('community-access');
@@ -259,6 +268,113 @@ it('separates receivables, partial refunds and direct contribution in the protec
     }
     $this->get($this->hq.'?days=7')->assertOk()->assertSee('Meadow Ceramics')->assertSee('Clay mug')->assertSee('$30.00')->assertSee('$2.25')->assertSee('$4.55')->assertDontSee('internal-example@test.test');
     $this->getJson($this->hq.'?days=500')->assertUnprocessable();
+});
+
+it('distinguishes current operational records from independent acquisition and public checkout', function () {
+    $owner = Identity::create(['email' => 'internal@example.test', 'active' => true]);
+    $inactive = Identity::create(['email' => 'inactive@example.test', 'active' => false]);
+    foreach ([$this->shop, $this->shop->replicate()->fill(['slug' => 'pending', 'status' => 'pending']),
+        $this->shop->replicate()->fill(['slug' => 'unclaimed', 'status' => 'unclaimed']),
+        $this->shop->replicate()->fill(['slug' => 'disabled'])] as $shop) {
+        $shop->save();
+        $shop->memberships()->create(['role' => 'owner', 'active' => true, 'identity_id' => $shop->slug === 'disabled' ? $inactive->id : $owner->id]);
+    }
+    Listing::create(['maker_id' => $this->shop->id, 'slug' => 'ink', 'title' => 'Ink', 'category' => 'Art',
+        'description' => 'Natural ink', 'images' => [], 'price_cents' => 2000, 'stock_quantity' => 10, 'status' => 'approved']);
+    $settings = Setting::create(['id' => 1, 'checkout_enabled' => true]);
+    config(['marketplace.checkout_enabled' => true]);
+    $markets = [];
+    foreach (['open', 'cancelled', 'draft', 'past', 'merged'] as $name) {
+        $start = $name === 'past' ? now()->subWeek() : now()->addWeek();
+        $market = $markets[$name] = Market::create(['name' => $name, 'slug' => $name, 'address' => 'Studio',
+            'status' => $name === 'draft' ? 'draft' : 'published', 'starts_at' => $start, 'ends_at' => $start->copy()->addHour(),
+            'created_by' => $this->owner->id, 'superseded_by_market_id' => $name === 'merged' ? $markets['open']->id : null]);
+        $market->organizers()->create(['identity_id' => $owner->id, 'status' => 'approved', 'requested_name' => $name]);
+        $market->makers()->attach($this->shop->id, ['status' => 'approved', 'booth' => 'A1']);
+        MakerApplication::create(['id' => MakerApplication::keyFor($market->id, $this->shop->id),
+            'maker_id' => $this->shop->id, 'market_id' => $market->id, 'status' => 'confirmed', 'revision' => 2,
+            'submission' => [], 'submitted_at' => now(), 'confirmed_at' => now()]);
+    }
+    $cancelled = $markets['cancelled']->id;
+    app(MarketNotices::class)->save('market:'.$cancelled, $cancelled, ['notice_type' => 'cancelled', 'notice_text' => 'Storm'], false);
+    $open = $markets['open'];
+    $open->organizers()->create(['identity_id' => $inactive->id, 'status' => 'approved', 'requested_name' => 'Studio']);
+    foreach ([[$this->shop->id, 'A1', 'confirmed'], [null, 'A2', 'confirmed'], [null, 'A3', 'invited']] as [$maker, $booth, $status]) {
+        VendorAccount::create(['market_id' => $open->id, 'name' => 'Vendor', 'maker_id' => $maker, 'booth' => $booth, 'status' => $status]);
+    }
+
+    $this->actingAs($this->owner)->get($this->hq)->assertOk()
+        ->assertSeeText('Independent makers registered')->assertSeeText('Unverified')->assertSeeText('Check availability')
+        ->assertDontSee($owner->email)->assertDontSee($inactive->email)->assertDontSeeText('Carolina Barrel Co. referrals')
+        ->assertViewHas('participation', ['registered' => 2, 'approved' => 1, 'organizers' => 1,
+            'markets' => 1, 'applications' => 1, 'booths' => 2, 'published' => 1, 'purchasable' => null]);
+    $settings->update(['checkout_enabled' => false]);
+    $this->get($this->hq)->assertOk()->assertViewHas('participation', fn ($data) => $data['purchasable'] === 0);
+
+    $settings->update(['checkout_enabled' => true]);
+    config(['marketplace.checkout_provider' => 'everbranch', 'marketplace.stripe_platform.pilot_buyer_ids' => (string) $owner->id]);
+    $tenant = Tenant::create(['name' => 'Market', 'slug' => 'market-hq-test']);
+    Store::create(['tenant_id' => $tenant->id, 'name' => 'Market', 'host' => 'marketsandmakers.test', 'verified_at' => now()]);
+    $this->get($this->hq)->assertForbidden();
+    $this->owner->tenants()->attach($tenant, ['role' => 'admin', 'membership_active' => true]);
+    $response = $this->get($this->hq)->assertOk()->assertSeeText('Carolina Barrel Co. referrals')
+        ->assertSee(route('marketplace.operator.referrals'))->assertViewHas('participation', fn ($data) => $data['purchasable'] === 0);
+    expect($response->headers->get('Cache-Control'))->toContain('private', 'no-store');
+});
+
+it('counts retained fulfilled orders and recorded marketplace commissions without attributing processing or test activity', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-12 16:00:00 UTC'));
+    $member = Identity::create(['email' => 'member@example.test', 'active' => true]);
+    $buy = function (int $days, array $changes = [], array $line = []) use ($member) {
+        $at = now()->subDays($days);
+        $checkout = Checkout::create(['uuid' => (string) Str::uuid(), 'provider_order_gid' => (string) Str::uuid(),
+            'session_hash' => Str::random(32), 'group_key' => 'shipping', 'status' => 'paid', 'paid_at' => $at, 'expires_at' => $at,
+            'snapshot' => ['lines' => [['listing_id' => 1, 'maker_id' => $this->shop->id, 'price_cents' => 1200,
+                'quantity' => 1, 'maker_total_cents' => 1040, 'fees' => ['marketplace_cents' => 96, 'processing_cents' => 64, 'sold_item_cents' => 0]]]]]);
+        $order = Order::create(['checkout_id' => $checkout->id, 'provider_order_gid' => $checkout->provider_order_gid,
+            'number' => '#'.$checkout->id, 'customer' => ['email' => $member->email], 'email_hash' => hash('sha256', $member->email),
+            'identity_id' => $member->id, 'group_key' => 'shipping', 'merchandise_cents' => 1200, 'total_cents' => 1170,
+            'tax_cents' => 70, 'discount_cents' => 100, 'test_mode' => false, 'created_at' => $at, 'shipping_allocated_at' => $at, ...$changes]);
+        $order->lines()->create(['listing_id' => 1, 'maker_id' => $this->shop->id, 'provider_line_gid' => 'item',
+            'title' => 'Cup', 'quantity' => 1, 'unit_price_cents' => 1200, 'discount_cents' => 100, 'rate_id' => 1,
+            'maker_unit_cents' => 1040, 'maker_total_cents' => 1040, 'fulfillment_status' => 'fulfilled', 'fulfilled_at' => $at, ...$line]);
+
+        return $checkout;
+    };
+    $first = $buy(1);
+    $buy(1);
+    $buy(2, ['test_mode' => true]);
+    $buy(2, ['review_required' => true]);
+    $buy(3, ['status' => 'refunded'], ['refunded_quantity' => 1]);
+    $buy(4, [], ['fulfillment_status' => 'ready', 'fulfilled_at' => null]);
+    $older = $buy(12);
+    Operation::create(['uuid' => (string) Str::uuid(), 'kind' => MarketplaceHostedShopify::FEE, 'subject_id' => $this->shop->id,
+        'status' => 'receivable', 'payload' => [], 'result' => ['test' => false, 'fee_cents' => 455, 'merchandise_cents' => 7000]]);
+    $this->actingAs($this->owner)->get($this->hq.'?days=7')->assertOk()->assertDontSee($member->email)
+        ->assertSeeText('$1.92')->assertSeeText('Paid promotional videos')->assertSeeText('Unclassified')
+        ->assertSeeText('Offers paused')->assertDontSee('#promo-video')
+        ->assertViewHas('earnings', fn ($data) => $data['orders'] === 4 && $data['fulfilled'] === 2
+            && $data['refundedOrders'] === 1 && $data['merchandise'] === 4800 && $data['repeat'] === 0
+            && $data['commission'] === 192 && $data['hosted'] === 455 && $data['sales'] === 3300 && $data['held'] === 1);
+    $this->get($this->hq)->assertOk()->assertViewHas('earnings', fn ($data) => $data['repeat'] === 1 && $data['commission'] === 288);
+    $snapshot = $older->snapshot;
+    $older->update(['snapshot' => $snapshot + ['pilot_review_scope' => 'fixture']]);
+    $this->get($this->hq)->assertOk()->assertViewHas('earnings', fn ($data) => $data['repeat'] === 0 && $data['commission'] === 288);
+    $older->update(['snapshot' => $snapshot]);
+    $first->update(['snapshot' => ['lines' => []]]);
+    config(['marketplace.stripe_platform.pilot_buyer_ids' => (string) $member->id]);
+    $this->get($this->hq)->assertOk()->assertViewHas('earnings', fn ($data) => $data['repeat'] === 0
+        && $data['commission'] === null && $data['missingFees'] === 1);
+    config(['marketplace.stripe_platform.pilot_buyer_ids' => null]);
+    $this->shop->memberships()->create(['role' => 'owner', 'active' => true, 'identity_id' => $member->id]);
+    $this->get($this->hq)->assertOk()->assertViewHas('earnings', fn ($data) => $data['repeat'] === 0);
+    $snapshot['lines'][0]['fees']['processing_cents'] = 63;
+    $first->update(['snapshot' => $snapshot]);
+    $this->get($this->hq)->assertOk()->assertViewHas('earnings', fn ($data) => $data['commission'] === null);
+    $first->order->lines->sole()->returns()->create(['request_key' => (string) Str::uuid(),
+        'status' => 'requested', 'quantity' => 1, 'buyer_message' => 'Private fixture request']);
+    $this->get($this->hq)->assertOk()->assertDontSee('Private fixture request')
+        ->assertViewHas('earnings', fn ($data) => $data['fulfilled'] === 2 && $data['commission'] === 192);
 });
 
 it('excludes unresolved provider, shipping and dispute holds and keeps missing costs separate from a verified zero', function () {
