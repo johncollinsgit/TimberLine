@@ -80,6 +80,36 @@ test('confirmed order receipts snapshot the buyer and each maker once and never 
     Http::assertNothingSent();
 });
 
+test('each paid group names the method on buyer and maker receipts even with no shipping charge', function (string $group, string $buyer, string $maker) {
+    config(['marketplace.profile' => 'markets', 'marketplace.basket_design_preview' => true]);
+    $this->checkout->update(['group_key' => $group]);
+    $this->order->update(['group_key' => $group, 'shipping_cents' => 0, 'total_cents' => 8644]);
+    $this->emails->paid($this->order);
+    expect($this->emails->run())->toBe(3);
+    foreach ($this->transport->messages() as $sent) {
+        $email = $sent->getOriginalMessage();
+        $label = $email->getTo()[0]->getAddress() === $this->buyer->email ? $buyer : $maker;
+        $action = $label === $maker ? 'Open Maker orders' : ($group === 'shipping' ? 'View your order' : 'View pickup details');
+        expect($email->getSubject())->toContain($label)
+            ->and($email->getHtmlBody())->toContain($label, $action, 'class="mail-landscape"')
+            ->and($email->getTextBody())->toContain($label, $action)->not->toContain('Private billing address')
+            ->and(collect($email->getAttachments())->map(fn ($image) => $image->getFilename())->all())->toBe(['wordmark-mail.png', 'blue-ridge-email.jpg']);
+    }
+    Http::assertNothingSent();
+})->with([
+    ['shipping', 'Shipping order confirmed', 'New order to ship'],
+    ['pickup:42', 'Pickup order confirmed', 'New order for pickup'],
+]);
+
+test('receipts wait for review if the checkout no longer agrees with the saved delivery method', function () {
+    $this->emails->paid($this->order);
+    $this->checkout->update(['group_key' => 'pickup:45']);
+    expect($this->emails->run())->toBe(0)
+        ->and(($this->pending)()->where('status', 'held'))->toHaveCount(3)
+        ->and($this->transport->messages())->toBeEmpty();
+    Http::assertNothingSent();
+});
+
 test('transactional mail remains off without its dedicated enablement and sender', function (): void {
     config(['marketplace-mail.order_updates_enabled' => false]);
     $this->emails->paid($this->order);

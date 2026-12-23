@@ -44,6 +44,19 @@ it('uses one working account action for each signed link and renders a readable 
     Http::assertNothingSent();
 })->with(['invitation', 'signin', 'reset']);
 
+it('gives account and invitation messages an embedded Markets & Makers banner', function () {
+    config(['marketplace.profile' => 'markets']);
+    $url = 'https://marketsandmakers.test/secure/example';
+    foreach ([new MarketplaceSignInMail($url), new MarketplaceSignInMail($url, true), new MarketplaceMakerInvitation('Fern & Clay', $url)] as $letter) {
+        Mail::mailer('array')->to('sample@example.test')->send($letter);
+        $email = Mail::mailer('array')->getSymfonyTransport()->messages()->last()->getOriginalMessage();
+        expect($email->getHtmlBody())->toContain('alt="Markets &amp; Makers"', 'class="mail-landscape"', 'clicktracking="off"')
+            ->and(substr_count($email->getHtmlBody(), $url))->toBe(1)
+            ->and(collect($email->getAttachments())->map(fn ($image) => $image->getFilename())->all())->toBe(['wordmark-mail.png', 'blue-ridge-email.jpg']);
+    }
+    Http::assertNothingSent();
+});
+
 it('preserves event links, unsubscribe actions and maker information on the new letterhead', function () {
     $market = new Market(['name' => 'Spring Market', 'address' => 'Main Street, Easley', 'slug' => 'spring-market',
         'starts_at' => '2027-04-10 14:00:00', 'ends_at' => '2027-04-10 18:00:00', 'timezone' => 'America/New_York']);
@@ -71,5 +84,19 @@ it('preserves event links, unsubscribe actions and maker information on the new 
     ($this->capture)('booth', view('emails.basket-booth', compact('market', 'url')
         + ['subject' => 'Your market checklist', 'items' => ['Booth confirmation'], 'due' => 'Mon, Apr 5',
             'vendor' => (object) ['maker_id' => 1]])->render());
+
+    config(['marketplace.profile' => 'markets']);
+    $examples['basket-date-change'] = ['notice' => 'Spring Market opens at 11 am.'];
+    $examples['basket-booth'] = ['subject' => 'Your market checklist', 'items' => ['Booth confirmation'],
+        'due' => 'Mon, Apr 5', 'vendor' => (object) ['maker_id' => 1]];
+    foreach ($examples as $kind => $fields) {
+        $html = view('emails.'.$kind, $fields + compact('market', 'unsubscribe', 'url'))->render();
+        expect($html)->toContain('https://marketsandmakers.test/images/marketplace/tent/wordmark-mail.png',
+            'https://marketsandmakers.test/images/marketplace/welcome/blue-ridge-email.jpg',
+            'Powered by Everbranch', 'class="receipt-button"')->not->toContain('cid:', 'Maker &amp; Basket');
+        if ($kind !== 'basket-booth') {
+            expect($html)->toContain($unsubscribe);
+        }
+    }
     Http::assertNothingSent();
 });

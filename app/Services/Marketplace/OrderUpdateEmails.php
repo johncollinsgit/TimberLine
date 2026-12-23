@@ -241,10 +241,24 @@ class OrderUpdateEmails
             $payload['pickup'] = ['market_id' => $market->id, 'name' => $market->name,
                 'when' => $market->pickupWindow(), 'address' => $market->address];
         }
+        // A checkout is one delivery group. A zero shipping charge can also mean free shipping.
+        if ($kind === 'paid' && ($method = $this->deliveryMethod($order))) {
+            $payload['delivery'] = $method;
+        }
         if ($kind === 'paid' && $maker === null && ($breakdown = $this->breakdown($order, $items))) {
             $payload['breakdown'] = $breakdown;
         }
         Operation::firstOrCreate(['uuid' => $uuid], ['kind' => self::KIND, 'subject_id' => $order->id, 'status' => 'pending', 'payload' => $payload]);
+    }
+
+    private function deliveryMethod(Order $order): ?string
+    {
+        $group = (string) $order->group_key;
+        if ($group !== $order->checkout?->group_key) {
+            return null;
+        }
+
+        return $group === 'shipping' ? 'shipping' : (preg_match('/^pickup:[1-9][0-9]*$/D', $group) ? 'pickup' : null);
     }
 
     /** Never infer a tax or delivery charge from a difference in totals. */
@@ -352,6 +366,9 @@ class OrderUpdateEmails
 
     private function recipientCurrent(Order $order, array $payload): bool
     {
+        if (isset($payload['delivery']) && $payload['delivery'] !== $this->deliveryMethod($order)) {
+            return false;
+        }
         if ($payload['kind'] === 'pickup_reminder') {
             if (! config('marketplace.market_reminders') || $payload['maker'] || ! $order->identity_id || empty($payload['items'])) {
                 return false;
