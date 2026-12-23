@@ -14,11 +14,23 @@ await new Promise(done=>probe.listen(0,'127.0.0.1',done));const port=probe.addre
 const dir=await mkdtemp(join(tmpdir(),'codex-money-flow-')),origin=`http://127.0.0.1:${port}`,evidence=resolve(process.env.TRAJECTORY_FLOW_EVIDENCE||'test-results/trajectory-money-flow');
 await mkdir(evidence,{recursive:true});await writeFile(join(dir,'db.sqlite'),'');
 const env={...process.env,APP_ENV:'testing',APP_DEBUG:'false',APP_URL:origin,APP_KEY:'base64:MTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTI=',APP_CONFIG_CACHE:join(dir,'config.php'),DB_CONNECTION:'sqlite',DB_DATABASE:join(dir,'db.sqlite'),DB_URL:'',DATABASE_URL:'',CACHE_STORE:'array',SESSION_DRIVER:'database',SESSION_SECURE_COOKIE:'false',SESSION_DOMAIN:'',MAIL_MAILER:'array',QUEUE_CONNECTION:'sync',LOG_CHANNEL:'null',BCRYPT_ROUNDS:'4',TRAJECTORY_ENABLED:'true',TRAJECTORY_AI_ENABLED:'false',NIGHTWATCH_ENABLED:'false',TELESCOPE_ENABLED:'false',PULSE_ENABLED:'false'};
+// Keep the fixture, report server, and browser on the same reporting day even
+// when the suite runs across midnight in the reporting workspace's timezone.
+const reportingTime = new Date();
+const testClock = join(dir, 'clock.php');
+await writeFile(testClock, `<?php
+require_once getenv('TRAJECTORY_FIXTURE_AUTOLOAD');
+\\Illuminate\\Support\\Carbon::setTestNow(getenv('TRAJECTORY_FIXTURE_TIME'));
+`);
+env.TRAJECTORY_FIXTURE_AUTOLOAD = join(base, 'vendor', 'autoload.php');
+env.TRAJECTORY_FIXTURE_TIME = reportingTime.toISOString();
+const phpClock = ['-d', `auto_prepend_file=${testClock}`];
 let server,browser;const checks=[];
 try{
  await exec('php',['artisan','migrate','--force','--no-interaction'],{cwd:base,env,maxBuffer:2e6});
- const fixture=JSON.parse((await exec('php',['scripts/trajectory/profit-loss-browser-fixture.php'],{cwd:base,env})).stdout);
- server=spawn('php',['artisan','serve','--host=127.0.0.1',`--port=${port}`,'--no-reload'],{cwd:base,env,stdio:'ignore'});
+ const fixture=JSON.parse((await exec('php',[...phpClock,'scripts/trajectory/profit-loss-browser-fixture.php'],{cwd:base,env})).stdout);
+ const router = join(base, 'vendor', 'laravel', 'framework', 'src', 'Illuminate', 'Foundation', 'resources', 'server.php');
+ server=spawn('php',[...phpClock,'-S',`127.0.0.1:${port}`,router],{cwd:join(base,'public'),env,stdio:'ignore'});
  let ready=false;for(let i=0;i<100;i++){try{if((await fetch(origin+'/up')).ok){ready=true;break;}}catch{}await new Promise(done=>setTimeout(done,100));}assert.ok(ready);
  for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   browser=await engine.launch();const context=await browser.newContext({reducedMotion:'reduce'});
@@ -26,6 +38,7 @@ try{
   const csrf=(await(await context.request.get(origin+'/login')).text()).match(/<meta name="csrf-token" content="([^"]+)"/)?.[1];assert.ok(csrf);
   assert.ok((await context.request.post(origin+'/login',{form:{email:'flow@fixture.invalid',password:'Fictional-flow-only-2028!',_token:csrf},headers:{Accept:'application/json'}})).ok());
   const page=await context.newPage(),errors=[],analysisReads=[],dashboardReads=[],budgetReads=[];page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(12000);
+  await page.clock.setFixedTime(reportingTime);
   page.on('request',request=>{if(request.method()!=='GET')return;const path=new URL(request.url()).pathname;if(path.endsWith('/analysis'))analysisReads.push(request.url());if(path.endsWith('/dashboard'))dashboardReads.push(request.url());if(path.endsWith('/budget-envelopes'))budgetReads.push(request.url());});
   // Exercise the actual app's minute callback without sleeping or depending on
   // wall-clock timing. Other timers and all authenticated reads remain real.
