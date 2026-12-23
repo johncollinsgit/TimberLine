@@ -2,10 +2,13 @@
 
 namespace App\Services\Marketplace;
 
+use App\Models\Marketplace\ChannelVariant;
 use App\Models\Marketplace\CustomerTopEight;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerVideo;
+use App\Models\Marketplace\MakerVideoTag;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -17,6 +20,8 @@ class CustomerFavorites
 {
     // The preference key includes kind. Referral IDs and native listing IDs have independent namespaces.
     private const REFERRAL = 'referral';
+
+    public const SAVED_KINDS = ['saved', 'selection', 'video_tag', self::REFERRAL];
 
     public function savedReferralIds(?Identity $identity): Collection
     {
@@ -61,9 +66,14 @@ class CustomerFavorites
 
     public function savedTags(Identity $identity)
     {
-        return \App\Models\Marketplace\MakerVideoTag::where('active', true)
-            ->whereIn('video_id', \App\Models\Marketplace\MakerVideo::published()->select('marketplace_videos.id'))
+        return $this->publicTags()
             ->whereIn('id', DB::table('marketplace_product_preferences')->where(['identity_id' => $identity->id, 'kind' => 'video_tag'])->select('listing_id'));
+    }
+
+    private function publicTags()
+    {
+        return MakerVideoTag::where('active', true)
+            ->whereIn('video_id', MakerVideo::published()->select('marketplace_videos.id'));
     }
 
     public function savedTagSelections(Identity $identity): Collection
@@ -76,10 +86,39 @@ class CustomerFavorites
     {
         $legacy = $aliases ?? $this->savedTagSelections($identity);
 
-        return \App\Models\Marketplace\ChannelVariant::publiclyVisible()->with('maker')
+        return ChannelVariant::publiclyVisible()->with('maker')
             ->where(fn ($query) => $query->whereIn('id', DB::table('marketplace_product_preferences')
                 ->where(['identity_id' => $identity->id, 'kind' => 'selection'])->select('listing_id'))
                 ->orWhereIn('id', $legacy->values()));
+    }
+
+    public function unavailableSaves(Identity $identity, Collection $publicReferrals): LengthAwarePaginator
+    {
+        $public = [
+            'saved' => Listing::publiclyVisible()->select('marketplace_listings.id'),
+            'selection' => ChannelVariant::publiclyVisible()->select('marketplace_channel_variants.id'),
+            'video_tag' => $this->publicTags()->select('id'),
+            self::REFERRAL => $publicReferrals->all(),
+        ];
+
+        // Read only the shopper's preference. Never fill a hidden card with the maker's draft data.
+        return DB::table('marketplace_product_preferences')->where('identity_id', $identity->id)
+            ->where(function ($query) use ($public) {
+                foreach ($public as $kind => $ids) {
+                    $query->orWhere(fn ($items) => $items->where('kind', $kind)->whereNotIn('listing_id', $ids));
+                }
+            })
+            ->latest('created_at')->orderBy('kind')->orderByDesc('listing_id')
+            ->paginate(8, ['kind', 'listing_id'], 'unavailable')->withQueryString()->fragment('unavailable-saves');
+    }
+
+    public function removeSave(Identity $identity, string $kind, int $id): void
+    {
+        if ($kind === 'selection') {
+            $this->saveSelection($identity, $id, false);
+        } else {
+            $this->setProductKey($identity, $id, $kind, false);
+        }
     }
 
     private function setProductKey(Identity $identity, int $id, string $kind, bool $selected): void

@@ -173,6 +173,8 @@ a.shop-product-link:active .shop-maker-photo { opacity: .9; }
 }
 .shop-good-summary .shop-tools > * { flex: 1; margin: 0; min-width: 5rem; }
 .shop-good-summary .shop-tools :is(.button, .text-link) { padding: 6px; text-align: center; font-size: .92rem; }
+[data-product-choice]:has(.choice-login) > button {display:none}
+[data-product-choice] > small:has(.choice-login) {display:block;margin:0}
 .shop-good-links { display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: 7px; margin-top: 10px; }
 .shop-good-links a {
     display: flex; flex-flow: column; align-items: center; justify-content: center; gap: 5px; min-height: 64px; padding: 8px 4px;

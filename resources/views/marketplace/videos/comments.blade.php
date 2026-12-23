@@ -39,7 +39,9 @@
                 <button class="button compact" type="button" data-continue-watching>Back to video</button>
             </div>
         @endif
-        <form class="stack" data-public-comment method="post" action="{{ route('marketplace.public.watch.comments', $video->id) }}">
+        <form class="stack" data-public-comment method="post" action="{{ route('marketplace.public.watch.comments', $video->id) }}"
+            @if($shortDiscussion) data-comment-scope="{{ hash_hmac('sha256', 'short-comment:'.$commentViewer->id.':'.$video->id.':'.$video->revision, config('app.key')) }}" @endif
+            @if($commentRetry) data-comment-retry @endif>
             @csrf
             <input type="hidden" name="request_key" value="{{ (string) Str::uuid() }}">
             <input type="hidden" name="video_revision" value="{{ $video->revision }}">
@@ -52,6 +54,10 @@
                 <button class="button compact secondary" type="button" data-stop-reply>Cancel reply</button>
             </div>
             @if($shortDiscussion)
+                <div class="film-restored" data-restored-comment hidden>
+                    <small role="status">Unconfirmed comment restored.</small>
+                    <button class="button compact secondary" type="button" data-discard-comment>Discard draft</button>
+                </div>
                 <div role="alert" tabindex="-1" data-comment-error hidden>
                     <span></span>
                     <a class="button secondary compact" data-check-comments href="{{ route('marketplace.public.community.mine') }}">My contributions</a>

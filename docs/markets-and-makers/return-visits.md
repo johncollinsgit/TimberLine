@@ -67,17 +67,29 @@ For isolated UI checks, build the Vite assets, run MakerQualityTest with `MAKER_
 
 Saved finds opens the saved products view. A shop’s Your Top 8 action and the Maker fan Passport stamp open the ranked makers. The saved, liked and maker lists have separate URLs. The existing favorites URL opens the first populated list. Private product choices stay off the shared list and no preference changes on navigation.
 
+Opening a bookmarked favorites tab while signed out returns to that tab after sign-in. The saved shelf shows current public prices. Retired or disconnected saves stay under **Unavailable saves**, with a private Unsave action and no unpublished product details. A public item that returns to the catalog reappears automatically. The tab and sign-in links carry no preference changes. Run the favorites browser check with `SAVED_RECOVERY_ONLY=1` to exercise sign-in and removal with isolated fixtures.
+
 Sharing is optional. A shopper can create a link, send or copy it, inspect the public view and turn it off. Turning off sharing revokes the URL. The public Passport shows the ranked list only with the existing profile and Passport visibility settings and an active share link. A shop page identifies additions to a shared list. If the sharing state changes between loading the shop and adding a maker, the server rejects the stale action before adding a maker or generating a notification. Unavailable makers stay out of the list. When none remain visible, the owner can still disable sharing.
 
 Run CustomerFavoritesTest with `FAVORITES_FIXTURES=1` after the Vite build, then run `node scripts/qa/marketplace-favorites.mjs`. The browser script uses local fixtures and substitutes for writes, clipboard and device sharing. HTTP tests verify access, ranking, private choices, stale actions and link revocation.
+
+Circles & friends opens Top 8 directly, even when the shopper also has saved products. Your circles puts invitations first and shows joined circles and pending requests for the member’s current profiles. Open a joined circle at its discussion. Friends alerts and changes open the Friends panel. Public circle listings never include a visitor’s membership state.
+
+Build Vite and run SocialNetworkTest with `SOCIAL_HUB_FIXTURES=1`, then run `node scripts/qa/marketplace-social-hub.mjs` for the phone and desktop journey. The HTTP tests accept the real invitation with isolated records and verify which profiles can see it. The browser uses test responses and never sends a live invitation.
 
 ## Following local makers and markets
 
 Guests can browse makers or sign in to return to Following. The fixed destination survives password, email, password setup and Facebook sign-in. It never follows a maker on its own. A block by either person filters both Community feeds and the sidebar before pagination. It also excludes shops where the other person is an active member from suggestions and prevents a stale Follow button from adding them. Unfollow remains available.
 
-Following opens local suggestions when empty. A shopper can follow several makers, undo a selection or retry an interrupted request. See posts and the Following tab open the chronological feed. Find makers returns to the picker. Default suggestions skip existing follows. A direct search shows existing follows as checked. No private town is added to the URL. The desktop sidebar links to the member’s followed shops. Without JavaScript each follow opens Following immediately.
+Following opens local suggestions when empty. A shopper can follow several makers, undo a selection or retry an interrupted request. See posts and the Following tab open the chronological feed. Find makers & markets returns to the picker. Default maker suggestions skip existing follows. A direct search shows existing follows as checked. No private town is added to the URL. The desktop sidebar links to the member’s followed shops. Without JavaScript each follow opens Following immediately.
+
+The same picker shows up to two upcoming markets. Default suggestions match the public address to the shopper’s saved town and state, when provided. An explicit search can also match a market or venue name. Earlier dates from a different town or state, cancelled dates and repeated dates at the same venue do not crowd out eligible markets. Following from the card opens the existing chronological feed and stays separate from attendance, saved event reminders and notification preferences.
 
 Use **Set your town** in the picker to save the town to your private profile and refresh local suggestions. The form updates the same town as Account → Profile. Saving a town leaves the rest of the profile, follows and feed order intact.
+
+The public maker directory offers **New shops** based on creation and approval in the last 30 days. Signed-in shoppers with a saved town can use **My town** without putting that town into the URL. Sparse searches show a separate short list of new makers, local first when a town is saved. Cards use the maker’s public cover or a photo from an approved product. Following from the directory returns to the same search and card. The directory and suggestions omit shops attached to a blocked person.
+
+Run MarketplaceTest with MAKER_DIRECTORY_FIXTURES=1, then run node scripts/qa/marketplace-makers-directory.mjs. The browser uses isolated pages and exercises search, visiting a shop, and returning to the same card after following or unfollowing. HTTP tests verify the writes, authorization, and location filtering.
 
 On a followed market, **See updates** opens the same feed. Public organizer posts appear among maker posts by publication time. Following a venue includes its public dates and recaps. Following an independent event applies to that date. Cancelled, superseded, unpublished and blocked posts are excluded before pagination. Following a market makes no attendance or notification changes.
 
@@ -133,13 +145,17 @@ A shopper can open the item question before the product's JavaScript has loaded.
 
 Build assets and run BasketWatchTest with BASKET_PREVIEW_FIXTURES=1. Set CLIP_QUESTION_ONLY=1 and run `node scripts/qa/marketplace-basket-watch.mjs` to exercise the Short, follow, cancellation, private send, return and original feed position using isolated pages and a local test video.
 
-**Open message** on a private shop alert goes to the exact incoming question or reply, including messages on older pages. The alert keeps message text and the shopper’s name private. On open, resolve the existing notice key in the signed-in recipient’s conversation and confirm current shop ownership when opening as a maker. The conversation highlights the message and clears that alert after rendering it. **Back to alerts** restores the selected filter and page. Existing invitations still open the thread, and a deleted message or lost permission returns to alerts with a short explanation.
+**Open message** on a private shop alert goes to the exact incoming question or reply, including messages on older pages. Product questions show the item and option in the recipient’s alert. The alert keeps message text and the shopper’s name private. On open, resolve the existing notice key in the signed-in recipient’s conversation and confirm current shop ownership when opening as a maker. The conversation highlights the message and clears that alert after rendering it. **Back to alerts** restores the selected filter and page. Existing invitations still open the thread, and a deleted message or lost permission returns to alerts with a short explanation.
 
 **Reply to question** in a maker’s inbox keeps the original item with the answer. The shopper can open **View question** from that answer to jump to the original message, even after the conversation spans several pages. The link stays inside the private conversation and leaves other alerts unread.
 
 The original question shows **View latest reply** when the shop has answered that specific question. It opens the linked reply on its actual history page. An ordinary chat message does not become an answer. If the latest reply is removed, the question links to the previous linked reply when one exists. Opening an unavailable reply leaves other alerts unread. Build Vite and run `BringToMarketTest` with `MARKETPLACE_LINKED_REPLY_FIXTURES=1`, then run `node scripts/qa/marketplace-linked-replies.mjs` to check the two directions on phone and desktop.
 
+When a private product question starts from a Short, the focused question and its linked replies offer **Watch original Short**. Opening an alert in a fresh tab brings the answer into view within the message list and keeps the maker and Back to alerts visible. Only the public video, edition and exact tag are saved with the private question. If the edition changes, the tag disappears, or the viewer blocks the maker, the conversation remains readable and the video link disappears. The public link contains no conversation details. Playback time and feed position stay in the original tab.
+
 Run MakerConversationsTest for an older reply, a prefetched page, retries, separate unread counts and lost access. BasketWatchTest covers the item-linked question and the separate return to video.
+
+Renaming a still-public product leaves **Watch original Short** on its linked question and reply. The message keeps the item name shown at the time of the question. Delisting the item, removing its tag or replacing the published Short edition removes the shortcut and keeps the message readable.
 
 ## Opening video notifications
 
@@ -155,6 +171,8 @@ Ask, Like and Report reopen the relevant control. The shopper must still type an
 
 Run BasketWatchTest with BASKET_PREVIEW_FIXTURES=1 after building Vite. CLIP_LOGIN_ONLY=1 runs the focused sign-in trips in scripts/qa/marketplace-basket-watch.mjs. CLIP_LOGIN_OUTPUT selects a local capture prefix. The player uses a synthetic clip and the browser intercepts account writes. Application tests verify real records in an isolated database.
 
+If a session ends while saving an item, liking a product or following in Shorts, **Sign in again** reopens the product or the same Short. The same tab restores the selected item and playback position when the edition still matches. After sign-in, choose the action again. A still-active account can return directly with fresh controls. If the selected item disappears from the Short, the shop shows its current availability. Run the browser test with `CLIP_EXPIRY_ONLY=1` to exercise failed requests, sign-in and explicit retry.
+
 ## Saving a connected store option from Shorts
 
 A public Shopify option uses one private favorite across the clip, product and saved list. The catalog source, maker, store domain and variant must match exactly one public selection. Unmatched video items keep their own tag. Older saved tags resolve to their current public selection without a write. Removing that option also clears matching older bookmarks for that shopper.
@@ -167,9 +185,9 @@ Build Vite and run BasketWatchTest, CommunityTest and VideoCommentsTest with `BA
 
 ## Returning from a featured item
 
-The product drawer gives each reviewed option its own price, product button and private save. Save privately bookmarks that item. It does not follow the shop, add to the public discussion or select another finish. The listing links back to the video for same-site visits. Browser Back reopens the selected tag with a fresh check. A failed request offers a retry. A missing option leads back to the shop.
+The product drawer checks current options every time it opens, including on Browser Back. The maker’s shop stays accessible during the check, after a failed request and when the option is missing. A valid timed tag switches to a compact view of that product and its tagged options. The full Shop drawer keeps the maker link. Each current option has its own price, product button and private bookmark. Favorites shows the exact saved option. The listing links back to the video for same-site visits.
 
-An immediate return uses the player's browser history entry and checks the clip and edition. It carries no new watch-library preference, public timestamp or save state in shared links. The player respects reduced motion, data saving and autoplay limits. A paused video stays paused. A playing tag resumes on closing the drawer where supported. The Community or Watch card is the next return destination in the design preview.
+An immediate return uses the player's browser history entry when available. The fallback opens the exact Short and keeps valid maker, playlist and theme filters. Both paths recheck the clip and edition. Playback state stays out of shared links. The player respects reduced motion, data saving and autoplay limits. Opening the shop pauses playback. Closing it resumes a playing clip where supported, and a clip that was already paused stays paused. From the player, Back returns to the Community or Watch card.
 
 A guest opening a tagged marketplace item can sign in or create an account. The public listing ID travels through the password, email or provider flow. After authentication the server checks the current listing and maker and uses the current slug. An unavailable listing returns to Shop. A separate tap is required to save or like. This handoff has no effect on checkout or the shopper's default workspace.
 
@@ -181,13 +199,15 @@ Build Vite and run BasketWatchTest, ClipShopTest, CustomerFavoritesTest, VideoCo
 
 ## Shorts questions and replies
 
-In a Short, Ask opens the discussion without leaving the player. The consent checkbox and Send button appear while composing. The public name is optional. Expand community rules for details. A successful submission shows its moderation status and offers My contributions or Back to video. Drafts stay in the open page only. Closing and reopening the sheet keeps unsent text. Reloading the page discards it.
+In a Short, Ask opens the discussion without leaving the player. The consent checkbox and Send button appear while composing. The public name is optional. Expand community rules for details. A successful submission shows its moderation status and offers My contributions or Back to video. Closing and reopening the sheet keeps unsent text in the open page. If a send is interrupted, the same tab can restore it for 20 minutes after a reload or sign-in. Only the original account and video edition can restore it. The shopper must confirm the rules again and can discard the draft.
 
 Keep the request key until confirmation. A retry with different text, author, parent, public name or edition cannot silently succeed. Approval, hiding, withdrawal, member blocks and alert preferences remain server decisions. A reply notification points to the specific answer even when newer comments have pushed it to another page.
 
 Open **Video alerts** on a question or reply notification to mute that video's new comments and replies. **Notifications → Alert settings** lets a member restore individual videos, switch all video alerts on or off, or open text preferences. A mute applies to the video across editions and preserves follows, visible discussions, prior alerts and order messages. Restoring video alerts delivers future activity. The return study counts an enrolled member once if they have a mute or all video alerts switched off.
 
 Build Vite and run BasketWatchTest and VideoCommentsTest with BASKET_PREVIEW_FIXTURES=1, then run `node scripts/qa/marketplace-basket-watch.mjs`. Use only disposable test data. Browser checks simulate an interrupted send and return to a server-rendered, approved answer. HTTP tests exercise the actual writes and moderation. No live alerts are sent.
+
+Build Vite and run BasketWatchTest and VideoCommentsTest with BASKET_PREVIEW_FIXTURES=1, then run `node scripts/qa/marketplace-basket-watch.mjs`. Use only disposable test data. CLIP_COMMENT_RECOVERY_ONLY=1 runs the interrupted send, reload, account and edition checks. HTTP tests exercise the actual writes and moderation. No live alerts are sent.
 
 ## Shop rewards and marketplace sales
 
@@ -375,6 +395,8 @@ Build Vite, run CommunityTest with STORY_REPAIR_FIXTURES=1, then run node script
 
 A guest can sign in from a post, comment box or reply heart. After sign-in, check visibility and blocks for that member. A reply link recalculates the current page. An unavailable discussion returns to Community. Opening the destination does not add a reaction or submit a comment.
 
+Opening comments or a journal from an older feed page gives the discussion a link back to that page and post. Following uses the same chronological cursor after the return. If the post has been withdrawn or the viewer loses access, the page gives them a way back to the same feed position without rendering the post. Shared links stay independent of a reader’s feed and all content is checked again for the current visitor.
+
 To reproduce locally, build Vite assets, run CommunityTest with DISCUSSION_LOGIN_FIXTURES=1, then run `node scripts/qa/marketplace-discussion-login.mjs`. The browser follows a simulated sign-in using the rendered forms. HTTP tests cover password retries, email links, simulated Facebook signup and a repeated comment submission.
 
 ## Comments and recognition
@@ -438,4 +460,8 @@ A personal block works in both directions while signed in. Filter authors and th
 
 Private members can manage their own personal blocks from a public profile and the Friends tab without enabling discovery. Unblocking leaves prior friendships disconnected. Public content remains available to guests. Authors retain their own history and withdrawal controls. Moderator review and maker-to-maker connections have separate permissions.
 
+While signed in, Watch, Shorts recommendations, and home, maker and market media shelves exclude videos from shops with an active member involved in a personal block. Watch later hides these videos without deleting the original bookmarks. Storage and privacy links to the member’s existing block controls. Explicit public and shared video links still open, with the same signed-in discussion rules.
+
 Build Vite, run CommunityTest, SocialNetworkTest and VideoCommentsTest with BLOCK_FIXTURES=1, then run node scripts/qa/marketplace-blocks.mjs. PHP covers persistence, visibility, blocked submissions and unblocking. The browser submits to isolated fixtures and checks the controls and the return to Friends on four screen widths.
+
+Run WatchLibraryTest with `WATCH_BLOCK_FIXTURES=1` and then `node scripts/qa/marketplace-watch-blocks.mjs` to exercise the video shelves, Watch later and the block settings link.

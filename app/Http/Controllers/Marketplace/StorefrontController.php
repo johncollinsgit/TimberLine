@@ -20,6 +20,7 @@ use App\Services\Marketplace\HostedShopBag;
 use App\Services\Marketplace\MakerCommunity;
 use App\Services\Marketplace\MakerFollows;
 use App\Services\Marketplace\MarketConnections;
+use App\Services\Marketplace\MarketFollows;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCheckout;
 use App\Services\Marketplace\MarketplaceFeed;
@@ -47,7 +48,7 @@ class StorefrontController extends Controller
         $identity = $access->identity($request);
         $discovery = app(PublicDiscovery::class);
         $products = app(HomeProducts::class)->cards($request, $identity, $term);
-        [$videos] = $discovery->videos($term, limit: 8);
+        [$videos] = $discovery->videos($term, limit: 8, viewer: $identity);
         $markets = $discovery->markets($term, limit: 8);
         $makers = $discovery->makers($term, limit: 8);
         $savedListings = $identity ? DB::table('marketplace_product_preferences')
@@ -95,7 +96,9 @@ class StorefrontController extends Controller
             $starting = $following && $identity && $firstPage
                 && ($posts->isEmpty() || $request->query('find') === '1');
             $near = $starting ? trim($request->validate(['near' => 'nullable|string|max:100'])['near'] ?? '') : '';
-            $makers = $starting ? $feed->firstFollows($identity, $near)
+            $town = $starting && $near === '' ? $feed->suggestionTown($identity) : '';
+            $marketSuggestions = $starting ? app(MarketFollows::class)->suggestions($identity, $near !== '' ? $near : $town, $near !== '') : collect();
+            $makers = $starting ? $feed->firstFollows($identity, $near, $town)
                 : Maker::query()->where('status', 'approved')
                     ->when($identity, fn ($q) => $q->whereNotIn('id', app(MakerCommunity::class)->blockedShops($identity)))
                     ->when($following, fn ($query) => $query->whereIn('id', DB::table('marketplace_maker_follows')
@@ -107,7 +110,7 @@ class StorefrontController extends Controller
             $localAd = ! $following && $firstPage && $posts->isNotEmpty()
                 ? app(\App\Services\Marketplace\MarketplaceLocalAds::class)->placement($request) : null;
             $authors = $identity ? app(\App\Services\Marketplace\CommunityAuthors::class)->postChoices($identity) : collect();
-            $response = response()->view('marketplace.stories', $data + compact('makers', 'localAd', 'authors', 'starting', 'near', 'firstPage'));
+            $response = response()->view('marketplace.stories', $data + compact('makers', 'marketSuggestions', 'localAd', 'authors', 'starting', 'near', 'firstPage'));
         }
 
         return $response->header('Cache-Control', 'private, no-store')->header('Vary', 'Accept');
@@ -194,11 +197,11 @@ class StorefrontController extends Controller
     {
         $identity = $access->identity($request);
 
-        $term = trim($request->validate(['q' => 'nullable|string|max:100'])['q'] ?? '');
+        $filters = $request->validate(['q' => 'nullable|string|max:100', 'view' => 'nullable|in:all,new,local']);
+        $directory = app(PublicDiscovery::class)->makerDirectory(trim($filters['q'] ?? ''), $filters['view'] ?? 'all', $identity);
 
         return response()->view('marketplace.makers', [
-            'makers' => app(PublicDiscovery::class)->matchingMakers($term)
-                ->orderBy('name')->orderBy('id')->paginate(8)->appends(['q' => $term ?: null]),
+            ...$directory,
             'identity' => $identity,
             'followedMakers' => $identity ? DB::table('marketplace_maker_follows')->where('identity_id', $identity->id)->pluck('maker_id')->flip() : collect(),
         ])->header('Cache-Control', 'private, no-store');
@@ -297,7 +300,6 @@ class StorefrontController extends Controller
         $businesses = $profile->businesses($maker);
         $makers = [$maker->id, ...$businesses->pluck('id')->all()];
         $bio = $profile->biography($maker);
-        $videos = MakerVideo::published()->whereIn('maker_id', $makers)->with('maker')->orderByDesc('publish_at')->limit(6)->get();
         $listings = $this->listings()->whereIn('maker_id', $makers)->latest('id')->paginate(12)->appends(['section' => 'products'])->fragment('maker-goods');
         $storeGoods = $listings->currentPage() === 1
             ? app(EditorialShopCatalog::class)->items()->whereIn('maker_slug', [$maker->slug, ...$businesses->pluck('slug')->all()])
@@ -306,6 +308,8 @@ class StorefrontController extends Controller
         // Render only public profile content without mutating the owner's session.
         $visitor = $request->boolean('visitor');
         $identity = $visitor ? null : $access->identity($request);
+        $videos = MakerVideo::published()->withoutBlockedShops($identity)
+            ->whereIn('maker_id', $makers)->with('maker')->orderByDesc('publish_at')->limit(6)->get();
         if ($visitor) {
             $listings->appends(['visitor' => 1]);
         }
@@ -332,7 +336,9 @@ class StorefrontController extends Controller
         abort_unless($identity, 403);
         $context = $request->validate(['following' => 'required|boolean', 'feed' => 'sometimes|in:all,following',
             'posts' => 'sometimes|integer|min:1', 'post_anchor' => ['sometimes', 'regex:/^post-(maker|video|listing)-[0-9]+$/D'],
-            'after' => ['sometimes', 'regex:/^[A-Za-z0-9_-]{1,250}$/D']]);
+            'after' => ['sometimes', 'regex:/^[A-Za-z0-9_-]{1,250}$/D'],
+            'directory' => 'sometimes|array:view,q,page', 'directory.view' => 'nullable|in:all,new,local',
+            'directory.q' => 'nullable|string|max:100', 'directory.page' => 'nullable|integer|min:1']);
         if ($request->boolean('following')) {
             abort_if(app(MakerCommunity::class)->blockedShops($identity)->where('maker_id', $maker->id)->exists(), 404);
             app(MakerFollows::class)->follow($identity, $maker);
@@ -342,6 +348,16 @@ class StorefrontController extends Controller
 
         if ($request->expectsJson()) {
             return response()->json(['selected' => $request->boolean('following')])->header('Cache-Control', 'private, no-store');
+        }
+
+        if (isset($context['directory'])) {
+            $directory = $context['directory'];
+
+            return redirect()->route('marketplace.public.makers', array_filter([
+                'view' => ($directory['view'] ?? 'all') !== 'all' ? $directory['view'] : null,
+                'q' => trim($directory['q'] ?? ''),
+                'page' => ($directory['page'] ?? 1) > 1 ? $directory['page'] : null,
+            ], fn ($value) => $value !== null && $value !== ''))->withFragment('maker-'.$maker->id);
         }
 
         if (isset($context['feed'])) {

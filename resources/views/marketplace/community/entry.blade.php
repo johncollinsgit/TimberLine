@@ -1,6 +1,7 @@
 @php
     $storyLikes = (int) $entry->likes_count;
     $storyComments = (int) $entry->replies_count;
+    $storyUrl = route('marketplace.public.community.show', ['entry' => $entry->id, ...($storyPosition ?? [])]);
 @endphp
 <article class="community-entry{{ $entry->parent_id ? ' community-reply' : '' }}" id="community-{{ $entry->id }}">
     <header class="community-byline">
@@ -25,7 +26,7 @@
             @include('marketplace.partials.top-comment', ['candidate' => $entry->id])
         @else
             <small>{{ isset($profilePerson) ? 'Public' : match($entry->actor_kind) { 'maker' => 'Maker', 'market' => 'Market organizer', default => 'Community member' } }} ·
-                <a href="{{ route('marketplace.public.community.permalink', $entry->id) }}" aria-label="Open post from {{ $entry->published_at->format('M j, Y') }}"><time datetime="{{ $entry->published_at->toIso8601String() }}">{{ $entry->published_at->format('M j, Y') }}</time></a>
+                <a href="{{ !empty($storyPosition) ? $storyUrl : route('marketplace.public.community.permalink', $entry->id) }}" aria-label="Open post from {{ $entry->published_at->format('M j, Y') }}"><time datetime="{{ $entry->published_at->toIso8601String() }}">{{ $entry->published_at->format('M j, Y') }}</time></a>
             </small>
         @endif
         </div>
@@ -73,7 +74,7 @@
         @if($viewer)</button></form>@else</a>@endif
         @endif
         @unless($entry->parent_id)
-            <a class="text-link story-comment" aria-label="Comments" aria-description="{{ $storyComments }} {{ Str::plural('comment', $storyComments) }}" href="{{ route('marketplace.public.community.show', $entry->id) }}#comments">
+            <a class="text-link story-comment" aria-label="Comments" aria-description="{{ $storyComments }} {{ Str::plural('comment', $storyComments) }}" href="{{ $storyUrl }}#comments">
                 @include('marketplace.partials.story-action-icon', ['actionIcon' => 'comment'])
                 <span class="story-action-label">Comment</span><span data-comment-count data-count="{{ $storyComments }}">{{ number_format($storyComments) }}</span>
             </a>

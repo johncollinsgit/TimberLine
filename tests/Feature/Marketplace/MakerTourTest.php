@@ -46,11 +46,12 @@ it('keeps the shop story in About and presents real market photos, date order an
         $this->withVite();
     }
     $home = $this->get($this->base)->assertOk()->assertSee('modern-forestry-story-cover.webp')
-        ->assertSee('Maker highlights')->assertSee('About Modern Forestry')->assertSee('John and Sarah Collins founded')
+        ->assertSee('Maker highlights')->assertSeeText('About Modern Forestry')->assertSeeText('John and Sarah Collins founded')
         ->assertDontSee('Shop products')->assertSee('Share profile')->assertSee('/watch/clips');
     $shop = $this->get($this->base.'?section=products')->assertOk()->assertSee('Christmas Garland')
-        ->assertDontSee('John and Sarah Collins founded')->assertDontSee('Maker highlights');
-    $tour = $this->get($this->base.'?section=markets')->assertOk()->assertDontSee('John and Sarah Collins founded')
+        ->assertSee('<meta property="og:description" content="John and Sarah Collins founded', false)
+        ->assertDontSeeText('John and Sarah Collins founded')->assertDontSee('Maker highlights');
+    $tour = $this->get($this->base.'?section=markets')->assertOk()->assertDontSeeText('John and Sarah Collins founded')
         ->assertSeeInOrder(['Swamp Rabbit Holiday Flea', 'Bavarian Holiday Fest', 'Very Merry Christmas Market', 'Pendleton Christkindlmarkt'])
         ->assertSee('Greenville, SC')->assertSee('10 am – 3 pm EST')->assertSee('pendleton-farmers-hall.webp')
         ->assertSee('CC BY-SA 3.0')->assertSee('pouring-candles.webp')->assertDontSee('Private roster notes')

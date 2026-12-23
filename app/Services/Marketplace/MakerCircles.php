@@ -4,6 +4,7 @@ namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class MakerCircles
@@ -27,6 +28,26 @@ class MakerCircles
     {
         return $this->circles()->whereIn('id', DB::table('marketplace_circle_members')->where(['actor_kind' => $kind, 'actor_id' => $id, 'status' => 'member'])->select('circle_id'))
             ->orderBy('name')->get();
+    }
+
+    public function forActors(Collection $actors): Collection
+    {
+        if ($actors->isEmpty()) {
+            return collect();
+        }
+
+        return DB::table('marketplace_circle_members as seat')
+            ->joinSub($this->circles()->select(['id', 'name']), 'circle', 'circle.id', '=', 'seat.circle_id')
+            ->whereIn('seat.status', ['member', 'invited', 'requested'])
+            ->where(function ($query) use ($actors) {
+                foreach ($actors->keys() as $actor) {
+                    [$kind, $id] = explode(':', $actor);
+                    $query->orWhere(fn ($seat) => $seat->where(['seat.actor_kind' => $kind, 'seat.actor_id' => (int) $id]));
+                }
+            })
+            ->orderByRaw("CASE seat.status WHEN 'invited' THEN 0 WHEN 'member' THEN 1 ELSE 2 END")
+            ->orderBy('circle.name')->orderBy('circle.id')
+            ->get(['circle.id', 'circle.name', 'seat.actor_kind', 'seat.actor_id', 'seat.status']);
     }
 
     public function create(int $maker, string $name, string $intro): int

@@ -8,11 +8,14 @@
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @if($publicMarket && View::hasSection('public-share'))
+        @yield('public-share')
+    @else
+        <meta name="description" content="{{ ($basketPreview ?? false) ? 'Find markets. Discover makers. Shop small.' : 'Meet independent makers, watch them work and shop at markets across Upstate South Carolina, western North Carolina and north Georgia.' }}">
+    @endif
     @if($basketPreview ?? false)
-        <meta name="description" content="Find markets. Discover makers. Shop small.">
         <title>@yield('title', 'Shop small') — Maker &amp; Basket</title>
     @else
-        <meta name="description" content="Meet independent makers, watch them work and shop at markets across Upstate South Carolina, western North Carolina and north Georgia.">
         <title>@yield('title', 'The maker market') — Markets & Makers</title>
     @endif
     @unless($basketPreview ?? false)
@@ -21,7 +24,7 @@
     @if($publicMarket && (! ($basketPreview ?? false) || \App\Services\Marketplace\MarketplaceBrand::live()))
         @include('marketplace.partials.app-head')
         @if(request()->routeIs('marketplace.public.home', 'marketplace.public.join*', 'marketplace.public.sell'))
-            @include('marketplace.partials.share-preview', ['audience' => request()->routeIs('marketplace.public.sell') ? 'maker' : ($role ?? null)])
+            @include('marketplace.partials.share-preview', ['audience' => request()->routeIs('marketplace.public.sell') ? 'maker' : ($role ?? null), 'share' => request()->routeIs('marketplace.public.home') ? ['url' => route('marketplace.public.home')] : []])
         @endif
     @endif
     @vite(['resources/css/marketplace.css', 'resources/js/marketplace-mobile-menu.js'])

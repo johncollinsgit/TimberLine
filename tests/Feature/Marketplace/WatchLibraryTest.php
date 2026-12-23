@@ -6,6 +6,8 @@ use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\VideoCatalogSource;
 use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
@@ -55,6 +57,7 @@ it('checks every queued ID against publication, maker and file availability with
     $this->other->update(['status' => 'suspended']);
     $ids = [$second->id, $hidden->id, $first->id, $secret->id, $future->id, $broken->id, 1000];
     $this->postJson($this->host.'/library', compact('ids'))->assertOk()->assertJsonCount(2, 'videos')
+        ->assertJsonCount(5, 'unavailable')
         ->assertJsonPath('videos.0.title', 'Handles')->assertJsonPath('videos.1.revision', 4)
         ->assertDontSee('source_path')->assertDontSee('private/raw.mp4')->assertDontSee('render_path')->assertDontSee('Private studio');
     $this->postJson($this->host.'/library', ['ids' => range(1, 49)])->assertUnprocessable();
@@ -81,6 +84,73 @@ it('offers relevant full-length recommendations and separate browser storage sco
     $this->withSession(['marketplace_identity' => $viewer->id])->get($this->host)->assertOk()->assertDontSee('data-scope="guest"', false)->assertDontSee('private-watch@example.test');
     expect($primary->refresh()->views)->toBe(0);
 });
+
+it('applies a personal block to video discovery and the watch queue before paginating', function (string $side) {
+    config(['marketplace.basket_design_preview' => true]);
+    $viewer = Identity::create(['email' => 'watcher@example.test', 'active' => true]);
+    $host = Identity::create(['email' => 'paper-studio@example.test', 'active' => true]);
+    $otherMember = Identity::create(['email' => 'watch-neighbor@example.test', 'active' => true]);
+    DB::table('marketplace_social_people')->insert([
+        ['identity_id' => $viewer->id, 'public_name' => 'Watch Neighbor', 'discoverable' => $side === 'maker'],
+        ['identity_id' => $host->id, 'public_name' => 'Paper Studio', 'discoverable' => true],
+    ]);
+    \App\Models\Marketplace\Membership::create(['maker_id' => $this->other->id, 'identity_id' => $host->id, 'role' => 'owner', 'active' => true]);
+    $market = Market::create(['name' => 'Workshop Saturday', 'slug' => 'workshop-saturday', 'status' => 'published',
+        'address' => 'Easley, SC', 'starts_at' => now()->addWeek(), 'ends_at' => now()->addDays(8), 'created_by' => \App\Models\User::factory()->create()->id]);
+    $studio = ['format' => 'long', 'studio_options' => ['market_id' => $market->id]];
+    $visible = watchFixtureFilm($this->maker, 'Clay at the wheel', $studio);
+    $blocked = watchFixtureFilm($this->other, 'Paper flower workshop', $studio);
+    $ids = [$blocked->id, $visible->id];
+    foreach (range(1, 7) as $index) {
+        watchFixtureFilm($this->maker, 'Clay Short '.$index);
+        watchFixtureFilm($this->other, 'Paper Short '.$index);
+    }
+
+    $export = $side === 'viewer' && getenv('WATCH_BLOCK_FIXTURES');
+    $directory = storage_path('framework/testing/basket-review');
+    if ($export) {
+        $this->withVite();
+        File::ensureDirectoryExists($directory);
+    }
+    $this->withSession(['marketplace_identity' => $viewer->id]);
+    $before = $this->get($this->host)->assertOk()->assertSeeText($blocked->title)->assertSeeText($visible->title);
+    $beforeLibrary = $this->postJson($this->host.'/library', compact('ids'))->assertJsonCount(2, 'videos');
+    [$blocker, $target] = $side === 'viewer' ? [$viewer, $host] : [$host, $viewer];
+    $friend = route('marketplace.public.social.friend', ['person', $target->id]);
+    $this->withSession(['marketplace_identity' => $blocker->id])
+        ->post($friend, ['actor' => 'person:'.$blocker->id, 'action' => 'block'])->assertRedirect();
+
+    session()->forget('status');
+    $this->withSession(['marketplace_identity' => $viewer->id]);
+    $after = $this->get($this->host)->assertOk()->assertSeeText($visible->title)->assertDontSeeText($blocked->title)
+        ->assertDontSeeText('Paper Short 7')->assertSee('Manage blocks')
+        ->assertSee(route('marketplace.public.social.hub').'#connections', false);
+    $afterLibrary = $this->postJson($this->host.'/library', compact('ids'))->assertJsonCount(1, 'videos')
+        ->assertJsonPath('videos.0.id', $visible->id)->assertJsonPath('unavailable', [])->assertDontSee($blocked->title);
+    $shorts = $this->get($this->host.'/clips')->assertOk()->assertSeeText('Clay Short 7')
+        ->assertDontSeeText('Paper Short')->assertDontSeeText('Clay Short 1');
+    expect($shorts->viewData('videos'))->toHaveCount(6);
+    $this->get($shorts->viewData('videos')->nextPageUrl())->assertOk()->assertSeeText('Clay Short 1')->assertDontSeeText('Paper Short');
+    $this->get($this->host.'/'.$visible->id)->assertOk()->assertDontSeeText($blocked->title);
+    $this->get($this->host.'/'.$blocked->id)->assertOk()->assertSeeText($blocked->title);
+    $this->get(route('marketplace.public.home'))->assertOk()->assertDontSeeText($blocked->title)->assertDontSeeText('Paper Short');
+    $this->get(route('marketplace.public.maker', $this->other->slug))->assertOk()->assertDontSeeText($blocked->title);
+    $this->get(route('marketplace.public.markets.media', $market->slug))->assertOk()
+        ->assertSeeText($visible->title)->assertDontSeeText($blocked->title);
+    $manage = $this->get(route('marketplace.public.social.hub'))->assertOk();
+    if ($export) {
+        foreach (compact('before', 'after', 'beforeLibrary', 'afterLibrary', 'manage') as $name => $fixture) {
+            File::put($directory.'/watch-block-'.$name, $fixture->getContent());
+        }
+    }
+    $this->withSession(['marketplace_identity' => $otherMember->id])->get($this->host)->assertOk()->assertSeeText($blocked->title);
+    $this->flushSession();
+    $this->get($this->host)->assertOk()->assertSeeText($blocked->title)->assertDontSee('Manage blocks');
+    $this->withSession(['marketplace_identity' => $blocker->id])
+        ->post($friend, ['actor' => 'person:'.$blocker->id, 'action' => 'unblock'])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $viewer->id])->get($this->host)->assertOk()->assertSeeText($blocked->title);
+    Http::assertNothingSent();
+})->with(['viewer', 'maker']);
 
 it('opens the same muted viewer with optional captions from Clips, Shorts and a shared film', function () {
     $captions = "WEBVTT\n\n00:00.000 --> 00:01.500\nThe clay.";

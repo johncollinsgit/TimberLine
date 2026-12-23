@@ -980,7 +980,9 @@ test('member blocks apply to discussions, photos, replies and old links in both 
     $this->get($this->community.'/featured/'.$theirPost->id.'/photo')->assertNotFound();
     $this->get($link($theirPost).'/photo')->assertNotFound();
     $this->getJson($link($theirPost))->assertNotFound();
-    $this->get($link($orphan))->assertNotFound();
+    $this->get($link($orphan))->assertNotFound()->assertSeeText('This discussion is unavailable')->assertDontSeeText($orphan->body);
+    $this->get($this->community.'/posts/'.$theirPost->id)->assertNotFound()
+        ->assertHeaderContains('Cache-Control', 'no-store')->assertSeeText('This discussion is unavailable')->assertDontSeeText($theirPost->body);
     $this->postJson($link($orphan).'/like', ['liked' => true])->assertNotFound();
     $this->postJson($link($theirPost).'/like', ['liked' => true])->assertNotFound();
     $this->postJson($this->community.'/posts/'.$theirPost->id.'/comments', ['request_key' => (string) Str::uuid(), 'actor' => 'customer', 'body' => 'A stale reply'])->assertNotFound();

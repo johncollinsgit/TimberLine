@@ -160,14 +160,18 @@ class MakerConversationController extends Controller
         if ($request->input('action') === 'product_send') {
             $data = $request->validate([
                 'product' => 'required|string|max:200', 'stamp' => 'required|string|size:64', 'request_id' => 'required|uuid',
-                'quantity' => 'nullable|integer|between:1,999', 'body' => 'required|string|max:2000',
+                'quantity' => 'nullable|integer|between:1,999', 'body' => 'required|string|max:2000', 'clip_source' => 'nullable|string|max:50',
             ]);
             $message = DB::transaction(function () use ($shopper, $id, $data) {
                 $this->conversations->lockShopper($shopper->id);
                 $maker = $this->conversations->recipients($shopper)->lockForUpdate()->findOrFail($id);
-                $item = app(ConversationProducts::class)->preview($shopper, $maker, $data['product'], true);
+                $references = app(ConversationProducts::class);
+                $item = $references->preview($shopper, $maker, $data['product'], true);
                 if (! $item || ! hash_equals($item['stamp'], $data['stamp'])) {
                     throw ValidationException::withMessages(['product' => 'The item changed. Review it before sending your question.']);
+                }
+                if ($references->sourceClip($shopper, $maker, $item, $data['clip_source'] ?? null)) {
+                    $item['clip_source'] = $data['clip_source'];
                 }
 
                 return $this->conversations->send($shopper->id, $id, false, $data, $item);
@@ -271,7 +275,9 @@ class MakerConversationController extends Controller
             && Identity::whereKey($shopper)->where('active', true)->exists();
 
         $products = $thread ? $references->forMessages($maker, $thread->id, $messages->pluck('id')) : [];
-        if (! $fromMaker && $focused && ($original = $products[$focused]['question_message_id'] ?? null)) {
+        $source = ! $fromMaker && $focused ? ($products[$focused] ?? null) : null;
+        $sourceClip = $source ? $references->sourceClip($reader, $maker, $source, $source['clip_source']) : null;
+        if ($original = $source['question_message_id'] ?? null) {
             request()->attributes->set('study_private_reply', ['question' => $original, 'reply' => $focused]);
         }
         $questions = $thread && ! $fromMaker ? $messages->getCollection()
@@ -286,7 +292,7 @@ class MakerConversationController extends Controller
         ];
 
         $replyUnavailable = $replyRequested && ! $replyFocus;
-        $response = $this->page('maker-conversation', compact('maker', 'thread', 'fromMaker', 'follow', 'messages', 'name', 'displayName', 'canSend', 'marketRequest', 'question', 'products', 'focused', 'alertFilters', 'questionFocus', 'reply', 'replyId', 'latestReplies', 'replyFocus', 'replyUnavailable'));
+        $response = $this->page('maker-conversation', compact('maker', 'thread', 'fromMaker', 'follow', 'messages', 'name', 'displayName', 'canSend', 'marketRequest', 'question', 'products', 'focused', 'alertFilters', 'questionFocus', 'reply', 'replyId', 'latestReplies', 'replyFocus', 'replyUnavailable', 'sourceClip'));
 
         // The ordinary product question uses a same-origin referrer for its same-tab video return.
         return $focused || $replyRequested ? $response->header('Referrer-Policy', 'no-referrer') : $response;

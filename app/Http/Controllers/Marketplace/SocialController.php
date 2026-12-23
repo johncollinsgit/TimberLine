@@ -33,14 +33,15 @@ class SocialController extends Controller
         $viewer = $this->access->identity($request);
         $actors = $this->social->actors($viewer);
         $selected = $request->validate(['as' => 'nullable|string|max:48', 'q' => 'nullable|string|max:100']);
-        $actor = $selected['as'] ?? $actors->keys()->first();
-        $circles = $this->groups->circles()->orderBy('name')->paginate(16, ['*'], 'circles')->withQueryString();
+        $actor = $actors->has($selected['as'] ?? '') ? $selected['as'] : $actors->keys()->first();
+        $myCircles = $this->groups->forActors($actors);
+        $circles = $this->groups->circles()->whereNotIn('id', $myCircles->pluck('id')->unique())
+            ->orderBy('name')->paginate(16, ['*'], 'circles')->withQueryString();
         $founders = Maker::whereIn('id', $circles->pluck('founder_maker_id'))->get(['id', 'name', 'slug', 'image_url', 'status', 'private_details'])->keyBy('id');
         $search = trim($selected['q'] ?? '');
         $people = collect();
         $edges = collect();
         $names = collect();
-        $invitations = collect();
         if ($actor) {
             abort_unless($viewer, 403);
             [$kind,$id] = $this->social->actingAs($viewer, $actor);
@@ -50,7 +51,6 @@ class SocialController extends Controller
                 return $e->$mine || ((! $e->low_blocked && ! $e->high_blocked) && ($e->requested_by || $e->accepted));
             });
             $names = $this->social->names($kind, $edges->keys());
-            $invitations = $this->groups->circles()->whereIn('id', DB::table('marketplace_circle_members')->where(['actor_kind' => $kind, 'actor_id' => $id, 'status' => 'invited'])->select('circle_id'))->get();
             if ($search !== '' && $kind === 'person') {
                 $people = $this->social->people()->where('p.discoverable', true)->where('p.public_name', 'like', '%'.addcslashes($search, '%_\\').'%')
                     ->where('p.identity_id', '<>', $id)->whereNotIn('p.identity_id', $this->social->edges($kind, $id)->filter(fn ($e) => $e->low_blocked || $e->high_blocked)->keys())->orderBy('p.public_name')->limit(30)->pluck('p.public_name', 'p.identity_id');
@@ -82,7 +82,8 @@ class SocialController extends Controller
             ->when(! empty($choices['posts']), fn ($q) => $q->orderByRaw('CASE WHEN id IN ('.implode(',', array_fill(0, count($choices['posts']), '?')).') THEN 0 ELSE 1 END', $choices['posts']))
             ->latest('published_at')->limit(30)->get(['id', 'body', 'published_at']) : collect();
 
-        return view('marketplace.social.hub', compact('privateBlocks', 'choices', 'pinnedProduct', 'incoming', 'covers', 'highlights', 'cover', 'founderPhotos', 'discovery', 'founders', 'viewer', 'actors', 'actor', 'circles', 'people', 'edges', 'names', 'invitations', 'prefs', 'search'));
+        return response()->view('marketplace.social.hub', compact('privateBlocks', 'choices', 'pinnedProduct', 'incoming', 'covers', 'highlights', 'cover', 'founderPhotos', 'discovery', 'founders', 'viewer', 'actors', 'actor', 'circles', 'myCircles', 'people', 'edges', 'names', 'prefs', 'search'))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     private function covers(CommunityPhotography $photos): array
@@ -223,7 +224,8 @@ class SocialController extends Controller
                 ->with('status', $data['action'] === 'block' ? 'Profile blocked.' : 'Profile unblocked.');
         }
 
-        return redirect()->route('marketplace.public.social.hub', ['as' => $data['actor']])->with('status', 'Friend settings updated.');
+        return redirect()->route('marketplace.public.social.hub', ['as' => $data['actor']])->withFragment('connections')
+            ->with('status', 'Friend settings updated.');
     }
 
     public function report(Request $request, string $kind, int $target, CommunityReports $reports)

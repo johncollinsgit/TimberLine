@@ -1,7 +1,7 @@
 // Use BASKET_PREVIEW_FIXTURES=1 with HomeStoriesTest. Browser writes stay on local fixtures.
 import {chromium, webkit} from '@playwright/test';
 import {readFileSync, statSync} from 'node:fs';
-import {resolve, sep} from 'node:path';
+import {basename, resolve, sep} from 'node:path';
 import assert from 'node:assert/strict';
 
 const origin = 'https://marketsandmakers.test';
@@ -18,7 +18,7 @@ for (const engine of [chromium, webkit]) {
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
         page.setDefaultTimeout(5000);
-        let requests, choices, signedIn, marketMode, marketFollow, timelineMode;
+        let requests, choices, signedIn, marketMode, marketFollow, timelineMode, pickerMarket, pickerRequests, townSaved, withdrawn;
         await page.route('**/*', async route => {
             const request = route.request();
             const url = new URL(request.url());
@@ -38,7 +38,24 @@ for (const engine of [chromium, webkit]) {
             }
             const render = name => route.fulfill({contentType:'text/html; charset=utf-8', body:pageHtml(name)});
             const renderMarket = name => route.fulfill({contentType:'text/html; charset=utf-8', body:marketHtml(name)});
+            if (request.method() === 'POST' && url.pathname === '/account/profile/town') {
+                const form = new URLSearchParams(request.postData());
+                assert.equal(form.get('town'), 'Greenville, SC');
+                townSaved = true;
+                return route.fulfill({contentType:'text/html',body:'<script>location.replace("/stories?feed=following&find=1#feed")</script>'});
+            }
             if (request.method() === 'POST' && /^\/markets\/venues\/market-\d+\/follow$/.test(url.pathname)) {
+                if (request.headers().accept === 'application/json') {
+                    const fields = await new Response(request.postDataBuffer(), {
+                        headers:{'content-type':request.headers()['content-type']},
+                    }).formData();
+                    assert.equal(fields.get('feed'), 'following');
+                    assert.equal(fields.get('date'), url.pathname.match(/market-(\d+)/)[1]);
+                    pickerMarket = fields.get('following') === '1';
+                    pickerRequests.push([...fields]);
+                    if (pickerRequests.length === 1) return route.abort();
+                    return route.fulfill({json:{selected:pickerMarket}});
+                }
                 const fields = new URLSearchParams(request.postData());
                 assert.equal(fields.get('following'), marketFollow ? '0' : '1');
                 marketFollow = !marketFollow;
@@ -55,14 +72,20 @@ for (const engine of [chromium, webkit]) {
                 return route.fulfill({contentType:'text/html',body:'<script>location.replace("/stories?feed=following")</script>'});
             }
             if (request.method() !== 'GET') return route.abort();
+            if (url.pathname === '/start-market-before') return render('market-before');
             if (timelineMode && url.pathname === '/stories') {
                 if (url.searchParams.has('after') && request.headers().accept === 'application/json') return route.fulfill({json:nextTimeline});
-                const stage = url.searchParams.has('after') ? 'stable' : url.searchParams.has('posts') ? 'offset' : 'first';
+                const stage = url.searchParams.has('after') ? (withdrawn ? 'without-post' : 'stable') : url.searchParams.has('posts') ? 'offset' : 'first';
                 const body = pageHtml('timeline-' + stage).replace('<head>',
                     '<head><script>Object.defineProperty(navigator,"connection",{value:{saveData:true}})</script>');
                 return route.fulfill({contentType:'text/html; charset=utf-8',body});
             }
-            if (timelineMode && /^\/community\/posts\/\d+$/.test(url.pathname)) return render('timeline-discussion');
+            if (timelineMode && /^\/community\/posts\/\d+$/.test(url.pathname)) {
+                if (withdrawn) {
+                    return route.fulfill({status:404, contentType:'text/html; charset=utf-8', body:pageHtml('timeline-unavailable')});
+                }
+                return render(url.searchParams.has('after') ? 'timeline-discussion' : 'timeline-discussion-before');
+            }
             if (marketMode && url.href === market) return renderMarket(marketFollow ? 'selected' : 'guide');
             if (marketMode && /^\/community\/posts\/\d+$/.test(url.pathname)) return renderMarket('discussion');
             if (url.pathname === '/stories' && url.searchParams.get('feed') === 'following') {
@@ -70,19 +93,29 @@ for (const engine of [chromium, webkit]) {
                 if (marketMode) return renderMarket(marketFollow ? 'stream' : 'unfollowed');
                 const near = url.searchParams.get('near');
                 const find = url.searchParams.get('find') === '1';
+                if (pickerMarket) return render(find ? 'market-selected' : 'market-only');
+                if (townSaved && !near) return render('market-after-town');
                 const name = near === 'Easley' ? 'easley' : near === 'River' && find ? 'existing' :
                     choices.size === 2 ? (find ? 'more' : 'two') : choices.size ? 'stream' : 'following';
                 return render(name);
             }
             const path = resolve(assets, '.' + decodeURIComponent(url.pathname));
             if (path.startsWith(assets + sep) && statSync(path,{throwIfNoEntry:false})?.isFile()) return route.fulfill({path});
+            if (process.env.FOLLOW_OUTPUT && /^\/build\/assets\/marketplace-\w+\.css$/.test(url.pathname)) {
+                const baseline = resolve('storage/framework/testing/basket-review', basename(url.pathname));
+                if (statSync(baseline,{throwIfNoEntry:false})?.isFile()) return route.fulfill({path:baseline});
+            }
             return route.abort();
         });
         for (const width of [320,390,768,1440]) {
             signedIn = false;
             marketMode = false;
             timelineMode = false;
+            townSaved = false;
+            withdrawn = false;
             marketFollow = false;
+            pickerMarket = false;
+            pickerRequests = [];
             requests = [];
             choices = new Set();
             await page.setViewportSize({width, height:844});
@@ -107,7 +140,7 @@ for (const engine of [chromium, webkit]) {
             await page.locator('[data-first-follow]').waitFor();
             assert.equal(requests.length,0);
             const see = page.getByRole('link',{name:'See posts', exact:true});
-            const field = page.getByRole('searchbox',{name:'City or maker name'});
+            const field = page.getByRole('searchbox',{name:'City, maker or market name'});
             const search = async term => {
                 await field.fill(term);
                 await page.locator('.start-search button').tap();
@@ -206,14 +239,84 @@ for (const engine of [chromium, webkit]) {
             assert.equal(await page.getByText('Timeline story 11.',{exact:true}).count(),1);
             assert.equal(await page.getByText('A new post arrived.',{exact:true}).count(),0);
             await check('timeline-stable');
-            await post.getByRole('link',{name:'Comments',exact:true}).tap();
-            await page.waitForURL(/\/community\/posts\/\d+#comments$/);
+            const showComments = post.getByRole('link', {name:'Comments', exact:true});
+            const thread = new URL(await showComments.getAttribute('href'));
+            const anchor = '#' + await post.getAttribute('id');
+            assert.equal(thread.searchParams.get('after'), continuation.searchParams.get('after'));
+            if (process.env.FOLLOW_OUTPUT && engine === chromium) {
+                await page.goto(thread.origin + thread.pathname);
+                await check('thread-before');
+                await page.goto(continuation.href);
+                await post.waitFor();
+            }
+            await showComments.tap();
+            await page.waitForURL(thread.href);
+            const returnLink = page.getByRole('link', {name:'Back to Following', exact:true});
+            const backUrl = new URL(await returnLink.getAttribute('href'));
+            assert.equal(backUrl.searchParams.get('after'), continuation.searchParams.get('after'));
+            assert.equal(backUrl.hash, anchor);
+            const returnBounds = await returnLink.boundingBox();
+            assert.ok(await page.evaluate(() => scrollY > 60));
+            assert.ok(returnBounds.height >= 44 && returnBounds.y >= 0 && returnBounds.y < 20);
+            await page.evaluate(() => window.scrollTo({top:0, behavior:'instant'}));
+            await check('thread-return');
+            await returnLink.tap();
+            await page.waitForURL(backUrl.href);
+            await post.waitFor();
+            await showComments.tap();
+            await page.waitForURL(thread.href);
             await page.goBack();
             await page.waitForURL(url=>url.searchParams.get('after') === continuation.searchParams.get('after') && url.hash.startsWith('#'));
             await page.reload();
             await post.waitFor();
+
+            withdrawn = true;
+            assert.equal((await page.goto(thread.href)).status(),404);
+            await page.getByRole('heading', {name:'This discussion is unavailable'}).waitFor();
+            assert.equal(await page.getByText('Timeline story 10.', {exact:true}).count(),0);
+            const recover = page.getByRole('link', {name:'Back to Following', exact:true});
+            assert.ok((await recover.boundingBox()).height >= 44);
+            await check('thread-unavailable');
+            await recover.tap();
+            await page.waitForURL(continuation.href);
+            await page.getByText('Timeline story 9.', {exact:true}).waitFor();
+            assert.equal(await post.count(),0);
+            withdrawn = false;
+
+            timelineMode = false;
+            marketMode = false;
+            choices.clear();
+            await page.goto(origin+'/start-market-before');
+            const town = page.locator('.start-town');
+            await town.getByText('Set your town',{exact:true}).tap();
+            await town.getByRole('textbox',{name:'Your town or city'}).fill('Greenville, SC');
+            await check('local-market-before');
+            await town.getByRole('button',{name:'Save town'}).tap();
+            await page.waitForURL(base+'&find=1#feed');
+            const pickerUrl = page.url();
+            const marketCard = page.locator('.start-market');
+            await marketCard.getByRole('link',{name:/Example Saturday Market/}).waitFor();
+            await marketCard.scrollIntoViewIfNeeded();
+            await check('local-market-picker');
+            const followMarket = marketCard.getByRole('button',{name:'Follow Example Saturday Market',exact:true});
+            await followMarket.tap();
+            await marketCard.getByText('Couldn’t confirm. Try again.').waitFor();
+            await followMarket.tap();
+            await marketCard.getByRole('button',{name:'Unfollow Example Saturday Market',exact:true}).waitFor();
+            assert.deepEqual(pickerRequests[0],pickerRequests[1]);
+            assert.equal(page.url(),pickerUrl);
+            await see.tap();
+            await page.getByText('Meet the neighbors behind your favorite local shops.',{exact:true}).waitFor();
+            assert.equal(await page.getByText(/Fresh from the kiln/).count(),0);
+            await check('local-market-feed');
+            await page.locator('.following-tools a').tap();
+            await marketCard.getByRole('button',{name:'Unfollow Example Saturday Market',exact:true}).tap();
+            await followMarket.waitFor();
+            assert.equal(pickerRequests.at(-1).find(([name]) => name === 'following')[1],'0');
+            await page.goto(base);
+            assert.equal(await page.getByText(/Meet the neighbors/).count(),0);
             assert.deepEqual(errors,[]);
-            console.log(engine.name(),width,'follows, chronological updates, stable continuation and discussion return passed');
+            console.log(engine.name(),width,'maker and upcoming market follows, chronological updates and discussion return passed');
         }
     } finally {
         await browser.close();

@@ -4,6 +4,7 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerMessage;
+use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Store;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 beforeEach(function () {
@@ -250,19 +252,28 @@ it('opens the latest linked answer from each private product question across old
     Store::create(['tenant_id' => Tenant::create(['name' => 'Test market', 'slug' => 'marketplace-test'])->id,
         'name' => 'Test market', 'host' => 'marketsandmakers.test', 'verified_at' => now()]);
     $this->listing->update(['images' => ['/images/marketplace/categories/ceramics.jpg']]);
+    Storage::fake('marketplace_video')->put('renders/river.mp4', 'isolated render');
+    $video = MakerVideo::create(['maker_id' => $this->shop->id, 'title' => 'Glazing a River Bowl', 'format' => 'short',
+        'theme' => 'behind-the-scenes', 'source_path' => 'private/river.mp4', 'source_type' => 'video/mp4',
+        'render_path' => 'renders/river.mp4', 'duration' => 20, 'status' => 'approved', 'publish_at' => now()->subHour(), 'revision' => 1]);
+    $tag = $video->tags()->create(['product_key' => 'marketplace:'.$this->listing->id, 'label' => 'River bowl',
+        'start_seconds' => 0, 'end_seconds' => 10]);
+    $source = $video->id.':'.$video->revision.':'.$tag->id;
+    $watch = $this->host.'/watch/'.$video->id;
+    $watchUrl = $watch.'#clip-'.$video->id;
     $product = ['product' => $this->item['bring_item']];
     $previewUrl = $this->account.'?'.http_build_query($product);
-    $ask = function (Identity $shopper, string $body) use ($product, $previewUrl): MakerMessage {
+    $ask = function (Identity $shopper, string $body, ?string $clip = null) use ($product, $previewUrl): MakerMessage {
         ($this->asMember)($shopper)->post($this->account, ['action' => 'follow_to_chat'] + $product)->assertRedirect($previewUrl);
         $stamp = $this->get($previewUrl)->assertOk()->viewData('question')['stamp'];
         $requestId = (string) Str::uuid();
-        $this->post($this->account, ['action' => 'product_send', 'stamp' => $stamp, 'body' => $body, 'request_id' => $requestId] + $product)
+        $this->post($this->account, ['action' => 'product_send', 'stamp' => $stamp, 'body' => $body, 'request_id' => $requestId, 'clip_source' => $clip] + $product)
             ->assertSessionHasNoErrors()->assertRedirect($this->account);
 
         return MakerMessage::where('request_id', $requestId)->sole();
     };
-    $first = $ask($this->buyer, 'Is the blue glaze food safe?');
-    $second = $ask($this->buyer, 'How wide is the bowl?');
+    $first = $ask($this->buyer, 'Is the blue glaze food safe?', $source);
+    $second = $ask($this->buyer, 'How wide is the bowl?', $video->id.':1:999999');
     $questionUrl = fn (MakerMessage $question) => $this->account.'?question='.$question->id;
     $answerUrl = fn (MakerMessage $answer) => $this->account.'?reply='.$answer->id;
     $capture($this->get($questionUrl($first))->assertOk()->assertSeeText('Original question')->assertDontSeeText('View latest reply'), 'before');
@@ -297,12 +308,41 @@ it('opens the latest linked answer from each private product question across old
     expect($unread())->toBe(3);
 
     $reply = $this->get($answerUrl($latest))->assertOk()->assertHeader('Referrer-Policy', 'no-referrer')
-        ->assertSeeText('Reply to your question')->assertSeeText($latest->body)->assertDontSeeText('Back to alerts');
+        ->assertSeeText('Reply to your question')->assertSeeText($latest->body)->assertDontSeeText('Back to alerts')
+        ->assertSee($watchUrl)->assertSeeText('Watch original Short');
     expect($reply->viewData('focused'))->toBe($latest->id);
     expect($unread())->toBe(2);
     $capture($reply, 'answer');
-    $this->get($answerUrl($size))->assertOk()->assertSeeText($size->body)->assertSee($questionUrl($second).'#message-'.$second->id, false);
+    $alert = $this->host.'/account/notifications/'.hash('sha256', 'shopper_chat:'.$latest->id).'/message';
+    $alertDestination = $this->post($alert, ['messages' => 1, 'page' => 2])->assertStatus(303)->headers->get('Location');
+    $capture($this->get($alertDestination)->assertOk()->assertSeeText('Back to alerts')->assertSee($watchUrl), 'alert-answer');
+    $capture($this->get($watch)->assertOk()->assertSeeText('Glazing a River Bowl')->assertDontSeeText($latest->body), 'watch');
+    $this->get($answerUrl($size))->assertOk()->assertSeeText($size->body)->assertSee($questionUrl($second).'#message-'.$second->id, false)
+        ->assertDontSeeText('Watch original Short');
     expect($unread())->toBe(1);
+
+    $title = $this->listing->title;
+    $this->listing->update(['title' => 'Renamed river bowl']);
+    $renamed = $this->get($alertDestination)->assertOk()->assertSeeText('River bowl (Blue)')
+        ->assertDontSeeText('Renamed river bowl')->assertSee($watchUrl, false);
+    $capture($renamed, 'renamed-item');
+    $this->listing->update(['status' => 'draft']);
+    $this->get($alertDestination)->assertOk()->assertSeeText($latest->body)->assertDontSeeText('Watch original Short');
+    $this->listing->update(['title' => $title, 'status' => 'active']);
+
+    $video->update(['revision' => 2]);
+    $capture($this->get($alertDestination)->assertOk()->assertSeeText($latest->body)->assertDontSeeText('Watch original Short'), 'answer-without-video');
+    $video->update(['revision' => 1]);
+    $tag->update(['active' => false]);
+    $this->get($alertDestination)->assertOk()->assertSeeText($latest->body)->assertDontSeeText('Watch original Short');
+    $tag->update(['active' => true]);
+    DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $this->owner->id,
+        'high_id' => $this->buyer->id, 'low_blocked' => true]);
+    $this->get($alertDestination)->assertOk()->assertDontSeeText('Watch original Short');
+    DB::table('marketplace_friendships')->delete();
+    ($this->asMember)($this->owner)->get($this->host.'/maker/'.$this->shop->id.'/messages/'.$first->conversation_id)
+        ->assertOk()->assertDontSeeText('Watch original Short');
+    ($this->asMember)($this->buyer);
 
     $latest->delete();
     $this->get($answerUrl($latest))->assertOk()->assertSeeText('That reply is no longer available.');

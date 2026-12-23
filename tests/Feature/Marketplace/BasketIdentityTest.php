@@ -1,13 +1,17 @@
 <?php
 
+use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Market;
+use App\Models\Marketplace\MarketOrganizer;
 use App\Models\User;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function (): void {
     Http::preventStrayRequests();
@@ -91,6 +95,79 @@ it('serves the static lockup by default and reserves motion for devices that all
             expect(str_contains($source, 'prefers-reduced-motion: no-preference'))->toBe(str_contains($source, '/ink-motion') || str_contains($source, '/cream-motion'));
         }
     }
+});
+
+it('gives published products, makers, dates and videos their own share cards on the established origin', function () {
+    if (getenv('MARKETPLACE_SHARE_FIXTURES')) {
+        $this->withVite();
+    }
+    $asset = '/images/marketplace/categories/ceramics.jpg';
+    $makerPhoto = '/images/marketplace/pottery-workbench.webp';
+    $scene = '/images/marketplace/welcome/market.webp';
+    $maker = Maker::create(['name' => 'River Studio', 'slug' => 'river-studio', 'city' => 'Easley', 'status' => 'approved',
+        'image_url' => $makerPhoto, 'story' => 'Small-batch pottery from Easley.']);
+    $product = Listing::create(['maker_id' => $maker->id, 'title' => 'River bowl', 'slug' => 'river-bowl', 'variant_label' => 'Blue',
+        'category' => 'Ceramics', 'description' => 'A handmade bowl for everyday meals.', 'images' => [$asset], 'price_cents' => 2800,
+        'stock_quantity' => 3, 'shipping' => true, 'status' => 'approved']);
+    $start = now('America/New_York')->next('Saturday')->setTime(9, 0)->utc();
+    $market = Market::create(['name' => 'Saturday Market', 'slug' => 'saturday-market', 'status' => 'published', 'address' => 'Easley, SC',
+        'starts_at' => $start, 'ends_at' => $start->copy()->addHours(4), 'created_by' => User::factory()->create()->id,
+        'description' => 'Meet the makers at the spring market.', 'image_url' => $scene]);
+    $market->makers()->attach($maker->id, ['status' => 'approved']);
+    Storage::fake('marketplace_video');
+    $poster = 'bowl.mp4.jpg';
+    Storage::disk('marketplace_video')->put('bowl.mp4', 'fixture video');
+    Storage::disk('marketplace_video')->put($poster, file_get_contents(public_path('images/marketplace/studio.jpg')));
+    $short = MakerVideo::create(['maker_id' => $maker->id, 'title' => 'Glazing a river bowl', 'format' => 'short', 'source_type' => 'video/mp4',
+        'source_path' => 'private/upload.mp4', 'render_path' => 'bowl.mp4', 'status' => 'approved', 'publish_at' => now(),
+        'description' => 'A potter shows how the blue glaze goes on.']);
+    $film = $short->replicate()->fill(['title' => 'Inside River Studio', 'format' => 'long']);
+    $film->save();
+    $card = function (string $name, string $path, string $title, string $image, string $description, string $context = '?review=private-test-ref') {
+        $page = $this->get($this->origin.$path.$context)->assertOk();
+        $document = new DOMDocument;
+        $document->loadHTML($page->getContent(), LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new DOMXPath($document);
+        $meta = fn (string $name) => $xpath->query('//head/meta[@property="'.$name.'"]/@content');
+        expect($meta('og:title')->length)->toBe(1)->and($meta('og:title')->item(0)->nodeValue)->toBe($title.' · Maker & Basket');
+        expect($meta('og:url')->item(0)->nodeValue)->toBe($this->origin.$path)
+            ->and($xpath->query('//head/link[@rel="canonical"]/@href')->item(0)->nodeValue)->toBe($this->origin.$path)
+            ->and($meta('og:image')->item(0)->nodeValue)->toBe($this->origin.$image)
+            ->and($meta('og:description')->item(0)->nodeValue)->toContain($description)
+            ->and($xpath->query('//head/meta[@name="description"]')->length)->toBe(1);
+        expect($document->saveHTML($document->getElementsByTagName('head')->item(0)))->not->toContain('private-test-ref', 'private/upload.mp4');
+        if (getenv('MARKETPLACE_SHARE_FIXTURES')) {
+            $dir = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($dir);
+            File::put("$dir/share-$name.html", $page->getContent());
+        }
+    };
+    $card('product', '/products/river-bowl', 'River bowl · Blue', $asset, 'A handmade bowl');
+    $card('maker', '/makers/river-studio', 'River Studio', $makerPhoto, 'Small-batch pottery', '?section=products&visitor=1&review=private-test-ref');
+    $card('event', '/markets/saturday-market', 'Saturday Market', $scene, 'Easley, SC');
+    $organizer = Identity::create(['email' => 'organizer@example.test', 'active' => true]);
+    MarketOrganizer::create(['market_id' => $market->id, 'identity_id' => $organizer->id, 'status' => 'approved', 'requested_name' => $market->name]);
+    $card('guide', '/markets/saturday-market', 'Saturday Market', $scene, 'Easley, SC');
+    $card('short', '/watch/'.$short->id, $short->title, '/watch/'.$short->id.'/poster.jpg', 'A potter shows');
+    $card('film', '/watch/'.$film->id, $film->title, '/watch/'.$film->id.'/poster.jpg', 'A potter shows');
+    $this->get($this->origin.'/watch/'.$short->id.'/poster.jpg')->assertOk();
+    $this->get($this->origin.'/account')->assertOk()->assertDontSee('property="og:url"', false);
+    $this->get($this->origin.'/cart')->assertOk()->assertDontSee('property="og:url"', false);
+    $product->update(['status' => 'pending']);
+    $this->get($this->origin.'/products/river-bowl')->assertNotFound();
+    $short->update(['status' => 'draft']);
+    $this->get($this->origin.'/watch/'.$short->id)->assertNotFound();
+    Http::assertNothingSent();
+});
+
+it('uses only public raster previews without private or temporary source URLs', function () {
+    $title = 'Private preview policy';
+    $html = view('marketplace.partials.share-preview', ['basketPreview' => true, 'share' => ['title' => $title,
+        'images' => ['/account/receipt.jpg', '//elsewhere.example/cover.jpg', 'https://images.example/photo.jpg?signature=private',
+            'https://account:secret@elsewhere.example/cover.jpg', 'https://127.0.0.1/cover.jpg', 'https://bucket.local/cover.jpg', 'https://images.example/mark.svg']]])->render();
+    expect($html)->toContain('/basket/between-saturdays.jpg', $title)->not->toContain('signature', '127.0.0.1', 'secret', 'receipt.jpg');
+    expect(\App\Services\Marketplace\MarketplaceSharePreview::image($this->origin, ['https://cdn.shopify.com/s/files/river.jpg?v=12']))
+        ->toBe('https://cdn.shopify.com/s/files/river.jpg?v=12');
 });
 
 it('keeps discovery, sign-in, recovery and cart actions on the existing site during preview', function () {

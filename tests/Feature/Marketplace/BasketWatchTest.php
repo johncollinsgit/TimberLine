@@ -4,6 +4,7 @@ use App\Mail\MarketplaceSignInMail;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerMessage;
 use App\Models\Marketplace\MakerVideo;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\File;
@@ -76,6 +77,34 @@ it('opens a player before the Shorts shelf and links the same films from Communi
     Http::assertNothingSent();
 });
 
+it('scopes interrupted Short comments to the current shopper and edition', function (): void {
+    ($this->film)('Long film', ['format' => 'long']);
+    $clip = ($this->film)('Studio questions');
+    $path = $this->origin.'/watch/'.$clip->id;
+    $member = Identity::create(['email' => 'commenter@example.test', 'active' => true]);
+    $other = Identity::create(['email' => 'other-commenter@example.test', 'active' => true]);
+    $this->get($path)->assertOk()->assertDontSee('data-comment-scope', false);
+    $export = function (Identity $viewer, string $name) use ($path): string {
+        if (getenv('BASKET_PREVIEW_FIXTURES')) {
+            $this->withVite();
+        }
+        $body = $this->withSession(['marketplace_identity' => $viewer->id])->get($path)->assertOk()->getContent();
+        expect(preg_match('/data-comment-scope="([a-f0-9]{64})"/', $body, $match))->toBe(1);
+        if (getenv('BASKET_PREVIEW_FIXTURES')) {
+            $directory = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($directory);
+            File::put($directory.'/watch-retry-'.$name.'.html', $body);
+        }
+
+        return $match[1];
+    };
+    $original = $export($member, 'member');
+    expect($export($member, 'returning'))->toBe($original);
+    expect($export($other, 'other'))->not->toBe($original);
+    $clip->update(['revision' => $clip->revision + 1]);
+    expect($export($member, 'edited'))->not->toBe($original);
+});
+
 it('keeps the Shorts action row and shop drawer in sync for the current shopper only', function () {
     ($this->film)('First film', ['format' => 'long']);
     $clip = ($this->film)('Along the stalls');
@@ -128,13 +157,13 @@ it('can lead with a Short without duplicating clips or exposing removed renders'
     $this->get($this->origin.'/watch')->assertOk()->assertDontSee('data-watch-index')->assertDontSee('data-watch-lead');
 });
 
-it('keeps a question started from a Short private through follow, review and a single send', function () {
+it('keeps Short product questions private through follow, retry and the exact reply alert', function () {
     Mail::fake();
     ($this->film)('Opening scene', ['format' => 'long']);
     $clip = ($this->film)('Along the stalls');
     $maker = $clip->maker;
     $owner = Identity::create(['email' => 'studio@example.test', 'active' => true]);
-    $viewer = Identity::create(['email' => 'guest@example.test', 'active' => true]);
+    $viewer = Identity::create(['email' => 'guest@example.test', 'name' => 'Private shopper name', 'active' => true]);
     \App\Models\Marketplace\Membership::create(['maker_id' => $maker->id, 'identity_id' => $owner->id, 'role' => 'owner', 'active' => true]);
     \App\Models\Marketplace\Store::create(['tenant_id' => \App\Models\Tenant::create(['name' => 'Test market', 'slug' => 'private-clip'])->id,
         'name' => 'Test market', 'host' => 'marketsandmakers.test', 'verified_at' => now()]);
@@ -170,6 +199,47 @@ it('keeps a question started from a Short private through follow, review and a s
     $this->assertDatabaseCount('marketplace_maker_messages', 1);
     $this->assertDatabaseCount('marketplace_community_entries', 0);
     $this->assertDatabaseCount('marketplace_product_preferences', 0);
+    $firstQuestion = MakerMessage::sole();
+    $moss = $maker->listings()->create(['slug' => 'speckled-cup-moss', 'title' => $cup->title, 'variant_label' => 'Moss',
+        'category' => 'Ceramics', 'description' => 'Hand thrown.', 'price_cents' => 2400,
+        'images' => ['/images/marketplace/categories/ceramics.jpg'], 'status' => 'approved', 'stock_quantity' => 2]);
+    $clip->tags()->create(['product_key' => 'marketplace:'.$moss->id, 'label' => 'Moss cup', 'start_seconds' => 0, 'end_seconds' => 15]);
+    expect($this->getJson($base.'/shop')->assertOk()->json('html'))->toContain($moss->slug);
+    $mossKey = 'listing:'.$moss->id;
+    $mossDraft = $this->get($thread.'?'.http_build_query(['product' => $mossKey]))->assertOk();
+    $mossBody = 'Can you show me the inside of the green glaze?';
+    $this->post($thread, ['action' => 'product_send', 'product' => $mossKey, 'stamp' => $mossDraft->viewData('question')['stamp'],
+        'request_id' => (string) \Illuminate\Support\Str::uuid(), 'body' => $mossBody])->assertRedirect($thread);
+    $secondQuestion = MakerMessage::latest('id')->firstOrFail();
+    $room = $this->origin.'/maker/'.$maker->id.'/messages/'.$firstQuestion->conversation_id;
+    $alerts = $this->origin.'/account/notifications';
+    $pages['maker-alerts'] = $this->withSession(['marketplace_identity' => $owner->id])->get($alerts)->assertOk()
+        ->assertSeeText('Question about Speckled cup (Oat)')->assertSeeText('Question about Speckled cup (Moss)')
+        ->assertDontSeeText($body)->assertDontSeeText($mossBody)->assertDontSeeText($viewer->name)->getContent();
+
+    $mossReply = 'The inside has a glossy green glaze.';
+    $oatReply = 'An oat glaze saucer is available.';
+    $this->post($room, ['action' => 'send', 'reply_to' => $secondQuestion->id,
+        'request_id' => (string) \Illuminate\Support\Str::uuid(), 'body' => $mossReply])->assertRedirect($room);
+    $mossAnswer = MakerMessage::latest('id')->firstOrFail();
+    $this->post($room, ['action' => 'send', 'reply_to' => $firstQuestion->id,
+        'request_id' => (string) \Illuminate\Support\Str::uuid(), 'body' => $oatReply])->assertRedirect($room);
+
+    $pages['buyer-alerts'] = $this->withSession(['marketplace_identity' => $viewer->id])->get($alerts)->assertOk()
+        ->assertSeeText('Reply about Speckled cup (Oat)')->assertSeeText('Reply about Speckled cup (Moss)')
+        ->assertDontSeeText($mossReply)->assertDontSeeText($oatReply)->getContent();
+    $openMoss = $alerts.'/'.hash('sha256', 'shopper_chat:'.$mossAnswer->id).'/message';
+    $alertReply = $thread.'?message='.$mossAnswer->id.'&alerts=all&alerts_page=1#message-'.$mossAnswer->id;
+    $this->post($openMoss)->assertRedirect($alertReply);
+    $pages['moss-answer'] = $this->get($alertReply)->assertOk()->assertSeeText($mossReply)
+        ->assertSee('id="message-'.$mossAnswer->id.'" class="chat-received chat-focused"', false)->getContent();
+
+    $other = Identity::create(['email' => 'another-shopper@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $other->id])->get($alerts)->assertOk()->assertDontSeeText('Reply about');
+    $this->post($openMoss)->assertRedirect($alerts);
+    $this->assertDatabaseCount('marketplace_community_entries', 0);
+    $this->assertDatabaseCount('marketplace_product_preferences', 0);
+
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
         $dir = storage_path('framework/testing/basket-review');
         File::ensureDirectoryExists($dir);
@@ -225,6 +295,8 @@ it('keeps each tagged option attached to its private save and its own product pa
         ->assertSeeText('Unsave product')->assertSeeText('Like product')->assertDontSeeText('Moss');
     $saved = $this->getJson($base.'/shop')->assertOk()->json('html');
     expect(substr_count($saved, '>Saved privately</button>'))->toBe(1);
+    $this->get($this->origin.'/account/favorites?view=saved')->assertOk()
+        ->assertSeeText('Stoneware cup · Oat')->assertDontSeeText('Stoneware cup · Moss');
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
         config(['marketplace.checkout_provider' => 'everbranch']);
         $tenant = \App\Models\Tenant::create(['name' => 'Marketplace', 'slug' => 'market-store']);
@@ -317,6 +389,33 @@ it('rechecks the Short and rejects mismatched follow destinations when consuming
     Http::assertNothingSent();
 })->with(['other maker', 'unpublished', 'missing file']);
 
+it('reopens a Short shop or maker follow after sign-in without applying a stale choice', function (string $panel) {
+    ($this->film)('First film', ['format' => 'long']);
+    $clip = ($this->film)('Along the stalls');
+    $account = $this->origin.'/account';
+    $intent = ['role' => 'customer', 'return_clip' => $clip->id.'-'.$panel];
+    $viewer = Identity::create(['name' => 'Robin', 'email' => 'robin@example.test', 'active' => true]);
+    IdentityFactor::create(['identity_id' => $viewer->id, 'version' => 1, 'password_hash' => Hash::make('example-local')]);
+    $login = $account.'?'.http_build_query($intent);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $page = $this->get($login)->assertOk()->assertSee('name="return_clip" value="'.$intent['return_clip'].'"', false)
+        ->assertDontSeeText('Sign in and follow');
+    $redirect = $this->origin.'/watch/'.$clip->id.'#resume-'.$panel;
+    $this->post($account.'/password', $intent + ['email' => $viewer->email, 'password' => 'example-local'])->assertRedirect($redirect);
+    $this->get($login)->assertRedirect($redirect);
+    $this->assertDatabaseCount('marketplace_maker_follows', 0);
+    $this->assertDatabaseCount('marketplace_product_preferences', 0);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $dir = storage_path('framework/testing/basket-review');
+        File::ensureDirectoryExists($dir);
+        File::put($dir.'/expiry-login-'.$panel.'.html', $page->getContent());
+    }
+    $clip->update(['status' => 'draft']);
+    $this->get($login)->assertRedirect($this->origin.'/watch');
+})->with(['shop', 'follow']);
+
 it('shares a private Shopify option between the Short, its product page and favorites', function () {
     ($this->film)('Long film', ['format' => 'long']);
     $video = ($this->film)('Along the stalls');
@@ -367,6 +466,7 @@ it('shares a private Shopify option between the Short, its product page and favo
     $intent = ['role' => 'customer', 'email' => $buyer->email, 'password' => 'example-local', 'return_store' => $row->id];
     IdentityFactor::create(['identity_id' => $buyer->id, 'version' => 1, 'password_hash' => Hash::make('example-local')]);
     $this->post($account.'/password', $intent)->assertRedirect($product.'#product-actions');
+    $this->get($account.'?role=customer&return_store='.$row->id)->assertRedirect($product.'#product-actions');
     $this->assertDatabaseCount('marketplace_product_preferences', 0);
     $save('film', $this->get($watch)->assertOk()->assertSee('data-clip-destination="'.$product.'"', false)->getContent());
     $save('shop', $this->getJson($watch.'/shop')->assertOk()->json('html'));
@@ -404,7 +504,13 @@ it('shares a private Shopify option between the Short, its product page and favo
     $this->assertDatabaseCount('marketplace_product_preferences', 0);
     $source->update(['reference' => 'other.myshopify.com']);
     expect(\App\Services\Marketplace\TaggedStoreOptions::forTags(collect([$tag])))->toBeEmpty();
+    $this->postJson($product.'/save', ['selected' => true])->assertExactJson(['selected' => true]);
     $row->update(['visible' => false, 'snapshot' => [...$row->snapshot, 'available' => true]]);
+    $favorites = $this->origin.'/account/favorites';
+    $this->get($favorites)->assertOk()->assertSee('Unavailable saves')->assertSee('Store option')
+        ->assertDontSee('Stoneware cup · Oat')->assertViewHas('savedCount', 1);
+    $this->delete($favorites.'/selection/'.$row->id)->assertStatus(303);
+    $this->get($favorites)->assertDontSee('Unavailable saves')->assertViewHas('savedCount', 0);
     $this->withSession(['marketplace_identity' => null])->post($account.'/password', $intent)->assertRedirect($this->origin.'/shop');
     $this->postJson($product.'/save', ['selected' => true])->assertNotFound();
     $this->assertDatabaseCount('marketplace_product_preferences', 0);

@@ -69,17 +69,29 @@
                 <h2 id="{{ $kind }}-products">{{ ucfirst($kind) }} products</h2>
                 <span>Private</span>
             </div>
-            @if($listings->isEmpty() && ($kind !== 'saved' || ($savedReferrals->isEmpty() && $selections->isEmpty() && $taggedProducts->isEmpty())))
+            @if($listings->isEmpty() && ($kind !== 'saved' || $savedCount === 0))
                 <p>{{ $kind === 'saved' ? 'Save a product to find it here.' : 'Products you like will appear here.' }}</p>
                 <a class="button" href="{{ route('marketplace.public.shop') }}">Browse the shop</a>
-            @else
+            @elseif($listings->isNotEmpty() || ($kind === 'saved' && ($savedReferrals->isNotEmpty() || $selections->isNotEmpty() || $taggedProducts->isNotEmpty())))
                 <div class="product-grid favorite-products">
                     @foreach($listings as $listing)
+                        @php
+                            $option = trim((string) $listing->variant_label);
+                            $cardTitle = $option !== '' && $option !== 'Default Title'
+                                ? $listing->title.' · '.$option : $listing->title;
+                        @endphp
                         <div>
-                            @include('marketplace.partials.card')
-                            <form method="post" action="{{ route('marketplace.public.product.preference', ['slug' => $listing->slug, 'kind' => $kind]) }}">
-                                @csrf<input type="hidden" name="from" value="favorites"><input type="hidden" name="view" value="{{ $kind }}"><input type="hidden" name="selected" value="0">
-                                <button class="text-button">{{ $kind === 'saved' ? 'Unsave' : 'Unlike' }}<span class="sr-only"> {{ $listing->title }}</span></button>
+                            @include('marketplace.partials.card', ['cardTitle' => $cardTitle])
+                            <form method="post" action="{{ $kind === 'saved'
+                                ? route('marketplace.public.account.favorites.remove', ['saved', $listing->id])
+                                : route('marketplace.public.product.preference', ['slug' => $listing->slug, 'kind' => $kind]) }}">
+                                @csrf
+                                @if($kind === 'saved')
+                                    @method('DELETE')
+                                @else
+                                    <input type="hidden" name="from" value="favorites"><input type="hidden" name="view" value="{{ $kind }}"><input type="hidden" name="selected" value="0">
+                                @endif
+                                <button class="text-button">{{ $kind === 'saved' ? 'Unsave' : 'Unlike' }}<span class="sr-only"> {{ $cardTitle }}</span></button>
                             </form>
                         </div>
                     @endforeach
@@ -102,15 +114,21 @@
                                     ])
                                     @unless($available)<small>Sold out</small>@endunless
                                 </article>
-                                <form method="post" action="{{ route('marketplace.public.selected-catalog.save', $selection->id) }}">
-                                    @csrf<input type="hidden" name="from" value="favorites"><input type="hidden" name="selected" value="0">
+                                <form method="post" action="{{ route('marketplace.public.account.favorites.remove', ['selection', $selection->id]) }}">
+                                    @csrf @method('DELETE')
                                     <button class="text-button">Unsave<span class="sr-only"> {{ $label }}</span></button>
                                 </form>
                             </div>
                         @endforeach
                         {{ $selections->links('marketplace.partials.pagination') }}
                         @foreach($taggedProducts as $tag)
-                            <a class="button secondary" href="{{ route('marketplace.public.watch.preview', [$tag->video_id, $tag->id]) }}">{{ $tag->label }}</a>
+                            <div class="saved-video-product">
+                                <a class="button secondary" href="{{ route('marketplace.public.watch.preview', [$tag->video_id, $tag->id]) }}">{{ $tag->label }}</a>
+                                <form method="post" action="{{ route('marketplace.public.account.favorites.remove', ['video_tag', $tag->id]) }}">
+                                    @csrf @method('DELETE')
+                                    <button class="text-button">Unsave<span class="sr-only"> {{ $tag->label }}</span></button>
+                                </form>
+                            </div>
                         @endforeach
                         {{ $taggedProducts->links('marketplace.partials.pagination') }}
                         @foreach($savedReferrals as $item)
@@ -120,6 +138,25 @@
                 </div>
             @endif
             {{ $listings->links('marketplace.partials.pagination') }}
+            @if($kind === 'saved' && $unavailable->total())
+                <section class="unavailable-saves" aria-labelledby="unavailable-saves">
+                    <h3 id="unavailable-saves">Unavailable saves</h3>
+                    @foreach($unavailable as $item)
+                        <div>
+                            <span>{{ match ($item->kind) {
+                                'selection' => 'Store option',
+                                'video_tag' => 'Product from a video',
+                                default => 'Product',
+                            } }}</span>
+                            <form method="post" action="{{ route('marketplace.public.account.favorites.remove', [$item->kind, $item->listing_id]) }}">
+                                @csrf @method('DELETE')
+                                <button class="text-button">Unsave</button>
+                            </form>
+                        </div>
+                    @endforeach
+                    {{ $unavailable->links('marketplace.partials.pagination') }}
+                </section>
+            @endif
         </section>
     @endif
 </div>

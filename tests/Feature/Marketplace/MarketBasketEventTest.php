@@ -59,7 +59,7 @@ it('offers one expandable summary, the published pin and address directions alon
         ->assertSee('florida-strawberry-festival.webp')->assertSee('Attend')->assertSee('Add to Google Calendar')
         ->assertSee('Organizer posts &amp; photos', false)->assertSee('Official event information')
         ->assertSeeInOrder(['<h1>Florida Strawberry Festival</h1>', 'Plant City celebrates', 'Read more', 'Visitors can explore'], false);
-    expect(substr_count($page->getContent(), 'Plant City celebrates'))->toBe(1);
+    expect(substr_count(Str::after($page->getContent(), '</head>'), 'Plant City celebrates'))->toBe(1);
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
         File::ensureDirectoryExists(storage_path('framework/testing/basket-review'));
         File::put(storage_path('framework/testing/basket-review/event.html'), $page->getContent());

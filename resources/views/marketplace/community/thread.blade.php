@@ -4,7 +4,7 @@
 @section('hide-footer', true)
 @section('content')
 <div class="page-shell community-page story-thread">
-    <a class="thread-back" href="{{ route('marketplace.public.stories') }}#community-{{ $post->id }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'next']) {{ ($basketPreview ?? false) ? 'Community' : 'Stories' }}</a>
+    <a @class(['thread-back', 'thread-return' => $position]) href="{{ route('marketplace.public.stories', $position) }}#community-{{ $post->id }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'next']) {{ isset($position['feed']) ? 'Back to Following' : (($basketPreview ?? false) ? 'Community' : 'Stories') }}</a>
     <h1 class="sr-only">Story and comments</h1>
     @include('marketplace.community.entry', ['entry' => $post, 'fullStory' => true])
     <section id="comments" data-discussion>

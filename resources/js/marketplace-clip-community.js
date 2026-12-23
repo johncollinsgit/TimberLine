@@ -1,4 +1,70 @@
 // Event delegation also covers products fetched on demand and the next page of Shorts.
+const pendingPrefix = 'marketplace-short-comment:';
+const pendingLifetime = 20 * 60 * 1000;
+const pendingKey = form => pendingPrefix + form.dataset.commentScope;
+
+function readPending(key) {
+    try {
+        const draft = JSON.parse(sessionStorage.getItem(key));
+        if (draft && Number.isFinite(draft.until) && draft.until > Date.now()) return draft;
+        if (draft) sessionStorage.removeItem(key);
+    } catch {
+        // The comment form still works when tab storage is unavailable.
+    }
+}
+
+function rememberPending(form, payload) {
+    if (!form.dataset.commentScope) return;
+    try {
+        Object.keys(sessionStorage).filter(key => key.startsWith(pendingPrefix)).forEach(readPending);
+        const fields = ['body', 'public_name', 'actor', 'reply_to', 'request_key'];
+        const draft = Object.fromEntries(fields.map(field => [field, payload.get(field) ?? '']));
+        sessionStorage.setItem(pendingKey(form), JSON.stringify({...draft, until:Date.now()+pendingLifetime}));
+    } catch {
+        // Keep the existing in-page retry if tab storage is unavailable.
+    }
+}
+
+function forgetPending(form) {
+    const key = pendingKey(form);
+    if (readPending(key)?.request_key !== form.elements.request_key.value) return;
+    try {
+        sessionStorage.removeItem(key);
+    } catch {
+        // The server response still confirms the comment.
+    }
+}
+
+function setReply(form, button) {
+    const reply = button?.dataset.replyTo ?? '';
+    const label = form.querySelector('[data-replying]');
+    form.elements.reply_to.disabled = !reply;
+    form.elements.reply_to.value = reply;
+    label.hidden = !reply;
+    label.querySelector('strong').textContent = button?.dataset.replyName || '';
+}
+
+export function restoreClipComment(frame) {
+    const form = frame.querySelector('[data-comment-scope]');
+    if (!form) return;
+    commentIdentity(form);
+    const draft = readPending(pendingKey(form));
+    if (form.hasAttribute('data-comment-retry') || typeof draft?.body !== 'string' || typeof draft.request_key !== 'string') return;
+    const actor = form.elements.actor;
+    const actorAvailable = actor.options ? [...actor.options].some(option => option.value === draft.actor) : actor.value === draft.actor;
+    const reply = draft.reply_to ? [...frame.querySelectorAll('[data-reply-to]')].find(button => button.dataset.replyTo === draft.reply_to) : null;
+    if (!actorAvailable || (draft.reply_to && !reply)) return;
+
+    actor.value = draft.actor;
+    form.elements.body.value = draft.body;
+    form.elements.public_name.value = draft.public_name ?? '';
+    form.elements.request_key.value = draft.request_key;
+    form.elements.promise.checked = false;
+    setReply(form, reply);
+    commentIdentity(form);
+    form.querySelector('[data-restored-comment]').hidden = false;
+}
+
 document.addEventListener('click', event => {
     const button = event.target.closest('[data-reply-to],[data-stop-reply]');
     if (!button) return;
@@ -9,12 +75,7 @@ document.addEventListener('click', event => {
         receipt.hidden = true;
         form.hidden = false;
     }
-    const label = form.querySelector('[data-replying]');
-    const reply = button.dataset.replyTo;
-    form.elements.reply_to.disabled = !reply;
-    form.elements.reply_to.value = reply || '';
-    label.hidden = !reply;
-    label.querySelector('strong').textContent = button.dataset.replyName || '';
+    setReply(form, button);
     form.elements.body.focus({preventScroll: true});
     form.scrollIntoView({block:'nearest', behavior:'instant'});
 });
@@ -33,22 +94,29 @@ function commentIdentity(form) {
     name.querySelector('[data-public-label]').textContent = form.elements.public_name.value.trim() || 'Market member';
 }
 
-function resetReply(form) {
-    form.elements.reply_to.disabled = true;
-    form.elements.reply_to.value = '';
-    form.querySelector('[data-replying]').hidden = true;
-}
-
 document.addEventListener('input', event => {
     if (event.target.matches('[name=actor],[name=public_name]')) {
         const form = event.target.closest('[data-sheet=comment] [data-public-comment]');
         if (form) commentIdentity(form);
     }
 });
-document.querySelectorAll('[data-sheet=comment] [data-public-comment]').forEach(commentIdentity);
-
 document.addEventListener('click', event => {
     event.target.closest('[data-continue-watching]')?.closest('dialog').close();
+    const discard = event.target.closest('[data-discard-comment]');
+    if (!discard) return;
+    const form = discard.closest('form');
+    if (form.hasAttribute('aria-busy')) return;
+    forgetPending(form);
+    form.reset();
+    form.elements.body.value = '';
+    form.elements.public_name.value = '';
+    form.elements.request_key.value = crypto.randomUUID();
+    form.elements.promise.checked = false;
+    setReply(form);
+    commentIdentity(form);
+    form.querySelector('[data-restored-comment]').hidden = true;
+    form.querySelector('[data-comment-error]').hidden = true;
+    form.elements.body.focus();
 });
 
 // Submit in place. Keep the same request key and the draft until the server confirms it.
@@ -61,6 +129,7 @@ document.addEventListener('submit', async event => {
     const status = form.querySelector('[data-comment-error]');
     const receipt = dialog.querySelector('[data-comment-receipt]');
     const payload = new FormData(form);
+    rememberPending(form, payload);
     const controls = [...form.elements].filter(control => !control.disabled && control.type !== 'hidden');
     const submit = form.querySelector('[type=submit]');
     const original = submit.textContent;
@@ -85,20 +154,27 @@ document.addEventListener('submit', async event => {
         });
         if (response.status === 422) {
             const data = await response.json();
+            forgetPending(form);
             return fail(Object.values(data.errors || {}).flat()[0] || 'Check your comment and try again.');
         }
         if (response.status === 401 || response.status === 419) return fail('Sign in again to send.', true);
-        if (response.status === 403 || response.status === 404) return fail('This conversation is unavailable.');
+        if (response.status === 403 || response.status === 404) {
+            forgetPending(form);
+            return fail('This conversation is unavailable.');
+        }
         if (response.status === 409) return fail('Check your contributions and reopen the video before sending again.');
         if (response.status === 429) return fail('Please wait a moment before retrying.');
         if (!response.ok) throw new Error();
         const data = await response.json();
         if (!['published','pending'].includes(data.status) || !data.next_key) throw new Error();
+        forgetPending(form);
+        const restored = form.querySelector('[data-restored-comment]');
+        if (restored) restored.hidden = true;
         form.elements.request_key.value = data.next_key;
         form.elements.body.value = '';
         form.elements.promise.checked = false;
         form.querySelectorAll('details').forEach(node => node.open = false);
-        resetReply(form);
+        setReply(form);
         form.hidden = true;
         receipt.hidden = false;
         const notice = receipt.querySelector('[role=status]');

@@ -2,6 +2,7 @@
 
 namespace App\Models\Marketplace;
 
+use App\Services\Marketplace\MakerCommunity;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -99,6 +100,13 @@ class MakerVideo extends Model
             }
         })->where('publish_at', '<=', now())
             ->whereHas('maker', fn (Builder $maker) => $maker->where('status', 'approved'));
+    }
+
+    public function scopeWithoutBlockedShops(Builder $query, ?Identity $viewer): Builder
+    {
+        return $query->when($viewer, fn (Builder $videos) => $videos->whereNotIn(
+            'maker_id', app(MakerCommunity::class)->blockedShops($viewer)
+        ));
     }
 
     public function isPlayable(): bool

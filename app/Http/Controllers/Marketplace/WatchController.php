@@ -21,32 +21,36 @@ use Illuminate\Support\Facades\Storage;
 
 class WatchController extends Controller
 {
-    private function audience(Request $request, Collection $videos): array
+    private function audience(?Identity $identity, Collection $videos): array
     {
-        $identity = app(MarketplaceAccess::class)->identity($request);
-
         $scope = $identity ? hash_hmac('sha256', 'watch:'.$identity->id, config('app.key')) : 'guest';
 
         return [$scope, app(VideoEngagement::class)->summary($videos, $identity)];
     }
 
     // Only public metadata is returned. The browser never sends playback positions.
-    public function library(Request $request)
+    public function library(Request $request, MarketplaceAccess $access)
     {
         $data = $request->validate(['ids' => 'required|array|list|min:1|max:48', 'ids.*' => 'required|integer|distinct|min:1']);
-        $videos = MakerVideo::published()->with('maker')->whereIn('id', $data['ids'])->get()
+        $ids = array_map('intval', $data['ids']);
+        $videos = MakerVideo::published()->with('maker')->whereIn('id', $ids)->get()
             ->filter(fn ($video) => $video->isPlayable())->keyBy('id');
-        $items = collect($data['ids'])->map(fn ($id) => $videos->get((int) $id))->filter()
+        $unavailable = array_values(array_diff($ids, $videos->modelKeys()));
+        if ($viewer = $access->identity($request)) {
+            $visible = MakerVideo::query()->withoutBlockedShops($viewer)->whereKey($videos->modelKeys())->pluck('id')->flip();
+            $videos = $videos->intersectByKeys($visible);
+        }
+        $items = collect($ids)->map(fn ($id) => $videos->get($id))->filter()
             ->map(fn ($video) => [
                 'id' => $video->id, 'revision' => $video->revision, 'title' => $video->title, 'maker' => $video->maker->name,
                 'external' => $video->source_type === MakerVideo::YOUTUBE,
                 'url' => route('marketplace.public.watch.show', $video->id), 'poster' => route('marketplace.public.watch.poster', $video->id),
             ])->values();
 
-        return response()->json(['videos' => $items])->header('Cache-Control', 'private, no-store');
+        return response()->json(['videos' => $items, 'unavailable' => $unavailable])->header('Cache-Control', 'private, no-store');
     }
 
-    public function index(Request $request, MakerVideoCatalog $catalog)
+    public function index(Request $request, MakerVideoCatalog $catalog, MarketplaceAccess $access)
     {
         $filters = array_filter($request->validate([
             'format' => 'nullable|in:short,long',
@@ -63,11 +67,12 @@ class WatchController extends Controller
         }
         $search = $filters['q'] ?? null;
         $format = $filters['format'] ?? null;
+        $viewer = $access->identity($request);
         if ($format === 'short' && $search === null) {
-            return $this->shorts($request, $catalog, $filters, $maker);
+            return $this->shorts($request, $catalog, $filters, $viewer, $maker);
         }
 
-        $collection = MakerVideo::published()->with('maker')
+        $collection = MakerVideo::published()->withoutBlockedShops($viewer)->with('maker')
             ->when($filters['playlist'] ?? null, fn ($q, $list) => $q->where('studio_options->playlist', $list))
             ->when($filters['theme'] ?? null, fn ($q, $theme) => $q->where('theme', $theme))
             ->when($maker, fn ($q) => $q->where('maker_id', $maker->id))
@@ -86,15 +91,15 @@ class WatchController extends Controller
                 ->filter(fn ($video) => $video->isPlayable())->values();
         }
         // The lead can be a native Short when there is no playable full-length upload.
-        [$scope, $reactions] = $this->audience($request, $videos->getCollection()->concat($shorts));
+        [$scope, $reactions] = $this->audience($viewer, $videos->getCollection()->concat($shorts));
 
         return response()->view('marketplace.videos.watch', compact('videos', 'filters', 'maker', 'scope', 'reactions', 'shorts'))
             ->header('Cache-Control', 'private, no-store');
     }
 
-    private function shorts(Request $request, MakerVideoCatalog $catalog, array $filters, ?Maker $maker = null, ?MakerVideo $first = null)
+    private function shorts(Request $request, MakerVideoCatalog $catalog, array $filters, ?Identity $clipViewer, ?Maker $maker = null, ?MakerVideo $first = null)
     {
-        $query = MakerVideo::published()->where('format', 'short')
+        $query = MakerVideo::published()->withoutBlockedShops($clipViewer)->where('format', 'short')
             ->when($filters['playlist'] ?? null, fn ($q, $list) => $q->where('studio_options->playlist', $list))
             ->when($maker, fn ($q) => $q->where('maker_id', $maker->id))
             ->when($filters['theme'] ?? null, fn ($q, $theme) => $q->where('theme', $theme))
@@ -141,9 +146,7 @@ class WatchController extends Controller
         }
         $selections = TaggedStoreOptions::forTags($items->flatMap(fn ($item) => $item->tags));
         $marketsByVideo = WatchMarkets::forVideos($items);
-        [$scope, $reactions] = $this->audience($request, $items);
-
-        $clipViewer = app(MarketplaceAccess::class)->identity($request);
+        [$scope, $reactions] = $this->audience($clipViewer, $items);
         $followedMakers = $clipViewer ? DB::table('marketplace_maker_follows')->where('identity_id', $clipViewer->id)
             ->whereIn('maker_id', $items->pluck('maker_id'))->pluck('maker_id')->all() : [];
 
@@ -156,17 +159,19 @@ class WatchController extends Controller
     public function live(Request $request, MakerLiveStream $stream, MarketplaceAccess $access, VideoEngagement $engagement)
     {
         $liveShows = $stream->visible();
-        $recording = $liveShows->isEmpty() ? MakerVideo::published()->with('maker')->latest('publish_at')->latest('id')
+        $viewer = $access->identity($request);
+        $recording = $liveShows->isEmpty() ? MakerVideo::published()->withoutBlockedShops($viewer)->with('maker')->latest('publish_at')->latest('id')
             ->limit(12)->get()->first(fn ($video) => $video->isPlayable()) : null;
 
-        $reactions = $recording ? $engagement->summary(collect([$recording]), $access->identity($request)) : [];
+        $reactions = $recording ? $engagement->summary(collect([$recording]), $viewer) : [];
 
         return response()->view('marketplace.videos.watch-live', compact('liveShows', 'recording', 'reactions'))
             ->header('Cache-Control', 'private, no-store');
     }
 
-    public function show(Request $request, int $videoId, MakerVideoCatalog $catalog)
+    public function show(Request $request, int $videoId, MakerVideoCatalog $catalog, MarketplaceAccess $access)
     {
+        $viewer = $access->identity($request);
         $video = MakerVideo::published()->with('maker')->findOrFail($videoId);
         $available = $video->isPlayable();
         if ($available && $video->format === 'short') {
@@ -186,13 +191,13 @@ class WatchController extends Controller
                 $filters['theme'] = $video->theme;
             }
 
-            return $this->shorts($request, $catalog, $filters, $maker, $video);
+            return $this->shorts($request, $catalog, $filters, $viewer, $maker, $video);
         }
         $featuredMarkets = WatchMarkets::forVideos(collect([$video]))->get($video->id);
         $cards = $video->tags()->where('active', true)->orderBy('start_seconds')->orderBy('id')->get()
             ->map(fn ($tag) => ['tag' => $tag, 'card' => $catalog->resolve($video->maker, $tag->product_key, deferShopify: true)]);
 
-        $next = MakerVideo::published()->with('maker')->whereKeyNot($videoId)
+        $next = MakerVideo::published()->withoutBlockedShops($viewer)->with('maker')->whereKeyNot($videoId)
             ->where(fn ($q) => $q->where('format', $video->format)
                 ->orWhere(fn ($linked) => $linked->where('maker_id', $video->maker_id)->whereKey($video->studio_options['related'] ?? 0)))
             ->orderByRaw('case when maker_id = ? and id = ? then 0 else 1 end', [$video->maker_id, $video->studio_options['related'] ?? 0])
@@ -200,7 +205,7 @@ class WatchController extends Controller
             ->orderByRaw('case when maker_id = ? then 0 when theme = ? then 1 else 2 end', [$video->maker_id, $video->theme])
             ->orderByDesc('publish_at')->orderByDesc('id')->limit(18)->get()
             ->filter(fn ($item) => $item->isPlayable())->take(4)->values();
-        [$scope, $reactions] = $this->audience($request, collect([$video])->concat($next));
+        [$scope, $reactions] = $this->audience($viewer, collect([$video])->concat($next));
         $noticeBack = $this->noticeBack($request, $video->id);
         $response = response()->view('marketplace.videos.player', compact('noticeBack', 'video', 'cards', 'next', 'scope', 'reactions', 'available', 'featuredMarkets'))
             ->header('Cache-Control', 'private, no-store');

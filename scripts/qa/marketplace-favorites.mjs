@@ -7,6 +7,69 @@ import assert from 'node:assert/strict';
 const origin = 'https://marketsandmakers.test';
 const assets = resolve('public');
 const fixture = name => readFileSync('storage/framework/testing/basket-review/favorites-' + name + '.html','utf8');
+
+async function recoverSavedFinds(page, engine, width) {
+    const favorites = origin + '/account/favorites?view=saved';
+    const login = origin + '/account?role=customer&return_to=favorites-saved';
+    const navigate = (route, url) => route.fulfill({contentType:'text/html',body:`<script>location.replace(${JSON.stringify(url)})</script>`});
+    let signedIn = false, removed = false;
+    await page.route('**/*', route => {
+        const req = route.request();
+        const url = new URL(req.url());
+        if (url.origin !== origin) return route.abort();
+        if (req.method() === 'POST') {
+            const data = new URLSearchParams(req.postData());
+            if (url.pathname === '/account/password') {
+                assert.equal(data.get('return_to'),'favorites-saved');
+                assert.equal(data.has('selected'),false);
+                signedIn = true;
+                return navigate(route, favorites);
+            }
+            assert.match(url.pathname,/^\/account\/favorites\/saved\/\d+$/);
+            assert.equal(data.get('_method'),'DELETE');
+            assert.ok(data.get('_token'));
+            removed = true;
+            return navigate(route, favorites+'#saved-products');
+        }
+        if (url.pathname === '/account') return route.fulfill({contentType:'text/html',body:fixture('return')});
+        if (url.pathname === '/account/favorites') {
+            if (!signedIn) return navigate(route, login);
+            return route.fulfill({contentType:'text/html',body:fixture(removed ? 'removed' : 'unavailable')});
+        }
+        const file = resolve(assets, '.' + url.pathname);
+        if (file.startsWith(assets + sep) && statSync(file, {throwIfNoEntry:false})?.isFile()) return route.fulfill({path:file});
+        return route.abort();
+    });
+    await page.goto(favorites);
+    await page.getByText('Sign in to see your favorites.',{exact:true}).waitFor();
+    const entry = page.locator('form[action$="/account/password"]');
+    await entry.getByLabel('Email address').fill('private@example.test');
+    await entry.getByLabel('Password',{exact:true}).fill('local-favorites-test');
+    await entry.getByRole('button',{name:'Sign in',exact:true}).tap();
+    await page.waitForURL(favorites);
+    assert.equal(removed,false);
+    const unavailable = page.getByRole('region',{name:'Unavailable saves'});
+    const remove = unavailable.getByRole('button',{name:'Unsave',exact:true});
+    await remove.waitFor();
+    await page.getByText('$24.00',{exact:true}).waitFor();
+    const bounds = await remove.boundingBox();
+    assert.ok(bounds.height >= 44 && bounds.x + bounds.width <= width + 1);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1));
+    const capture = async state => {
+        if (process.env.SAVED_RECOVERY_CAPTURE && engine.name() === (width < 600 ? 'webkit' : 'chromium')) {
+            await page.evaluate(() => document.fonts.ready);
+            await page.screenshot({path:`${process.env.SAVED_RECOVERY_CAPTURE}-${state}-${width}.png`,animations:'disabled',fullPage:true});
+        }
+    };
+    await capture('unavailable');
+    await remove.tap();
+    await page.waitForURL(favorites+'#saved-products');
+    await page.getByRole('heading',{name:'Woven basket',exact:true}).waitFor();
+    assert.equal(await unavailable.count(),0);
+    assert.equal(removed,true);
+    await capture('removed');
+}
+
 for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
@@ -15,6 +78,13 @@ for (const engine of [chromium, webkit]) {
             page.setDefaultTimeout(5000);
             const errors = [], writes = [];
             page.on('pageerror', e => errors.push(e.message));
+            if (process.env.SAVED_RECOVERY_ONLY) {
+                await recoverSavedFinds(page, engine, width);
+                assert.deepEqual(errors, []);
+                console.log(engine.name(), width, 'saved tab, current price and removal passed');
+                await page.close();
+                continue;
+            }
             await page.addInitScript(() => {
                 Object.defineProperty(navigator, 'share', {configurable:true, value:async ({url}) => { window.sent = url; }});
             });

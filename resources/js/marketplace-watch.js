@@ -155,8 +155,15 @@ export async function mountWatch(root) {
             controls.append(control);
         }
         if (name === 'queue') {
-            button('↑', 'Move earlier', () => moveInQueue(state.queue, id, -1), !index);
-            button('↓', 'Move later', () => moveInQueue(state.queue, id, 1), index === state.queue.length - 1);
+            const queued = visible(state.queue);
+            if (queued.length > 1) {
+                const move = offset => {
+                    const target = state.queue.indexOf(queued[index + offset]);
+                    moveInQueue(state.queue, id, target - state.queue.indexOf(id));
+                };
+                button('Earlier', 'Move earlier', () => move(-1), !index);
+                button('Later', 'Move later', () => move(1), index === queued.length - 1);
+            }
             button('Remove', 'Remove from Watch later', () => { state.queue = state.queue.filter(key => key !== id); });
         } else {
             button('Forget', 'Forget playback position', () => { state.positions = state.positions.filter(row => row.id !== id); });
@@ -178,8 +185,8 @@ export async function mountWatch(root) {
         if (resume.hidden && resume.getAttribute('aria-expanded') === 'true') open(null);
         const next = root.querySelector('[data-watch-next]');
         if (next) {
-            const video = videos.get(nextInQueue(state.queue, current));
-            next.dataset.queue = state.queue.length ? 'active' : 'empty';
+            const video = videos.get(nextInQueue(lists.queue, current));
+            next.dataset.queue = lists.queue.length ? 'active' : 'empty';
             next.hidden = !video;
             if (video) {
                 const link = next.querySelector('a');
@@ -206,9 +213,11 @@ export async function mountWatch(root) {
                 const payload = await response.json();
                 if (request !== requestNumber) return;
                 const present = new Map(payload.videos.map(video => [video.id, video]));
-                reconcileLibrary(state, ids, present);
+                const unavailable = Array.isArray(payload.unavailable) ? payload.unavailable : [...ids].filter(id => !present.has(id));
+                reconcileLibrary(state, new Set([...present.keys(), ...unavailable]), present);
+                for (const id of ids) if (!present.has(id)) videos.delete(id);
                 for (const [id, video] of present) videos.set(id, video);
-                if (present.size < ids.size) notice('Unavailable videos were removed from this browser.');
+                if (unavailable.length) notice('Unavailable videos were removed from this browser.');
                 persist();
             } catch {
                 notice('The full list could not load. Your saved items are still on this browser.');
@@ -220,6 +229,12 @@ export async function mountWatch(root) {
     for (const button of tools.querySelectorAll('[data-panel]')) {
         button.addEventListener('click', () => open(button.getAttribute('aria-expanded') === 'true' ? null : button.dataset.panel));
     }
+    tools.querySelector('[data-watch-manage-blocks]')?.addEventListener('click', event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.defaultPrevented) return;
+        window.addEventListener('pageshow', event => {
+            if (event.persisted) location.reload();
+        }, {once:true});
+    });
     consent.addEventListener('change', () => {
         state.remember = consent.checked;
         if (!state.remember) state.positions = [];

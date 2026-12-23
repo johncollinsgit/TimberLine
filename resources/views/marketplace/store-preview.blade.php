@@ -32,7 +32,8 @@
         <div class="hosted-product-maker" id="product-actions" data-item="store-{{ $row->id }}">
             <a class="text-link" href="{{ route('marketplace.public.maker', $row->maker->slug) }}">{{ $row->maker->name }}</a>
             @if($viewer)
-                <form data-product-choice action="{{ route('marketplace.public.selected-catalog.save', $row->id) }}" method="post">@csrf
+                <form data-product-choice action="{{ route('marketplace.public.selected-catalog.save', $row->id) }}" method="post"
+                    data-choice-login="{{ route('marketplace.public.account', ['role' => 'customer', 'return_store' => $row->id]) }}">@csrf
                     <input type="hidden" name="selected" value="{{ $saved ? 0 : 1 }}">
                     <button class="hosted-product-save" data-off="Save" data-on="Saved" data-label-off="Save product" data-label-on="Remove from favorites" aria-pressed="{{ $saved ? 'true' : 'false' }}" aria-label="{{ $saved ? 'Remove from favorites' : 'Save product' }}">
                         <svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20" fill="{{ $saved ? 'currentColor' : 'none' }}" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 2h12v16l-6-4.5L3 18z"/></svg>

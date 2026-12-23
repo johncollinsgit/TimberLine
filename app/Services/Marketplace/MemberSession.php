@@ -24,6 +24,9 @@ class MemberSession
 
     public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_store', 'return_clip', 'return_to'];
 
+    private const FAVORITES_RETURN = ['favorites' => [], 'favorites-saved' => ['view' => 'saved'],
+        'favorites-liked' => ['view' => 'liked'], 'favorites-makers' => ['view' => 'makers']];
+
     /** A public slug carries the requested shop, never permission to manage it. */
     public static function makerIntent(array $intent): array
     {
@@ -73,15 +76,41 @@ class MemberSession
         }
 
         $clip = $intent['return_clip'] ?? null;
-        if (is_string($clip) && preg_match('/^[1-9][0-9]{0,17}-(comments|like|report|follow)$/D', $clip)) {
+        if (is_string($clip) && preg_match('/^[1-9][0-9]{0,17}-(comments|like|report|follow|shop)$/D', $clip)) {
             return ['return_clip' => $clip];
         }
         $view = $intent['return_to'] ?? null;
         if (self::acceptsShopperReturn($view)) {
             return ['return_to' => $view];
         }
+        if (is_string($view) && isset(self::FAVORITES_RETURN[$view])) {
+            return ['return_to' => $view];
+        }
 
         return [];
+    }
+
+    /** These destinations only open something to browse. They never apply a preference. */
+    public static function browseReturn(array $intent): ?RedirectResponse
+    {
+        if (isset($intent['return_store'])) {
+            $option = ChannelVariant::publiclyVisible()->find($intent['return_store']);
+            if (! ($option?->snapshot['available'] ?? false)) {
+                return redirect()->route('marketplace.public.shop')->with('status', 'That option is no longer available.');
+            }
+
+            return redirect()->route('marketplace.public.selected-catalog.visit', $option->id)->withFragment('product-actions');
+        }
+        if (isset($intent['return_item'])) {
+            $listing = Listing::publiclyVisible()->find($intent['return_item']);
+            if (! $listing) {
+                return redirect()->route('marketplace.public.shop')->with('status', 'That item is no longer available.');
+            }
+
+            return redirect()->route('marketplace.public.product', $listing->slug)->withFragment('product-actions');
+        }
+
+        return self::returnToClip($intent);
     }
 
     public static function acceptsShopperReturn(mixed $view): bool
@@ -142,14 +171,14 @@ class MemberSession
     }
 
     /** A panel is a destination only. A follow still needs the existing verified maker intent. */
-    private function returnToClip(array $destination, ?Maker $followed = null): ?RedirectResponse
+    private static function returnToClip(array $destination, ?Maker $followed = null): ?RedirectResponse
     {
         $clip = self::shopperIntent($destination)['return_clip'] ?? null;
         if (! $clip) {
             return null;
         }
         [$id, $panel] = explode('-', $clip);
-        if (($panel === 'follow') !== ($followed !== null)) {
+        if ($followed && $panel !== 'follow') {
             return null;
         }
         $film = MakerVideo::published()->where('format', 'short')
@@ -263,7 +292,7 @@ class MemberSession
                 app(MakerFollows::class)->follow($identity, $maker);
 
                 if ($destination['role'] === 'customer') {
-                    return $this->returnToClip($destination, $maker)
+                    return self::returnToClip($destination, $maker)
                         ?? redirect()->route('marketplace.public.maker', $maker->slug)->with('status', 'You are following '.$maker->name.'.');
                 }
             } elseif ($destination['role'] === 'customer') {
@@ -327,31 +356,16 @@ class MemberSession
             }
         }
 
-        if ($destination['role'] === 'customer' && ($selection = self::shopperIntent($destination)['return_store'] ?? null)) {
-            $option = ChannelVariant::publiclyVisible()->find($selection);
-            if (! ($option?->snapshot['available'] ?? false)) {
-                return redirect()->route('marketplace.public.shop')->with('status', 'That option is no longer available.');
-            }
-
-            return redirect()->route('marketplace.public.selected-catalog.visit', $option->id)->withFragment('product-actions');
-        }
-
-        if ($destination['role'] === 'customer' && ($item = self::shopperIntent($destination)['return_item'] ?? null)) {
-            $listing = Listing::publiclyVisible()->find($item);
-            if (! $listing) {
-                return redirect()->route('marketplace.public.shop')->with('status', 'That item is no longer available.');
-            }
-
-            return redirect()->route('marketplace.public.product', $listing->slug)->withFragment('product-actions');
-        }
-
-        if ($destination['role'] === 'customer' && ($clip = $this->returnToClip($destination))) {
-            return $clip;
+        if ($destination['role'] === 'customer' && ($page = self::browseReturn(self::shopperIntent($destination)))) {
+            return $page;
         }
 
         if ($destination['role'] === 'customer' && ($community = self::shopperIntent($destination)['return_to'] ?? null)) {
             if ($orderPage = self::orderReturn($identity, $community)) {
                 return $orderPage;
+            }
+            if ($favorites = self::favoritesReturn($community)) {
+                return $favorites;
             }
             if ($community === 'following') {
                 return redirect()->route('marketplace.public.stories', ['feed' => 'following']);
@@ -378,6 +392,11 @@ class MemberSession
         }
 
         return redirect('/account')->with('status', 'You’re signed in.');
+    }
+
+    public static function favoritesReturn(?string $view): ?RedirectResponse
+    {
+        return isset(self::FAVORITES_RETURN[$view]) ? to_route('marketplace.public.account.favorites', self::FAVORITES_RETURN[$view]) : null;
     }
 
     public function recent(Request $request): bool
