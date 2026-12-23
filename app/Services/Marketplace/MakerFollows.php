@@ -8,6 +8,15 @@ use Illuminate\Support\Facades\DB;
 
 class MakerFollows
 {
+    public function counts(array $makers): array
+    {
+        return DB::table('marketplace_maker_follows as follows')
+            ->join('marketplace_identities as members', 'members.id', '=', 'follows.identity_id')
+            ->where('members.active', true)->whereIn('follows.maker_id', $makers)
+            ->groupBy('follows.maker_id')->selectRaw('follows.maker_id, count(*) as total')
+            ->pluck('total', 'maker_id')->all();
+    }
+
     public function unfollow(Identity $identity, Maker $maker): void
     {
         DB::transaction(function () use ($identity, $maker): void {

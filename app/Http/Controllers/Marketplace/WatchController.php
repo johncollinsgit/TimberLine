@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
+use App\Services\Marketplace\MakerFollows;
 use App\Services\Marketplace\MakerLiveStream;
 use App\Services\Marketplace\MakerVideoCatalog;
 use App\Services\Marketplace\MakerVideoQualities;
@@ -147,12 +148,13 @@ class WatchController extends Controller
         $selections = TaggedStoreOptions::forTags($items->flatMap(fn ($item) => $item->tags));
         $marketsByVideo = WatchMarkets::forVideos($items);
         [$scope, $reactions] = $this->audience($clipViewer, $items);
+        $followers = app(MakerFollows::class)->counts($items->pluck('maker_id')->unique()->all());
         $followedMakers = $clipViewer ? DB::table('marketplace_maker_follows')->where('identity_id', $clipViewer->id)
             ->whereIn('maker_id', $items->pluck('maker_id'))->pluck('maker_id')->all() : [];
 
         $noticeBack = $first ? $this->noticeBack($request, $first->id) : null;
 
-        return response()->view('marketplace.videos.clips', compact('noticeBack', 'clipViewer', 'followedMakers', 'videos', 'cardsByVideo', 'selections', 'marketsByVideo', 'filters', 'maker', 'scope', 'reactions'))
+        return response()->view('marketplace.videos.clips', compact('noticeBack', 'clipViewer', 'followers', 'followedMakers', 'videos', 'cardsByVideo', 'selections', 'marketsByVideo', 'filters', 'maker', 'scope', 'reactions'))
             ->header('Cache-Control', 'private, no-store');
     }
 

@@ -4,6 +4,14 @@ December 21, 2026 · [Project guide](README.md) · [Daily review](https://app.th
 
 **Next sale** · One invited shopper, one [$12 Modern Forestry wick trimmer](https://marketsandmakers.com/shop/goods/modern-forestry-nmeiji/candle-wick-trimmer), native card checkout and studio pickup at Suite 8. Discovery stays public. Keep checkout, automatic transfers and postage closed pending their own approvals.
 
+### January 2027 announcement
+
+[Announcement controls](https://app.theeverbranch.com/marketplace/operations/launch#announcement) show the early access state and signup count. On the owner's instruction to end early access, choose **Go live** in the January announcement section. **Restore early access** reverses it through January. The notice expires February 1 at midnight Eastern if left unattended.
+
+For an authorized agent on the current production release, run `php artisan marketplace:announcement status`. Read the current revision N, then run `php artisan marketplace:announcement live --revision=N`. For a requested rollback use `early` and the new revision. A stale revision requires a fresh review. Recheck status and the guest homepage. In live mode the banner and signup dialog are absent and /early-access redirects home.
+
+Only the announcement changes. Leave **Open checkout**, payouts, invites, taxes and messaging alone. The encrypted `mm_opening_email` operations are requests for one opening email, scoped to their campaign ID. Do not enroll them in newsletters or SMS. Launch email delivery needs separate approval and suppression checks.
+
 ### Return visits and advertising
 
 [Private preview and acceptance](return-visits.md) · [Advertising review](advertising-review.md). Keep reward previews, sale terms, campaign approvals and subscriptions independent of the first pickup. The preview offers a next-order percentage first. Previously signed agreements remain in place. The managed ad pilot has no automatic charge. Check impression and click evidence separately from reported sales.

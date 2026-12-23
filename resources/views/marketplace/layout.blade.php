@@ -1,5 +1,9 @@
 @php
     $publicMarket = app(\App\Services\Marketplace\MarketplaceAccess::class)->publicHost(request()->getHost());
+    $showOpening = $publicMarket && !session('marketplace_identity') && !auth()->check()
+        && !View::hasSection('body-mode')
+        && request()->routeIs('marketplace.public.home', 'marketplace.public.markets', 'marketplace.public.makers', 'marketplace.public.shop', 'marketplace.public.shop.category', 'marketplace.public.stories', 'marketplace.public.our-story')
+        && app(\App\Services\Marketplace\OpeningAnnouncement::class)->visible();
     $marketRoot = $publicMarket ? '' : rtrim(route('marketplace.public.home'), '/');
     $guestAccount = request()->routeIs('marketplace.public.account', 'marketplace.public.join*', 'marketplace.public.facebook.email', 'marketplace.public.password.setup') && !isset($identity);
 @endphp
@@ -32,6 +36,10 @@
     @if($basketPreview ?? false)
         @include('marketplace.partials.basket-head')
     @endif
+    @if($showOpening || request()->routeIs('marketplace.public.opening'))
+        <link rel="stylesheet" href="/images/marketplace/opening.css">
+        <script src="/images/marketplace/opening.js" defer></script>
+    @endif
 </head>
 <body class="@yield('page-class') @yield('body-mode'){{ $guestAccount ? 'market-guest-account' : '' }} {{ request()->routeIs('marketplace.operator.*', 'marketplace.workspace.*', 'marketplace.public.maker.*') ? 'workspace-screen' : '' }}">
 <a class="skip-link" href="#main">Skip to content</a>
@@ -52,6 +60,15 @@
         [($basketPreview ?? false) ? 'Community' : 'Stories', '/stories', 'stories', ['marketplace.public.market-feed', 'marketplace.public.community.*', 'marketplace.public.social.*']],
     ];
 @endphp
+@if($showOpening)
+    <a class="mm-opening-bar" href="{{ route('marketplace.public.opening') }}" data-opening-trigger>
+        <span>Opening January 2027</span><strong>Get early access</strong>
+    </a>
+    <dialog class="mm-opening" id="mm-opening" aria-labelledby="mm-opening-title"
+        @if(request()->routeIs('marketplace.public.home') && !request()->query() && !$bagCount && !session('status') && !$errors->any()) data-welcome @endif>
+        @include('marketplace.partials.opening', ['inDialog' => true])
+    </dialog>
+@endif
 <div class="market-masthead{{ request()->routeIs('marketplace.public.sell') ? ' market-masthead-sell' : '' }}">
 <header class="site-header">
     @include('marketplace.partials.mobile-navigation')
