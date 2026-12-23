@@ -2,17 +2,25 @@
 .buyer-orders.mm-main>header { grid-template-columns:1fr auto; gap:8px; margin-bottom:10px; }
 .buyer-orders.mm-main>header h1 { grid-area:1/1; font-size:1.5rem; }
 .buyer-orders.mm-main>header>a:first-child { grid-area:1/2; }
-.buyer-orders.mm-main>header>a:last-child { grid-column:1/-1; }
 .buyer-orders.mm-main>header a, .buyer-orders .buyer-more a, .receipt-heading a, .order-detail .receipt-returns, .order-detail .order-problem>summary {
     display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:6px 12px; background:white;
     color:var(--leaf); font-size:.94rem; line-height:1.25; font-weight:600; border:1px solid var(--line); border-radius:10px; text-align:center;
 }
-.buyer-orders.mm-main .buyer-more { display:grid; grid-template-columns:1.3fr 1fr; gap:8px; margin:12px 0; }
+.buyer-orders.mm-main .buyer-more { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
 .buyer-orders.mm-main .ms-directory .mm-record>summary::after { border-width:0 3px 3px 0; }
 .buyer-orders.mm-main .ms-orders .mm-record { padding:0; }
 .buyer-orders.mm-main .ms-orders .mm-record>summary { min-height:68px; }
 .buyer-orders .mm-record>summary { list-style:none; }
 .buyer-orders .mm-record>summary::-webkit-details-marker { display:none; }
+.buyer-orders .buyer-quick-pickup {
+    display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px;
+    padding:7px 14px; border-bottom:1px solid var(--line); background:#f0f5ee; color:var(--leaf);
+}
+.buyer-orders .buyer-quick-pickup>span { font-size:.88rem; overflow-wrap:anywhere; }
+.buyer-orders .buyer-quick-pickup>a.button {
+    display:inline-flex; align-items:center; justify-content:center; min-height:44px;
+    margin:0; padding:6px 12px; border-radius:10px; font-size:.9rem; text-align:center;
+}
 .mm-main .ms-directory .buyer-receipt { border:0; margin:0; box-shadow:none; padding:0; }
 .buyer-receipt .buyer-item { grid-template-columns:64px minmax(0,1fr); padding-block:10px; }
 .buyer-receipt .buyer-item img { object-fit:cover; }
@@ -51,6 +59,8 @@
 .pickup-receipt .buyer-token strong { display:block; font-size:26px; }
 .pickup-receipt .buyer-token img { background:white; }
 .pickup-receipt .ms-item h2 { margin:0; font-size:20px; }
+.pickup-receipt [id^="pickup-item-"] { scroll-margin-top:6rem; }
+.pickup-receipt .pickup-code-ended { margin:0 0 10px; padding:8px 10px; border-radius:8px; background:#f0f5ee; }
 .order-detail.pickup-receipt .ms-item .ms-photo { width:48px; height:48px; border-radius:9px; }
 .pickup-receipt .panel>.badge { margin-block:4px 8px; font-size:14px; }
 .pickup-receipt .pickup-place { padding-top:10px; border-top:1px solid #d8e1d8; }

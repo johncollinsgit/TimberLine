@@ -29,6 +29,11 @@ class MarketplaceCardWindow
         return (bool) preg_match($live ? '/^pk_live_\S+$/D' : '/^pk_test_\S+$/D', $key);
     }
 
+    public static function paymentChoice(Checkout $checkout, mixed $choice): ?string
+    {
+        return $choice === 'one-time' && isset($checkout->provider_cart['stripe_customer']) ? 'one-time' : null;
+    }
+
     private function locked(Checkout $checkout): Checkout
     {
         $row = Checkout::lockForUpdate()->findOrFail($checkout->id);

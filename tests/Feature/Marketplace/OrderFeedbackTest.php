@@ -2,6 +2,7 @@
 
 use App\Models\Marketplace\EventPickupLine;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Operation;
@@ -164,39 +165,112 @@ test('the buyer can report an issue privately without answering or disclosing fe
         ->assertSee('Report a problem')->assertSee('action="'.$this->base.'/help"', false);
     $report = ['order_id' => $this->order->id, 'request_id' => (string) Str::uuid(), 'topic' => 'Orders', 'message' => 'Where is my package?'];
     $this->withSession(['marketplace_identity' => $this->vendor->id])->post($this->base.'/help', $report)->assertNotFound();
-    $this->withSession($this->asBuyer)->post($this->base.'/help', $report)->assertRedirect();
+    $this->withSession($this->asBuyer)->post($this->base.'/help', $report)
+        ->assertStatus(303)->assertRedirect($this->receipt.'#order-help-receipt');
     expect(SupportMessage::sole()->body)->toBe("Orders\n\nOrder MM-PRIVATE\n\nWhere is my package?")
         ->and(Operation::where('kind', 'mm_order_feedback')->count())->toBe(0);
+    $this->get($this->receipt)->assertOk()->assertSee('Private report received')
+        ->assertSee('MM-'.SupportMessage::sole()->id)->assertDontSee($report['message']);
+    $this->withSession(['marketplace_identity' => $this->vendor->id])->get($this->receipt)->assertNotFound();
+});
+
+test('the receipt retains its newest private report through retries and a return visit', function (): void {
+    $tenant = Tenant::create(['name' => 'Support', 'slug' => 'support-receipt']);
+    $store = Store::create(['tenant_id' => $tenant->id, 'host' => 'feedback.market.test', 'name' => 'Markets', 'verified_at' => now()]);
+    $this->withSession($this->asBuyer);
+    $report = ['order_id' => $this->order->id, 'request_id' => (string) Str::uuid(), 'topic' => 'Orders', 'message' => 'A first private order question.'];
+    $first = $this->postJson($this->base.'/help', $report)->assertCreated()->json('reference');
+    $new = ['request_id' => (string) Str::uuid(), 'message' => 'A new private report about the same order.'] + $report;
+    $last = $this->postJson($this->base.'/help', $new)->assertCreated()->json('reference');
+    $this->postJson($this->base.'/help', $report)->assertOk()->assertExactJson(['reference' => $first]);
+    $this->flushSession();
+    $this->withSession($this->asBuyer)->get($this->receipt)->assertOk()
+        ->assertSee('Private report received')->assertSee($last)->assertDontSee($first)
+        ->assertDontSee($report['message'])->assertDontSee($new['message']);
+    expect(SupportMessage::count())->toBe(2)
+        ->and(Operation::where('kind', 'mm_order_support_receipt')->count())->toBe(1);
+
+    $other = Tenant::create(['name' => 'Other support', 'slug' => 'other-support']);
+    $store->update(['tenant_id' => $other->id]);
+    $this->get($this->receipt)->assertOk()->assertDontSee('Private report received')->assertDontSee($last);
+    Http::assertNothingSent();
 });
 
 test('a signed-in shopper can reopen a collected pottery order', function (): void {
     config(['marketplace.basket_design_preview' => true]);
+    $listing = Listing::create(['maker_id' => $this->maker->id, 'slug' => 'stoneware-cup', 'title' => 'Speckled stoneware cup',
+        'variant_label' => 'Oat glaze · 10 oz', 'category' => 'Pottery', 'description' => 'Made by hand',
+        'images' => [], 'price_cents' => 1000, 'status' => 'approved']);
     $this->order->update(['group_key' => 'pickup:4', 'number' => 'MB-1042', 'fulfillment_details' => ['pickup' => ['name' => 'Spring Market', 'address' => 'Downtown Easley']]]);
-    $this->line->update(['title' => 'Speckled stoneware cup']);
+    $this->line->update(['title' => $listing->title, 'listing_id' => $listing->id]);
     $checkout = \App\Models\Marketplace\Checkout::create([
         'uuid' => (string) Str::uuid(), 'session_hash' => hash('sha256', Str::random()), 'provider' => 'stripe',
         'group_key' => 'pickup:4', 'status' => 'paid', 'snapshot' => ['lines' => [[
-            'listing_id' => 1, 'maker_id' => $this->maker->id, 'images' => ['/images/marketplace/categories/ceramics.jpg'],
+            'listing_id' => $listing->id, 'maker_id' => $this->maker->id, 'images' => ['/images/marketplace/categories/ceramics.jpg'],
+            'receipt_option' => $listing->receiptOption(),
         ]]], 'expires_at' => now()->addDay(),
     ]);
     $this->order->update(['checkout_id' => $checkout->id]);
+    $listing->update(['variant_label' => 'Moss glaze · 14 oz', 'price_cents' => 1500]);
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
         $this->withVite();
     }
     $page = $this->withSession($this->asBuyer)->get($this->receipt)->assertOk()
-        ->assertSee('Collected')->assertSee('Speckled stoneware cup')->assertSee('Report a problem');
+        ->assertSee('Collected')->assertSee('Speckled stoneware cup')->assertSee('Oat glaze · 10 oz')
+        ->assertDontSee('Moss glaze · 14 oz')->assertSee('$20.00')->assertSee('Report a problem');
+    $history = $this->get($this->base.'/account/orders')->assertOk()->assertSee('MB-1042')->assertSee('Oat glaze · 10 oz')
+        ->assertDontSee('Moss glaze · 14 oz');
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
         $dir = storage_path('framework/testing/basket-review');
         \Illuminate\Support\Facades\File::ensureDirectoryExists($dir);
         file_put_contents($dir.'/pickup.html', $page->getContent());
-        $history = $this->get($this->base.'/account/orders')->assertOk()->assertSee('MB-1042');
         file_put_contents($dir.'/history.html', $history->getContent());
+        $tenant = Tenant::create(['name' => 'Support', 'slug' => 'pickup-support-capture']);
+        Store::create(['tenant_id' => $tenant->id, 'host' => 'feedback.market.test', 'name' => 'Markets', 'verified_at' => now()]);
+        $this->postJson($this->base.'/help', [
+            'request_id' => (string) Str::uuid(), 'order_id' => $this->order->id,
+            'topic' => 'Orders', 'message' => 'A private question about my purchase.',
+        ])->assertCreated();
+        file_put_contents($dir.'/pickup-reported.html', $this->get($this->receipt)->assertSee('Private report received')->getContent());
     }
     $page->assertSee('Shop Sage Studio again')->assertSee('1 pickup');
+    config(['marketplace.product_reviews' => true]);
+    $this->get($this->receipt.'/lines/'.$this->line->id.'/review')->assertOk()
+        ->assertSee('Oat glaze · 10 oz')->assertDontSee('Moss glaze · 14 oz')->assertSee('Submit public review');
+    config(['marketplace.product_reviews' => false]);
     $shop = $this->get($this->base.'/makers/sage-studio')->assertOk()->assertSee('Sage Studio');
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
         file_put_contents($dir.'/pickup-shop.html', $shop->getContent());
     }
+
+    $this->line->update(['refunded_quantity' => 1]);
+    $this->get($this->receipt)->assertOk()->assertSee('1 refunded')->assertSee('Collected')->assertSee('1 pickup');
+    $this->line->update(['refunded_quantity' => 2]);
+    $refundPage = $this->get($this->receipt)->assertOk()->assertSee('>Refunded</strong>', false)
+        ->assertSee('Original total')->assertSee('$20.00')->assertSee('Oat glaze · 10 oz')->assertSee('Report a problem')
+        ->assertDontSee('Collected')->assertDontSee('pickup-progress')->assertDontSee('Request a return');
+    $refundHistory = $this->get($this->base.'/account/orders')->assertOk()->assertSee('>Refunded</span>', false)
+        ->assertSee('Oat glaze · 10 oz')->assertDontSee('Collected');
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        file_put_contents($dir.'/pickup-refunded.html', $refundPage->getContent());
+        file_put_contents($dir.'/history-refunded.html', $refundHistory->getContent());
+    }
+    $this->withSession(['marketplace_identity' => $this->vendor->id])->get($this->receipt)->assertNotFound();
+});
+
+test('an older receipt does not borrow option names from the current catalog or another maker', function (): void {
+    $checkout = \App\Models\Marketplace\Checkout::create([
+        'uuid' => (string) Str::uuid(), 'session_hash' => hash('sha256', Str::random()), 'provider' => 'stripe',
+        'group_key' => 'shipping', 'status' => 'paid', 'snapshot' => ['lines' => [
+            ['listing_id' => $this->line->listing_id, 'maker_id' => $this->maker->id + 1,
+                'receipt_option' => ['label' => 'Other maker’s selection']],
+            ['listing_id' => $this->line->listing_id, 'maker_id' => $this->maker->id],
+        ]], 'expires_at' => now()->addDay(),
+    ]);
+    $this->order->update(['checkout_id' => $checkout->id]);
+    $this->withSession($this->asBuyer)->get($this->receipt)->assertOk()->assertSee('Green mug')
+        ->assertDontSee('Other maker’s selection')->assertDontSee('Default Title');
+    $this->get($this->base.'/account/orders')->assertOk()->assertDontSee('Other maker’s selection');
 });
 
 test('one retained pickup earns one personal stamp across retries and resets after the last refund', function (): void {

@@ -1,6 +1,16 @@
 @if($hold->identity_id && $hold->identity_id !== $delivery['viewer']?->id)
-    <p>Sign in with the account that started checkout to continue.</p>
-    <a class="link" href="{{ route('marketplace.public.account') }}">Sign in</a>
+    <p>Sign in with the account that started checkout.</p>
+    <div class="checkout-actions">
+        @if($delivery['viewer'])
+            <form method="post" action="{{ route('marketplace.public.account.logout') }}">
+                @csrf
+                <input type="hidden" name="return_to" value="bag">
+                <button class="button wide">Switch account</button>
+            </form>
+        @else
+            <a class="button wide" href="{{ route('marketplace.public.account', ['role' => 'customer', 'return_to' => 'bag']) }}">Sign in to continue</a>
+        @endif
+    </div>
 @elseif($hold->snapshot['manual_card'] ?? false)
     @php
         $quote = $hold->provider_cart['quote'] ?? null;

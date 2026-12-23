@@ -52,7 +52,9 @@ class CardWindowController extends Controller
     public function refresh(Request $request, string $uuid, MarketplaceNativeCheckout $payments, MarketplaceCardWindow $window): RedirectResponse
     {
         $row = $this->owned($request, $uuid);
-        $next = redirect()->route('marketplace.public.checkout.status', $uuid);
+        $next = redirect()->route('marketplace.public.checkout.status', [
+            'uuid' => $uuid, 'payment' => MarketplaceCardWindow::paymentChoice($row, $request->query('payment')),
+        ]);
         if (in_array($row->status, MarketplaceCardWindow::OPEN, true)) {
             try {
                 if ($row->status === 'card_ready') {

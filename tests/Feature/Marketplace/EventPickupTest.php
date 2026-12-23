@@ -839,8 +839,11 @@ test('bag combines two makers at one event only after both qualify and accepts e
         ->assertSee('href="/products/postcard#event-pickup-'.$second->id.'"', false);
     $this->get($this->base.'/products/postcard')->assertOk()->assertSee('id="event-pickup-'.$second->id.'"', false);
     $second->update(['active' => false]);
-    $this->get($this->base.'/cart')->assertOk()->assertSee('href="/products/postcard"', false)
-        ->assertDontSee('#event-pickup-'.$second->id, false)->assertSee('Review delivery.');
+    $review = $this->get($this->base.'/cart')->assertOk()->assertSee('href="/products/postcard"', false)
+        ->assertDontSee('#event-pickup-'.$second->id, false)
+        ->assertSee('<p role="alert">Your pickup option is unavailable.</p>', false)
+        ->assertSeeText('Ship this item');
+    expect($review->viewData('delivery')['blocked'])->toHaveKey('pickup:'.$this->location->id);
     $second->update(['active' => true]);
     $group = 'pickup:'.$this->location->id;
     $entries = $page->viewData('groups')[$group]['lines'];

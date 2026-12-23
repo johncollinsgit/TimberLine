@@ -15,7 +15,7 @@ final class BagDelivery
 {
     public function __construct(private EventPickupOffers $offers, private SellerLaunch $launch, private MarketplaceAccess $access) {}
 
-    /** Fresh choices never inherit an old event agreement, allocation or shipping quote. */
+    /** Fresh choices and any existing checkouts in the same bag session. */
     public function forNewItems(Request $request, Collection $listings): array
     {
         $context = $this->context($request, $listings, []);
@@ -25,28 +25,29 @@ final class BagDelivery
             $selections[$listing->id] = $options;
         }
 
-        return $selections;
+        return ['options' => $selections, 'holds' => $context['holds']];
     }
 
     private function context(Request $request, Collection $listings, array $groups): array
     {
         $viewer = $this->access->identity($request);
-        $held = Checkout::where('session_hash', app(MarketplaceCheckout::class)->owner($request))
+        $holds = Checkout::where('session_hash', app(MarketplaceCheckout::class)->owner($request))
             ->whereIn('status', ['creating', 'sending', 'unknown', 'ready', ...MarketplaceCardWindow::OPEN, 'wallet_ready', 'wallet_session', 'wallet_submitting', 'wallet_submitted', 'wallet_unknown', 'paypal_ready', 'paypal_creating', 'paypal_approval', 'paypal_capture_sending', 'paypal_capture_unknown'])
-            ->pluck('group_key')->all();
+            ->orderBy('id')->get(['group_key', 'uuid', 'identity_id']);
+        $held = $holds->pluck('group_key')->all();
         $ids = $listings->flatMap(fn ($listing) => $listing->pickup_location_ids ?? [])->merge(
             collect($groups)->filter(fn ($group) => str_starts_with($group, 'pickup:'))->map(fn ($group) => (int) substr($group, 7))
         )->unique();
         $locations = PickupLocation::whereIn('id', $ids)->where('active', true)->get()->keyBy('id');
         $markets = Market::whereIn('pickup_location_id', $ids)->get()->keyBy('pickup_location_id');
 
-        return compact('viewer', 'held', 'locations', 'markets');
+        return compact('viewer', 'held', 'holds', 'locations', 'markets');
     }
 
     private function available(Listing $listing, int $quantity, ?string $from, array $context): array
     {
         ['viewer' => $viewer, 'held' => $held, 'locations' => $locations, 'markets' => $markets] = $context;
-        $options = [];
+        $options = $eventLimits = $smaller = [];
         $maximum = null;
         if ($listing->status === 'approved' && $listing->maker->status === 'approved' && ! in_array($from, $held, true)) {
             $native = config('marketplace.checkout_provider') === 'everbranch';
@@ -55,12 +56,12 @@ final class BagDelivery
             if ($native && $from !== null) {
                 $maximum = min(99, (int) $stock->get(app(MarketplaceStock::class)->location($listing, $from), 0));
             }
-            if ($listing->shipping && $this->launch->allowed($listing, 'shipping') && (! $native || $stock->get('eb:shipping:'.$listing->maker_id, 0) >= $quantity)) {
+            if ($listing->shipping && $this->launch->allowed($listing, 'shipping') && (! $native || $stock->get('eb:shipping:'.$listing->maker_id, 0) >= 1)) {
                 $options['shipping'] = ['title' => 'Ship to me'];
             }
             if ($listing->pickup_location_ids && $this->launch->allowed($listing, 'pickup')) {
                 foreach ($listing->pickup_location_ids as $id) {
-                    if ($markets->has($id) || ! $locations->has($id) || ($native && $stock->get('eb:pickup:'.$id, 0) < $quantity)) {
+                    if ($markets->has($id) || ! $locations->has($id) || ($native && $stock->get('eb:pickup:'.$id, 0) < 1)) {
                         continue;
                     }
                     if (app(MarketplaceMarkets::class)->pickupAvailable($listing->maker, (int) $id, $listing->id)) {
@@ -74,26 +75,30 @@ final class BagDelivery
                         if ($native && $from === 'pickup:'.$id) {
                             $maximum = min($maximum, $choice['max']);
                         }
-                        if (! $choice['ready'] || $choice['max'] < $quantity || ! $locations->has($id)
+                        if (! $choice['ready'] || $choice['max'] < ($native ? 1 : $quantity) || ! $locations->has($id)
                             || $markets->get($id)?->id !== $market->id) {
                             continue;
                         }
-                        $options['pickup:'.$id] = [
+                        $target = 'pickup:'.$id;
+                        $eventLimits[$target] = $choice['max'];
+                        $options[$target] = [
                             'title' => $market->name, 'address' => $market->address, 'market_slug' => $market->slug,
                             ...($from === 'pickup:'.$id ? ['offer_id' => $choice['offer']->id] : []),
                             'booth' => app(EventBooths::class)->current($market->id, $listing->maker_id),
                             'window' => $market->starts_at->copy()->timezone($market->timezone)->format('D, M j · g:i a').' – '.$market->ends_at->copy()->timezone($market->timezone)->format('g:i a T'),
                             'cutoff' => $choice['cutoff']->copy()->timezone($market->timezone)->format('M j, g:i a T'),
                             'cutoff_at' => $choice['cutoff']->copy()->timezone($market->timezone)->toIso8601String(),
-                            ...($from === null ? ['limit' => $choice['max'],
-                                'custom' => $choice['offer']->kind === 'resellable' ? null : EventPickupPolicy::options($choice['policy'])] : []),
+                            ...($from === null ? ['custom' => $choice['offer']->kind === 'resellable' ? null : EventPickupPolicy::options($choice['policy'])] : []),
                             'terms' => $choice['terms'], 'agreement' => $choice['agreement'], 'ask_id' => $choice['ask']?->id,
                         ];
                     }
                 }
             }
+            if ($native && $from !== null && ! isset($options[$from])) {
+                $maximum = 0;
+            }
         }
-        if ($from === null && $options) {
+        if ($options && ($from === null || $native)) {
             foreach (array_keys($options) as $target) {
                 if (in_array($target, $held, true)) {
                     unset($options[$target]);
@@ -103,16 +108,19 @@ final class BagDelivery
                 $units = $native ? $stock->get(app(MarketplaceStock::class)->location($listing, $target), 0)
                     : $listing->levels->firstWhere('shopify_location_gid', $target === 'shipping'
                         ? $listing->shipping_location_gid : $locations->get((int) substr($target, 7))?->shopify_location_gid)?->quantity;
-                $limit = min((int) $units, $options[$target]['limit'] ?? 99);
-                if ($limit < 1) {
+                $limit = min((int) $units, $eventLimits[$target] ?? 99, 99);
+                if ($limit < $quantity) {
+                    if ($native && $limit > 0) {
+                        $smaller[$target] = $options[$target] + ['quantity' => $limit, 'previous_quantity' => $quantity, 'same_delivery' => $target === $from];
+                    }
                     unset($options[$target]);
-                } else {
+                } elseif ($from === null) {
                     $options[$target]['limit'] = $limit;
                 }
             }
         }
 
-        return [$options, $maximum];
+        return [$options, $maximum, $smaller];
     }
 
     public function choices(Request $request, array $groups): array
@@ -126,7 +134,7 @@ final class BagDelivery
             $key = $line['key'];
             $listing = $line['listing'];
             $from = $cart[$key]['group'];
-            [$options, $maximum] = $this->available($listing, $line['quantity'], $from, $context);
+            [$options, $maximum, $smaller] = $this->available($listing, $line['quantity'], $from, $context);
             $current = $options[$from] ?? null;
             $heldHere = in_array($from, $held, true);
             $changed = ($line['agreement'] ?? null) !== ($current['agreement'] ?? null)
@@ -136,7 +144,8 @@ final class BagDelivery
             }
             $items[$key] = ['current' => $current, 'held' => $heldHere, 'maximum' => $maximum, 'review' => ! $heldHere && (! $current || $changed),
                 'days' => MakerShippingSetup::prepDays($listing), 'options' => []];
-            foreach ($options as $target => $option) {
+            $choices = $current ? $options : $options + $smaller;
+            foreach ($choices as $target => $option) {
                 if (in_array($target, $held, true)) {
                     continue;
                 }
@@ -145,10 +154,10 @@ final class BagDelivery
                     continue;
                 }
                 $option += ['target' => $target, 'key' => $key, 'maker' => $listing->maker->name, 'title_item' => $listing->title, 'quantity' => $line['quantity']];
-                if (isset($option['agreement'])) {
+                if (isset($option['agreement']) && ! isset($option['previous_quantity'])) {
                     $all[$target][] = $option;
                 }
-                if (! $same || $changed) {
+                if (! $same || $changed || isset($option['previous_quantity'])) {
                     $items[$key]['options'][] = $this->bundle([$option]);
                 }
             }
@@ -212,12 +221,17 @@ final class BagDelivery
             $entry = $cart[$option['key']];
             $checkout->requireEditable($request, $entry['group']);
             $checkout->requireEditable($request, $option['target']);
-            $listing = \App\Models\Marketplace\Listing::findOrFail($entry['listing_id']);
+            $listing = Listing::findOrFail($entry['listing_id']);
             $selection = array_filter(array_intersect_key($option, ['agreement' => true, 'ask_id' => true]));
             $this->launch->guard($listing, $option['target']);
-            $this->offers->termsFor($listing, $option['target'], $entry['quantity'], $plan['viewer'], $selection);
+            $quantity = $option['quantity'];
+            if (isset($option['previous_quantity']) && ! app(ExternalOrderStores::class)->available($listing, $quantity)) {
+                throw ValidationException::withMessages(['choice' => 'Availability changed. Review delivery again.'])->redirectTo('/cart');
+            }
+            $this->offers->termsFor($listing, $option['target'], $quantity, $plan['viewer'], $selection);
             unset($cart[$option['key']],$entry['agreement'],$entry['ask_id']);
             $entry['group'] = $option['target'];
+            $entry['quantity'] = $quantity;
             $cart[$listing->id.':'.$entry['group']] = [...$entry, ...$selection];
         }
         $request->session()->put('marketplace_cart', $cart);
