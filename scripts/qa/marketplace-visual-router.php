@@ -106,6 +106,7 @@ $name = match (true) {
     $path === '/qa/shopper' => 'shopper',
     $path === '/qa/market-design' => 'market-design',
     $path === '/qa/maker-invite' => 'maker-invite',
+    $path === '/get-app' => 'get-app',
     default => null,
 };
 $file = dirname(__DIR__, 2).'/storage/framework/testing/marketplace-console/'.$name.'.html';

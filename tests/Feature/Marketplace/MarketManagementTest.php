@@ -436,6 +436,7 @@ test('export marketplace management browser fixtures', function (): void {
         file_put_contents($directory.'/'.$fixture.'.html', $response->getContent());
     }
     file_put_contents($directory.'/maker-invite.html', $this->get('https://marketsandmakers.test/join?role=maker&via=invite')->assertOk()->getContent());
+    file_put_contents($directory.'/get-app.html', $this->get('https://marketsandmakers.test/get-app')->assertOk()->getContent());
     file_put_contents($directory.'/organizer-signup.html', $this->get('https://marketsandmakers.test/join?role=market')->assertOk()->getContent());
     file_put_contents($directory.'/community-preview.html', $this->get('https://marketsandmakers.test/?preview=community')->assertOk()->getContent());
     file_put_contents($directory.'/member-feed.html', $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/stories')->assertOk()->getContent());
