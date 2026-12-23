@@ -46,7 +46,7 @@ Keep the watercolor landscape, compact two-column phone discovery and clear touc
 
 | Work | Evidence | Before expansion |
 |---|---|---|
-| Black Shorts and discovery grids | **Deployed** in 6308d00b. Direct clip, Play all and menu requests return the black viewer for iPhone Safari. Both checkout switches were off. | Verify a physical iPhone Home Screen launch, swipe momentum, interruptions and Back on a slow connection. |
+| Black Clips and discovery grids | **Deployed** in 6308d00b. Direct clip, Play all and menu requests return the black viewer for iPhone Safari. Both checkout switches were off. | Verify a physical iPhone Home Screen launch, swipe momentum, interruptions and Back on a slow connection. |
 | Market squares, banner and compact menu | **Implemented** in the next change. The two-column phone grid shows name and date. Map and stop actions live behind the three dots. | Verify the release revision and live phone layout. |
 | Owner pricing and agreements | **Tested locally** for access, stale submissions, version restoration, separate processing, preserved historical terms and billing exceptions. | Confirm provider settlement, real money movement and partial refunds separately. |
 | Organizer desk | **Tested locally** with editable layouts, duplicate and stale edits, check-in, recurring date submissions, persistent conversations and revocation. | Rehearse weather changes, reminders and outside vendor paperwork at one actual market. |
@@ -71,7 +71,7 @@ The table above records the December 13 discovery review. Use the current pickup
 
 | Area | Done in code | Not done or still to prove |
 |---|---|---|
-| **Maker storefronts** · Creative pilot | Photos, story, products, markets, visitor view, follows, sharing and posts are built. | Review a complete and an empty profile on real phones. Check that a Short leads to the right maker, variant and upcoming dates. |
+| **Maker storefronts** · Creative pilot | Photos, story, products, markets, visitor view, follows, sharing and posts are built. | Review a complete and an empty profile on real phones. Check that a clip leads to the right maker, variant and upcoming dates. |
 | **Feed and galleries** · Creative pilot | The branch adds continuous loading, return to post, occasional invitations and swipe or zoom galleries. | Test slow data, a large gallery, failed media, keyboard navigation, readable captions and return after sharing. |
 | **Community connections** · Creative pilot | Follows, favorites, circles, customer contributions, public favorites by choice and a market passport exist. | Recruit local contributors and confirm new shoppers see current, relevant content without disclosing private activity. |
 | **Conversations** · Creative pilot | A following shopper can ask about a specific Shopify option. Local checks cover owner access, retries, replies, direct notification links and blocks in both directions. | Verify abuse reporting, delivery and unread counts on live devices. Group conversations and attachments are separate work. |
@@ -83,7 +83,7 @@ The table above records the December 13 discovery review. Use the current pickup
 
 | Area | Done in code | Not done or still to prove |
 |---|---|---|
-| **Shorts and Watch** · Creative pilot | Public playback, vertical Shorts and long video pages exist. The branch adds a compact theater, shelves and consistent social controls. | Verify published media, captions, shared links and product tags on a physical iPhone and Android phone. Keep private films out of all public surfaces. |
+| **Clips and Watch** · Creative pilot | Public playback, vertical Clips and long video pages exist. The branch adds a compact theater, shelves and consistent social controls. | Verify published media, captions, shared links and product tags on a physical iPhone and Android phone. Keep private films out of all public surfaces. |
 | **Studio** · Creative pilot | Owners can upload in chunks, trim, select thumbnails, tag items, caption, schedule and submit. New approved pilots get reviewed access. | Test an actual phone recording, network interruption, resumed upload, unsupported files and worker failure through publication and withdrawal. |
 | **Review and trust** · Creative pilot | The default is human review. HQ can explicitly grant and revoke direct publishing. | Use a second tester to verify re-edits, revoked access, scheduled changes, rights complaints and removal of every public copy. |
 | **Playback metrics** · Regional rollout | Edition-specific comments and likes exist. Native plays are deduplicated. Watch Later and history are browser-local. | Check view integrity, moderation and engagement attribution. Cross-device library sync and deeper retention reporting are unfinished. |

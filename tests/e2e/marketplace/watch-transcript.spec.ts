@@ -119,7 +119,7 @@ test('clips open muted, swipe between films and load comments, saves and shoppin
     expect(errors).toEqual([]);
 });
 
-test('one timed product opens a small drawer and keeps a paused Short in place', async ({page}) => {
+test('one timed product opens a small drawer and keeps a paused clip in place', async ({page}) => {
     const {errors, shopLoads} = await openGuide(page, false, true);
     const active = page.locator('[data-clip][data-current]');
     await page.keyboard.press('ArrowDown');

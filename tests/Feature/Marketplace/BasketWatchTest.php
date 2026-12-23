@@ -41,7 +41,7 @@ beforeEach(function () {
     };
 });
 
-it('opens a player before the Shorts shelf and links the same films from Community', function () {
+it('opens a player before the Clips shelf and links the same films from Community', function () {
     $long = ($this->film)('A morning at the market', ['format' => 'long', 'duration' => 78]);
     $short = ($this->film)('Along the stalls');
     ($this->film)('Main Street makers');
@@ -51,13 +51,17 @@ it('opens a player before the Shorts shelf and links the same films from Communi
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
         $this->withVite();
     }
-    $watch = $this->get($this->origin.'/watch')->assertOk()->assertSee('data-watch-index')
+    $watch = $this->get($this->origin.'/watch')->assertOk()->assertSee('data-watch-index')->assertSee('aria-label="Clips"', false)
         ->assertSeeInOrder(['data-watch-lead', 'data-film-stage', 'Full video', 'cinema-shorts', 'Along the stalls'])
         ->assertSee('id="watch-card-'.$short->id.'"', false)->assertDontSee('private/raw.mp4');
     $full = $this->get($this->origin.'/watch/'.$long->id)->assertOk()->assertSee('data-watch-back')
-        ->assertSee('data-film-stage')->assertDontSee('data-clips');
+        ->assertSee('data-film-stage')->assertDontSee('data-clips')
+        ->assertSee('aria-label="Clips by Field Notes"', false)
+        ->assertSee('href="'.$this->origin.'/watch/'.$short->id.'?maker=field-notes"', false)
+        ->assertSeeInOrder(['Along the stalls', 'Main Street makers', 'A print by hand'])
+        ->assertDontSee('class="watch-suggestions"', false);
     $clips = $this->get($this->origin.'/watch/'.$short->id)->assertOk()->assertSee('data-watch-back')
-        ->assertSee('data-clips')->assertSee('data-clip-id="'.$short->id.'"', false)->assertDontSee($long->title);
+        ->assertSee('data-clips')->assertSee('aria-label="Clips"', false)->assertSee('data-clip-id="'.$short->id.'"', false)->assertDontSee($long->title);
     $community = $this->get($this->origin.'/stories')->assertOk()
         ->assertSee('id="post-video-'.$long->id.'"', false)->assertSee('id="post-video-'.$short->id.'"', false)
         ->assertSee('href="'.$this->origin.'/watch/'.$long->id.'"', false)
@@ -77,7 +81,7 @@ it('opens a player before the Shorts shelf and links the same films from Communi
     Http::assertNothingSent();
 });
 
-it('scopes interrupted Short comments to the current shopper and edition', function (): void {
+it('scopes interrupted clip comments to the current shopper and edition', function (): void {
     ($this->film)('Long film', ['format' => 'long']);
     $clip = ($this->film)('Studio questions');
     $path = $this->origin.'/watch/'.$clip->id;
@@ -105,7 +109,7 @@ it('scopes interrupted Short comments to the current shopper and edition', funct
     expect($export($member, 'edited'))->not->toBe($original);
 });
 
-it('keeps the Shorts action row and shop drawer in sync for the current shopper only', function () {
+it('keeps the Clips action row and shop drawer in sync for the current shopper only', function () {
     ($this->film)('First film', ['format' => 'long']);
     $clip = ($this->film)('Along the stalls');
     ($this->film)('Main Street makers', ['studio_options' => ['comments' => false]]);
@@ -142,13 +146,13 @@ it('keeps the Shorts action row and shop drawer in sync for the current shopper 
     Http::assertNothingSent();
 });
 
-it('can lead with a Short without duplicating clips or exposing removed renders', function () {
+it('can lead with a clip without duplicating clips or exposing removed renders', function () {
     ($this->film)('Missing film', ['format' => 'long', 'render_path' => 'missing.mp4']);
     $first = ($this->film)('First short');
     foreach (range(1, 8) as $n) {
         ($this->film)('Another short '.$n);
     }
-    $watch = $this->get($this->origin.'/watch')->assertOk()->assertSee('data-watch-lead')->assertSee('Open Shorts')
+    $watch = $this->get($this->origin.'/watch')->assertOk()->assertSee('data-watch-lead')->assertSee('Open Clips')
         ->assertSee('cinema-shorts')->assertSee('cinema-more')->assertDontSee('Missing film')->getContent();
     expect(substr_count($watch, 'id="watch-card-'.$first->id.'"'))->toBe(1)
         ->and(substr_count($watch, 'id="watch-card-'))->toBe(9);
@@ -157,7 +161,7 @@ it('can lead with a Short without duplicating clips or exposing removed renders'
     $this->get($this->origin.'/watch')->assertOk()->assertDontSee('data-watch-index')->assertDontSee('data-watch-lead');
 });
 
-it('keeps Short product questions private through follow, retry and the exact reply alert', function () {
+it('keeps clip product questions private through follow, retry and the exact reply alert', function () {
     Mail::fake();
     ($this->film)('Opening scene', ['format' => 'long']);
     $clip = ($this->film)('Along the stalls');
@@ -321,7 +325,7 @@ it('keeps each tagged option attached to its private save and its own product pa
     Http::assertNothingSent();
 });
 
-it('returns to a public Short without applying the requested action on sign-in except an explicit follow', function (string $panel) {
+it('returns to a public clip without applying the requested action on sign-in except an explicit follow', function (string $panel) {
     Mail::fake();
     ($this->film)('First film', ['format' => 'long']);
     $clip = ($this->film)('Along the stalls');
@@ -366,7 +370,7 @@ it('returns to a public Short without applying the requested action on sign-in e
     Http::assertNothingSent();
 })->with(['comments', 'report', 'like', 'follow']);
 
-it('rechecks the Short and rejects mismatched follow destinations when consuming a sign-in link', function (string $scenario) {
+it('rechecks the clip and rejects mismatched follow destinations when consuming a sign-in link', function (string $scenario) {
     Mail::fake();
     $clip = ($this->film)('Along the stalls');
     $viewer = Identity::create(['email' => 'pat@example.test', 'active' => true]);
@@ -389,7 +393,7 @@ it('rechecks the Short and rejects mismatched follow destinations when consuming
     Http::assertNothingSent();
 })->with(['other maker', 'unpublished', 'missing file']);
 
-it('reopens a Short shop or maker follow after sign-in without applying a stale choice', function (string $panel) {
+it('reopens a clip shop or maker follow after sign-in without applying a stale choice', function (string $panel) {
     ($this->film)('First film', ['format' => 'long']);
     $clip = ($this->film)('Along the stalls');
     $account = $this->origin.'/account';
@@ -416,7 +420,7 @@ it('reopens a Short shop or maker follow after sign-in without applying a stale 
     $this->get($login)->assertRedirect($this->origin.'/watch');
 })->with(['shop', 'follow']);
 
-it('shares a private Shopify option between the Short, its product page and favorites', function () {
+it('shares a private Shopify option between the clip, its product page and favorites', function () {
     ($this->film)('Long film', ['format' => 'long']);
     $video = ($this->film)('Along the stalls');
     $maker = $video->maker;

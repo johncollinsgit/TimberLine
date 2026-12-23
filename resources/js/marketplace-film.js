@@ -60,7 +60,7 @@ export function mountFilm(stage, recordPlay, clip = null) {
 
     function nativeVideo(visited = null, muted = false) {
         if (video) return video;
-        video = template.content.firstElementChild.cloneNode(true);
+        video = clip?.warmed ?? template.content.firstElementChild.cloneNode(true);
         if (muted) video.defaultMuted = video.muted = true;
         // A previous click can still have media events queued after it was paused.
         video.addEventListener('play', () => { if (!video.paused) activate(); });
@@ -78,13 +78,15 @@ export function mountFilm(stage, recordPlay, clip = null) {
         }
         video.preload = 'auto';
         stage.append(video);
-        video.load();
+        // A prepared clip already owns its range request. Restarting it here
+        // makes the first frame wait for another round trip.
+        if (!clip?.warmed) video.load();
         clip?.playback.apply(video);
         if (clip && Number.isFinite(at) && at > 0) {
             video.addEventListener('loadeddata', () => {
                 if (at >= video.duration) return;
                 // WebKit can report a completed first seek but still be on frame zero.
-                // Retry once only for the active Short's paused return position.
+                // Retry once only for the active clip's paused return position.
                 video.addEventListener('seeked', () => {
                     if (video.paused && video.currentTime < 0.1 && at > 0.15
                         && detail.hasAttribute('data-current')) video.currentTime = at;

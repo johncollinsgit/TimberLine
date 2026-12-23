@@ -309,6 +309,31 @@ test('a personalized estimate needs a current quantity and event commitment and 
     Http::assertNothingSent();
 });
 
+test('a booth link keeps its date and offers only approved products that can be prepared there', function () {
+    $link = $this->sellerPage.'?market='.$this->market->id;
+    $this->withSession(['marketplace_identity' => $this->seller->id])->get($link)
+        ->assertOk()->assertSeeText('Set up products')->assertDontSeeText('Opt in and save terms');
+    $this->withSession(['marketplace_identity' => $this->host->id])->from($this->base.'/organizer')
+        ->post($this->enable, ['enabled' => 1])->assertRedirect($this->base.'/organizer#event-pickups');
+
+    $this->withSession(['marketplace_identity' => $this->seller->id]);
+    $this->get($this->sellerPage.'?market=99999')->assertOk()
+        ->assertSeeText('See open dates')->assertDontSeeText('Opt in and save terms');
+    $this->get($link)->assertOk()->assertSeeText('Woodblock print')
+        ->assertSee('name="market_id" value="'.$this->market->id.'"', false)->assertSeeText('Opt in and save terms');
+    $this->maker->update(['private_details' => ['delivery' => ['processing_days' => 5]]]);
+    $this->get($link)->assertOk()->assertSeeText('Set up products')->assertDontSeeText('Opt in and save terms');
+    $this->maker->update(['private_details' => []]);
+    $this->listing->update(['pickup_location_ids' => []]);
+    $this->get($link)->assertOk()->assertSeeText('Set up products')->assertDontSeeText('Opt in and save terms');
+    $this->listing->update(['pickup_location_ids' => [$this->location->id], 'status' => 'draft']);
+    $this->get($link)->assertOk()->assertDontSeeText('Opt in and save terms');
+    $this->listing->update(['status' => 'approved']);
+    $this->location->update(['active' => false]);
+    $this->get($link)->assertOk()->assertDontSeeText('Opt in and save terms');
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->get($link)->assertForbidden();
+});
+
 test('the organizer sees one reservation action and its cutoff while paid pickups retain their terms', function () {
     $dashboard = $this->base.'/organizer';
     $this->withSession(['marketplace_identity' => $this->host->id])->get($dashboard)

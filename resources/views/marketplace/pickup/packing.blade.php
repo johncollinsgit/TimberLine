@@ -1,6 +1,8 @@
+@if($handoffs->total() || $packingTotals->isNotEmpty() || $resolutions->total() || $asks->total())
 <nav class="feed-tabs" aria-label="Event pickup tasks">
     <a href="#packing">Handoffs ({{ $handoffs->total() }})</a>
-    <a href="#arrangements">Requests ({{ $resolutions->total() }})</a>
+    <a href="#offers">Offers</a>
+    <a href="{{ $asks->total() ? '#requests' : '#arrangements' }}">Requests ({{ $asks->total() + $resolutions->total() }})</a>
     <a href="#pickup-policy">Shop policy</a>
 </nav>
 <section id="packing">
@@ -66,8 +68,9 @@
     @endforelse
     {{ $handoffs->links('marketplace.partials.pagination') }}
 </section>
+@endif
 <details id="pickup-policy" class="panel" @if($errors->hasAny(\App\Services\Marketplace\EventPickupPolicy::CUTOFF_FIELDS)) open @endif>
-    <summary>Pickup settings · {{ $maker->name }}</summary>
+    <summary>Pickup settings</summary>
     <form class="stack" method="post" action="{{ route('marketplace.public.pickup.policy', $maker->id) }}">
         @csrf
         <input type="hidden" name="version" value="{{ $policy['version'] }}">

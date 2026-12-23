@@ -8,6 +8,7 @@ use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketCall;
 use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Membership;
+use App\Models\Marketplace\PickupLocation;
 use App\Models\User;
 use App\Services\Marketplace\MakerPlus;
 use App\Services\Marketplace\MarketApplicationAlerts;
@@ -120,6 +121,18 @@ it('opens the right application from the actual claimed event, saves a draft, su
     Http::assertNotSent(fn ($request) => str_contains($request->body(), 'private question') || str_contains($request->body(), 'Private note'));
     $this->flushSession();
     $this->get($this->event)->assertOk()->assertSee('Apply as a maker')->assertDontSee('Update application')->assertDontSee($this->mine);
+});
+
+it('links only the confirmed maker to pickup setup for the selected event', function () {
+    $location = PickupLocation::create(['name' => 'Market square', 'address' => '1 Test Lane', 'instructions' => 'At your booth',
+        'shopify_location_gid' => 'eb:market:booth', 'active' => true]);
+    $this->market->update(['pickup_location_id' => $location->id]);
+    $this->withSession($this->owner)->get($this->mine)->assertOk()->assertDontSeeText('Set up pickup');
+    $this->market->makers()->attach($this->shop->id, ['status' => 'approved', 'booth' => 'B2']);
+    $this->get($this->mine)->assertOk()->assertSeeText('Booth B2')->assertSeeText('Set up pickup')
+        ->assertSee('/maker/'.$this->shop->id.'/event-pickup?market='.$this->market->id.'#offers', false);
+    $this->market->update(['pickup_location_id' => null]);
+    $this->get($this->mine)->assertOk()->assertDontSeeText('Set up pickup');
 });
 
 it('opens the exact application from the assigned organizer inbox', function () {

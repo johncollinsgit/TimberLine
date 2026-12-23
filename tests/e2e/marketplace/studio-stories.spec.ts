@@ -29,7 +29,7 @@ test('photo validation, removal, journal recovery and a reachable review button'
     await show(page, 'maker');
     const form = page.locator('[data-studio-post]');
     const key = await form.locator('[name=request_key]').inputValue();
-    await expect(page.getByRole('link', {name:'Create a Short'})).toHaveAttribute('href', /\/studio\/new$/);
+    await expect(page.getByRole('link', {name:'Create a clip'})).toHaveAttribute('href', /\/studio\/new$/);
     await form.locator('[name=photo]').setInputFiles('public/images/marketplace/categories/ceramics.jpg');
     await expect(form.getByAltText('Selected photo')).toBeVisible();
     await expect(form.getByLabel('Describe your photo')).toHaveJSProperty('required',true);

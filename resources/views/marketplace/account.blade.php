@@ -56,7 +56,7 @@
         @elseif($returnItem)
             <p class="account-entry-note">You’ll return to <strong>{{ $returnItem->title }}@if(filled($returnItem->variant_label)) · {{ $returnItem->variant_label }}@endif</strong>.</p>
         @elseif(isset($context['return_clip']) && !$followMaker)
-            <p class="account-entry-note">You’ll return to this Short.</p>
+            <p class="account-entry-note">You’ll return to this clip.</p>
         @elseif(isset($context['return_to']) && $role === 'customer' && !$followMaker)
             <p class="account-entry-note">{{ match (Str::before($context['return_to'], '-')) {
                 'bag' => 'You’ll return to your bag after signing in.',

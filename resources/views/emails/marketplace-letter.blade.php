@@ -1,7 +1,8 @@
 @php
     $basket = \App\Services\Marketplace\MarketplaceMailBrand::preview();
     $name = \App\Services\Marketplace\MarketplaceMailBrand::name();
-    $logo = $basket ? (\App\Services\Marketplace\MarketplaceBrand::tent() ? 'images/marketplace/tent/mark-mail.png' : 'images/marketplace/basket/basket-mail.png') : 'images/marketplace/welcome/wordmark-email.png';
+    $tent = \App\Services\Marketplace\MarketplaceBrand::tent();
+    $logo = $basket ? ($tent ? 'images/marketplace/tent/wordmark-mail.png' : 'images/marketplace/basket/basket-mail.png') : 'images/marketplace/welcome/wordmark-email.png';
     $source = isset($message) && $message instanceof \Illuminate\Mail\Message
         ? $message->embed(public_path($logo)) : 'https://'.config('marketplace.host').'/'.$logo;
 @endphp
@@ -28,7 +29,9 @@
             <!--[if mso]><table role="presentation" width="574" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
             <table role="presentation" cellpadding="0" cellspacing="0" width="100%" bgcolor="#fffefa" style="max-width:574px;table-layout:fixed;border:1px solid #ddd9cd;border-radius:18px">
                 <tr><td bgcolor="{{ $basket ? '#faf7ef' : '#142f26' }}" align="center" style="border-radius:18px 18px 0 0;border-bottom:1px solid #ddd9cd;padding:12px">
-                    @if($basket)
+                    @if($tent)
+                        <img src="{{ $source }}" alt="{{ $name }}" width="196" style="display:block;width:100%;max-width:196px;height:auto;margin:auto;border:0;color:#292b26">
+                    @elseif($basket)
                         <table role="presentation" cellpadding="0" cellspacing="0"><tr>
                             <td><img src="{{ $source }}" alt="" width="55" height="55" style="display:block;border:0"></td>
                             <td class="mail-brand" style="padding-left:5px;color:#292b26;font:normal 29px Georgia,serif">Maker <span style="color:#a24f36">&amp;</span> Basket</td>

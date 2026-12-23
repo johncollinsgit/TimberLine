@@ -5,3 +5,8 @@
         <small>{{ $maker->name }}</small>
     </div>
 </div>
+@if(($basketPreview ?? false) && $market->pickup_location_id && $market->starts_at->isFuture())
+    <div class="inline-actions">
+        <a class="button compact" href="{{ route('marketplace.public.pickup.maker', ['makerId' => $maker->id, 'market' => $market->id]) }}#offers">Set up pickup</a>
+    </div>
+@endif

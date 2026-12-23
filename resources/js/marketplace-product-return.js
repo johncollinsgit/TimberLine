@@ -20,7 +20,7 @@ function take(step) {
 // Only retain public feed filters and the card's position across the account step.
 function watchOrigin() {
     const origin = history.state?.watchOrigin;
-    if (!origin?.path || !/^\/(?:stories|watch|community\/posts\/[1-9]\d*)(?:[?#]|$)/.test(origin.path)) return;
+    if (!origin?.path || !/^\/(?:stories|watch(?:\/[1-9]\d*)?|community\/posts\/[1-9]\d*)(?:[?#]|$)/.test(origin.path)) return;
     const url = new URL(origin.path, location.href);
     for (const name of [...url.searchParams.keys()]) {
         if (!['posts','after','page','format','theme','playlist','maker','q','feed','tab','sort'].includes(name)) url.searchParams.delete(name);
@@ -136,7 +136,7 @@ export function productReturn(link) {
     link.classList.add('button', 'compact', 'secondary');
     const destination = direct ? new URL(ref) : new URL('/watch/' + playback.clip, location.href);
     if (direct && playback && destination.pathname !== '/watch/' + playback.clip) {
-        // A fresh feed can lead with a newer clip. The fallback needs an exact Short.
+        // A fresh feed can lead with a newer clip. The fallback needs an exact clip.
         destination.pathname = '/watch/' + playback.clip;
         destination.hash = '';
         for (const name of [...destination.searchParams.keys()]) {

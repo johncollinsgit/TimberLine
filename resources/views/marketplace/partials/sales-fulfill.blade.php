@@ -1,7 +1,8 @@
 @php
     $sale = $line->order;
     $delivery = $sale->group_key === 'shipping';
-    $collected = !$delivery && $line->eventPickup?->status !== 'shipping_paid'
+    $shippingArrangement = !$delivery && in_array($line->eventPickup?->status, \App\Models\Marketplace\EventPickupLine::PAID_SHIPPING_STATUSES, true);
+    $collected = !$delivery && !$shippingArrangement
         && $line->fulfillment_status === 'fulfilled' && $line->fulfilled_at;
     $quantity = $line->quantity - $line->refunded_quantity;
     $held = $sale->review_required || $sale->heldForPickupChange();
@@ -18,7 +19,7 @@
         <header class="od-product">
             @include('marketplace.partials.sales-image', ['photo'=>$sale->itemPhoto($line)])
             <div>
-                <span class="od-label">{{ $delivery ? 'Shipping' : 'Pickup' }} · {{ $sale->created_at->copy()->timezone('America/New_York')->format('M j, g:i a T') }}</span>
+                <span class="od-label">Ordered {{ $sale->created_at->copy()->timezone('America/New_York')->format('M j, g:i a T') }}</span>
                 <h3>{{ $line->title }}</h3>
                 <span class="od-units">{{ $quantity }} {{ Str::plural('item', $quantity) }} · {{ '$'.number_format($line->netMerchandiseCents()/100,2) }}
                 @if($line->refunded_quantity) · {{ $line->refunded_quantity }} refunded @endif</span>
@@ -36,12 +37,41 @@
             <p class="od-place">Markets and Makers is reviewing this order. Please wait before fulfillment.</p>
         @else
             @if($delivery)
-                @php($destination = implode(', ',array_filter(\Illuminate\Support\Arr::only($customer['shipping_address'] ?? [],['name','address1','address2','city','provinceCode','zip']))))
+                @php
+                    $destination = implode(', ',array_filter(\Illuminate\Support\Arr::only($customer['shipping_address'] ?? [],['name','address1','address2','city','provinceCode','zip'])));
+                @endphp
                 @if($destination)
                     <div class="od-place">@include('marketplace.partials.maker-glyph',['glyph'=>'orders'])<div><span class="od-label">Ship to</span><strong>{{ $destination }}</strong></div></div>
                 @endif
-            @elseif($line->eventPickup?->status === 'shipping_paid')
+            @elseif($shippingArrangement)
                 <a class="text-link" href="{{ route('marketplace.public.pickup.maker', $maker->id) }}#arrangements">View shipping arrangement</a>
+            @elseif($line->eventPickup && empty($sale->fulfillment_details['pickup']))
+                @php
+                    $event = $line->eventPickup;
+                    $zone = $event->terms['timezone'] ?? 'America/New_York';
+                    $replacement = $event->status === 'alternative_confirmed';
+                    $when = $replacement ? ($event->private_details['alternative_at'] ?? null) : ($event->terms['starts_at'] ?? null);
+                @endphp
+                @if($collected)
+                    <p class="od-place">Collected {{ $line->fulfilled_at->copy()->timezone($zone)->format('M j, g:i a T') }}</p>
+                @elseif($quantity > 0 && $sale->status === 'paid')
+                    @if(($event->status === 'reserved' || $replacement) && filled($when))
+                        <div class="od-place">
+                            @include('marketplace.partials.maker-glyph',['glyph'=>'pin'])
+                            <div>
+                                <strong>{{ $replacement ? 'New pickup' : 'Pickup' }} · {{ \Illuminate\Support\Carbon::parse($when)->timezone($zone)->format('M j, g:i a T') }}</strong>
+                                @if($replacement)
+                                    <span>{{ $event->private_details['alternative_terms'] ?? '' }}</span>
+                                @else
+                                    <span>{{ $event->terms['market'] ?? '' }}</span>
+                                    <span>{{ $event->terms['address'] ?? '' }}</span>
+                                @endif
+                            </div>
+                        </div>
+                    @else
+                        <a class="text-link" href="{{ route('marketplace.public.pickup.maker', $maker->id) }}#arrangements">Review pickup arrangements</a>
+                    @endif
+                @endif
             @else
                 @php($pickup = $sale->pickupDetails())
                 <div class="od-place">
@@ -62,7 +92,7 @@
                         <label>Tracking URL<input type="url" name="tracking_url" placeholder="https://…"></label>
                         <button class="button">Confirm shipped</button>
                     </form>
-                @elseif($line->eventPickup?->status !== 'shipping_paid')
+                @elseif(!$shippingArrangement)
                     <div data-pickup-handoff>
                         @fragment('pickup-handoff')
                             <form action="/maker/{{ $maker->id }}/orders/{{ $line->id }}" method="post" class="od-action">

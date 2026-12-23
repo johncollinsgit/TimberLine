@@ -215,12 +215,22 @@ a.shop-product-link:active .shop-maker-photo { opacity: .9; }
 .maker-appearances li { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
 .maker-appearances li a, .maker-appearances .heading-row a { display: inline-flex; align-items: center; min-height: 44px; }
 @media (max-width: 700px) {
-    .market-shop.shop-good { padding: 4px 0 24px; }
-    .shop-good-intro { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-    .shop-good-photo { max-height: min(72vw, 33dvh, 320px); }
+    .market-shop.shop-good { width: 100%; padding: 4px 4vw 24px; }
+    .shop-good-intro { grid-template-columns: minmax(0, 1fr); gap: 12px; margin-inline: -4vw; }
+    .shop-good-intro .shop-good-summary { width: 92%; }
+    .shop-good-intro .shop-good-photo {
+        display: block; width: 100%; min-width: 0; max-height: none; aspect-ratio: 3 / 2;
+        object-fit: cover; border-radius: 0;
+    }
     .shop-good-intro .product-gallery:empty { display: none; }
-    .shop-good-intro .product-gallery:not(:empty) { display: flex; flex-direction: row; overflow-x: auto; scroll-snap-type: x mandatory; }
-    .shop-good-intro .product-gallery > * { flex: 0 0 100%; scroll-snap-align: center; }
+    .shop-good-intro .product-gallery:not(:empty) {
+        display: flex; flex-direction: row; overflow-x: auto; scroll-snap-type: x mandatory;
+        overscroll-behavior-x: contain; scrollbar-width: none;
+    }
+    .shop-good .shop-good-intro .product-gallery { gap: 0; }
+    .shop-good .product-gallery img.shop-good-photo { border-radius: 0; }
+    .shop-good-intro .product-gallery > img { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; }
+    .shop-good-intro .product-gallery > .shop-good-no-photo { margin-inline: 4vw; }
     .shop-good-summary .button { width: 100%; text-align: center; }
     .shop-good-path { gap: .5rem; margin-block: 4px 10px; }
     .shop-good-path a { min-width: 44px; }
@@ -403,6 +413,14 @@ a.shop-product-link:active .shop-maker-photo { opacity: .9; }
 }
 .hosted-pay-options button:focus-visible { outline: 3px solid var(--leaf); outline-offset: 3px; }
 .hosted-pay-options .fine-print { margin: 0; text-align: center; font-size: .875rem; }
+@media (max-width: 739px) {
+    .page-shell.narrow.store-selection:has(.store-gallery) { padding: 0 0 24px; }
+    .store-selection .store-slides { border-radius: 0; }
+    .store-selection .store-preview-photo {
+        max-height: none; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 0;
+    }
+    .store-selection:has(.store-gallery) .hosted-product-details { width: min(92%, 440px); }
+}
 @media (min-width: 740px) {
     .page-shell.narrow.hosted-product:has(.hosted-product-photo) { grid-template-columns: 1fr 1fr; gap: 36px; }
     .hosted-product-photo { width: 100%; }

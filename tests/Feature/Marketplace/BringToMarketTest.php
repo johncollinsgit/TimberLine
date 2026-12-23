@@ -309,7 +309,7 @@ it('opens the latest linked answer from each private product question across old
 
     $reply = $this->get($answerUrl($latest))->assertOk()->assertHeader('Referrer-Policy', 'no-referrer')
         ->assertSeeText('Reply to your question')->assertSeeText($latest->body)->assertDontSeeText('Back to alerts')
-        ->assertSee($watchUrl)->assertSeeText('Watch original Short');
+        ->assertSee($watchUrl)->assertSeeText('Watch original clip');
     expect($reply->viewData('focused'))->toBe($latest->id);
     expect($unread())->toBe(2);
     $capture($reply, 'answer');
@@ -318,7 +318,7 @@ it('opens the latest linked answer from each private product question across old
     $capture($this->get($alertDestination)->assertOk()->assertSeeText('Back to alerts')->assertSee($watchUrl), 'alert-answer');
     $capture($this->get($watch)->assertOk()->assertSeeText('Glazing a River Bowl')->assertDontSeeText($latest->body), 'watch');
     $this->get($answerUrl($size))->assertOk()->assertSeeText($size->body)->assertSee($questionUrl($second).'#message-'.$second->id, false)
-        ->assertDontSeeText('Watch original Short');
+        ->assertDontSeeText('Watch original clip');
     expect($unread())->toBe(1);
 
     $title = $this->listing->title;
@@ -327,21 +327,21 @@ it('opens the latest linked answer from each private product question across old
         ->assertDontSeeText('Renamed river bowl')->assertSee($watchUrl, false);
     $capture($renamed, 'renamed-item');
     $this->listing->update(['status' => 'draft']);
-    $this->get($alertDestination)->assertOk()->assertSeeText($latest->body)->assertDontSeeText('Watch original Short');
+    $this->get($alertDestination)->assertOk()->assertSeeText($latest->body)->assertDontSeeText('Watch original clip');
     $this->listing->update(['title' => $title, 'status' => 'active']);
 
     $video->update(['revision' => 2]);
-    $capture($this->get($alertDestination)->assertOk()->assertSeeText($latest->body)->assertDontSeeText('Watch original Short'), 'answer-without-video');
+    $capture($this->get($alertDestination)->assertOk()->assertSeeText($latest->body)->assertDontSeeText('Watch original clip'), 'answer-without-video');
     $video->update(['revision' => 1]);
     $tag->update(['active' => false]);
-    $this->get($alertDestination)->assertOk()->assertSeeText($latest->body)->assertDontSeeText('Watch original Short');
+    $this->get($alertDestination)->assertOk()->assertSeeText($latest->body)->assertDontSeeText('Watch original clip');
     $tag->update(['active' => true]);
     DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $this->owner->id,
         'high_id' => $this->buyer->id, 'low_blocked' => true]);
-    $this->get($alertDestination)->assertOk()->assertDontSeeText('Watch original Short');
+    $this->get($alertDestination)->assertOk()->assertDontSeeText('Watch original clip');
     DB::table('marketplace_friendships')->delete();
     ($this->asMember)($this->owner)->get($this->host.'/maker/'.$this->shop->id.'/messages/'.$first->conversation_id)
-        ->assertOk()->assertDontSeeText('Watch original Short');
+        ->assertOk()->assertDontSeeText('Watch original clip');
     ($this->asMember)($this->buyer);
 
     $latest->delete();
@@ -387,7 +387,7 @@ it('keeps a private Shopify question on the chosen finish and returns both peopl
             'shop_domain' => $store->shop_domain, 'product_id' => '100024', 'variant_id' => (string) $id, 'inventory_item_id' => '7'.$id,
             'title' => 'Stoneware cup', 'checked_at' => now(), 'visible' => true,
             'snapshot' => ['option' => $finish, 'price_cents' => $price, 'available' => true,
-                'stock' => 73381, 'photo' => '/images/marketplace/categories/ceramics.jpg']]);
+                'stock' => 73381, 'photo' => $finish === 'Moss' ? '/images/marketplace/categories/ceramics.jpg' : '/images/marketplace/pottery-workbench.webp']]);
     };
     $oat = $make('Oat', 926171, 2400);
     $moss = $make('Moss', 926172, 2800);

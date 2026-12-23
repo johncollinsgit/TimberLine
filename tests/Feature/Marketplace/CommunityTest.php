@@ -316,7 +316,7 @@ describe('maker workspace posts', function (): void {
             $this->withSession(['marketplace_identity' => $this->other->id])->get($thread)->assertNotFound();
             $this->actingAs($this->operator)->post($this->review.'/'.$post->id, ['action' => 'approve'])->assertRedirect();
             session()->forget('status');
-            $capture($this->get($thread)->assertOk()->assertSee($short)->assertSeeText('Watch Short')
+            $capture($this->get($thread)->assertOk()->assertSee($short)->assertSeeText('Watch clip')
                 ->assertSeeText('Breakfast bowl')->assertSeeText('Booth B4'), 'post');
             $capture($this->get($this->market.'/stories')->assertOk()->assertSee($short), 'feed');
             $capture($this->get($short)->assertOk()->assertSee('data-clips')->assertSeeText($clip->title), 'short');
@@ -339,7 +339,7 @@ describe('maker workspace posts', function (): void {
             $capture($this->get($long)->assertOk()->assertSeeText($film->title), 'long');
             $clip->update(['revision' => 3]);
             $capture($this->get($thread)->assertOk()->assertSeeText('The oatmeal glaze comes out a little different every time.')
-                ->assertDontSee($short)->assertDontSeeText('Watch Short'), 'withdrawn');
+                ->assertDontSee($short)->assertDontSeeText('Watch clip'), 'withdrawn');
             $this->get($short)->assertNotFound();
             $this->get($poster)->assertNotFound();
         });
@@ -1017,9 +1017,9 @@ describe('maker workspace posts', function (): void {
 
     it('posts once as the current approved shop and preserves photo review, permissions and privacy', function (): void {
         $this->get($this->compose)->assertOk()->assertSeeText('Posting as')->assertSeeText('Cedar Studio')
-            ->assertDontSee('name="actor"', false)->assertDontSeeText('Create a Short')->assertDontSeeText('Link a market');
+            ->assertDontSee('name="actor"', false)->assertDontSeeText('Create a clip')->assertDontSeeText('Link a market');
         DB::table('marketplace_video_invitations')->insert(['maker_id' => $this->maker->id]);
-        $this->get($this->compose)->assertOk()->assertSee($this->home.'/studio/new')->assertSeeText('Create a Short');
+        $this->get($this->compose)->assertOk()->assertSee($this->home.'/studio/new')->assertSeeText('Create a clip');
         $data = [...$this->note, 'actor' => 'customer', 'public_name' => 'Another shop', 'feature_consent' => 1, 'circle_id' => 99];
         $this->post($this->compose, [...$data, 'photo' => UploadedFile::fake()->image('bowl.png')])->assertSessionHasErrors('alt');
         $this->post($this->compose, [...$data, 'photo' => UploadedFile::fake()->image('bowl.png'), 'alt' => 'A cedar bowl'])

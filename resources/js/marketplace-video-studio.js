@@ -53,7 +53,7 @@ export function mountVideoStudio(form) {
         find('[data-preview-title]').textContent = title || 'Video preview';
         if (selected || duration) find('[data-file-label]').textContent = [
             duration ? time(duration) : '', selected ? (selected.size / 1048576).toFixed(1) + ' MB' : '',
-            fields.format.value === 'short' ? 'Short' : 'Long video',
+            fields.format.value === 'short' ? 'Clip' : 'Long video',
         ].filter(Boolean).join(' · ');
         find('[data-publish-date]').hidden = !schedule;
         const publish = find('[data-publish]');

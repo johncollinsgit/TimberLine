@@ -1207,6 +1207,17 @@ for (const engine of [chromium, webkit]) {
                 }
             }
             if (mode === 'muted') {
+                await page.goto(origin + '/watch/1');
+                const shelf = page.locator('.watch-maker-strip');
+                assert.equal(await shelf.locator('a').count(), 3);
+                await shelf.locator('a').first().click();
+                await page.waitForURL(origin + '/watch/2?maker=field-notes');
+                await playing(page);
+                await page.keyboard.press('ArrowDown');
+                await page.waitForSelector('[data-current][data-clip-id="3"]');
+                await page.getByRole('link', {name:'Back to video', exact:true}).click();
+                await page.waitForURL(origin + '/watch/1');
+                await shelf.waitFor();
                 await checkShortActions(page, origin);
                 await checkDiscussion(page, origin);
                 await checkCommentHearts(page, origin);

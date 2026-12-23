@@ -14,7 +14,7 @@
                     <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V3m-6 6 6-6 6 6M4 15v5h16v-5"/></svg>
                     Upload video
                 </a>
-                <a class="button secondary" href="{{ route('marketplace.public.maker.videos.new', [$maker->id, 'format' => 'short']) }}">Create Short</a>
+                <a class="button secondary" href="{{ route('marketplace.public.maker.videos.new', [$maker->id, 'format' => 'short']) }}">Create clip</a>
                 @if($channel)<a class="button secondary" href="{{ route('marketplace.public.maker.videos.youtube', $maker->id) }}">From YouTube</a>@endif
             </div>
         @endif
@@ -23,7 +23,7 @@
         @if($maker->status !== 'approved')<p>After your maker application is approved, request video access here.</p>
         @elseif(!empty($maker->private_details['video_access_requested']))<p role="status">Your video access request is awaiting review.</p>
         @else<form method="post" action="{{ route('marketplace.public.maker.videos.request-access', $maker->id) }}">@csrf
-            <p>Request access to upload shorts and long videos for this maker page.</p><button class="button">Request video access</button>
+            <p>Request access to upload clips and long videos for this maker page.</p><button class="button">Request video access</button>
         </form>@endif
     @endunless
 
@@ -31,7 +31,7 @@
         <form class="studio-filters" method="get">
             <input type="search" name="q" maxlength="160" aria-label="Search your videos" placeholder="Search your videos" value="{{ request('q') }}">
             <select name="kind" aria-label="Show videos">
-                @foreach(['' => 'All videos', 'long' => 'Long videos', 'short' => 'Shorts', 'draft' => 'Drafts', 'review' => 'In review', 'changes' => 'Needs changes', 'scheduled' => 'Scheduled', 'approved' => 'Public', 'unlisted' => 'Unlisted'] as $value => $label)
+                @foreach(['' => 'All videos', 'long' => 'Long videos', 'short' => 'Clips', 'draft' => 'Drafts', 'review' => 'In review', 'changes' => 'Needs changes', 'scheduled' => 'Scheduled', 'approved' => 'Public', 'unlisted' => 'Unlisted'] as $value => $label)
                     <option value="{{ $value }}" @selected($kind === $value)>{{ $label }}</option>
                 @endforeach
             </select>
@@ -62,7 +62,7 @@
                 </div>
                 <div>
                     <h2>@if($link)<a href="{{ $link }}">{{ $video->title }}</a>@else{{ $video->title }}@endif</h2>
-                    <small>{{ $video->format === 'long' ? 'Video' : 'Short' }} · {{ number_format($video->views) }} views ·
+                    <small>{{ $video->format === 'long' ? 'Video' : 'Clip' }} · {{ number_format($video->views) }} views ·
                         @if($scheduled)
                             {{ $video->publish_at->timezone(config('marketplace.timezone'))->format('M j, Y g:i a T') }}
                         @elseif($original = $video->youtubePublishedAt())

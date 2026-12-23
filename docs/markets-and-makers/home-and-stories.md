@@ -2,7 +2,15 @@
 
 See [Return visits](return-visits.md) and [M&M Advertising](advertising-review.md) for the current work. Verify deployments separately.
 
-Shorts keep playback and the product drawer in place for private product saves and maker follows. Asking a question creates a moderated public comment. The maker and shopper can open the approved thread from their in-app alerts and turn those notices off. A withdrawn thread, blocked participant or superseded video revision must stop appearing. Following stays chronological. Paid placements stay outside Following.
+Clips keep playback and the product drawer in place for private product saves and maker follows. Asking a question creates a moderated public comment. The maker and shopper can open the approved thread from their in-app alerts and turn those notices off. A withdrawn thread, blocked participant or superseded video revision must stop appearing. Following stays chronological. Paid placements stay outside Following.
+
+### Watch and Clips
+
+The Clips name keeps existing `/watch/clips`, `/watch/{id}` and shared links. A fresh visit starts muted. Within the feed, the viewer’s sound and caption choices follow each swipe. A browser that blocks audible autoplay can still start muted. Data Saver and reduced motion wait for a tap.
+
+The glide after a swipe lasts at most 350 ms. Playback can take longer with a slow connection. On a suitable connection, only the next clip prepares its metadata after the current clip starts playing. Only actual playback counts as a view.
+
+When a long video has no tagged products, featured markets or related videos, it can show up to three public, playable clips by that maker. Opening one stays within the maker’s clips. **Back to video** returns to the original film. Long videos never switch into this shelf on their own.
 
 The discovery pages use Georgia for headings and DM Sans for interface text. Keep the watercolor art, photo previews and compact layouts. Check both platform and shop routes when editing labels.
 
@@ -13,7 +21,7 @@ Home is a decision page, with the approved watercolor welcome and six destinatio
 | Shop Online | `/shop` — goods and their existing checkout choices |
 | Shop Local | `/markets` — dates, search and the existing map |
 | Real Local Stories | `/stories` — maker and market updates, products and videos |
-| Watch Videos | `/watch` — the existing theater and Shorts viewer |
+| Watch Videos | `/watch` — the existing theater and Clips viewer |
 | Become a Maker | `/sell` — guided signup, import and the demo shop |
 | Add Your Market | `/organizer/setup` — organizer onboarding with claim review |
 
@@ -35,9 +43,9 @@ small profile icon rather than enlarging a logo into a photo post.
 The heading, tabs and all posts share one column. On desktop the column is
 sized for a portrait cover and stays the same width as you scroll. Video posts
 use Watch’s dark colors. Each preview fills the column at the proportions of
-its cover, including a landscape cover on a Short. On phones a single
+its cover, including a landscape cover on a clip. On phones a single
 four-pixel divider separates adjacent posts. The cover and title open the same
-`/watch/{id}` link. A native Short opens first in the full-screen viewer.
+`/watch/{id}` link. A native clip opens first in the full-screen viewer.
 
 A failed like retains its prior state and
 offers a retry; counts come from the server. Infinite loading preserves scope and

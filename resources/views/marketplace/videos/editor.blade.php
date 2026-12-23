@@ -79,7 +79,7 @@
                     <label>Description<textarea name="description" rows="4" maxlength="5000" placeholder="Share the story behind this video" aria-describedby="watch-chapter-hint watch-market-hint">{{ old('description', $video->description) }}</textarea></label>
                     <small id="watch-market-hint">Paste a <a class="text-link" href="{{ route('marketplace.public.markets') }}" target="_blank" rel="noopener">market link</a> on its own line to feature that market.</small>
                     <div class="studio-grid">
-                        <label>Format<select name="format">@foreach(['short' => 'Short video', 'long' => 'Long video'] as $key => $label)<option value="{{ $key }}" @selected(old('format', $video->format) === $key)>{{ $label }}</option>@endforeach</select></label>
+                        <label>Format<select name="format">@foreach(['short' => 'Clip', 'long' => 'Long video'] as $key => $label)<option value="{{ $key }}" @selected(old('format', $video->format) === $key)>{{ $label }}</option>@endforeach</select></label>
                         <label>Watch theme<select name="theme" required>@foreach(\App\Models\Marketplace\MakerVideo::THEMES as $key => $label)<option value="{{ $key }}" @selected(old('theme', $video->theme) === $key)>{{ $label }}</option>@endforeach</select></label>
                     </div>
                     <div>

@@ -15,17 +15,25 @@ export function snapProgress(t, speed = 0) {
 export function clipGlide(delta, velocity, height) {
     const distance = Math.abs(delta);
     const forward = delta * velocity > 0;
-    // A held gesture, a cancelled drag and the arrow keys start from rest.
-    // Very small residual samples must not strand the feed between clips.
-    const duration = forward
-        ? clamp(distance / Math.abs(velocity) / travel, 60, 4600)
-        : 170 + 285 * Math.sqrt(Math.min(distance / Math.max(height, 1), 1));
-    return {duration, position:elapsed => delta * snapProgress(elapsed / duration, forward ? 1 : 0)};
+    // A gentle release must not spend seconds waiting for the next film.
+    // Preserve a fast flick's speed and let it brake naturally. On a slow
+    // drag, ease up from the measured velocity, then arrive at rest.
+    const natural = forward ? distance / Math.abs(velocity) / travel : Infinity;
+    if (natural <= 350) {
+        const duration = Math.max(60, natural);
+        return {duration, position:elapsed => delta * snapProgress(elapsed / duration, 1)};
+    }
+    const duration = forward ? 350 : 140 + 150 * Math.sqrt(Math.min(distance / Math.max(height, 1), 1));
+    const slope = forward ? Math.abs(velocity) * duration / distance : 0;
+    return {duration, position(elapsed) {
+        const t = clamp(elapsed / duration, 0, 1);
+        return delta * (snapProgress(t) + slope * t * (1 - t) ** 2);
+    }};
 }
 
 export function swipeDirection(distance, velocity, height) {
     const projected = distance + velocity * 130;
-    return Math.abs(projected) >= Math.min(105, height * .22) ? Math.sign(projected) : 0;
+    return Math.abs(projected) >= Math.min(80, height * .15) ? Math.sign(projected) : 0;
 }
 
 export function shortsPager(track, items, reduced, loadPage = null, hasNextPage = () => false) {

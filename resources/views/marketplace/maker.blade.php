@@ -159,7 +159,7 @@
                     @foreach(['short' => 'shorts', 'long' => 'films'] as $format => $group)
                         @php($profileVideos = $videos->where('format', $format))
                         @continue($profileVideos->isEmpty())
-                        <div class="mm-profile-videos mm-profile-{{ $group }}" role="group" aria-label="{{ ucfirst($group) }}">
+                        <div class="mm-profile-videos mm-profile-{{ $group }}" role="group" aria-label="{{ $format === 'short' ? 'Clips' : 'Films' }}">
                             @foreach($profileVideos as $video)
                                 @php($duration = (int) $video->duration)
                                 <a class="mm-profile-video" href="{{ route('marketplace.public.watch.show', $video->id) }}">

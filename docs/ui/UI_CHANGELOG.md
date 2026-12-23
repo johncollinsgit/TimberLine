@@ -1,3 +1,13 @@
+## Markets & Makers · Shop, market pickup and mail · December 23, 2026
+
+Phone product pages now use full-width photos with the buying details aligned below. Search on Home mentions markets. The maker event card keeps Apply above the phone navigation. A confirmed booth opens pickup setup directly and preserves the date. Expired maker order links prompt sign-in and return the owner to the requested order. Order details distinguish the time ordered from the confirmed pickup or collection time.
+
+Markets & Makers receipts, sign-in links and reminders share the approved open tent and wordmark. The alternate profile keeps its own header. The email tests check the embedded artwork and visible name.
+
+## Markets & Makers · Clips · December 23, 2026
+
+The short video feed is now **Clips**. Gentle swipes and mouse wheel steps settle within 350 ms. Eligible clips prepare the next movie’s metadata after playback starts. The viewer’s sound choice carries between clips in the current feed. A long film with an empty sidebar can offer three clips by the same maker with a direct return to the film.
+
 ## Maker & Basket · Invitation cards · December 22, 2026
 
 The maker and organizer QR cards now pair the code with a full-width signup button. Organizers see **Claim or create a market** before the optional demo. Claims still require verification. The browser checks exercise both cards, QR enlargement and the positions of the primary actions.

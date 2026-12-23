@@ -289,7 +289,7 @@ final class StudioStories
             $parameters = ['videoId' => $video->id, 'story_revision' => $video->revision];
             $links['video'] = [
                 'label' => $video->title,
-                'action' => $video->format === 'short' ? 'Watch Short' : 'Watch video',
+                'action' => $video->format === 'short' ? 'Watch clip' : 'Watch video',
                 'video' => true,
                 'photo' => Storage::disk('marketplace_video')->exists($video->render_path.'.jpg')
                     ? route('marketplace.public.watch.poster', $parameters) : null,

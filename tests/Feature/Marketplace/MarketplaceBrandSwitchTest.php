@@ -60,7 +60,7 @@ it('preserves the exact sign-in link and sender address with the new tent', func
         ->and($message->getFrom()[0]->getAddress())->toBe('login@marketsandmakers.test')
         ->and($message->getTextBody())->toContain('Markets & Makers', $url)
         ->and($message->getHtmlBody())->toContain('Markets &amp; Makers', $url)->not->toContain('Maker &amp; Basket')
-        ->and($message->getAttachments()[0]->getBody())->toBe(file_get_contents(public_path('images/marketplace/tent/mark-mail.png')));
+        ->and($message->getAttachments()[0]->getBody())->toBe(file_get_contents(public_path('images/marketplace/tent/wordmark-mail.png')));
     Http::assertNothingSent();
 });
 

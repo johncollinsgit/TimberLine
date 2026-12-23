@@ -125,7 +125,7 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v9h16v-9M5 4h14l3 6a3 3 0 0 1-5 2 3.2 3.2 0 0 1-5 0 3.2 3.2 0 0 1-5 0 3 3 0 0 1-5-2zM9 21v-5h6v5"/></svg>Markets
             </a>
             <a href="{{ route('marketplace.public.watch', ['format' => 'short', 'maker' => $maker->slug]) }}">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="4"/><path d="m10 8 6 4-6 4z" fill="currentColor" stroke="none"/></svg>Shorts
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="4"/><path d="m10 8 6 4-6 4z" fill="currentColor" stroke="none"/></svg>Clips
             </a>
         </nav>
         @if($owner)

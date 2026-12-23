@@ -9,11 +9,11 @@
 @endphp
 <div class="market-film" data-film>
     <div class="market-film-stage {{ $film ? 'watch-youtube' : '' }}" @unless($film || $openFeed || $openDetail) data-film-stage data-play-url="{{ $playUrl }}" @endunless>
-        <a class="film-cover" href="{{ ($openFeed || $openDetail) ? ($openUrl ?? $watchUrl) : ($film['url'] ?? route('marketplace.public.watch.file', $video->id)) }}" @if($film) target="_blank" rel="external noopener noreferrer" aria-label="Watch {{ $video->title }} on YouTube" @elseif($openFeed) aria-label="Watch {{ $video->title }} in Shorts" @elseif($openDetail) aria-label="Open {{ $video->title }}" @else data-load-film aria-label="Play {{ $video->title }}" @endif>
+        <a class="film-cover" href="{{ ($openFeed || $openDetail) ? ($openUrl ?? $watchUrl) : ($film['url'] ?? route('marketplace.public.watch.file', $video->id)) }}" @if($film) target="_blank" rel="external noopener noreferrer" aria-label="Watch {{ $video->title }} on YouTube" @elseif($openFeed) aria-label="Watch {{ $video->title }} in Clips" @elseif($openDetail) aria-label="Open {{ $video->title }}" @else data-load-film aria-label="Play {{ $video->title }}" @endif>
             <img src="{{ $posterUrl }}" width="960" height="540" alt="" @if($spotlight ?? false) fetchpriority="high" @else loading="lazy" @endif>
             <strong class="film-play" aria-hidden="true">▶</strong><span class="sr-only">{{ $film ? 'Watch on YouTube' : 'Play film' }}</span>
             @if($film && ($theaterCard ?? false))<span class="cinema-out">Watch on YouTube</span>@endif
-            @if($openDetail && $openFeed)<span class="cinema-out">Shorts</span>@endif
+            @if($openDetail && $openFeed)<span class="cinema-out">Clips</span>@endif
             @if($length > 0)<small class="film-duration">{{ gmdate($length >= 3600 ? 'G:i:s' : 'i:s', $length) }}</small>@endif
         </a>
         @unless($film || $openFeed || $openDetail)

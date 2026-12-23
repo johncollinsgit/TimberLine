@@ -35,6 +35,25 @@ beforeEach(function () {
     $this->withoutVite();
 });
 
+test('maker submissions and organizer claims have separate limits on a shared market network', function () {
+    $member = Identity::create(['email' => 'market-desk@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $member->id]);
+
+    // Validation errors count against their own action, even before a record is saved.
+    foreach (range(1, 5) as $attempt) {
+        $this->postJson($this->site.'/sell')->assertUnprocessable()->assertJsonValidationErrors('name');
+        $this->postJson($this->site.'/organizer/setup')->assertUnprocessable()->assertJsonValidationErrors('context');
+    }
+    $this->postJson($this->site.'/sell')->assertTooManyRequests()->assertHeader('Retry-After');
+    foreach (range(6, 8) as $attempt) {
+        $this->postJson($this->site.'/organizer/setup')->assertUnprocessable();
+    }
+    $this->postJson($this->site.'/organizer/setup')->assertTooManyRequests()->assertHeader('Retry-After');
+    $this->travel(61)->minutes();
+    $this->postJson($this->site.'/sell')->assertUnprocessable();
+    $this->postJson($this->site.'/organizer/setup')->assertUnprocessable();
+});
+
 test('distinct people can join from the same market network with a bounded signup allowance', function () {
     $maker = $this->site.'/join/maker';
     $organizer = $this->site.'/join/organizer';

@@ -7,7 +7,7 @@
     $available = $forShop ? null : $markets->reject(fn ($event) => $event->requested);
 @endphp
 <section class="mp-feature" data-plus-feature="{{ $forShop ? 'maker' : 'organizer' }}"
-         data-playlist="{{ json_encode($films, JSON_THROW_ON_ERROR) }}" aria-label="Maker Plus Shorts">
+         data-playlist="{{ json_encode($films, JSON_THROW_ON_ERROR) }}" aria-label="Maker Plus Clips">
     <div class="mp-card">
         <video muted playsinline controls preload="none" controlslist="nodownload" disablepictureinpicture
                aria-label="{{ $first['title'] }}" poster="{{ $first['poster'] }}" src="{{ $first['video'] }}">
@@ -17,10 +17,10 @@
             <div class="mp-brand"><span class="mp-ticket" aria-hidden="true">+</span> Maker Plus</div>
             <h2 data-mp-title>{{ $first['title'] }}</h2>
             <p>{{ $forShop ? 'Show regulars where to find your booth, share your next market and plan for a profitable day.' : 'See how makers can share their market dates and help shoppers find the right booth.' }}</p>
-            <div class="mp-controls" role="group" aria-label="Short controls" hidden>
-                <button type="button" data-mp-step="-1" aria-label="Previous Short"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
+            <div class="mp-controls" role="group" aria-label="Clip controls" hidden>
+                <button type="button" data-mp-step="-1" aria-label="Previous clip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
                 <span data-mp-count>1 / {{ count($films) }}</span>
-                <button type="button" data-mp-step="1" aria-label="Next Short"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
+                <button type="button" data-mp-step="1" aria-label="Next clip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
                 <button type="button" data-mp-sound aria-label="Sound" aria-pressed="false">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M3 9h4l5-4v14l-5-4H3z"/>

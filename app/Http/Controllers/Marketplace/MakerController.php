@@ -23,6 +23,7 @@ use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceFulfillment;
 use App\Services\Marketplace\MarketplaceShopify;
+use App\Services\Marketplace\MemberSession;
 use App\Services\Marketplace\OrderCorrespondence;
 use App\Services\Marketplace\ShopifyLocationStock;
 use App\Services\Marketplace\ShopImportFile;
@@ -130,7 +131,6 @@ class MakerController extends Controller
 
     public function dashboard(Request $request, int $id, MarketplaceAccess $access, MakerAgreement $agreement, MakerPlusDashboard $plus, MakerHome $daily)
     {
-        $maker = $access->maker($request, $id);
         $sections = array_merge(...array_values(\App\Services\Marketplace\MarketplaceManagementPresentation::groups('maker')));
         $detail = $request->string('detail');
         $default = match (true) {
@@ -143,6 +143,20 @@ class MakerController extends Controller
             $tab = 'home';
         }
 
+        if ($tab === 'orders' && $request->isMethod('GET') && ! $request->expectsJson() && ! $request->prefetch()
+            && ! $request->attributes->has('studio_maker') && ! $request->session()->has('marketplace_identity')) {
+            // Keep an order destination only. Never store or replay an arbitrary URL or form.
+            $line = preg_match('/^line-[1-9][0-9]{0,17}$/D', (string) $detail) ? (string) $detail : null;
+            $request->session()->put(MemberSession::MAKER_ORDERS_RETURN, [
+                'maker' => $id, 'detail' => $line, 'expires' => now()->addMinutes(15)->timestamp,
+            ]);
+
+            return redirect()->route('marketplace.public.account', ['role' => 'maker'])
+                ->with('status', 'Sign in to return to your orders.')
+                ->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
+        }
+
+        $maker = $access->maker($request, $id);
         abort_if(in_array($tab, ['earnings', 'agreements'], true) && $request->attributes->has('studio_maker'), 403);
 
         // A saved email link must still find the selected line after newer orders arrive.

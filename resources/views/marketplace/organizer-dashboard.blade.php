@@ -177,7 +177,7 @@
                     @endforeach
                 </details>
             @endforeach
-            <details data-panel="Pickups" class="desk-box"><summary>Pickup activity @if($pickup?->ready) · {{ $pickup->ready }} ready @endif</summary>
+            <details data-panel="Pickups" id="event-pickups" class="desk-box"><summary>Pickup activity @if($pickup?->ready) · {{ $pickup->ready }} ready @endif</summary>
                 @if($market->pickup_location_id)
                     <p><strong>New reservations {{ $open ? 'open' : 'closed' }}</strong><br>Reservation cutoff <time datetime="{{ $cutoff->toIso8601String() }}">{{ $cutoff->format('M j, Y · g:i a T') }}</time></p>
                     @if($available && (int) $manager?->identity_id === (int) $identity->id)

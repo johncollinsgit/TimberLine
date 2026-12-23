@@ -14,7 +14,7 @@
         <a href="{{ route('marketplace.public.shop.category', $item['category_slug']) }}">{{ $item['category'] }}</a>
     </nav>
     <div class="shop-good-intro">
-        <img class="shop-good-photo" data-product-photo src="{{ $item['photo_url'] }}" @if($item['photo_srcset']) srcset="{{ $item['photo_srcset'] }}" sizes="(max-width: 700px) 92vw, 54vw" @endif alt="{{ $item['title'] }}" width="700" height="650">
+        <img class="shop-good-photo" data-product-photo src="{{ $item['photo_url'] }}" @if($item['photo_srcset']) srcset="{{ $item['photo_srcset'] }}" sizes="(max-width: 700px) 100vw, 54vw" @endif alt="{{ $item['title'] }}" width="700" height="650">
         <div class="shop-good-summary">
             <div class="shop-good-maker">
                 <a class="shop-good-author" href="{{ route('marketplace.public.maker', $maker->slug) }}">
