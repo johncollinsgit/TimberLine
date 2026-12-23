@@ -62,7 +62,11 @@ test('clips open muted, swipe between films and load comments, saves and shoppin
     const toggle=active.locator('button.clip-more');
     const comment=active.locator('button.clip-comment');
     const like = active.locator('[data-video-like]');
-    await expect(active.locator('[data-video-views]')).toBeHidden();
+    const publicViews = active.locator('.clip-numbers [data-video-views]');
+    const detailViews = active.locator('[data-sheet="more"] [data-video-views]');
+    await expect(publicViews).toBeVisible();
+    await expect(active.locator('[data-clip-followers]')).toBeVisible();
+    await expect(detailViews).toBeHidden();
     await expect(page.locator('.market-masthead,.site-footer')).toHaveCount(0);
     await expect(like).toBeHidden();
     await page.route('**/watch/*/like', route => route.fulfill({json:{liked:true, likes:1}}));
@@ -111,7 +115,8 @@ test('clips open muted, swipe between films and load comments, saves and shoppin
     await expect(page.locator('body')).toHaveAttribute('data-shared-clip', (await active.getAttribute('data-share-url'))!);
     await toggle.click();
     await active.locator('button.clip-info').click();
-    await expect(active.locator('[data-video-views]')).toBeVisible();
+    await expect(detailViews).toBeVisible();
+    await expect(detailViews).toHaveText((await publicViews.innerText()).trim());
     await expect(active.locator('[data-mm-view="chapters"]')).toBeVisible();
     await page.keyboard.press('Escape');
     await page.keyboard.press('ArrowUp');

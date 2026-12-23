@@ -4,21 +4,12 @@
     const form = document.querySelector('[data-opening-form]');
     if (!form) return;
 
-    const key = 'mm.january-2027.seen';
-    const remember = () => { try { localStorage.setItem(key, '1'); } catch {} };
+    // Visitors can open the signup at their own pace, even on slow connections.
     if (dialog?.showModal && trigger) {
-        let timer;
-        const cancel = () => clearTimeout(timer);
-        const open = () => {
-            cancel();
-            if (dialog.open || document.querySelector('dialog[open]')) return;
-            dialog.showModal();
-            remember();
-        };
         trigger.addEventListener('click', event => {
             if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
-            open();
+            if (!document.querySelector('dialog[open]')) dialog.showModal();
         });
         dialog.querySelectorAll('[data-opening-dismiss]').forEach(button =>
             button.addEventListener('click', () => dialog.close()));
@@ -29,19 +20,6 @@
                 event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
         });
         dialog.addEventListener('close', () => trigger.focus({preventScroll: true}));
-        // Only greet idle home visitors. Leave deep links, searches and returning users alone.
-        if (dialog.hasAttribute('data-welcome') && !location.hash && !document.referrer.startsWith(location.origin + '/')) {
-            try {
-                if (!localStorage.getItem(key)) {
-                    timer = setTimeout(() => {
-                        if (!document.hidden && !location.hash && scrollY < 8 && document.activeElement === document.body) open();
-                    }, 2200);
-                    for (const name of ['pointerdown','keydown','scroll','pagehide']) {
-                        window.addEventListener(name, cancel, {once: true, passive: true});
-                    }
-                }
-            } catch {}
-        }
     }
     form.addEventListener('submit', async event => {
         event.preventDefault();
@@ -57,7 +35,6 @@
                 const result = await response.json();
                 form.hidden = true;
                 form.reset();
-                remember();
                 message.textContent = result.message;
                 if (response.status === 410 && trigger) trigger.remove();
             } else if (response.status === 422) {

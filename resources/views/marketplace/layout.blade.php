@@ -60,15 +60,6 @@
         [($basketPreview ?? false) ? 'Community' : 'Stories', '/stories', 'stories', ['marketplace.public.market-feed', 'marketplace.public.community.*', 'marketplace.public.social.*']],
     ];
 @endphp
-@if($showOpening)
-    <a class="mm-opening-bar" href="{{ route('marketplace.public.opening') }}" data-opening-trigger>
-        <span>Opening January 2027</span><strong>Get early access</strong>
-    </a>
-    <dialog class="mm-opening" id="mm-opening" aria-labelledby="mm-opening-title"
-        @if(request()->routeIs('marketplace.public.home') && !request()->query() && !$bagCount && !session('status') && !$errors->any()) data-welcome @endif>
-        @include('marketplace.partials.opening', ['inDialog' => true])
-    </dialog>
-@endif
 <div class="market-masthead{{ request()->routeIs('marketplace.public.sell') ? ' market-masthead-sell' : '' }}">
 <header class="site-header">
     @include('marketplace.partials.mobile-navigation')
@@ -120,6 +111,9 @@
 @yield('masthead')
 </div>
 @endif
+@if($showOpening && !request()->routeIs('marketplace.public.markets'))
+    @include('marketplace.partials.opening-bar')
+@endif
 <main id="main" @hasSection('masthead-title') aria-labelledby="@yield('masthead-title')" @endif>
     @unless($visitor ?? false)
     @if(session('status'))<div class="notice" role="status">{{ session('status') }}</div>@endif
@@ -127,6 +121,9 @@
     @endunless
     @yield('content')
 </main>
+@if($showOpening && request()->routeIs('marketplace.public.markets'))
+    @include('marketplace.partials.opening-bar')
+@endif
 @unless($guestAccount)
     @sectionMissing('hide-footer')
         @include('marketplace.partials.footer')

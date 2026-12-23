@@ -30,8 +30,10 @@ beforeEach(function () {
 });
 
 it('keeps the welcome dialog on guest discovery screens and off signups, bags and signed-in pages', function () {
-    $this->get($this->site.'/')->assertOk()->assertSee('data-welcome', false)
+    $this->get($this->site.'/')->assertOk()->assertSeeInOrder(['class="site-header"', 'data-opening-trigger', 'aria-controls="mm-opening"'], false)
+        ->assertDontSee('data-welcome')
         ->assertSee('Opening January 2027')->assertSee('/join/maker')->assertSee('/join/organizer');
+    $this->get($this->site.'/markets')->assertOk()->assertSeeInOrder(['</main>', 'data-opening-trigger'], false);
     $this->get($this->site.'/makers')->assertOk()->assertSee('data-opening-trigger')->assertDontSee('data-welcome');
     $this->get($this->site.'/early-access')->assertOk()->assertSee('data-opening-form')->assertDontSee('data-opening-trigger');
     foreach (['/join/maker', '/join/organizer', '/cart'] as $path) {
