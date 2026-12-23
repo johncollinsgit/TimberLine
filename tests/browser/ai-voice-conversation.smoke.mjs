@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { readFile, mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { expect } from '@playwright/test'
 import { chromium } from 'playwright'
 
 const root = process.cwd()
@@ -86,7 +87,10 @@ try {
   // Dictation still requires Ask, independently of conversation mode.
   await page.getByRole('button', { name: 'Voice to text', exact: true }).click()
   await page.evaluate(() => window.captures.at(-1).result('Editable draft'))
-  assert.equal(posts, 3); await page.getByLabel('Question', { exact: true }).fill('')
+  const question = page.getByLabel('Question', { exact: true })
+  await expect(question).toHaveValue('Editable draft')
+  assert.equal(posts, 3)
+  await question.fill('')
   await page.getByRole('button', { name: 'Private memory', exact: true }).click()
   await page.getByLabel('Remember this', { exact: true }).fill('Use concise answers.')
   await page.getByRole('button', { name: 'Save private memory', exact: true }).click()
