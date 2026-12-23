@@ -17,12 +17,20 @@ body:before{content:'';position:fixed;inset:55% 0 0;background:linear-gradient(#
 main{max-width:540px;width:100%}.brand{width:min(60vw,255px);height:auto}small{display:block;text-transform:uppercase;letter-spacing:.13em;color:#874722;font-weight:700;font-size:.73rem;margin:2.7vh auto 8px}
 h1{font:normal clamp(28px,6.8vw,44px)/1.08 Georgia,serif;overflow-wrap:anywhere;margin:.25em auto .5em}
 #big{display:block;border:0;background:transparent;margin:0 auto;padding:0;cursor:zoom-in}#code{display:block;border-radius:12px;box-shadow:0 0 0 1px #c2cfbd;width:min(85vw,44svh,390px);height:auto}
-.actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:12px 0}.actions>*{flex:1;min-width:95px}
+.actions{display:flex;gap:8px;justify-content:center;margin:8px 0}.actions>*{flex:1;min-width:0;overflow-wrap:anywhere}
 button,a,summary{color:inherit;cursor:pointer}button,.actions a{background:#fffef8;border:1px solid #b7c8b7;border-radius:9px;padding:12px 10px;min-height:45px;font:600 15px system-ui;text-decoration:none}
-#share{color:white;background:#173f31;border-color:#173f31}.sub{font:italic clamp(18px,4.3vw,23px)/1.3 Georgia,serif;margin:16px auto}.helper{background:#fcfaf2ed;padding:10px;border-radius:8px;font-size:14px;text-align:left}
-summary{text-align:center;font-weight:600;min-height:28px;line-height:28px}select{font:inherit;padding:10px;max-width:100%;width:100%}#feedback{margin:0;color:#153d30;background:#fcfaf2;font-weight:bold}
+#target{display:flex;align-items:center;justify-content:center;min-height:48px;padding:10px 14px;background:#203c2a;color:white;font-weight:650;border-radius:12px;text-decoration:none}
+#target:hover{background:#2f543e}.tools{display:flex;gap:8px;align-items:flex-start}.switch,.helper{flex:1;min-width:0;background:#fffef8f5;border:1px solid #b7c8b7;border-radius:10px;font-size:14px}
+.switch,summary{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;line-height:1.3;padding:8px 4px;font-weight:600;text-decoration:none}
+summary{list-style:none}summary::-webkit-details-marker{display:none}summary:after{content:'';width:9px;height:9px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+.helper[open] summary:after{transform:translateY(2px) rotate(225deg)}.tools:has([open]){flex-direction:column}.tools:has([open])>*{width:100%}
+.sub{font:italic clamp(17px,4.3vw,21px)/1.3 Georgia,serif;margin:14px auto;text-wrap:balance}
+.actions>*{padding-inline:5px;font-family:inherit}.actions button:hover,.helper:hover{border-color:#427055}
+@media(max-height:700px){.brand{width:min(48vw,175px)}small{margin-top:8px}#code{width:min(76vw,38svh)}.sub{margin:10px auto}}
+.helper[open]{padding:0 12px 12px;text-align:left}
+select{font:inherit;padding:10px;max-width:100%;width:100%}#feedback{margin:0;color:#153d30;background:#fcfaf2;font-weight:bold}
 body.large #big{position:fixed;inset:0;background:white;width:100%;height:100%;z-index:1;display:grid;place-items:center;cursor:zoom-out}body.large #code{width:min(98vw,96svh);box-shadow:none}
-@media print{.actions,.helper,#feedback,.switch{display:none}#code{width:5in}body:before{display:none}body{min-height:auto}}
+@media print{.actions,.tools,#feedback,#target{display:none}#code{width:5in}body:before{display:none}body{min-height:auto}}
 </style>
 </head>
 <body><main>
@@ -30,23 +38,25 @@ body.large #big{position:fixed;inset:0;background:white;width:100%;height:100%;z
 <small>{{ $booth ? 'Meet the maker' : ($organizer ? 'For market organizers' : ($label ?? 'For independent makers')) }}</small>
 <h1>{{ $booth ? $label : ($organizer ? 'Plan your next market' : 'Show what you make') }}</h1>
 <button id="big" aria-label="Enlarge or close QR code" aria-pressed="false"><img id="code" width="880" height="880" src="{{ $image }}" alt="QR code for {{ $url }}"></button>
-<p class="sub">{{ $booth ? 'Scan to follow my work and find my next market.' : ($organizer ? 'Invite makers, review applications and assign booths.' : 'Start with a photo. Find a market and apply for a booth.') }}</p>
+<p class="sub">{{ $booth ? 'Scan to follow my work and find my next market.' : ($organizer ? 'Invite makers and assign booths.' : 'Open a shop and apply for a booth.') }}</p>
 <a href="{{ $url }}" id="target">{{ $booth ? 'Visit my maker page' : ($organizer ? 'Set up a market' : 'Start my maker page') }}</a>
-@unless($booth)<p class="switch"><a href="{{ $organizer ? '/invite' : '/invite/market' }}">{{ $organizer ? 'Show the maker QR instead' : 'Show the organizer QR instead' }}</a></p>@endunless
 <div class="actions"><button id="share">Share link</button><button id="save">Save QR</button><button id="print">Print</button></div>
 <p role="status" id="feedback"></p>
-<details class="helper"><summary>{{ $booth ? 'How to use your sign' : ($organizer ? 'Save the organizer code' : 'Choose a market or save this code') }}</summary>
+<div class="tools">
+@unless($booth)<a class="switch" href="{{ $organizer ? '/invite' : '/invite/market' }}">{{ $organizer ? 'Maker QR' : 'Organizer QR' }}</a>@endunless
+<details class="helper"><summary>{{ $booth ? 'Using your sign' : ($organizer ? 'How it works' : 'Pick a market') }}</summary>
 @if($organizer)
-<p>Add this invitation to your home screen to keep the code handy. Scan it to try the market demo or request access. The {{ \App\Services\Marketplace\MarketplaceBrand::name() }} owner reviews each claim.</p>
+<p>Organizers can try the demo or claim a market. We verify each claim before granting access.</p>
 @elseif(!$booth)
 <label>Where are you meeting makers?<select id="event"><option value="">Any market</option></select></label>
-<p>Choosing a market only records where the invitation started. Makers apply for events separately.</p>
+<p>This tracks where you met. Makers apply separately.</p>
 <p>@if($label)Use Save QR to keep this market’s code in your photos.@else Save this invitation to your home screen to show the code offline.@endif Makers can scan to start their shop, browse or get the app.</p>
 <a href="/makers">Show a maker profile</a> · <a href="/markets">Browse markets</a>
 @else
 <p>Print this sign for your booth or tap the code to fill your screen. Visitors can browse before joining.</p>
 @endif
 </details>
+</div>
 </main>
 <script>
 const byId = id => document.getElementById(id), url = byId('target').href, notify = text => byId('feedback').textContent=text;

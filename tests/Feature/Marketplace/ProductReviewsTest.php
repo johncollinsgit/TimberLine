@@ -184,7 +184,13 @@ test('review decision notices return the verified buyer to the exact purchase', 
     $this->post($open, ['line' => 999, 'order' => 999])->assertStatus(303)->assertRedirect($this->url);
     expect($notices->sole()->read_at)->not->toBeNull();
     $this->getJson($notifications.'/counts')->assertJson(['total' => 0]);
+    $this->post($open, ['page' => 0])->assertSessionHasErrors('page');
+    $this->post($open, ['page' => 3])->assertRedirect($this->url);
+    $this->get($this->url)->assertOk()->assertSee($notifications.'?page=3#review-notice-'.$notice->event_key);
+    $this->get($this->url)->assertOk()->assertDontSeeText('Back to alerts');
+    $this->post($open, ['page' => 1])->assertRedirect($this->url);
     $save('review', $this->get($this->url)->assertOk()->assertSeeText('Review stamp earned')
+        ->assertSee($notifications.'?page=1#review-notice-'.$notice->event_key)->assertSeeText('View order')
         ->assertSeeText($review->body)->assertSeeText('Report a problem privately'));
 
     $this->withSession(['marketplace_identity' => $this->vendor->id])

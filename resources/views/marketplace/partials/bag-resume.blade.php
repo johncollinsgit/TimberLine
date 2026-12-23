@@ -23,6 +23,8 @@
         $resume = $available && $hold->status === 'card_ready';
         $retryStock = $available && $hold->status === 'card_setup' && !$quote && ($hold->snapshot['shopify_stock'] ?? false);
         $canChange = $window->canChange($hold);
+        $oneTime = $resume && $hold->identity_id && (session('marketplace_one_time.'.$hold->uuid, 0) > now()->timestamp);
+        $payment = $oneTime ? $window::paymentChoice($hold, 'one-time') : null;
         $deadline = $hold->expires_at->copy()->timezone('America/New_York');
     @endphp
     @if($quote)
@@ -60,7 +62,7 @@
                 <button class="button wide">Retry stock check</button>
             </form>
         @elseif($resume || $canChange)
-            <a class="button wide" href="{{ route('marketplace.public.checkout.status', $hold->uuid) }}">{{ $resume ? 'Resume checkout' : (isset($hold->provider_cart['preview']) ? 'Review changes' : 'Review or cancel items') }}</a>
+            <a class="button wide" href="{{ route('marketplace.public.checkout.status', ['uuid' => $hold->uuid, 'payment' => $payment]) }}">{{ $resume ? 'Resume checkout' : (isset($hold->provider_cart['preview']) ? 'Review changes' : 'Review or cancel items') }}</a>
         @else
             <form method="post" action="{{ route('marketplace.public.checkout.refresh', $hold->uuid) }}">
                 @csrf

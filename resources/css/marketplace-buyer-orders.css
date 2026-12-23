@@ -71,3 +71,8 @@
     .buyer-receipt .buyer-token { margin-left:-50px; }
     .buyer-orders .ms-pill { max-width:25vw; vertical-align:middle; overflow:hidden; text-overflow:ellipsis; }
 }
+.receipt-shipment { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px 12px; padding:8px 0; }
+.receipt-shipment > div { flex:1 1 10rem; min-width:0; }
+.receipt-shipment .button { min-height:44px; padding:7px 12px; border-radius:10px; }
+.carrier-scan-time { display:block; font-size:.85rem; line-height:1.4; }
+.carrier-scan-time time { white-space:nowrap; }

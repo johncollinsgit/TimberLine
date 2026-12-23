@@ -203,7 +203,8 @@ test('real follows, public top eight additions and invitations notify the curren
     $this->post($shop.'/top-eight', ['action' => 'add'])->assertRedirect();
     expect(DB::table('marketplace_customer_notifications')->count())->toBe(1);
     $this->post($this->market.'/account/top-eight/sharing', ['enabled' => 1])->assertRedirect();
-    $market = new Market(['name' => 'Summer street market']);
+    $market = new Market(['name' => 'Summer street market', 'timezone' => 'America/New_York',
+        'starts_at' => now()->addWeek()->startOfDay()->addHours(14), 'ends_at' => now()->addWeek()->startOfDay()->addHours(18)]);
     $market->id = 211;
     app(MarketplaceNotifications::class)->makerInvited($maker, $market, 321);
     app(MarketplaceNotifications::class)->makerInvited($maker, $market, 321);
@@ -212,11 +213,19 @@ test('real follows, public top eight additions and invitations notify the curren
     $this->get($inbox)->assertOk()->assertDontSee('A customer followed');
     $this->withSession(['marketplace_identity' => $owner->id]);
     $this->get($inbox)->assertOk()->assertSee('Notifications, 3 unread')->assertSee('A customer followed Studio 1')
-        ->assertSee('a shared Top 8')->assertSee('Summer street market')->assertDontSee('private@example.test')->assertDontSee('Private Shopper');
+        ->assertSee('a shared Top 8')->assertSee('Summer street market')->assertSee($market->dateLabel())
+        ->assertSee('/maker/'.$maker->id.'?tab=markets#market-211', false)->assertDontSee('private@example.test')->assertDontSee('Private Shopper');
     $this->post($inbox.'/'.$key.'/read')->assertRedirect($inbox);
     $this->get($inbox)->assertSee('Notifications, 2 unread');
     $this->post($inbox.'/read')->assertRedirect($inbox);
     $this->get($inbox)->assertDontSee(' unread')->assertSee('Summer street market');
+    // A replay must not append a second alert or turn a legacy shop ID into a market date.
+    $legacy = DB::table('marketplace_customer_notifications')->where('identity_id', $owner->id)
+        ->where('event_key', hash('sha256', 'invitation:321'));
+    expect($legacy->update(['kind' => 'invitation', 'subject_id' => $maker->id]))->toBe(1);
+    app(MarketplaceNotifications::class)->makerInvited($maker, $market, 321);
+    $this->get($inbox)->assertSee('Open market invitations')->assertDontSee('?tab=markets#market-', false)
+        ->assertDontSee(' unread');
     $membership->update(['active' => false]);
     $this->get($inbox)->assertDontSee('Summer street market')->assertDontSee('A customer followed');
 });

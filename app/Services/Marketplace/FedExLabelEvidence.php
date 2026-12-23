@@ -4,6 +4,9 @@ namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\Order;
 use App\Services\ManagedWebsite\WebsiteLabelDocumentService;
+use Carbon\CarbonImmutable;
+use DateTimeImmutable;
+use Exception;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
@@ -89,10 +92,47 @@ class FedExLabelEvidence
 
         $status = $tracker['status'] ?? $shipment['status'] ?? 'unknown';
         $this->check(in_array($status, ['unknown', 'pre_transit', 'in_transit', 'out_for_delivery', 'delivered', 'available_for_pickup', 'return_to_sender', 'failure', 'cancelled', 'error'], true));
+        $scan = $this->firstCarrierScan($order, $tracker['tracking_details'] ?? null);
 
         return ['label' => $label['id'], 'cents' => $cost, 'tracking' => $shipment['tracking_code'], 'tracker' => $tracker['id'] ?? null,
             'url' => $label['label_pdf_url'] ?? $label['label_url'] ?? null,
-            'refund' => $refund, 'status' => $status];
+            'refund' => $refund, 'status' => $status] + ($scan ? ['first_carrier_scan_at' => $scan] : []);
+    }
+
+    /** A provider scan time is independent of label creation, maker handoff and our refresh time. */
+    private function firstCarrierScan(Order $order, mixed $details): ?string
+    {
+        $paid = $order->checkout->paid_at;
+        if (! $paid || ! is_array($details)) {
+            return null;
+        }
+        $earliest = null;
+        $now = CarbonImmutable::now();
+        foreach ($details as $detail) {
+            if (! is_array($detail)
+                || ! in_array($detail['status'] ?? null, ['in_transit', 'out_for_delivery', 'available_for_pickup', 'delivered'], true)
+                || ($detail['status_detail'] ?? null) === 'label_created') {
+                continue;
+            }
+            $value = $detail['datetime'] ?? null;
+            if (! is_string($value) || ! preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/D', $value)) {
+                continue;
+            }
+            try {
+                $date = new DateTimeImmutable($value);
+                if (DateTimeImmutable::getLastErrors()) {
+                    continue;
+                }
+                $scanned = CarbonImmutable::instance($date)->utc();
+            } catch (Exception) {
+                continue;
+            }
+            if ($scanned->gte($paid) && $scanned->lte($now) && (! $earliest || $scanned->lt($earliest))) {
+                $earliest = $scanned;
+            }
+        }
+
+        return $earliest?->toIso8601String();
     }
 
     /** Fetch the document without ever sending EasyPost credentials to the file server. */

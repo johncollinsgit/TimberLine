@@ -197,6 +197,7 @@
                 <span>
                     <strong>{{ $line['title'] }}</strong>
                     @if($name = $makerNames[$line['maker_id']] ?? null)<small>{{ $name }}</small>@endif
+                    @if(isset($line['shipping_estimate']))<small>Shipping prep · {{ $line['shipping_estimate']['weekdays'] === 0 ? 'Same business day' : $line['lead_time'] }}</small>@endif
                 </span>
                 <span class="card-price">{{ $money($line['quantity']*$line['net_unit_cents']) }}</span>
                 @if($editable && !$preview && (count($snapshot['lines'])>1 || $line['quantity']>1))

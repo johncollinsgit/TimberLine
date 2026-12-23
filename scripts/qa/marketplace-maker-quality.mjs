@@ -16,6 +16,7 @@ for (const engine of [chromium, webkit]) {
             const page=await browser.newPage({viewport:{width,height:width>800?900:844},serviceWorkers:'block'});
             page.setDefaultTimeout(5000);
             const errors=[], writes=[];
+            let shipping = false;
             page.on('pageerror', e=>errors.push(e.message));
             await page.route('**/*',async route=>{
                 const req=route.request(),url=new URL(req.url());
@@ -27,6 +28,12 @@ for (const engine of [chromium, webkit]) {
                     if(url.pathname.startsWith('/marketplace/operations/quality/')) return route.fulfill({contentType:'text/plain',body:'OK'});
                     return route.abort();
                 }
+                if(url.pathname==='/maker/1/quality' && url.searchParams.has('shipping')) {
+                    shipping = true;
+                    return html(url.searchParams.get('shipping') === 'before' ? 'scan-before' : 'scan-after');
+                }
+                if(shipping && url.pathname==='/maker/1/quality/timing') return html('scan-orders');
+                if(shipping && url.pathname==='/maker/1/quality/timing/1') return html('scan-detail');
                 if (url.pathname==='/account/notifications') return html('alerts');
                 if (url.pathname==='/maker/1/quality' && url.searchParams.has('review')) return html('older');
                 if (url.pathname==='/maker/1/quality' && url.searchParams.has('order')) return html('timing-appeal');
@@ -104,6 +111,18 @@ for (const engine of [chromium, webkit]) {
             assert.equal(new URL(page.url()).hash,'#quality-review');
             assert.equal(await page.getByText('Check the newest order.').count(),0);
             await capture('exact-reply');
+            await page.goto(origin+'/maker/1/quality?shipping=before');
+            await page.getByText('Timing unavailable for 1 order.',{exact:false}).waitFor();
+            await capture('shipping-before');
+            await page.goto(origin+'/maker/1/quality?shipping=after');
+            await page.getByText('1 of 1 on time.',{exact:false}).waitFor();
+            await capture('shipping-after');
+            await page.getByRole('link',{name:'Review order timing'}).click();
+            await page.getByRole('link',{name:/MM-PRIVATE/}).click();
+            await page.getByText('Carrier scans confirm it shipped on time',{exact:true}).waitFor();
+            assert.ok(await page.getByText('Last package scanned',{exact:true}).isVisible());
+            assert.ok(await page.getByText('Fri, Dec 18 EST',{exact:true}).isVisible());
+            await capture('shipping-detail');
             assert.deepEqual(errors,[]);
             console.log(engine.name(),width,'passed');
             await page.close();

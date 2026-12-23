@@ -20,7 +20,7 @@ final class MakerQuality
 
     public const REASONS = [
         'orders' => 'Orders or shopper count',
-        'ready' => 'Pickup timing',
+        'ready' => 'Fulfillment timing',
         'replies' => 'Helpful replies',
     ];
 
@@ -32,13 +32,20 @@ final class MakerQuality
         $window = $this->window();
         $team = Membership::where('maker_id', $maker->id)->pluck('identity_id');
         $orders = $timed = $onTime = 0;
+        $shipped = $carrierScanned = 0;
         $buyers = [];
         foreach ($this->qualifyingOrders($maker, $window, $team)->chunk(100) as $batch) {
             $ready = $this->readyTimes($batch->flatMap(fn ($row) => $row['lines']->pluck('id'))->collect());
             foreach ($batch as $row) {
                 $orders++;
-                $buyers[$row['order']->identity_id] = true;
-                $result = $this->orderTiming($row['lines'], $ready);
+                ['order' => $order, 'lines' => $lines] = $row;
+                $buyers[$order->identity_id] = true;
+                $evidence = $this->timingEvidence($order, $lines, $ready, $window[1]);
+                if ($order->group_key === 'shipping') {
+                    $shipped++;
+                    $carrierScanned += (int) $evidence->every(fn ($item) => isset($item['last_scan']));
+                }
+                $result = $this->timingResult($evidence);
                 if ($result !== null) {
                     $timed++;
                     $onTime += (int) $result;
@@ -50,44 +57,30 @@ final class MakerQuality
         $weeks = $this->helpfulWeeks($maker, $window, $team);
         $meets = $orders >= 10 && $shoppers >= 5 && $weeks >= 3 && $timed === $orders && 100 * $onTime >= 95 * $timed;
 
-        return compact('orders', 'shoppers', 'weeks', 'timed', 'onTime', 'meets');
+        return compact('orders', 'shoppers', 'weeks', 'timed', 'onTime', 'meets', 'shipped', 'carrierScanned');
     }
 
     public function timingRecords(Maker $maker, ?string $number = null, ?int $orderId = null): Collection
     {
         $team = Membership::where('maker_id', $maker->id)->pluck('identity_id');
-        $rows = $this->qualifyingOrders($maker, $this->window(), $team, $number, $orderId)->take(8)->collect();
+        $window = $this->window();
+        $rows = $this->qualifyingOrders($maker, $window, $team, $number, $orderId)->take(8)->collect();
         $ready = $this->readyTimes($rows->flatMap(fn ($row) => $row['lines']->pluck('id')));
 
-        return $rows->map(function (array $row) use ($ready): array {
+        return $rows->map(function (array $row) use ($ready, $window): array {
             $order = $row['order'];
-            $timing = $this->orderTiming($row['lines'], $ready);
+            $evidence = $this->timingEvidence($order, $row['lines'], $ready, $window[1]);
 
             return [
                 'id' => $order->id,
                 'number' => $order->number,
                 'fulfilled' => $row['lines']->max('fulfilled_at')->toIso8601String(),
-                'result' => match ($timing) {
+                'result' => match ($this->timingResult($evidence)) {
                     true => 'On time',
                     false => 'Late',
                     null => 'Timing unavailable',
                 },
-                'lines' => $row['lines']->map(function (OrderLine $line) use ($order, $ready): array {
-                    $evidence = $this->lineTiming($line, $ready->get($line->id));
-                    if ($evidence['state'] === 'outside_market') {
-                        $evidence['state'] = match (true) {
-                            $line->eventPickup?->status === 'shipped', $order->group_key === 'shipping' => 'shipping',
-                            str_starts_with($order->group_key, 'pickup:') => 'store_pickup',
-                            default => 'outside_market',
-                        };
-                    }
-                    $zone = $line->eventPickup?->terms['timezone'] ?? null;
-                    if (is_string($zone) && in_array($zone, timezone_identifiers_list(), true)) {
-                        $evidence['timezone'] = $zone;
-                    }
-
-                    return ['title' => $line->title, ...$evidence];
-                })->values()->all(),
+                'lines' => $evidence->values()->all(),
             ];
         })->values();
     }
@@ -106,7 +99,7 @@ final class MakerQuality
             ->when($number !== null, fn ($q) => $q->where('number', $number))
             ->when($orderId !== null, fn ($q) => $q->whereKey($orderId))
             ->whereHas('lines', fn ($q) => $q->where('maker_id', $maker->id)->whereBetween('fulfilled_at', $window))
-            ->with(['lines' => fn ($q) => $q->where('maker_id', $maker->id)->with(['eventPickup', 'returns'])]);
+            ->with(['checkout:id,group_key,snapshot,paid_at', 'lines' => fn ($q) => $q->where('maker_id', $maker->id)->with(['eventPickup', 'returns'])]);
 
         return $query->lazyByIdDesc(100)->chunk(100)->flatMap(function ($chunk) use ($maker, $window) {
             $batch = $chunk->collect();
@@ -128,19 +121,76 @@ final class MakerQuality
         })->values();
     }
 
-    public function orderTiming(Collection $lines, ?Collection $ready = null): ?bool
+    public function orderTiming(Order $order, Collection $lines, CarbonImmutable $asOf): ?bool
     {
-        if ($lines->isEmpty()) {
-            return null;
-        }
-        $ready ??= $this->readyTimes($lines->pluck('id'));
-        $results = $lines->map(fn ($line) => match ($this->lineTiming($line, $ready->get($line->id))['state']) {
-            'on_time' => true,
-            'late' => false,
+        return $this->timingResult($this->timingEvidence($order, $lines, $this->readyTimes($lines->pluck('id')), $asOf));
+    }
+
+    private function timingResult(Collection $evidence): ?bool
+    {
+        $results = $evidence->pluck('state')->map(fn ($state) => match ($state) {
+            'on_time', 'shipping_on_time' => true,
+            'late', 'shipping_late' => false,
             default => null,
         });
 
-        return $results->containsStrict(null) ? null : ! $results->containsStrict(false);
+        return $results->isEmpty() || $results->containsStrict(null) ? null : ! $results->containsStrict(false);
+    }
+
+    private function timingEvidence(Order $order, Collection $lines, Collection $ready, CarbonImmutable $asOf): Collection
+    {
+        return $lines->map(function (OrderLine $line) use ($order, $ready, $asOf): array {
+            if ($order->group_key === 'shipping' && ! $line->eventPickup) {
+                return ['title' => $line->title, ...$this->shippingTiming($order, $line, $asOf)];
+            }
+
+            $evidence = $this->lineTiming($line, $ready->get($line->id));
+            if ($evidence['state'] === 'outside_market') {
+                $evidence['state'] = match (true) {
+                    $line->eventPickup?->status === 'shipped' => 'changed_pickup',
+                    str_starts_with($order->group_key, 'pickup:') => 'store_pickup',
+                    default => 'outside_market',
+                };
+            }
+            $zone = $line->eventPickup?->terms['timezone'] ?? null;
+            if (is_string($zone) && in_array($zone, timezone_identifiers_list(), true)) {
+                $evidence['timezone'] = $zone;
+            }
+
+            return ['title' => $line->title, ...$evidence];
+        });
+    }
+
+    private function shippingTiming(Order $order, OrderLine $line, CarbonImmutable $asOf): array
+    {
+        $checkout = $order->checkout;
+        $item = collect($checkout?->snapshot['lines'] ?? [])->first(fn ($item) => (int) ($item['listing_id'] ?? 0) === (int) $line->listing_id
+            && (int) ($item['maker_id'] ?? 0) === (int) $line->maker_id);
+        $deadline = MakerShippingSetup::shipBy($checkout, $item);
+        // The label service records all handed-off packages on each line, including any approved repack.
+        $packages = collect($order->fulfillment_details['fedex_tracking'][$line->id] ?? []);
+        $scans = $packages->map(function ($package) use ($checkout, $asOf): ?CarbonImmutable {
+            $value = $package['first_carrier_scan_at'] ?? null;
+            if (! $checkout?->paid_at || ! is_string($value) || ! CarbonImmutable::canBeCreatedFromFormat($value, DATE_ATOM)) {
+                return null;
+            }
+            $scan = CarbonImmutable::parse($value);
+
+            return $scan->betweenIncluded($checkout->paid_at, $asOf) ? $scan : null;
+        });
+        $last = $scans->containsStrict(null) ? null : $scans->max();
+
+        return array_filter([
+            'state' => match (true) {
+                ! $deadline => 'missing_ship_estimate',
+                ! $last => 'missing_carrier_scan',
+                $last->lte($deadline) => 'shipping_on_time',
+                default => 'shipping_late',
+            },
+            'ship_by' => $deadline?->toIso8601String(),
+            'last_scan' => $last?->toIso8601String(),
+            'timezone' => $deadline?->getTimezone()->getName(),
+        ]);
     }
 
     private function readyTimes(Collection $ids): Collection

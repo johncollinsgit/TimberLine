@@ -74,6 +74,11 @@ try {
             await page.getByText('Report a problem privately',{exact:true}).click();
             await expect(help.getByRole('button',{name:'Send to support'})).toBeVisible();
             assert.equal(posted,previous+1);
+            await shot('review');
+            await page.getByRole('link',{name:'Back to alerts',exact:true}).click();
+            await expect(page.locator('li:target')).toContainText('Your review was approved.');
+            assert.equal(new URL(page.url()).searchParams.get('page'),'1');
+            assert.equal(posted,previous+1);
             assert.deepEqual(errors,[]);
             console.log(engine.name(),width,'private decision to the exact verified review passed');
         } finally {

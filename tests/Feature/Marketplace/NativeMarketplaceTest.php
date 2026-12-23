@@ -253,6 +253,51 @@ test('native checkout reserves only allocated stock and pays the dedicated merch
         ->assertOk()->assertSee('Ready in five days')->assertDontSee('Ready in September');
 });
 
+test('new shipping orders keep their original item estimate in the selected time zone', function (): void {
+    config(['marketplace.basket_design_preview' => true]);
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2027-04-10 00:45:00 UTC'));
+    $f = nativeMarketFixture();
+    $setup = ['shipping_timezone' => 'America/Los_Angeles', 'processing_days' => 5, 'processing_days_by_listing' => [$f['listing']->id => 2]];
+    $f['maker']->update(['private_details' => ['delivery' => $setup]]);
+    $refunds = [];
+    $state = 'complete';
+    nativeMarketFake($f, $refunds, $state);
+    $checkout = nativeMarketBegin($this, $f);
+    expect($checkout->snapshot['lines'][0]['shipping_estimate'])->toBe([
+        'version' => 1, 'weekdays' => 2, 'timezone' => 'America/Los_Angeles',
+    ]);
+    expect(\App\Services\Marketplace\MakerShippingSetup::shipBy($checkout, $checkout->snapshot['lines'][0]))->toBeNull();
+    $f['maker']->update(['private_details' => ['delivery' => ['shipping_timezone' => 'America/New_York', 'processing_days' => 7]]]);
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2027-04-10 01:05:00 UTC'));
+    $order = app(MarketplaceNativeCheckout::class)->reconcile($checkout);
+    $checkout->refresh();
+    $snapshot = $checkout->snapshot;
+    $line = $snapshot['lines'][0];
+    $estimate = \App\Services\Marketplace\MakerShippingSetup::shipBy($checkout, $line);
+    expect($estimate?->format('Y-m-d H:i:s T'))->toBe('2027-04-13 23:59:59 PDT');
+    $buyer = Identity::create(['email' => 'buyer@native.example.test', 'active' => true]);
+    $receipt = 'https://marketsandmakers.test/account/orders/'.$order->id;
+    $this->withSession(['marketplace_identity' => $buyer->id])->get($receipt)->assertOk()
+        ->assertSeeText('Estimated ship date')->assertSeeText('Preparing to ship')
+        ->assertSee('datetime="2027-04-13"', false)->assertDontSeeText('7 business days');
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $legacy = $snapshot;
+        unset($legacy['lines'][0]['shipping_estimate']);
+        $checkout->update(['snapshot' => $legacy]);
+        sellerPilotExport($this, 'ship-estimate-receipt-before', $receipt);
+        $checkout->update(['snapshot' => $snapshot]);
+    }
+    sellerPilotExport($this, 'ship-estimate-receipt-after', $receipt);
+    expect($checkout->fresh()->snapshot)->toBe($snapshot);
+});
+
+test('a same-day shipping estimate rolls a weekend payment to the next weekday', function (): void {
+    $checkout = new Checkout(['group_key' => 'shipping', 'paid_at' => '2027-04-10 22:10:00']);
+    $line = ['shipping_estimate' => ['version' => 1, 'weekdays' => 0, 'timezone' => 'America/New_York']];
+    expect(\App\Services\Marketplace\MakerShippingSetup::shipBy($checkout, $line)?->format('Y-m-d H:i:s T'))->toBe('2027-04-12 23:59:59 EDT');
+    expect(\App\Services\Marketplace\MakerShippingSetup::shipBy($checkout, ['lead_time' => 'Same day']))->toBeNull();
+});
+
 test('bag quantity changes keep the original delivery and recover from double clicks and changed stock', function (): void {
     $base = 'https://marketsandmakers.test';
     $f = nativeMarketFixture();
@@ -3324,7 +3369,7 @@ test('a failed optional Stripe customer setup keeps a one-time payment and its o
         ->and($state->customers)->toHaveCount(1)->and($shop->deltas)->toBe([-1]);
 });
 
-test('a saved-card shopper returns to the same checkout after signing in again', function (): void {
+test('a saved-card shopper returns to the same checkout after signing in again', function (bool $oneTime): void {
     extract(marketStudioPilot($this));
     config(['marketplace.stripe_platform.saved_cards' => true, 'marketplace.basket_design_preview' => true]);
     marketPilotReviewFixture();
@@ -3341,6 +3386,12 @@ test('a saved-card shopper returns to the same checkout after signing in again',
     $this->post($base.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => $group])->assertRedirect('/cart');
     $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
     $this->get($url)->assertOk()->assertSee('cuss_fixture_secret_1');
+    $deadline = Checkout::sole()->expires_at;
+    $once = $url.'?payment=one-time';
+    if ($oneTime) {
+        $this->get($once)->assertOk()->assertDontSee('customerSessionClientSecret');
+        $this->getJson($url)->assertOk();
+    }
 
     $this->post($base.'/account/logout')->assertRedirect('/');
     $this->getJson($url)->assertNotFound();
@@ -3355,14 +3406,21 @@ test('a saved-card shopper returns to the same checkout after signing in again',
 
     $this->post($base.'/account/logout', ['return_to' => 'bag'])->assertStatus(303)->assertRedirect($signIn);
     $this->post($base.'/account/password', $credentials + ['email' => $buyer->email])->assertRedirect($bag);
-    $this->get($bag)->assertOk()->assertSee('Resume checkout')->assertSee($url)->assertSee('$12.84');
+    $this->get($bag)->assertOk()->assertSee('Resume checkout')->assertSee($oneTime ? $once : $url)->assertSee('$12.84');
+    if ($oneTime) {
+        $this->get($once)->assertOk()->assertSee('Try saved cards again')->assertDontSee('customerSessionClientSecret');
+        expect(Checkout::sole()->expires_at->equalTo($deadline))->toBeTrue();
+        sellerPilotExport($this, 'card-resume-once', $bag);
+        sellerPilotExport($this, 'card-resume-entry', $once);
+    }
     sellerPilotExport($this, 'card-return-owner', $bag);
     expect($state->sessions)->toHaveCount(1)->and($state->customers)->toHaveCount(1)->and($state->captures)->toBe(0);
     $this->get($url)->assertOk()->assertSee('Place order')->assertSee('cuss_fixture_secret_2')->assertDontSee('cuss_fixture_secret_1');
+    $this->get($bag)->assertOk()->assertDontSee($once);
     sellerPilotExport($this, 'card-return-payment', $url);
     expect(Checkout::sole()->status)->toBe('card_ready')->and(Order::count())->toBe(0)
         ->and($state->customers)->toHaveCount(1)->and($state->captures)->toBe(0);
-});
+})->with(['one-time form' => true, 'saved cards' => false]);
 
 test('the studio pilot holds the last Shopify trimmer once through a native card checkout', function (string $outcome, ?string $wallet = null) {
     $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-21 14:00 UTC'));

@@ -315,3 +315,20 @@ nav a.mediaLink,.homeTR{margin-right:0}
 }
 
 body, h1, h2, h3, button, a { font-variant-ligatures: none; }
+
+/* Keep the name in the heading and reserve the artwork for missing photos. */
+[data-directory="market"] :is(.card .frame,.profile .product):has(> .maker-name){
+ background:#e9eddf url('/images/marketplace/welcome/blue-ridge-email.jpg') center / cover
+}
+[data-directory="market"] :is(.card .frame,.profile .product):has(> .maker-name) > .maker-name{
+ display:none
+}
+[data-directory="market"] .profile .copy > a.textlink[href^="/makers/"]{
+ display:flex;align-items:center;justify-content:center;width:100%;min-height:46px;
+ margin:0;padding:10px 14px;background:var(--brand,var(--ink));color:var(--on-brand,#fff);
+ border-radius:10px;text-decoration:none;font-size:15px;font-weight:600
+}
+[data-directory="market"] .profile .actions{margin:14px 0 10px}
+@media(max-width:780px){
+ [data-directory="market"] .profile .product:has(> .maker-name){height:clamp(90px,15vh,145px)}
+}

@@ -30,17 +30,22 @@
         @if($forOrganizers)
             <span class="role-tag">{{ \App\Services\Marketplace\MarketplaceBrand::name() }}</span>
             <h1 id="app-name">Run your market</h1>
-            <p class="intro">Review applications, assign booths and see which vendors still owe fees or paperwork.</p>
+            <p class="intro">Review applications, assign booths and track vendor fees.</p>
         @else
             <h1 id="app-name">{{ \App\Services\Marketplace\MarketplaceBrand::name() }}</h1>
             <p class="intro">Find your next market, watch makers at work and see what’s for sale nearby.</p>
         @endif
         <div class="actions">
-            @unless($organizerInvitation)
+            @if($organizerInvitation)
+                <a class="join" href="{{ session('marketplace_identity') ? route('marketplace.public.organizer.setup') : route('marketplace.public.join.path', 'organizer') }}">Claim or create a market</a>
+            @else
                 @include('marketplace.partials.install-action')
-            @endunless
+            @endif
             <a class="explore" href="{{ route($forOrganizers ? 'marketplace.public.demo.market' : 'marketplace.public.home') }}">{{ $forOrganizers ? 'Try the market demo' : 'Explore first' }}</a>
         </div>
+        @if($organizerInvitation)
+            <p class="claim-note">We verify your role before granting access.</p>
+        @endif
         @unless($forOrganizers)
         <nav aria-label="Explore {{ \App\Services\Marketplace\MarketplaceBrand::name() }}">
             <a href="{{ route('marketplace.public.markets') }}">Markets</a>
@@ -51,15 +56,15 @@
         @endunless
         @if(session('marketplace_identity') && ! $organizerInvitation)
             <a class="join" href="{{ route($organizerApp ? 'marketplace.public.organizer.dashboard' : 'marketplace.public.account') }}">{{ $organizerApp ? 'Open my market dashboard' : 'Open my account' }}</a>
-        @else
+        @elseif(!$organizerInvitation)
             <div class="maker">
-                <a class="join" href="{{ session('marketplace_identity') ? route('marketplace.public.organizer.setup') : route('marketplace.public.join.path', $forOrganizers ? 'organizer' : 'maker') }}">{{ $organizerInvitation ? 'Claim or create a market' : 'Start my maker page' }}</a>
-                <p>{{ $organizerInvitation ? 'We review each claim before opening the organizer app for your market.' : 'Join free and bring over just the products you choose.' }}</p>
+                <a class="join" href="{{ route('marketplace.public.join.path', $forOrganizers ? 'organizer' : 'maker') }}">Start my maker page</a>
+                <p>Join free and bring over just the products you choose.</p>
             </div>
-            @unless(session('marketplace_identity'))
-                <a class="signin" href="{{ route('marketplace.public.account', ['role' => $appRole]) }}">Already a member? <strong>Sign in</strong></a>
-            @endunless
         @endif
+        @unless(session('marketplace_identity'))
+            <a class="signin" href="{{ route('marketplace.public.account', ['role' => $appRole]) }}">Already a member? <strong>Sign in</strong></a>
+        @endunless
     </section>
 </main>
 </body>

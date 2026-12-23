@@ -40,6 +40,7 @@
 @foreach($lines as $line)
 @php
     $leadTime = $checkoutLines->get($line->listing_id)['lead_time'] ?? null;
+    $shipBy = \App\Services\Marketplace\MakerShippingSetup::shipBy($order->checkout, $checkoutLines->get($line->listing_id));
     $ready = $order->canShowPickupCode($line);
     $refunded = $line->fullyRefunded();
     $collected = $isPickup && !$refunded && $line->collectedAtPickup();
@@ -85,19 +86,25 @@
     </p>
 @endif
 @if((!$isPickup && (!$compactReceipt || filled($leadTime))) || ($activePickup && !$ready && filled($leadTime)))
-    @include('marketplace.partials.order-estimate', ['leadTime' => $leadTime])
+    @include('marketplace.partials.order-estimate', ['leadTime' => $leadTime, 'shipBy' => $shipBy])
 @endif
 @if(empty($order->fulfillment_details['fedex_tracking'][$line->id]) && !$refunded && !$collected && !($isPickup && $line->fulfillment_status === 'ready'))
     <span class="badge">{{ match (true) {
         $activePickup && $line->fulfillment_status === 'unfulfilled' => 'Not ready yet',
         $line->tracking_number && $line->fulfilled_at && $order->group_key === 'shipping' => 'Handoff reported by maker',
+        $shipBy && !$order->review_required && $line->fulfillment_status === 'unfulfilled' => 'Preparing to ship',
         default => ucfirst($line->fulfillment_status),
     } }}</span>
 @endif
 @if(!empty($order->fulfillment_details['fedex_tracking'][$line->id]))
 @foreach($order->fulfillment_details['fedex_tracking'][$line->id] as $package)
-    <p><span>{{ \App\Services\Marketplace\MarketplaceLabels::trackingLabel($package['status'] ?? null) }}</span>
-                            <a class="text-link" href="{{ $package['url'] }}" rel="noreferrer">Track FedEx {{ $package['number'] }}</a></p>
+    <div class="receipt-shipment">
+        <div>
+            <span>{{ \App\Services\Marketplace\MarketplaceLabels::trackingLabel($package['status'] ?? null) }}</span>
+            @include('marketplace.partials.first-carrier-scan', ['scanAt' => $package['first_carrier_scan_at'] ?? null])
+        </div>
+        <a class="button secondary compact" href="{{ $package['url'] }}" rel="noreferrer">Track FedEx<span class="sr-only"> {{ $package['number'] }}</span></a>
+    </div>
 @endforeach
 @elseif($line->tracking_number)<p>Tracking: @if($line->tracking_url && str_starts_with($line->tracking_url,'https://'))<a href="{{ $line->tracking_url }}" rel="noopener noreferrer">{{ $line->tracking_number }}</a>@else{{ $line->tracking_number }}@endif</p>@endif
 @php
