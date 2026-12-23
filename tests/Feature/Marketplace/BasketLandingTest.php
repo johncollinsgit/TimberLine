@@ -74,6 +74,11 @@ it('uses public products, markets and the existing destinations in the gated dis
         $directory = storage_path('framework/testing/basket-review');
         File::ensureDirectoryExists($directory);
         File::put($directory.'/home.html', $home->getContent());
+        config(['marketplace.profile' => 'markets']);
+        $tent = $this->get($this->base.'/')->assertOk()->assertSee('Find markets.')
+            ->assertSee('data-tent-logo')->assertSee('Markets & Makers')->assertDontSee('Maker & Basket');
+        File::put(storage_path('framework/testing/basket-review/tent-home.html'), $tent->getContent());
+        config(['marketplace.profile' => null]);
         config(['marketplace.basket_design_preview' => false]);
         File::put($directory.'/before-home.html', $this->get($this->base.'/')->assertOk()->getContent());
         config(['marketplace.basket_design_preview' => true]);

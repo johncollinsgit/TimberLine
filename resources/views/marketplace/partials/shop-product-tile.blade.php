@@ -8,7 +8,7 @@
             <img src="{{ $tile['photo'] }}" alt="{{ $tile['alt'] ?? '' }}" loading="lazy" width="440" height="440"
                 @if(!empty($tile['srcset'])) srcset="{{ $tile['srcset'] }}" sizes="(max-width: 580px) 44vw, (max-width: 780px) 30vw, (max-width: 1400px) 23vw, 330px" @endif>
         @else
-            <img class="shop-card-mark" src="{{ (($basketPreview ?? false) ? '/images/marketplace/basket/basket.svg' : '/images/marketplace/markets-makers-mark.png?v=tent') }}" alt="" width="76" height="76">
+            <img class="shop-card-mark" src="{{ (($basketPreview ?? false) ? $marketBrand::mark() : '/images/marketplace/markets-makers-mark.png?v=tent') }}" alt="" width="76" height="76">
         @endif
     </div>
     <h3>{{ $tile['title'] }}</h3>

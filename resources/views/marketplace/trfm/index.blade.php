@@ -13,7 +13,7 @@
     <main class="gate">
         <div class="gate-art"></div>
         <div class="gate-copy">
-            <img src="{{ ($basketPreview ?? false) ? '/images/marketplace/basket/ink.svg' : '/images/marketplace/markets-makers-wordmark.png' }}" width="165" alt="{{ \App\Services\Marketplace\MarketplaceBrand::name() }}">
+            <img src="{{ ($basketPreview ?? false) ? $marketBrand::art('ink.svg') : '/images/marketplace/markets-makers-wordmark.png' }}" width="165" alt="{{ \App\Services\Marketplace\MarketplaceBrand::name() }}">
             <div class="label">Organizer preview</div>
             <h1>Travelers Rest<br>Farmers Market</h1>
             <p>Step inside the Christmas market at Trailblazer Park. Try the booth map, check in vendors and plan the day.</p>

@@ -1,14 +1,12 @@
-# Maker & Basket
+# Maker & Basket design and preserved identity
 
 **Find markets. Discover makers. Shop small.**
 
-Evergrove Software LLC owns the marketplace. Use **Powered by Everbranch** as a quiet endorsement. Maker & Basket is the new name for the existing Markets & Makers application. Preserve the [return-visit goals](return-visits.md), current permissions, accounts, stores, integrations, data, financial controls and protected release process.
-
-## Approved public rollout
-
-John approved the public identity and additional apex on December 21, 2026, after the design review and subject to protected tests and merge. The approved deployment enables Maker & Basket on the existing verified marketsandmakers.com store. MarketplaceBrand centralizes the production host, environment and rollback checks. Local preview stays independent. Keep checkout, payments, sender addresses, signed links, agreements, sessions and store ownership intact. The public release includes a branded manifest, icons, sharing image and email templates. The public layout omits the private preview’s indexing restriction. Check the [domain runbook](basket-domains.md) before routing traffic. No maker subdomains.
-
-For a brand rollback, set MARKETPLACE_BASKET_BRAND_LIVE=false, refresh cached configuration through the release process and verify the original site and sign-in links. DNS is independent of this switch.
+Use the [brand switch guide](brand-switch.md) for current rollout and rollback decisions.
+Markets & Makers is the requested public identity. Both brands use this design.
+Keep the Maker & Basket logo, animation and assets intact for a future switch.
+Evergrove Software LLC owns the marketplace. Retain Powered by Everbranch, the
+[return-visit goals](return-visits.md), existing accounts, permissions, integrations and financial controls.
 
 ## Design direction
 

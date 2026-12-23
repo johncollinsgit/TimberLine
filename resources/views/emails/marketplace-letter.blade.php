@@ -1,7 +1,7 @@
 @php
     $basket = \App\Services\Marketplace\MarketplaceMailBrand::preview();
     $name = \App\Services\Marketplace\MarketplaceMailBrand::name();
-    $logo = $basket ? 'images/marketplace/basket/basket-mail.png' : 'images/marketplace/welcome/wordmark-email.png';
+    $logo = $basket ? (\App\Services\Marketplace\MarketplaceBrand::tent() ? 'images/marketplace/tent/mark-mail.png' : 'images/marketplace/basket/basket-mail.png') : 'images/marketplace/welcome/wordmark-email.png';
     $source = isset($message) && $message instanceof \Illuminate\Mail\Message
         ? $message->embed(public_path($logo)) : 'https://'.config('marketplace.host').'/'.$logo;
 @endphp

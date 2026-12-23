@@ -85,6 +85,11 @@ it('renders live event tasks for one approved date and never shares another orga
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
         File::ensureDirectoryExists(storage_path('framework/testing/basket-review'));
         File::put(storage_path('framework/testing/basket-review/organizer.html'), $page->getContent());
+        config(['marketplace.profile' => 'markets']);
+        $tent = $this->get($this->dashboard.'?date='.$market->id)->assertOk()->assertSee('3 confirmed')
+            ->assertSee('data-tent-logo')->assertSee('Markets & Makers')->assertDontSee('Maker & Basket');
+        File::put(storage_path('framework/testing/basket-review/tent-organizer.html'), $tent->getContent());
+        config(['marketplace.profile' => null]);
         config(['marketplace.basket_design_preview' => false]);
         File::put(storage_path('framework/testing/basket-review/before-organizer.html'), $this->get($this->dashboard.'?date='.$market->id)->assertOk()->getContent());
         config(['marketplace.basket_design_preview' => true]);

@@ -1,7 +1,7 @@
 <article class="craft-post maker-invitation-post" id="maker-invitation-{{ $invitation['slot'] }}" data-maker-invitation>
     <header>
         <div class="post-author">
-            <img class="craft-avatar" src="/images/marketplace/{{ ($basketPreview ?? false) ? 'basket/basket.svg' : 'markets-makers-mark.png' }}" alt="" width="36" height="36" loading="lazy">
+            <img class="craft-avatar" src="{{ ($basketPreview ?? false) ? $marketBrand::mark() : '/images/marketplace/markets-makers-mark.png' }}" alt="" width="36" height="36" loading="lazy">
             <span><strong>{{ \App\Services\Marketplace\MarketplaceBrand::name() }}</strong><small>Promotion</small></span>
         </div>
         <button type="button" data-hide-invitation hidden aria-label="Hide maker invitations for a week">

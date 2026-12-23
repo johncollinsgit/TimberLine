@@ -1,0 +1,22 @@
+{
+  "id": "/invite/market",
+  "name": "Invite a market organizer",
+  "short_name": "Market QR",
+  "start_url": "/invite/market",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#fcfaf2",
+  "background_color": "#fcfaf2",
+  "icons": [
+    {
+      "src": "app-192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "app-512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ]
+}

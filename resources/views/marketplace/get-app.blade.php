@@ -14,7 +14,7 @@
     @else
         <meta name="description" content="Watch local makers at work and find a market. Add {{ \App\Services\Marketplace\MarketplaceBrand::name() }} to your home screen or look around first.">
     @endif
-    <link rel="icon" type="image/png" href="/images/marketplace/{{ ($basketPreview ?? false) ? 'basket/' : '' }}app-192.png">
+    <link rel="icon" type="image/png" href="/images/marketplace/{{ $marketBrand::directory() }}app-192.png">
     @unless($organizerInvitation)
         @include('marketplace.partials.app-head')
     @endunless
@@ -26,7 +26,7 @@
         <img src="/images/marketplace/welcome/{{ $forOrganizers ? 'market' : 'makers-meadow' }}.webp" alt="" fetchpriority="high">
     </div>
     <section aria-labelledby="app-name">
-        <img class="app-icon" width="84" height="84" src="/images/marketplace/{{ ($basketPreview ?? false) ? 'basket/' : '' }}app-192.png" alt="">
+        <img class="app-icon" width="84" height="84" src="/images/marketplace/{{ $marketBrand::directory() }}app-192.png" alt="">
         @if($forOrganizers)
             <span class="role-tag">{{ \App\Services\Marketplace\MarketplaceBrand::name() }}</span>
             <h1 id="app-name">Run your market</h1>

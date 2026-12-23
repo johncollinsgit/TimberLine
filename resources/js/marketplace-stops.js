@@ -1,6 +1,6 @@
 import '../css/marketplace-stops.css';
 
-const basket = document.documentElement.hasAttribute('data-basket-preview');
+const basket = document.documentElement.hasAttribute('data-basket-preview') && !document.documentElement.hasAttribute('data-market-tent');
 const key = 'mm-public-stops-v1';
 const limit = 24;
 const notice = 'Hours and locations can change. Check each event page before you go.';

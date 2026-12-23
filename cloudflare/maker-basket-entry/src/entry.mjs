@@ -1,6 +1,11 @@
 // Discovery paths match MarketplaceBasketAlias. The Worker also handles public recruitment links.
-const alias = 'https://makerandbasket.com';
-const primary = 'https://marketsandmakers.com';
+export function pair(profile = 'markets') {
+    const markets = 'https://marketsandmakers.com';
+    const basket = 'https://makerandbasket.com';
+    if (profile === 'markets') return {primary: markets, alias: basket, name: 'Markets &amp; Makers'};
+    if (profile === 'basket') return {primary: basket, alias: markets, name: 'Maker &amp; Basket'};
+    throw new Error('Unknown marketplace profile');
+}
 const pages = new Set([
     '/', '/shop', '/markets', '/makers', '/stories', '/market-feed', '/watch', '/watch/clips', '/sell', '/seller-fees',
     '/join', '/join/shopper', '/join/maker', '/join/organizer', '/invite', '/invite/market',
@@ -9,7 +14,7 @@ const slug = '[a-z0-9][a-z0-9-]{0,149}';
 const detail = new RegExp('^/(?:(?:makers|markets|products|shop/category)/' + slug +
     '|shop/goods/' + slug + '/' + slug + '|watch/[1-9][0-9]{0,17})$');
 
-function missing(mark, signIn) {
+function missing(mark, signIn, {primary, name}) {
     const shop = `<a href="${primary}/shop">Shop goods</a>`;
     const markets = `<a href="${primary}/markets">Find markets</a>`;
     const links = signIn ? `<a href="${primary}/account">Sign in</a>${shop}` : shop + markets;
@@ -18,7 +23,7 @@ function missing(mark, signIn) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#fcfaf2">
-<title>Page unavailable · Maker &amp; Basket</title>
+<title>Page unavailable · ${name}</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;min-height:100svh;display:grid;place-items:center;background:#fcfaf2;color:#262e25;font:16px/1.5 system-ui,sans-serif}
@@ -31,13 +36,15 @@ a{display:grid;place-items:center;min-height:48px;padding:10px 18px;border-radiu
 a:first-child{background:#354b36;color:white}
 a:focus-visible{outline:3px solid #aa542d;outline-offset:3px}
 </style></head><body>
-<main><header><span aria-hidden="true">${mark}</span>Maker &amp; Basket</header>
-<h1>${signIn ? 'Sign in to Maker &amp; Basket' : 'This link isn’t available'}</h1>
-<nav aria-label="Continue on Maker &amp; Basket">${links}</nav>
+<main><header><span aria-hidden="true">${mark}</span>${name}</header>
+<h1>${signIn ? 'Sign in to ' + name : 'This link isn’t available'}</h1>
+<nav aria-label="Continue on ${name}">${links}</nav>
 </main></body></html>`;
 }
 
-export function handle(request, mark) {
+export function handle(request, mark, profile = 'markets') {
+    const brand = pair(profile);
+    const {alias, primary} = brand;
     const headers = {
         'Cache-Control': 'no-store, private',
         'Referrer-Policy': 'no-referrer',
@@ -60,5 +67,5 @@ export function handle(request, mark) {
 
     headers['Content-Type'] = 'text/html; charset=utf-8';
     const page = exactHost && request.method === 'GET' && request.headers.get('accept')?.includes('text/html');
-    return new Response(page ? missing(mark, clean && url.pathname === '/account') : null, { status: 404, headers });
+    return new Response(page ? missing(mark, clean && url.pathname === '/account', brand) : null, { status: 404, headers });
 }

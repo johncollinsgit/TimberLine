@@ -1,0 +1,18 @@
+{
+  "name": "maker-basket-public-fallback",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-12-22",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "vars": { "PROFILE": "basket" },
+  "routes": [
+    {
+      "pattern": "marketsandmakers.com/*",
+      "zone_name": "marketsandmakers.com"
+    }
+  ],
+  "rules": [
+    { "type": "Text", "globs": ["**/basket.svg", "**/mark.svg"], "fallthrough": true }
+  ]
+}

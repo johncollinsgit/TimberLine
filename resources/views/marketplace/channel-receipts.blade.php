@@ -13,7 +13,7 @@
         @include('marketplace.partials.store-receipt', ['detail' => false])
     @empty
         <div class="sr-card sr-empty">
-            <img src="/images/marketplace/basket/basket.svg" width="64" height="64" alt="">
+            <img src="{{ $marketBrand::mark() }}" width="64" height="64" alt="">
             <h2>No Shopify checkouts yet</h2>
             <a class="button" href="{{ route('marketplace.public.shop') }}">Explore the shop</a>
         </div>

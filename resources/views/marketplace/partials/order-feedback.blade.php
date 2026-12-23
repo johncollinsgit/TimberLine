@@ -28,7 +28,7 @@
     <section class="panel order-feedback" id="feedback-{{ $makerId }}" aria-labelledby="maker-{{ $makerId }} question-{{ $makerId }}">
         <div class="question-label">
             <strong id="maker-{{ $makerId }}">{{ $entry['maker'] }}</strong>
-            <small>· Private<span class="sr-only"> to you and {{ ($basketPreview ?? false) ? 'Maker & Basket' : 'Markets & Makers' }}</span></small>
+            <small>· Private<span class="sr-only"> to you and {{ $marketBrand::name() }}</span></small>
             <h3 id="question-{{ $makerId }}">{{ $entry['canAnswer'] ? 'Would you buy again?' : 'Your previous answer' }}</h3>
         </div>
         <div class="answer-row">

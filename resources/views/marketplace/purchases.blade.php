@@ -7,7 +7,7 @@
 @if(!$customer)
     <div class="maker-history">
         <section class="mh-card mh-empty">
-            <img src="/images/marketplace/basket/basket.svg" alt="" width="70" height="70">
+            <img src="{{ $marketBrand::mark() }}" alt="" width="70" height="70">
             <h1>Your purchases are private</h1>
             <a class="button" href="{{ route('marketplace.public.account') }}">Sign in</a>
         </section>
@@ -56,7 +56,7 @@
                     </article>
                 @empty
                     <div class="mh-card mh-empty">
-                        <img src="/images/marketplace/basket/basket.svg" width="70" height="70" alt="">
+                        <img src="{{ $marketBrand::mark() }}" width="70" height="70" alt="">
                         <h2>No purchases yet</h2>
                         <a class="button" href="{{ route('marketplace.public.shop') }}">Explore the shop</a>
                     </div>

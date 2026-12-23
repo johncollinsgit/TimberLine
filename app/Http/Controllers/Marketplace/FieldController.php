@@ -80,8 +80,9 @@ class FieldController extends Controller
     public function worker()
     {
         $brand = \App\Services\Marketplace\MarketplaceBrand::basket() ? 'true' : 'false';
+        $tent = \App\Services\Marketplace\MarketplaceBrand::tent() ? 'true' : 'false';
 
-        return response("self.basketBrand = {$brand};\n".file_get_contents(resource_path('js/marketplace-worker.js')), 200, [
+        return response("self.basketBrand = {$brand};\nself.tentBrand = {$tent};\n".file_get_contents(resource_path('js/marketplace-worker.js')), 200, [
             'Content-Type' => 'application/javascript',
             'Cache-Control' => 'no-cache',
         ]);

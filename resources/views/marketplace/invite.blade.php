@@ -8,9 +8,9 @@
 @unless($booth)@include('marketplace.partials.share-preview', ['audience' => $organizer ? 'market' : 'maker'])@endunless
 @if(!$booth && !$label)
 <meta name="apple-mobile-web-app-title" content="{{ $organizer ? 'Market QR' : 'Maker QR' }}">
-<link rel="manifest" href="/images/marketplace/{{ ($basketPreview ?? false) ? 'basket/' : '' }}{{ $organizer ? 'invite-market' : 'invite' }}.webmanifest">
+<link rel="manifest" href="/images/marketplace/{{ $marketBrand::directory() }}{{ $organizer ? 'invite-market' : 'invite' }}.webmanifest">
 @endif
-<link rel="apple-touch-icon" href="/images/marketplace/{{ ($basketPreview ?? false) ? 'basket/' : '' }}app-192.png">
+<link rel="apple-touch-icon" href="/images/marketplace/{{ $marketBrand::directory() }}app-192.png">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#fcfaf2;color:#183f31;text-align:center;font:16px/1.4 system-ui,sans-serif;min-height:100svh;display:grid;place-items:center;padding:calc(1.4rem + env(safe-area-inset-top)) 16px calc(2rem + env(safe-area-inset-bottom))}
 body:before{content:'';position:fixed;inset:55% 0 0;background:linear-gradient(#fcfaf2,rgba(252,250,242,.86) 40%,rgba(252,250,242,.15)),url('/images/marketplace/welcome/blue-ridge.webp') center/cover;z-index:-1}
@@ -34,7 +34,13 @@ body.large #big{position:fixed;inset:0;background:white;width:100%;height:100%;z
 </style>
 </head>
 <body><main>
-<a href="/" aria-label="{{ \App\Services\Marketplace\MarketplaceBrand::name() }} home"><img class="brand" src="{{ ($basketPreview ?? false) ? '/images/marketplace/basket/ink.svg' : '/images/marketplace/markets-makers-wordmark.png' }}" alt="{{ \App\Services\Marketplace\MarketplaceBrand::name() }}"></a>
+<a href="/" aria-label="{{ $marketBrand::name() }} home">
+    @if($marketBrand::tent())
+        @include('marketplace.partials.basket-wordmark', ['compactLogo' => true, 'logoClass' => 'brand'])
+    @else
+        <img class="brand" src="{{ ($basketPreview ?? false) ? $marketBrand::art('ink.svg') : '/images/marketplace/markets-makers-wordmark.png' }}" alt="{{ $marketBrand::name() }}">
+    @endif
+</a>
 <small>{{ $booth ? 'Meet the maker' : ($organizer ? 'For market organizers' : ($label ?? 'For independent makers')) }}</small>
 <h1>{{ $booth ? $label : ($organizer ? 'Plan your next market' : 'Show what you make') }}</h1>
 <button id="big" aria-label="Enlarge or close QR code" aria-pressed="false"><img id="code" width="880" height="880" src="{{ $image }}" alt="QR code for {{ $url }}"></button>

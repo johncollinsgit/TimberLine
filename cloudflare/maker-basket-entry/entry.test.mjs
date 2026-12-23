@@ -5,7 +5,7 @@ import { handle } from './src/entry.mjs';
 
 const alias = 'https://makerandbasket.com';
 const primary = 'https://marketsandmakers.com';
-const mark = readFileSync(new URL('../../public/images/marketplace/basket/basket.svg', import.meta.url), 'utf8');
+const mark = readFileSync(new URL('../../public/images/marketplace/tent/mark.svg', import.meta.url), 'utf8');
 const render = (path, options) => handle(new Request(alias + path, options), mark);
 
 function check(response, path = null) {
@@ -21,6 +21,7 @@ test('deployment binds just the additional apex and exposes no preview host', ()
     const config = JSON.parse(readFileSync(new URL('./wrangler.jsonc', import.meta.url), 'utf8'));
     const live = JSON.parse(readFileSync(new URL('../maker-basket-public-fallback/wrangler.jsonc', import.meta.url), 'utf8'));
     assert.equal(config.name, live.name);
+    assert.equal(config.vars.PROFILE, 'markets');
     assert.equal(config.workers_dev, false);
     assert.equal(config.preview_urls, false);
     assert.equal(config.observability.enabled, false);
@@ -91,7 +92,7 @@ test('the plain account address offers a manual link to primary sign-in', async 
     const response = render('/account', {headers});
     check(response);
     const page = await response.text();
-    assert.match(page, /Sign in to Maker &amp; Basket/);
+    assert.match(page, /Sign in to Markets &amp; Makers/);
     assert.deepEqual([...page.matchAll(/<a href="([^"]+)"/g)].map(m => m[1]), [primary+'/account', primary+'/shop']);
     assert.doesNotMatch(page, /<script|<form|<iframe/);
     const excluded = render('/account?return_to=example', {headers});
@@ -106,7 +107,7 @@ test('acceptance script checks the public contract without contacting a provider
         assert.ok(['GET', 'HEAD'].includes(options.method ?? 'GET'));
         if (url.startsWith(primary + '/')) {
             primaryPaths.push(url);
-            return new Response('Maker &amp; Basket');
+            return new Response('Markets &amp; Makers');
         }
         assert.ok(url.startsWith(alias + '/'));
         return handle(new Request(url, options), mark);
@@ -115,4 +116,25 @@ test('acceptance script checks the public contract without contacting a provider
     for (const path of ['/join/maker', '/join/organizer', '/invite/market', '/watch/clips']) {
         assert.ok(primaryPaths.includes(primary + path));
     }
+});
+
+test('switching back reverses the public route and restores the basket recovery page', async () => {
+    const config = JSON.parse(readFileSync(new URL('./wrangler.basket.jsonc', import.meta.url), 'utf8'));
+    assert.deepEqual(config.routes, [{pattern:'marketsandmakers.com/*', zone_name:'marketsandmakers.com'}]);
+    assert.equal(config.vars.PROFILE, 'basket');
+    const basket = readFileSync(new URL('../../public/images/marketplace/basket/basket.svg', import.meta.url), 'utf8');
+    const reverse = url => handle(new Request(url, {headers:{accept:'text/html'}}), basket, config.vars.PROFILE);
+    for (const path of ['/shop','/markets/spring-fair','/join/maker','/invite/market']) {
+        const response = reverse(primary + path);
+        assert.equal(response.status, 302);
+        assert.equal(response.headers.get('location'), alias + path + '#');
+        check(reverse(alias + path));
+    }
+    check(reverse(primary + '/account?signature=example'));
+    check(reverse(primary + '/checkout'));
+    const page = await reverse(primary + '/account').text();
+    assert.ok(page.includes(basket));
+    assert.match(page, /Sign in to Maker &amp; Basket/);
+    assert.ok(page.includes(alias + '/account'));
+    assert.throws(() => handle(new Request(primary), basket, 'unknown'));
 });

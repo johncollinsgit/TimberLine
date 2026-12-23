@@ -7,7 +7,7 @@
     };
     $origin = rtrim(route('marketplace.public.home'), '/');
     $cardPhoto = \App\Services\Marketplace\MarketplaceSharePreview::image($origin, $share['images'] ?? []);
-    $previewImage = $cardPhoto ?? $origin.'/images/marketplace/'.(($basketPreview ?? false) ? 'basket/' : '').'between-saturdays.jpg';
+    $previewImage = $cardPhoto ?? $origin.'/images/marketplace/'.$marketBrand::directory().'between-saturdays.jpg';
     $brandName = \App\Services\Marketplace\MarketplaceBrand::name();
     $headline = $share['title'] ?? $headline;
     $summary = Str::squish(strip_tags($share['description'] ?? ''));

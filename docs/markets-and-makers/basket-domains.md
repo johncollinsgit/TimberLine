@@ -1,5 +1,8 @@
 # Maker & Basket domain rollout
 
+See the [brand switch guide](brand-switch.md) first. This document describes the original
+forwarding direction and historical setup. Confirm the active primary before using any examples.
+
 The [design review](maker-and-basket.md) keeps `marketsandmakers.com` as the storefront, account and integration origin. The approved alternate address at `makerandbasket.com` redirects public landing pages through Cloudflare.
 
 ## Live Cloudflare route
