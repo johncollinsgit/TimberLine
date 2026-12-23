@@ -74,6 +74,18 @@ final class EventBooths
             && ! $pickup->collected_at && in_array($pickup->status, ['reserved', 'alternative_requested', 'alternative_offered', 'shipping_requested', 'shipping_offered'], true);
     }
 
+    /** All market reminder channels must agree on the current published date. */
+    public static function marketReminderDue(Order $order, OrderLine $line, EventPickupLine $pickup): bool
+    {
+        if (! $pickup->reminder_at?->lte(now()) || ! self::collectingAtEvent($order, $line, $pickup)
+            || ! ($market = $pickup->market) || $market->status !== 'published' || $market->superseded_by_market_id
+            || ! $market->ends_at?->isFuture() || ! $market->starts_at?->copy()->subDay()->equalTo($pickup->reminder_at)) {
+            return false;
+        }
+
+        return ! app(MarketNotices::class)->cancelled($market);
+    }
+
     private function labels(array $marketIds, array $makerIds): array
     {
         if (! $marketIds) {

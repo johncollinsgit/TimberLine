@@ -243,7 +243,10 @@ final class OrderUpdateTexts
                 return;
             }
         }
-        $reminder = ! $shipping && $pickup && $pickup->reminder_at->between($since, now());
+        $reminder = ! $shipping && $pickup?->reminder_at?->between($since, now());
+        if ($reminder && $pickup->status !== 'alternative_confirmed' && ! EventBooths::marketReminderDue($order, $line, $pickup)) {
+            return;
+        }
         if (! $shipping && $line->fulfillment_status === 'ready') {
             // Use the immutable ready notification rather than a later edit to an already ready line.
             $at = $this->noticeTime('pickup_ready', (string) $line->id, $order->id);

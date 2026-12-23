@@ -410,6 +410,10 @@ Run the same browser script with `REPEAT_REFILL_ONLY=1` to check that adding an 
 
 **Open checkout** takes the shopper to the existing payment in the same bag session. Prefer the delivery already in the bag when it differs from the old receipt. The shopper can explicitly add a refill with a separate, available delivery while the original payment stays open. **Back to Shop again** restores the review and checks current offers. Opening either page leaves the payment and its hold as they are. Run `node scripts/qa/marketplace-shop-again-recovery.mjs` with the ShopAgainTest browser fixtures to check the round trip.
 
+### Pickup reminder verification
+
+For a paid market pickup, the scheduled email, pickup texts, and in-app shopper and packing reminders check the published market date. Canceling, replacing or rescheduling the event suppresses reminders based on the old date. A confirmed alternative pickup keeps its own reminder time. To verify, run the event pickup and order text sweeps twice on the same isolated order. Check for one reminder per eligible recipient and channel. Repeat with a canceled market and a moved start time and verify zero reminders for the original date. A successful delivery test does not enable customer email reminders or SMS.
+
 ### Pickup email verification
 
 The order email queue retains the Stripe scope for ordinary receipts. For pickup reminders only, native Shop Pay and PayPal orders must also match the active merchant or wallet, recorded checkout, provider, capture, identity, pickup group, live environment and store. Recheck at dispatch and check provider identity again when processing delivery evidence. Keep external hosted orders out of this path. Cover changed account, test mode, mismatched order, changed buyer and changed tenant. No new live capability is enabled by the local tests.

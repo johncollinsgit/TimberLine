@@ -126,7 +126,7 @@ class OrderUpdateEmails
     public function marketPickup(EventPickupLine $pickup): void
     {
         if (! config('marketplace.market_reminders') || ! $this->enabled() || ! $pickup->line?->order?->identity_id
-            || ! $this->pickupCurrent($pickup->line->order, $pickup->line, $pickup)) {
+            || ! EventBooths::marketReminderDue($pickup->line->order, $pickup->line, $pickup)) {
             return;
         }
 
@@ -135,18 +135,6 @@ class OrderUpdateEmails
         if ($rows->isNotEmpty()) {
             $this->enqueue($order, 'pickup_reminder', 'market-pickup:'.$pickup->market_id, $rows->modelKeys());
         }
-    }
-
-    private function pickupCurrent(Order $order, OrderLine $line, EventPickupLine $pickup): bool
-    {
-        if (! $pickup->reminder_at?->lte(now()) || ! EventBooths::collectingAtEvent($order, $line, $pickup)
-            || ! ($market = $pickup->market) || $market->status !== 'published' || $market->superseded_by_market_id
-            || ! $market->ends_at?->isFuture() || ! $market->starts_at?->copy()->subDay()->equalTo($pickup->reminder_at)) {
-            return false;
-        }
-        app(MarketNotices::class)->attach($market->newCollection([$market]));
-
-        return ! $market->hasCancellationNotice;
     }
 
     /** Only durable application facts are snapshotted here. Provider traffic happens in run(). */
@@ -362,7 +350,7 @@ class OrderUpdateEmails
                 $pickup = $line?->eventPickup;
                 if (! $pickup || $pickup->market_id !== $payload['pickup']['market_id']
                     || $line->quantity - $line->refunded_quantity !== $item['quantity']
-                    || ! $this->pickupCurrent($order, $line, $pickup)
+                    || ! EventBooths::marketReminderDue($order, $line, $pickup)
                     || $pickup->market->pickupWindow() !== $payload['pickup']['when']
                     || $pickup->market->address !== $payload['pickup']['address']) {
                     return false;
