@@ -116,6 +116,7 @@ it('keeps the Clips action row and shop drawer in sync for the current shopper o
     $path = $this->origin.'/watch/'.$clip->id;
     $follow = $this->origin.'/makers/field-notes/follow';
     $this->get($path)->assertOk()->assertSee('Sign in to follow Field Notes')
+        ->assertSee('data-clip-followers>0 followers', false)->assertSee('data-video-views="'.$clip->id.'"', false)
         ->assertSee('maker=field-notes&amp;follow=1', false)->assertDontSee('data-clip-choice');
     $this->postJson($follow, ['following' => true])->assertForbidden();
     $shopper = Identity::create(['email' => 'watcher@example.test', 'active' => true]);
@@ -132,9 +133,10 @@ it('keeps the Clips action row and shop drawer in sync for the current shopper o
         File::put($directory.'/watch-member.html', $member->getContent());
     }
     foreach ([true, true, false] as $following) {
-        $this->postJson($follow, ['following' => $following])->assertOk()->assertExactJson(['selected' => $following]);
+        $this->postJson($follow, ['following' => $following])->assertOk()->assertHeader('X-Maker-Followers', (string) (int) $following)->assertExactJson(['selected' => $following]);
         $this->assertDatabaseCount('marketplace_maker_follows', (int) $following);
         $html = $this->get($path)->assertOk()->getContent();
+        expect($html)->toContain('data-clip-followers>'.($following ? '1 follower' : '0 followers').'</span>');
         expect(substr_count($html, 'name="following" value="'.(int) ! $following.'"'))->toBe(4);
         if ($following) {
             $other = Identity::firstOrCreate(['email' => 'other@example.test'], ['active' => true]);

@@ -350,7 +350,9 @@ class StorefrontController extends Controller
         }
 
         if ($request->expectsJson()) {
-            return response()->json(['selected' => $request->boolean('following')])->header('Cache-Control', 'private, no-store');
+            return response()->json(['selected' => $request->boolean('following')])
+                ->header('X-Maker-Followers', (string) (app(MakerFollows::class)->counts([$maker->id])[$maker->id] ?? 0))
+                ->header('Cache-Control', 'private, no-store');
         }
 
         if (isset($context['directory'])) {

@@ -1,5 +1,9 @@
 @php
     $publicMarket = app(\App\Services\Marketplace\MarketplaceAccess::class)->publicHost(request()->getHost());
+    $showOpening = $publicMarket && !session('marketplace_identity') && !auth()->check()
+        && !View::hasSection('body-mode')
+        && request()->routeIs('marketplace.public.home', 'marketplace.public.markets', 'marketplace.public.makers', 'marketplace.public.shop', 'marketplace.public.shop.category', 'marketplace.public.stories', 'marketplace.public.our-story')
+        && app(\App\Services\Marketplace\OpeningAnnouncement::class)->visible();
     $marketRoot = $publicMarket ? '' : rtrim(route('marketplace.public.home'), '/');
     $guestAccount = request()->routeIs('marketplace.public.account', 'marketplace.public.join*', 'marketplace.public.facebook.email', 'marketplace.public.password.setup') && !isset($identity);
 @endphp
@@ -31,6 +35,10 @@
     @stack('head')
     @if($basketPreview ?? false)
         @include('marketplace.partials.basket-head')
+    @endif
+    @if($showOpening || request()->routeIs('marketplace.public.opening'))
+        <link rel="stylesheet" href="/images/marketplace/opening.css">
+        <script src="/images/marketplace/opening.js" defer></script>
     @endif
 </head>
 <body class="@yield('page-class') @yield('body-mode'){{ $guestAccount ? 'market-guest-account' : '' }} {{ request()->routeIs('marketplace.operator.*', 'marketplace.workspace.*', 'marketplace.public.maker.*') ? 'workspace-screen' : '' }}">
@@ -103,6 +111,9 @@
 @yield('masthead')
 </div>
 @endif
+@if($showOpening && !request()->routeIs('marketplace.public.markets'))
+    @include('marketplace.partials.opening-bar')
+@endif
 <main id="main" @hasSection('masthead-title') aria-labelledby="@yield('masthead-title')" @endif>
     @unless($visitor ?? false)
     @if(session('status'))<div class="notice" role="status">{{ session('status') }}</div>@endif
@@ -110,6 +121,9 @@
     @endunless
     @yield('content')
 </main>
+@if($showOpening && request()->routeIs('marketplace.public.markets'))
+    @include('marketplace.partials.opening-bar')
+@endif
 @unless($guestAccount)
     @sectionMissing('hide-footer')
         @include('marketplace.partials.footer')
