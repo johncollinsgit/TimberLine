@@ -14,22 +14,23 @@ use App\Models\Marketplace\OrderLine;
 use DateTimeInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 final class OrderUpdateTexts
 {
-    // Only fixed copy goes to the phone. Addresses, order numbers and pickup codes stay in the account.
+    // Only fixed copy and first-party navigation go to the phone. Codes and addresses stay in the account.
     private const UPDATES = [
         'pickup_order' => ['pickups', 'Your pickup order is confirmed. Check Your orders for details.'],
         'shipping_order' => ['deliveries', 'Your shipping order is confirmed. Check Your orders for details.'],
         'pack_pickup' => ['pickups', 'A new pickup order needs your shop. Open Maker orders.'],
         'pack_shipping' => ['deliveries', 'A new order needs shipping. Open Maker orders.'],
-        'reminder' => ['pickups', 'Pickup is coming up. Check Your orders for the time and place.'],
-        'packing' => ['pickups', 'A pickup is coming up. Check your handoff list.'],
+        'reminder' => ['pickups', 'Pickup is coming up. View details'],
+        'packing' => ['pickups', 'A pickup is coming up. Open Maker orders'],
         'request' => ['pickups', 'A buyer requested a pickup change. Review Maker orders.'],
         'offer' => ['pickups', 'Your maker proposed a pickup change. Review Your orders.'],
         'instructions' => ['pickups', 'Pickup instructions changed. Check Your orders before leaving.'],
         'shop_instructions' => ['pickups', 'Pickup instructions changed. Check Maker orders before packing.'],
-        'ready' => ['pickups', 'An item is ready for pickup. Find your code in Your orders.'],
+        'ready' => ['pickups', 'An item is ready for pickup. Show code'],
         'collected' => ['pickups', 'A pickup was marked collected. Check Your orders.'],
         'shipped' => ['deliveries', 'Your maker marked an item shipped. Check Your orders for updates.'],
         'delivered' => ['deliveries', 'The carrier marked a package delivered. Check Your orders.'],
@@ -70,11 +71,20 @@ final class OrderUpdateTexts
                     }
                     // Multiple items in one handoff, shipment or refund should trigger one text per recipient.
                     $event = $milestone[3] ?? $at->timestamp;
-                    $events["order:{$order->id}:{$kind}:{$maker}:{$event}"] = [$kind, $at, $maker];
+                    $events["order:{$order->id}:{$kind}:{$maker}:{$event}"] ??= [$kind, $at, $maker, $line];
                 }
             }
-            foreach ($events as $key => [$kind, $at, $maker]) {
+            foreach ($events as $key => [$kind, $at, $maker, $item]) {
                 [$topic, $body] = self::UPDATES[$kind];
+                $link = match ($kind) {
+                    'reminder' => route('marketplace.public.account.order', $order->id).'#market-pickup-'.$item->id,
+                    'ready' => CustomerOrders::pickupUrl($order->id, $item->id),
+                    'packing' => 'https://'.config('marketplace.host').'/maker/'.$maker.'?tab=orders&detail=line-'.$item->id,
+                    default => null,
+                };
+                if ($link !== null) {
+                    $body .= "\n".Str::replaceStart('http://', 'https://', $link);
+                }
                 foreach ($this->recipients($order, $maker, $at) as $id) {
                     $this->texts->send($id, $topic, $key, $body, $at);
                 }

@@ -412,7 +412,7 @@ Run the same browser script with `REPEAT_REFILL_ONLY=1` to check that adding an 
 
 ### Pickup reminder verification
 
-For a paid market pickup, the scheduled email, pickup texts, and in-app shopper and packing reminders check the published market date. Canceling, replacing or rescheduling the event suppresses reminders based on the old date. A confirmed alternative pickup keeps its own reminder time. To verify, run the event pickup and order text sweeps twice on the same isolated order. Check for one reminder per eligible recipient and channel. Repeat with a canceled market and a moved start time and verify zero reminders for the original date. A successful delivery test does not enable customer email reminders or SMS.
+For a paid market pickup, the scheduled email, pickup texts, and in-app shopper and packing reminders check the published market date. Canceling, replacing or rescheduling the event suppresses reminders based on the old date. A confirmed alternative pickup keeps its own reminder time. To verify, run the event pickup and order text sweeps twice on the same isolated order. Check for one reminder per eligible recipient and channel. Repeat with a canceled market and a moved start time and verify zero reminders for the original date. Pickup texts link to the signed-in shopper’s order or the maker’s order list. Keep addresses, pickup codes and sign-in credentials out of the URL. A successful delivery test does not enable customer email reminders or SMS.
 
 ### Pickup email verification
 

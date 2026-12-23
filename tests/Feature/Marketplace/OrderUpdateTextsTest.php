@@ -91,10 +91,18 @@ it('reminds both sides, then suppresses ready texts after collection and exclude
     $this->membership->update(['created_at' => now()->subDays(2), 'updated_at' => now()->subDays(2)]);
     $this->texts->run();
     Http::assertSentCount(2);
+    $url = 'https://marketsandmakers.test/account/orders/'.$line->order_id;
+    Http::assertSent(fn ($r) => $r['To'] === '+18645550110'
+        && str_contains($r['Body'], $url.'#market-pickup-'.$line->id.' Reply STOP')
+        && strlen($r['Body']) <= 160);
+    Http::assertSent(fn ($r) => $r['To'] === '+18645550111'
+        && str_contains($r['Body'], 'https://marketsandmakers.test/maker/'.$line->maker_id.'?tab=orders&detail=line-'.$line->id));
+    Http::assertNotSent(fn ($r) => preg_match('/birthday|MM-PRIVATE|@example|Town hall/i', $r['Body']));
     $line->update(['fulfillment_status' => 'ready']);
     app(MarketplaceNotifications::class)->pickupMilestone($line, 'ready');
     $this->texts->run();
-    Http::assertSent(fn ($r) => $r['To'] === '+18645550110' && str_contains($r['Body'], 'ready for pickup'));
+    Http::assertSent(fn ($r) => $r['To'] === '+18645550110' && str_contains($r['Body'], 'ready for pickup')
+        && str_contains($r['Body'], $url.'?pickup='.$line->id.'#pickup-item-'.$line->id.' Reply STOP'));
     $line->update(['fulfillment_status' => 'fulfilled', 'fulfilled_at' => now()]);
     $pickup->update(['status' => 'collected', 'collected_at' => now()]);
     $this->texts->run();
