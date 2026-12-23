@@ -42,14 +42,17 @@ final class OrderUpdateTexts
 
     public function run(): void
     {
-        if (! $this->texts->ready() || ! DB::table('marketplace_alert_phones')->whereNotNull('consented_at')
+        $allTopics = $this->texts->ready();
+        if (! $this->texts->ready(pickup: true) || ! DB::table('marketplace_alert_phones')->whereNotNull('consented_at')
             ->where(fn ($q) => $q->whereNotNull('pickups_at')->orWhereNotNull('deliveries_at')->orWhereNotNull('cancellations_at'))->exists()) {
             return;
         }
 
         // A short, overlapping sweep catches missed runs. The shared sender claims each key exactly once.
         $since = now()->subHour();
-        $this->heldPickupChanges($since);
+        if ($allTopics) {
+            $this->heldPickupChanges($since);
+        }
         $lines = OrderLine::select('order_id')->where('updated_at', '>=', $since)
             ->orWhereIn('id', EventPickupLine::select('order_line_id')->whereBetween('reminder_at', [$since, now()])->orWhere('updated_at', '>=', $since))
             ->orWhereIn('order_id', Audit::select('subject_id')->where('action', 'order.pickup_updated')->where('created_at', '>=', $since))
@@ -75,6 +78,9 @@ final class OrderUpdateTexts
                 }
             }
             foreach ($events as $key => [$kind, $at, $maker, $item]) {
+                if (! $allTopics && ! in_array($kind, ['reminder', 'ready', 'packing'], true)) {
+                    continue;
+                }
                 [$topic, $body] = self::UPDATES[$kind];
                 $link = match ($kind) {
                     'reminder' => route('marketplace.public.account.order', $order->id).'#market-pickup-'.$item->id,

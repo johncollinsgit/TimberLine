@@ -12,6 +12,9 @@
         <a href="{{ route('marketplace.public.account') }}">Account</a>
         <h1>Your orders</h1>
     </header>
+    @if(config('marketplace_alerts.pickup_reminders'))
+        <a class="button secondary" href="{{ route('marketplace.public.plus.preferences') }}#pickups">Pickup reminders</a>
+    @endif
     @if($orders->count())
     <section class="ms-directory ms-orders" aria-label="Order history">
         <div class="ms-sheet">

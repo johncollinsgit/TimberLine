@@ -12,15 +12,16 @@ class MarketplaceMemberTexts
 {
     public function __construct(private MarketplaceAlertTransport $transport, private MarketplaceEventAlerts $alerts) {}
 
-    public function ready(): bool
+    public function ready(bool $pickup = false): bool
     {
-        return $this->transport->smsReady();
+        return $this->transport->smsReady($pickup);
     }
 
     /** Called only after the originating service has checked the current order or market relationship. */
     public function send(int $identityId, string $topic, string $key, string $body, DateTimeInterface $occurredAt): void
     {
-        if (! $this->ready() || ! in_array($topic, ['events', 'pickups', 'deliveries', 'cancellations'], true)
+        $pickup = $topic === 'pickups' && preg_match('/^order:[1-9][0-9]*:(?:reminder|ready|packing):/', $key);
+        if (! $this->ready($pickup) || ! in_array($topic, ['events', 'pickups', 'deliveries', 'cancellations'], true)
             || blank($key) || strlen($key) > 120 || blank($body)) {
             return;
         }
@@ -47,6 +48,6 @@ class MarketplaceMemberTexts
         if (! preg_match('/^\+[1-9]\d{7,14}$/D', $number) || $number === config('marketplace.support_phone')) {
             return;
         }
-        $this->alerts->memberText($identityId, $key, $number, MarketplaceMailBrand::name().': '.trim($body).' Reply STOP to unsubscribe.');
+        $this->alerts->memberText($identityId, $key, $number, MarketplaceMailBrand::name().': '.trim($body).' Reply STOP to unsubscribe.', $pickup);
     }
 }

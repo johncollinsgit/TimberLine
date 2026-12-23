@@ -10,6 +10,8 @@ use App\Services\Marketplace\MakerPlus;
 use App\Services\Marketplace\MakerPlusFilms;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceAlertTransport;
+use App\Services\Marketplace\PickupReminders;
+use App\Services\Marketplace\PickupTextCode;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -48,6 +50,13 @@ class MakerPlusController
         $connected = (bool) $phone;
         $canLink = $this->canLink($transport);
         $smsReady = $canLink && $transport->smsReady();
+        $pickupEmail = config('marketplace_alerts.pickup_reminders') ? app(PickupReminders::class)->settings($member) : null;
+        $pickupTexts = $canLink && $transport->smsReady(pickup: true);
+        $offerCode = $pickupEmail && $pickupTexts && ! $connected;
+        $ending = $offerCode ? app(PickupTextCode::class)->pending($request, $member) : null;
+        $resume = $request->session()->get('pickup_setup_return');
+        $pickupReturn = $resume && $resume['member'] === $member->id && $resume['expires'] > now()->timestamp
+            && parse_url($resume['url'], PHP_URL_HOST) === $request->getHost() ? $resume['url'] : null;
         $challenge = $request->session()->get('plus_code');
         if ($connected || ! $canLink || ! $challenge || ! DB::table('marketplace_alert_phones')->where('identity_id', $member->id)
             ->where('challenge_hash', hash('sha256', $challenge))->where('challenge_expires_at', '>', now())->exists()) {
@@ -55,8 +64,18 @@ class MakerPlusController
             $request->session()->forget('plus_code');
         }
 
-        return response()->view('marketplace.plus.preferences', compact('events', 'subscriptions', 'connected', 'phone', 'smsReady', 'canLink', 'challenge'))
+        return response()->view('marketplace.plus.preferences', compact('events', 'subscriptions', 'connected', 'phone', 'smsReady', 'canLink', 'challenge', 'pickupEmail', 'pickupTexts', 'pickupReturn', 'offerCode', 'ending'))
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function pickupEmail(Request $request, PickupReminders $preferences)
+    {
+        abort_unless(config('marketplace_alerts.pickup_reminders'), 404);
+        $member = $this->member($request);
+        $data = $request->validate(['revision' => 'required|string|size:64', 'enabled' => 'required|boolean']);
+        $preferences->save($member, $data['revision'], (bool) $data['enabled']);
+
+        return back()->with('status', $data['enabled'] ? 'Pickup emails are on.' : 'Pickup emails are off.');
     }
 
     public function subscribe(Request $request, int $maker)
@@ -97,6 +116,34 @@ class MakerPlusController
         return back()->with('status', 'Your event update preference was saved.');
     }
 
+    public function pickupCode(Request $request, MarketplaceAlertTransport $transport, PickupTextCode $codes)
+    {
+        $member = $this->member($request);
+        if ($request->routeIs('marketplace.public.plus.pickup-skip')) {
+            $request->session()->forget('pickup_text_code');
+
+            return $this->afterTexts($request, $member, 'Your text settings are unchanged.');
+        }
+        abort_unless(config('marketplace_alerts.pickup_reminders') && $this->canLink($transport) && $transport->smsReady(pickup: true), 422);
+        $return = route('marketplace.public.plus.preferences').'#texts-title';
+        if ($request->routeIs('marketplace.public.plus.pickup-code')) {
+            $data = $request->validate(['mobile' => 'required|string|max:26']);
+            $codes->send($request, $member, $data['mobile']);
+            $request->session()->forget('plus_code');
+
+            return redirect()->to($return);
+        }
+
+        $code = $request->input('pickup_code');
+        $request->request->remove('pickup_code');
+        if (! is_string($code) || ! preg_match('/^[0-9]{6}$/D', $code)) {
+            return redirect()->to($return)->withErrors(['pickup_code' => 'Enter the six digits in your text.']);
+        }
+        $codes->confirm($request, $member, $code);
+
+        return $this->afterTexts($request, $member, 'Pickup texts are on.');
+    }
+
     public function phone(Request $request, MarketplaceAlertTransport $transport)
     {
         $member = $this->member($request);
@@ -125,7 +172,18 @@ class MakerPlusController
         ]);
         $this->plus->updateTexts($member->id, $data['revision'], $data['choices'] ?? []);
 
-        return back()->with('status', 'Text preferences saved.');
+        return $this->afterTexts($request, $member, 'Text preferences saved.');
+    }
+
+    private function afterTexts(Request $request, Identity $member, string $message)
+    {
+        $resume = $request->session()->pull('pickup_setup_return');
+        if ($resume && $resume['member'] === $member->id && $resume['expires'] > now()->timestamp
+            && parse_url($resume['url'], PHP_URL_HOST) === $request->getHost()) {
+            return redirect()->to($resume['url'])->with('status', $message);
+        }
+
+        return back()->with('status', $message);
     }
 
     public function invite(Request $request, int $id)

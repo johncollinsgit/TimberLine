@@ -1,6 +1,7 @@
 @extends('marketplace.layout')
 @section('title', 'Market alerts')
 @push('head')
+@if($ending) @vite('resources/js/marketplace-account.js') @endif
 <style>
 .alert-settings{max-width:1060px;margin:auto;padding:16px;overflow-wrap:anywhere}
 .alert-settings :is(h1,h2,h3,p){margin:0}
@@ -26,6 +27,8 @@
 .alert-settings .text-options .text-rules{margin-top:12px}
 .alert-settings .verify-code{background:#edf3eb;border-radius:10px;padding:14px;display:grid;gap:6px}
 .verify-code strong{font-size:clamp(15px,4.7vw,19px);font-variant-numeric:tabular-nums;user-select:all}
+.alert-settings :is(#pickup-mobile,#pickup-code){min-width:0;width:100%;font-size:18px;min-height:48px;padding:10px;border:1px solid #93a799;border-radius:10px}
+.alert-settings #pickup-code{letter-spacing:.35em;text-align:center;font-size:24px;font-variant-numeric:tabular-nums}
 .alert-settings .saved-event{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:12px}
 .alert-settings .saved-event .button{width:100%}
 @media(min-width:820px){.alert-settings .alert-grid{grid-template-columns:1.08fr 1fr}}
@@ -38,11 +41,53 @@
         <a class="button secondary" href="{{ route('marketplace.public.account.notifications.preferences') }}">All alert settings</a>
     </header>
     <div class="alert-grid">
+        <div class="alert-stack">
+        @if($pickupEmail && !$pickupReturn)
+            <section class="panel alert-stack" id="pickups" aria-labelledby="pickup-email-title">
+                <h2 id="pickup-email-title">Pickup emails</h2>
+                <p>Get the market, time and directions the day before your pickup.</p>
+                <form method="post" action="{{ route('marketplace.public.plus.pickup-email') }}">
+                    @csrf
+                    <input type="hidden" name="revision" value="{{ $pickupEmail['revision'] }}">
+                    <input type="hidden" name="enabled" value="{{ $pickupEmail['enabled'] ? '0' : '1' }}">
+                    <button class="button{{ $pickupEmail['enabled'] ? ' secondary' : '' }}">{{ $pickupEmail['enabled'] ? 'Turn off pickup emails' : 'Turn on pickup emails' }}</button>
+                </form>
+            </section>
+        @endif
         <section class="panel alert-stack" aria-labelledby="texts-title">
-            <h2 id="texts-title">Text alerts</h2>
-            @unless($smsReady)
+            <h2 id="texts-title">{{ $offerCode && !$challenge ? 'Pickup texts' : 'Text alerts' }}</h2>
+            @if($offerCode && !$challenge)
+                @if($ending)
+                    <form method="post" class="alert-stack" action="{{ route('marketplace.public.plus.pickup-confirm') }}">
+                        @csrf
+                        <label for="pickup-code">Code sent to •••• {{ $ending }}</label>
+                        <input id="pickup-code" name="pickup_code" type="text" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required aria-describedby="code-note" data-pickup-code>
+                        <small id="code-note">Entering the code turns on pickup texts.</small>
+                        <button class="button">Confirm pickup texts</button>
+                    </form>
+                @endif
+                @if($ending)<details><summary>Resend or change number</summary>@endif
+                <form method="post" class="alert-stack" action="{{ route('marketplace.public.plus.pickup-code') }}">
+                    @csrf
+                    <label for="pickup-mobile">US mobile number</label>
+                    <input id="pickup-mobile" type="tel" inputmode="tel" name="mobile" autocomplete="tel" maxlength="26" required>
+                    <p>Enter the code we send to get automated pickup texts from Markets &amp; Makers.</p>
+                    <button class="button">Text me a code</button>
+                </form>
+                @if($ending)</details>@endif
+            @elseif($challenge && !$connected)
+                <div class="verify-code">
+                    <p>Send this from your phone within 15 minutes.</p>
+                    <strong>MARKETS JOIN {{ $challenge }}</strong>
+                    <p>To {{ config('marketplace.support_phone') }}</p>
+                </div>
+                <a class="button" href="sms:{{ config('marketplace.support_phone') }}?body={{ rawurlencode('MARKETS JOIN '.$challenge) }}">Open text message</a>
+                <a class="button secondary" href="{{ route('marketplace.public.plus.preferences') }}">Check connection</a>
+            @elseif($pickupTexts && !$smsReady)
+                <p>Only pickup reminders and ready texts are live. Other choices are saved for later.</p>
+            @elseif(!$smsReady)
                 <p class="alert-state"><strong>Text delivery is paused.</strong> {{ $connected || $canLink ? 'Save your choices for later.' : 'Phone verification is unavailable.' }}</p>
-            @endunless
+            @endif
             @if($connected)
                 <div class="alert-phone">
                     <strong>Verified ···· {{ $phone['ending'] }}</strong>
@@ -52,8 +97,8 @@
                     </form>
                 </div>
                 <p>I agree to receive automated Markets &amp; Makers texts for the topics I select.</p>
-            @elseif($canLink)
-                <p>Choose Markets &amp; Makers texts for events, pickups, deliveries or cancellations. Connecting a phone leaves all texts off.</p>
+            @elseif($canLink && !$challenge && !$offerCode)
+                <p>{{ $pickupTexts && !$smsReady ? 'Connect your phone, then select Pickups. Connecting alone leaves texts off.' : 'Choose Markets & Makers texts for events, pickups, deliveries or cancellations. Connecting a phone leaves all texts off.' }}</p>
             @endif
             @if($connected)
                 <form class="text-options" method="post" action="{{ route('marketplace.public.plus.texts') }}">
@@ -68,8 +113,12 @@
             @endif
             @if($connected || $canLink)
                 <p class="text-rules">
-                    We send one confirmation when texts start. Message frequency varies. Message and data rates may apply. Consent is optional for purchases and membership.
-                    Text STOP to opt out or HELP for help.
+                    @if($offerCode)
+                        One confirmation, then pickup reminders and ready alerts. Frequency varies. Message and data rates may apply. Texts are optional. STOP to opt out, HELP for help.
+                    @else
+                        We send one confirmation when texts start. Message frequency varies. Message and data rates may apply. Consent is optional for purchases and membership.
+                        Text STOP to opt out or HELP for help.
+                    @endif
                     <span style="white-space:nowrap"><a href="{{ route('marketplace.public.policy', 'privacy') }}">Privacy</a> ·
                     <a href="{{ route('marketplace.public.policy', 'terms') }}">Terms</a></span>
                 </p>
@@ -78,25 +127,25 @@
                     <button class="button">Save text preferences</button>
                 </form>
             @elseif($challenge)
-                <div class="verify-code">
-                    <p>From your own phone, send this message within 15 minutes.</p>
-                    <strong>MARKETS JOIN {{ $challenge }}</strong>
-                    <p>To {{ config('marketplace.support_phone') }}</p>
-                </div>
-                <a class="button" href="sms:{{ config('marketplace.support_phone') }}?body={{ rawurlencode('MARKETS JOIN '.$challenge) }}">Open text message</a>
-                <p>After sending, check your connection here. Your phone can only be linked to one account.</p>
-                <a class="button secondary" href="{{ route('marketplace.public.plus.preferences') }}">Check connection</a>
                 <form method="post" action="{{ route('marketplace.public.plus.phone') }}">
                     @csrf
                     <button class="text-button">Get a new code</button>
                 </form>
-            @elseif($canLink)
+            @elseif($canLink && !$offerCode)
                 <form class="alert-stack" method="post" action="{{ route('marketplace.public.plus.phone') }}">
                     @csrf
                     <button class="button">Connect my phone</button>
                 </form>
             @endif
+            @if($pickupReturn)
+                <form method="post" class="alert-stack" action="{{ route('marketplace.public.plus.pickup-skip') }}">
+                    @csrf
+                    <button class="button secondary">Continue without setting up texts</button>
+                </form>
+            @endif
         </section>
+        </div>
+        @unless($pickupReturn)
         <div class="alert-stack">
             <section class="alert-stack panel">
                 <h2>Market Monday</h2>
@@ -158,6 +207,7 @@
                 {{ $events->links('marketplace.partials.pagination') }}
             </section>
         </div>
+        @endunless
     </div>
 </div>
 @endsection

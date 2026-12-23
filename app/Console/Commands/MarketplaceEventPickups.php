@@ -71,7 +71,7 @@ class MarketplaceEventPickups extends Command
                         if (in_array($line->status, EventPickupLine::HANDOFF_STATUSES, true)) {
                             $notifications->makerPackingReminder($line, $label);
                         }
-                        if (config('marketplace.market_reminders')) {
+                        if (config('marketplace_alerts.pickup_reminders')) {
                             app(OrderUpdateEmails::class)->marketPickup($line);
                         }
                         $message = 'Pickup reminder for '.\Illuminate\Support\Str::limit($line->line->title, 70).' at '.$label.'.';

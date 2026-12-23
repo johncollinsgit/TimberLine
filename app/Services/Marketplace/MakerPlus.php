@@ -225,13 +225,16 @@ class MakerPlus
         ]]);
     }
 
-    public function updateTexts(int $member, string $revision, array $choices): void
+    public function updateTexts(int $member, string $revision, array $choices, bool $verifiedPickup = false): void
     {
-        DB::transaction(function () use ($member, $revision, $choices) {
+        DB::transaction(function () use ($member, $revision, $choices, $verifiedPickup) {
             $query = DB::table('marketplace_alert_phones')->where('identity_id', $member);
             $phone = (clone $query)->lockForUpdate()->first();
             if (! $phone?->consented_at || ! $phone->phone || ! hash_equals($this->revision($phone), $revision)) {
                 throw ValidationException::withMessages(['choices' => 'Your phone or text settings changed. Review them and try again.']);
+            }
+            if ($verifiedPickup) {
+                $this->auditPhone($phone, 'verified', 'SMS pickup code');
             }
             $changes = $columns = [];
             foreach (array_keys(self::TEXT_TOPICS) as $topic) {
@@ -249,7 +252,7 @@ class MakerPlus
                 if (array_key_exists('events_at', $columns) && ! $columns['events_at']) {
                     $this->clearTopicReminders($member);
                 }
-                $this->auditPhone($phone, 'choices', '/account/event-alerts', $changes);
+                $this->auditPhone($phone, 'choices', $verifiedPickup ? '/account/event-alerts/pickup-confirm' : '/account/event-alerts', $changes);
             }
         }, 3);
     }
@@ -278,6 +281,7 @@ class MakerPlus
             if ($phone?->phone) {
                 $this->auditPhone($phone, 'disconnected', $stoppingHash ? 'SMS STOP' : '/account/event-alerts');
             }
+            \Illuminate\Support\Facades\Cache::forget('mm-pickup-member:'.$member);
             $query->delete();
             $this->clearEventTexts($member);
         }, 3);
@@ -287,6 +291,7 @@ class MakerPlus
     {
         $fingerprint = hash_hmac('sha256', $from, config('app.key'));
         if (strtoupper($optOutType) === 'STOP' || in_array(strtoupper(trim($body)), ['STOP', 'STOPALL', 'UNSUBSCRIBE', 'CANCEL', 'END', 'QUIT', 'REVOKE', 'OPTOUT'], true)) {
+            PickupTextCode::stop($fingerprint);
             app(MarketplaceSupportSms::class)->stopStaffAlerts($from);
             $member = DB::table('marketplace_alert_phones')->where('phone_hash', $fingerprint)->value('identity_id');
             if ($member) {

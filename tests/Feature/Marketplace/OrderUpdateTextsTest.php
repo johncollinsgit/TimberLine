@@ -112,7 +112,22 @@ it('reminds both sides, then suppresses ready texts after collection and exclude
     Http::assertNotSent(fn ($r) => $r['To'] === '+18645550112');
 });
 
+it('isolates pickup alerts from general texts and checks the topic again at dispatch', function () {
+    config(['marketplace_alerts.sms_enabled' => false, 'marketplace_alerts.pickup_reminders' => true]);
+    expect(app(\App\Services\Marketplace\MarketplaceAlertTransport::class)->smsReady())->toBeFalse();
+    ($this->item)(($this->order)());
+    ($this->item)(($this->order)(['group_key' => 'shipping']));
+    $this->texts->run();
+    Http::assertNothingSent();
+    $line = ($this->item)(($this->order)(['created_at' => now()->subDays(2)]), ['fulfillment_status' => 'ready']);
+    app(MarketplaceNotifications::class)->pickupMilestone($line, 'ready');
+    DB::table('marketplace_alert_phones')->where('identity_id', $this->buyer->id)->update(['pickups_at' => null]);
+    $this->texts->run();
+    Http::assertNothingSent();
+});
+
 it('checks the market date before sending shopper and maker reminders across channels', function (string $change) {
+    config(['marketplace_alerts.sms_enabled' => false, 'marketplace_alerts.pickup_reminders' => true]);
     $market = Market::create(['slug' => 'spring', 'name' => 'Spring Market', 'status' => 'published',
         'address' => 'Town hall', 'created_by' => 1, 'timezone' => 'America/New_York',
         'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHours(4)]);

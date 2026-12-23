@@ -96,9 +96,9 @@ class MarketplaceEventAlerts
         });
     }
 
-    public function memberText(int $member, string $key, string $phone, string $body): void
+    public function memberText(int $member, string $key, string $phone, string $body, bool $pickup = false): void
     {
-        $this->dispatch($member, $key, 'sms', collect(), fn (string $ref) => $this->transport->sms($phone, $body, $ref));
+        $this->dispatch($member, $key, 'sms', collect(), fn (string $ref) => $this->transport->sms($phone, $body, $ref, $pickup));
     }
 
     public function memberEmail(int $member, string $key, string $email, string $subject, string $plain, string $html): void

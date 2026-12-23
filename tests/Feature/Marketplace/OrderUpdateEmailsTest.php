@@ -14,6 +14,7 @@ use App\Models\Tenant;
 use App\Services\Marketplace\MarketplaceLabels;
 use App\Services\Marketplace\MarketplaceOrders;
 use App\Services\Marketplace\OrderUpdateEmails;
+use App\Services\Marketplace\PickupReminders;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -651,8 +652,12 @@ test('conflicting reuse of a provider event identifier holds review without repl
 });
 
 test('a paid event pickup queues one timely buyer reminder with current quantities across makers', function (string $change): void {
-    config(['marketplace.market_reminders' => true, 'marketplace.basket_design_preview' => true]);
+    config(['marketplace_alerts.pickup_reminders' => true, 'marketplace.market_reminders' => false, 'marketplace.basket_design_preview' => true]);
     $this->travelTo(now()->startOfSecond());
+    $consent = app(PickupReminders::class);
+    if ($change !== 'no consent') {
+        $consent->save($this->buyer, $consent->settings($this->buyer)['revision'], true);
+    }
     $start = now()->addDay();
     $market = \App\Models\Marketplace\Market::create(['name' => 'Saturday on Main', 'slug' => 'saturday-on-main', 'address' => 'Main Street, Greenville',
         'starts_at' => $start, 'ends_at' => $start->copy()->addHours(4), 'status' => 'published',
@@ -670,6 +675,11 @@ test('a paid event pickup queues one timely buyer reminder with current quantiti
     $this->artisan('marketplace:event-pickups')->assertSuccessful();
     $this->artisan('marketplace:event-pickups')->assertSuccessful();
     $queue = ($this->pending)();
+    if ($change === 'no consent') {
+        expect($queue)->toHaveCount(0)->and($this->emails->run())->toBe(0);
+
+        return;
+    }
     expect($queue)->toHaveCount(1)->and($queue->first()->payload['kind'])->toBe('pickup_reminder');
     if ($change !== 'unchanged') {
         match ($change) {
@@ -677,6 +687,8 @@ test('a paid event pickup queues one timely buyer reminder with current quantiti
             'shipping' => $this->line->eventPickup->update(['status' => 'shipping_paid']),
             'review' => $this->order->update(['review_required' => true]),
             'cancelled' => $market->update(['status' => 'draft']),
+            'withdrawn' => $consent->save($this->buyer, $consent->settings($this->buyer)['revision'], false),
+            'paused' => config(['marketplace_alerts.pickup_reminders' => false]),
             'past' => $this->travel(2)->days(),
         };
         expect($this->emails->run())->toBe(0)->and($this->transport->messages())->toHaveCount(0);
@@ -695,10 +707,12 @@ test('a paid event pickup queues one timely buyer reminder with current quantiti
         ->and($message->getTextBody())->toContain('Maker & Basket', 'Main Street, Greenville')
         ->and(DB::table('marketplace_alert_subscriptions')->count())->toBe(0);
     Http::assertNothingSent();
-})->with(['unchanged', 'refund', 'shipping', 'review', 'cancelled', 'past']);
+})->with(['unchanged', 'refund', 'shipping', 'review', 'cancelled', 'past', 'no consent', 'withdrawn', 'paused']);
 
 test('only reconciled native wallet market pickups can use the reminder and its delivery evidence', function (string $provider, string $change) {
-    config(['marketplace.market_reminders' => true, 'marketplace.paypal_live_merchant_id' => 'PILOTMERCHANT']);
+    config(['marketplace_alerts.pickup_reminders' => true, 'marketplace.paypal_live_merchant_id' => 'PILOTMERCHANT']);
+    $consent = app(PickupReminders::class);
+    $consent->save($this->buyer, $consent->settings($this->buyer)['revision'], true);
     marketplaceSendgridMailFixture($this);
     $this->travelTo(now()->startOfSecond());
     $actor = \App\Models\User::factory()->create();
