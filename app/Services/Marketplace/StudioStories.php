@@ -261,12 +261,17 @@ final class StudioStories
     }
 
     /** Resolve a post at submission, approval and display. Never embed a submitted URL or a stale booth. */
-    public function links(CommunityEntry $entry, ?Collection $feedDates = null): array
+    public function links(CommunityEntry $entry, ?Collection $feedDates = null, ?Identity $viewer = null): array
     {
         $story = $entry->story_context;
         $links = [];
         if (! $story || $entry->parent_id || $entry->video_id) {
             return $links;
+        }
+        if (($story['format'] ?? null) === 'welcome') {
+            $card = MakerWelcome::card($entry, $viewer);
+
+            return $card ? ['video' => $card] : [];
         }
         $shop = $entry->actor_kind === 'maker' ? $entry->maker : null;
         if ($shop?->status === 'approved' && isset($story['product'])) {

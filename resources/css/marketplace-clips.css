@@ -77,10 +77,12 @@
 .clip-credit .clip-maker {display:flex;align-items:center}
 .clip-credit .clip-maker .craft-avatar {position:absolute;left:0;top:50%;transform:translateY(-50%)}
 .clip-room .clip-label .clip-numbers {
-    display:flex;align-items:center;flex-basis:100%;flex-wrap:wrap;column-gap:6px;
+    grid-column:2;display:flex;align-items:center;justify-content:center;white-space:nowrap;
+    min-width:0;gap:6px;margin-bottom:4px;font-variant-numeric:tabular-nums;
     font:500 12px/1.35 var(--sans);color:#f1f0e9;text-shadow:0 1px 4px #000;
 }
 .clip-room .clip-label .clip-numbers .video-views {margin:0;font:inherit;opacity:1}
+.clip-label:has(.clip-actions:not([inert])) .clip-numbers {visibility:hidden}
 .clip-numbers .video-views::before {content:'·';padding-right:6px}
 .clip-credit strong,.clip-room button.clip-name {overflow:hidden;text-overflow:ellipsis}
 .clip-room .clip-credit button.clip-name {
@@ -163,8 +165,6 @@
     .clip-room .clip-label {column-gap:4px;padding-left:6px;padding-right:4px}
     .clip-room .clip-tools {--gap:0px}
     .clip-credit {padding-left:36px}
-    .clip-room .clip-label .clip-numbers {flex-basis:calc(100% + 36px);margin-left:-36px;margin-top:4px}
-    .clip-room .clip-credit .clip-maker .craft-avatar {top:17px}
     .clip-room .clip-maker .craft-avatar {width:31px;height:31px}
     .clip-credit .clip-maker,.clip-room .clip-credit button.clip-name {font-size:13px}
 }

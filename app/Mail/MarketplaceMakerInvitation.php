@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Services\Marketplace\MakerWelcome;
 use App\Services\Marketplace\MarketplaceMailBrand;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
@@ -26,6 +27,12 @@ final class MarketplaceMakerInvitation extends Mailable
 
     public function content(): Content
     {
-        return new Content(view: MarketplaceMailBrand::preview() ? 'emails.basket-maker-invitation' : 'emails.marketplace-maker-invitation', text: 'emails.marketplace-maker-invitation-text');
+        $welcome = MakerWelcome::clip();
+
+        return new Content(
+            view: MarketplaceMailBrand::preview() ? 'emails.basket-maker-invitation' : 'emails.marketplace-maker-invitation',
+            text: 'emails.marketplace-maker-invitation-text',
+            with: ['welcomeUrl' => $welcome ? MakerWelcome::link($welcome) : null],
+        );
     }
 }

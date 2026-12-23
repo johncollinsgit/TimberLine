@@ -2,7 +2,8 @@
 @section('title', $name.' · Community')
 @push('head')
     @vite('resources/js/marketplace-feed.js')
-    <link rel="stylesheet" href="/images/marketplace/basket/shopper.css">
+    <link rel="preload" as="image" href="{{ $backdrop['src'] }}" fetchpriority="high">
+    <link rel="stylesheet" href="/images/marketplace/basket/shopper.css?v=2">
     <script src="/images/marketplace/basket/shopper.js" defer></script>
 @endpush
 @section('content')
@@ -18,7 +19,7 @@
 <div class="sp-page community-page" @if($person->public_portrait) style="--portrait:url('data:image/jpeg;base64,{{ $person->public_portrait }}')" @endif>
     @if($preview)<p role="status">Public view of your profile</p>@endif
     <header class="sp-hero">
-        <img class="sp-cover" alt="{{ $backdrop['alt'] }}" src="{{ $backdrop['src'] }}">
+        <div class="sp-cover" role="img" aria-label="{{ $backdrop['alt'] }}" style="--profile-cover:url('{{ $backdrop['src'] }}')"></div>
         @if($viewer && !$ownProfile)
             <details class="sp-options">
                 <summary aria-label="Profile options"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary>
