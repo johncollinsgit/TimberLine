@@ -171,6 +171,8 @@ it('routes a requested revision to this shop and prioritizes an urgent vendor ho
 
 it('keeps customer conversations on the selected active owner page only', function () {
     $owner = Identity::create(['email' => 'artist@example.test', 'active' => true]);
+    $shopOwner = Identity::create(['email' => 'creek-owner@example.test', 'active' => true]);
+    Membership::create(['identity_id' => $shopOwner->id, 'maker_id' => $this->shop->id, 'active' => true, 'role' => 'owner']);
     $other = Maker::create(['name' => 'Other shop', 'slug' => 'other', 'city' => 'Anderson', 'story' => 'Pots', 'status' => 'approved']);
     $buyer = Identity::create(['email' => 'guest@example.test', 'active' => true]);
     app(MakerFollows::class)->follow($buyer, $this->shop);
