@@ -17,7 +17,7 @@
     @unless($photoFirst ?? false)<details @if($errors->hasAny(['photo', 'alt', 'feature_consent'])) open @endif><summary><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m3 17 5-4 4 3 5-6 4 5"/></svg> Add a photo</summary>@endunless
         <label>Photo <small>(JPEG, PNG or WebP, up to 4 MB)</small><input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
         <label>Describe your photo<input name="alt" maxlength="200" value="{{ old('alt') }}"></label>
-        <label class="check"><input type="checkbox" name="feature_consent" value="1" @checked(old('feature_consent'))> Allow {{ ($basketPreview ?? false) ? 'Maker & Basket' : 'Markets & Makers' }} to feature this photo in its public gallery. You can withdraw permission at any time.</label>
+        <label class="check"><input type="checkbox" name="feature_consent" value="1" @checked(old('feature_consent'))> Allow {{ $marketBrand::name() }} to feature this photo in its public gallery. You can withdraw permission at any time.</label>
     @unless($photoFirst ?? false)</details>@endunless
     @if($replyTo)
         <small>Public after review</small>

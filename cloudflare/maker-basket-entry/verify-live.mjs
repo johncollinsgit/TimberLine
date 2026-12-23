@@ -1,8 +1,8 @@
 // Read-only acceptance after the separately approved edge deployment. No redirects are followed.
 import assert from 'node:assert/strict';
 
-const alias = 'https://makerandbasket.com';
-const primary = 'https://marketsandmakers.com';
+import { pair } from './src/entry.mjs';
+const {alias, primary, name} = pair(process.env.MARKETPLACE_PROFILE || 'markets');
 const details = ['/shop/goods/modern-forestry-nmeiji/candle-wick-trimmer', '/makers/modern-forestry-nmeiji', '/watch/clips'];
 const recruitment = ['/join', '/join/shopper', '/join/maker', '/join/organizer', '/invite', '/invite/market'];
 const pages = ['/', '/shop', '/markets', '/makers', '/stories', '/market-feed', '/watch', '/sell', '/seller-fees',
@@ -33,7 +33,7 @@ for (const path of [...details, ...recruitment]) {
     for (const method of ['GET', 'HEAD']) await check(path, method, 302, primary + path + '#');
     const response = await fetch(primary + path, {redirect: 'manual', signal: AbortSignal.timeout(10000)});
     assert.equal(response.status, 200, path);
-    assert.match(await response.text(), /Maker &(?:amp;)? Basket/);
+    assert.ok((await response.text()).replaceAll(' & ', ' &amp; ').includes(name), path);
 }
 await check('/join/maker?test=1', 'GET', 404);
 console.log('Product, maker, Shorts and recruitment links passed. Account and contextual signup links remain at the primary site.');
@@ -47,7 +47,7 @@ if (!process.argv.includes('--detail-only')) {
     for (const path of ['/', '/shop', '/account']) {
         const response = await fetch(primary + path, {redirect: 'manual', signal: AbortSignal.timeout(10000)});
         assert.equal(response.status, 200, path);
-        assert.match(await response.text(), /Maker &(?:amp;)? Basket/);
+        assert.ok((await response.text()).replaceAll(' & ', ' &amp; ').includes(name), path);
     }
     console.log('Public redirects, recovery pages and branded primary pages passed.');
 }

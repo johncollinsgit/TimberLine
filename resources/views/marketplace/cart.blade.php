@@ -293,7 +293,7 @@
         </section>
     @endforeach
     @if($groups)
-        <p class="fine-print legal">{{ ($basketPreview ?? false) ? 'Maker & Basket' : 'Markets & Makers' }} by Evergrove Software LLC collects payment. Each maker fulfills their items and handles <a href="/policies/return">returns</a>.</p>
+        <p class="fine-print legal">{{ $marketBrand::name() }} by Evergrove Software LLC collects payment. Each maker fulfills their items and handles <a href="/policies/return">returns</a>.</p>
     @endif
     @include('marketplace.partials.hosted-shop-bag')
     @unless($checkoutCount)

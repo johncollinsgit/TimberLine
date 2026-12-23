@@ -1,7 +1,8 @@
 const basket = self.basketBrand === true;
-const version = 'mm-public-invite-v7-' + (basket ? 'basket' : 'market');
+const tent = basket && self.tentBrand === true;
+const version = 'mm-public-invite-v9-' + (tent ? 'tent' : basket ? 'basket' : 'market');
 const cards = ['/invite', '/invite/market'];
-const root = '/images/marketplace/' + (basket ? 'basket/' : '');
+const root = '/images/marketplace/' + (tent ? 'tent/' : basket ? 'basket/' : '');
 const offline = root + 'offline.html';
 const assets = [offline, root + 'invite.webmanifest', root + 'invite-market.webmanifest',
     root + (basket ? 'ink.svg' : 'markets-makers-wordmark.png'), '/images/marketplace/welcome/blue-ridge.webp',

@@ -8,7 +8,7 @@
             @if($ad->photo_url)
                 <img src="{{ $ad->photo_url }}" alt="{{ $ad->listing->title }}" width="440" height="440" loading="lazy">
             @else
-                <img class="shop-card-mark" src="/images/marketplace/markets-makers-mark.png?v=tent" alt="" width="76" height="76">
+                <img class="shop-card-mark" src="{{ ($basketPreview ?? false) ? $marketBrand::mark() : '/images/marketplace/markets-makers-mark.png?v=tent' }}" alt="" width="76" height="76">
             @endif
             <span class="home-ad-label">Local Ad</span>
         </div>

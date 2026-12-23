@@ -47,7 +47,7 @@
     </label>
     @if($highlights->isNotEmpty())
         <label>Product link on pinned post (optional)
-            <input type="url" name="pinned_product" maxlength="500" placeholder="Paste a Maker &amp; Basket product link" value="{{ old('pinned_product', $pinnedProduct ? route('marketplace.public.product', $pinnedProduct->slug) : '') }}">
+            <input type="url" name="pinned_product" maxlength="500" placeholder="Paste a {{ $marketBrand::name() }} product link" value="{{ old('pinned_product', $pinnedProduct ? route('marketplace.public.product', $pinnedProduct->slug) : '') }}">
         </label>
         <fieldset>
             <legend>More posts on your profile</legend>

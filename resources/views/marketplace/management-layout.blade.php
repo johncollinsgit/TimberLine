@@ -4,7 +4,7 @@
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
     @if(($consoleRole ?? '') === 'maker')<meta name="theme-color" content="{{ ($basketPreview ?? false) ? '#faf7ef' : '#13392c' }}">@endif
     @if($basketPreview ?? false)
-        <title>@yield('title', 'Workspace') — Maker &amp; Basket</title>
+        <title>@yield('title', 'Workspace') — {{ $marketBrand::name() }}</title>
     @else
         <title>@yield('title', 'Markets & Makers')</title>
     @endif
@@ -32,7 +32,7 @@
     @include('marketplace.partials.maker-shell')
 @else
 <div class="mm-shell">
-    <aside class="mm-sidebar" id="mm-navigation" aria-label="{{ ($basketPreview ?? false) ? 'Maker & Basket navigation' : 'Markets & Makers navigation' }}" tabindex="-1">
+    <aside class="mm-sidebar" id="mm-navigation" aria-label="{{ $marketBrand::name().' navigation' }}" tabindex="-1">
         <a class="mm-brand" href="{{ $consoleBase }}?tab=overview">
             @if($basketPreview ?? false)
                 @include('marketplace.partials.basket-wordmark', ['onDark' => true])
@@ -44,7 +44,7 @@
         <button type="button" class="mm-drawer-close" data-mm-close-nav aria-label="Close navigation ×">Close</button>
         <nav aria-label="Marketplace operations">
             @if(!$previewMode)
-                <div class="mm-nav-group"><a href="{{ route('marketplace.operator.hq') }}" @if($activeTab === 'hq') aria-current="page" @endif>{{ ($basketPreview ?? false) ? 'Maker & Basket' : 'Markets & Makers' }} HQ</a></div>
+                <div class="mm-nav-group"><a href="{{ route('marketplace.operator.hq') }}" @if($activeTab === 'hq') aria-current="page" @endif>{{ $marketBrand::name() }} HQ</a></div>
             @endif
             @foreach($groups as $group => $items)
                 <div class="mm-nav-group"><p>{{ $group }}</p>
@@ -77,7 +77,7 @@
     <div class="mm-workspace" data-mm-workspace>
         <header class="mm-topbar">
             <button type="button" class="mm-menu" data-mm-menu aria-label="Navigation" aria-controls="mm-navigation" aria-expanded="false">☰</button>
-            <div><span class="mm-breadcrumb">{{ ($basketPreview ?? false) ? 'Maker & Basket' : 'Markets & Makers' }}</span><strong data-mm-page-title>{{ $activeLabel }}</strong></div>
+            <div><span class="mm-breadcrumb">{{ $marketBrand::name() }}</span><strong data-mm-page-title>{{ $activeLabel }}</strong></div>
             <span class="mm-role-badge">{{ $previewMode ? 'Read-only preview' : 'Operator' }}</span>
         </header>
         @if($previewMode)

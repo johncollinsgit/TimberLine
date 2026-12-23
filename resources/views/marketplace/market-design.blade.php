@@ -9,7 +9,7 @@
 </head>
 <body class="design">
 <header><nav class="wrap">
-    <a href="{{ $back }}"><img src="{{ ($basketPreview ?? false) ? '/images/marketplace/basket/ink.svg' : '/images/marketplace/markets-makers-wordmark.png?v=tent' }}" alt="{{ \App\Services\Marketplace\MarketplaceBrand::name() }}"></a>
+    <a href="{{ $back }}"><img src="{{ ($basketPreview ?? false) ? $marketBrand::art('ink.svg') : '/images/marketplace/markets-makers-wordmark.png?v=tent' }}" alt="{{ \App\Services\Marketplace\MarketplaceBrand::name() }}"></a>
     <a href="{{ $back }}">Dashboard</a>
     @if($public)<a href="{{ $public }}" target="_blank" rel="noopener">View page</a>@endif
 </nav></header>

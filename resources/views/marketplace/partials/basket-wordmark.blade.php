@@ -1,12 +1,22 @@
 @php
     $basketInk = ($onDark ?? false) ? 'cream' : 'ink';
-    $basketArt = '/images/marketplace/basket/'.$basketInk;
+    $tent = $marketBrand::tent();
+    $basketArt = $marketBrand::art($basketInk);
 @endphp
-<picture @class(['basket-lockup', 'watch-tent' => $inClips ?? false])>
-    @if($basketInk === 'ink')
-        <source type="image/svg+xml" media="(min-width: 941px) and (prefers-reduced-motion: no-preference)" srcset="{{ $basketArt }}-motion-wide.svg" width="539" height="120">
+<picture @class(['basket-lockup', 'watch-tent' => $inClips ?? false]) @if($tent) data-tent-logo="{{ $basketArt }}" @endif>
+    @if($basketInk === 'ink' && !($compactLogo ?? false))
+        @unless($tent)
+            <source type="image/svg+xml" media="(min-width: 941px) and (prefers-reduced-motion: no-preference)" srcset="{{ $basketArt }}-motion-wide.svg" width="539" height="120">
+        @endunless
         <source type="image/svg+xml" media="(min-width: 941px)" srcset="{{ $basketArt }}-wide.svg" width="539" height="120">
     @endif
-    <source type="image/svg+xml" media="(prefers-reduced-motion: no-preference)" srcset="{{ $basketArt }}-motion.svg">
-    <img class="market-wordmark" src="{{ $basketArt }}.svg" width="356" height="120" alt="Maker &amp; Basket">
+    @unless($tent)
+        <source type="image/svg+xml" media="(prefers-reduced-motion: no-preference)" srcset="{{ $basketArt }}-motion.svg">
+    @endunless
+    <img class="{{ $logoClass ?? 'market-wordmark' }}" src="{{ $basketArt }}.svg" width="356" height="120" alt="{{ $marketBrand::name() }}">
 </picture>
+@if($tent)
+    @once
+        <script defer src="/images/marketplace/tent/wordmark.js"></script>
+    @endonce
+@endif

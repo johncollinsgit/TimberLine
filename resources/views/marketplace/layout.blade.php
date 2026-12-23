@@ -4,7 +4,7 @@
     $guestAccount = request()->routeIs('marketplace.public.account', 'marketplace.public.join*', 'marketplace.public.facebook.email', 'marketplace.public.password.setup') && !isset($identity);
 @endphp
 <!doctype html>
-<html lang="en" class="market-public-site"@if($basketPreview ?? false) data-basket-preview @endif>
+<html lang="en" class="market-public-site"@if($basketPreview ?? false) data-basket-preview @if($marketBrand::tent()) data-market-tent @endif @endif>
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -14,7 +14,7 @@
         <meta name="description" content="{{ ($basketPreview ?? false) ? 'Find markets. Discover makers. Shop small.' : 'Meet independent makers, watch them work and shop at markets across Upstate South Carolina, western North Carolina and north Georgia.' }}">
     @endif
     @if($basketPreview ?? false)
-        <title>@yield('title', 'Shop small') — Maker &amp; Basket</title>
+        <title>@yield('title', 'Shop small') — {{ $marketBrand::name() }}</title>
     @else
         <title>@yield('title', 'The maker market') — Markets & Makers</title>
     @endif
@@ -55,7 +55,7 @@
 <div class="market-masthead{{ request()->routeIs('marketplace.public.sell') ? ' market-masthead-sell' : '' }}">
 <header class="site-header">
     @include('marketplace.partials.mobile-navigation')
-    <a class="wordmark" href="{{ $marketRoot }}/" aria-label="{{ ($basketPreview ?? false) ? 'Maker and Basket home' : 'Markets and Makers home' }}">
+    <a class="wordmark" href="{{ $marketRoot }}/" aria-label="{{ $marketBrand::spoken().' home' }}">
         @if($basketPreview ?? false)
             @include('marketplace.partials.basket-wordmark')
         @else

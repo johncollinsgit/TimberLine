@@ -1,5 +1,8 @@
 # Permanent delivery workflow
 
+For a marketplace identity or domain switch use [the reversible brand guide](docs/markets-and-makers/brand-switch.md).
+Preserve the current layout and both sets of artwork. Never toggle the design gate to change names.
+
 - For Everbranch production, GitHub and Shopify access, read
   `docs/operations/agent-access.md`. Use existing host-specific SSH and connected
   tools before asking the owner to sign in again. Never copy private keys or

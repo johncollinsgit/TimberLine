@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex,nofollow">
-    <title>@yield('title') · @if($basketPreview ?? false) Maker &amp; Basket @else Markets &amp; Makers @endif</title>
+    <title>@yield('title') · {{ $marketBrand::name() }}</title>
     @if($basketPreview ?? false) @include('marketplace.partials.basket-head') @endif
     @vite('resources/css/marketplace.css')
     @stack('head')

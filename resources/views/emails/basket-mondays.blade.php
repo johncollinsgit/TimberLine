@@ -14,6 +14,6 @@
     @endforeach
 @endsection
 @section('note')
-    You chose the weekly roundup from Maker &amp; Basket.<br>
+    You chose the weekly roundup from {{ \App\Services\Marketplace\MarketplaceMailBrand::name() }}.<br>
     <a href="{{ route('marketplace.public.market-life') }}">Manage preferences</a> · <a clicktracking="off" href="{{ $unsubscribe }}">Unsubscribe from Market Mondays</a>
 @endsection

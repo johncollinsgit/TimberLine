@@ -3,7 +3,7 @@
     $forReview = isset($helpLine);
     $sameForm = (string) old('order_id') === (string) $order->id
         && (string) old('order_line_id') === (string) $helpLine?->id;
-    $supportBrand = ($basketPreview ?? false) ? 'Maker & Basket' : 'Markets & Makers';
+    $supportBrand = $marketBrand::name();
     $helpPage = $forReview ? route('marketplace.public.reviews.show', [$order->id, $helpLine->id])
         : route('marketplace.public.account.order', $order->id);
     $helpScope = hash_hmac('sha256', 'order-help:'.session('marketplace_identity').':'.$order->id.':'.$helpLine?->id, config('app.key'));

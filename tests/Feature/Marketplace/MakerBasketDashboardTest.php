@@ -79,6 +79,11 @@ it('previews the active maker’s actual next pickup and keeps shop tools, repli
         $directory = storage_path('framework/testing/basket-review');
         File::ensureDirectoryExists($directory);
         File::put($directory.'/maker.html', $page->getContent());
+        config(['marketplace.profile' => 'markets']);
+        $tent = $this->get($url)->assertOk()->assertSee('3 pickups to pack')
+            ->assertSee('tent/ink.svg')->assertSee('Markets & Makers')->assertDontSee('Maker & Basket');
+        File::put(storage_path('framework/testing/basket-review/tent-maker.html'), $tent->getContent());
+        config(['marketplace.profile' => null]);
         config(['marketplace.basket_design_preview' => false]);
         File::put($directory.'/before-maker.html', $this->get($url)->assertOk()->getContent());
         config(['marketplace.basket_design_preview' => true]);

@@ -82,6 +82,7 @@ class AppServiceProvider extends ServiceProvider
 
         \Illuminate\Support\Facades\View::composer('marketplace.*', static function (\Illuminate\View\View $view): void {
             $view->with('basketPreview', \App\Services\Marketplace\MarketplaceBrand::basket());
+            $view->with('marketBrand', \App\Services\Marketplace\MarketplaceBrand::class);
         });
     }
 

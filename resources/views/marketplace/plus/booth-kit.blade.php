@@ -18,7 +18,7 @@
                 <strong>Find us after the market</strong>
                 <img class="booth-qr" width="720" height="720" src="{{ $qr }}" alt="QR code to {{ $maker->name }} on {{ \App\Services\Marketplace\MarketplaceBrand::name() }}">
                 <div class="booth-scan">Scan to visit our shop and sign up<br>for Market Monday event alerts.</div>
-                <img class="booth-logo" src="{{ ($basketPreview ?? false) ? '/images/marketplace/basket/ink.svg' : '/images/marketplace/markets-makers-wordmark.png' }}" alt="{{ \App\Services\Marketplace\MarketplaceBrand::name() }}">
+                <img class="booth-logo" src="{{ ($basketPreview ?? false) ? $marketBrand::art('ink.svg') : '/images/marketplace/markets-makers-wordmark.png' }}" alt="{{ \App\Services\Marketplace\MarketplaceBrand::name() }}">
             </div>
         </div>
         <div class="booth-tools">

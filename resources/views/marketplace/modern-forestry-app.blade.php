@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-    <title>Modern Forestry · Markets &amp; Makers</title>
+    <title>Modern Forestry · {{ $marketBrand::name() }}</title>
     <meta name="description" content="Find Modern Forestry at the market, watch candle pours and browse hand-poured soy candles.">
     <link rel="icon" type="image/webp" href="/images/marketplace/channels/modern-forestry-nmeiji-avatar.webp">
     @include('marketplace.partials.app-head')
@@ -70,7 +70,13 @@
     <header class="cover">
         <img class="cover-photo" src="/images/marketplace/modern-forestry-story-cover.webp" alt="Pouring a soy candle in the studio" fetchpriority="high">
         <div class="toolbar">
-            <a href="{{ route('marketplace.public.home') }}"><img src="/images/marketplace/markets-makers-wordmark.png" width="144" height="49" alt="Markets &amp; Makers"></a>
+            <a href="{{ route('marketplace.public.home') }}">
+                @if($basketPreview ?? false)
+                    @include('marketplace.partials.basket-wordmark', ['onDark' => true])
+                @else
+                    <img src="/images/marketplace/markets-makers-wordmark.png" width="144" height="49" alt="Markets &amp; Makers">
+                @endif
+            </a>
             <a class="booth" href="{{ route('marketplace.public.booth', $maker->id) }}">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4m-7 3v1m7-7v.1M18 21h3"/></svg>
                 Booth QR

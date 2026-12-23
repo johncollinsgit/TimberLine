@@ -62,7 +62,7 @@
                                             $photo = $item['photo'] ?? ($maker?->status === 'approved' ? $maker->avatarUrl() : null);
                                         @endphp
                                         <div class="buyer-item">
-                                            <img width="88" height="88" loading="lazy" referrerpolicy="no-referrer" src="{{ $photo ?: (($basketPreview ?? false) ? '/images/marketplace/basket/basket.svg' : '/images/marketplace/markets-makers-mark.png?v=tent') }}" alt="">
+                                            <img width="88" height="88" loading="lazy" referrerpolicy="no-referrer" src="{{ $photo ?: (($basketPreview ?? false) ? $marketBrand::mark() : '/images/marketplace/markets-makers-mark.png?v=tent') }}" alt="">
                                             <div>
                                                 <h2>
                                                     @if(!empty($item['url']))

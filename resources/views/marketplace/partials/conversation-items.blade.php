@@ -28,7 +28,7 @@
         @else
             <div class="mm-thread-item">
         @endif
-            <img @class(['mm-thread-image', 'is-mark'=>!$card['image_url']]) src="{{ $card['image_url'] ?: (($basketPreview ?? false) ? '/images/marketplace/basket/basket.svg' : '/images/marketplace/markets-makers-mark.png') }}" alt="" loading="lazy" width="62" height="62" referrerpolicy="no-referrer">
+            <img @class(['mm-thread-image', 'is-mark'=>!$card['image_url']]) src="{{ $card['image_url'] ?: (($basketPreview ?? false) ? $marketBrand::mark() : '/images/marketplace/markets-makers-mark.png') }}" alt="" loading="lazy" width="62" height="62" referrerpolicy="no-referrer">
             <span class="mm-thread-details">
                 <strong>{{ $card['title'] }}</strong>
                 <span class="mm-thread-meta">

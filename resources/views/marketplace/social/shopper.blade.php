@@ -44,7 +44,7 @@
                     <summary aria-label="Share profile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V2m-5 5 5-5 5 5M7 10H4v12h16V10h-3"/></svg></summary>
                     <div class="stack">
                         <label>Profile link<input readonly type="url" value="{{ $url }}"></label>
-                        <button class="button secondary compact" type="button" hidden data-title="{{ $name }} on Maker &amp; Basket">Share link</button>
+                        <button class="button secondary compact" type="button" hidden data-title="{{ $name }} on {{ $marketBrand::name() }}">Share link</button>
                         <small role="status"></small>
                     </div>
                 </details>
