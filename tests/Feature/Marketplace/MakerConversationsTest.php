@@ -247,7 +247,7 @@ it('shows message notifications and scoped badges and clears only the requested 
     $this->get($room)->assertDontSee('aria-label="1 unread message"', false)->assertSee('Notifications, 1 unread');
     $this->post($room, ($this->message)('Private reply'))->assertRedirect();
     ($this->asMember)($this->buyer)->get($filtered)->assertSee(($this->alert)('shopper_chat', DB::table('marketplace_maker_messages')->max('id')))
-        ->assertSeeText($this->shop->name)->assertDontSeeText('Private reply')->assertDontSee($room);
+        ->assertSeeText($this->shop->name)->assertSeeText('Sent you a message')->assertDontSeeText('Private reply')->assertDontSee($room);
     $this->get($inbox)->assertSeeText('1 unread');
     $this->post($this->account, ($this->message)('New note'))->assertRedirect();
     ($this->asMember)($this->owner)->post($notifications.'/read', ['messages' => 1])->assertRedirect($filtered);

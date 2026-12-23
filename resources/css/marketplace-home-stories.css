@@ -361,6 +361,11 @@
 .start-maker a {flex:1;overflow-wrap:anywhere;text-decoration:none;color:inherit}
 .start-maker .craft-avatar {flex:none;width:52px;height:52px;border-radius:14px;object-fit:cover}
 .start-maker small {display:block;font:450 14px/1.4 var(--sans);color:var(--muted)}
+.start-market-list {border-top:1px solid var(--line);padding-top:12px;margin-top:6px}
+.start-market-list h3 {font:650 16px/1.3 var(--sans);margin:0}
+.start-market > a {min-height:44px}
+.start-market-time {white-space:nowrap}
+.start-market-credit {display:block;margin:-4px 0 10px;color:var(--muted);font-size:.8rem}
 .following-tools {display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;margin:8px 0}
 .following-tools h2 {font:600 1rem/1.2 var(--sans);margin:0}
 .following-tools .button,.stories-neighbors .board-heading .button {

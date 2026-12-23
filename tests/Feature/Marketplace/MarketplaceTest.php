@@ -29,6 +29,7 @@ use App\Services\Marketplace\MarketplaceOrders;
 use App\Services\Marketplace\MarketplaceRates;
 use App\Services\Marketplace\MarketplaceShopify;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -317,6 +318,62 @@ test('the dedicated makers directory paginates approved shops and accepts saved 
         ->assertSee($base.'/makers?page=2', false);
     $this->get($base.'/?makers=2')->assertRedirect(route('marketplace.public.makers', ['page' => 2]));
     $this->get($base.'/makers?page=2')->assertOk()->assertSee('Weaver 9')->assertDontSee('Weaver 1');
+});
+
+test('shoppers can discover new makers, search their town and keep their place when following from the directory', function (): void {
+    $fixture = getenv('MAKER_DIRECTORY_FIXTURES');
+    if ($fixture) {
+        $this->withVite();
+        config(['marketplace.basket_design_preview' => true]);
+    }
+    $capture = function (string $name, $response) use ($fixture): void {
+        if ($fixture) {
+            $directory = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($directory);
+            File::put($directory.'/maker-directory-'.$name.'.html', $response->getContent());
+        }
+    };
+    $base = 'https://marketsandmakers.test/makers';
+    $maker = Maker::create(['name' => 'Fern Paper Co.', 'slug' => 'fern-paper-example', 'city' => 'Easley', 'story' => 'Botanical prints and notebooks',
+        'approved_at' => now()->subDay(), 'status' => 'approved']);
+    Listing::create(['maker_id' => $maker->id, 'title' => 'Botanical print', 'slug' => 'directory-botanical-print', 'status' => 'approved',
+        'price_cents' => 2000, 'category' => 'Art prints', 'description' => 'A hand-printed fern.', 'images' => ['/images/marketplace/categories/art-prints.jpg']]);
+    Listing::create(['maker_id' => $maker->id, 'title' => 'Private photo', 'slug' => 'directory-private', 'status' => 'pending',
+        'price_cents' => 1500, 'category' => 'Art prints', 'description' => 'An unpublished print.', 'images' => ['/images/marketplace/categories/holiday.jpg']]);
+    $local = Maker::create(['name' => 'River Loom', 'slug' => 'river-loom-example', 'city' => 'Easley', 'story' => 'Handwoven textiles',
+        'approved_at' => now()->subDays(2), 'status' => 'approved', 'image_url' => '/images/marketplace/categories/handwoven.jpg']);
+    Maker::create(['name' => 'Juniper Clay', 'slug' => 'juniper-clay-example', 'city' => 'Pickens', 'story' => 'Stoneware for the table',
+        'approved_at' => now()->subHours(12), 'status' => 'approved', 'image_url' => '/images/marketplace/categories/ceramics.jpg']);
+    Maker::create(['name' => 'Old Oak Studio', 'slug' => 'old-oak-example', 'city' => 'Easley', 'story' => 'Woodwork', 'status' => 'approved',
+        'approved_at' => now()->subDay(), 'created_at' => now()->subDays(50), 'image_url' => '/images/marketplace/categories/houses.jpg']);
+    Maker::create(['name' => 'Pending Clay', 'slug' => 'pending-clay-example', 'city' => 'Easley', 'status' => 'pending', 'story' => 'Not listed']);
+    $all = $this->get($base)->assertOk();
+    $capture('all', $all->assertSeeText('Visit shop')->assertSee('/images/marketplace/categories/art-prints.jpg')
+        ->assertDontSee('/images/marketplace/categories/holiday.jpg')->assertSeeText('Old Oak Studio')->assertDontSeeText('Pending Clay')
+        ->assertDontSeeText('My town'));
+    $capture('new', $this->get($base.'?view=new')->assertOk()->assertSeeInOrder(['Juniper Clay', 'Fern Paper Co.', 'River Loom'])
+        ->assertDontSeeText('Old Oak Studio')->assertDontSeeText('Pending Clay'));
+    $capture('shop', $this->get($base.'/'.$maker->slug)->assertOk()->assertSeeText('Fern Paper Co.'));
+    $shopper = Identity::create(['email' => 'local-viewer@example.test', 'active' => true]);
+    DB::table('marketplace_customer_profiles')->insert(['identity_id' => $shopper->id, 'town' => 'easley']);
+    $blocked = Identity::create(['email' => 'blocked-studio@example.test', 'active' => true]);
+    Membership::create(['maker_id' => $local->id, 'identity_id' => $blocked->id, 'role' => 'owner', 'active' => true]);
+    DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $shopper->id, 'high_id' => $blocked->id, 'low_blocked' => true]);
+    $this->withSession(['marketplace_identity' => $shopper->id]);
+    $capture('local', $this->get($base.'?view=local')->assertOk()->assertSeeText('Fern Paper Co.')
+        ->assertSeeText('Old Oak Studio')->assertDontSeeText('Juniper Clay')->assertDontSeeText('River Loom')->assertDontSee('q=easley'));
+    $capture('miss', $this->get($base.'?view=local&q=missing')->assertOk()->assertSeeText('No makers found')
+        ->assertSeeText('New shops to try')->assertSeeInOrder(['Fern Paper Co.', 'Juniper Clay'])->assertDontSeeText('River Loom'));
+    $this->get($base.'?q=Fern')->assertOk()->assertSeeText('Fern Paper Co.')->assertSeeText('New shops to try')->assertSeeText('Juniper Clay');
+    $follow = $base.'/'.$maker->slug.'/follow';
+    $context = ['directory' => ['view' => 'local', 'q' => 'missing', 'page' => 1]];
+    $return = $base.'?view=local&q=missing#maker-'.$maker->id;
+    $this->post($follow, ['following' => 1, ...$context])->assertRedirect($return);
+    $capture('following', $this->get($return)->assertOk()->assertSee('aria-pressed="true"', false)->assertSeeText('Following'));
+    $this->post($follow, ['following' => 0, ...$context])->assertRedirect($return);
+    expect(DB::table('marketplace_maker_follows')->where('identity_id', $shopper->id)->count())->toBe(0);
+    $this->post($base.'/'.$local->slug.'/follow', ['following' => 1, ...$context])->assertNotFound();
+    Http::assertNothingSent();
 });
 
 test('guest cart groups shipping and pickup while checkout remains disabled by default', function (): void {

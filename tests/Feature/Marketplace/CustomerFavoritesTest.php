@@ -167,7 +167,10 @@ test('a shopper saves an exact reviewed referral privately, independently of nat
     $this->post($save, ['from' => 'product', 'selected' => 1])->assertRedirect();
     $maker->update(['status' => 'pending']);
     $this->post($save, ['from' => 'shop', 'selected' => 1])->assertNotFound();
-    $this->get($favorites)->assertDontSee($item['title']);
+    $this->get($favorites)->assertDontSee($item['title'])->assertViewHas('unavailable',
+        fn ($rows) => $rows->getCollection()->contains(fn ($row) => $row->kind === 'referral'));
+    $this->delete($favorites.'/referral/'.$item['preference_id'])->assertStatus(303);
+    $this->assertDatabaseHas('marketplace_product_preferences', ['kind' => 'saved', 'listing_id' => $listing->id]);
 });
 
 test('removed, unreviewed or ambiguous referral catalog entries cannot surface a saved product', function (): void {
@@ -274,7 +277,7 @@ test('liking and saving are independent private choices for an active shopper an
     $favorites = $this->market.'/account/favorites';
     $other = Identity::create(['email' => 'other@example.test', 'active' => true]);
 
-    $this->get($favorites)->assertRedirect($this->market.'/account');
+    $this->get($favorites)->assertRedirect($this->market.'/account?role=customer&return_to=favorites');
     $this->post($product.'/preferences/liked', ['selected' => 1])->assertForbidden();
     $this->withSession(['marketplace_identity' => $this->shopper->id]);
     $this->get($product)->assertOk()->assertSee('data-product-choice')->assertSeeText('Like product')->assertSeeText('Save product');
@@ -406,6 +409,7 @@ test('product sign-in goes back to the current public option and requires a sepa
         return;
     }
     $result->assertRedirect($product.'#product-actions');
+    $this->get($account.'?'.http_build_query($context))->assertRedirect($product.'#product-actions');
     $this->get($product)->assertOk()->assertSeeText('Save product');
     $this->postJson($product.'/preferences/saved', ['selected' => 1])->assertOk();
     $this->assertDatabaseCount('marketplace_product_preferences', 1);
@@ -520,4 +524,79 @@ test('saved finds, likes and ranked makers have separate return paths and revoca
     $this->get($url)->assertNotFound();
     $this->get($makers)->assertSee('Private list')->assertDontSee($key);
     $this->get($base)->assertSee('Stoneware cup')->assertDontSee('Garden bouquet');
+});
+
+test('a bookmarked tab reopens after sign-in without modifying the list', function (string $view, string $method) {
+    Mail::fake();
+    config(['marketplace.basket_design_preview' => true]);
+    $account = $this->market.'/account';
+    $destination = $this->market.'/account/favorites?view='.$view;
+    $intent = ['role' => 'customer', 'return_to' => 'favorites-'.$view];
+    $url = $account.'?'.http_build_query($intent);
+    $this->get($destination)->assertRedirect($url);
+    if (getenv('FAVORITES_FIXTURES') && $view === 'saved') {
+        $this->withVite();
+    }
+    $page = $this->get($url)->assertOk()->assertSee('Sign in to see your favorites.')
+        ->assertSee('name="return_to" value="'.$intent['return_to'].'"', false);
+    if (getenv('FAVORITES_FIXTURES') && $view === 'saved') {
+        $dir = storage_path('framework/testing/basket-review');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($dir);
+        file_put_contents($dir.'/favorites-return.html', $page->getContent());
+    }
+    if ($method === 'password') {
+        IdentityFactor::create(['identity_id' => $this->shopper->id, 'version' => 1, 'password_hash' => Hash::make('local-favorites-test')]);
+        $response = $this->post($account.'/password', $intent + ['email' => $this->shopper->email, 'password' => 'local-favorites-test']);
+    } else {
+        $this->post($account.'/link', $intent + ['email' => $this->shopper->email, 'entry' => 'signin'])->assertRedirect();
+        $link = Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl;
+        $response = $this->post($link);
+    }
+    $response->assertRedirect($destination);
+    $this->get($destination)->assertOk()->assertViewHas('view', $view);
+    $this->get($url)->assertRedirect($destination);
+    $this->assertDatabaseCount('marketplace_product_preferences', 0);
+})->with([['saved', 'password'], ['liked', 'email'], ['makers', 'password']]);
+
+test('unavailable saves stay removable without exposing unpublished product data', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    $maker = favoriteMaker(1);
+    $listing = fn (array $data) => $maker->listings()->create($data + ['category' => 'Textiles', 'description' => 'Woven locally',
+        'images' => ['/images/marketplace/categories/handwoven.jpg'], 'price_cents' => 2100, 'shipping' => true, 'status' => 'approved']);
+    $current = $listing(['slug' => 'woven-basket', 'title' => 'Woven basket']);
+    $retired = $listing(['slug' => 'archived-place-mat', 'title' => 'Olive place mat']);
+    $base = $this->market.'/account/favorites';
+    $remove = $base.'/saved/'.$retired->id;
+    $this->delete($remove)->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    foreach ([$current, $retired] as $item) {
+        $this->post($this->market.'/products/'.$item->slug.'/preferences/saved', ['selected' => 1])->assertRedirect();
+    }
+    $this->get($base)->assertOk()->assertSee('Olive place mat')->assertSee('action="'.$remove.'"', false)->assertViewHas('savedCount', 2);
+    $current->update(['price_cents' => 2400]);
+    $retired->update(['status' => 'archived', 'title' => 'Private replacement sample']);
+    $key = ['identity_id' => $this->shopper->id, 'kind' => 'saved', 'listing_id' => $retired->id];
+    $other = Identity::create(['email' => 'other-favorites@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $other->id])->delete($remove)->assertStatus(303);
+    $this->get($base)->assertDontSee('Unavailable saves')->assertDontSee('Woven basket');
+    $this->assertDatabaseHas('marketplace_product_preferences', $key);
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    if (getenv('FAVORITES_FIXTURES')) {
+        $this->withVite();
+    }
+    $page = $this->get($base.'?view=saved')->assertOk()->assertSee('Unavailable saves')->assertSee('$24.00')
+        ->assertViewHas('savedCount', 2)->assertDontSee('Private replacement sample')->assertDontSee('archived-place-mat');
+    $retired->update(['status' => 'approved', 'title' => 'Olive place mat']);
+    $this->get($base)->assertSee('Olive place mat')->assertDontSee('Unavailable saves')->assertViewHas('savedCount', 2);
+    $retired->update(['status' => 'archived']);
+    $this->delete($remove)->assertRedirect($base.'?view=saved#saved-products')->assertStatus(303);
+    $this->delete($remove)->assertStatus(303);
+    $this->assertDatabaseMissing('marketplace_product_preferences', $key);
+    $after = $this->get($base.'?view=saved')->assertOk()->assertDontSee('Unavailable saves')->assertSee('Woven basket')->assertViewHas('savedCount', 1);
+    if (getenv('FAVORITES_FIXTURES')) {
+        $dir = storage_path('framework/testing/basket-review');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($dir);
+        file_put_contents($dir.'/favorites-unavailable.html', $page->getContent());
+        file_put_contents($dir.'/favorites-removed.html', $after->getContent());
+    }
 });

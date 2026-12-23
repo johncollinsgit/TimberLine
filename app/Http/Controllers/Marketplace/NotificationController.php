@@ -140,7 +140,7 @@ class NotificationController extends Controller
             $preferences->set($identity, (int) $video, $enabled);
 
             return to_route('marketplace.public.account.notifications.preferences', ($data['view'] ?? null) === 'video' ? ['video' => $video] : [], 303)
-                ->with('video_alerts_result', $enabled ? 'Video unmuted.' : 'Video muted.');
+                ->with('video_alerts_result', $enabled ? 'Removed from muted videos.' : 'Video muted.');
         }
         $identity->update(['video_notices_muted_at' => $enabled ? null : now()]);
 

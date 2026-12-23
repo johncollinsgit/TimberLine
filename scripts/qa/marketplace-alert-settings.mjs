@@ -11,21 +11,33 @@ const assets = resolve('public');
 const output = process.env.ALERT_SETTINGS_OUTPUT;
 const notices = '/account/notifications';
 const settings = notices+'/preferences';
+const market = new URL(html('settings').match(/aria-label="Manage market email and text alerts" href="([^"]+)"/)[1]).pathname;
 const scoped = settings + html('inbox').match(/href="https:\/\/community-market\.test\/account\/notifications\/preferences(\?video=\d+)"/)[1];
 const video = new URLSearchParams(scoped.split('?')[1]).get('video');
-let muted, writes;
+let muted, allOff, writes;
 const server = createServer(async (request,response) => {
     if (request.method === 'POST' && request.url === notices+'/video-alerts') {
         let body = '';
         for await (const chunk of request) body += chunk;
         const fields = new URLSearchParams(body);
         writes.push(fields);
-        muted = fields.get('enabled') === '0';
+        if (fields.has('video')) muted = fields.get('enabled') === '0';
+        else allOff = fields.get('enabled') === '0';
         return response.writeHead(303,{Location:fields.get('view') === 'video' ? scoped : settings}).end();
     }
     if (request.method !== 'GET') return response.writeHead(405).end();
-    const stage = request.url === notices ? 'inbox' : request.url === scoped ? (muted ? 'muted' : 'single') :
-        request.url === settings ? (muted ? 'settings' : 'restored') : request.url === '/before-qa' ? 'before' : null;
+    let stage;
+    if (request.url === notices) stage = 'inbox';
+    if (request.url === market) stage = 'market';
+    if (request.url === scoped) {
+        if (allOff) stage = muted ? 'all-off-video' : 'all-off-restored';
+        else stage = muted ? 'muted' : 'single';
+    }
+    if (request.url === settings) {
+        if (allOff) stage = muted ? 'all-off-settings' : 'all-off-overview';
+        else stage = muted ? 'settings' : 'restored';
+    }
+    if (request.url === '/before-qa') stage = 'before';
     if (!stage) return response.writeHead(404).end();
     response.writeHead(200, {'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store'});
     response.end(html(stage).replaceAll('https://community-market.test',origin));
@@ -42,6 +54,7 @@ try {
                 const errors = [];
                 writes = [];
                 muted = false;
+                allOff = false;
                 page.setDefaultTimeout(5500);
                 page.on('pageerror',error=>errors.push(error.message));
                 await page.route('**/*', route => {
@@ -87,8 +100,21 @@ try {
                 await page.getByRole('link',{name:'All alert settings'}).click();
                 const list = page.getByRole('region',{name:'Muted videos'});
                 await list.getByText('Pottery demo',{exact:true}).waitFor();
-                await page.getByRole('link',{name:'Manage text alerts'}).waitFor();
+                const marketSettings = page.getByRole('link',{name:'Manage market email and text alerts'});
+                await marketSettings.waitFor();
+                assert.ok((await marketSettings.boundingBox()).height >= 44);
+                assert.ok((await marketSettings.boundingBox()).y < (await list.boundingBox()).y);
                 await capture('overview');
+                await marketSettings.click();
+                await page.getByRole('heading',{name:'Market alerts',exact:true}).waitFor();
+                await page.getByRole('heading',{name:'Text alerts',exact:true}).waitFor();
+                await page.getByRole('heading',{name:'Market Monday',exact:true}).waitFor();
+                for (const name of ['Browse makers','Find markets']) {
+                    assert.ok((await page.getByRole('link',{name,exact:true}).boundingBox()).height >= 44);
+                }
+                await capture('market');
+                await page.getByRole('link',{name:'All alert settings'}).click();
+                assert.equal(writes.length,1);
                 await list.getByRole('button',{name:'Unmute Pottery demo'}).click();
                 await list.getByText('No muted videos.',{exact:true}).waitFor();
                 assert.equal(writes[1].get('enabled'),'1');
@@ -96,6 +122,27 @@ try {
                 await page.getByRole('link',{name:'Notifications',exact:true}).click();
                 await card.getByText('I used stoneware clay.',{exact:true}).waitFor();
                 assert.equal(writes.length,2);
+                await preference.click();
+                await page.getByRole('button',{name:'Mute this video',exact:true}).click();
+                await page.getByRole('link',{name:'All alert settings'}).click();
+                await page.getByRole('button',{name:'Turn off video alerts'}).click();
+                await page.getByRole('button',{name:'Turn on video alerts'}).waitFor();
+                assert.equal(writes[3].has('video'),false);
+                await page.goto(origin+scoped);
+                await page.getByText('This video is also muted',{exact:true}).waitFor();
+                await capture('video-all-off');
+                await page.getByRole('button',{name:'Unmute this video',exact:true}).click();
+                await page.getByText('Removed from muted videos.',{exact:true}).waitFor();
+                await page.getByText('All video alerts are off',{exact:true}).waitFor();
+                assert.equal(writes[4].get('video'),video);
+                assert.equal(await page.getByRole('button',{name:'Mute this video',exact:true}).count(),0);
+                await capture('video-unmuted-all-off');
+
+                await page.getByRole('link',{name:'All alert settings'}).click();
+                await page.getByRole('button',{name:'Turn on video alerts'}).click();
+                await page.getByRole('button',{name:'Turn off video alerts'}).waitFor();
+                assert.equal(writes.length,6);
+                assert.equal(writes[5].has('video'),false);
                 assert.deepEqual(errors,[]);
                 await page.close();
                 console.log(engine.name(),width,'video alert settings, mute, and restore passed');

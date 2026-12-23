@@ -634,6 +634,7 @@ it('previews an unpublished product only for its shop and returns to the same re
     $page = $this->get($preview)->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow')
         ->assertHeader('Referrer-Policy', 'no-referrer')->assertSeeInOrder(['Private preview', 'Speckled mug', '$29.50', 'Wheel thrown in Easley.'])
         ->assertSee($record)->assertSee('data-private-gallery')->assertSeeText('2 photos')
+        ->assertDontSee('property="og:image"', false)->assertDontSee('property="og:url"', false)
         ->assertDontSee('/cart/add')->assertDontSee('Add to bag')->assertDontSee('Save item')->assertDontSee('Ask about pickup');
     expect($page->headers->get('Cache-Control'))->toContain('no-store', 'private');
     $capture($page, 'preview');

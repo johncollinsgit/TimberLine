@@ -20,6 +20,8 @@ class MarketplaceNotifications
 {
     public const MESSAGES = ['maker_chat', 'shopper_chat', 'market_question', 'market_answer', 'buyer_order_message', 'maker_order_message', 'pickup_contact_chat'];
 
+    public const SHOPPER_CHAT_MESSAGE = 'A maker sent you a private message.';
+
     public const QUALITY_REVIEW = 'maker_quality_review';
 
     public const MAKER_PAGE_APPROVED = 'maker_page_approved';
@@ -140,16 +142,22 @@ class MarketplaceNotifications
         }
     }
 
-    /** Keep all private text and shopper names out of the notification stream. */
-    public function conversation(int $shopper, int $maker, int $thread, ?int $message, bool $fromMaker): void
+    /** A verified catalog title may appear here. Keep message text and shopper names in the conversation. */
+    public function conversation(int $shopper, int $maker, int $thread, ?int $message, bool $fromMaker, ?string $productTitle = null): void
     {
+        $title = Str::limit(Str::squish($productTitle ?? ''), 225);
         if ($fromMaker) {
-            $this->record($shopper, 'shopper_chat', (string) $message, $maker, null, 'A maker sent you a private message.');
+            $this->record($shopper, 'shopper_chat', (string) $message, $maker, null,
+                $title === '' ? self::SHOPPER_CHAT_MESSAGE : 'Reply about '.$title);
 
             return;
         }
-        $this->notifyOwners(Maker::findOrFail($maker), 'maker_chat', $message ? (string) $message : 'invite:'.$thread,
-            $message ? 'Your shop received a private message.' : 'A shopper invited your shop to start a conversation.', subject: $thread);
+        $label = match (true) {
+            $message === null => 'A shopper invited your shop to start a conversation.',
+            $title !== '' => 'Question about '.$title,
+            default => 'Your shop received a private message.',
+        };
+        $this->notifyOwners(Maker::findOrFail($maker), 'maker_chat', $message ? (string) $message : 'invite:'.$thread, $label, subject: $thread);
     }
 
     public function readConversation(Identity $reader, bool $fromMaker, int $maker, int $thread, array $displayed, bool $includeInvite = true): void

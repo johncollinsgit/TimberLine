@@ -64,7 +64,7 @@
 .mm-chat .chat-reply-context{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;flex-basis:100%;padding:0 10px;border-bottom:1px solid #dce5da;color:#284438;font-size:.88rem}
 .mm-chat .chat-reply-context a,.mm-chat .chat-question-action{display:inline-flex;align-items:center;min-height:44px;color:#234c3b;font-weight:650;text-underline-offset:3px}
 .mm-chat .chat-question-action{align-self:start;text-decoration:none;border:1px solid #cad7cb;border-radius:10px;padding:0 10px}
-.mm-chat .chat-body:has(+ .chat-question-action){display:block;margin-bottom:5px}
+.mm-chat .chat-context-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px;font-size:.88rem}
 .mm-chat .chat-question-action:hover{background:#eaf1e6}
 .mm-chat .chat-sent .chat-question-action{background:#f4f6ef;border-color:transparent}
 .mm-chat .chat-sent .chat-question-action:hover{background:#e5eddf}

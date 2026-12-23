@@ -1,5 +1,10 @@
 @extends('marketplace.layout')
 @section('title', $video->title)
+@if($available ?? true)
+    @section('public-share')
+        @include('marketplace.videos.share-preview', ['sharedVideo' => $video])
+    @endsection
+@endif
 @section('body-mode', 'cinema-page')
 @push('head') @vite('resources/js/marketplace-videos.js') @endpush
 @section('content')

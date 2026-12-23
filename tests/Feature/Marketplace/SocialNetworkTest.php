@@ -295,6 +295,80 @@ test('friend choices survive a new session without revealing a private list or s
         ->and(DB::table('marketplace_customer_notifications')->where('kind', 'social_friend')->count())->toBe(0);
 });
 
+test('connects a shopper to their circles, friends and ranked makers', function (): void {
+    config(['marketplace.basket_design_preview' => true]);
+    if (getenv('SOCIAL_HUB_FIXTURES')) {
+        $this->withVite();
+    }
+    $capture = function (string $name, $response): void {
+        if (getenv('SOCIAL_HUB_FIXTURES')) {
+            $directory = storage_path('framework/testing/basket-review');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+            file_put_contents($directory.'/social-hub-'.$name.'.html', $response->getContent());
+        }
+    };
+
+    DB::table('marketplace_social_people')->insert([
+        ['identity_id' => $this->fan->id, 'public_name' => 'Jess Harper', 'discoverable' => true],
+        ['identity_id' => $this->owner->id, 'public_name' => 'Mara Kim', 'discoverable' => true],
+    ]);
+    $circles = app(\App\Services\Marketplace\MakerCircles::class);
+    $joined = $circles->create($this->maker->id, 'Sunday Pottery', 'A place for clay and conversation.');
+    $invited = $circles->create($this->maker->id, 'Kiln Club', 'Meet the makers behind the kiln.');
+    $requested = $circles->create($this->maker->id, 'Glaze Notes', 'Share your latest glaze samples.');
+    $founderOnly = $circles->create($this->maker->id, 'Made in the Foothills', 'A circle for local studios.');
+    $person = 'person:'.$this->fan->id;
+    $maker = 'maker:'.$this->maker->id;
+    $circleUrl = $this->network.'/circles/';
+    $friendUrl = $this->network.'/profiles/person/';
+
+    $this->withSession(['marketplace_identity' => $this->owner->id]);
+    foreach ([$joined, $invited] as $circle) {
+        $this->post($circleUrl.$circle.'/members', ['actor' => $maker, 'action' => 'invite', 'target' => $person])->assertRedirect();
+    }
+    $this->post($friendUrl.$this->fan->id.'/friend', ['actor' => 'person:'.$this->owner->id, 'action' => 'request'])->assertRedirect();
+    $this->withSession(['marketplace_identity' => $this->fan->id])
+        ->post($circleUrl.$joined.'/members', ['actor' => $person, 'action' => 'accept'])->assertRedirect();
+    $this->post($circleUrl.$requested.'/members', ['actor' => $person, 'action' => 'join'])->assertRedirect();
+
+    $listing = \App\Models\Marketplace\Listing::create(['maker_id' => $this->maker->id, 'slug' => 'clay-bowl', 'title' => 'Clay bowl',
+        'description' => 'Handmade', 'category' => 'Ceramics', 'status' => 'approved', 'stock_quantity' => 5, 'price_cents' => 2400,
+        'images' => ['/images/marketplace/categories/ceramics.jpg']]);
+    $favorites = app(\App\Services\Marketplace\CustomerFavorites::class);
+    $favorites->setPreference($this->fan, $listing, 'saved', true);
+    $favorites->changeMaker($this->fan, $this->maker, 'add', null, false);
+    $top = route('marketplace.public.account.favorites', ['view' => 'makers']);
+    $hub = $this->get($this->network)->assertOk()
+        ->assertSee($top.'#favorite-makers', false)->assertSeeText('Accept request')->assertSeeText('Your circles');
+    expect($hub->headers->hasCacheControlDirective('no-store'))->toBeTrue()
+        ->and($hub->headers->hasCacheControlDirective('private'))->toBeTrue();
+    expect($hub->viewData('myCircles')->pluck('status', 'id')->all())
+        ->toBe([$invited => 'invited', $joined => 'member', $requested => 'requested']);
+    expect($hub->viewData('circles')->pluck('id')->all())->toBe([$founderOnly]);
+    $capture('initial', $hub);
+    $capture('invite', $this->get($circleUrl.$invited)->assertOk());
+    $capture('member', $this->get($circleUrl.$joined)->assertOk());
+    $capture('top-eight', $this->get($top)->assertOk()->assertSeeText('Your Top 8 makers')->assertSeeText('Create share link'));
+    $this->get(route('marketplace.public.account.favorites'))->assertOk()->assertSeeText('Clay bowl')->assertDontSeeText('Your Top 8 makers');
+
+    $this->post($circleUrl.$invited.'/members', ['actor' => $person, 'action' => 'accept'])->assertRedirect();
+    $capture('accepted', $this->get($circleUrl.$invited)->assertOk()->assertSeeText('Member · Jess Harper'));
+    $updated = $this->get($this->network)->assertOk()->assertDontSeeText('Review invite');
+    expect($updated->viewData('myCircles')->pluck('status', 'id')->all())
+        ->toBe([$invited => 'member', $joined => 'member', $requested => 'requested']);
+    $capture('updated', $updated);
+
+    $friendReturn = $this->post($friendUrl.$this->owner->id.'/friend', ['actor' => $person, 'action' => 'accept'])->assertRedirect();
+    expect(parse_url($friendReturn->headers->get('Location'), PHP_URL_FRAGMENT))->toBe('connections');
+    $this->withSession(['marketplace_identity' => $this->owner->id])
+        ->get(route('marketplace.public.account.notifications'))->assertOk()->assertSee($this->network.'#connections', false);
+    $ownerCircles = $this->get($this->network.'?as='.rawurlencode($person))->assertOk()->viewData('myCircles');
+    expect($ownerCircles->pluck('actor_kind')->unique()->all())->toBe(['maker'])
+        ->and($ownerCircles->pluck('status')->unique()->all())->toBe(['member']);
+    $this->withSession(['marketplace_identity' => null])->get($this->network)
+        ->assertOk()->assertDontSeeText('Your circles')->assertDontSeeText('Review invite');
+});
+
 test('shoppers choose their public timeline and can revoke posts, photos, tags and Top 8', function (): void {
     config(['marketplace.basket_design_preview' => true]);
     $url = $this->network.'/profiles/person/'.$this->fan->id;

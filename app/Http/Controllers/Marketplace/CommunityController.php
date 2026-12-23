@@ -17,6 +17,7 @@ use App\Services\Marketplace\CommunityReports;
 use App\Services\Marketplace\MakerUpdates;
 use App\Services\Marketplace\MarketCovers;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceFeed;
 use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\StudioStories;
 use App\Services\Marketplace\TopComment;
@@ -61,22 +62,31 @@ class CommunityController extends Controller
         return view('marketplace.community.feed', [...compact('viewer', 'posts', 'maker', 'market', 'cover', 'discovery'), 'authors' => $viewer ? $this->authors->postChoices($viewer) : collect()]);
     }
 
-    public function show(Request $request, int $entry)
+    public function show(Request $request, int $entry, MarketplaceFeed $feed)
     {
         $viewer = $this->access->identity($request);
-        $post = CommunityEntry::forFeed($viewer)->whereNull('parent_id')->findOrFail($entry);
-        $replies = CommunityEntry::forFeed($viewer)->where('parent_id', $post->id)->orderBy('published_at')->orderBy('id')->paginate(self::COMMENTS_PER_PAGE);
+        $post = CommunityEntry::forFeed($viewer)->whereNull('parent_id')->find($entry);
+        $position = $feed->returnPosition($request->query());
+        if (! $post) {
+            abort_if($request->expectsJson(), 404);
+
+            return $this->unavailable($viewer, $position);
+        }
+        $replies = CommunityEntry::forFeed($viewer)->where('parent_id', $post->id)->orderBy('published_at')->orderBy('id')
+            ->paginate(self::COMMENTS_PER_PAGE)->appends($position);
 
         $top = TopComment::thread($post->id, $viewer);
 
-        return view('marketplace.community.thread', [...compact('viewer', 'post', 'replies', 'top'), 'authors' => $viewer ? $this->authors->choices($viewer) : collect()]);
+        return view('marketplace.community.thread', [...compact('viewer', 'post', 'replies', 'top', 'position'), 'authors' => $viewer ? $this->authors->choices($viewer) : collect()]);
     }
 
-    public function permalink(Request $request, int $entry)
+    public function permalink(Request $request, int $entry, MarketplaceFeed $feed)
     {
         $viewer = $this->access->identity($request);
         if (! $request->wantsJson()) {
-            return $this->returnToEntry(CommunityEntry::visible()->forParticipant($viewer)->findOrFail($entry), $viewer);
+            $item = CommunityEntry::visible()->forParticipant($viewer)->find($entry);
+
+            return $item ? $this->returnToEntry($item, $viewer) : $this->unavailable($viewer, $feed->returnPosition($request->query()));
         }
 
         // The viewer shares a post's visibility, reactions and moderated discussion.
@@ -108,6 +118,12 @@ class CommunityController extends Controller
                 'url' => route('marketplace.public.community.permalink', $reply->id),
             ]),
         ])->header('Cache-Control', 'private, no-store')->header('Vary', 'Accept');
+    }
+
+    private function unavailable(?Identity $identity, array $position)
+    {
+        return response()->view('marketplace.community.unavailable', compact('identity', 'position'), 404)
+            ->header('Cache-Control', 'private, no-store');
     }
 
     private function returnToEntry(CommunityEntry $item, ?Identity $viewer)

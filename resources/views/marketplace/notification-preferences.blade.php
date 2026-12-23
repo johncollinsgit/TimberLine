@@ -36,14 +36,21 @@
             <section class="alert-row alert-card" aria-label="Alerts for this video">
                 <div>
                     <h2>{{ $video->title }}</h2>
-                    <p>{{ $videoMuted ? 'Muted for this video' : ($identity->video_notices_muted_at ? 'All video alerts are off' : 'Video alerts on') }}</p>
+                    @if($identity->video_notices_muted_at)
+                        <p>All video alerts are off</p>
+                        @if($videoMuted)<p>This video is also muted</p>@endif
+                    @else
+                        <p>{{ $videoMuted ? 'Muted for this video' : 'Video alerts on' }}</p>
+                    @endif
                 </div>
-                <form method="post" action="{{ route('marketplace.public.account.notifications.video-alerts') }}">
-                    @csrf
-                    <input type="hidden" name="video" value="{{ $video->id }}">
-                    <input type="hidden" name="view" value="video">
-                    <button class="button {{ $videoMuted ? 'secondary' : '' }}" name="enabled" value="{{ $videoMuted ? 1 : 0 }}">{{ $videoMuted ? 'Unmute this video' : 'Mute this video' }}</button>
-                </form>
+                @if($videoMuted || !$identity->video_notices_muted_at)
+                    <form method="post" action="{{ route('marketplace.public.account.notifications.video-alerts') }}">
+                        @csrf
+                        <input type="hidden" name="video" value="{{ $video->id }}">
+                        <input type="hidden" name="view" value="video">
+                        <button class="button {{ $videoMuted ? 'secondary' : '' }}" name="enabled" value="{{ $videoMuted ? 1 : 0 }}">{{ $videoMuted ? 'Unmute this video' : 'Mute this video' }}</button>
+                    </form>
+                @endif
             </section>
         @else
             <p class="alert-card">This video is unavailable.</p>
@@ -59,6 +66,13 @@
                 @csrf
                 <button class="button secondary" name="enabled" value="{{ $identity->video_notices_muted_at ? 1 : 0 }}">{{ $identity->video_notices_muted_at ? 'Turn on video alerts' : 'Turn off video alerts' }}</button>
             </form>
+        </section>
+        <section class="alert-row alert-card" aria-labelledby="market-alert-title">
+            <div>
+                <h2 id="market-alert-title">Market alerts</h2>
+                <p>Email and text</p>
+            </div>
+            <a class="button secondary" aria-label="Manage market email and text alerts" href="{{ route('marketplace.public.plus.preferences') }}">Manage</a>
         </section>
         <section class="alert-card" aria-labelledby="muted-videos-title">
             <h2 id="muted-videos-title">Muted videos</h2>
@@ -80,10 +94,6 @@
                 </ul>
             @endif
             {{ $muted->links('marketplace.partials.pagination') }}
-        </section>
-        <section class="alert-row alert-card" aria-labelledby="text-alert-title">
-            <h2 id="text-alert-title">Text alerts</h2>
-            <a class="button secondary" href="{{ route('marketplace.public.plus.preferences') }}">Manage text alerts</a>
         </section>
     @endif
 </div>

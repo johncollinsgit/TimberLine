@@ -10,8 +10,8 @@
 .watch-actions svg{fill:none}
 .watch-actions button[aria-pressed=true] svg{fill:currentColor}
 .watch-actions button[aria-pressed=true],.watch-library button[aria-expanded=true]{color:#fffdfa;background:#244d3b;border-color:#244d3b}
-.watch-library label{display:inline-flex;align-items:center;gap:.5rem;margin:0;font-size:.95rem;cursor:pointer}
-.watch-library input[type=checkbox]{width:1.1rem;height:1.1rem;margin:0;accent-color:#244d3b}
+.watch-library label{display:inline-flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:.5rem;min-height:44px;margin:0;font-size:.95rem;cursor:pointer}
+.watch-library input[type=checkbox]{flex:none;min-height:0;width:1.1rem;height:1.1rem;margin:0;accent-color:#244d3b}
 .watch-library small,.watch-library p{font-size:.9rem}
 .watch-library [role=status]:empty{display:none}
 .watch-library .watch-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(26rem,100%),1fr));gap:.65rem 1rem;list-style:none;margin:.85rem 0;padding:0}
@@ -22,7 +22,9 @@
 .watch-library progress{accent-color:#ad552e;width:100%;height:.4rem}
 .watch-library .watch-controls{gap:.4rem}
 .watch-library .watch-controls button{padding:.45rem .65rem;font-size:.9rem;min-width:40px;justify-content:center}
-.watch-library .watch-clear,.watch-actions .watch-reset{padding:.2rem;border:none;text-decoration:underline;text-underline-offset:.2rem}
+.watch-library [data-watch-manage-blocks]{min-height:44px}
+.watch-library details > summary,.watch-library .watch-clear{min-height:44px}
+.watch-actions .watch-reset{padding:.2rem;border:none;text-decoration:underline;text-underline-offset:.2rem}
 .watch-next{padding:1rem 0;margin-top:1.3rem;border-block:1px solid var(--line)}
 .watch-next span{font-size:.9rem}
 .watch-suggestions{margin:2rem 0}
@@ -44,22 +46,26 @@
     </div>
     <p role="status" data-watch-status></p>
     <section id="watch-queue" hidden>
-        <h2>Watch later</h2>
-        <p data-queue-empty>Use Watch later on any video to build a queue. You choose when to play the next one.</p>
+        <h2 class="sr-only">Watch later</h2>
+        <p data-queue-empty>Save videos to watch later.</p>
         <ol class="watch-list" data-list="queue"></ol>
     </section>
     <section id="watch-resume" hidden>
-        <h2>Continue watching</h2>
+        <h2 class="sr-only">Continue watching</h2>
         <ol class="watch-list" data-list="resume"></ol>
     </section>
     <details>
         <summary>Storage and privacy</summary>
-        <p>Saved videos stay in this browser.
+        <p>Saved videos and playback positions stay in this browser. Playback positions expire after 30 days.
             @if($scope === 'guest')
-                Other guests using this browser can see them.
+                Other guests using this browser can see this list.
             @endif
-            We check the video IDs against the current catalog when you open Watch. Playback positions stay on this device for up to 30 days. Turn off “Remember my place” to delete them. Videos on YouTube follow YouTube’s own playback settings.
         </p>
-        <button type="button" class="watch-clear" data-watch-clear>Clear saved videos and positions</button>
+        <div class="watch-controls">
+            @if($scope !== 'guest')
+                <a class="button secondary compact" data-watch-manage-blocks href="{{ route('marketplace.public.social.hub') }}#connections">Manage blocks</a>
+            @endif
+            <button type="button" class="watch-clear" data-watch-clear>Clear saved videos and positions</button>
+        </div>
     </details>
 </section>

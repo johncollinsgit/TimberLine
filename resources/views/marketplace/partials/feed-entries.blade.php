@@ -1,3 +1,4 @@
+@php($storyPosition = array_filter(['feed' => $following ? 'following' : null, 'posts' => $feedPage > 1 ? $feedPage : null, 'after' => $feedCursor]))
 @foreach($posts as $post)
     @continue(($basketPreview ?? false) && $post['kind'] === 'video' && !$post['record']->isPlayable())
     @if($post['kind'] === 'community')

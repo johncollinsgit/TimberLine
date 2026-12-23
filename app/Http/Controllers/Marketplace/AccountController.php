@@ -76,6 +76,10 @@ class AccountController extends Controller
                 }
             }
         }
+        if ($identity && ! $joining && $role === 'customer' && ! $request->hasAny(['maker', 'security'])
+            && ($browsePage = MemberSession::browseReturn($intent))) {
+            return $browsePage;
+        }
         $organizerInvitation = $joining && $role === 'market' && in_array($request->query('via'), [OrganizerInvites::LINK['via'], 'organizer_invite'], true)
             && ! $request->hasAny(['claim_market', 'action']);
         if ($organizerInvitation && ! $identity) {
@@ -94,6 +98,10 @@ class AccountController extends Controller
             unset($intent['role']);
 
             return redirect()->route('marketplace.public.organizer.setup', $intent);
+        }
+        if ($identity && ! $joining && $role === 'customer' && ! $request->hasAny(['maker', 'security'])
+            && ($favorites = MemberSession::favoritesReturn($intent['return_to'] ?? null))) {
+            return $favorites;
         }
         $shops = $identity ? $workspaces->owned($identity) : collect();
         $makerHome = $identity ? $workspaces->home($identity, $shops) : null;

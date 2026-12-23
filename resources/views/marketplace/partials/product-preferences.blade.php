@@ -2,7 +2,8 @@
     @if($identity)
         @foreach(['liked' => ['Like product', 'Unlike product'], 'saved' => ['Save product', 'Unsave product']] as $kind => $labels)
             @php($active = $preferences->contains($kind))
-            <form data-product-choice method="post" action="{{ route('marketplace.public.product.preference', ['slug' => $listing->slug, 'kind' => $kind]) }}">
+            <form data-product-choice method="post" action="{{ route('marketplace.public.product.preference', ['slug' => $listing->slug, 'kind' => $kind]) }}"
+                data-choice-login="{{ route('marketplace.public.account', ['role' => 'customer', 'return_item' => $listing->id]) }}">
                 @csrf
                 <input type="hidden" name="selected" value="{{ $active ? 0 : 1 }}">
                 <button class="button secondary" aria-pressed="{{ $active ? 'true' : 'false' }}" data-off="{{ $labels[0] }}" data-on="{{ $labels[1] }}">{{ $labels[$active ? 1 : 0] }}</button>

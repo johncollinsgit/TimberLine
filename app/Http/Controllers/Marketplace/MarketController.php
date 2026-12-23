@@ -118,8 +118,14 @@ class MarketController extends Controller
     public function follow(Request $request, string $venue, MarketplaceAccess $access, MarketFollows $follows)
     {
         $profile = $follows->profile($venue) ?? abort(404);
-        $request->validate(['following' => 'required|boolean']);
+        $fromFeed = $request->input('feed') === 'following';
+        $data = $request->validate(['following' => 'required|boolean', 'date' => 'required_if:feed,following|integer|min:1']);
         $member = $access->identity($request);
+        if (! $member && $fromFeed) {
+            abort_if($request->expectsJson(), 403);
+
+            return \App\Services\Marketplace\MemberSession::orderSignIn('following')->setStatusCode(303);
+        }
         if (! $member) {
             $request->session()->put('mm_follow_venue', ['slug' => $venue, 'expires' => now()->addMinutes(30)->timestamp]);
 
@@ -127,7 +133,15 @@ class MarketController extends Controller
                 ->with('status', 'Sign in to follow '.$profile['name'].'.');
         }
         $following = $request->boolean('following');
+        if ($fromFeed && $following) {
+            $follows->confirmSuggestion($venue, (int) $data['date']);
+        }
         $follows->set($member, $venue, $following);
+
+        if ($fromFeed) {
+            return $request->expectsJson() ? response()->json(['selected' => $following])->header('Cache-Control', 'private, no-store')
+                : redirect()->route('marketplace.public.stories', ['feed' => 'following'], 303)->withFragment('feed');
+        }
 
         return redirect()->to($profile['url'])->with('status', ($following ? 'Following ' : 'Unfollowed ').$profile['name'].'.');
     }

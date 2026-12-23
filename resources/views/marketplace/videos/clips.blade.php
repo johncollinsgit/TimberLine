@@ -1,5 +1,10 @@
 @extends('marketplace.layout')
 @section('title', $videos->first()?->title ?? 'Shorts')
+@if(request()->routeIs('marketplace.public.watch.show') && !request()->filled('cursor') && ($firstClip = $videos->first()))
+    @section('public-share')
+        @include('marketplace.videos.share-preview', ['sharedVideo' => $firstClip])
+    @endsection
+@endif
 @section('body-mode', 'shorts-viewer')
 @section('theme-color', '#000000')
 @section('hide-footer', 'yes')

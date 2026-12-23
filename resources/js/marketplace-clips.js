@@ -8,6 +8,7 @@ import {mountTranscript} from './marketplace-transcript.js';
 import {shortsPlayback} from './marketplace-shorts-playback.js';
 import {rememberClipLogin, watchArrival} from './marketplace-product-return.js';
 import {bindProductTag, openClipShop, rememberClipProduct, takeClipProduct} from './marketplace-clip-products.js';
+import {restoreClipComment} from './marketplace-clip-community.js';
 
 const icons = {
     share:'M14 9V4L22 12L14 20V15Q7 15 2 21Q2 10 14 9Z',
@@ -224,15 +225,17 @@ export function mountClips(root, recordPlay) {
         const saved = panel && position?.clip === frame.dataset.clipId && position.edition === frame.dataset.clipEdition
             && Number.isFinite(position.time) && position.time >= 0 ? position : null;
         const player=prepare(frame,prior ? null : visit?.time ?? saved?.time ?? params.get('t'));
-        if (visit) {
+        if (visit || panel === 'shop') {
+            if (!visit) rememberAddress(frame);
             const sheet = frame.querySelector('[data-sheet="shop"]');
             sheet.showModal();
-            openClipShop(sheet, visit.tag, true);
+            openClipShop(sheet, visit?.tag ?? saved?.tag);
             if (automatic() && !document.hidden) player?.loadPaused();
-            sheet.toggleAttribute('data-resume-tag', visit.resume);
+            const resumeFromShop = Boolean((visit ?? saved)?.resume);
+            sheet.toggleAttribute('data-resume-tag', resumeFromShop);
             sheet.addEventListener('close', () => {
                 sheet.removeAttribute('data-resume-tag');
-                if (visit.resume && automatic() && !document.hidden && frames[current] === frame) player?.play();
+                if (resumeFromShop && automatic() && !document.hidden && frames[current] === frame) player?.play();
             }, {once:true});
         } else if (panel) {
             // Return to the requested control without posting, liking or sending a report.
@@ -279,6 +282,7 @@ export function mountClips(root, recordPlay) {
 
     function register(frame) {
         mountStoryActions(frame);
+        restoreClipComment(frame);
         const i=frames.length;
         ids.add(frame.dataset.clipId);
         frames.push(frame);
@@ -302,7 +306,17 @@ export function mountClips(root, recordPlay) {
             panel.showModal();
             // Keep the active Short in place when native focus scrolls its parent.
             if (list.scrollTop !== frame.offsetTop) list.scrollTop = frame.offsetTop;
-            if (which==='shop') openClipShop(panel, productId);
+            if (which==='shop') {
+                const video = frame.querySelector('video[data-watch-player]');
+                const playing = Boolean(video && !video.paused);
+                if (playing) video.pause();
+                panel.toggleAttribute('data-resume-tag', playing);
+                panel.addEventListener('close', () => {
+                    panel.removeAttribute('data-resume-tag');
+                    if (playing && frames[current] === frame && !document.hidden) video.play().catch(() => {});
+                }, {once:true});
+                openClipShop(panel, productId);
+            }
             return panel;
         };
         bindProductTag(frame,open);
@@ -475,7 +489,7 @@ export function mountClips(root, recordPlay) {
             const frame = frames[current];
             const visit = takeClipProduct(frame, true);
             const sheet = frame?.querySelector('[data-sheet="shop"][open]');
-            if (visit && sheet) openClipShop(sheet, visit.tag, true);
+            if (visit && sheet) openClipShop(sheet, visit.tag);
         }
         restore();
     });

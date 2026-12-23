@@ -2,11 +2,15 @@
 
 use App\Http\Controllers\Marketplace\CustomerFavoritesController;
 use App\Http\Controllers\Marketplace\NotificationController;
+use App\Services\Marketplace\CustomerFavorites;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/shop/store/{selection}/save', [\App\Http\Controllers\Marketplace\SelectedCatalogController::class, 'save'])->whereNumber('selection')->middleware('throttle:90,1')->name('selected-catalog.save');
 Route::post('/maker/{id}/selected-catalog/{selection}/fulfillment', [\App\Http\Controllers\Marketplace\SelectedCatalogController::class, 'enableOrders'])->whereNumber(['id', 'selection'])->middleware('throttle:12,1')->name('selected-catalog.fulfillment');
 Route::get('/account/favorites', [CustomerFavoritesController::class, 'index'])->name('account.favorites');
+Route::delete('/account/favorites/{kind}/{id}', [CustomerFavoritesController::class, 'removeSave'])
+    ->whereIn('kind', CustomerFavorites::SAVED_KINDS)->where('id', '[1-9][0-9]{0,17}')
+    ->middleware('throttle:90,1')->name('account.favorites.remove');
 Route::get('/account/notifications', [NotificationController::class, 'index'])->name('account.notifications');
 Route::get('/account/notifications/preferences', [NotificationController::class, 'preferences'])->name('account.notifications.preferences');
 Route::get('/account/notifications/counts', [NotificationController::class, 'counts'])->middleware('throttle:60,1,mm-inbox-counts')->name('account.notifications.counts');

@@ -1,5 +1,8 @@
 @extends('marketplace.layout')
 @section('title', $market->name)
+@section('public-share')
+    @include('marketplace.partials.market-date-share', ['sharedDate' => $market, 'shareCover' => app(\App\Services\Marketplace\MarketCovers::class)->display($market, 'card')])
+@endsection
 @if($basketPreview ?? false)
     @push('head')<link rel="stylesheet" href="/images/marketplace/basket/event.css">@endpush
 @endif

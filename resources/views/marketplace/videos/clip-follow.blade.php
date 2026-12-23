@@ -1,6 +1,7 @@
 @if($clipViewer ?? null)
     @php($isFollowed = in_array($video->maker_id, $followedMakers, true))
-    <form class="clip-choice" data-clip-choice method="post" action="{{ route('marketplace.public.maker.follow', $video->maker->slug) }}">
+    <form class="clip-choice" data-clip-choice method="post" action="{{ route('marketplace.public.maker.follow', $video->maker->slug) }}"
+        data-choice-login="{{ route('marketplace.public.account', ['role' => 'customer', 'return_clip' => $video->id.'-follow']) }}">
         @csrf
         <input type="hidden" name="following" value="{{ $isFollowed ? 0 : 1 }}">
         <button type="submit" aria-pressed="{{ $isFollowed ? 'true' : 'false' }}" data-off="Follow" data-on="Following"

@@ -56,6 +56,10 @@
 .story-thread [data-top-link][hidden] { display:none }
 .story-thread .thread-back { display:inline-flex; gap:3px; align-items:center; min-height:44px; font-weight:600; font-size:15px; color:#334d38; text-decoration:none }
 .thread-back .mh-icon { transform:rotate(180deg); stroke-width:2.6 }
+.story-thread .thread-return { position:sticky; top:8px; z-index:2; padding-inline:10px; margin-bottom:8px; border:1px solid var(--line); border-radius:10px; background:var(--white) }
+.story-thread:has(.thread-return) #comments { scroll-margin-block-start:44px }
+.discussion-unavailable h1 { margin-bottom:14px; font-size:clamp(1.55rem,4vw,2rem) }
+.discussion-unavailable .button { min-height:44px; padding:10px 16px }
 .story-thread > .community-entry { margin:0; padding:14px 14px 2px; border-radius:16px }
 .community-byline .thread-market { display:inline-grid; place-items:center; background:#f6ecda; color:#82482c }
 .story-thread > .community-entry > .community-actions { margin:0; padding:0; display:flex; align-items:center; justify-content:space-around; gap:0 }

@@ -1,5 +1,15 @@
 @extends('marketplace.layout')
 @section('title', $listing->title ?: 'Untitled product')
+@unless(isset($previewBack))
+@section('public-share')
+    @include('marketplace.partials.share-preview', ['share' => [
+        'title' => $listing->title.(filled($listing->variant_label) ? ' · '.$listing->variant_label : ''),
+        'description' => filled($listing->description) ? $listing->description : 'From '.$listing->maker->name.'.',
+        'url' => route('marketplace.public.product', $listing->slug),
+        'images' => $listing->images ?? [],
+    ]])
+@endsection
+@endunless
 @section('content')
 @php($productPreview = isset($previewBack))
 @php($productPhotos = $productPreview ? $listing->editorImages() : ($listing->images ?? []))

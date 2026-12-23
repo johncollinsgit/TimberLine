@@ -10,6 +10,7 @@ use App\Models\Marketplace\Maker;
 use App\Services\Marketplace\CustomerFavorites;
 use App\Services\Marketplace\EditorialShopCatalog;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MemberSession;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -19,9 +20,13 @@ class CustomerFavoritesController extends Controller
 
     public function index(Request $request)
     {
+        $requested = match ($request->query('view')) {
+            'saved', 'liked', 'makers' => $request->query('view'),
+            default => null,
+        };
         $identity = $this->access->identity($request);
         if (! $identity) {
-            return redirect()->route('marketplace.public.account');
+            return MemberSession::orderSignIn($requested ? 'favorites-'.$requested : 'favorites');
         }
         $list = CustomerTopEight::find($identity->id);
         $savedReferralIds = $this->favorites->savedReferralIds($identity);
@@ -34,20 +39,25 @@ class CustomerFavoritesController extends Controller
         $selections = $this->favorites->savedSelections($identity, $aliases)->orderBy('title')->paginate(8, ['*'], 'selections')->withQueryString();
         $taggedProducts = $this->favorites->savedTags($identity)->whereNotIn('id', $aliases->keys())->latest('id')->paginate(8, ['*'], 'tags')->withQueryString();
         $savedReferrals = $savedReferralIds->map(fn (int $id) => $referrals->get($id))->filter()->values();
-        $savedCount = $saved->total() + $selections->total() + $taggedProducts->total() + $savedReferrals->count();
-        $view = match ($request->query('view')) {
-            'makers' => 'makers',
-            'liked' => 'liked',
-            'saved' => 'saved',
-            default => $savedCount ? 'saved' : ($liked->total() ? 'liked' : ($makers->isNotEmpty() ? 'makers' : 'saved')),
-        };
+        $unavailable = $this->favorites->unavailableSaves($identity, $savedReferrals->pluck('preference_id'));
+        $savedCount = $saved->total() + $selections->total() + $taggedProducts->total() + $savedReferrals->count() + $unavailable->total();
+        $view = $requested ?? ($savedCount ? 'saved' : ($liked->total() ? 'liked' : ($makers->isNotEmpty() ? 'makers' : 'saved')));
 
         return response()->view('marketplace.customer-favorites', [
-            ...compact('view', 'makers', 'saved', 'liked', 'savedCount', 'selections', 'taggedProducts', 'savedReferrals'),
+            ...compact('view', 'makers', 'saved', 'liked', 'savedCount', 'selections', 'taggedProducts', 'savedReferrals', 'unavailable'),
             'shareKey' => $list?->share_key,
             'shopIdentity' => $identity,
             'savedReferralIds' => $savedReferralIds,
         ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function removeSave(Request $request, string $kind, int $id)
+    {
+        $identity = $this->access->identity($request);
+        abort_unless($identity, 403);
+        $this->favorites->removeSave($identity, $kind, $id);
+
+        return to_route('marketplace.public.account.favorites', ['view' => 'saved'], 303)->withFragment('saved-products');
     }
 
     public function preference(Request $request, string $slug, string $kind)

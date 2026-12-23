@@ -15,6 +15,7 @@ use Illuminate\Pagination\Cursor;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class MarketplaceFeed
 {
@@ -27,6 +28,32 @@ class MarketplaceFeed
     private const FIRST_INVITE = 12;
 
     private const INVITE_INTERVAL = 24;
+
+    /** Restore an ordinary feed URL. The cursor supplies position, never visibility. */
+    public function returnPosition(array $query): array
+    {
+        $following = ($query['feed'] ?? null) === 'following';
+        $position = $following ? ['feed' => 'following'] : [];
+        $page = filter_var($query['posts'] ?? null, FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 2, 'max_range' => intdiv(PHP_INT_MAX, self::PAGE_SIZE)],
+        ]);
+        $cursor = $following ? ($query['after'] ?? null) : null;
+        if ($cursor !== null) {
+            try {
+                $this->followingCursor($cursor);
+            } catch (NotFoundHttpException) {
+                return $position;
+            }
+        }
+        if ($page !== false) {
+            $position['posts'] = $page;
+        }
+        if ($cursor !== null) {
+            $position['after'] = $cursor;
+        }
+
+        return $position;
+    }
 
     /** Resolve the first-visit feature from active public records. No demo prices, IDs or dates. */
     public function welcome(): ?array
@@ -86,11 +113,15 @@ class MarketplaceFeed
         return compact('after', 'slot', 'image', 'caption');
     }
 
-    public function firstFollows(Identity $viewer, string $term): Collection
+    public function suggestionTown(Identity $viewer): string
+    {
+        return trim((string) DB::table('marketplace_customer_profiles')->where('identity_id', $viewer->id)->value('town'));
+    }
+
+    public function firstFollows(Identity $viewer, string $term, ?string $town = null): Collection
     {
         // Rank by the member's town without placing it in a link or returning it to the browser.
-        $town = $term === '' ? trim((string) DB::table('marketplace_customer_profiles')
-            ->where('identity_id', $viewer->id)->value('town')) : '';
+        $town = $term === '' ? ($town ?? $this->suggestionTown($viewer)) : '';
         $following = DB::table('marketplace_maker_follows')->select('maker_id')->where('identity_id', $viewer->id);
         $makers = app(PublicDiscovery::class)->matchingMakers($term)
             ->when($term === '', fn ($query) => $query->whereNotIn('id', $following))
@@ -99,9 +130,7 @@ class MarketplaceFeed
         // A stable daily place for a newly opened local shop, independent of ads and reviews.
         $new = null;
         if ($town !== '') {
-            $window = [now()->subDays(30), now()];
-            $local = (clone $makers)->whereRaw('lower(city) = lower(?)', [$town])
-                ->whereBetween('approved_at', $window)->whereBetween('created_at', $window);
+            $local = (clone $makers)->whereRaw('lower(city) = lower(?)', [$town])->recentlyOpened();
             $count = $local->count();
             if ($count) {
                 $offset = (intdiv(now()->timestamp, 86400) + $viewer->id) % $count;
