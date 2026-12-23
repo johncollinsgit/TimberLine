@@ -101,6 +101,53 @@ test('each paid group names the method on buyer and maker receipts even with no 
     ['pickup:42', 'Pickup order confirmed', 'New order for pickup'],
 ]);
 
+test('pickup receipts show only the agreed current venue and leave private instructions in the order', function (string $case) {
+    config(['marketplace.profile' => 'markets', 'marketplace.basket_design_preview' => true]);
+    $this->travelTo(now()->startOfSecond());
+    $location = \App\Models\Marketplace\PickupLocation::create(['name' => 'Fern Studio', 'address' => '100 Test Road, Suite 8',
+        'instructions' => 'Private instructions', 'shopify_location_gid' => 'eb:pickup:fern', 'active' => true]);
+    $group = 'pickup:'.$location->id;
+    $this->checkout->update(['group_key' => $group, 'snapshot' => [...$this->checkout->snapshot,
+        'pickup' => $location->only('id', 'name', 'address', 'instructions')]]);
+    $this->order->update(['group_key' => $group, 'shipping_cents' => 0, 'total_cents' => 8644]);
+    $studio = str_starts_with($case, 'studio');
+    if (! $studio) {
+        $date = \App\Models\Marketplace\Market::create(['name' => 'Spring Market', 'slug' => 'spring-market',
+            'address' => '12 Main Street, Easley', 'pickup_location_id' => $location->id,
+            'starts_at' => now()->addDays(3), 'ends_at' => now()->addDays(3)->addHours(4),
+            'timezone' => 'America/New_York', 'status' => 'published', 'created_by' => \App\Models\User::factory()->create()->id]);
+        foreach ([$this->line, $this->otherLine] as $line) {
+            \App\Models\Marketplace\EventPickupLine::create(['order_line_id' => $line->id, 'market_id' => $date->id,
+                'status' => 'reserved', 'organizer_assignment_id' => 1, 'organizer_identity_id' => $this->owner->id,
+                'terms' => ['market_id' => $date->id, 'market' => $date->name, 'address' => $date->address,
+                    'starts_at' => $date->starts_at->toIso8601String(), 'ends_at' => $date->ends_at->toIso8601String(),
+                    'timezone' => $date->timezone, 'booth_at_selection' => 'Old booth Q4'],
+                'private_details' => ['customer_request' => 'Private notes'], 'reminder_at' => now()->addDays(2), 'resolve_at' => now()->addDays(5)]);
+        }
+    }
+    $this->emails->paid($this->order);
+    if ($case === 'event moved') {
+        $date->update(['address' => 'New unconfirmed address']);
+    } elseif ($case === 'studio moved') {
+        $location->update(['name' => 'New unconfirmed address']);
+    }
+    expect($this->emails->run())->toBe(3)->and($this->emails->run())->toBe(0);
+    foreach ($this->transport->messages() as $sent) {
+        $mail = $sent->getOriginalMessage();
+        foreach ([$mail->getHtmlBody(), $mail->getTextBody()] as $content) {
+            expect($content)->not->toContain('Private instructions', 'Old booth Q4', 'Private notes', 'New unconfirmed address');
+            if ($case === 'event') {
+                expect($content)->toContain($date->name, $date->pickupWindow(), $date->address)->not->toContain('Fern Studio');
+            } elseif ($case === 'studio') {
+                expect($content)->toContain($location->name, $location->address)->not->toContain('Spring Market');
+            } else {
+                expect($content)->not->toContain('Spring Market', '12 Main Street', 'Fern Studio', '100 Test Road');
+            }
+        }
+    }
+    Http::assertNothingSent();
+})->with(['event', 'studio', 'event moved', 'studio moved']);
+
 test('receipts wait for review if the checkout no longer agrees with the saved delivery method', function () {
     $this->emails->paid($this->order);
     $this->checkout->update(['group_key' => 'pickup:45']);

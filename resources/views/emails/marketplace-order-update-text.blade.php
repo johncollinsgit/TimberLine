@@ -1,7 +1,15 @@
 {!! \App\Services\Marketplace\MarketplaceMailBrand::name() !!} · {!! $receipt['number'] !!}
 {{ $heading }}
 
-{{ $summary }}
+@if(isset($receipt['pickup_place']) && in_array($receipt['kind'], ['paid', 'ready'], true))
+{!! $receipt['pickup_place']['name'] !!}
+@if(filled($receipt['pickup_place']['when'] ?? null))
+{!! $receipt['pickup_place']['when'] !!}
+@endif
+{!! $receipt['pickup_place']['address'] !!}
+
+@endif
+{!! $summary !!}
 
 @include('emails.partials.marketplace-order-items-text', ['items' => $receipt['items']])
 
