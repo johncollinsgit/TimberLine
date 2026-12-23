@@ -7,6 +7,7 @@ use App\Http\Controllers\Marketplace\MakerController;
 use App\Http\Controllers\Marketplace\MakerConversationController;
 use App\Http\Controllers\Marketplace\MakerVideoController;
 use App\Http\Controllers\Marketplace\MakerVideoUploadController;
+use App\Http\Controllers\Marketplace\OpeningController;
 use App\Http\Controllers\Marketplace\OperatorController;
 use App\Http\Controllers\Marketplace\ProductReviewController;
 use App\Http\Controllers\Marketplace\ShopifyWebhookController;
@@ -27,6 +28,8 @@ require __DIR__.'/marketplace-banners.php';
 if (config('marketplace.host')) {
     Route::domain(config('marketplace.host'))->middleware(MarketplacePublicHost::class)->name('marketplace.public.')->group(function (): void {
         Route::get('/', [StorefrontController::class, 'home'])->name('home');
+        Route::get('/early-access', [OpeningController::class, 'show'])->name('opening');
+        Route::post('/early-access', [OpeningController::class, 'signup'])->middleware('throttle:6,10,mm-opening')->name('opening.signup');
         Route::get('/stories', [StorefrontController::class, 'index'])->name('stories');
         Route::post('/stories/town', [\App\Http\Controllers\Marketplace\CustomerProfileController::class, 'saveTown'])
             ->middleware('throttle:12,1,mm-following-town')->name('stories.town');
@@ -386,6 +389,7 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     Route::get('/returns', [\App\Http\Controllers\Marketplace\MakerReturnController::class, 'operations'])->name('returns');
     Route::get('/launch', [\App\Http\Controllers\Marketplace\LaunchController::class, 'show'])->name('launch');
     Route::post('/launch', [\App\Http\Controllers\Marketplace\LaunchController::class, 'activate'])->name('launch.activate');
+    Route::post('/launch/announcement', [OpeningController::class, 'update'])->name('launch.announcement');
     Route::post('/launch/receipt', [\App\Http\Controllers\Marketplace\LaunchController::class, 'receipt'])->name('launch.receipt');
     Route::post('/launch/funds', [\App\Http\Controllers\Marketplace\LaunchController::class, 'funds'])->middleware('throttle:3,5,mm-funds-check')->name('launch.funds');
     Route::post('/launch/pause', [\App\Http\Controllers\Marketplace\LaunchController::class, 'pause'])->name('launch.pause');

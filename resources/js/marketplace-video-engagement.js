@@ -14,8 +14,9 @@ export async function recordPlay(stage) {
         const response = await fetch(url, {method: 'POST', headers: headers(), credentials: 'same-origin', redirect: 'error'});
         const count = response.headers.get('X-Video-Views');
         if (!response.ok || !count || !/^\d+$/.test(count)) return;
-        const views = container?.querySelector('[data-video-views]');
-        if (views) views.textContent = format.format(Number(count)) + (count === '1' ? ' view' : ' views');
+        container?.querySelectorAll('[data-video-views]').forEach(views => {
+            views.textContent = format.format(Number(count)) + (count === '1' ? ' view' : ' views');
+        });
     } catch { /* Playback still works without analytics. */ }
 }
 

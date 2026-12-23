@@ -33,6 +33,10 @@
 /* Fill portrait screens without stretching the film. The viewer's Fit
    control can still switch to the complete frame when preferred. */
 .clip-room .clip-screen :is(.mm-portrait-film,.is-vertical):not(:fullscreen) :is(video[data-watch-player],.film-cover img){object-fit:cover}
+/* Tall phones cut off titles burned into the left and right edges of a 9:16 film. */
+@media (max-aspect-ratio:1/2) {
+    .clip-room .clip-screen :is(.mm-portrait-film,.is-vertical):not(:fullscreen) :is(video[data-watch-player],.film-cover img){object-fit:contain}
+}
 .clip-screen .mm-ready.mm-sleep:not(:fullscreen):after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(to right,#f6af54 var(--played,0%),#ffffff30 var(--played,0%));pointer-events:none;z-index:6}
 .clip-screen .market-film-stage.mm-ready:not(:fullscreen,.mm-docked) video[data-watch-player]{touch-action:pan-y}
 .clip-screen .mm-ready:not(:fullscreen) .mm-captions{bottom:max(26%,calc(var(--clip-bottom) + 64px))}
@@ -72,6 +76,12 @@
 }
 .clip-credit .clip-maker {display:flex;align-items:center}
 .clip-credit .clip-maker .craft-avatar {position:absolute;left:0;top:50%;transform:translateY(-50%)}
+.clip-room .clip-label .clip-numbers {
+    display:flex;align-items:center;flex-basis:100%;flex-wrap:wrap;column-gap:6px;
+    font:500 12px/1.35 var(--sans);color:#f1f0e9;text-shadow:0 1px 4px #000;
+}
+.clip-room .clip-label .clip-numbers .video-views {margin:0;font:inherit;opacity:1}
+.clip-numbers .video-views::before {content:'·';padding-right:6px}
 .clip-credit strong,.clip-room button.clip-name {overflow:hidden;text-overflow:ellipsis}
 .clip-room .clip-credit button.clip-name {
     display:block;text-align:left;font-weight:500;margin:0;padding:0;border:none;background:none;min-height:0
@@ -153,6 +163,8 @@
     .clip-room .clip-label {column-gap:4px;padding-left:6px;padding-right:4px}
     .clip-room .clip-tools {--gap:0px}
     .clip-credit {padding-left:36px}
+    .clip-room .clip-label .clip-numbers {flex-basis:calc(100% + 36px);margin-left:-36px;margin-top:4px}
+    .clip-room .clip-credit .clip-maker .craft-avatar {top:17px}
     .clip-room .clip-maker .craft-avatar {width:31px;height:31px}
     .clip-credit .clip-maker,.clip-room .clip-credit button.clip-name {font-size:13px}
 }

@@ -24,6 +24,7 @@ class LaunchController extends Controller
         unset($choice);
 
         return response()->view('marketplace.launch', [
+            'opening' => app(\App\Services\Marketplace\OpeningAnnouncement::class)->status(),
             'choices' => $choices, 'selected' => $launch->selection($settings), 'revision' => $launch->revision($settings),
             'reviewedAt' => now()->timezone(config('marketplace.timezone', 'America/New_York')),
             'funds' => $native && $funds->required() ? $funds->status() : null,
