@@ -24,6 +24,8 @@ class MemberSession
 
     public const PAYOUT_RETURN = 'mm_payout_return';
 
+    public const MAKER_ORDERS_RETURN = 'mm_maker_orders_return';
+
     public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_store', 'return_clip', 'return_to'];
 
     private const FAVORITES_RETURN = ['favorites' => [], 'favorites-saved' => ['view' => 'saved'],
@@ -223,7 +225,7 @@ class MemberSession
         $film = MakerVideo::published()->where('format', 'short')
             ->when($followed, fn ($query) => $query->where('maker_id', $followed->id))->find($id);
         if (! $film || ! $film->isPlayable()) {
-            return $followed ? null : redirect()->route('marketplace.public.watch')->with('status', 'That Short is no longer available.');
+            return $followed ? null : redirect()->route('marketplace.public.watch')->with('status', 'That clip is no longer available.');
         }
 
         return redirect()->route('marketplace.public.watch.show', $film->id)->withFragment('resume-'.$panel);
@@ -304,6 +306,7 @@ class MemberSession
         $contactIntent = $request->session()->pull('mm_contact_organizer');
         $application = $request->session()->pull('mm_application_return');
         $payout = $request->session()->pull(self::PAYOUT_RETURN);
+        $orders = $request->session()->pull(self::MAKER_ORDERS_RETURN);
         if ($destination['security']) {
             return redirect()->route('marketplace.public.account.security');
         }
@@ -385,6 +388,19 @@ class MemberSession
                 if ($event) {
                     return redirect()->route('marketplace.public.applications.apply', $event->id);
                 }
+            }
+
+            if (($orders['expires'] ?? 0) > now()->timestamp && empty($destination['maker']) && empty($destination['follow_id'])
+                && ! self::marketIntent($destination) && ! $request->session()->has('url.intended')) {
+                $shop = $shops->find($orders['maker']);
+                if (! $shop) {
+                    return redirect()->route('marketplace.public.account')
+                        ->with('status', 'Sign in with the account that owns this shop.');
+                }
+
+                return redirect()->route('marketplace.public.maker.dashboard', [
+                    'id' => $shop->id, 'tab' => 'orders', 'detail' => $orders['detail'],
+                ]);
             }
 
             return redirect()->to($workspaces->home($identity, $shops, $destination['maker'] ?? null));

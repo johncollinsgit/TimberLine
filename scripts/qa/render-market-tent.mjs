@@ -20,6 +20,7 @@ try {
         await render('app-'+px+'.png',px,px,'<style>body{background:#faf7ef}</style><img width="'+Math.round(px*.88)+'" src="mark.svg">');
     }
     await render('mark-mail.png',200,200,'<img src="mark.svg" width="200">');
+    await render('wordmark-mail.png',712,240,'<img src="ink.svg" width="712">');
     await render('between-saturdays.jpg',1200,630,`<style>
         @font-face {font-family:brand;src:url('../basket/baskervville.woff2')}
         body{background:#faf7ef;color:#283d2c;display:flex;flex-direction:column;align-items:flex-start;justify-content:center}

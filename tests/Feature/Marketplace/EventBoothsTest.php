@@ -27,6 +27,7 @@ use App\Services\Marketplace\EventPickupSettlement;
 use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\MarketplaceFulfillment;
+use App\Services\Marketplace\OrderCorrespondence;
 use App\Services\Marketplace\OrderUpdateEmails;
 use App\Services\Marketplace\VendorRoster;
 use Illuminate\Routing\RouteCollection;
@@ -108,6 +109,33 @@ function placeAtBooth($test, ?string $label): void
     $test->withSession(['marketplace_identity' => $test->host->id])->post($test->roster,
         ['maker_id' => $test->maker->id, 'action' => 'booth', 'booth' => $label])->assertRedirect()->assertSessionHasNoErrors();
 }
+
+test('maker orders distinguish purchase time from event pickup, replacements and collection', function (): void {
+    Membership::create(['identity_id' => $this->host->id, 'maker_id' => $this->maker->id, 'role' => 'owner', 'active' => true]);
+    $line = boothPurchase($this);
+    $url = $this->base.'/maker/'.$this->maker->id.'?tab=orders';
+    $this->withSession(['marketplace_identity' => $this->host->id])->get($url)->assertOk()
+        ->assertSeeText('Ordered Dec 10, 8:00 am EST')->assertDontSeeText('Pickup · Dec 10, 8:00 am EST')
+        ->assertSeeText('Pickup · Dec 12, 10:00 am EST')->assertSeeText('Winter market')->assertSeeText('Market street');
+
+    $line->eventPickup->update(['status' => 'alternative_offered', 'private_details' => [
+        'alternative_at' => '2026-12-13T17:00:00+00:00', 'alternative_terms' => 'Studio door',
+    ]]);
+    $this->get($url)->assertOk()->assertSeeText('Review pickup arrangements')
+        ->assertDontSeeText('Market street')->assertDontSeeText('Studio door')->assertDontSeeText('Pickup · Dec 12');
+    $line->eventPickup->update(['status' => 'alternative_confirmed']);
+    $this->get($url)->assertOk()->assertSeeText('New pickup · Dec 13, 12:00 pm EST')
+        ->assertSeeText('Studio door')->assertDontSeeText('Market street')->assertDontSeeText('Pickup · Dec 12');
+
+    $line->update(['fulfillment_status' => 'fulfilled', 'fulfilled_at' => '2026-12-13 17:03:00']);
+    $line->eventPickup->update(['status' => 'collected', 'collected_at' => $line->fulfilled_at]);
+    $this->get($url)->assertOk()->assertSeeText('Collected Dec 13, 12:03 pm EST')
+        ->assertDontSeeText('Market street')->assertDontSeeText('Studio door');
+
+    $line->eventPickup->update(['status' => 'shipped', 'collected_at' => null]);
+    $this->get($url)->assertOk()->assertSeeText('View shipping arrangement')
+        ->assertDontSeeText('Collected')->assertDontSeeText('Market street');
+});
 
 test('shoppers reach the current booth roster from an active market and lose stale booth directions', function (): void {
     $fixture = getenv('FIND_BOOTH_FIXTURES');
@@ -344,8 +372,13 @@ test('ready handoffs fetch name permissions once per page and keep grants isolat
         DB::enableQueryLog();
         $page = $this->get($screen)->assertOk()->assertDontSee('Private Collector');
         DB::disableQueryLog();
-        expect(collect(DB::getQueryLog())->filter(fn ($q) => str_contains($q['query'], 'marketplace_operations')
-            && str_contains($q['query'], 'uuid')))->toHaveCount(1);
+        // Pickup setup also batches cancellation notices. Neither lookup should repeat per handoff.
+        $lookups = collect(DB::getQueryLog())->filter(fn ($q) => str_contains($q['query'], 'marketplace_operations')
+            && str_contains($q['query'], 'uuid'))->pluck('bindings.0')->all();
+        $expected = $screen === $path.'/event-pickup'
+            ? [OrderCorrespondence::KIND, 'market_announcement']
+            : [OrderCorrespondence::KIND];
+        expect($lookups)->toEqualCanonicalizing($expected);
         expect($page->viewData('namePickups'))->toEqual([$first->id => true, $sibling->id => true])
             ->and(substr_count($page->getContent(), 'Use confirmed name instead'))->toBe(2);
     }

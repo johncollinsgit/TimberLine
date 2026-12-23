@@ -1,6 +1,6 @@
 <div class="home-frame mb-landing">
     <div class="home-phone-search">
-        @include('marketplace.partials.basket-landing-search', ['prompt' => 'Search goods & makers'])
+        @include('marketplace.partials.basket-landing-search', ['prompt' => 'Goods, makers, markets'])
     </div>
 
     @if($term === '')

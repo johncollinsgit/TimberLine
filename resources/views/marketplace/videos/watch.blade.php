@@ -38,7 +38,7 @@
             <nav class="cinema-browse" aria-label="Video filters">
                 @if($maker)<a href="{{ route('marketplace.public.watch', array_diff_key($filters, ['maker'=>true, 'playlist'=>true])) }}">See videos from all makers</a>@endif
                 @if(isset($filters['playlist']))<a href="{{ route('marketplace.public.watch', ['maker'=>$maker->slug]) }}">Playlist · {{ $filters['playlist'] }} ×</a>@endif
-                @foreach([''=>'All lengths', 'long'=>'Long videos', 'short'=>'Shorts'] as $key => $label)
+                @foreach([''=>'All lengths', 'long'=>'Long videos', 'short'=>'Clips'] as $key => $label)
                     <a href="{{ route('marketplace.public.watch', array_filter([...$filters, 'format'=>$key], 'strlen')) }}" @if(($filters['format'] ?? '') === $key) aria-current="page" @endif>{{ $label }}</a>
                 @endforeach
             </nav>

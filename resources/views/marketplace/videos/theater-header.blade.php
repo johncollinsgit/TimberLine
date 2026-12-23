@@ -35,7 +35,7 @@
                 <nav aria-label="Browse videos" class="cinema-browse">
                     <a href="{{ route('marketplace.public.watch') }}" @if(request()->routeIs('marketplace.public.watch') && !request()->query()) aria-current="page" @endif>Watch</a>
                     <a href="{{ route('marketplace.public.watch', ['format'=>'long']) }}">Long videos</a>
-                    <a href="{{ route('marketplace.public.watch.clips') }}">Shorts</a>
+                    <a href="{{ route('marketplace.public.watch.clips') }}">Clips</a>
                     <a href="{{ route('marketplace.public.watch.live') }}">Watch live</a>
                 </nav>
             </div>

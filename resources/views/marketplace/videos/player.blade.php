@@ -42,6 +42,31 @@
                 <svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M3 10h14M11 4l6 6-6 6"/></svg>
             </a>
 
+            @if($makerClips->isNotEmpty())
+                <section class="watch-maker-clips" aria-label="Clips by {{ $video->maker->name }}">
+                    <div class="cinema-row">
+                        <h2>@include('marketplace.videos.theater-icon', ['icon'=>'shorts']) Clips</h2>
+                        @if($makerClips->count() > 1)
+                            <a href="{{ route('marketplace.public.watch', ['format'=>'short', 'maker'=>$video->maker->slug]) }}">Play all</a>
+                        @endif
+                    </div>
+                    <div class="watch-maker-strip">
+                        @foreach($makerClips as $clip)
+                            <div>
+                                <a href="{{ route('marketplace.public.watch.show', [$clip->id, 'maker'=>$video->maker->slug]) }}">
+                                    <span class="cinema-frame">
+                                        <img src="{{ route('marketplace.public.watch.poster', $clip->id) }}" width="270" height="480" alt="" loading="lazy">
+                                        @if($clip->duration > 0)<span>{{ gmdate('i:s', (int) $clip->duration) }}</span>@endif
+                                    </span>
+                                    <strong>{{ $clip->title }}</strong>
+                                </a>
+                                @include('marketplace.videos.disclosures', ['video'=>$clip])
+                            </div>
+                        @endforeach
+                    </div>
+                </section>
+            @endif
+
             @if($featuredMarkets->isNotEmpty())
                 <section id="watch-markets" class="watch-long-markets" aria-labelledby="watch-market-label">
                     <h2 id="watch-market-label">{{ $featuredMarkets->count() === 1 ? 'Featured market' : 'Featured markets' }}</h2>

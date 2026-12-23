@@ -50,6 +50,19 @@ test('the branded receipt keeps quantity, item price and the actual charged tota
     Http::assertNothingSent();
 });
 
+test('the current receipt displays the approved tent wordmark without the alternate brand', function () {
+    config(['marketplace.profile' => 'markets', 'marketplace.basket_design_preview' => true]);
+    $message = ($this->renderUpdate)();
+    $html = $message->getHtmlBody();
+
+    expect($message->getFrom()[0]->getName())->toBe('Markets & Makers')
+        ->and($message->getAttachments()[0]->getBody())->toBe(file_get_contents(public_path('images/marketplace/tent/wordmark-mail.png')))
+        ->and($html)->toContain('alt="Markets &amp; Makers"', $this->product['image_url'], '2 × $12.00', '$27.65 USD', $this->receipt['url'])
+        ->and(html_entity_decode(strip_tags($html)))->not->toContain('Maker & Basket')
+        ->and($message->getTextBody())->toContain('Markets & Makers')->not->toContain('Maker & Basket');
+    Http::assertNothingSent();
+});
+
 test('the paid receipt explains tax or shipping without zero or duplicate rows', function (int $shipping, int $tax, string $shown, string $omitted) {
     $message = ($this->renderUpdate)([
         'amount_cents' => 5410,

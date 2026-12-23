@@ -194,7 +194,7 @@
                                         <a class="chat-question-action" href="{{ route('marketplace.public.account.maker-messages', [$maker->id, 'reply' => $answer]) }}#message-{{ $answer }}">View latest reply</a>
                                     @endif
                                     @if($watchSource)
-                                        <a class="chat-question-action" href="{{ route('marketplace.public.watch.show', $watchSource->id) }}#clip-{{ $watchSource->id }}">Watch original Short</a>
+                                        <a class="chat-question-action" href="{{ route('marketplace.public.watch.show', $watchSource->id) }}#clip-{{ $watchSource->id }}">Watch original clip</a>
                                     @endif
                                 </div>
                             @endif

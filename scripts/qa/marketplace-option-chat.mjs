@@ -64,6 +64,23 @@ for (const engine of before ? [chromium] : [chromium, webkit]) {
                 if (output && engine===chromium) await page.screenshot({path:output+'-'+name+'-'+width+'.png',animations:'disabled'});
             }
             await page.goto(origin+'/shop/store/1');
+            if (!before) {
+                const gallery = page.locator('[data-store-gallery]');
+                const slides = gallery.locator('[data-store-slides]');
+                const image = slides.locator('img').first();
+                await image.evaluate(img => img.decode());
+                if (width <= 390) {
+                    const frame = await image.boundingBox();
+                    assert.ok(Math.abs(frame.x) <= 1 && Math.abs(frame.width - width) <= 1, 'Full width product photo');
+                    assert.ok(Math.abs(frame.height - width * 2 / 3) <= 1, 'Landscape crop');
+                }
+                await gallery.getByRole('button', {name:'Next photo'}).click();
+                await page.waitForFunction(() => document.querySelector('.store-photo-count')?.textContent.includes('2 / 2'));
+                assert.equal(await page.locator('[data-store-options]').inputValue(), '1', 'Photos do not change the chosen variant');
+                await slides.locator('a').last().click();
+                await page.locator('dialog[open] [data-close]').click();
+                await page.locator('dialog[open]').waitFor({state:'hidden'});
+            }
             await page.locator('[data-store-options]').selectOption('2');
             await page.waitForURL(origin+'/shop/store/2');
             assert.equal(await page.locator('[data-store-price]').innerText(),'$28.00');

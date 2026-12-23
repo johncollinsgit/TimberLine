@@ -14,8 +14,10 @@ use App\Models\Marketplace\PickupProgram;
 use App\Services\Marketplace\EventPacking;
 use App\Services\Marketplace\EventPickupOffers;
 use App\Services\Marketplace\EventPickupPolicy;
+use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\OrderCorrespondence;
+use App\Services\Marketplace\StudioPickup;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -42,17 +44,35 @@ class EventPickupController extends Controller
             PickupProgram::updateOrCreate(['market_id' => $market], ['organizer_assignment_id' => $claim->id, 'active' => (bool) $data['enabled']]);
         });
 
-        return back()->with('status', $data['enabled'] ? 'New pickup reservations are open.' : 'New pickup reservations are closed. Existing orders keep their pickup arrangements.');
+        return back()->withFragment('event-pickups')->with('status', $data['enabled'] ? 'New pickup reservations are open.' : 'New pickup reservations are closed. Existing orders keep their pickup arrangements.');
     }
 
     public function maker(Request $request, int $makerId)
     {
         $maker = $this->access->maker($request, $makerId);
         $markets = Market::where('status', 'published')->where('ends_at', '>', now())->whereNotNull('pickup_location_id')
-            ->whereIn('id', PickupProgram::select('market_id')->where('active', true))
-            ->whereHas('makers', fn ($q) => $q->where('marketplace_makers.id', $maker->id)->where('marketplace_market_makers.status', 'approved'))->orderBy('starts_at')->get()
-            ->filter(fn (Market $market) => $this->offers->makerCutoff($market, $maker)->isFuture());
-        $listings = $maker->listings()->where('status', 'approved')->orderBy('title')->get();
+            ->whereHas('pickupProgram', fn ($q) => $q->where('active', true)->whereHas('organizer', fn ($organizer) => $organizer
+                ->where('status', 'approved')->whereHas('identity', fn ($identity) => $identity->where('active', true))))
+            ->whereNull('superseded_by_market_id')->whereHas('pickupLocation', fn ($q) => $q->where('active', true))
+            ->whereHas('makers', fn ($q) => $q->where('marketplace_makers.id', $maker->id)->where('marketplace_makers.status', 'approved')
+                ->where('marketplace_market_makers.status', 'approved'))->orderBy('starts_at')->get();
+        app(MarketNotices::class)->attach($markets);
+        $markets = $markets->filter(fn (Market $market) => ! $market->hasCancellationNotice
+            && $this->offers->makerCutoff($market, $maker)->isFuture()
+            && app(StudioPickup::class)->permits($maker, $market->pickup_location_id));
+
+        // A link for a closed date must never silently switch to another event.
+        $pickupDate = $request->has('market') ? $markets->firstWhere('id', $request->integer('market')) : $markets->first();
+        $listings = $pickupDate ? $maker->listings()->where('status', 'approved')->orderBy('title')->get()
+            ->filter(function ($listing) use ($pickupDate, $maker) {
+                if (! in_array($pickupDate->pickup_location_id, array_map('intval', $listing->pickup_location_ids ?? []), true)) {
+                    return false;
+                }
+
+                $offer = (new PickupOffer)->setRelation('market', $pickupDate)->setRelation('listing', $listing)->setRelation('maker', $maker);
+
+                return $this->offers->offerCutoff($offer)->isFuture();
+            }) : collect();
         $activeOffers = PickupOffer::with('market', 'listing', 'maker')->where('maker_id', $makerId)->where('active', true)->get();
         $asks = PickupAsk::with('offer.market', 'offer.listing')->whereIn('offer_id', PickupOffer::select('id')->where('maker_id', $makerId))
             ->where('status', 'pending')->where('expires_at', '>', now())->orderBy('expires_at')->paginate(20);
@@ -80,7 +100,7 @@ class EventPickupController extends Controller
         );
         $policy = EventPickupPolicy::forMaker($maker);
 
-        return response()->view('marketplace.pickup.maker', compact('maker', 'markets', 'listings', 'activeOffers', 'asks', 'resolutions', 'returns', 'handoffs', 'packingTotals', 'namePickups', 'policy'))
+        return response()->view('marketplace.pickup.maker', compact('maker', 'markets', 'pickupDate', 'listings', 'activeOffers', 'asks', 'resolutions', 'returns', 'handoffs', 'packingTotals', 'namePickups', 'policy'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -133,7 +153,7 @@ class EventPickupController extends Controller
             PickupOffer::updateOrCreate($key, ['maker_id' => $maker->id, 'kind' => $data['kind'], 'terms' => $data['terms'] ?? null, 'active' => true, 'accepted_by' => $viewer->id]);
         });
 
-        return back()->with('status', 'Product pickup terms saved.');
+        return back()->withFragment('offered')->with('status', $data['enabled'] ? 'Product pickup terms saved.' : 'New reservations stopped.');
     }
 
     public function index(Request $request)

@@ -38,13 +38,10 @@
             @if(filled($participation?->booth))<strong class="me-booth">Your booth: {{ $participation->booth }}</strong>@endif
         </div>
     </a>
-    @if($market->pickup_location_id && !$cancelled)
-        <details class="me-pickup">
-            <summary>Pickup details</summary>
-            @include('marketplace.partials.event-pickup-details')
-        </details>
-    @endif
     <div class="me-actions">
+        @if($status === 'approved' && $maker->status === 'approved' && $market->pickup_location_id && !$cancelled && $start->isFuture())
+            <a class="button" href="{{ route('marketplace.public.pickup.maker', ['makerId' => $maker->id, 'market' => $market->id]) }}#offers">Set up pickup</a>
+        @endif
         @if(!$cancelled && $vendor)
             <a class="button" href="{{ $vendor->privateUrl() }}">Booth offer &amp; forms · {{ $vendor->rosterStatus() }}</a>
         @endif
@@ -80,4 +77,10 @@
             </div>
         @endif
     </div>
+    @if($market->pickup_location_id && !$cancelled)
+        <details class="me-pickup">
+            <summary>Pickup details</summary>
+            @include('marketplace.partials.event-pickup-details')
+        </details>
+    @endif
 </article>

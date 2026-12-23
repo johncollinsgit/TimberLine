@@ -156,7 +156,7 @@ test('the phone player keeps navigation and theater controls clear of the center
         for (const right of boxes.slice(3)) expect(right.x).toBeGreaterThanOrEqual(logo.x + logo.width - 1);
         expect((await header.boundingBox())!.height).toBeLessThanOrEqual(52);
         await menu.click();
-        await expect(header.getByRole('navigation', {name:'Mobile navigation'}).getByRole('link', {name:'Shorts', exact:true})).toBeVisible();
+        await expect(header.getByRole('navigation', {name:'Mobile navigation'}).getByRole('link', {name:'Clips', exact:true})).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(menu).toBeFocused();
         await search.click();
@@ -181,7 +181,7 @@ function shortViewer(page: Page) {
     return {root, stack, cards, current, video, stage, title, sound, next};
 }
 
-test('shorts scroll through a single feed and keep just the visible movie playing', async ({page, isMobile}) => {
+test('clips scroll through a single feed and keep just the visible movie playing', async ({page, isMobile}) => {
     test.setTimeout(60_000);
     await page.addInitScript(() => {
         Object.defineProperty(navigator, 'share', {value: async ({url}: ShareData) => {
@@ -308,7 +308,66 @@ test('shorts scroll through a single feed and keep just the visible movie playin
     expect(errors).toEqual([]);
 });
 
-test('shorts respect reduced motion and still allow moving through the feed', async ({page}) => {
+test('only the next clip warms after playback and reuses the same video without an extra view', async ({page}) => {
+    const plays: string[] = [];
+    page.on('request', request => {
+        const path = new URL(request.url()).pathname;
+        if (request.method() === 'POST' && path.endsWith('/play')) plays.push(path);
+    });
+    await page.addInitScript(() => {
+        const load = HTMLMediaElement.prototype.load;
+        HTMLMediaElement.prototype.load = function () {
+            if (this.matches('[data-watch-player]') && !this.isConnected && this.hasAttribute('src')) {
+                const counter = document.documentElement.dataset;
+                counter.preparations = String(Number(counter.preparations ?? 0) + 1);
+                this.dataset.prepared = this.preload;
+            }
+            return load.call(this);
+        };
+    });
+    const errors = await loadVideoFixture(page, 'shorts');
+    const {video, title} = shortViewer(page);
+    await expectPlayback(video);
+    await expect(page.locator('html')).toHaveAttribute('data-preparations', '1');
+    await expect.poll(() => plays.length).toBe(1);
+    await page.keyboard.press('ArrowDown');
+    await expect(title).toHaveText('Making a cup 7');
+    await expectPlayback(video);
+    await expect(video).toHaveAttribute('data-prepared', 'metadata');
+    await expect(page.locator('html')).toHaveAttribute('data-preparations', '2');
+    await expect.poll(() => plays.length).toBe(2);
+    await page.keyboard.press('ArrowUp');
+    await expect(title).toHaveText('Making a cup 8');
+    await expectPlayback(video);
+    await expect(page.locator('html')).toHaveAttribute('data-preparations', '2');
+    expect(new Set(plays).size).toBe(2);
+    expect(plays).toHaveLength(2);
+    expect(errors).toEqual([]);
+});
+
+test('data saver waits for a tap on each clip and never fetches the next movie', async ({page}) => {
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'connection', {value:{saveData:true}});
+        const load = HTMLMediaElement.prototype.load;
+        HTMLMediaElement.prototype.load = function () {
+            if (!this.isConnected && this.hasAttribute('src')) document.documentElement.dataset.warmed = 'true';
+            return load.call(this);
+        };
+    });
+    const errors = await loadVideoFixture(page, 'shorts');
+    const {video, title, current} = shortViewer(page);
+    await expect(title).toHaveText('Making a cup 8');
+    await expect(video).toHaveCount(0);
+    await current.getByRole('link', {name:'Play Making a cup 8'}).click();
+    await expectPlayback(video);
+    await page.keyboard.press('ArrowDown');
+    await expect(title).toHaveText('Making a cup 7');
+    await expect(video).toHaveCount(0);
+    await expect(page.locator('html')).not.toHaveAttribute('data-warmed', 'true');
+    expect(errors).toEqual([]);
+});
+
+test('clips respect reduced motion and still allow moving through the feed', async ({page}) => {
     await page.emulateMedia({reducedMotion:'reduce'});
     const errors = await loadVideoFixture(page, 'shorts');
     const {stack, title, current, video} = shortViewer(page);
@@ -324,7 +383,7 @@ test('shorts respect reduced motion and still allow moving through the feed', as
     expect(errors).toEqual([]);
 });
 
-test('a size notification during native scrolling only realigns Shorts when slide height changes', async ({page}) => {
+test('a size notification during native scrolling only realigns Clips when slide height changes', async ({page}) => {
     await page.emulateMedia({reducedMotion:'reduce'});
     const errors = await loadVideoFixture(page, 'shorts');
     const {stack, title} = shortViewer(page);
@@ -428,8 +487,8 @@ test('the theater leads with the film and keeps browsing and preferences out of 
     const rail = page.locator('.cinema-rail').first();
     expect(await rail.evaluate(e => e.scrollWidth > e.clientWidth)).toBe(true);
     await expect(rail.locator('a').first()).toHaveAttribute('href', /\/watch\/\d+/);
-    await expect(rail.locator('a').first()).toHaveAccessibleName(/Play .+ in Shorts/);
-    await expect(page.getByText('Watch in Shorts', {exact:true})).toHaveCount(0);
+    await expect(rail.locator('a').first()).toHaveAccessibleName(/Play .+ in Clips/);
+    await expect(page.getByText('Watch in Clips', {exact:true})).toHaveCount(0);
     await expect(page.getByText('All themes')).toHaveCount(0);
     await expect(hero.locator('.cinema-meta .cinema-maker')).toContainText('Pilot maker');
     for (const card of [hero, rail.locator('.cinema-clip').first()]) {
@@ -547,7 +606,7 @@ test('the long player counts actual playback, updates likes separately from save
     expect(errors).toEqual([]);
 });
 
-test('shared Short can open its own comments without advancing to another video', async ({page}) => {
+test('shared clip can open its own comments without advancing to another video', async ({page}) => {
     const errors = await loadVideoFixture(page, 'shorts');
     const {cards, current, title} = shortViewer(page);
     const id = await cards.nth(1).getAttribute('data-clip-id');

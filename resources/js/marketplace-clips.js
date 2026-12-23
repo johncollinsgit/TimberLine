@@ -79,7 +79,7 @@ export function mountClips(root, recordPlay) {
     const frames=[], ids=new Set(), players=new Map(), counted=new WeakSet();
     const params=new URL(location.href).searchParams;
     let current=-1, timer, scrollTimer, resume=false;
-    let collapseActions, loading;
+    let collapseActions, loading, prepared;
     const announce = text => {
         clearTimeout(timer); notice.textContent=text;
         timer=setTimeout(()=>notice.textContent='',2500);
@@ -148,6 +148,7 @@ export function mountClips(root, recordPlay) {
                 if (added.length) {
                     list.append(...added);
                     root.dispatchEvent(new CustomEvent('mm:watch-cards',{detail:{items:added}}));
+                    warmNext();
                     break;
                 }
             }
@@ -163,16 +164,39 @@ export function mountClips(root, recordPlay) {
         return loading;
     }
 
+    // Keep a single detached native video. It cannot take focus, start a view
+    // or compete for sound. Reuse its media request when the viewer advances.
+    function discardPrepared() {
+        if (!prepared) return;
+        prepared.video.removeAttribute('src');
+        prepared.video.load();
+        prepared=undefined;
+    }
+    function warmNext() {
+        const frame=frames[current+1];
+        const active=frames[current]?.querySelector('video[data-watch-player]');
+        if (!frame || prepared || players.has(frame) || !active || active.paused || active.readyState<3
+            || !automatic() || document.hidden || root.querySelector('dialog[open]')
+            || ['slow-2g','2g','3g'].includes(navigator.connection?.effectiveType)) return;
+        const source=frame.querySelector('template[data-video-template]')?.content.firstElementChild;
+        if (!source || frame.querySelector('[data-watch-position]:not([hidden])')) return;
+        const video=document.importNode(source,true);
+        video.preload='metadata';
+        video.load();
+        prepared={frame,video};
+    }
     function prepare(frame, start) {
         const stage=frame.querySelector('[data-film-stage]');
         if (!stage) return; // YouTube covers link out. Never play or count them here.
         if (!players.has(frame)) {
             const original=stage.cloneNode(true);
+            const warmed=prepared?.frame === frame && !prepared.video.error && automatic() ? prepared.video : null;
+            if (warmed) prepared=undefined;
             const player=mountFilm(stage,()=>{
                 if (counted.has(frame)) return;
                 counted.add(frame);
                 recordPlay(stage);
-            },{playback,start});
+            },{playback,start,warmed});
             if (!player) return;
             players.set(frame,{player,original,stage});
         }
@@ -226,6 +250,7 @@ export function mountClips(root, recordPlay) {
         const saved = panel && position?.clip === frame.dataset.clipId && position.edition === frame.dataset.clipEdition
             && Number.isFinite(position.time) && position.time >= 0 ? position : null;
         const player=prepare(frame,prior ? null : visit?.time ?? saved?.time ?? params.get('t'));
+        discardPrepared();
         if (visit || panel === 'shop') {
             if (!visit) rememberAddress(frame);
             const sheet = frame.querySelector('[data-sheet="shop"]');
@@ -305,7 +330,7 @@ export function mountClips(root, recordPlay) {
             const panel=frame.querySelector('[data-sheet="'+which+'"]');
             if(!panel)return;
             panel.showModal();
-            // Keep the active Short in place when native focus scrolls its parent.
+            // Keep the active clip in place when native focus scrolls its parent.
             if (list.scrollTop !== frame.offsetTop) list.scrollTop = frame.offsetTop;
             if (which==='shop') {
                 const video = frame.querySelector('video[data-watch-player]');
@@ -395,6 +420,9 @@ export function mountClips(root, recordPlay) {
         frame.addEventListener('volumechange',e=>{
             if(current===i && e.target.matches('[data-watch-player]')) playback.rememberSound(e.target);
         },true);
+        frame.addEventListener('playing',event=>{
+            if (i===current && event.target.matches('[data-watch-player]')) warmNext();
+        },true);
         frame.addEventListener('play',e=>{
             if(!e.target.matches('[data-watch-player]'))return;
             if(i!==current || document.hidden){e.target.pause();return;}
@@ -472,11 +500,14 @@ export function mountClips(root, recordPlay) {
         },75);
     },{passive:true});
     function suspend() {
+        discardPrepared();
         const video=frames[current]?.querySelector('video[data-watch-player]');
         if (!video || video.paused) return;
         resume=true;
         video.pause();
     }
+    reduced.addEventListener('change',discardPrepared);
+    navigator.connection?.addEventListener?.('change',discardPrepared);
     function restore() {
         if (!document.hidden && resume) {
             resume=false;

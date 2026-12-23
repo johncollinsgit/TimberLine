@@ -83,7 +83,7 @@ for (const engine of [chromium, webkit]) {
             await page.reload();
             const video = form.getByLabel('Link a video');
             await expect(form.getByRole('textbox', { name: 'Your update' })).toHaveValue(message);
-            await video.selectOption({ label: 'Short · Glazing the breakfast bowl' });
+            await video.selectOption({ label: 'Clip · Glazing the breakfast bowl' });
             await page.reload();
             await expect(video).toHaveValue('1:2');
             assert.ok((await video.boundingBox()).height >= 44);
@@ -100,7 +100,7 @@ for (const engine of [chromium, webkit]) {
 
             await page.goto(origin + '/stories');
             const card = page.locator('#community-1');
-            const watch = card.getByRole('link', { name: /Watch Short/ });
+            const watch = card.getByRole('link', { name: /Watch clip/ });
             await page.evaluate(async () => {
                 await document.fonts.ready;
                 const story = document.getElementById('community-1');

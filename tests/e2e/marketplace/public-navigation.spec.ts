@@ -396,7 +396,7 @@ test('phone navigation sits left of the centered logo and leaves the foot of the
         expect(reserved, 'Obsolete space below ' + path).toBeLessThan(44);
         await toggle.click();
         for (const [name, href] of [
-            ['Home', '/'], ['Shop Online', '/shop'], ['Shop Local', '/markets'], ['Shorts', '/watch/clips'],
+            ['Home', '/'], ['Shop Online', '/shop'], ['Shop Local', '/markets'], ['Clips', '/watch/clips'],
             ['Become a Maker', '/sell'], ['Your account', '/account'], ['My Orders', '/account/orders'],
         ]) {
             if (href === '/sell') {
@@ -498,7 +498,7 @@ test('Stories presents playable posters, profiles and products in a readable str
     const clips = page.locator('.post-clip');
     await expect(clips).toHaveCount(2);
     const short = page.locator('.story-short .post-clip');
-    await expect(short).toHaveAccessibleName(/in Shorts$/);
+    await expect(short).toHaveAccessibleName(/in Clips$/);
     await expect(short).toHaveAttribute('href', /\/watch\/\d+$/);
     await expect(page.locator('.story-short h2 a')).toHaveAttribute('href', (await short.getAttribute('href'))!);
     // A maker can use a portrait cover with proportions other than 9:16.

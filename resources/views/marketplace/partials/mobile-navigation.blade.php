@@ -8,7 +8,7 @@
         ['Shop Online', '/shop', ['shop', 'shop/*', 'products/*', 'cart', 'checkout/*'], 'shop'],
         [($basketPreview ?? false) ? 'Community' : 'Real Local Stories', '/stories', ['stories'], 'stories'],
         ['Watch Videos', '/watch', $shorts || request()->is('watch/live', 'watch/live/*') ? [] : ['watch', 'watch/*'], 'watch'],
-        ['Shorts', '/watch/clips', ['watch/clips'], 'watch.clips'],
+        ['Clips', '/watch/clips', ['watch/clips'], 'watch.clips'],
         ['Your account', '/account', request()->is('account/orders','account/favorites','account/messages','account/messages/*','account/makers/*/messages') ? [] : ['account', 'account/*'], 'user'],
     ];
     $explore = [

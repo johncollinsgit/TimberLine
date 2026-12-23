@@ -78,10 +78,12 @@ function back(link) {
     const returning = performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
     const viaLogin = document.querySelector('[data-clips]') ? watchArrival().playback?.origin : null;
     const prior = returning && stored?.path?.startsWith('/') ? stored
-        : /^\/(?:stories|watch|community\/posts\/[1-9]\d*)(?:[?#]|$)/.test(viaLogin?.path) ? viaLogin : null;
+        : /^\/(?:stories|watch(?:\/[1-9]\d*)?|community\/posts\/[1-9]\d*)(?:[?#]|$)/.test(viaLogin?.path) ? viaLogin : null;
     if (!prior && !document.referrer) return;
     const source = new URL(prior?.path || document.referrer, location.href);
-    if (source.origin !== location.origin || !sourcePage(source)) return;
+    const film = /^\/watch\/[1-9]\d*$/.test(source.pathname) && document.querySelector('[data-clips]')
+        && (prior || (arrival?.film && arrival.path === source.pathname && arrival.target === location.pathname + location.search));
+    if (source.origin !== location.origin || (!film && !sourcePage(source))) return;
     const community = source.pathname === '/stories';
     const story = storyPage(source.pathname);
     const place = prior?.place ?? (arrival?.path === source.pathname && arrival.target === location.pathname + location.search
@@ -94,13 +96,13 @@ function back(link) {
     }
     const video = location.pathname.match(/^\/watch\/(\d+)$/)?.[1];
     if (place) source.hash = place.id;
-    else if (!prior && !story && video) source.hash = (community ? 'post-video-' : 'watch-card-') + video;
+    else if (!prior && !story && !film && video) source.hash = (community ? 'post-video-' : 'watch-card-') + video;
     if (!prior || viaLogin) {
         const watchOrigin = {path: source.pathname + source.search + source.hash, place};
         try { history.replaceState({...history.state, watchOrigin}, ''); } catch { /* Native Back still works. */ }
     }
     link.href = source.href;
-    link.title = story ? 'Back to post' : community ? 'Back to Community' : 'Back to Watch';
+    link.title = film ? 'Back to video' : story ? 'Back to post' : community ? 'Back to Community' : 'Back to Watch';
     link.setAttribute('aria-label', link.title);
     link.addEventListener('click', event => {
         if (!ordinary(event)) return;
@@ -122,4 +124,9 @@ export function mountWatchReturn() {
     const link = document.querySelector('[data-watch-back]');
     if (root) remember(root);
     if (link) back(link);
+    document.querySelector('.watch-maker-clips')?.addEventListener('click', event => {
+        const link = event.target.closest('a[href]');
+        if (!ordinary(event) || !link || link.target || link.origin !== location.origin) return;
+        store({film:true, path:location.pathname, target:link.pathname + link.search});
+    });
 }

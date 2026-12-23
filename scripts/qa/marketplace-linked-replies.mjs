@@ -12,7 +12,7 @@ const focusedId = (page, kind) => page.match(new RegExp(`id="message-(\\d+)" cla
 const question = new URL(`?question=${focusedId(html.question, 'sent')}#message-${focusedId(html.question, 'sent')}`,thread);
 const answer = new URL(`?reply=${focusedId(html.answer, 'received')}#message-${focusedId(html.answer, 'received')}`,thread);
 const alertAnswer = new URL(`?message=${focusedId(html.answer, 'received')}&alerts=messages&alerts_page=2#message-${focusedId(html.answer, 'received')}`,thread);
-const watch = new URL(html['alert-answer'].match(/href="([^"]+\/watch\/\d+#clip-\d+)">Watch original Short/)[1]);
+const watch = new URL(html['alert-answer'].match(/href="([^"]+\/watch\/\d+#clip-\d+)">Watch original clip/)[1]);
 
 for (const [engine, width] of [chromium, webkit].flatMap(engine => [320, 390, 768, 1440].map(width => [engine, width]))) {
     const browser = await engine.launch();
@@ -80,11 +80,11 @@ for (const [engine, width] of [chromium, webkit].flatMap(engine => [320, 390, 76
         alertFixture = 'answer-without-video';
         await page.goto(alertAnswer.href);
         await focus.getByText('The blue glaze is food safe and dishwasher safe.',{exact:true}).waitFor();
-        assert.equal(await focus.getByRole('link',{name:'Watch original Short'}).count(),0);
+        assert.equal(await focus.getByRole('link',{name:'Watch original clip'}).count(),0);
         await capture('alert-before');
         alertFixture = 'alert-answer';
         await page.reload();
-        const watchLink = focus.getByRole('link',{name:'Watch original Short'});
+        const watchLink = focus.getByRole('link',{name:'Watch original clip'});
         assert.equal(await watchLink.getAttribute('href'),watch.href);
         assert.ok((await watchLink.boundingBox()).height >= 44);
         assert.ok(await page.getByRole('link',{name:'Back to alerts'}).isVisible());

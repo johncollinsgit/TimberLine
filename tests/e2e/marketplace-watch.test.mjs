@@ -14,13 +14,13 @@ test('each snap decelerates to rest without overshooting, including a fast relea
     }
 });
 
-test('glide carries the measured release speed, then brakes smoothly in either direction', () => {
+test('short glides carry the measured release speed, then brake smoothly in either direction', () => {
     for (const direction of [-1, 1]) {
-        const delta = direction * 540;
+        const delta = direction * 90;
         const slow = clipGlide(delta, direction * .32, 760);
-        const fast = clipGlide(delta, direction * 2.4, 760);
-        assert.ok(slow.duration > fast.duration * 7);
-        for (const [motion, speed] of [[slow, .32], [fast, 2.4]]) {
+        const fast = clipGlide(delta, direction * 1.6, 760);
+        for (const [motion, speed] of [[slow, .32], [fast, 1.6]]) {
+            assert.equal(motion.duration, 90 / speed / .85);
             assert.ok(Math.abs(motion.position(30) - direction * speed * 30) < .01);
             let lastSpeed = speed;
             for (let i = 1; i <= 100; i++) {
@@ -36,12 +36,30 @@ test('glide carries the measured release speed, then brakes smoothly in either d
     }
 });
 
+test('slow releases, reversals and wheel steps reach the next frame within 350 ms without overshoot', () => {
+    for (const delta of [-540, 540, -920, 920]) {
+        for (const velocity of [-2.4, -.32, 0, .01, .32, 2.4]) {
+            const glide = clipGlide(delta, velocity, 760);
+            assert.ok(glide.duration > 0 && glide.duration <= 350);
+            assert.equal(glide.position(glide.duration), delta);
+            assert.equal(glide.position(351), delta);
+            assert.ok(Math.abs(glide.position(.001) / .001 - (delta * velocity > 0 ? velocity : 0)) < .001);
+            assert.ok(Math.abs(delta - glide.position(glide.duration - .1)) < .001);
+            const samples = Array.from({length:101}, (_, i) => glide.position(glide.duration * i / 100) / delta);
+            assert.ok(samples.every((value, i) => value >= 0 && value <= 1 && (!i || value >= samples[i-1])));
+        }
+    }
+});
+
 test('a short drag returns to the current film and a flick moves exactly one film', () => {
     assert.equal(swipeDirection(45, 0, 680), 0);
     assert.equal(swipeDirection(25, 1.3, 680), 1);
     assert.equal(swipeDirection(-28, -1.5, 680), -1);
     assert.equal(swipeDirection(330, .05, 680), 1);
     assert.equal(swipeDirection(65, -.45, 680), 0);
+    assert.equal(swipeDirection(80, 0, 844), 1);
+    assert.equal(swipeDirection(-80, 0, 844), -1);
+    assert.equal(swipeDirection(60, 0, 844), 0);
 });
 
 test('only explicit consent enables resume, and positions clear on completion, expiry or revision change', () => {

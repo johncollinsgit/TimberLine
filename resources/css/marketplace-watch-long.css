@@ -140,6 +140,27 @@
     grid-template-columns: minmax(0, 1fr);
 }
 
+.watch-maker-clips .cinema-row { margin-bottom: .5rem; }
+.watch-maker-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .55rem;
+}
+.watch-maker-strip a {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+}
+.watch-maker-strip strong {
+    display: -webkit-box;
+    margin-top: .4rem;
+    font-size: .875rem;
+    line-height: 1.25;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+}
+
 .watch-long-maker {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;

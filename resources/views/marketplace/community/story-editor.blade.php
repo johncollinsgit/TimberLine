@@ -117,7 +117,7 @@
                     @if($writingForShop && $studio && !$thanks)
                         <a class="studio-btn" href="{{ route('marketplace.public.maker.videos.new', $maker->id) }}">
                             <svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="3"/><path d="m16 10 6-3v10l-6-3"/></svg>
-                            <span aria-hidden="true">Short</span><span class="sr-only">Create a Short</span>
+                            <span aria-hidden="true">Clip</span><span class="sr-only">Create a clip</span>
                         </a>
                     @endif
                     <span class="sr-only" id="photo-rules">JPEG, PNG or WebP up to 4 MB after preparation</span>
@@ -197,7 +197,7 @@
                                 <option value="{{ $selectedVideo }}" selected>Video unavailable</option>
                             @endif
                             @foreach($videos as $reference => $video)
-                                <option value="{{ $reference }}" @selected($reference === $selectedVideo)>{{ $video->format === 'short' ? 'Short' : 'Video' }} · {{ $video->title }}</option>
+                                <option value="{{ $reference }}" @selected($reference === $selectedVideo)>{{ $video->format === 'short' ? 'Clip' : 'Video' }} · {{ $video->title }}</option>
                             @endforeach
                         </select></label>
                     @endif

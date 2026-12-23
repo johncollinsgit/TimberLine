@@ -43,6 +43,24 @@ function watchFixtureFilm(Maker $maker, string $title, array $changes = []): Mak
         'status' => 'approved', 'publish_at' => now()->subDay(), 'revision' => 4, ...$changes]);
 }
 
+it('offers only playable clips from the same maker when a film has no recommendations', function () {
+    $film = watchFixtureFilm($this->maker, 'A day with clay', ['format' => 'long']);
+    $clip = watchFixtureFilm($this->maker, 'Hand shaped handle');
+    watchFixtureFilm($this->maker, 'Not published yet', ['publish_at' => now()->addDay()]);
+    watchFixtureFilm($this->maker, 'Missing source', ['render_path' => 'gone.mp4']);
+    watchFixtureFilm($this->maker, 'Private work', ['status' => 'draft']);
+    watchFixtureFilm($this->other, 'Different shop');
+
+    $page = $this->get($this->host.'/'.$film->id)->assertOk()
+        ->assertSee('Clips by White Stone')->assertSeeText($clip->title)->assertDontSeeText('Different shop')
+        ->assertDontSeeText('Not published yet')->assertDontSeeText('Missing source')->assertDontSeeText('Private work');
+    expect($page->viewData('makerClips')->pluck('id')->all())->toBe([$clip->id])
+        ->and($page->viewData('next'))->toBeEmpty();
+
+    $second = watchFixtureFilm($this->maker, 'Glazing the cup', ['format' => 'long']);
+    $this->get($this->host.'/'.$film->id)->assertOk()->assertSeeText($second->title)->assertDontSee('Clips by White Stone');
+});
+
 it('checks every queued ID against publication, maker and file availability without counting plays or exposing private paths', function () {
     $first = watchFixtureFilm($this->maker, 'Clay in motion');
     $second = watchFixtureFilm($this->maker, 'Handles');
@@ -137,6 +155,13 @@ it('applies a personal block to video discovery and the watch queue before pagin
     $this->get(route('marketplace.public.maker', $this->other->slug))->assertOk()->assertDontSeeText($blocked->title);
     $this->get(route('marketplace.public.markets.media', $market->slug))->assertOk()
         ->assertSeeText($visible->title)->assertDontSeeText($blocked->title);
+    // Keep a shared film available without using it to recommend a blocked shop.
+    $visible->update(['status' => 'draft']);
+    $blocked->update(['studio_options' => []]);
+    $this->get($this->host.'/'.$blocked->id)->assertOk()->assertSeeText($blocked->title)
+        ->assertDontSee('watch-maker-clips')->assertDontSee('Paper Short');
+    $visible->update(['status' => 'approved']);
+    $blocked->update(['studio_options' => $studio['studio_options']]);
     $manage = $this->get(route('marketplace.public.social.hub'))->assertOk();
     if ($export) {
         foreach (compact('before', 'after', 'beforeLibrary', 'afterLibrary', 'manage') as $name => $fixture) {
@@ -152,11 +177,11 @@ it('applies a personal block to video discovery and the watch queue before pagin
     Http::assertNothingSent();
 })->with(['viewer', 'maker']);
 
-it('opens the same muted viewer with optional captions from Clips, Shorts and a shared film', function () {
+it('opens the same muted viewer with optional captions from the Clips page, Watch and a shared film', function () {
     $captions = "WEBVTT\n\n00:00.000 --> 00:01.500\nThe clay.";
     $first = watchFixtureFilm($this->maker, 'Close up', compact('captions'));
     watchFixtureFilm($this->other, 'At the wheel', compact('captions'));
-    $this->get($this->host)->assertOk()->assertSee('cinema-frame')->assertDontSeeText('Watch in Shorts')->assertDontSee('data-video-template');
+    $this->get($this->host)->assertOk()->assertSee('cinema-frame')->assertDontSeeText('Watch in Clips')->assertDontSee('data-video-template');
     $shared = $this->host.'/'.$first->id;
     foreach ([$this->host.'/clips', $this->host.'?format=short', $shared] as $url) {
         $html = $this->get($url)->assertOk()->assertViewIs('marketplace.videos.clips')
@@ -197,7 +222,7 @@ it('keeps shared shorts and legacy clip links first without repeating a selectio
     watchFixtureFilm($this->other, 'An unlisted short', ['status' => 'unlisted']);
     watchFixtureFilm($this->other, 'Premiere tomorrow', ['publish_at' => now()->addDay()]);
     watchFixtureFilm($this->maker, 'Separate feature', ['format' => 'long']);
-    $this->get($this->host)->assertOk()->assertSee('cinema-frame')->assertDontSeeText('Watch in Shorts');
+    $this->get($this->host)->assertOk()->assertSee('cinema-frame')->assertDontSeeText('Watch in Clips');
     foreach (['/', '/clips?first=', '/clips?comments='] as $path) {
         $one = $this->get($this->host.$path.$first->id)->assertOk()->assertViewIs('marketplace.videos.clips')
             ->assertSee('Picked short')->assertDontSee('A private draft')->assertDontSee('An unlisted short')

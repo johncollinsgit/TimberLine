@@ -222,3 +222,53 @@ it('keeps fee details behind a link and accepts a profile with no catalog', func
     expect($shop->status)->toBe('pending')->and($shop->listings()->count())->toBe(0);
     $this->get($site.'/maker/switch')->assertOk()->assertSeeText('Blue Glass')->assertSeeText('In review')->assertDontSeeText('Modern Forestry');
 });
+
+it('resumes just the requested shop and order after the owner signs back in', function () {
+    Mail::fake();
+    $site = 'https://marketsandmakers.test';
+    $order = $site.'/maker/'.$this->shop->id.'?tab=orders&detail=line-24';
+    $this->get($order.'&return_to=https%3A%2F%2Felsewhere.example.test&action=collected')
+        ->assertRedirect($site.'/account?role=maker')
+        ->assertSessionHas('status', 'Sign in to return to your orders.')
+        ->assertHeader('Referrer-Policy', 'no-referrer');
+    $this->post($site.'/account/link', ['role' => 'maker', 'entry' => 'signin', 'email' => $this->member->email]);
+    $this->post(Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl)
+        ->assertRedirect($order)->assertSessionMissing('mm_maker_orders_return');
+    $this->get($order)->assertOk();
+});
+
+it('resumes orders after password login and drops any unsupported destination', function () {
+    $site = 'https://marketsandmakers.test';
+    $desk = $site.'/maker/'.$this->shop->id;
+    $credentials = ['role' => 'maker', 'email' => $this->member->email, 'password' => 'fixture password'];
+    IdentityFactor::create(['identity_id' => $this->member->id, 'password_hash' => Hash::make($credentials['password']), 'version' => 1]);
+    $this->get($desk.'?tab=orders&detail=other&next=%2F%2Felsewhere.example.test')
+        ->assertRedirect($site.'/account?role=maker');
+    $this->post($site.'/account/password', $credentials)
+        ->assertRedirect($desk.'?tab=orders')->assertSessionMissing('mm_maker_orders_return');
+});
+
+it('requires current ownership to resume a dashboard and keeps other accounts out', function () {
+    Mail::fake();
+    $site = 'https://marketsandmakers.test';
+    $order = $site.'/maker/'.$this->shop->id.'?tab=orders&detail=line-24';
+    $this->getJson($order)->assertForbidden()->assertSessionMissing('mm_maker_orders_return');
+    $this->get($order, ['Purpose' => 'prefetch'])->assertForbidden()->assertSessionMissing('mm_maker_orders_return');
+    $this->get($order)->assertRedirect($site.'/account?role=maker');
+    $this->post($site.'/account/link', ['role' => 'maker', 'entry' => 'signin', 'email' => $this->member->email]);
+    $this->membership->update(['active' => false]);
+    $this->post(Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl)
+        ->assertRedirect($site.'/account')->assertSessionMissing('mm_maker_orders_return');
+    $this->get($order)->assertForbidden();
+});
+
+it('discards a stale maker order destination before a later sign-in', function () {
+    Mail::fake();
+    $site = 'https://marketsandmakers.test';
+    $desk = $site.'/maker/'.$this->shop->id;
+    $this->get($desk.'?tab=orders&detail=line-24')->assertRedirect($site.'/account?role=maker');
+    $this->travel(16)->minutes();
+    $this->post($site.'/account/link', ['role' => 'maker', 'entry' => 'signin', 'email' => $this->member->email]);
+    $this->post(Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl)
+        ->assertRedirect($desk)->assertSessionMissing('mm_maker_orders_return');
+});

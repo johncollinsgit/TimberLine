@@ -10,7 +10,7 @@
     </div>
     @include('marketplace.videos.theater-meta')
     @if(($basketPreview ?? false) && $spotlight)
-        <a class="watch-open" href="{{ $openUrl }}">{{ $video->format === 'short' ? 'Open Shorts' : 'Full video' }}</a>
+        <a class="watch-open" href="{{ $openUrl }}">{{ $video->format === 'short' ? 'Open Clips' : 'Full video' }}</a>
     @endif
     <div class="cinema-playing">
         @include('marketplace.videos.engagement')

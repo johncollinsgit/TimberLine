@@ -1,5 +1,5 @@
 @extends('marketplace.layout')
-@section('title', $videos->first()?->title ?? 'Shorts')
+@section('title', $videos->first()?->title ?? 'Clips')
 @if(request()->routeIs('marketplace.public.watch.show') && !request()->filled('cursor') && ($firstClip = $videos->first()))
     @section('public-share')
         @include('marketplace.videos.share-preview', ['sharedVideo' => $firstClip])
@@ -25,7 +25,7 @@
         <form method="dialog"><button class="clip-close" aria-label="Close">×</button></form>
         @include('marketplace.videos.library')
     </dialog>
-    <div class="clip-stack" tabindex="0" role="region" aria-label="Shorts">
+    <div class="clip-stack" tabindex="0" role="region" aria-label="Clips">
         @foreach($videos as $video)
             @php
                 $watchUrl = route('marketplace.public.watch.show', $video->id);
@@ -103,15 +103,15 @@
                 </dialog>
             </article>
         @endforeach
-        @if($videos->hasMorePages())<div class="clip-more"><a href="{{ $videos->nextPageUrl() }}">More Shorts</a></div>@endif
+        @if($videos->hasMorePages())<div class="clip-more"><a href="{{ $videos->nextPageUrl() }}">More Clips</a></div>@endif
     </div>
     <div class="clip-nav" aria-label="Choose a clip"></div>
     <span class="clip-note" role="status"></span>
 </div>
 @else
     <div class="shorts-empty">
-        <h1>No Shorts here yet</h1>
-        <a href="{{ route('marketplace.public.watch.clips') }}">All Shorts</a>
+        <h1>No Clips here yet</h1>
+        <a href="{{ route('marketplace.public.watch.clips') }}">All Clips</a>
         <a href="{{ $back }}">Back to Watch</a>
     </div>
 @endif

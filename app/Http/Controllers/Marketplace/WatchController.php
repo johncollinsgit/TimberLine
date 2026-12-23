@@ -81,7 +81,7 @@ class WatchController extends Controller
             $collection->where(fn ($q) => $q->whereLike('title', '%'.$search.'%')
                 ->orWhereHas('maker', fn ($m) => $m->whereLike('name', '%'.$search.'%')));
         }
-        // Keep the full-length library paginated independently of the Shorts shelves.
+        // Keep the full-length library paginated independently of the Clips shelves.
         $videos = (clone $collection)->when($format || $search === null, fn ($q) => $q->where('format', $format ?? 'long'))
             ->paginate(12)->withQueryString();
         $videos->setCollection($videos->getCollection()->filter(fn ($video) => $video->isPlayable())->values());
@@ -90,7 +90,7 @@ class WatchController extends Controller
             $shorts = (clone $collection)->where('format', 'short')->limit(16)->get()
                 ->filter(fn ($video) => $video->isPlayable())->values();
         }
-        // The lead can be a native Short when there is no playable full-length upload.
+        // The lead can be a native clip when there is no playable full-length upload.
         [$scope, $reactions] = $this->audience($viewer, $videos->getCollection()->concat($shorts));
 
         return response()->view('marketplace.videos.watch', compact('videos', 'filters', 'maker', 'scope', 'reactions', 'shorts'))
@@ -200,7 +200,8 @@ class WatchController extends Controller
         $cards = $video->tags()->where('active', true)->orderBy('start_seconds')->orderBy('id')->get()
             ->map(fn ($tag) => ['tag' => $tag, 'card' => $catalog->resolve($video->maker, $tag->product_key, deferShopify: true)]);
 
-        $next = MakerVideo::published()->withoutBlockedShops($viewer)->with('maker')->whereKeyNot($videoId)
+        $discoverable = MakerVideo::published()->withoutBlockedShops($viewer);
+        $next = (clone $discoverable)->with('maker')->whereKeyNot($videoId)
             ->where(fn ($q) => $q->where('format', $video->format)
                 ->orWhere(fn ($linked) => $linked->where('maker_id', $video->maker_id)->whereKey($video->studio_options['related'] ?? 0)))
             ->orderByRaw('case when maker_id = ? and id = ? then 0 else 1 end', [$video->maker_id, $video->studio_options['related'] ?? 0])
@@ -208,9 +209,17 @@ class WatchController extends Controller
             ->orderByRaw('case when maker_id = ? then 0 when theme = ? then 1 else 2 end', [$video->maker_id, $video->theme])
             ->orderByDesc('publish_at')->orderByDesc('id')->limit(18)->get()
             ->filter(fn ($item) => $item->isPlayable())->take(4)->values();
+        // Fill an otherwise empty rail without mixing clips into long-form autoplay.
+        $makerClips = collect();
+        if ($available && $video->format === 'long' && $next->isEmpty() && $cards->isEmpty() && blank($featuredMarkets)) {
+            $makerClips = $discoverable->where('maker_id', $video->maker_id)->where('format', 'short')
+                ->where('source_type', '!=', MakerVideo::YOUTUBE)
+                ->orderByDesc('publish_at')->orderByDesc('id')->limit(6)->get()
+                ->filter(fn ($clip) => $clip->isPlayable())->take(3)->values();
+        }
         [$scope, $reactions] = $this->audience($viewer, collect([$video])->concat($next));
         $noticeBack = $this->noticeBack($request, $video->id);
-        $response = response()->view('marketplace.videos.player', compact('noticeBack', 'video', 'cards', 'next', 'scope', 'reactions', 'available', 'featuredMarkets'))
+        $response = response()->view('marketplace.videos.player', compact('noticeBack', 'video', 'cards', 'next', 'scope', 'reactions', 'available', 'featuredMarkets', 'makerClips'))
             ->header('Cache-Control', 'private, no-store');
         if ($video->source_type === MakerVideo::YOUTUBE) {
             $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');

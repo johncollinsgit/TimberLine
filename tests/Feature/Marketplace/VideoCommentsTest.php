@@ -461,7 +461,7 @@ it('mutes replies for one video while keeping other alerts and the followed make
     Http::assertNothingSent();
 });
 
-it('acknowledges the exact submitted question once and accepts a new question on a re-edited Short', function () {
+it('acknowledges the exact submitted question once and accepts a new question on a re-edited clip', function () {
     ($this->asMember)($this->shopper);
     $this->postJson($this->postUrl, ['promise' => 0] + $this->question)->assertUnprocessable()->assertJsonValidationErrors('promise');
     $receipt = $this->postJson($this->postUrl, $this->question)->assertOk()->assertJsonPath('status', 'pending');
@@ -651,7 +651,7 @@ it('keeps a stale or inaccessible question out of the player and never clears un
     $this->get($alerts)->assertDontSee($open)->assertDontSeeText($question->body);
 })->with(['membership', 'blocked', 'file', 'comments off', 'edition']);
 
-test('blocked questions and child answers stay out of Shorts, totals and old discussion links', function () {
+test('blocked questions and child answers stay out of Clips, totals and old discussion links', function () {
     $third = Identity::create(['email' => 'neutral@example.test', 'active' => true]);
     $make = fn ($author, $text, $parent = null) => CommunityEntry::create([
         'request_key' => (string) Str::uuid(), 'identity_id' => $author->id, 'actor_kind' => 'customer',

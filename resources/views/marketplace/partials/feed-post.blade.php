@@ -27,7 +27,7 @@
     'welcome-repeat' => $kind === 'video' && ($welcome['film']->id ?? null) === $record->id,
 ]) id="{{ $anchor }}">
     @if($kind === 'video')
-        <a class="post-clip" href="{{ $url }}" aria-label="Watch {{ $record->title }}{{ $clip ? ' in Shorts' : '' }}">
+        <a class="post-clip" href="{{ $url }}" aria-label="Watch {{ $record->title }}{{ $clip ? ' in Clips' : '' }}">
             <img class="post-clip-backdrop" src="{{ $picture }}" alt="" loading="lazy">
             <img src="{{ $picture }}" alt="" width="720" height="{{ $clip ? 1280 : 405 }}" @if($loop->first) fetchpriority="high" @else loading="lazy" @endif>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 4v16l13-8z" fill="currentColor"/></svg>
