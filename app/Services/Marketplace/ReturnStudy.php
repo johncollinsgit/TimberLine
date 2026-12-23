@@ -16,7 +16,7 @@ final class ReturnStudy
 
     private const PAGES = [
         'home', 'stories', 'shop', 'shop.good', 'shop.category', 'makers', 'maker', 'product',
-        'markets', 'markets.show', 'markets.shop', 'watch', 'watch.clips', 'watch.show', 'community.show',
+        'markets', 'markets.show', 'markets.shop', 'watch', 'watch.clips', 'watch.show', 'community.index', 'community.show',
     ];
 
     /** Only explicitly invited, consented members of this installation. Empty by default. */

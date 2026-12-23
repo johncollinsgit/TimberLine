@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Marketplace\Checkout;
+use App\Models\Marketplace\Connection;
 use App\Models\Marketplace\EventPickupLine;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\InventoryLevel;
@@ -18,6 +19,7 @@ use App\Models\User;
 use App\Services\Marketplace\EventPickupOffers;
 use App\Services\Marketplace\EventPickupPolicy;
 use App\Services\Marketplace\EventPickupSettlement;
+use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceFulfillment;
 use App\Services\Marketplace\MarketplaceNativeCheckout;
 use App\Services\Marketplace\MarketplaceRates;
@@ -350,6 +352,69 @@ test('event and maker opt in separately, stock gates payment, and approvals belo
     $this->travelTo(Carbon::parse('2026-12-11 20:00:00', 'UTC'));
     $this->artisan('marketplace:event-pickups')->assertSuccessful();
     expect($ask->fresh()->status)->toBe('expired')->and(Order::count())->toBe(0)->and(Checkout::count())->toBe(0);
+    Http::assertNothingSent();
+});
+
+test('shoppers can distinguish an order at a confirmed pickup from a free market request', function () {
+    $offer = enrolledPickup($this);
+    $inventory = InventoryLevel::create(['listing_id' => $offer->listing_id, 'shopify_location_gid' => $this->location->shopify_location_gid, 'quantity' => 3]);
+    $studio = PickupLocation::create(['name' => 'Fern Paper Studio', 'address' => '12 Paper Mill Road', 'instructions' => 'Wait for your ready email.', 'shopify_location_gid' => 'eb:studio:fixture', 'active' => true]);
+    $this->maker->update(['name' => 'Fern Paper Co.']);
+    $this->listing->update(['stock_quantity' => 3, 'shipping' => false, 'pickup_location_ids' => [$studio->id, $this->location->id],
+        'images' => ['/images/marketplace/categories/art-prints.jpg'], 'description' => 'A hand-pulled woodblock print on cotton paper.']);
+    $this->market->makers()->updateExistingPivot($this->maker->id, ['booth' => 'A4']);
+    config(['marketplace.checkout_enabled' => true, 'marketplace.basket_design_preview' => true]);
+    $connection = Connection::create(['uuid' => (string) Str::uuid(), 'shop_domain' => 'pickup-fixture.myshopify.com', 'shop_gid' => 'gid://shopify/Shop/100', 'publication_gid' => 'gid://shopify/Publication/200',
+        'credentials' => ['webhook_secret' => 'fixture'], 'test_mode' => true, 'verified_at' => now(), 'created_by' => $this->staff->id]);
+    app(MarketplaceAccess::class)->settings()->update(['connection_id' => $connection->id, 'checkout_enabled' => true, 'support_email' => 'support@example.test',
+        'shipping_policy' => 'US delivery.', 'return_policy' => 'Contact support.', 'privacy_policy' => 'Order data is used for pickup.',
+        'readiness' => array_fill_keys(['merchant_setup', 'shipping', 'tax', 'guest_checkout', 'policies'], true)]);
+    $rates = app(MarketplaceRates::class);
+    $rates->accept($this->maker, $this->seller, $rates->global());
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    session()->forget('status');
+    $product = $this->base.'/products/print';
+    $phase = getenv('BASKET_PICKUP_FIXTURES');
+    $capture = function ($page, string $name) use ($phase): void {
+        if ($phase) {
+            $directory = storage_path('framework/testing/basket-review');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+            file_put_contents($directory.'/pickup-options-'.$name.'.html', $page->getContent());
+        }
+    };
+    if ($phase) {
+        $this->withVite();
+    }
+    $page = $this->get($product)->assertOk();
+    $page->assertSeeTextInOrder(['Pick up at Fern Paper Studio', 'Pickup at Winter market', 'Booth A4', 'Start checkout by', 'Ask to see it at a market', 'Request only', 'A hand-pulled woodblock print']);
+    $capture($page, 'after');
+
+    $selection = ['listing_id' => $this->listing->id, 'quantity' => 1, 'group' => 'pickup:'.$this->location->id, 'agreement' => $page->viewData('eventChoices')[0]['agreement']];
+    $this->post($this->base.'/cart/add', \Illuminate\Support\Arr::except($selection, ['agreement']))->assertUnprocessable();
+    $this->post($this->base.'/cart/add', $selection)->assertRedirect('/cart');
+    $bag = $this->get($this->base.'/cart')->assertOk()->assertSeeText('Pickup · Winter market')->assertSeeText('Woodblock print');
+    $capture($bag, 'bag');
+
+    $item = ['bring_item' => 'listing:'.$this->listing->id, 'bring_market' => $this->market->id];
+    $inbox = $this->base.'/account/makers/'.$this->maker->id.'/messages';
+    $reviewUrl = $inbox.'?'.http_build_query($item);
+    $this->post($inbox, ['action' => 'market_follow', ...$item])->assertRedirect($reviewUrl);
+    $review = $this->get($reviewUrl)->assertOk()->assertSeeText('Send private request');
+    $capture($review, 'review');
+    $request = [...$item, 'action' => 'market_send', 'request_id' => (string) Str::uuid(), 'stamp' => $review->viewData('marketRequest')['stamp'], 'note' => 'Can I see the paper in person?'];
+    $this->post($inbox, $request)->assertRedirect($inbox);
+    $this->post($inbox, $request)->assertRedirect($inbox);
+    $this->assertDatabaseCount('marketplace_maker_messages', 1);
+
+    $inventory->update(['quantity' => 0]);
+    $requestOnly = $this->get($product)->assertOk()->assertSeeTextInOrder(['Pick up at Fern Paper Studio', 'Pickup at Winter market', 'Request only', 'Ask by', 'Ask maker first']);
+    $capture($requestOnly, 'request-only');
+    $this->travelTo(app(EventPickupOffers::class)->offerCutoff($offer)->addSecond());
+    $closed = $this->get($product)->assertOk()->assertDontSee('event-pickup-'.$offer->id)->assertSeeText('Ask to see it at a market');
+    $capture($closed, 'closed');
+    $this->post($this->base.'/cart/add', $selection)->assertUnprocessable();
+    $this->assertDatabaseCount('marketplace_orders', 0);
+    $this->assertDatabaseCount('marketplace_checkouts', 0);
     Http::assertNothingSent();
 });
 

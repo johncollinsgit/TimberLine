@@ -3,6 +3,7 @@
 namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Market;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
@@ -28,9 +29,14 @@ class MakerUpdates
             }
             $footer = route('marketplace.public.maker', $neighbor->slug);
         } elseif ($request->isMethod('get') || $request->filled('market')) {
-            $events = $this->plus->appearances()->where('maker.id', $maker->id)
+            $appearances = $this->plus->appearances()->where('maker.id', $maker->id)
                 ->when($request->isMethod('post'), fn ($query) => $query->where('event.id', $request->integer('market')))
-                ->get()->mapWithKeys(fn ($event) => [$event->market_id => $this->eventDetails($event)]);
+                ->get();
+            $dates = Market::whereKey($appearances->pluck('market_id')->all())->get();
+            app(MarketNotices::class)->attach($dates);
+            $active = $dates->reject->hasCancellationNotice->keyBy('id');
+            $events = $appearances->filter(fn ($event) => $active->has($event->market_id))
+                ->mapWithKeys(fn ($event) => [$event->market_id => $this->eventDetails($event)]);
             if ($request->filled('market')) {
                 $market = $request->integer('market');
                 if (! $events->has($market)) {

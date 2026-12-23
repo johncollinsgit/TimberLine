@@ -2,19 +2,24 @@
 
 namespace App\Services\Marketplace;
 
+use App\Models\Marketplace\ChannelVariant;
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketOrganizer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 final class StudioStories
 {
     public const RECAP_MAKER_LIMIT = 4;
+
+    private const VIDEO_REFERENCE = '/^([1-9][0-9]{0,17}):([0-9]{1,9})$/D';
 
     public function organizer(Identity $identity, int $marketId): Market
     {
@@ -32,9 +37,32 @@ final class StudioStories
         return Market::where('status', 'published')->whereNull('superseded_by_market_id');
     }
 
+    /** Batch story dates and active notices when rendering a feed. Writes always resolve their own date. */
+    public function feedDates(iterable $posts): Collection
+    {
+        $ids = [];
+        foreach ($posts as $post) {
+            if (isset($post->story_context['event'])) {
+                $ids[$post->story_context['event']] = true;
+            }
+        }
+        if (! $ids) {
+            return collect();
+        }
+
+        $dates = Market::whereKey(array_keys($ids))->get();
+        app(MarketNotices::class)->attach($dates);
+
+        return $dates->keyBy('id');
+    }
+
     /** Select only public display fields from the confirmed roster. */
     public function vendors(Market $market, int|array|null $makerIds = null): Collection
     {
+        if ($market->hasCancellationNotice) {
+            return collect();
+        }
+
         return $market->makers()->wherePivot('status', 'approved')->where('marketplace_makers.status', 'approved')
             ->when($makerIds !== null, fn ($q) => $q->whereIn('marketplace_makers.id', (array) $makerIds))
             ->orderBy('marketplace_makers.name')->get(['marketplace_makers.id', 'name', 'slug', 'marketplace_makers.image_url'])
@@ -61,11 +89,34 @@ final class StudioStories
         if ($only === null || str_starts_with($only, 'marketplace:')) {
             $items = Listing::publiclyVisible()->where('maker_id', $maker->id)->where('stock_quantity', '>', 0)
                 ->when($only !== null, fn ($q) => $q->whereKey((int) substr($only, 12)))
-                ->orderBy('title')->get(['id', 'slug', 'title', 'variant_label'])
+                ->orderBy('title')->get(['id', 'slug', 'title', 'variant_label', 'images', 'price_cents'])
                 ->mapWithKeys(fn ($item) => ['marketplace:'.$item->id => [
                     'label' => implode(' · ', array_filter([$item->title, $item->variant_label])),
                     'url' => route('marketplace.public.product', $item->slug),
+                    'photo' => is_string($item->images[0] ?? null) ? $item->images[0] : null,
+                    'price' => '$'.number_format($item->price_cents / 100, 2),
                 ]]);
+        }
+        if ($only === null || str_starts_with($only, 'selection:')) {
+            // A post points to the shared option, never to the cheapest sibling or a supplied URL.
+            $rows = ChannelVariant::publiclyVisible()->where('maker_id', $maker->id)
+                ->when($only !== null, fn ($q) => $q->whereKey((int) substr($only, 10)))
+                ->orderBy('title')->orderBy('id')->get(['id', 'title', 'snapshot']);
+            foreach ($rows as $row) {
+                $snapshot = $row->snapshot;
+                $cents = $snapshot['price_cents'] ?? null;
+                if (! ($snapshot['available'] ?? false) || ! is_int($cents) || $cents < 0 || blank($row->title)) {
+                    continue;
+                }
+                $option = $snapshot['option'] ?? null;
+                $items->put('selection:'.$row->id, [
+                    'label' => $row->title.(filled($option) && $option !== 'Default Title' ? ' · '.$option : ''),
+                    'url' => route('marketplace.public.selected-catalog.visit', $row->id),
+                    'photo' => $snapshot['photo'] ?? null,
+                    'price' => '$'.number_format($cents / 100, 2),
+                    'source' => 'Shopify',
+                ]);
+            }
         }
         if ($only === null || str_starts_with($only, 'editorial:')) {
             foreach (app(EditorialShopCatalog::class)->reviewedFor($maker) as $item) {
@@ -74,6 +125,9 @@ final class StudioStories
                     $items->put($id, [
                         'label' => implode(' · ', array_filter([$item['title'], $item['variant_label'] ?? null])),
                         'url' => route('marketplace.public.shop.good', [$maker->slug, $item['slug']]),
+                        'photo' => $item['photo_url'] ?? null,
+                        'price' => isset($item['price_cents'])
+                            ? (($item['price_is_from'] ?? false) ? 'From ' : '').'$'.number_format($item['price_cents'] / 100, 2) : null,
                     ]);
                 }
             }
@@ -82,23 +136,52 @@ final class StudioStories
         return $items;
     }
 
+    public function videos(Maker $maker, ?string $selected = null): Collection
+    {
+        $videos = MakerVideo::published()->where('maker_id', $maker->id)->where('source_type', '!=', MakerVideo::YOUTUBE)
+            ->latest('publish_at')->latest('id')->limit(24)->get()
+            ->filter(fn (MakerVideo $video) => $video->isPlayable())
+            ->keyBy(fn (MakerVideo $video) => $video->id.':'.$video->revision);
+        if ($selected && ! $videos->has($selected) && ($video = $this->video($maker, $selected))) {
+            $videos->put($selected, $video);
+        }
+
+        return $videos;
+    }
+
+    private function video(Maker $maker, string $reference): ?MakerVideo
+    {
+        if (! preg_match(self::VIDEO_REFERENCE, $reference, $parts)) {
+            return null;
+        }
+        $video = MakerVideo::published()->where('maker_id', $maker->id)->where('source_type', '!=', MakerVideo::YOUTUBE)
+            ->where('revision', (int) $parts[2])->find((int) $parts[1]);
+
+        return $video?->isPlayable() ? $video : null;
+    }
+
     public function makerStory(Request $request, Maker $maker): array
     {
         $input = $request->validate([
             'story_format' => 'required|in:update,journal',
             'heading' => 'required_if:story_format,journal|nullable|string|max:120',
-            'product' => ['nullable', 'string', 'regex:/^(marketplace|editorial):[1-9][0-9]{0,17}$/D'],
+            'product' => ['nullable', 'string', 'regex:/^(marketplace|editorial|selection):[1-9][0-9]{0,17}$/D'],
+            'video_ref' => ['nullable', 'string', 'regex:'.self::VIDEO_REFERENCE],
             'market' => 'nullable|integer|min:1',
             'neighbor' => 'prohibited',
-        ]);
+        ], ['video_ref.regex' => 'Choose a video from your shop.']);
         if (! empty($input['product']) && ! $this->products($maker, $input['product'])->has($input['product'])) {
             throw ValidationException::withMessages(['product' => 'That product is no longer available. Choose another or remove it.']);
+        }
+        if (! empty($input['video_ref']) && ! $this->video($maker, $input['video_ref'])) {
+            throw ValidationException::withMessages(['video_ref' => 'That video is unavailable. Choose another or remove it.']);
         }
 
         return array_filter([
             'format' => $input['story_format'],
             'title' => $input['story_format'] === 'journal' ? $input['heading'] : null,
             'product' => $input['product'] ?? null,
+            'video_ref' => $input['video_ref'] ?? null,
             'event' => $request->integer('market'),
         ], fn ($value) => $value !== null && $value !== 0);
     }
@@ -110,10 +193,13 @@ final class StudioStories
             'vendor' => 'required_if:story_format,introduction|nullable|integer|min:1',
             'vendors' => 'prohibited_unless:story_format,recap|prohibits:vendor|array|list|max:'.self::RECAP_MAKER_LIMIT,
             'vendors.*' => 'required|integer|min:1|distinct',
-            'product' => 'prohibited', 'market' => 'prohibited',
+            'product' => 'prohibited', 'market' => 'prohibited', 'video_ref' => 'prohibited',
         ], ['vendors.max' => 'Choose up to '.self::RECAP_MAKER_LIMIT.' featured makers.']);
         $kind = $input['story_format'];
         $ended = ! $market->ends_at->isFuture();
+        if ($market->hasCancellationNotice && $ended) {
+            throw ValidationException::withMessages(['story_format' => 'This market date was canceled.']);
+        }
         if (($kind === 'recap') !== $ended) {
             throw ValidationException::withMessages(['story_format' => 'The market date changed. Open the date again to choose a post.']);
         }
@@ -175,7 +261,7 @@ final class StudioStories
     }
 
     /** Resolve a post at submission, approval and display. Never embed a submitted URL or a stale booth. */
-    public function links(CommunityEntry $entry): array
+    public function links(CommunityEntry $entry, ?Collection $feedDates = null): array
     {
         $story = $entry->story_context;
         $links = [];
@@ -186,8 +272,29 @@ final class StudioStories
         if ($shop?->status === 'approved' && isset($story['product'])) {
             $product = $this->products($shop, $story['product'])->get($story['product']);
             if ($product) {
+                if ($entry->status === 'published' && str_starts_with($story['product'], 'selection:')) {
+                    $product['url'] = route('marketplace.public.selected-catalog.visit', [
+                        'selection' => (int) substr($story['product'], 10), 'story' => $entry->id,
+                    ]);
+                }
                 $links['product'] = ['action' => 'View product', ...$product];
+            } elseif ($entry->status === 'published' && str_starts_with($story['product'], 'selection:')) {
+                $links['shop'] = [
+                    'label' => 'Option unavailable', 'action' => 'Shop '.$shop->name,
+                    'url' => route('marketplace.public.maker', ['slug' => $shop->slug, 'section' => 'products']).'#maker-goods',
+                ];
             }
+        }
+        if ($shop?->status === 'approved' && isset($story['video_ref']) && ($video = $this->video($shop, $story['video_ref']))) {
+            $parameters = ['videoId' => $video->id, 'story_revision' => $video->revision];
+            $links['video'] = [
+                'label' => $video->title,
+                'action' => $video->format === 'short' ? 'Watch Short' : 'Watch video',
+                'video' => true,
+                'photo' => Storage::disk('marketplace_video')->exists($video->render_path.'.jpg')
+                    ? route('marketplace.public.watch.poster', $parameters) : null,
+                'url' => route('marketplace.public.watch.show', $parameters),
+            ];
         }
         if (! isset($story['event'])) {
             return $links;
@@ -196,7 +303,7 @@ final class StudioStories
         if (! $organizer && ! $shop) {
             return $links;
         }
-        $event = Market::find($story['event']);
+        $event = $feedDates !== null ? $feedDates->get($story['event']) : Market::find($story['event']);
         if (! $event) {
             return $links;
         }
@@ -215,7 +322,7 @@ final class StudioStories
             return $links;
         }
         $ended = ! $event->ends_at->isFuture();
-        if (! $ended) {
+        if ($feedDates === null) {
             app(MarketNotices::class)->attach($event->newCollection([$event]));
         }
         if ($event->hasCancellationNotice) {
@@ -277,6 +384,9 @@ final class StudioStories
             if ($entry->actor_kind !== 'market') {
                 return 'This market was canceled. Change or remove the link.';
             }
+            if ($links['event']['ended'] ?? false) {
+                return 'This market date was canceled.';
+            }
             if ($entry->story_context['format'] !== 'update') {
                 return 'This market was canceled. Share a market update instead.';
             }
@@ -286,6 +396,9 @@ final class StudioStories
         }
         if (isset($entry->story_context['product']) && ! isset($links['product'])) {
             return 'This product is unavailable. Change or remove the link.';
+        }
+        if (isset($entry->story_context['video_ref']) && ! isset($links['video'])) {
+            return 'This video is unavailable. Change or remove the link.';
         }
         if (isset($entry->story_context['vendor']) && ! isset($links['vendor'])) {
             return 'This maker is no longer confirmed.';

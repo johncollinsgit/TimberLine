@@ -214,6 +214,11 @@ html[data-basket-preview] body .market-tools > a.market-recap {
     border-color: #314c38;
 }
 html[data-basket-preview] body .market-tools > a.market-recap:hover { background: #213629; }
+html[data-basket-preview] body .market-tools > a.market-next {
+    grid-column: 1 / -1; justify-content: space-between; gap: 8px;
+}
+.event-visit .market-next { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.market-next time { white-space: nowrap; }
 html[data-basket-preview] body[data-past-date] .upcoming {
     display: flex; align-items: center; flex-wrap: wrap; gap: 5px 16px; padding-block: 14px;
 }

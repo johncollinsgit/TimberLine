@@ -134,8 +134,6 @@
 .home-local-ad .home-ad-details { margin: 0; padding: 0; border: 0; }
 .home-ad-details summary { display: flex; align-items: center; gap: 5px; list-style: none; min-height: 32px; font: 600 14px/1.25 var(--sans); color: #234c3c; cursor: pointer; }
 .home-ad-details summary::-webkit-details-marker { display: none; }
-.home-ad-details summary::after { content: '+'; font-size: 20px; }
-.home-ad-details[open] summary::after { content: '−'; }
 .home-track .shop-maker-card .shop-price { font-size: 18px; margin-bottom: 4px; }
 .home-track.market-product-grid .shop-save-action::before { width: 31px; height: 31px; }
 .home-track .shop-maker-icon img { width: 31px; height: 31px; }
@@ -348,13 +346,19 @@
 .start-follow .start-search {margin-bottom:6px}
 .start-follow :is(.start-search,.start-town) input {min-width:0;flex:1;font:400 16px var(--sans);min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
 .start-follow .button {min-height:44px;padding:8px 14px;border-radius:12px}
-.start-town {padding:0;margin:0 0 4px;border:0;border-bottom:1px solid var(--line);background:transparent;border-radius:0}
-.start-town summary {display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:0 4px;list-style:none;cursor:pointer;font-size:14px;font-weight:600}
-.start-town summary::-webkit-details-marker {display:none}
-.start-town summary::after {content:'';width:10px;height:10px;flex:none;margin:0 5px 4px 0;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
-.start-town[open] summary::after {margin-bottom:0;transform:rotate(225deg)}
-.start-town form,.start-town-error {margin-bottom:10px}
-.start-town-error {font-size:14px}
+.start-follow .start-town {border-block-end:1px solid var(--line);margin:3px 0;scroll-margin-top:90px}
+.start-town > summary {min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:10px;list-style:none;color:var(--leaf);cursor:pointer;font-weight:600;-webkit-tap-highlight-color:transparent}
+@media(hover:hover){.start-town > summary:hover {color:#244733;background:#eef2eb;border-radius:6px}}
+.start-town > summary:focus-visible {outline:2px solid var(--leaf);outline-offset:2px;border-radius:6px}
+.start-town > summary::-webkit-details-marker {display:none}
+.start-town > summary::after {content:"";width:10px;height:10px;flex:none;border:solid currentColor;border-width:0 2px 2px 0;margin-inline-end:6px;transform:translateY(-2px) rotate(45deg)}
+.start-town[open] > summary::after {transform:translateY(2px) rotate(225deg)}
+.start-follow .start-town[open] {padding-bottom:12px}
+.start-follow .start-town p {margin:0 0 8px;font-size:.9rem;color:var(--muted)}
+.start-follow .start-town form + form,.start-follow .start-town-error {margin-top:8px}
+.start-follow .start-town-error {color:#883b2c}
+.start-follow .start-town input {flex:1;min-width:0;width:100%;min-height:44px;font:400 16px var(--sans);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.start-follow .start-town-fallback {margin:10px 0 2px;color:var(--muted);font-size:.9rem}
 .start-maker,.start-maker a {display:flex;align-items:center;gap:10px;min-width:0}
 .start-maker {padding:12px 0}
 .start-maker+.start-maker {border-top:1px solid var(--line)}
@@ -373,6 +377,17 @@
 }
 .stories-neighbors .board-heading:has(.button) {align-items:center}
 .following-tools svg,.start-added svg {width:17px;height:17px;stroke-width:2}
+.following-local {
+    display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;
+    margin:0 0 12px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--white)
+}
+.following-local > a {display:flex;align-items:center;gap:10px;min-height:44px;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+.following-local .craft-avatar {flex:none;width:44px;height:44px;object-fit:cover}
+.following-local small {display:block;color:var(--muted);font:500 .82rem/1.3 var(--sans)}
+.following-local form {display:grid;gap:4px;max-width:8rem;margin:0}
+.following-local form small:empty {display:none}
+.following-local .button {min-height:44px;padding:8px 10px;border-radius:10px}
+.following-local .button[aria-pressed=true] {background:#edf5ec;color:#193a2e;border-color:#afc8b5}
 .start-maker form {flex:0 0 94px;flex-direction:column;gap:4px}
 .start-maker form .button {width:100%;padding-inline:6px;transition:none;-webkit-tap-highlight-color:transparent}
 .start-maker form .button:active {transform:scale(.97)}

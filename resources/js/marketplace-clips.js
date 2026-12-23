@@ -185,6 +185,7 @@ export function mountClips(root, recordPlay) {
         const canonical=new URL(frame.dataset.shareUrl || url, url);
         if (canonical.origin===url.origin && /^\/watch\/\d+$/.test(canonical.pathname)
             && /^\/watch(?:\/(?:clips|\d+))?$/.test(url.pathname)) {
+            if (url.pathname !== canonical.pathname) url.searchParams.delete('story_revision');
             url.pathname=canonical.pathname;
             url.searchParams.delete('cursor');
         }

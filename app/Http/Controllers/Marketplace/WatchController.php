@@ -174,6 +174,9 @@ class WatchController extends Controller
         $viewer = $access->identity($request);
         $video = MakerVideo::published()->with('maker')->findOrFail($videoId);
         $available = $video->isPlayable();
+        if ($request->has('story_revision')) {
+            abort_unless($available && (string) $video->revision === $request->input('story_revision'), 404);
+        }
         if ($available && $video->format === 'short') {
             // Keep a filtered grid's scope without letting a mismatched query
             // silently insert another maker's film into that maker's feed.
@@ -245,9 +248,12 @@ class WatchController extends Controller
         return response()->file($absolute, ['Content-Type' => 'video/mp4', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 
-    public function poster(int $videoId)
+    public function poster(Request $request, int $videoId)
     {
         $video = MakerVideo::published()->findOrFail($videoId);
+        if ($request->has('story_revision')) {
+            abort_unless((string) $video->revision === $request->input('story_revision'), 404);
+        }
         if ($film = $video->youtubeFilm()) {
             return response()->file(public_path($film['poster']), ['Content-Type' => 'image/webp']);
         }

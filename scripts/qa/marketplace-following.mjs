@@ -18,7 +18,8 @@ for (const engine of [chromium, webkit]) {
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
         page.setDefaultTimeout(5000);
-        let requests, choices, signedIn, marketMode, marketFollow, timelineMode, pickerMarket, pickerRequests, townSaved, withdrawn;
+        let requests, choices, signedIn, marketMode, marketFollow, timelineMode, pickerMarket, pickerRequests, townSaved, withdrawn, localMode, localSaved, localFollowed;
+        const localShop = new URL(pageHtml('local-after').match(/data-new-nearby>\s*<a href="([^"]+)"/)[1]);
         await page.route('**/*', async route => {
             const request = route.request();
             const url = new URL(request.url());
@@ -38,7 +39,31 @@ for (const engine of [chromium, webkit]) {
             }
             const render = name => route.fulfill({contentType:'text/html; charset=utf-8', body:pageHtml(name)});
             const renderMarket = name => route.fulfill({contentType:'text/html; charset=utf-8', body:marketHtml(name)});
-            if (request.method() === 'POST' && url.pathname === '/account/profile/town') {
+            if (localMode) {
+                if (request.method() === 'POST' && url.pathname === '/stories/town') {
+                    const fields = new URLSearchParams(request.postData());
+                    assert.deepEqual([...fields.keys()].sort(), ['_token','action','town']);
+                    assert.equal(fields.get('action'),'save');
+                    assert.equal(fields.get('town'),'gReEnViLLe');
+                    localSaved = true;
+                    return route.fulfill({contentType:'text/html',body:'<script>location.replace("/stories?feed=following&find=1#local-town")</script>'});
+                }
+                if (request.method() === 'POST' && url.pathname === localShop.pathname+'/follow') {
+                    const fields = await new Response(request.postDataBuffer(), {
+                        headers:{'content-type':request.headers()['content-type']},
+                    }).formData();
+                    assert.deepEqual([...fields.keys()].sort(), ['_token','feed','following']);
+                    assert.equal(fields.get('feed'),'following');
+                    localFollowed = fields.get('following') === '1';
+                    return route.fulfill({json:{selected:localFollowed}});
+                }
+                if (url.pathname === '/stories') {
+                    const finder = url.searchParams.get('find') === '1';
+                    return render('local-'+(finder ? (localSaved ? 'finder' : 'setup') : (localSaved ? 'after' : 'before')));
+                }
+                if (url.href === localShop.href) return render('local-profile');
+            }
+            if (request.method() === 'POST' && url.pathname === '/stories/town') {
                 const form = new URLSearchParams(request.postData());
                 assert.equal(form.get('town'), 'Greenville, SC');
                 townSaved = true;
@@ -113,6 +138,7 @@ for (const engine of [chromium, webkit]) {
             timelineMode = false;
             townSaved = false;
             withdrawn = false;
+            localMode = localSaved = localFollowed = false;
             marketFollow = false;
             pickerMarket = false;
             pickerRequests = [];
@@ -122,7 +148,7 @@ for (const engine of [chromium, webkit]) {
             const check = async stage => {
                 await page.evaluate(() => document.fonts.ready);
                 assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-                assert.ok(await page.locator('.following-welcome a, .start-maker button, .start-next a:visible, .following-tools a').evaluateAll(nodes =>
+                assert.ok(await page.locator('.following-welcome a, .start-maker button, .start-next a:visible, .following-tools a, .following-local a, .following-local button').evaluateAll(nodes =>
                     nodes.every(node => node.offsetHeight >= 44 && node.getBoundingClientRect().right <= innerWidth + 1)));
                 if (engine === chromium && process.env.FOLLOW_OUTPUT) {
                     await page.screenshot({path:process.env.FOLLOW_OUTPUT+'-'+stage+'-'+width+'.png', animations:'disabled'});
@@ -288,8 +314,8 @@ for (const engine of [chromium, webkit]) {
             choices.clear();
             await page.goto(origin+'/start-market-before');
             const town = page.locator('.start-town');
-            await town.getByText('Set your town',{exact:true}).tap();
-            await town.getByRole('textbox',{name:'Your town or city'}).fill('Greenville, SC');
+            await town.getByText('Choose town',{exact:true}).tap();
+            await town.getByRole('textbox',{name:'Town',exact:true}).fill('Greenville, SC');
             await check('local-market-before');
             await town.getByRole('button',{name:'Save town'}).tap();
             await page.waitForURL(base+'&find=1#feed');
@@ -316,7 +342,40 @@ for (const engine of [chromium, webkit]) {
             await page.goto(base);
             assert.equal(await page.getByText(/Meet the neighbors/).count(),0);
             assert.deepEqual(errors,[]);
-            console.log(engine.name(),width,'maker and upcoming market follows, chronological updates and discussion return passed');
+            timelineMode = marketMode = false;
+            localMode = true;
+            await page.goto(base);
+            const nearby = page.locator('[data-new-nearby]');
+            assert.equal(await nearby.count(),0);
+            await check('local-before');
+            const postsBefore = await stories.allTextContents();
+            await page.getByRole('link',{name:'Find makers & markets',exact:true}).tap();
+            await page.getByText('Choose town',{exact:true}).tap();
+            await page.getByRole('textbox',{name:'Town',exact:true}).fill('gReEnViLLe');
+            await page.getByRole('button',{name:'Save town',exact:true}).tap();
+            await page.getByText('Change town',{exact:true}).waitFor();
+            await page.getByRole('link',{name:'See posts',exact:true}).tap();
+            await page.waitForURL(base);
+            await nearby.waitFor();
+            assert.deepEqual(await stories.allTextContents(),postsBefore);
+            assert.equal(await page.getByText('gReEnViLLe',{exact:true}).count(),0);
+            assert.equal(await nearby.locator('img').evaluate(img=>img.decode().then(()=>img.naturalWidth>0)),true);
+            await check('local-after');
+            await nearby.getByRole('link').tap();
+            await page.waitForURL(localShop.href);
+            await page.goBack();
+            await nearby.waitFor();
+            const followNearby = nearby.getByRole('button',{name:/^Follow /});
+            await followNearby.tap();
+            const followingNearby = nearby.getByRole('button',{name:/^Following /});
+            await followingNearby.waitFor();
+            assert.equal(await followingNearby.getAttribute('aria-pressed'),'true');
+            assert.equal(page.url(),base);
+            assert.equal(localFollowed,true);
+            assert.deepEqual(await stories.allTextContents(),postsBefore);
+            await check('local-followed');
+            assert.deepEqual(errors,[]);
+            console.log(engine.name(),width,'follows, chronological updates, stable continuation, discussion return and local discovery passed');
         }
     } finally {
         await browser.close();

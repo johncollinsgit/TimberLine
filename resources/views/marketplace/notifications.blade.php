@@ -87,6 +87,10 @@
                 </li>
                 @continue
             @endif
+            @if($entry = $storyAlerts->get($item->event_key))
+                @include('marketplace.community.notice')
+                @continue
+            @endif
             @if($entry = $videoAlerts->get($item->event_key))
                 @php
                     [$heading, $action] = match ($item->kind) {
@@ -123,7 +127,14 @@
             <li>
                 <div>
                     @unless($item->read_at)<small class="notice-unread">Unread</small>@endunless
-                    @if($product = $products[$item->event_key] ?? null)
+                    @if($item->kind === \App\Services\Marketplace\MarketplaceNotifications::PRODUCT_REVIEW_DECISION && ($reviewLine = $reviewUpdates->get($item->subject_id)?->line))
+                        <div class="notice-product">
+                            @if($photo = $reviewLine->order?->itemPhoto($reviewLine))
+                                <img src="{{ $photo }}" alt="" width="64" height="64" referrerpolicy="no-referrer">
+                            @endif
+                            <div><strong>{{ $item->message }}</strong><span>{{ $reviewLine->title }}</span></div>
+                        </div>
+                    @elseif($product = $products[$item->event_key] ?? null)
                         <div class="notice-product">
                             @if($product['image_url'])
                                 <img src="{{ $product['image_url'] }}" alt="" width="64" height="64" referrerpolicy="no-referrer">
@@ -138,6 +149,13 @@
                         <p>{{ $canceledBooths[$item->subject_id] }} · Market canceled</p>
                     @elseif($item->kind === 'application_result' && str_ends_with($item->message, ' · '.\App\Models\Marketplace\MakerApplication::STATES['offered']))
                         <p>{{ Str::beforeLast($item->message, ' · '.\App\Models\Marketplace\MakerApplication::STATES['offered']) }} · Space offered</p>
+                    @elseif($item->kind === 'social_circle')
+                        @if($circleAlert = $circleAlerts->get($item->event_key))
+                            <p><strong>{{ $circleAlert['name'] }}</strong></p>
+                            <p>{{ $circleAlert['invited'] ? 'Membership invitation' : 'Circle membership' }}@if($circleAlert['profile']) · {{ $circleAlert['profile'] }}@endif</p>
+                        @else
+                            <p>This circle invitation or membership is no longer available.</p>
+                        @endif
                     @else
                         <p>{{ in_array($item->kind, ['video_question', 'video_reply'], true) ? 'This discussion is no longer available.' : $item->message }}</p>
                     @endif
@@ -145,7 +163,14 @@
                     <time datetime="{{ $created->toIso8601String() }}">{{ $created->diffInSeconds(now()) < 60 ? 'Just now' : $created->diffForHumans() }}</time>
                 </div>
                 <div class="inline-actions">
-                    @if(in_array($item->kind, ['market_question', 'market_answer'], true))
+                    @if($item->kind === \App\Services\Marketplace\MarketplaceNotifications::PRODUCT_REVIEW_DECISION)
+                        @if($reviewUpdates->has($item->subject_id))
+                            <form method="post" action="{{ route('marketplace.public.account.notifications.review', $item->event_key) }}">
+                                @csrf
+                                <button type="submit" class="button notice-action">View my review</button>
+                            </form>
+                        @endif
+                    @elseif(in_array($item->kind, ['market_question', 'market_answer'], true))
                         <a class="text-link" href="{{ route('marketplace.public.account.market-chat', $item->subject_id) }}">Open market conversation</a>
                     @elseif($item->kind === 'pickup_contact_chat')
                         <a class="text-link" href="{{ route('marketplace.public.account.pickup-chat', $item->subject_id) }}">Open pickup chat</a>
@@ -182,7 +207,12 @@
                     @elseif($item->kind === \App\Services\Marketplace\MarketplaceNotifications::QUALITY_REVIEW)
                         <a class="notice-action" href="{{ route('marketplace.public.maker.quality', ['id' => $item->maker_id, 'review' => $item->subject_id]) }}#quality-review">Read reply</a>
                     @elseif($item->kind === 'social_circle')
-                        <a class="text-link" href="{{ route('marketplace.public.social.circle',$item->subject_id) }}">Open circle</a>
+                        @if($circleAlert)
+                            <form method="post" action="{{ route('marketplace.public.account.notifications.circle', $item->event_key) }}">
+                                @csrf<input type="hidden" name="page" value="{{ $items->currentPage() }}">
+                                <button class="button notice-action" type="submit">{{ $circleAlert['invited'] ? 'View invitation' : 'Open discussion' }}</button>
+                            </form>
+                        @endif
                     @elseif($item->kind === 'social_friend')
                         <a class="text-link" href="{{ route('marketplace.public.social.hub', ['as' => $item->maker_id ? 'maker:'.$item->maker_id : null]) }}#connections">Your friends</a>
                     @elseif($item->kind === 'social_recommendation')

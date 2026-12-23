@@ -462,7 +462,7 @@ test('expired follow destination is discarded and account settings point to work
     $this->get($this->site.'/account')->assertOk()->assertSee('Meadow')->assertSee('Greenville');
 });
 
-test('Facebook signup returns to the requested shopper page without opting in', function (string $key) {
+test('Facebook access returns to the requested shopper page without opting in', function (string $key) {
     $market = \App\Models\Marketplace\Market::create(['name' => 'Spring Market', 'slug' => 'spring-market', 'address' => 'Town Square',
         'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHours(4), 'status' => 'published',
         'timezone' => 'America/New_York', 'created_by' => \App\Models\User::factory()->create()->id]);
@@ -470,18 +470,32 @@ test('Facebook signup returns to the requested shopper page without opting in', 
     $item = $maker->listings()->create(['slug' => 'linen', 'title' => 'Linen', 'category' => 'Textiles', 'description' => 'Linen', 'images' => [], 'price_cents' => 2000, 'status' => 'approved']);
     $comment = $key === 'comment';
     $bag = $key === 'bag';
-    if ($comment || $bag) {
+    $profile = $key === 'profile';
+    if ($comment || $bag || $profile) {
         $key = 'return_to';
     }
-    if ($comment) {
+    if ($comment || $profile) {
         $author = Identity::create(['email' => 'potter@example.test', 'active' => true]);
+    }
+    if ($comment) {
         $post = \App\Models\Marketplace\CommunityEntry::create([
             'request_key' => (string) \Illuminate\Support\Str::uuid(), 'identity_id' => $author->id, 'actor_kind' => 'customer',
             'public_name' => 'Mae', 'body' => 'New cups', 'status' => 'published', 'published_at' => now(),
         ]);
     }
+    if ($profile) {
+        DB::table('marketplace_social_people')->insert(['identity_id' => $author->id, 'public_name' => 'Mae', 'discoverable' => true]);
+        Identity::create(['email' => 'lee@example.test', 'active' => true]);
+    }
     $id = match ($key) {
-        'market' => $market->id, 'return_to' => $comment ? 'comment-'.$post->id : ($bag ? 'bag' : 'following'), default => $item->id
+        'market' => $market->id,
+        'return_to' => match (true) {
+            $comment => 'comment-'.$post->id,
+            $bag => 'bag',
+            $profile => 'profile-'.$author->id.'-about',
+            default => 'following',
+        },
+        default => $item->id,
     };
     $join = $this->site.'/join/shopper';
     $this->get($join.'?'.$key.'='.$id)->assertOk()->assertSee($join.'/auth/facebook')->assertSee('name="'.$key.'"', false);
@@ -490,18 +504,28 @@ test('Facebook signup returns to the requested shopper page without opting in', 
         new Response(200, [], json_encode(['id' => 'market-visitor', 'name' => 'Lee Visitor', 'email' => 'lee@example.test'])),
     ]))]);
     Socialite::shouldReceive('buildProvider')->andReturnUsing(fn ($class, $config) => (new $class(request(), $config['client_id'], $config['client_secret'], $config['redirect']))->setHttpClient($http));
-    $start = $this->post($join.'/auth/facebook', [$key => $id])->assertRedirect();
+    $start = ($profile
+        ? $this->get($this->site.'/account/auth/facebook?'.http_build_query(['role' => 'customer', 'entry' => 'signin', $key => $id]))
+        : $this->post($join.'/auth/facebook', [$key => $id]))->assertRedirect();
     parse_str(parse_url($start->headers->get('Location'), PHP_URL_QUERY), $params);
     expect($params['scope'])->toContain('email')->not->toContain('pages_manage_posts');
     $this->get($this->site.'/account/auth/facebook/callback?'.http_build_query(['state' => $params['state'], 'code' => 'example']))
         ->assertRedirect($this->site.'/account/facebook/email');
     $this->post($this->site.'/account/facebook/email', ['email' => 'lee@example.test'])->assertRedirect()->assertSessionMissing('marketplace_identity');
     $this->post(Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl)->assertRedirect($this->site.match ($key) {
-        'market' => '/markets/spring-market', 'return_to' => $comment ? '/community/posts/'.$post->id.'#add-comment' : ($bag ? '/cart' : '/stories?feed=following'), default => '/products/linen#product-actions',
+        'market' => '/markets/spring-market',
+        'return_to' => match (true) {
+            $comment => '/community/posts/'.$post->id.'#add-comment',
+            $bag => '/cart',
+            $profile => '/community/network/profiles/person/'.$author->id.'#about',
+            default => '/stories?feed=following',
+        },
+        default => '/products/linen#product-actions',
     });
     $this->assertDatabaseCount('marketplace_product_preferences', 0);
     expect(DB::table('marketplace_market_rsvps')->count())->toBe(0)
         ->and(DB::table('marketplace_alert_subscriptions')->count())->toBe(0);
     $this->assertDatabaseCount('marketplace_maker_follows', 0);
     $this->assertDatabaseCount('marketplace_checkouts', 0);
-})->with(['market', 'return_item', 'return_to', 'comment', 'bag']);
+    $this->assertDatabaseCount('marketplace_friendships', 0);
+})->with(['market', 'return_item', 'return_to', 'comment', 'bag', 'profile']);

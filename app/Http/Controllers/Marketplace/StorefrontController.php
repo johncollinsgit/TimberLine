@@ -96,7 +96,8 @@ class StorefrontController extends Controller
             $starting = $following && $identity && $firstPage
                 && ($posts->isEmpty() || $request->query('find') === '1');
             $near = $starting ? trim($request->validate(['near' => 'nullable|string|max:100'])['near'] ?? '') : '';
-            $town = $starting && $near === '' ? $feed->suggestionTown($identity) : '';
+            $town = $following && $identity && $firstPage ? $feed->suggestionTown($identity) : '';
+            $hasTown = $town !== '';
             $marketSuggestions = $starting ? app(MarketFollows::class)->suggestions($identity, $near !== '' ? $near : $town, $near !== '') : collect();
             $makers = $starting ? $feed->firstFollows($identity, $near, $town)
                 : Maker::query()->where('status', 'approved')
@@ -104,13 +105,15 @@ class StorefrontController extends Controller
                     ->when($following, fn ($query) => $query->whereIn('id', DB::table('marketplace_maker_follows')
                         ->where('identity_id', $identity?->id ?? 0)->select('maker_id')))
                     ->orderBy('name')->orderBy('id')->limit(4)->get();
+            $hasLocalMakers = $starting && $hasTown && $makers->contains(fn (Maker $maker) => strcasecmp((string) $maker->city, $town) === 0);
+            $newNearby = ! $starting && $hasTown && $posts->isNotEmpty() ? $feed->newLocalMaker($identity, $town) : null;
             if (config('marketplace.return_study_members') && $posts->isEmpty() && $starting && $near === '' && $makers->isNotEmpty()) {
                 $request->attributes->set('study_suggestions', ['slots' => $makers->count(), 'new' => $makers->where('new_nearby', true)->count()]);
             }
             $localAd = ! $following && $firstPage && $posts->isNotEmpty()
                 ? app(\App\Services\Marketplace\MarketplaceLocalAds::class)->placement($request) : null;
             $authors = $identity ? app(\App\Services\Marketplace\CommunityAuthors::class)->postChoices($identity) : collect();
-            $response = response()->view('marketplace.stories', $data + compact('makers', 'marketSuggestions', 'localAd', 'authors', 'starting', 'near', 'firstPage'));
+            $response = response()->view('marketplace.stories', $data + compact('makers', 'marketSuggestions', 'localAd', 'authors', 'starting', 'near', 'firstPage', 'hasTown', 'hasLocalMakers', 'newNearby'));
         }
 
         return $response->header('Cache-Control', 'private, no-store')->header('Vary', 'Accept');

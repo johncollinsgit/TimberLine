@@ -42,6 +42,11 @@ class CommunityEntry extends Model
         return $this->belongsTo(self::class, 'parent_id');
     }
 
+    public function question(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'reply_to_id');
+    }
+
     public function replies(): HasMany
     {
         return $this->hasMany(self::class, 'parent_id');
@@ -67,6 +72,11 @@ class CommunityEntry extends Model
         // Video discussions only belong on the public edition viewers commented on.
         return $query->where('status', 'published')
             ->when(is_array($videoId) || $videoId instanceof Builder, fn ($q) => $q->whereIn('video_id', $videoId), fn ($q) => $q->where('video_id', $videoId))
+            // Story answers stay in the post's chronological thread. A removed question
+            // also removes its answers from public counts, photos, likes and permalinks.
+            ->when($videoId === null && $includeReplies, fn ($q) => $q->where(fn ($rows) => $rows
+                ->whereNull('reply_to_id')->orWhereIn('reply_to_id', self::query()->published(null, false)
+                ->whereNotNull('parent_id')->whereNull('reply_to_id')->select('id'))))
             ->when($videoId !== null, fn ($q) => $q->whereHas('video', fn ($video) => $video->published()
                 ->whereColumn('marketplace_videos.revision', 'marketplace_community_entries.video_revision')))
             ->when($videoId !== null && $includeReplies, fn ($q) => $q->where(fn ($rows) => $rows
@@ -98,15 +108,16 @@ class CommunityEntry extends Model
         $blocked = app(MakerCommunity::class)->blockedPeople($viewer);
 
         return $query->whereNotIn('identity_id', clone $blocked)
+            ->where(fn ($rows) => $rows->whereNull('reply_to_id')
+                ->orWhereNotIn('reply_to_id', self::query()->select('id')->whereIn('identity_id', clone $blocked)))
             ->where(fn ($rows) => $rows->whereNull('parent_id')
                 ->orWhereNotIn('parent_id', self::query()->select('id')->whereIn('identity_id', $blocked)));
     }
 
     public function scopeForFeed(Builder $query, ?Identity $viewer): Builder
     {
-        return $query->visible()->forParticipant($viewer)->with(['photo', 'maker:id,name,slug,image_url,status', 'market:id,name,slug,image_url'])
-            ->withCount(['likes', 'replies' => fn ($replies) => $replies->published()
-                ->when($viewer, fn ($q) => $q->whereNotIn('identity_id', app(MakerCommunity::class)->blockedPeople($viewer)))])
+        return $query->visible()->forParticipant($viewer)->with(['photo', 'question:id,public_name,parent_id', 'maker:id,name,slug,image_url,status', 'market:id,name,slug,image_url'])
+            ->withCount(['likes', 'replies' => fn ($replies) => $replies->published()->forParticipant($viewer)])
             ->withExists(['likes as viewer_likes' => fn ($likes) => $likes->where('identity_id', $viewer?->id ?? 0)]);
     }
 }

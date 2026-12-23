@@ -71,6 +71,33 @@
 .story-thread #comments .community-form label:has(select) { display:flex; flex-direction:row; gap:8px; align-items:center; color:#585c54; font-size:13px }
 .story-thread #comments .community-form select { flex:1; background-color:transparent; margin:0; padding: 0 26px 0 6px; min-height:44px; height:44px; border:none; font-weight:600 }
 .story-thread #comments .community-form textarea { margin:0; height:64px; background:#faf9f5; border-color:#e3dfd5 }
+.story-thread #comments .story-answer-trigger, .story-answer-context a {
+    display:inline-flex; align-items:center; justify-content:center; color:#38523f; text-decoration:none;
+    font-size:13px; font-weight:650; min-height:44px; min-width:44px; padding:0 4px
+}
+.story-thread .community-byline .story-answer-source { font-size:13px; font-weight:500; color:#516759; text-underline-offset:3px }
+.story-thread #comments .community-form .story-answer-context:not([hidden]) {
+    display:flex; gap:8px; align-items:center; grid-column:1/-1; background:#eef2ea; color:#2e4734;
+    padding:5px 9px; border-radius:10px; font-size:13px; scroll-margin-top:95px
+}
+.story-answer-context > div { min-width:0; flex:1; overflow-wrap:anywhere }
+.story-answer-context span { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.story-thread #comments .community-form:has(.story-answer-context:not([hidden])) { scroll-margin-top:88px; border-color:#a6b8a2 }
+.story-thread #comments .story-answer-trigger:hover, .story-answer-context a:hover { text-decoration:underline }
+.story-thread #comments .community-form [data-personal-name][hidden] { display:none }
+.story-thread #comments .community-form [data-personal-name][hidden] + details { grid-column:1/-1 }
+.story-thread #comments .community-form [data-personal-name][hidden] + details:not([open]) summary { background:#f6f5f0 }
+
+@media (min-width:600px) {
+    .story-thread #comments .community-form:has([data-personal-name][hidden]):not(:has(details[open])) {
+        grid-template-columns:auto 1fr auto
+    }
+    .story-thread #comments .community-form [data-personal-name][hidden] + details:not([open]) { grid-column:1 }
+    .story-thread #comments .community-form [data-personal-name][hidden] + details:not([open]) summary { padding-inline:12px }
+    .story-thread #comments .community-form [data-personal-name][hidden] ~ small { margin:0 6px 0 auto }
+    .story-thread #comments .community-form [data-personal-name][hidden] ~ button { padding-inline:24px }
+}
+
 .community-entry .lineup-note { margin-top:12px; line-height:1.35 }
 .community-entry .lineup-note strong { font-size:18px; letter-spacing:-.025em }
 .community-entry .lineup-note p { margin:2px 0 0; color:#57574d; font-size:15px }
@@ -89,4 +116,29 @@
     .story-thread > .community-entry > .community-actions .story-action-label { display:none }
     .story-thread #comments .community-form summary { font-size:12px; gap:4px }
     .community-entry .studio-links .lineup-date { background-image:linear-gradient(90deg,#faf4e7 0%,#faf4e7eb 55%,#faf4e760),url('/images/marketplace/welcome/makers-meadow.webp') }
+}
+.film-comments [data-replying] > div {
+    min-width:0; padding-left:10px; border-left:3px solid #859584; color:#555c52;
+    font:400 13px/1.4 var(--sans,system-ui);
+}
+.film-comments [data-replying] span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.film-comments [data-replying] [data-question-text] {
+    display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
+    white-space:normal; overflow-wrap:anywhere; font-size:15px; color:#292d28;
+}
+.film-comments [data-stop-reply] {
+    display:grid; place-items:center; flex:0 0 44px; height:44px; padding:0; border:0;
+    background:none; color:#49584b; cursor:pointer;
+}
+.film-comments form.stack .film-author {
+    display:grid; grid-template-columns:auto minmax(0,1fr); gap:10px; align-items:center;
+    font:500 14px/1.4 var(--sans,system-ui); margin:8px 0 0; color:#505a4f;
+}
+.film-comments .film-author select { min-width:0; min-height:44px; margin:0; text-overflow:ellipsis }
+.film-comments [data-public-comment] .film-name[hidden] { display:none }
+[data-discussion] .answer-tools [data-reply-actor] { color:#385641 }
+.film-comments :is([data-public-comment],[data-comment-receipt],[data-comment-error],[data-comment-login],[data-check-comments])[hidden] { display:none !important }
+@media (max-width:365px) {
+    [data-discussion] .answer-tools:has([data-reply-actor]) { padding-left:0; column-gap:0 }
+    [data-discussion] .answer-tools [data-reply-actor] { padding-inline:2px }
 }

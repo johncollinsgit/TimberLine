@@ -25,7 +25,7 @@ final class ReturnReport
         $members = Identity::whereIn('id', $this->study->invited())->where('active', true)->get()->keyBy('id');
         $counts = array_fill_keys([
             'joined', 'visitors', 'day7', 'day28', 'back7', 'back28', 'buyers', 'repeatEligible', 'repeat',
-            'paid', 'fulfilled', 'marketPickups', 'timed', 'onTime', 'collectionTimed', 'collectedOnTime', 'refunded', 'issues', 'questions', 'answered', 'helpful',
+            'paid', 'retained', 'fulfilled', 'marketPickups', 'timed', 'onTime', 'collectionTimed', 'collectedOnTime', 'refunded', 'issues', 'questions', 'answered', 'helpful',
             'opened', 'privateQuestions', 'privateAnswered', 'privateOpened', 'muted', 'blocked', 'slots', 'new',
             'shopifyPaid', 'shopifyRetained', 'shopifyWithStatus', 'shopifyFulfilled', 'shopifyRefunded',
         ], 0);
@@ -124,7 +124,7 @@ final class ReturnReport
     private function orders(array &$counts, Identity $member, array $data, CarbonImmutable $since, CarbonImmutable $end, Collection $shops): void
     {
         $orders = Order::forBuyer($member)->where('identity_id', $member->id)->where('test_mode', false)
-            ->where('review_required', false)->whereIn('status', ['paid', 'partially_refunded', 'refunded'])
+            ->whereIn('status', ['paid', 'partially_refunded', 'refunded'])
             ->where('total_cents', '>', 0)->whereBetween('created_at', [$since, $end])
             ->with(['lines.maker', 'lines.eventPickup', 'lines.returns'])->orderBy('created_at')->orderBy('id')->get();
         $deadline = null;
@@ -141,20 +141,26 @@ final class ReturnReport
             if ($kept->isEmpty() || ! $this->purchases->eligibleRetainedOrder($order)) {
                 continue;
             }
-            // The coverage denominator includes orders marked collected even when the handoff time is missing.
-            if ($kept->every(fn ($line) => $line->eventPickup?->status === 'collected' && $line->fulfilled_at?->lte($end))) {
+            $counts['retained']++;
+            // Keep missing collection times in coverage, but never import a later handoff into the study.
+            $marketPickup = str_starts_with($order->group_key, 'pickup:') && $kept->every(fn ($line) => $line->eventPickup?->status === 'collected' && $line->fulfilled_at?->lte($end)
+                && ! $line->eventPickup->collected_at?->gt($end));
+            if ($marketPickup) {
                 $counts['marketPickups']++;
             }
-            if (! $kept->every(fn ($line) => $this->purchases->eligibleLine($line) && $line->fulfilled_at->lte($end))) {
+            $fulfilledBy = fn (CarbonImmutable $until) => $kept->every(fn ($line) => $line->fulfilled_at?->lte($until)
+                && ($line->eventPickup?->status !== 'collected' || $line->eventPickup->collected_at?->lte($until)));
+            if (! $fulfilledBy($end) || ! $kept->every($this->purchases->eligibleLine(...))) {
                 continue;
             }
             $counts['fulfilled']++;
-            $ready = $this->quality->orderTiming($kept);
+            // A carrier scan cannot establish readiness at a market.
+            $ready = $marketPickup ? $this->quality->orderTiming($kept) : null;
             if ($ready !== null) {
                 $counts['timed']++;
                 $counts['onTime'] += (int) $ready;
             }
-            $collected = $this->pickupHandoff($kept, $end);
+            $collected = $marketPickup ? $this->pickupHandoff($kept, $end) : null;
             if ($collected !== null) {
                 $counts['collectionTimed']++;
                 $counts['collectedOnTime'] += (int) $collected;
@@ -162,7 +168,7 @@ final class ReturnReport
             if (! $deadline) {
                 $deadline = $order->created_at->toImmutable()->addDays(60);
                 $counts['buyers']++;
-            } elseif ($order->created_at->lte($deadline) && $kept->every(fn ($line) => $line->fulfilled_at->lte($deadline))) {
+            } elseif ($order->created_at->lte($deadline) && $fulfilledBy($deadline)) {
                 $again = true;
             }
         }

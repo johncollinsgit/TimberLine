@@ -91,6 +91,8 @@ When Following is empty, signed-in shoppers can find a maker by city or name and
 
 ### Shopper profile in the local design preview
 
+From a public shopper profile, **Sign in** returns the visitor to that profile and its selected tab. Sign-in makes no friendship or sharing changes. If the profile is hidden or blocked by the time the visitor signs in, they return to Circles and friends.
+
 John preferred the separate John Collins profile study with a watercolor market cover, portrait, short bio, Add friend and one row of Posts, Photos, Top 8 and About tabs. A pinned find links to the featured maker and item. Keep block and report available through the profile menu. The preview uses saved profile settings and the existing friend, moderation and blocking rules. The public location is optional. Members can pin a post and choose up to 24 more from their own published stories. Photos come from those posts. Circle posts, video discussions and replies stay separate. Hiding a story removes it from both tabs. A product link on the pin requires an approved maker and listing with positive catalog stock. The product page still checks current purchase availability. Top 8 requires both public Passport sharing and an active shared list. Do not infer a public profile, public town, personal gallery or public Top 8 from an account, private saves, a channel portrait or purchases.
 
 ## Review an item

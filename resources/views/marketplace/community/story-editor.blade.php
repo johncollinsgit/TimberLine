@@ -1,5 +1,6 @@
 @php
     $thanks = $writingForShop && isset($neighbor);
+    $cancelled = !$writingForShop && $event->hasCancellationNotice;
     $past = !$writingForShop && !$event->ends_at->isFuture();
     $direct = !$writingForShop && !$revision && isset($introduction);
     $featured = $direct && !$past ? $vendors->get($introduction) : null;
@@ -20,7 +21,7 @@
     if ($revision) $scope .= '-edit-'.$revision->id.'-'.$version;
     $defaults = [
         'request_key' => $revision?->request_key, 'body' => $revision?->body, 'heading' => $saved['title'] ?? null,
-        'product' => $saved['product'] ?? null, 'market' => $saved['event'] ?? null,
+        'product' => $saved['product'] ?? null, 'market' => $saved['event'] ?? null, 'video_ref' => $saved['video_ref'] ?? null,
         'vendor' => $saved['vendor'] ?? null, 'story_format' => $saved['format'] ?? null,
     ];
     $retry = old('draft_scope') === $scope;
@@ -31,6 +32,7 @@
     $confirmedRecapCount = $past ? count(array_intersect($recapSelected, $vendors->keys()->all())) : 0;
     $recapLimit = \App\Services\Marketplace\StudioStories::RECAP_MAKER_LIMIT;
     $selectedMarket = (int) $prior('market', $market ?? 0);
+    $selectedVideo = $prior('video_ref');
     $key = $prior('request_key');
     $name = $writingForShop ? $maker->name : $event->name;
     $back = $writingForShop ? route('marketplace.public.maker.dashboard', $maker->id) : route('marketplace.public.organizer.dashboard', ['date' => $event->id, 'when' => $past ? 'past' : null]);
@@ -42,13 +44,16 @@
             <h1>Edit post</h1>
             <a class="studio-btn" href="{{ route('marketplace.public.community.mine') }}">My posts</a>
         @elseif($direct)
-            <h1>Meet a maker</h1>
+            <h1>{{ $cancelled ? 'Market canceled' : 'Meet a maker' }}</h1>
             <a class="studio-btn" href="{{ $back }}">Dashboard</a>
         @else
-            <h1>{{ $thanks ? 'Thank a neighbor' : ($writingForShop ? 'New post' : ($past ? 'Market recap' : 'Market story')) }}</h1>
+            <h1>{{ $thanks ? 'Thank a neighbor' : ($writingForShop ? 'New post' : ($past && !$cancelled ? 'Market recap' : 'Market story')) }}</h1>
             <a class="studio-btn" href="{{ $back }}">{{ $writingForShop ? 'Home' : 'Dashboard' }}</a>
         @endif
     </header>
+    @if($past && $cancelled)
+        <p role="status">This market date was canceled.</p>
+    @else
     <form method="post" action="{{ $target }}" enctype="multipart/form-data" data-studio-post @if($retry) data-retry @endif>
         @csrf
         @if($revision)
@@ -58,7 +63,7 @@
         <input type="hidden" name="request_key" value="{{ Str::isUuid($key) ? $key : (string) Str::uuid() }}">
         <input type="hidden" name="draft_scope" value="{{ $scope }}">
         <div class="studio-paper">
-            <small>Posting as</small>
+            <small>{{ $cancelled && !$direct ? 'Market canceled' : 'Posting as' }}</small>
             <strong>{{ $name }}</strong>
             @unless($writingForShop)<span>{{ $event->dateLabel() }}</span>@endunless
         </div>
@@ -103,19 +108,26 @@
                         <span data-pick-label>Add photo</span>
                         <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-rules">
                     </label>
+                    <label class="studio-btn studio-choose" data-camera-tool hidden>
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6.5h4l2-3h6l2 3h4a1 1 0 0 1 1 1V20H2V7.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>
+                        <span>Camera</span>
+                        <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" aria-describedby="photo-rules">
+                    </label>
                     <button type="button" class="studio-btn" data-skip-photo hidden>Skip photo</button>
                     @if($writingForShop && $studio && !$thanks)
                         <a class="studio-btn" href="{{ route('marketplace.public.maker.videos.new', $maker->id) }}">
                             <svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="3"/><path d="m16 10 6-3v10l-6-3"/></svg>
-                            <span>Create a Short</span>
+                            <span aria-hidden="true">Short</span><span class="sr-only">Create a Short</span>
                         </a>
                     @endif
-                    <span class="sr-only" id="photo-rules">JPEG, PNG or WebP up to 4 MB</span>
+                    <span class="sr-only" id="photo-rules">JPEG, PNG or WebP up to 4 MB after preparation</span>
                 </div>
                 <div class="studio-photo" data-photo-fields>
                     <img data-photo-preview hidden alt="Selected photo">
-                    <label>Describe your photo<input name="alt" maxlength="200" value="{{ $prior('alt') }}" placeholder="What’s in the picture?"></label>
-                    <button type="button" class="studio-btn" data-remove-photo hidden>Remove photo</button>
+                    <div class="studio-photo-details">
+                        <label>Describe your photo<input name="alt" maxlength="200" value="{{ $prior('alt') }}" placeholder="What’s in the picture?"></label>
+                        <button type="button" class="studio-btn" data-remove-photo hidden>Remove photo</button>
+                    </div>
                 </div>
             @endif
             @if(!$direct && $past && ($vendors->isNotEmpty() || $recapSelected))
@@ -151,24 +163,43 @@
                 <span class="sr-only">Your update</span>
                 <textarea name="body" rows="3" maxlength="{{ $writingForShop && !$thanks ? 12000 : 3000 }}" placeholder="{{ $thanks ? 'Who made your day?' : ($writingForShop ? 'What’s new in your studio?' : 'What would you like to share?') }}">{{ $prior('body', $thanks ? 'Thank you, '.$neighbor->name.'!' : '') }}</textarea>
             </label>
-            @if($writingForShop && !$thanks && ($products->isNotEmpty() || $events->isNotEmpty()))
+            @if($writingForShop && !$thanks && ($products->isNotEmpty() || $events->isNotEmpty() || $videos->isNotEmpty() || $selectedVideo))
                 <div class="studio-picks">
                     @if($products->isNotEmpty())
-                        <label>Link a product<select name="product">
+                        <label data-product-fallback>Link a product<select name="product">
                             <option value="">No product</option>
                             @foreach($products as $code => $product)
-                                <option value="{{ $code }}" @selected($code === $prior('product'))>{{ $product['label'] }}</option>
+                                <option value="{{ $code }}" @selected($code === $prior('product'))
+                                    data-photo="{{ $product['photo'] ?? '' }}" data-price="{{ $product['price'] ?? '' }}"
+                                    data-source="{{ $product['source'] ?? '' }}">{{ $product['label'] }}</option>
                             @endforeach
                         </select></label>
+                        <button hidden class="studio-product-field" type="button" aria-haspopup="dialog" data-pick-product>
+                            <span>Link a product</span>
+                            <span class="studio-choice"><span data-choice-text>No product</span>
+                                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                            </span>
+                        </button>
                     @endif
                     @if($events->isNotEmpty())
-                        <label>Link a market<select name="market">
+                        <label data-market-picker>Link a market<select name="market">
                             <option value="">No market</option>
                             @foreach($events as $eventId => $date)
                                 <option value="{{ $eventId }}" data-label="{{ $date['label'] }}" @selected($eventId === $selectedMarket)>{{ $date['option'] }}</option>
                             @endforeach
                         </select></label>
                         <small aria-live="polite" data-market-label>{{ $events->get($selectedMarket)['label'] ?? '' }}</small>
+                    @endif
+                    @if($videos->isNotEmpty() || $selectedVideo)
+                        <label data-video-picker>Link a video<select name="video_ref">
+                            <option value="">No video</option>
+                            @if($selectedVideo && !$videos->has($selectedVideo))
+                                <option value="{{ $selectedVideo }}" selected>Video unavailable</option>
+                            @endif
+                            @foreach($videos as $reference => $video)
+                                <option value="{{ $reference }}" @selected($reference === $selectedVideo)>{{ $video->format === 'short' ? 'Short' : 'Video' }} · {{ $video->title }}</option>
+                            @endforeach
+                        </select></label>
                     @endif
                 </div>
             @endif
@@ -177,7 +208,11 @@
             @endif
         </div>
     </form>
+    @endif
 </section>
+@if($writingForShop && !$thanks && $products->isNotEmpty())
+    @include('marketplace.community.product-picker')
+@endif
 @push('scripts')
-    @include('marketplace.community.story-draft')
+    @vite('resources/js/marketplace-story-draft.js')
 @endpush

@@ -176,9 +176,14 @@ it('shows only the signed-in buyer’s verified booth items, maker and market in
         ->assertSeeText('Ceramic cup')->assertSeeText('At the booth')->assertSeeText('$5.35')
         ->assertSee('/markets/creek')->assertSee('/makers/pine')
         ->assertDontSee($this->sale)->assertDontSee('test_payment')->assertDontSee($this->identity->email);
+    $history = 'https://marketsandmakers.test/account/purchases';
+    $this->get($history)->assertOk()->assertSeeText('At the booth')->assertSeeText('Ceramic cup')
+        ->assertDontSee($this->sale)->assertDontSee('test_payment')->assertDontSee($this->identity->email);
     $other = Identity::create(['email' => 'other-buyer@example.test', 'active' => true]);
     $this->withSession(['marketplace_identity' => $other->id])->get($url)->assertDontSeeText('Ceramic cup');
+    $this->get($history)->assertOk()->assertDontSeeText('Ceramic cup');
     $this->store->event($this->tenant, $this->sale, 'square_refund_observed', ['refund_id' => 'test_1', 'payment_id' => 'test_payment', 'amount_minor' => 100]);
     $this->withSession(['marketplace_identity' => $this->identity->id])->get($url)->assertDontSeeText('Ceramic cup');
+    $this->get($history)->assertOk()->assertDontSeeText('Ceramic cup');
     Http::assertNothingSent();
 });

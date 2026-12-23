@@ -40,16 +40,11 @@ final class CustomerOrders
         $rows = Order::forBuyer($buyer)->where('test_mode', false)->latest('id')->get(['id', 'created_at'])
             ->map(fn (Order $order) => ['id' => $order->id, 'date' => $order->created_at])->toBase();
         foreach ($this->history->storeReceipts($buyer) as $checkout) {
-            $snapshot = $checkout->snapshot;
             $receipt = $checkout->provider_cart['receipt'];
-            $items = $snapshot['lines'] ?? [$snapshot];
             $rows->push(['date' => $checkout->paid_at, 'source' => 'Shopify', 'number' => $receipt['number'] ?? null,
                 'total' => $receipt['gross_cents'] ?? null, 'refund' => $receipt['refund_cents'] ?? 0,
                 'receipt' => route('marketplace.public.channel.receipt', $checkout->uuid),
-                'items' => array_map(fn ($item) => [
-                    'title' => $item['title'] ?? 'Store order', 'option' => $item['option'] ?? null,
-                    'maker_id' => $snapshot['maker_id'], 'quantity' => $item['quantity'] ?? null,
-                ], $items)]);
+                'items' => $this->history->storeItems($checkout)]);
         }
         foreach ($this->history->confirmedNotes($buyer) as $note) {
             $data = $note->payload;

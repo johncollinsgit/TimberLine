@@ -1,3 +1,52 @@
+// Keep unfinished messages and their retry keys with one form and one parent.
+// No comment text or personal names go into session storage or navigation.
+const drafts = new WeakMap();
+
+function changeThread(form, button, nextKey) {
+    const fields = form.elements;
+    const parent = fields.reply_to.value;
+    const next = button?.dataset.replyTo || '';
+    const saved = drafts.get(form) || new Map();
+    drafts.set(form, saved);
+    if (parent === next && !nextKey) return;
+
+    if (!nextKey && fields.body.value) {
+        saved.set(parent, {
+            body: fields.body.value, actor: fields.actor.value, name: fields.public_name.value,
+            key: fields.request_key.value, agreed: fields.promise.checked,
+        });
+    } else {
+        saved.delete(parent);
+    }
+
+    const draft = saved.get(next);
+    fields.request_key.value = draft?.key || nextKey || crypto.randomUUID();
+    fields.reply_to.disabled = !next;
+    fields.reply_to.value = next;
+    fields.body.value = draft?.body || '';
+    fields.actor.value = draft?.actor || button?.dataset.replyActor || 'customer';
+    fields.public_name.value = draft?.name || '';
+    fields.promise.checked = draft?.agreed || false;
+    fields.body.dataset.prompt ??= fields.body.placeholder;
+    fields.body.placeholder = next ? 'Write a reply…' : fields.body.dataset.prompt;
+    form.querySelectorAll('details').forEach(node => node.open = false);
+    form.querySelectorAll('[role=alert]').forEach(node => node.hidden = true);
+
+    const label = form.querySelector('[data-replying]');
+    label.hidden = !next;
+    label.querySelector('strong').textContent = button?.dataset.replyName || '';
+    label.querySelector('[data-question-text]').textContent =
+        button?.closest('.film-answer')?.querySelector('[data-comment-text]')?.textContent || '';
+    const author = form.querySelector('[data-author-label]');
+    if (author) author.textContent = next ? 'Reply as' : 'Comment as';
+    for (const action of form.closest('.film-comments').querySelectorAll('[data-reply-to]')) {
+        action.textContent = action.dataset.replyTo === next ? 'Replying…'
+            : saved.has(action.dataset.replyTo) ? 'Resume reply'
+            : action.dataset.replyActor ? 'Reply as maker' : 'Reply';
+    }
+    commentIdentity(form);
+}
+
 // Event delegation also covers products fetched on demand and the next page of Shorts.
 const pendingPrefix = 'marketplace-short-comment:';
 const pendingLifetime = 20 * 60 * 1000;
@@ -75,7 +124,7 @@ document.addEventListener('click', event => {
         receipt.hidden = true;
         form.hidden = false;
     }
-    setReply(form, button);
+    changeThread(form, button);
     form.elements.body.focus({preventScroll: true});
     form.scrollIntoView({block:'nearest', behavior:'instant'});
 });
@@ -91,17 +140,27 @@ function commentIdentity(form) {
     const name = form.querySelector('.film-name');
     if (!name) return;
     name.hidden = form.elements.actor.value !== 'customer';
-    name.querySelector('[data-public-label]').textContent = form.elements.public_name.value.trim() || 'Market member';
+    const publicLabel = name.querySelector('[data-public-label]');
+    if (publicLabel) publicLabel.textContent = form.elements.public_name.value.trim() || 'Market member';
 }
 
 document.addEventListener('input', event => {
     if (event.target.matches('[name=actor],[name=public_name]')) {
-        const form = event.target.closest('[data-sheet=comment] [data-public-comment]');
+        const form = event.target.closest('[data-public-comment]');
         if (form) commentIdentity(form);
     }
 });
+document.querySelectorAll('[data-public-comment]').forEach(commentIdentity);
+
 document.addEventListener('click', event => {
     event.target.closest('[data-continue-watching]')?.closest('dialog').close();
+    const thread = event.target.closest('[data-more-comments]')?.closest('[data-discussion]');
+    if (thread) {
+        thread.querySelector('[data-comment-receipt]').hidden = true;
+        const form = thread.querySelector('[data-public-comment]');
+        form.hidden = false;
+        form.elements.body.focus();
+    }
     const discard = event.target.closest('[data-discard-comment]');
     if (!discard) return;
     const form = discard.closest('form');
@@ -112,6 +171,7 @@ document.addEventListener('click', event => {
     form.elements.public_name.value = '';
     form.elements.request_key.value = crypto.randomUUID();
     form.elements.promise.checked = false;
+    drafts.delete(form);
     setReply(form);
     commentIdentity(form);
     form.querySelector('[data-restored-comment]').hidden = true;
@@ -122,12 +182,12 @@ document.addEventListener('click', event => {
 // Submit in place. Keep the same request key and the draft until the server confirms it.
 document.addEventListener('submit', async event => {
     const form = event.target;
-    if (!form.matches('[data-sheet=comment] [data-public-comment]')) return;
+    if (!form.matches('[data-public-comment]')) return;
     event.preventDefault();
     if (form.hasAttribute('aria-busy')) return;
     const dialog = form.closest('dialog');
     const status = form.querySelector('[data-comment-error]');
-    const receipt = dialog.querySelector('[data-comment-receipt]');
+    const receipt = form.closest('[data-discussion]').querySelector('[data-comment-receipt]');
     const payload = new FormData(form);
     rememberPending(form, payload);
     const controls = [...form.elements].filter(control => !control.disabled && control.type !== 'hidden');
@@ -143,7 +203,7 @@ document.addEventListener('submit', async event => {
         status.querySelector('[data-comment-login]').hidden = !login;
         status.querySelector('[data-check-comments]').hidden = login;
         status.hidden = false;
-        if (dialog.open) status.focus();
+        if (!dialog || dialog.open) status.focus();
     };
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 20000);
@@ -170,17 +230,13 @@ document.addEventListener('submit', async event => {
         forgetPending(form);
         const restored = form.querySelector('[data-restored-comment]');
         if (restored) restored.hidden = true;
-        form.elements.request_key.value = data.next_key;
-        form.elements.body.value = '';
-        form.elements.promise.checked = false;
-        form.querySelectorAll('details').forEach(node => node.open = false);
-        setReply(form);
+        changeThread(form, null, data.next_key);
         form.hidden = true;
         receipt.hidden = false;
         const notice = receipt.querySelector('[role=status]');
         notice.textContent = data.status === 'published' ? 'Already published' : 'Sent for review';
-        if (dialog.open) notice.focus();
-        dialog.addEventListener('close', () => {
+        if (!dialog || dialog.open) notice.focus();
+        dialog?.addEventListener('close', () => {
             receipt.hidden = true;
             form.hidden = false;
         }, {once:true});

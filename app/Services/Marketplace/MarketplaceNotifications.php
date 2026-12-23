@@ -11,6 +11,7 @@ use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
+use App\Models\Marketplace\ProductReview;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -22,11 +23,20 @@ class MarketplaceNotifications
 
     public const SHOPPER_CHAT_MESSAGE = 'A maker sent you a private message.';
 
+    public const PRODUCT_REVIEW_DECISION = 'product_review_decision';
+
     public const QUALITY_REVIEW = 'maker_quality_review';
 
     public const MAKER_PAGE_APPROVED = 'maker_page_approved';
 
     public const MAKER_BOOTH = 'maker_booth';
+
+    public function __construct(private ConversationAlerts $conversationAlerts) {}
+
+    public function alerts(Identity $identity): Builder
+    {
+        return $this->conversationAlerts->visible($this->inbox($identity), $this->conversationAlerts->preferences($identity));
+    }
 
     public function inbox(Identity $identity): Builder
     {
@@ -62,7 +72,13 @@ class MarketplaceNotifications
             ->where(fn ($q) => $q->whereNotIn('kind', ['video_question', 'video_reply'])
                 ->orWhereIn('subject_id', VideoComments::visible()->forParticipant($identity)->select('id')))
             ->where(fn ($q) => $q->whereNotIn('kind', ['community_like', 'community_reply', 'social_recommendation'])
-                ->orWhereIn('subject_id', CommunityEntry::visible()->forParticipant($identity)->select('id')));
+                ->orWhereIn('subject_id', CommunityEntry::visible()->forParticipant($identity)->select('id')))
+            ->where(function ($query) use ($identity) {
+                $query->where('kind', '!=', self::PRODUCT_REVIEW_DECISION);
+                if (config('marketplace.product_reviews')) {
+                    $query->orWhereIn('subject_id', ProductReview::decidedFor($identity)->select('id'));
+                }
+            });
     }
 
     /** Only attach public excerpts to the matching recipient's already-scoped inbox rows. */
@@ -88,6 +104,36 @@ class MarketplaceNotifications
         })->filter();
     }
 
+    /** Load one inbox page at a time. Keep declined and removed text out of the inbox. */
+    public function storyDiscussions(Identity $identity, Collection $inbox): Collection
+    {
+        $notices = $inbox->where('identity_id', $identity->id)
+            ->whereIn('kind', ['community_reply', 'community_like', 'community_review']);
+        if ($notices->isEmpty()) {
+            return collect();
+        }
+
+        $public = CommunityEntry::visible()->forParticipant($identity)->whereKey($notices->pluck('subject_id'))
+            ->get(['id', 'identity_id', 'parent_id', 'status', 'public_name', 'published_at', 'body', 'story_context'])->keyBy('id');
+        $privateIds = $notices->where('kind', 'community_review')->pluck('subject_id')->diff($public->keys());
+        $private = $privateIds->isEmpty() ? collect() : CommunityEntry::whereKey($privateIds)->whereNull('video_id')
+            ->where('identity_id', $identity->id)->whereIn('status', ['rejected', 'hidden'])
+            ->get(['id', 'identity_id', 'parent_id', 'status'])->keyBy('id');
+
+        return $notices->keyBy('event_key')->map(function ($notice) use ($identity, $public, $private) {
+            $entry = $public->get($notice->subject_id);
+            if ($notice->kind === 'community_review') {
+                $entry ??= $private->get($notice->subject_id);
+
+                return $entry && $entry->identity_id === $identity->id
+                    && $notice->event_key === $this->deliveryKey('community_review', $entry->id.':'.$entry->status)
+                    ? $entry : null;
+            }
+
+            return $entry;
+        })->filter();
+    }
+
     /** One aggregate for the bell and inbox, scoped again for the active shop's tab. */
     public function badges(\Illuminate\Http\Request $request, ?int $shop = null): ?object
     {
@@ -99,10 +145,17 @@ class MarketplaceNotifications
             return null;
         }
 
-        return $this->inbox($identity)->whereNull('read_at')
+        $unread = $this->inbox($identity)->whereNull('read_at');
+        $counts = (clone $unread)
             ->selectRaw('COUNT(*) as total, COUNT(CASE WHEN kind IN ('.implode(',', array_fill(0, count(self::MESSAGES), '?')).') THEN 1 END) as chats', self::MESSAGES)
             ->selectRaw("COUNT(CASE WHEN kind = 'maker_chat' AND maker_id = ? THEN 1 END) as shop_chats", [$shop])
             ->first();
+        $preferences = $counts->total > 0 ? $this->conversationAlerts->preferences($identity) : [];
+        if ($preferences) {
+            $counts->total = $this->conversationAlerts->visible($unread, $preferences)->count();
+        }
+
+        return $counts;
     }
 
     public function communityLike(CommunityEntry $item, Identity $viewer, bool $liked): void
@@ -137,9 +190,39 @@ class MarketplaceNotifications
 
             return;
         }
+        if ($item->status === 'published' && $item->reply_to_id) {
+            $recipient = $item->question->identity_id;
+            if ($recipient !== $item->identity_id) {
+                $this->record($recipient, 'community_reply', (string) $item->id, $item->id, null, 'Someone replied to your comment.');
+            }
+
+            return;
+        }
         if ($item->status === 'published' && $item->parent_id && $item->parent->identity_id !== $item->identity_id) {
             $this->record($item->parent->identity_id, 'community_reply', (string) $item->id, $item->id, null, 'Someone commented on your post.');
         }
+    }
+
+    public function productReviewDecision(ProductReview $review): void
+    {
+        $kind = self::PRODUCT_REVIEW_DECISION;
+        $notices = DB::table('marketplace_customer_notifications')
+            ->where(['identity_id' => $review->identity_id, 'kind' => $kind, 'subject_id' => $review->id]);
+        $message = match ($review->status) {
+            'published' => 'Your review was approved.',
+            'rejected' => 'Your review wasn’t published.',
+            'hidden' => 'Your review was taken down.',
+            default => null,
+        };
+        if ($message === null) {
+            $notices->delete();
+
+            return;
+        }
+
+        $event = $review->id.':'.$review->status;
+        $notices->where('event_key', '!=', $this->deliveryKey($kind, $event))->delete();
+        $this->record($review->identity_id, $kind, $event, $review->id, null, $message);
     }
 
     /** A verified catalog title may appear here. Keep message text and shopper names in the conversation. */
@@ -198,6 +281,7 @@ class MarketplaceNotifications
         // recipient's conversation, skip newer writes, and never load any message text.
         $message = DB::table('marketplace_maker_messages')->select('id')
             ->where('conversation_id', $thread->id)->where('from_maker', ! $toShop)
+            ->when($notice->chat_message_id ?? null, fn ($query, $id) => $query->where('id', $id))
             ->where('created_at', '<=', $notice->created_at)->lazyByIdDesc()
             ->first(fn ($row) => hash_equals($key, $this->deliveryKey($notice->kind, (string) $row->id)));
 
@@ -450,6 +534,7 @@ class MarketplaceNotifications
             'event_key' => $this->deliveryKey($kind, $event),
             'kind' => $kind, 'subject_id' => $subject, 'maker_id' => $makerId,
             'message' => $message, 'created_at' => now(),
+            'chat_message_id' => in_array($kind, ['shopper_chat', 'maker_chat'], true) && ctype_digit($event) ? (int) $event : null,
         ];
         if ($video === null) {
             $notices = DB::table('marketplace_customer_notifications');

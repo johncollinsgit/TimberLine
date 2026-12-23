@@ -158,8 +158,6 @@
 .mh-main .mc-row button[data-expand]{background:transparent;display:grid;flex:1;grid-template-columns:minmax(0,1fr) auto auto;justify-content:start;text-align:left;gap:12px;padding:12px;min-height:64px;border:0}
 .mc-row strong{font-size:18px;line-height:1.3}
 .mc-row small{font-size:14px;font-weight:500;color:#465f53}
-.mc-row [data-expand]::after,.mm-chooser .mc-options>summary::after{content:'+';font:500 23px/1 system-ui}
-.mc-row [aria-expanded=true]::after,.mm-chooser .mc-options[open]>summary::after{content:'−'}
 .mc-group [data-inside]{padding:0 clamp(10px,1.5vw,22px) 18px;border-top:1px solid var(--mc-line)}
 .mc-group [data-feedback]{padding:8px 18px}
 .mh-main .mc-group [data-inside] .mc-tools{justify-content:space-between;margin:14px 0}
@@ -212,8 +210,6 @@ body:has(.mc-wide) :is(.mh-head,.ms-catalog>.ms-heading,.ms-catalog>.ms-group,.m
 .mh-main .mc-actions .mm-search-control{display:grid;place-content:center;justify-items:center;min-width:44px;padding:0;border-radius:50%}
 .mh-main .ms-catalog .ms-config{border-top:1px solid #d2d8c9;margin-top:10px;padding-top:5px}
 .mh-main .ms-catalog .ms-config>summary{font-size:15px;color:#395546;justify-content:flex-start;gap:12px}
-.mh-main .ms-catalog .ms-config>summary::after{display:inline;content:'+';font-size:20px}
-.mh-main .ms-catalog .ms-config[open]>summary::after{content:'−'}
 .mh-main .ms-catalog .ms-config[open]>.ms-heading{margin-top:20px}
 .mh-main .ms-catalog .mc-heading{margin-bottom:14px}
 .mh-main .ms-catalog .mc-heading h2{font-size:clamp(25px,3.4vw,36px);letter-spacing:-.025em}
@@ -323,10 +319,6 @@ dialog.mm-option-modal{width:min(480px,94vw);max-width:none;max-height:86vh;max-
 .mh-main .ms-catalog .ms-setting > summary {
     gap:10px; min-height:52px; flex-wrap:nowrap; overflow-wrap:anywhere; font-size:17px; font-weight:600;
 }
-.mh-main .ms-catalog .ms-setting > summary::after {
-    content:'+'; display:block; font:600 23px/1 system-ui,sans-serif; margin-left:auto;
-}
-.mh-main .ms-catalog .ms-setting[open] > summary::after { content:'−'; }
 .mh-main .ms-catalog .ms-setting summary span { text-decoration:none; font:inherit; }
 .mh-main .ms-catalog .ms-setting summary .ms-switch-state { font-size:15px; margin-left:auto; color:#516359; }
 .mh-main .ms-catalog .ms-wallet summary::after { margin-left:0; }

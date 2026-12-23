@@ -54,7 +54,7 @@ class CommunityLoginController extends Controller
             'return_item' => 'nullable|integer|min:1',
             'return_store' => 'nullable|integer|min:1',
             'return_clip' => 'nullable|string|max:30',
-            'return_to' => ['nullable', static function (string $attribute, mixed $value, Closure $fail): void {
+            'return_to' => ['nullable', 'string', static function (string $attribute, mixed $value, Closure $fail): void {
                 if (! MemberSession::acceptsShopperReturn($value)) {
                     $fail('Choose a valid return destination.');
                 }

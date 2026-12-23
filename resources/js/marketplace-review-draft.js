@@ -3,14 +3,16 @@ const lifetime = 20 * 60 * 1000;
 
 function setup(sheet) {
     const key = sheet.dataset.reviewDraft;
+    const revision = sheet.dataset.reviewRevision ?? '';
     const form = sheet.querySelector('.write-review');
     let storage;
     try {
         storage = window.sessionStorage;
         const saved = JSON.parse(storage.getItem(slot));
-        if (saved?.key === key && (!form || !Number.isFinite(saved.until) || saved.until <= Date.now())) {
+        if (saved?.key === key && ((!form && !revision) || (saved.revision ?? '') !== revision
+            || !Number.isFinite(saved.until) || saved.until <= Date.now())) {
             storage.removeItem(slot);
-        } else if (saved?.key === key && typeof saved.body === 'string' && !form.hasAttribute('data-review-retry')) {
+        } else if (form && saved?.key === key && typeof saved.body === 'string' && !form.hasAttribute('data-review-retry')) {
             form.elements.body.value = saved.body.slice(0, 1500);
             form.elements.rating.value = saved.rating;
             form.querySelector('[data-review-restored]').hidden = false;
@@ -27,7 +29,7 @@ function setup(sheet) {
         const body = form.elements.body.value;
         try {
             if (rating || body) {
-                storage?.setItem(slot, JSON.stringify({key, rating, body, until: Date.now() + lifetime}));
+                storage?.setItem(slot, JSON.stringify({key, revision, rating, body, until: Date.now() + lifetime}));
             } else if (JSON.parse(storage?.getItem(slot))?.key === key) {
                 storage.removeItem(slot);
             }

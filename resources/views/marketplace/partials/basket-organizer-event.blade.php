@@ -69,7 +69,12 @@
         </a>
     @endforeach
 </nav>
-@if(!$market->hasCancellationNotice && ($submitted || $published))
+@if($published && $market->hasCancellationNotice && !$past)
+    <div class="mb-next-task">
+        <div><strong>Market canceled</strong></div>
+        <a class="button compact" href="{{ route('marketplace.public.organizer.story', $market->id) }}">Post update</a>
+    </div>
+@elseif(!$market->hasCancellationNotice && ($submitted || $published))
     <div class="mb-next-task">
         @if($submitted)
             <div><strong>{{ $submitted }} vendor {{ Str::plural('application', $submitted) }}</strong></div>

@@ -1,4 +1,8 @@
-@if($line->fulfillment_status === 'fulfilled' || $line->returns->isNotEmpty())
+@php
+    $canRequestReturn = $line->fulfillment_status === 'fulfilled' && $line->refunded_quantity < $line->quantity
+        && $line->returns->every(fn ($case) => $case->status === 'declined' || $case->refundConfirmed());
+@endphp
+@if($canRequestReturn || $line->returns->isNotEmpty())
     <section @class(['section-box stack' => $line->returns->isNotEmpty() || (empty($progress) && empty($compactReceipt))])>
         @if($line->returns->isNotEmpty() || (empty($progress) && empty($compactReceipt)))
             <h3>Returns with {{ $line->maker->name }}</h3>
@@ -8,7 +12,7 @@
             <p class="preserve-lines">{{ $case->buyer_message }}</p>
             @if($case->maker_message)<p class="preserve-lines"><strong>Maker’s reply</strong><br>{{ $case->maker_message }}</p>@endif
         @endforeach
-        @if($line->fulfillment_status === 'fulfilled' && $line->refunded_quantity < $line->quantity && $line->returns->every(fn ($case) => $case->status === 'declined' || $case->refundConfirmed()))
+        @if($canRequestReturn)
             <details>
                 <summary>{{ ($reviewPair ?? false) ? 'Return item' : 'Request a return' }}</summary>
                 <form class="stack" method="post" action="{{ route('marketplace.public.returns.request', [$order->id, $line->id]) }}">

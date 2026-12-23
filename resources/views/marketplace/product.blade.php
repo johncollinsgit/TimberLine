@@ -54,13 +54,14 @@
                 @else
                     @include('marketplace.pickup.product')
                 @endif
+                @include('marketplace.partials.bring-to-market', ['requestMaker' => $listing->maker, 'requestShopper' => $identity, 'requestItem' => 'listing:'.$listing->id])
             @endunless
             @if(filled($listing->description) && trim($listing->description) !== $listing->title)
                 <p class="preserve-lines">{{ $listing->description }}</p>
             @endif
             @unless($productPreview)
                 @include('marketplace.partials.product-preferences')
-                @include('marketplace.partials.bring-to-market', ['requestMaker' => $listing->maker, 'requestShopper' => $identity, 'requestItem' => 'listing:'.$listing->id])
+                @include('marketplace.partials.product-question', ['requestMaker' => $listing->maker, 'requestShopper' => $identity, 'requestItem' => 'listing:'.$listing->id])
                 @include('marketplace.partials.product-links', ['maker' => $listing->maker])
             @endunless
         </div>

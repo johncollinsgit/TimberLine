@@ -1,10 +1,14 @@
 <?php
 
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\IdentityFactor;
+use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Membership;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -48,7 +52,7 @@ it('keeps follows anonymous until the shopper shares a discoverable name with th
 
 it('only lets a followed shopper open a private thread, and scope, deduplication and revocation survive a retry', function (string $close) {
     $note = ($this->message)('Is this paper recycled?');
-    $this->get($this->account)->assertForbidden();
+    $this->getJson($this->account)->assertForbidden();
     ($this->asMember)($this->buyer)->get($this->account)->assertNotFound();
     $this->post($this->account, $note)->assertSessionHasErrors('body');
     $this->post($this->follow, ['following' => 1])->assertRedirect();
@@ -105,6 +109,46 @@ it('keeps private messages and unread receipts scoped to the viewer, shop and ro
     ($this->asMember)($this->buyer)->get($inbox)->assertSeeText('1 unread')->assertDontSeeText('Secret shop reply');
     $this->get($this->account)->assertSeeText('Secret shop reply');
     $this->get($inbox)->assertDontSeeText('1 unread');
+    Mail::assertNothingSent();
+});
+
+it('mutes alerts for one participant without muting the inbox or another owner', function () {
+    $notifications = $this->host.'/account/notifications';
+    $inbox = $this->host.'/account/messages';
+    $counts = $notifications.'/counts?shop='.$this->shop->id;
+    ($this->asMember)($this->buyer)->post($this->account, ['action' => 'alerts', 'muted' => 1])->assertNotFound();
+    $this->post($this->follow, ['following' => 1])->assertRedirect();
+    $this->post($this->account, ($this->message)('A private note about paper'))->assertRedirect();
+    $thread = DB::table('marketplace_maker_conversations')->sole();
+    $room = $this->workspace.'/messages/'.$thread->id;
+
+    ($this->asMember)($this->other)->post($room, ['action' => 'alerts', 'muted' => 1])->assertForbidden();
+    ($this->asMember)($this->owner)->post($room, ['action' => 'alerts', 'muted' => 1])->assertRedirect($room);
+    $this->getJson($counts)->assertExactJson(['total' => 1, 'chats' => 1, 'shop_chats' => 1]);
+    $this->get($notifications)->assertOk()->assertDontSeeText('Open message');
+    $this->post($notifications.'/read')->assertRedirect();
+    $this->get($this->workspace.'/audience')->assertSeeText('1 unread');
+
+    Membership::create(['maker_id' => $this->shop->id, 'identity_id' => $this->other->id, 'role' => 'owner', 'active' => true]);
+    ($this->asMember)($this->buyer)->post($this->account, ($this->message)('Can you hold it until Saturday?'))->assertRedirect();
+    ($this->asMember)($this->other)->getJson($counts)->assertExactJson(['total' => 1, 'chats' => 1, 'shop_chats' => 1]);
+    $this->get($room)->assertSeeText('Mute alerts')->assertSeeText('Can you hold it until Saturday?');
+
+    ($this->asMember)($this->buyer)->post($this->account, ['action' => 'alerts', 'muted' => 1])->assertRedirect($this->account);
+    $this->post($this->account, ['action' => 'alerts', 'muted' => 1])->assertRedirect($this->account);
+    ($this->asMember)($this->owner)->post($room, ($this->message)('Yes, I will bring it Saturday.'))->assertRedirect();
+    ($this->asMember)($this->buyer)->getJson($counts)->assertExactJson(['total' => 0, 'chats' => 1, 'shop_chats' => 0]);
+    $this->get($notifications)->assertOk()->assertDontSeeText('Open message');
+    $this->get($inbox)->assertSeeText('1 unread');
+    $this->get($this->account)->assertSeeText('Yes, I will bring it Saturday.')->assertSeeText('Unmute alerts');
+    $this->get($inbox)->assertDontSeeText('1 unread');
+
+    $this->post($this->account, ['action' => 'alerts', 'muted' => 0])->assertRedirect($this->account);
+    ($this->asMember)($this->owner)->post($room, ($this->message)('We will be at booth 5.'))->assertRedirect();
+    ($this->asMember)($this->buyer)->getJson($counts)->assertExactJson(['total' => 1, 'chats' => 1, 'shop_chats' => 0]);
+    $this->get($notifications)->assertOk()->assertSeeText('Open message');
+    $this->assertDatabaseHas('marketplace_maker_follows', ['identity_id' => $this->buyer->id, 'maker_id' => $this->shop->id]);
+    $this->assertDatabaseHas('marketplace_maker_conversations', ['id' => $thread->id, 'stopped_at' => null]);
     Mail::assertNothingSent();
 });
 
@@ -184,7 +228,7 @@ it('keeps a compact private thread with a linked maker portrait and settings on 
 it('finds only contactable makers and opens a composer without sending or identifying a follower', function () {
     $inbox = $this->host.'/account/messages';
     $new = $inbox.'?new=1';
-    $this->get($new)->assertForbidden();
+    $this->getJson($new)->assertForbidden();
     $empty = Maker::create(['name' => 'Unclaimed Firefly', 'slug' => 'empty', 'city' => 'Greenville', 'story' => 'Handmade', 'status' => 'approved']);
     $own = Maker::create(['name' => 'My Firefly', 'slug' => 'own', 'city' => 'Greenville', 'story' => 'Handmade', 'status' => 'approved']);
     Membership::create(['maker_id' => $own->id, 'identity_id' => $this->buyer->id, 'role' => 'owner', 'active' => true]);
@@ -299,6 +343,94 @@ it('opens the exact private question and answer after newer messages without cle
     Mail::assertNothingSent();
 });
 
+it('reopens the exact message after password sign-in without putting message references in the login link', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    if (getenv('MARKETPLACE_INBOX_RETURN_FIXTURES') === '1') {
+        $this->withVite();
+    }
+    $capture = function ($response, string $name) {
+        if (getenv('MARKETPLACE_INBOX_RETURN_FIXTURES') === '1') {
+            $directory = storage_path('framework/testing/marketplace-messages');
+            File::ensureDirectoryExists($directory);
+            File::put($directory.'/inbox-return-'.$name.'.html', $response->getContent());
+        }
+    };
+    $listing = Listing::create(['maker_id' => $this->shop->id, 'slug' => 'oak-print', 'title' => 'Oak print',
+        'category' => 'Art', 'description' => 'Woodland print', 'images' => [], 'price_cents' => 3200,
+        'stock_quantity' => 4, 'status' => 'approved']);
+    $product = ['product' => 'listing:'.$listing->id];
+    $preview = $this->account.'?'.http_build_query($product);
+    ($this->asMember)($this->buyer)->post($this->account, ['action' => 'follow_to_chat'] + $product)->assertRedirect($preview);
+    $this->post($this->account, ['action' => 'product_send', 'stamp' => $this->get($preview)->viewData('question')['stamp'],
+        'request_id' => (string) Str::uuid(), 'body' => 'Does the print come framed?'] + $product)->assertSessionHasNoErrors()->assertRedirect($this->account);
+    $thread = DB::table('marketplace_maker_conversations')->sole();
+    $question = DB::table('marketplace_maker_messages')->sole()->id;
+    $room = $this->workspace.'/messages/'.$thread->id;
+    ($this->asMember)($this->owner)->post($room, ($this->message)('Yes, it comes with an oak frame.') + ['reply_to' => $question])
+        ->assertSessionHasNoErrors()->assertRedirect($room);
+    $reply = DB::table('marketplace_maker_messages')->max('id');
+    foreach ([$this->buyer, $this->owner, $this->other] as $identity) {
+        IdentityFactor::create(['identity_id' => $identity->id, 'version' => 1, 'password_hash' => Hash::make('private-message-fixture')]);
+    }
+    $shopperLink = $this->account.'?message='.$reply.'&alerts=messages&alerts_page=2';
+    $makerLink = $room.'?message='.$question;
+    $linkedReply = $this->account.'?reply='.$reply;
+    $login = function ($target, ?string $fixture = null) use ($capture) {
+        $prompt = $this->withSession(['marketplace_identity' => null, 'marketplace_factor_version' => null])->get($target);
+        $prompt->assertRedirect()->assertHeader('Referrer-Policy', 'no-referrer');
+        $location = $prompt->headers->get('Location');
+        parse_str(parse_url($location, PHP_URL_QUERY), $query);
+        expect(array_keys($query))->toBe(['role', 'return_to'])
+            ->and($query['return_to'])->toMatch('/^inbox-[A-Za-z0-9]{24}$/D');
+        $page = $this->get($location)->assertOk()->assertSeeText('Sign in to open your messages.')
+            ->assertDontSeeText('Yes, it comes with an oak frame.');
+        if ($fixture) {
+            $capture($page, $fixture);
+        }
+
+        return $query;
+    };
+    $signIn = fn ($context, $actor) => $this->post($this->host.'/account/password',
+        $context + ['email' => $actor->email, 'password' => 'private-message-fixture']);
+
+    $shopper = $login($shopperLink);
+    $maker = $login($makerLink, 'maker-signin');
+    expect($shopper['return_to'])->not->toBe($maker['return_to']);
+    $signIn($shopper, $this->buyer)->assertRedirect($shopperLink.'#message-'.$reply);
+    $this->get($shopperLink)->assertOk()->assertSeeText('Yes, it comes with an oak frame.')->assertSee('messages=1&amp;page=2', false);
+    $this->withSession(['marketplace_identity' => null, 'marketplace_factor_version' => null]);
+    $signIn($maker, $this->owner)->assertRedirect($makerLink.'#message-'.$question);
+    $capture($this->get($makerLink.'#message-'.$question)->assertOk()->assertSeeText('Does the print come framed?'), 'maker-thread');
+    $this->withSession(['marketplace_identity' => null, 'marketplace_factor_version' => null]);
+    $signIn($maker, $this->owner)->assertRedirect($this->host.'/account/messages');
+    $signIn($login($shopperLink), $this->other)->assertRedirect($this->host.'/account/messages');
+    $this->get($this->host.'/account/messages')->assertDontSeeText('Yes, it comes with an oak frame.');
+    $signIn($login($linkedReply, 'shopper-signin'), $this->buyer)->assertRedirect($linkedReply.'#message-'.$reply);
+    $capture($this->get($linkedReply)->assertOk()->assertSeeText('Reply to your question')
+        ->assertSee('id="message-'.$reply.'" class="chat-received chat-focused"', false), 'shopper-thread');
+    $signIn($login($linkedReply), $this->other)->assertRedirect($this->host.'/account/messages');
+    expect(DB::table('marketplace_maker_messages')->count())->toBe(2);
+    Mail::assertNothingSent();
+});
+
+it('keeps the alerts filter through sign-in and rejects stale or foreign message focus', function () {
+    $inbox = $this->host.'/account/messages';
+    $alerts = $this->host.'/account/notifications?messages=1&page=2';
+    $prompt = $this->get($alerts);
+    $prompt->assertRedirect();
+    $this->withSession(['marketplace_identity' => $this->buyer->id])->get($prompt->headers->get('Location'))->assertRedirect($alerts);
+
+    $this->getJson($this->account.'?message=19')->assertStatus(404);
+    $prompt = $this->withSession(['marketplace_identity' => null])->get($this->account.'?message=19');
+    $prompt->assertRedirect();
+    $this->withSession(['marketplace_identity' => $this->buyer->id])->get($prompt->headers->get('Location'))->assertRedirect($inbox);
+
+    $prompt = $this->withSession(['marketplace_identity' => null])->get($inbox.'?new=1');
+    $prompt->assertRedirect();
+    $this->travel(21)->minutes();
+    $this->withSession(['marketplace_identity' => $this->buyer->id])->get($prompt->headers->get('Location'))->assertRedirect($inbox);
+});
+
 it('refreshes inbox badges without exposing or marking private messages read', function () {
     $url = $this->host.'/account/notifications/counts?shop='.$this->shop->id;
     $this->getJson($url)->assertForbidden();
@@ -321,3 +453,26 @@ it('refreshes inbox badges without exposing or marking private messages read', f
     $this->getJson($url)->assertExactJson($empty);
     Mail::assertNothingSent();
 });
+
+it('keeps prior chat history but stops new private messages on a block in either direction', function (bool $byShopper) {
+    ($this->asMember)($this->buyer)->post($this->account, ['action' => 'follow_to_chat'])->assertRedirect();
+    $this->post($this->account, ($this->message)('Original note'))->assertRedirect();
+    $room = $this->workspace.'/messages/'.DB::table('marketplace_maker_conversations')->sole()->id;
+    [$actor, $other] = $byShopper ? [$this->buyer, $this->owner] : [$this->owner, $this->buyer];
+    DB::table('marketplace_social_people')->insert(['identity_id' => $other->id, 'public_name' => 'Paper Finch', 'discoverable' => true]);
+    $community = app(\App\Services\Marketplace\MakerCommunity::class);
+    $community->friendship($actor, 'person:'.$actor->id, $other->id, 'block');
+    $notices = DB::table('marketplace_customer_notifications')->count();
+
+    $this->get($this->account)->assertOk()->assertSeeText('Original note')->assertDontSee('id="chat-reply"', false);
+    $this->post($this->account, ($this->message)('New buyer note'))->assertSessionHasErrors('body');
+    $this->post($this->account, ['action' => 'follow_to_chat'])->assertNotFound();
+    ($this->asMember)($this->owner)->get($room)->assertSeeText('Original note')->assertDontSee('id="chat-reply"', false);
+    $this->post($room, ($this->message)('New maker note'))->assertSessionHasErrors('body');
+    $this->assertDatabaseCount('marketplace_maker_messages', 1);
+    $this->assertDatabaseCount('marketplace_customer_notifications', $notices);
+
+    $community->friendship($actor, 'person:'.$actor->id, $other->id, 'unblock');
+    $this->post($room, ($this->message)('After unblock'))->assertRedirect($room);
+    ($this->asMember)($this->buyer)->get($this->account)->assertSeeText('After unblock');
+})->with([true, false]);

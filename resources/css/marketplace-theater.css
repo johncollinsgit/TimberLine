@@ -217,3 +217,30 @@ html[data-basket-preview] .cinema [data-watch-card] { scroll-margin-top:14px; }
     html[data-basket-preview] .cinema .cinema-row > a,html[data-basket-preview] .cinema-lead > .watch-open { font-size:.875rem; padding-inline:12px; }
     html[data-basket-preview] .cinema .cinema-clip { flex-basis:clamp(139px,39vw,192px); }
 }
+.cinema-page .watch-long .film-comments {
+    & :is([data-replying] > div, [data-stop-reply], .film-author, .answer-tools, .answer-tools button, .comment-heart) { color:var(--ink) }
+    & [data-question-text] { color:inherit }
+    & form.stack[data-public-comment] { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 8px; margin:0 0 12px }
+    & [data-public-comment] > * { grid-column:1/-1; min-width:0; margin:0 }
+    & .film-text textarea { margin:0; min-height:70px; height:70px; padding:10px; border-radius:12px }
+    & .film-author select { border-radius:10px }
+    & .film-name:not([open]) { grid-column:1; overflow:hidden }
+    & .film-name summary { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+    & .film-visibility { grid-column:2; align-self:center; padding:4px 0; font-size:12px }
+    & .film-consent { display:flex; align-items:flex-start; flex-wrap:wrap; gap:0 4px; border-top:1px solid var(--line) }
+    & .film-agree, & .film-rules summary { min-height:44px; font-size:14px; margin:0; align-items:center }
+    & .film-agree input { margin:0 }
+    & .film-name[hidden] + .film-visibility { padding:0 0 3px }
+    & .film-rules summary { display:flex; align-items:center; text-decoration:underline; cursor:pointer }
+    & .film-rules[open] { flex:1; min-width:120px }
+    & .film-rules p { margin:0 0 8px; font-size:14px }
+    & .film-name, & .film-rules { padding:0; border:0; margin:0 }
+    & [data-public-comment] [type=submit] { width:100%; border-radius:10px; min-height:44px }
+    & [data-comment-receipt] { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px }
+    & [data-comment-receipt] strong { flex-basis:100%; border-radius:10px }
+    & [data-comment-error] span { display:block; margin-bottom:6px }
+    & .comment-heart[aria-pressed=true] { color:#f0a69f }
+    @media(max-width:365px) {
+        & .answer-tools:has([data-reply-actor]) { grid-column:1/-1 }
+    }
+}

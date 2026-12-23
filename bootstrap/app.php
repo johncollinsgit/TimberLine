@@ -101,9 +101,12 @@ return Application::configure(basePath: dirname(__DIR__))
                 return $response;
             }
 
-            if ($request->routeIs('marketplace.public.reviews.store') && config('marketplace.product_reviews')) {
+            if ($request->routeIs('marketplace.public.reviews.store', 'marketplace.public.reviews.draft') && config('marketplace.product_reviews')) {
                 // Open a fresh form after an expired session. Keep the failed POST out of session storage.
-                return redirect()->to(route('marketplace.public.reviews.show', [$request->route('orderId'), $request->route('lineId')], false), 303)
+                return redirect()->to(route('marketplace.public.reviews.show', [
+                    $request->route('orderId'), $request->route('lineId'),
+                    'edit' => $request->routeIs('marketplace.public.reviews.store') && $request->has('revision') ? 1 : null,
+                ], false), 303)
                     ->header('Cache-Control', 'private, no-store');
             }
 

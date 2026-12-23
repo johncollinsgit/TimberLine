@@ -54,7 +54,7 @@
 .review-page .write-review textarea { resize:vertical; min-height:105px; width:100%; font-size:16px; padding:12px; }
 .review-page .write-review .review-consent { display:flex; flex-direction:row; gap:10px; align-items:center; min-height:50px; font-size:.92rem; font-weight:500; line-height:1.4; }
 .review-page .review-consent input { width:22px; height:22px; min-height:0; flex:none; margin:0; accent-color:var(--review-green); }
-.review-page .write-review .button { width:100%; min-height:48px; }
+.review-page :is(.write-review .button,.review-edit) { width:100%; min-height:48px; }
 .review-page .write-review .review-draft-note { margin:0; padding:8px 10px; border-radius:8px; background:#edf3ea; color:var(--review-green); font-size:.9rem; }
 .review-page .review-help,.review-entry .review-manage { margin-top:10px; }
 .review-entry .review-manage { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:6px 14px; color:var(--review-green); border-radius:10px; background:#edf3ea; font-size:.92rem; font-weight:600; text-decoration:none; }
@@ -99,3 +99,17 @@
 .review-page .order-problem small { margin:0; }
 .review-page .order-problem .button { min-height:46px; width:100%; }
 .review-page .order-problem [role=status] { font-size:.94rem; line-height:1.45; margin:0 0 12px; }
+
+.review-history .review-item { margin-bottom:10px; padding-bottom:10px; }
+.review-history .review-item h2 { margin:0; font:650 1rem/1.3 var(--mb-sans,var(--sans)); }
+.review-history-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px 12px; }
+.review-history-actions :is(.review-history-stamp,small) { margin:0 auto 0 0; }
+.review-history-stamp { padding:3px 8px; color:#254b33; background:#e5efe0; border-radius:8px; font-size:.88rem; font-weight:650; }
+.review-history-actions .button { min-height:44px; padding:8px 12px; }
+.review-history > nav { margin-top:14px; }
+.review-result-actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,8.15rem),1fr)); gap:8px; margin-top:10px; }
+.review-page .review-result-actions .review-help { margin:0; }
+.review-page .review-submit { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; }
+.review-page .review-submit .button { padding:8px 12px; text-align:center; }
+.review-page .review-draft { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin:0 0 12px; }
+.review-page .review-draft .button { min-height:44px; padding:7px 11px; }

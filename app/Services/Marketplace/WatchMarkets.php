@@ -41,9 +41,11 @@ final class WatchMarkets
         $markets = Market::where('status', 'published')->whereNull('superseded_by_market_id')
             ->where(fn ($q) => $q->whereIn('slug', $slugs->flatten()->filter(fn ($v) => is_string($v))->unique())->orWhereIn('id', $slugs->flatten()->filter(fn ($v) => is_int($v))->unique()))->get(['id', 'slug', 'name']);
 
+        app(MarketNotices::class)->attach($markets);
+
         return $slugs->map(fn ($links) => $links->map(fn ($slug) => $markets->firstWhere(is_int($slug) ? 'id' : 'slug', '===', $slug))
             ->filter()->unique('id')->values()->map(fn ($market) => [
-                'label' => $market->name,
+                'label' => $market->hasCancellationNotice ? $market->name.' · Canceled' : $market->name,
                 'href' => route('marketplace.public.markets.show', $market->slug),
             ]));
     }

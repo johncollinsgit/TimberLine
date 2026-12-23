@@ -175,8 +175,6 @@ body.mm-console { --forest:#183e32; --ink:#233a32; --muted:#61736a; --line:#e3e7
 
 .mm-main summary { list-style:none; cursor:pointer; }
 .mm-main summary::-webkit-details-marker { display:none; }
-.mm-main .mm-record>summary::after,.mm-more-tools>summary::after { content:'+'; font:500 21px/1 var(--sans); margin-inline-start:auto; color:var(--forest); }
-.mm-main .mm-record[open]>summary::after,.mm-more-tools[open]>summary::after { content:'−'; }
 .mm-main :is(.maker-application-row,.maker-status)>summary::after {
     content:''; width:12px; height:12px; flex-shrink:0; margin-inline:4px;
     border:solid currentColor; border-width:0 2.5px 2.5px 0; transform:rotate(-45deg);
@@ -249,8 +247,6 @@ body.mm-console { --forest:#183e32; --ink:#233a32; --muted:#61736a; --line:#e3e7
 .mm-funds details p { color:#476153; margin-top:12px; }
 .mm-funds details summary { display:flex; align-items:center; justify-content:space-between; min-height:48px; cursor:pointer; font-size:14px; font-weight:600; list-style:none; }
 .mm-funds summary::-webkit-details-marker { display:none; }
-.mm-funds details summary::after { content:'+'; font:600 24px/1 var(--sans); }
-.mm-funds details[open] summary::after { content:'−'; }
 @container funds (max-width: 590px) {
     .mm-funds-amounts { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .mm-funds-head,.mm-funds-amounts,.mm-funds-status,.mm-funds-stages { padding:14px; }

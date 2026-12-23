@@ -28,7 +28,7 @@
             ['Returned within 7 days', 'back7', 'day7'],
             ['Returned within 28 days', 'back28', 'day28'],
             ['Repeat order fulfilled within 60 days', 'repeat', 'repeatEligible'],
-        ], 'Visits count on a later UTC day. Only complete windows count. The second purchase must be placed and fulfilled within 60 days, with paid items the shopper kept.'],
+        ], 'Community, Watch and other public pages count on a later UTC day. Only complete windows count. A second order must be placed and fulfilled within 60 days, including collection for market pickups.'],
         ['Maker replies', [
             ['Video answer within 48 hours', 'answered', 'questions'],
             ['Video question unanswered after 48 hours', $counts['questions'] - $counts['answered'], 'questions'],
@@ -39,13 +39,14 @@
             ['Private reply opened', 'privateOpened', 'privateAnswered'],
         ], 'Likes must come from the shopper who asked. Private totals include only opted-in shoppers and replies linked to their question. An open means the shopper loaded that reply.'],
         ['Marketplace orders', [
+            ['Verified fulfillment', 'fulfilled', 'retained'],
             ['Ready by market opening', 'onTime', 'timed'],
             ['Market pickups with ready-time evidence', 'timed', 'marketPickups'],
             ['Collected in pickup window', 'collectedOnTime', 'collectionTimed'],
             ['Market pickups with handoff evidence', 'collectionTimed', 'marketPickups'],
             ['Orders with refunds', 'refunded', 'paid'],
             ['Order problems reported', 'issues', 'paid'],
-        ], 'Timing coverage uses orders marked collected at a market. On-time rates require the original schedule and a recorded time. Refunds and problem reports cover all marketplace orders.'],
+        ], 'Verified fulfillment covers all kept items on cleared orders. Pickup timing uses the original market schedule and excludes shipping. Refunds and private help requests include paid orders under review.'],
         ['Shopify handoffs', [
             ['Confirmed paid receipts', 'shopifyPaid', null],
             ['Receipts with refunds', 'shopifyRefunded', 'shopifyPaid'],
@@ -66,7 +67,7 @@
         <div style="flex-basis:100%">
             @if($start)
                 <p>{{ $counts['joined'] }} joined · {{ $counts['visitors'] }} visited · {{ $counts['buyers'] }} marketplace {{ Str::plural('buyer', $counts['buyers']) }}</p>
-                <small>Since {{ $start->format('M j, Y') }} · First 90 days per member</small>
+                <small>Since {{ $start->format('M j, Y') }} · First 90 days per study member · Separate from the HQ sales period</small>
             @else
                 <p>No members have joined the shopping study.</p>
             @endif

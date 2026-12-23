@@ -664,10 +664,63 @@ it('saves a real video larger than the PHP file limit through private retryable 
         ->and(hash('sha256', Storage::disk('marketplace_video')->get($video->source_path)))->toBe(hash('sha256', $bytes));
     Queue::assertPushed(RenderMarketplaceVideo::class, 1);
     Storage::disk('marketplace_video')->assertMissing('upload-staging/'.$this->maker->id.'/'.$token.'/data');
-    $this->post($this->studio, $form)->assertRedirect($this->studio.'/'.$video->id);
+    $this->post($this->studio, $form)->assertRedirect($this->studio.'/'.$video->id)
+        ->assertSessionHas('mm_video_draft_saved.scope', $this->identity->id.':'.$this->maker->id.':new:0');
+    $this->get($this->studio.'/new')->assertRedirect($this->studio.'/'.$video->id);
+    $this->get($this->studio.'/'.$video->id)
+        ->assertOk()->assertSee('data-draft-saved="'.$this->identity->id.':'.$this->maker->id.':new:0"', false);
     expect(MakerVideo::count())->toBe(1)->and($video->fresh()->revision)->toBe(1);
     Queue::assertPushed(RenderMarketplaceVideo::class, 1);
 });
+
+it('rechecks canceled market tags when a video draft resumes and identifies an existing link as canceled', function () {
+    mmEnableVideoMaker($this->maker);
+    $market = \App\Models\Marketplace\Market::create([
+        'name' => 'River Fair', 'slug' => 'river-fair', 'status' => 'published', 'address' => 'Market Street',
+        'timezone' => 'America/New_York', 'starts_at' => now()->addDay(), 'ends_at' => now()->addDays(2), 'created_by' => $this->operator->id,
+    ]);
+    $this->withSession(['marketplace_identity' => $this->identity->id])
+        ->get($this->studio.'/new')->assertOk()->assertSeeText('River Fair');
+    $notices = app(\App\Services\Marketplace\MarketNotices::class);
+    $notices->save('market:'.$market->id, $market->id, ['notice_type' => 'cancelled', 'notice_text' => 'Closed for storms.'], false);
+    $this->get($this->studio.'/new')->assertOk()->assertDontSeeText('River Fair');
+    $this->post($this->studio, [...$this->draft, 'action' => 'draft', 'market_id' => $market->id,
+        'source' => UploadedFile::fake()->create('tour.mp4', 12, 'video/mp4')])->assertSessionHasErrors('market_id');
+    expect(MakerVideo::count())->toBe(0);
+    $tagged = new MakerVideo(['studio_options' => ['market_id' => $market->id]]);
+    $label = fn () => \App\Services\Marketplace\WatchMarkets::forVideos(collect([$tagged]))->first()->first()['label'];
+    expect($label())->toBe('River Fair · Canceled');
+    $notices->save('market:'.$market->id, $market->id, [], true);
+    expect($label())->toBe('River Fair');
+    $this->get($this->studio.'/new')->assertOk()->assertSeeText('River Fair');
+});
+
+it('reopens a guest video editor only for the invited owner after sign-in', function (string $intent) {
+    mmEnableVideoMaker($this->maker);
+    $identity = $intent === 'different account'
+        ? Identity::create(['email' => 'other-video@example.test', 'active' => true])
+        : $this->identity;
+    $password = 'local-only-test-password';
+    \App\Models\Marketplace\IdentityFactor::create(['identity_id' => $identity->id, 'version' => 1,
+        'password_hash' => \Illuminate\Support\Facades\Hash::make($password)]);
+    $editor = $this->studio.'/new?format=long';
+    $destination = ['role' => 'maker', 'maker' => $this->maker->slug];
+    $this->get($editor)->assertRedirect(route('marketplace.public.account', $destination));
+    if ($intent === 'expired') {
+        $this->travel(31)->minutes();
+    }
+    $response = $this->post(route('marketplace.public.password.login'), $destination + ['email' => $identity->email, 'password' => $password]);
+    $response->assertRedirect(match ($intent) {
+        'matching' => $editor,
+        'expired' => route('marketplace.public.maker.dashboard', $this->maker->id),
+        'different account' => route('marketplace.public.sell'),
+    })->assertSessionMissing('mm_video_editor');
+    if ($intent === 'matching') {
+        $this->get($editor)->assertOk()->assertSee('data-draft-scope="'.$identity->id.':'.$this->maker->id.':new:0"', false);
+    } elseif ($intent === 'different account') {
+        $this->get($editor)->assertForbidden();
+    }
+})->with(['matching', 'expired', 'different account']);
 
 it('restricts staged maker video uploads by membership, invitation, file type, reservation and expiration', function () {
     [$parts, $hashes, $init] = mmVideoUploadParts(str_repeat('plain text ', 100));

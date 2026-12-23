@@ -1,0 +1,54 @@
+.maker-history {
+    max-width: 1040px; margin: 0 auto; padding: 18px clamp(14px,3vw,32px) 32px;
+    overflow-wrap: anywhere; color: var(--ink,#292d23); font-size: 1rem;
+}
+.maker-history:has(.mh-tools:only-child) { max-width: 600px; }
+.maker-history header, .maker-history .mh-order { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.maker-history h1, .maker-history h2, .maker-history form, .maker-history p { margin: 0; }
+.maker-history h1 { font-size: clamp(1.5rem,5vw,2rem); line-height: 1.12; text-wrap: balance; }
+.maker-history h2 { font-size: 1.2rem; }
+.maker-history strong { display: inline; font-weight: 650; }
+.maker-history p { font-size: .95rem; line-height: 1.4; }
+.maker-history small { display: block; font-size: .855rem; color: #586051; line-height: 1.38; }
+.maker-history .button {
+    display: inline-flex; justify-content: center; align-items: center; gap: 6px;
+    flex: none; min-height: 44px; padding: 8px 14px; border-radius: 11px;
+    font-size: .91rem; font-weight: 600; text-align: center; white-space: normal;
+}
+.maker-history .mh-columns, .mh-shops, .mh-tools, .mh-claim { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.maker-history .mh-columns, .maker-history .mh-claim { margin-top: 12px; }
+.maker-history .mh-card {
+    padding: 16px; background: #fffefa; border: 1px solid #ded9cc; border-radius: 16px;
+    min-width: 0; scroll-margin-top: 88px;
+}
+.maker-history .mh-maker {
+    display: flex; align-items: center; gap: 10px; min-width: 0; color: inherit;
+    text-decoration: none; min-height: 44px; line-height: 1.25;
+}
+.mh-maker .craft-avatar { flex: none; height: 44px; width: 44px; border-radius: 50%; object-fit: cover; }
+.mh-maker .button { margin-left: auto; }
+.maker-history .mh-order, .mh-match, .mh-request { border-top: 1px solid #e8e3d8; padding-top: 12px; margin-top: 12px; }
+.maker-history .mh-order p, .mh-request p { margin-top: 5px; }
+.mh-order p span { white-space: nowrap; }
+.maker-history .mh-request form { margin-top: 8px; }
+.mh-lookup { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 10px; }
+.maker-history h2 + .mh-lookup { margin-top: 12px; }
+.maker-history .mh-claim { gap: 10px; }
+.maker-history label { font-size: .94rem; font-weight: 600; min-width: 0; }
+.maker-history input:not([type=checkbox]), .maker-history select {
+    display: block; margin: 5px 0 0; padding: 8px 10px; min-width: 0; width: 100%;
+    height: 46px; font-size: 16px; font-weight: 400; border: 1px solid #acb4a6; border-radius: 10px;
+}
+.maker-history .mh-lookup button { min-height: 46px; }
+.maker-history .mh-claim .mh-consent { display: flex; flex-direction: row; gap: 9px; align-items: flex-start; font-weight: 400; line-height: 1.38; }
+.maker-history .mh-consent input { width: 20px; height: 20px; flex: none; margin: 1px 0 0; }
+.mh-claim small { margin-top: -6px; }
+.mh-empty { display: grid; justify-items: center; gap: 12px; }
+@media (min-width: 820px) {
+    .maker-history .mh-columns:has(.mh-shops) { grid-template-columns: minmax(0,1.6fr) minmax(320px,1fr); gap: 20px; }
+}
+@media (max-width: 380px) {
+    .maker-history .mh-card { padding: 12px; }
+    .maker-history .button { padding-inline: 10px; }
+    .maker-history .mh-maker, .maker-history header, .maker-history .mh-order { gap: 8px; }
+}

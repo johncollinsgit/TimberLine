@@ -60,12 +60,19 @@
         @elseif(isset($context['return_to']) && $role === 'customer' && !$followMaker)
             <p class="account-entry-note">{{ match (Str::before($context['return_to'], '-')) {
                 'bag' => 'You’ll return to your bag after signing in.',
+                'inbox' => 'Sign in to open your messages.',
                 'orders' => 'Sign in to see your orders.',
+                'circle' => 'Sign in to return to the circle.',
                 'receipt' => 'Sign in to see your receipt.',
+                'posts' => 'Sign in to continue your draft.',
                 'again' => 'Shop again · Check today’s prices and availability.',
+                'reviews' => 'Sign in to see your reviews.',
                 'review', 'reviewed' => 'Sign in to return to your review.',
+                'top' => 'Sign in to get back to your Top 8.',
+                'film' => 'You’ll return to this video’s comments.',
                 'following' => 'You’ll return to Following.',
                 'favorites' => 'Sign in to see your favorites.',
+                'profile' => 'You’ll return to this profile.',
                 default => 'You’ll return to the discussion.',
             } }}</p>
         @elseif($joining && !$followMaker)

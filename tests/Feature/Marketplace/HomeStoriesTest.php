@@ -39,6 +39,116 @@ beforeEach(function () {
     $this->update = CommunityEntry::create(['identity_id' => $this->owner->id, 'request_key' => Str::uuid(), 'actor_kind' => 'market', 'market_id' => $this->market->id, 'public_name' => $this->market->name, 'body' => 'Meet the neighbors behind your favorite local shops.', 'status' => 'published', 'published_at' => now()->subMinutes(2)]);
 });
 
+it('sets and clears a private town from Following without changing profile or follows', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    $easley = Maker::create(['name' => 'Ember and Wick', 'slug' => 'ember-studio', 'city' => 'Easley', 'story' => 'Candles', 'status' => 'approved', 'approved_at' => now()]);
+    $url = $this->base.'/stories?feed=following&find=1';
+    $endpoint = $this->base.'/stories/town';
+    $this->withSession(['marketplace_identity' => $this->customer->id]);
+    if (getenv('LOCAL_CAPTURE')) {
+        $this->withVite();
+    }
+    $capture = function ($page, string $step) {
+        if ($label = getenv('LOCAL_CAPTURE')) {
+            $dir = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($dir);
+            File::put($dir.'/local-'.$label.'-'.$step.'.html', $page->getContent());
+        }
+    };
+    DB::table('marketplace_customer_profiles')->insert(['identity_id' => $this->customer->id, 'bio' => 'Private bio', 'photo' => 'portrait-data']);
+    DB::table('marketplace_customer_profiles')->insert(['identity_id' => $this->owner->id, 'town' => 'Easley']);
+    $start = $this->get($url)->assertOk();
+    $capture($start, 'start');
+    $start->assertSee('Choose town');
+    $this->post($endpoint, ['action' => 'save', 'town' => '  gReEnViLLe  ', 'identity_id' => $this->owner->id])->assertRedirect($url.'#local-town');
+    $this->get($url)->assertOk()->assertSee('Change town')->assertSeeInOrder([$this->maker->name, $easley->name])
+        ->assertDontSee('gReEnViLLe')->assertDontSee('Private bio');
+    expect(DB::table('marketplace_customer_profiles')->where('identity_id', $this->customer->id)->first())->toMatchObject([
+        'town' => 'gReEnViLLe', 'bio' => 'Private bio', 'photo' => 'portrait-data',
+    ]);
+    expect(DB::table('marketplace_customer_profiles')->where('identity_id', $this->owner->id)->value('town'))->toBe('Easley');
+    $this->get($url.'&near=Easley')->assertOk()->assertSee($easley->name)->assertDontSee($this->maker->name);
+    $this->post($endpoint, ['action' => 'save', 'town' => 'Nowhere Unique'])->assertRedirect($url.'#local-town');
+    $this->get($url)->assertOk()->assertSee('No local makers to suggest yet')->assertDontSee('Nowhere Unique');
+    $this->post($endpoint, ['action' => 'save', 'town' => str_repeat('a', 101)])->assertRedirect($url.'#local-town')->assertSessionHasErrorsIn('followingTown', 'town');
+    $this->get($url)->assertSee('data-local-town id="local-town" open', false);
+    $this->post($endpoint, ['action' => 'clear'])->assertRedirect($url.'#local-town');
+    $this->get($url)->assertOk()->assertSee('Choose town');
+    expect(DB::table('marketplace_customer_profiles')->where('identity_id', $this->customer->id)->value('town'))->toBeNull()
+        ->and(DB::table('marketplace_maker_follows')->count())->toBe(0);
+    $this->flushSession();
+    $this->post($endpoint, ['action' => 'save', 'town' => 'Easley'])->assertForbidden();
+});
+
+it('offers a rotating new local shop alongside a populated chronological Following feed', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    $this->freezeSecond();
+    $url = $this->base.'/stories?feed=following';
+    $finder = $url.'&find=1';
+    $endpoint = $this->base.'/stories/town';
+    $this->withSession(['marketplace_identity' => $this->customer->id]);
+    $this->post($this->base.'/makers/example-clay/follow', ['feed' => 'following', 'following' => 1])->assertRedirect($url.'#feed');
+    $this->note->replicate()->fill(['request_key' => Str::uuid(), 'body' => 'New mugs', 'published_at' => now()])->save();
+    $makers = [];
+    foreach (['linen' => 'Greenville', 'candles' => 'Greenville', 'outside' => 'Easley', 'closed' => 'Greenville', 'legacy' => 'Greenville', 'team' => 'Greenville', 'blocked' => 'Greenville'] as $slug => $city) {
+        [$name, $photo] = match ($slug) {
+            'linen' => ['Bright Loom', 'handwoven'],
+            'candles' => ['Grove Light', 'candles'],
+            default => [ucfirst($slug).' Studio', 'ceramics'],
+        };
+        $makers[$slug] = Maker::create(['slug' => 'nearby-'.$slug, 'name' => $name, 'city' => $city,
+            'story' => 'Locally made', 'status' => $slug === 'closed' ? 'pending' : 'approved',
+            'approved_at' => now()->subDay(), 'created_at' => $slug === 'legacy' ? now()->subDays(60) : now()->subDay(),
+            'image_url' => '/images/marketplace/categories/'.$photo.'.jpg']);
+    }
+    Membership::create(['maker_id' => $makers['team']->id, 'identity_id' => $this->customer->id, 'role' => 'owner', 'active' => true]);
+    $blocked = Identity::create(['email' => 'blocked-owner@example.test', 'active' => true]);
+    Membership::create(['maker_id' => $makers['blocked']->id, 'identity_id' => $blocked->id, 'role' => 'owner', 'active' => true]);
+    DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $this->customer->id, 'high_id' => $blocked->id, 'low_blocked' => true]);
+    $capture = function ($page, string $step) {
+        if (getenv('BASKET_PREVIEW_FIXTURES')) {
+            $dir = storage_path('framework/testing/basket-review');
+            File::ensureDirectoryExists($dir);
+            File::put($dir.'/start-local-'.$step.'.html', $page->getContent());
+        }
+    };
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $before = $this->get($url)->assertOk()->assertDontSee('data-new-nearby', false);
+    $capture($before, 'before');
+    $capture($this->get($finder)->assertOk()->assertSeeText('Choose town'), 'setup');
+    $this->post($endpoint, ['action' => 'save', 'town' => 'gReEnViLLe'])->assertRedirect($finder.'#local-town');
+    $picker = $this->get($finder)->assertOk()->assertSeeText('Change town')->assertDontSee('gReEnViLLe');
+    $capture($picker, 'finder');
+    $first = $this->get($url)->assertOk()->assertSee('data-new-nearby', false)
+        ->assertSeeInOrder(['New mugs', $this->note->body])->assertDontSee('gReEnViLLe');
+    $nextMaker = $first->viewData('newNearby');
+    expect($nextMaker->id)->toBeIn([$makers['linen']->id, $makers['candles']->id])
+        ->and($picker->viewData('makers')->first()->id)->toBe($nextMaker->id)
+        ->and($this->get($url)->viewData('newNearby')->id)->toBe($nextMaker->id)
+        ->and($first->viewData('posts')->map(fn ($post) => [$post['kind'], $post['record']->id])->all())
+        ->toBe($before->viewData('posts')->map(fn ($post) => [$post['kind'], $post['record']->id])->all());
+    expect($this->getJson($url)->assertOk()->json('html'))->not->toContain('data-new-nearby', '/makers/'.$nextMaker->slug);
+    $this->get($url.'&posts=2')->assertOk()->assertDontSee('data-new-nearby', false);
+    $capture($first, 'after');
+    $profile = $this->base.'/makers/'.$nextMaker->slug;
+    $capture($this->get($profile)->assertOk()->assertSeeText($nextMaker->name), 'profile');
+    expect(DB::table('marketplace_maker_follows')->where('identity_id', $this->customer->id)->count())->toBe(1);
+
+    $this->travel(1)->days();
+    $second = $this->get($url)->assertOk()->viewData('newNearby');
+    expect($second->id)->not->toBe($nextMaker->id);
+    $this->postJson($profile.'/follow', ['feed' => 'following', 'following' => 1])->assertOk()->assertExactJson(['selected' => true]);
+    $this->postJson($this->base.'/makers/'.$second->slug.'/follow', ['feed' => 'following', 'following' => 1])
+        ->assertOk()->assertExactJson(['selected' => true]);
+    $this->get($url)->assertOk()->assertDontSee('data-new-nearby', false);
+    $this->post($endpoint, ['action' => 'clear'])->assertRedirect($finder.'#local-town');
+    $this->get($url)->assertOk()->assertDontSee('data-new-nearby', false);
+    expect(DB::table('marketplace_maker_follows')->where('identity_id', $this->customer->id)->count())->toBe(3);
+    Http::assertNothingSent();
+});
+
 it('opens Following with makers from the shopper’s town and then shows only their choices, newest first', function () {
     config(['marketplace.basket_design_preview' => true]);
     $this->maker->update(['approved_at' => now()->subDays(40)]);
@@ -130,7 +240,7 @@ it('finds a nearby public market from Following and keeps its updates separate f
     $this->post($follow, $fields)->assertStatus(303)->assertRedirect($this->base.'/account?role=customer&return_to=following')
         ->assertSessionMissing('mm_follow_venue');
     $export($this->withSession(['marketplace_identity' => $this->customer->id])->get($feed)->assertOk()
-        ->assertSee('Set your town')->assertDontSee('Upcoming markets'), 'before');
+        ->assertSee('Choose town')->assertDontSee('Upcoming markets'), 'before');
     $this->get($feed.'&find=1&near=Example+Saturday')->assertSeeText('Upcoming markets')->assertSeeText($this->market->name);
     $this->post($this->base.'/account/profile/town', ['town' => 'Greenville, SC'])->assertRedirect($feed.'&find=1#feed');
     DB::table('marketplace_customer_profiles')->where('identity_id', $this->customer->id)->update(['bio' => 'Private biography']);
@@ -656,10 +766,10 @@ it('saves a private town from Following and refreshes suggestions without changi
     $local = Maker::create(['name' => 'New Easley Studio', 'slug' => 'new-easley', 'city' => 'Easley', 'story' => 'Handmade textiles.',
         'image_url' => '/images/marketplace/categories/handwoven.jpg', 'status' => 'approved', 'approved_at' => now()->subDay()]);
 
-    $this->get($url)->assertOk()->assertDontSee('Set your town');
+    $this->get($url)->assertOk()->assertDontSee('Choose town');
     $this->post($save, ['town' => 'EASLEY'])->assertForbidden();
     $this->withSession(['marketplace_identity' => $this->customer->id]);
-    $this->get($url)->assertOk()->assertSee('Set your town')->assertDontSee('New nearby');
+    $this->get($url)->assertOk()->assertSee('Choose town')->assertDontSee('New nearby');
 
     $this->post($save, ['town' => 'EASLEY'])->assertRedirect($url.'#feed')->assertSessionHas('status', 'Town saved.');
     $first = $this->get($url)->assertOk()->assertSeeInOrder([$local->name, 'New nearby'])->assertDontSee('EASLEY');

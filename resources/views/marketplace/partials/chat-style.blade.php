@@ -10,8 +10,8 @@
 .mm-chat textarea{font-size:1rem;width:100%;box-sizing:border-box;scroll-margin:8rem}
 .mm-chat summary{display:flex;align-items:center;justify-content:space-between;gap:10px;list-style:none;cursor:pointer;min-height:2.75rem}
 .mm-chat summary::-webkit-details-marker{display:none}
-.mm-chat summary::after{content:'+';font:1.5rem Georgia,serif}
-.mm-chat details[open]>summary::after{content:'−'}
+.mm-chat summary::after{content:'';flex:none;width:10px;height:10px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 6px 5px 0}
+.mm-chat details[open]>summary::after{transform:rotate(225deg);margin-block:5px 0}
 .mm-chat h1{font:600 clamp(1.8rem,5vw,2.6rem)/1.12 Georgia,serif;color:#173e30}
 .mm-chat .back-link{display:inline-flex;align-items:center;font-size:1rem;min-height:44px}
 @media(max-width:480px){.mm-chat .button{width:100%;min-height:46px}.mm-chat .chat-entry{flex-wrap:wrap;gap:.4rem}.mm-chat .chat-entry>span:first-child{flex:1 1 9rem}}
@@ -35,13 +35,21 @@
 .mm-chat #chat-settings h2{margin:0;font-size:1.25rem}
 .mm-chat #chat-settings h3{margin:10px 0 4px;font-size:1rem}
 .mm-chat #chat-settings p,.mm-chat .chat-invite p,.mm-chat .chat-intro{font-size:.96rem;line-height:1.42;margin:8px 0 12px}
-.mm-chat #chat-settings details{border-top:1px solid #dfe7de;margin-top:12px}
+.mm-chat #chat-settings details{border-top:1px solid #dfe7de;margin-top:10px}
+.mm-chat #chat-settings details>summary{min-height:44px;padding:8px 0}
+.mm-chat #chat-settings details>summary::after{content:"";flex:none;width:10px;height:10px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);margin:0 4px 0 8px}
+.mm-chat #chat-settings details[open]>summary::after{transform:translateY(2px) rotate(225deg)}
 .mm-chat #chat-settings .button{white-space:normal}
+.mm-chat #chat-settings .chat-alert-settings{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #dfe7de}
+.mm-chat #chat-settings .chat-alert-settings h3{font:650 .94rem/1.3 var(--sans,sans-serif);margin:0}
+.mm-chat #chat-settings .chat-alert-settings p{font-size:.84rem;margin:4px 0 0}
+.mm-chat #chat-settings .chat-alert-settings .button{min-height:44px;padding:8px 12px}
 .mm-chat .chat-scroll{overflow:auto;max-height:55vh;max-height:clamp(11rem,100dvh - 20rem,38rem)}
 .mm-chat .chat-scroll>div{flex:none;min-width:0}
 .mm-chat .chat-page{display:grid;place-items:center;min-height:44px;font-size:.9rem;color:#204834;text-decoration:underline}
 .mm-chat .mm-conversation-history{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;list-style:none;margin:0;padding:12px 0}
 .mm-chat .mm-conversation-history li{margin:0;list-style:none}
+.mm-chat .mm-conversation-history li:target{box-shadow:inset 0 0 0 2px #ad7942;scroll-margin-block:14px}
 .mm-chat .chat-day{justify-self:center;font-size:.8rem;color:#55695d;margin:0 0 3px}
 .mm-chat :is(.chat-sent,.chat-received){width:fit-content;max-width:88%;padding:9px 13px;border-radius:17px 17px 17px 5px;background:#eef1e9;font-size:1rem;line-height:1.36;color:#193b2e}
 .mm-chat .chat-author{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
@@ -50,13 +58,14 @@
 .mm-chat .chat-alert-return:hover{background:#eaf1e6}
 .mm-chat .chat-focused{outline:2px solid #3d6c50;outline-offset:-2px;scroll-margin-block:90px 12px}
 .mm-chat .chat-focus-label{display:block;color:#345f46;font-size:.84rem;font-weight:700;margin-bottom:3px}
-.mm-chat .mm-ask-item{gap:12px}
+.mm-chat .mm-ask-item{gap:12px;grid-template-columns:minmax(0,1fr)}
 .mm-chat .mm-ask-item .mm-thread-items{margin-bottom:0}
 .mm-chat .mm-ask-item textarea{min-height:86px;font-size:1rem}
 .mm-chat .mm-ask-quantity,.mm-chat .mm-ask-actions{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:12px}
 .mm-chat .mm-ask-quantity input{width:6rem;min-height:44px;padding:.55rem;font-size:1rem}
-.mm-chat .mm-ask-actions .button{flex:1;max-width:16rem;min-height:46px;padding:10px 14px;border-radius:12px;font-size:1rem}
-.mm-chat .mm-ask-actions a{display:grid;place-items:center;min-height:44px;padding:0 .5rem;text-decoration:underline}
+.mm-chat .mm-ask-actions{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:8px}
+.mm-chat .mm-ask-actions .button{min-width:0;width:100%;min-height:46px;padding:10px 6px;border-radius:12px;font-size:1rem;line-height:1.25}
+.mm-chat .mm-ask-actions a.button{text-decoration:none}
 .mm-chat .chat-sent{justify-self:end;border-radius:17px 17px 5px;background:#1d503d;color:#fff}
 .mm-chat .mm-conversation-history time{display:inline-block;float:right;padding:5px 0 0 .6rem;font-size:.75rem;line-height:1.35;color:#516157}
 .mm-chat .chat-sent time{color:#d7e7dd}

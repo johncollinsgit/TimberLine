@@ -5,12 +5,15 @@ namespace App\Services\Marketplace;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
+use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 final class ShopperActivity
 {
+    public function __construct(private VerifiedPurchase $verified) {}
+
     public function plans(Identity $member): Collection
     {
         $tickets = config('marketplace.market_reminders') ? app(PaidMarketAttendance::class)->marketIds($member->id) : [];
@@ -47,9 +50,36 @@ final class ShopperActivity
     /** Never expose private POS links, market plans, receipt details or spending. */
     public function publicCounts(Identity $member): array
     {
-        [$items, $markets, $pickups] = $this->purchases($member);
+        $ownShops = $member->memberships()->select('maker_id')->whereNotNull('maker_id');
+        $orders = Order::where('identity_id', $member->id)
+            ->whereIn('status', ['paid', 'partially_refunded'])
+            ->where(['test_mode' => false, 'review_required' => false])
+            ->where('total_cents', '>', 0)
+            ->with(['checkout', 'lines' => fn ($lines) => $lines->where('fulfillment_status', 'fulfilled')
+                ->whereNotIn('maker_id', $ownShops)->with(['maker', 'eventPickup', 'returns'])]);
 
-        return ['products' => $items->sum('units'), 'markets' => count(array_unique($markets)), 'pickups' => $pickups];
+        $products = $pickups = 0;
+        $markets = [];
+        foreach ($orders->lazyById(100) as $order) {
+            if ($order->lines->isEmpty() || ! $this->verified->eligibleRetainedOrder($order)) {
+                continue;
+            }
+            $pickupOrder = str_starts_with($order->group_key, 'pickup:');
+            $collected = false;
+            foreach ($order->lines->filter($this->verified->eligibleLine(...)) as $line) {
+                $products += $line->quantity - $line->refunded_quantity;
+                $event = $line->eventPickup;
+                if ($pickupOrder && (! $event || $event->status === 'collected')) {
+                    $collected = true;
+                    if ($event) {
+                        $markets[$event->market_id] = true;
+                    }
+                }
+            }
+            $pickups += (int) $collected;
+        }
+
+        return ['products' => $products, 'markets' => count($markets), 'pickups' => $pickups];
     }
 
     private function purchases(Identity $member): array

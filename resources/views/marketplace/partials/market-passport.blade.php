@@ -41,6 +41,12 @@
             </li>
         @endforeach
     </ul>
+    @if(!$passport['public'] && config('marketplace.product_reviews'))
+        <div id="review-stamps" class="passport-reviews">
+            <h3>Review stamps</h3>
+            <a href="{{ route('marketplace.public.reviews.index') }}">My reviews</a>
+        </div>
+    @endif
     @if($passport['makers']->isNotEmpty())
         <h3>Favorite makers</h3>
         <ul class="passport-makers">
