@@ -258,7 +258,6 @@ document.querySelectorAll('[data-pickup-handoff]').forEach(panel => {
 });
 
 // Old bookmarks, notifications and redirects can still point to a fragment.
-if (document.querySelector('[data-listing-entry]')) import('./marketplace-listing-photos.js');
 const currentSection = document.querySelector('[data-maker-section]')?.dataset.makerSection;
 function openMakerSection() {
     const id = location.hash.slice(1);

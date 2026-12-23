@@ -1,3 +1,8 @@
+@once
+    @push('head')
+        @vite('resources/js/marketplace-listing-photos.js')
+    @endpush
+@endonce
 @php
     $editing = $editing ?? null;
     $restoring = $errors->listing->any() && (int) old('listing_id') === (int) $editing?->id;
