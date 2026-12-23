@@ -18,6 +18,7 @@
         </summary>
         <nav aria-label="Footer">
             <div>
+                <a href="{{ $marketRoot }}/our-story" @if(request()->routeIs('marketplace.public.our-story')) aria-current="page" @endif>Our Story</a>
                 <a href="{{ $marketRoot }}/makers">Meet the makers</a>
                 <a href="{{ $marketRoot }}/get-app">Get the app</a>
                 <a href="{{ $marketRoot }}/account/orders">Your orders</a>
