@@ -10,6 +10,7 @@ use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
+use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\Store;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -229,10 +230,78 @@ class OrderUpdateEmails
             $payload['pickup'] = ['market_id' => $market->id, 'name' => $market->name,
                 'when' => $market->pickupWindow(), 'address' => $market->address];
         }
+        // A checkout is one delivery group. A zero shipping charge can also mean free shipping.
+        if ($kind === 'paid' && ($method = $this->deliveryMethod($order))) {
+            $payload['delivery'] = $method;
+        }
+        if (in_array($kind, ['paid', 'ready'], true) && $this->deliveryMethod($order) === 'pickup'
+            && ($place = $this->pickupPlace($order, $payload['items']))) {
+            $payload['pickup_place'] = $place;
+        }
         if ($kind === 'paid' && $maker === null && ($breakdown = $this->breakdown($order, $items))) {
             $payload['breakdown'] = $breakdown;
         }
         Operation::firstOrCreate(['uuid' => $uuid], ['kind' => self::KIND, 'subject_id' => $order->id, 'status' => 'pending', 'payload' => $payload]);
+    }
+
+    private function deliveryMethod(Order $order): ?string
+    {
+        $group = (string) $order->group_key;
+        if ($group !== $order->checkout?->group_key) {
+            return null;
+        }
+
+        return $group === 'shipping' ? 'shipping' : (preg_match('/^pickup:[1-9][0-9]*$/D', $group) ? 'pickup' : null);
+    }
+
+    /** Show only an agreed public venue. Codes, private notes and changing booth assignments stay in the order. */
+    private function pickupPlace(Order $order, array $items): ?array
+    {
+        if (! empty($order->fulfillment_details['pickup']) || $this->deliveryMethod($order) !== 'pickup') {
+            return null;
+        }
+        $id = (int) substr($order->group_key, 7);
+        $location = PickupLocation::where('active', true)->find($id);
+        $lines = $order->lines()->whereKey(array_column($items, 'id'))->with('eventPickup.market')->get();
+        if (! $location || $lines->isEmpty() || $lines->count() !== count($items)) {
+            return null;
+        }
+
+        $market = null;
+        foreach ($lines as $line) {
+            $event = $line->eventPickup;
+            if (! $event) {
+                continue;
+            }
+            $date = $event->market;
+            if (! $date || ! EventBooths::collectingAtEvent($order, $line, $event)
+                || $date->status !== 'published' || $date->superseded_by_market_id || ! $date->ends_at?->isFuture()
+                || $date->pickup_location_id !== $id || ($market && $market->id !== $date->id)
+                || ($event->terms['market_id'] ?? null) !== $date->id || ($event->terms['market'] ?? null) !== $date->name
+                || ($event->terms['address'] ?? null) !== $date->address || ($event->terms['timezone'] ?? null) !== $date->timezone
+                || ($event->terms['starts_at'] ?? null) !== $date->starts_at?->toIso8601String()
+                || ($event->terms['ends_at'] ?? null) !== $date->ends_at->toIso8601String()) {
+                return null;
+            }
+            $market = $date;
+        }
+        if ($market) {
+            if ($lines->contains(fn (OrderLine $line) => ! $line->eventPickup)) {
+                return null;
+            }
+            app(MarketNotices::class)->attach($market->newCollection([$market]));
+
+            return $market->hasCancellationNotice ? null : ['name' => $market->name,
+                'when' => $market->pickupWindow(), 'address' => $market->address];
+        }
+
+        $saved = $order->checkout->snapshot['pickup'] ?? [];
+        if (($saved['id'] ?? null) !== $id || ($saved['name'] ?? null) !== $location->name
+            || ($saved['address'] ?? null) !== $location->address || blank($location->name) || blank($location->address)) {
+            return null;
+        }
+
+        return ['name' => $location->name, 'address' => $location->address];
     }
 
     /** Never infer a tax or delivery charge from a difference in totals. */
@@ -265,7 +334,7 @@ class OrderUpdateEmails
         $ids = Operation::where('kind', self::KIND)->where('status', 'pending')->oldest('id')
             ->limit(max(1, min(100, $limit)))->pluck('id');
         foreach ($ids as $id) {
-            $claimed = DB::transaction(function () use ($id, $evidence): ?Operation {
+            $claim = DB::transaction(function () use ($id, $evidence): ?array {
                 $op = Operation::lockForUpdate()->findOrFail($id);
                 if ($op->kind !== self::KIND || $op->status !== 'pending') {
                     return null;
@@ -299,17 +368,22 @@ class OrderUpdateEmails
                         return null;
                     }
                 }
+                // Keep the receipt when directions change while queued. Link to current details instead.
+                if (isset($p['pickup_place']) && $p['pickup_place'] !== $this->pickupPlace($order, $p['items'])) {
+                    unset($p['pickup_place']);
+                }
                 $op->update(['status' => 'sending', 'result' => ['claimed_at' => now()->toIso8601String(),
                     'mailer' => config('mail.default'), 'attempt' => $evidence->attempt($op)]]);
 
-                return $op;
+                return [$op, $p];
             });
-            if (! $claimed) {
+            if (! $claim) {
                 continue;
             }
+            [$claimed, $receipt] = $claim;
             try {
-                $message = Mail::to($claimed->payload['to'])->send(new MarketplaceOrderUpdateMail($claimed->uuid,
-                    $claimed->payload, $claimed->result['attempt']['reference']));
+                $message = Mail::to($receipt['to'])->send(new MarketplaceOrderUpdateMail($claimed->uuid,
+                    $receipt, $claimed->result['attempt']['reference']));
                 $sent += $this->transportResult($claimed, $message?->getMessageId(), $message !== null) ? 1 : 0;
             } catch (Throwable) {
                 $sent += $this->transportResult($claimed, null, false) ? 1 : 0;
@@ -340,6 +414,9 @@ class OrderUpdateEmails
 
     private function recipientCurrent(Order $order, array $payload): bool
     {
+        if (isset($payload['delivery']) && $payload['delivery'] !== $this->deliveryMethod($order)) {
+            return false;
+        }
         if ($payload['kind'] === 'pickup_reminder') {
             if (! config('marketplace.market_reminders') || $payload['maker'] || ! $order->identity_id || empty($payload['items'])) {
                 return false;

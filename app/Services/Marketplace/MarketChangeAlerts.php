@@ -122,9 +122,7 @@ class MarketChangeAlerts
             } else {
                 $unsubscribe = URL::signedRoute('marketplace.public.plus.unsubscribe', ['member' => $recipient->id]);
                 $plain = $message."\n".$link."\n\nUnsubscribe from all event emails: ".$unsubscribe;
-                $html = MarketplaceMailBrand::preview()
-                    ? view('emails.basket-date-change', ['notice' => $message, 'url' => $link, 'unsubscribe' => $unsubscribe])->render()
-                    : '<p>'.e($message).'</p><p><a href="'.e($link).'">View your market</a></p><p><a href="'.e($unsubscribe).'">Unsubscribe from all event emails</a></p>';
+                $html = view('emails.basket-date-change', ['notice' => $message, 'url' => $link, 'unsubscribe' => $unsubscribe])->render();
                 $response = $this->transport->email($recipient->email, 'A saved market date changed', $plain, $html, $delivery->delivery_ref);
             }
         } catch (ConnectionException) {
