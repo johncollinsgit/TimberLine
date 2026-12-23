@@ -29,6 +29,8 @@ Only record live evidence from separately authorized work. A complete checklist 
 
 ## Contain and recover
 
+When product approval is blocked by a missing agreement, delivery setup, or stock handoff, the product review reopens on the same item with the reason. Resolve the stated prerequisite before approving again. Product publication and payment readiness are separate checks.
+
 - Choose **On hold** for an unresolved issue or **Rollback requested** when an authorized operator needs to roll back a release. Name the affected workflow in the note and set the follow-up date. Recording either status changes the checklist only.
 - If private records cross accounts, inventory is wrong or money is missing, duplicated or misdirected, escalate immediately. Use the existing controls for the affected seller or route. Preserve order history, refund access and support. Never repeat an uncertain mutation to find out whether it succeeded.
 - Match the original references. Rehearse recovery safely, verify the result with the backup operator, and document the recheck with a new reference. Explicitly confirm recovery when clearing the blocker. Earlier entries remain in **Review history**.

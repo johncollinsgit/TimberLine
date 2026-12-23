@@ -39,6 +39,10 @@ for (const browser of [chromium, webkit]) {
                     assert.match(await page.locator('.join').getAttribute('href'), /\/join\/organizer$/);
                 } else {
                     assert.match(await page.locator('.hq .total').innerText(),/\$2.25/);
+                    const performance = page.getByRole('region', {name:'Business performance'});
+                    assert.match(await performance.innerText(), /Gross merchandise sales\s*\$60\.00/);
+                    await performance.getByText('How to read these numbers').click();
+                    assert.match(await performance.innerText(), /excluding financial holds/);
                 }
                 await page.screenshot({path:dir+name+'-'+browser.name()+'-'+width+'.png',fullPage:true});
                 assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false, name+' overflow on '+width);

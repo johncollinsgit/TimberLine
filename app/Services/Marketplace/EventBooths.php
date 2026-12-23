@@ -12,6 +12,12 @@ use Illuminate\Support\Str;
 /** Booth directions follow the confirmed roster. They never change the agreement or authorize a sale. */
 final class EventBooths
 {
+    public static function canBrowse(Market $market): bool
+    {
+        return $market->ends_at->isFuture() && ! $market->hasCancellationNotice
+            && $market->makers->contains(fn ($maker) => self::label($maker->pivot->booth) !== 'Booth pending');
+    }
+
     public static function label(?string $booth): string
     {
         $label = Str::squish((string) $booth);
@@ -20,6 +26,21 @@ final class EventBooths
         }
 
         return preg_match('/^booth\b/i', $label) ? $label : 'Booth '.$label;
+    }
+
+    /** The caller supplies the confirmed maker's assignment and attaches any current market notices. */
+    public static function appearanceLink(Market $market, ?string $makerSlug, ?string $assignment): array
+    {
+        $label = self::label($assignment);
+        $booth = $makerSlug && $label !== 'Booth pending' && $market->ends_at->isFuture() && ! $market->hasCancellationNotice
+            ? $label : null;
+
+        return [
+            'booth' => $booth,
+            'url' => $booth
+                ? route('marketplace.public.markets.show', ['slug' => $market->slug, 'maker' => $makerSlug]).'#directory'
+                : route('marketplace.public.markets.show', $market->slug),
+        ];
     }
 
     public function current(int $marketId, int $makerId): ?string

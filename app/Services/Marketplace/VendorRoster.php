@@ -130,7 +130,8 @@ class VendorRoster
             return;
         }
         if ($market->status !== 'published' || $market->superseded_by_market_id || $market->ends_at->isPast()
-            || ($vendor->details['event'] ?? null) !== app(MarketApplications::class)->eventVersion($market)) {
+            || ($vendor->details['event'] ?? null) !== app(MarketApplications::class)->eventVersion($market)
+            || app(MarketNotices::class)->cancelled($market)) {
             return;
         }
         if ($vendor->maker_id) {

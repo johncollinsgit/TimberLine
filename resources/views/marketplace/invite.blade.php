@@ -28,10 +28,10 @@ body.large #big{position:fixed;inset:0;background:white;width:100%;height:100%;z
 <body><main>
 <a href="/" aria-label="{{ \App\Services\Marketplace\MarketplaceBrand::name() }} home"><img class="brand" src="{{ ($basketPreview ?? false) ? '/images/marketplace/basket/ink.svg' : '/images/marketplace/markets-makers-wordmark.png' }}" alt="{{ \App\Services\Marketplace\MarketplaceBrand::name() }}"></a>
 <small>{{ $booth ? 'Meet the maker' : ($organizer ? 'For market organizers' : ($label ?? 'For independent makers')) }}</small>
-<h1>{{ $booth ? $label : ($organizer ? 'Plan your next market' : 'Scan to explore the app') }}</h1>
+<h1>{{ $booth ? $label : ($organizer ? 'Plan your next market' : 'Show what you make') }}</h1>
 <button id="big" aria-label="Enlarge or close QR code" aria-pressed="false"><img id="code" width="880" height="880" src="{{ $image }}" alt="QR code for {{ $url }}"></button>
-<p class="sub">{{ $booth ? 'Scan to follow my work and find my next market.' : ($organizer ? 'Manage booth spaces, fees and paperwork.' : 'Add it to your home screen or look around first.') }}</p>
-<a href="{{ $url }}" id="target">{{ $booth ? 'Visit my maker page' : ($organizer ? 'Explore the market demo' : 'Start my maker page') }}</a>
+<p class="sub">{{ $booth ? 'Scan to follow my work and find my next market.' : ($organizer ? 'Invite makers, review applications and assign booths.' : 'Start with a photo. Find a market and apply for a booth.') }}</p>
+<a href="{{ $url }}" id="target">{{ $booth ? 'Visit my maker page' : ($organizer ? 'Set up a market' : 'Start my maker page') }}</a>
 @unless($booth)<p class="switch"><a href="{{ $organizer ? '/invite' : '/invite/market' }}">{{ $organizer ? 'Show the maker QR instead' : 'Show the organizer QR instead' }}</a></p>@endunless
 <div class="actions"><button id="share">Share link</button><button id="save">Save QR</button><button id="print">Print</button></div>
 <p role="status" id="feedback"></p>
@@ -65,7 +65,7 @@ byId('save').onclick=async()=>{
     c.fillStyle='#163f31';c.textAlign='center';c.font='bold 58px Georgia';c.fillText(@js(\App\Services\Marketplace\MarketplaceBrand::name()),500,108);
     c.drawImage(byId('code'),40,140,920,920);c.font='48px Georgia';c.fillText(document.querySelector('h1').textContent,500,1120,940);
     const blob=await new Promise(resolve=>canvas.toBlob(resolve));
-    const files=[new File([blob],location.pathname==='/invite/market'?'invite-a-market.png':'markets-and-makers.png',{type:'image/png'})];
+    const files=[new File([blob],location.pathname==='/invite/market'?'invite-a-market.png':'maker-and-basket.png',{type:'image/png'})];
     if(navigator.canShare?.({files})){try {await navigator.share({files});return;}catch(e){if(e.name==='AbortError')return;}}
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=files[0].name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
 };

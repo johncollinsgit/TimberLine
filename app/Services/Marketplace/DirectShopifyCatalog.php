@@ -225,6 +225,14 @@ class DirectShopifyCatalog
             'installed_at' => $install->payload['installed_at'] ?? null, 'items' => $items];
     }
 
+    public function selection(Operation $install): array
+    {
+        return $install->payload['catalog_scope'] ?? [
+            'include' => $this->rows($install)->where('visible', true)->pluck('variant_id')->map(fn ($id) => (string) $id)->all(),
+            'exclude' => [], 'future' => false,
+        ];
+    }
+
     /** Caller has locked the installation. No provider request is needed to unshare. */
     public function share(Operation $install, array $scope): void
     {

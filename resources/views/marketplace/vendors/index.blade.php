@@ -8,6 +8,7 @@
     $money = static fn ($cents) => $cents === null ? '' : number_format($cents / 100, 2, '.', '');
     $base = route('marketplace.public.organizer.vendors', $market->id);
     $published = $market->status === 'published';
+    $canInvite = $editable && !$market->hasCancellationNotice;
     $deskPhoto = app(\App\Services\Marketplace\MarketCovers::class)->display($market, 'card')['src'];
     $invoices = app(\App\Services\Marketplace\BoothInvoices::class);
     $paymentStatus = !$invoices->enabled() ? 'Square setup pending' : ($invoices->binding($market->id) ? 'Square connected' : 'Connect Square');
@@ -15,6 +16,7 @@
 <div class="page-shell mm-call vendor-desk">
     @include('marketplace.partials.organizer-tools', ['deskPage'=>request()->boolean('reminders') ? 'reminders' : 'vendors'])
     <h1>Vendor desk</h1>
+    @if($market->hasCancellationNotice)<p class="call-note">Date canceled. Booth assignments and invitations are closed.</p>@endif
     <p><strong>{{ $market->name }}</strong> · {{ $market->dateLabel() }}</p>
     <dl class="vd-totals">
         <div><dt>Reserved</dt><dd>{{ $reserved }}{{ $call->capacity ? ' / '.$call->capacity : '' }}</dd></div>
@@ -24,12 +26,12 @@
     </dl>
     <div class="vd-connections">
         <a href="{{ route('marketplace.public.organizer.payments',$market->id) }}">{{ $paymentStatus }} ↗</a>
-        @if($editable)
+        @if($canInvite)
             <a href="{{ $base }}?reminders=1#reminders">Reminders · {{ $settings['schedule'] ? 'Scheduled' : 'Manual' }}</a>
             <span>{{ $published ? 'Maker inbox' : 'Publish to send notices' }} · {{ $emailEnabled ? 'Email available' : 'Email off' }}</span>
         @endif
     </div>
-    @if($editable)
+    @if($canInvite)
         @include('marketplace.vendors.settings')
         <details class="paper vd-invite" @if($untracked->isNotEmpty() || $active->isEmpty()) open @endif>
             <summary>Add a vendor @if($untracked->isNotEmpty()) · {{ $untracked->count() }} ready on your roster @endif</summary>
@@ -102,7 +104,7 @@
                 </section>
             </div>
         @else
-            <p>{{ $q || $filter !== 'all' ? 'No vendors match this search.' : 'Add your first vendor above to track booth fees and paperwork.' }}</p>
+            <p>{{ $q || $filter !== 'all' ? 'No vendors match this search.' : ($canInvite ? 'Add your first vendor above to track booth fees and paperwork.' : 'No vendors for this date.') }}</p>
         @endif
         {{ $vendors->links() }}
     </section>

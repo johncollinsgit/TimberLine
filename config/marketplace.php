@@ -17,6 +17,8 @@ $platformLive = (bool) env('MARKETPLACE_STRIPE_PLATFORM_LIVE', false);
 return [
     // Public standalone posts start with approved businesses. Replies and circles remain available.
     'customer_posts' => (bool) env('MARKETPLACE_CUSTOMER_POSTS', false),
+    // Paid production offers are separate from maker uploads and public playback.
+    'promo_video_packages' => (bool) env('MARKETPLACE_PROMO_VIDEO_PACKAGES', false),
     'google_maps' => [
         'key' => env('MARKETPLACE_GOOGLE_MAPS_KEY'),
         'map_id' => env('MARKETPLACE_GOOGLE_MAP_ID'),

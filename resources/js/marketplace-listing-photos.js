@@ -8,12 +8,16 @@ function attachPhotos(form) {
     const error = form.querySelector('[data-file-error]');
     const delivery = form.querySelector('.listing-delivery');
     const shipping = delivery.querySelector('[name=shipping]');
+    const canDeferDelivery = form.elements.namedItem('defer_delivery');
+    const save = form.querySelector('[data-listing-save]');
     const setup = delivery.querySelector('[data-pickup-setup]');
     const urls = () => links.value.split(/\r?\n/).filter(line => line.trim()).length;
     const message = text => { error.textContent = text; };
     function validateDelivery() {
         const hint = setup?.isConnected ? 'Choose US shipping or check for an approved pickup location.' : 'Choose shipping or a pickup location.';
-        shipping.setCustomValidity(delivery.querySelector(':checked') ? '' : hint);
+        const selected = delivery.querySelector(':checked');
+        shipping.setCustomValidity(canDeferDelivery || selected ? '' : hint);
+        if (canDeferDelivery) save.textContent = selected ? 'Submit listing for review' : 'Save product';
     }
     delivery.addEventListener('change', validateDelivery);
     validateDelivery();
@@ -92,25 +96,49 @@ function attachPhotos(form) {
     function validateCount() {
         const count = input.files.length + urls();
         const reason = count > 6 ? 'Use up to six photos, including links.' :
-            !count && !form.elements.listing_id ? 'Add a photo or a photo link.' : '';
+            !count && form.hasAttribute('data-needs-photos') ? 'Add a photo or a photo link.' : '';
         input.setCustomValidity(reason);
         message(count > 6 ? reason : '');
     }
     function add(event) {
         const files = Array.from(event.target.files);
         if (event.target === camera) camera.value = '';
-        const reason = files.some(file => file.size > 8 * 1024 * 1024) ? 'Choose photos up to 8 MB each.' :
-            files.some(file => !['image/jpeg','image/png','image/webp'].includes(file.type)) ? 'Choose JPG, PNG or WebP photos.' :
-            files.length + (merge ? selected.length : 0) + urls() > 6 ? 'Use up to six photos, including links.' : '';
+        const recognizedPhoto = file => {
+            if (!file.type || file.type === 'application/octet-stream') {
+                // Some file pickers omit the media type. Laravel still inspects the upload.
+                return /\.(jpe?g|png|webp)$/i.test(file.name);
+            }
+            return ['image/jpeg','image/png','image/webp'].includes(file.type);
+        };
+        const accepted = [];
+        const rejected = [];
+        const advice = new Set();
+        for (const file of files) {
+            const issue = file.size > 8 * 1024 * 1024 ? 'Choose photos up to 8 MB each.' :
+                !recognizedPhoto(file) ? 'Choose JPG, PNG or WebP photos.' : '';
+            if (issue) {
+                rejected.push(file.name);
+                advice.add(issue);
+            } else {
+                accepted.push(file);
+            }
+        }
+
+        const tooMany = accepted.length + (merge ? selected.length : 0) + urls() > 6;
         if (!merge) {
             selected.length = 0;
-            if (reason) input.value = '';
+            if (tooMany || rejected.length) input.value = '';
         }
-        if (!reason) selected.push(...files);
+        if (!tooMany && (merge || !rejected.length)) selected.push(...accepted);
         if (merge) syncInput();
         validateCount();
         render();
-        message(reason);
+        if (tooMany) {
+            message('Use up to six photos, including links.');
+        } else if (rejected.length) {
+            const names = rejected.length === 1 ? rejected[0] : rejected.length + ' files';
+            message((merge ? names + ' couldn’t be added. ' : '') + [...advice].join(' '));
+        }
     }
     input.addEventListener('change', add);
     camera.addEventListener('change', add);
@@ -128,11 +156,12 @@ function saveNewProduct(form) {
     const reopen = feedback.querySelector('[data-listing-reopen]');
     const signIn = feedback.querySelector('[data-listing-sign-in]');
     const status = form.querySelector('[data-listing-save-progress]');
-    const button = form.querySelector('[data-listing-save]');
-    const saveLabel = button.textContent;
+    const reviewButton = form.querySelector('[data-listing-save]');
     const productPath = new URL(form.action).pathname.replace(/\/listings$/, '');
     let pending = false;
     let retry;
+    let active;
+    let saveLabel;
     let locked = [];
     let refreshSession = false;
 
@@ -158,15 +187,24 @@ function saveNewProduct(form) {
     form.addEventListener('submit', async event => {
         event.preventDefault();
         if (pending) return;
+        const chosen = event.submitter || reviewButton;
+        if (retry && chosen !== active) return;
         if (!retry) {
+            active = chosen;
+            saveLabel = active.textContent;
             retry = new FormData(form);
+            retry.set('listing_action', active.value);
+            if (active.value === 'draft') retry.delete('submission_id');
             locked = [...form.elements].filter(control =>
-                control !== button && !control.disabled && ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(control.tagName));
+                control !== active && !control.disabled && ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(control.tagName));
             locked.forEach(control => { control.disabled = true; });
         }
+        const button = active;
+        const draft = button.value === 'draft' || (retry.has('defer_delivery') && !retry.has('shipping') && !retry.has('pickup_location_ids[]'));
         pending = button.disabled = true;
+        let navigating = false;
         feedback.hidden = true;
-        status.textContent = 'Saving your product…';
+        status.textContent = draft ? 'Saving your private draft…' : 'Saving your product…';
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 60000);
         try {
@@ -191,8 +229,16 @@ function saveNewProduct(form) {
                 const {url} = await response.json();
                 const next = new URL(url, location.origin);
                 if (next.origin !== location.origin || next.pathname !== productPath
-                    || !/^#product-\d+$/.test(next.hash)) throw new Error();
-                location.assign(next.href);
+                    || !/^#(?:edit-)?product-\d+$/.test(next.hash)) throw new Error();
+                // Saving an open draft can return its existing URL. A fragment
+                // navigation alone would leave the old revision and controls here.
+                if (next.pathname === location.pathname && next.search === location.search) {
+                    history.replaceState(history.state, '', next.href);
+                    location.reload();
+                } else {
+                    location.assign(next.href);
+                }
+                navigating = true;
                 return;
             }
             if (response.status === 422) {
@@ -205,19 +251,24 @@ function saveNewProduct(form) {
             } else if (response.status === 413) {
                 retry = null;
                 show('The photos are too large together.', ['Remove a photo or choose smaller files.']);
+            } else if (response.status === 409) {
+                retry = null;
+                show('Check the product in Products.', ['The product may have changed. Your selected photos are still here.'], true);
             } else if ([401, 403, 419].includes(response.status)) {
                 sessionChanged();
             } else {
                 throw new Error();
             }
         } catch {
-            show('Couldn’t confirm the save.', ['Retry to submit the same product and photos.'], true);
+            show('Couldn’t confirm the save.', [draft ? 'Retry to save the same private draft and photos.' : 'Retry to submit the same product and photos.'], true);
         } finally {
             clearTimeout(timeout);
-            pending = button.disabled = false;
-            status.textContent = '';
-            if (!retry) locked.forEach(control => { control.disabled = false; });
-            button.textContent = retry ? 'Retry save' : saveLabel;
+            if (!navigating) {
+                pending = button.disabled = false;
+                status.textContent = '';
+                if (!retry) locked.forEach(control => { control.disabled = false; });
+                button.textContent = retry ? (draft ? 'Retry private draft' : 'Retry save') : saveLabel;
+            }
         }
     });
 }

@@ -291,17 +291,27 @@ test('an existing checkout opens directly to its order confirmation', async ({ p
     await expect(page.getByRole('link', { name: 'View order details', exact: true })).toHaveCount(0);
 });
 
-test('visitors can navigate every public destination and return to Home', async ({ page }) => {
+test('visitors can navigate every public destination and return to Home', async ({ page, isMobile }) => {
     await loadPublicPages(page);
     const mobile = await page.getByRole('navigation', { name: 'Mobile navigation' }).isVisible();
     await expect(page.getByRole('searchbox')).toBeVisible();
     for (const { label, mobileLabel, path, more } of destinations) {
         await page.goto('/');
         const navigation = page.getByRole('navigation', {name: mobile ? 'Mobile navigation' : 'More pages'});
-        await navigation.locator('[data-market-menu] > summary').click();
-        if (more) await navigation.getByText(path === '/sell' ? 'Sell & organize' : 'Explore', {exact:true}).click();
+        const toggle = navigation.locator('[data-market-menu] > summary');
+        if (isMobile) await toggle.tap();
+        else await toggle.click();
+        if (more) {
+            const disclosure = navigation.getByText(path === '/sell' ? 'Sell & organize' : 'Explore', {exact:true});
+            await disclosure.scrollIntoViewIfNeeded();
+            if (isMobile) await disclosure.tap();
+            else await disclosure.click();
+        }
         const link = navigation.getByRole('link', {name: mobileLabel ?? label, exact:true});
-        await link.click();
+        await link.scrollIntoViewIfNeeded();
+        await expect(link).toBeInViewport({ratio:1});
+        if (isMobile) await link.tap();
+        else await link.click();
         await expect(page).toHaveURL(path);
         await expect(page.getByRole('heading', {level:1}).first()).toBeVisible();
         if (path !== '/') {

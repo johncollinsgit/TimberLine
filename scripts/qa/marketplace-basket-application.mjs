@@ -12,6 +12,9 @@ const entry = fixture('event-apply');
 const form = fixture('application-form');
 const review = fixture('application-review');
 const popup = fixture('application-popup');
+const notices = fixture('organizer-application-notices');
+const focused = fixture('organizer-application-focused');
+const output = process.env.APPLICATION_FOCUS_OUTPUT;
 
 for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
@@ -26,6 +29,8 @@ for (const engine of [chromium, webkit]) {
                 let body;
                 if (url.pathname === '/event-apply') body = entry;
                 if (url.pathname === '/application-popup') body = popup;
+                if (url.pathname === '/account/notifications') body = notices;
+                if (/^\/organizer\/markets\/\d+\/applications$/.test(url.pathname) && url.searchParams.has('application')) body = focused;
                 if (/^\/markets\/\d+\/apply$/.test(url.pathname) && url.searchParams.has('maker')) body = form;
                 if (request.method() === 'POST' && /^\/markets\/\d+\/apply\/\d+$/.test(url.pathname)) {
                     payload = new URLSearchParams(request.postData());
@@ -74,7 +79,30 @@ for (const engine of [chromium, webkit]) {
             await measure('.mb-apply');
             await page.goto(base + '/application-popup');
             await measure('.mb-apply');
-            console.log(engine.name(), width, 'application form, alert choices, review and popup passed');
+            await page.goto(base + '/account/notifications');
+            const card = page.locator('.mm-notifications li').filter({hasText: 'Linwood Studio applied'});
+            const open = card.getByRole('link', {name: 'Open application'});
+            await measure('.mm-notifications');
+            assert.ok(await open.evaluate(button => button.getBoundingClientRect().height >= 44));
+            const capture = output && engine === chromium && [390, 1440].includes(width);
+            if (capture) await page.screenshot({path: output + '-inbox-' + width + '.png', animations:'disabled'});
+            const target = new URL(await open.getAttribute('href'));
+            const maker = target.searchParams.get('application');
+            assert.equal(target.hash, '#application-' + maker);
+            await open.click();
+            const selected = page.locator(target.hash);
+            assert.equal(await selected.getAttribute('open'), '');
+            assert.match(await selected.locator('summary').first().innerText(), /Linwood Studio/);
+            assert.equal(await page.locator('.review-entry[open]').count(), 1);
+            assert.ok(await selected.getByRole('button', {name: 'Offer a space'}).isVisible());
+            await measure('#review');
+            const search = page.getByRole('searchbox', {name: 'Find a shop'});
+            await search.fill('does not match');
+            assert.ok(await page.getByText('No applications match those filters.').isVisible());
+            await search.clear();
+            assert.ok(await selected.getByRole('button', {name: 'Offer a space'}).isVisible());
+            if (capture) await page.screenshot({path: output + '-selected-' + width + '.png', animations:'disabled'});
+            console.log(engine.name(), width, 'application, inbox link and focused organizer review passed');
         }
     } finally {
         await browser.close();

@@ -83,6 +83,7 @@ class MarketLayout
     {
         DB::transaction(function () use ($marketId, $identity, $data) {
             $market = $this->applications->managed($marketId, $identity, true);
+            $this->applications->requireScheduledDate($market);
             $call = $this->applications->settings($marketId);
             abort_unless($call->revision === (int) $data['revision'], 409, 'The map changed. Reload before editing.');
             $cells = [];
@@ -123,6 +124,7 @@ class MarketLayout
     {
         DB::transaction(function () use ($marketId, $identity, $data) {
             $market = $this->applications->managed($marketId, $identity, true);
+            $this->applications->requireScheduledDate($market);
             $row = $this->roster($market)->get($data['key']);
             abort_unless($row && $row['confirmed'] && (string) $row['booth'] === (string) ($data['previous'] ?? null)
                 && (int) $row['vendor_revision'] === (int) ($data['vendor_revision'] ?? null), 409, 'The roster changed. Reload the map.');
@@ -157,6 +159,7 @@ class MarketLayout
     {
         DB::transaction(function () use ($marketId, $identity, $data) {
             $market = $this->applications->managed($marketId, $identity, true);
+            $this->applications->requireScheduledDate($market);
             $key = $data['key'];
             $row = $this->roster($market)->get($key);
             abort_unless($market->status === 'published' && $row && $row['confirmed'] && $row['admission'] === $data['admission']

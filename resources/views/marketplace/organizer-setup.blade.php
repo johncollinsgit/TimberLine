@@ -4,17 +4,51 @@
 @if($change || request('action') === 'propose')
     @push('head') @vite('resources/js/marketplace-map.js') @endpush
 @endif
+
+@push('head')
+<style>
+    #main .organizer-setup.page-shell{width:min(100%,48rem);max-width:48rem;margin-inline:auto;padding-inline:clamp(16px,4vw,28px)}
+    .organizer-setup-title{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .organizer-setup-title a{display:inline-flex;align-items:center;min-height:44px}
+    .organizer-setup-title img{width:clamp(74px,21vw,160px);height:62px;object-fit:cover;border-radius:10px;flex:none}
+    .organizer-setup .desk-tabs{margin-bottom:12px}
+    .organizer-setup .panel{margin:0;padding:clamp(12px,3vw,22px)}
+    .organizer-setup .claim-search{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
+    .organizer-setup .claim-search label,.organizer-setup .claim-search .button{margin:0}
+    .organizer-setup .claim-search :is(input,button),.organizer-setup .button{min-height:44px}
+    .organizer-setup ul.request-rows{list-style:none;margin:4px 0 0;padding:0}
+    .organizer-setup .request-rows>li+li{border-top:1px solid var(--line)}
+    .organizer-setup .claim-choice{display:flex;flex-direction:column;gap:3px;padding:10px 2px;color:var(--leaf);text-decoration:none;min-height:44px}
+    .organizer-setup .claim-choice:hover strong,.organizer-setup .claim-choice:focus-visible strong{text-decoration:underline;text-underline-offset:3px}
+    .organizer-setup .claim-choice small,.organizer-setup .request-rows small{color:var(--muted);font-size:.91rem}
+    .organizer-setup .chosen-market{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 8px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#edf2e8}
+    .organizer-setup .chosen-market p{grid-column:1/-1;margin:0}
+    .organizer-setup .chosen-market .button{grid-column:2;grid-row:1}
+    .organizer-setup .organizer-requests{display:grid;gap:10px}
+    .organizer-setup .request-rows .status-row{padding-block:10px}
+    .organizer-setup .status-row .heading-row{gap:6px 10px;flex-wrap:wrap}
+    .organizer-setup .request-state{display:inline-block;padding:4px 8px;border-radius:6px;background:#f2ecdf;color:#593f29;font-size:.82rem;line-height:1.4;font-weight:650}
+    .organizer-setup .request-state.is-approved{background:#e3eddf;color:#294430}
+    .organizer-setup .status-row p{margin-bottom:4px}
+    .organizer-setup .status-row .button{margin-top:4px}
+    @media(max-width:360px){.organizer-setup .chosen-market .button{padding-inline:8px}.organizer-setup .desk-tabs{column-gap:8px}}
+</style>
+@endpush
 @section('content')
 <div class="page-shell organizer-setup event-desk">
-    <a class="text-link" href="{{ route('marketplace.public.account') }}">Your account</a>
-    <h1>Market organizer setup</h1>
+    <header class="organizer-setup-title">
+        <div>
+            <h1>Market organizer setup</h1>
+            <a class="text-link" href="{{ route('marketplace.public.account') }}">Your account</a>
+        </div>
+        <img src="/images/marketplace/welcome/market.webp" alt="" width="160" height="80">
+    </header>
     <nav class="desk-tabs" aria-label="Organizer setup">
-        <a href="{{ route('marketplace.public.organizer.setup') }}" @if(! $change && request('action') !== 'propose') aria-current="page" @endif>Claim a market</a>
-        <a href="{{ route('marketplace.public.organizer.setup', ['action'=>'propose']) }}" @if(! $change && request('action') === 'propose') aria-current="page" @endif>Propose a date</a>
-        @if($claims->isNotEmpty() || $proposals->isNotEmpty())<a href="#requests">Your requests</a>@endif
+        <a href="{{ route('marketplace.public.organizer.setup', ['view' => 'claim']) }}" @if(in_array($setupView, ['claim', 'unlisted'], true)) aria-current="page" @endif>Claim a market</a>
+        <a href="{{ route('marketplace.public.organizer.setup', ['action' => 'propose']) }}" @if($setupView === 'propose') aria-current="page" @endif>Propose a date</a>
+        <a href="{{ route('marketplace.public.organizer.setup', ['view' => 'requests']) }}" @if($setupView === 'requests') aria-current="page" @endif>Your requests</a>
     </nav>
-    <div class="organizer-setup-grid">
-    @if($change || request('action') === 'propose')
+    @if($setupView === 'propose')
         <form class="panel stack" method="post" action="{{ route('marketplace.public.organizer.dates.store') }}">@csrf
             <h2>{{ $change ? 'Edit market & location' : 'Propose a market date' }}</h2>
             @if($change)
@@ -69,80 +103,10 @@
             <label>{{ $change ? 'Notes for staff (optional)' : 'How can staff verify your role?' }}<textarea name="context" maxlength="1500" rows="2" @required(! $change)>{{ old('context') }}</textarea></label>
             <button class="button" id="send-dates">{{ $change ? 'Save changes' : 'Send date proposal' }}</button>
         </form>
+    @elseif($setupView === 'requests')
+        @include('marketplace.partials.organizer-requests')
     @else
-    <form class="panel stack" method="post" action="{{ route('marketplace.public.organizer.claim') }}">@csrf
-        <h2>Request organizer access</h2>
-        @if($claimDate = $markets->firstWhere('id', $selectedMarket))
-            <p class="event-claim-selection"><strong>{{ $claimDate->claim_label ?? $claimDate->name }}</strong><br>{{ $claimDate->dateLabel() }}<br>{{ $claimDate->address }}</p>
-        @endif
-        <p>Choose your market. One verified claim covers all its listed dates, including past dates. New dates need a separate review.</p>
-        @if($selectedMarket && ! $markets->contains('id', $selectedMarket))
-            <p role="status">This date is no longer available to claim. Choose another date or enter an unlisted event.</p>
-        @endif
-        @if($markets->isNotEmpty())
-            <label hidden data-claims-filter>Find your market by name, town or venue<input type="search" autocomplete="off" placeholder="Market name or town"></label>
-            <label>Listed market<select name="market_id" data-claim-select>
-                <option value="">My event is not listed</option>
-                @foreach($markets as $market)
-                    @php($venue = config('marketplace_venues')[$market->source?->venue_slug] ?? null)
-                    <option value="{{ $market->id }}" data-venue="{{ implode(' ', [$venue['name'] ?? '', $venue['place'] ?? '', ...($venue['aliases'] ?? [])]) }}" data-address="{{ $market->address }}" @selected((int) old('market_id', $selectedMarket) === $market->id)>@if($market->claim_label){{ $market->claim_label }}@else{{ $market->name }} · {{ $market->starts_at->timezone($market->timezone)->format('M j, Y · g:i a T') }}{{ $venue && $market->name !== $venue['name'] ? ' · '.$venue['name'] : '' }}@endif</option>
-                @endforeach
-            </select></label>
-            <small data-claim-count role="status"></small>
-            @push('scripts')
-            <script>
-            (() => {
-                const filter = document.querySelector('[data-claims-filter]'), menu = document.querySelector('[data-claim-select]');
-                if (!filter || !menu) return;
-                const options = [...menu.options], entry = filter.querySelector('input');
-                const summary = document.querySelector('[data-claim-count]');
-                filter.hidden = false;
-                function display(){
-                    const choice = menu.selectedOptions[0], selected = document.querySelector('.event-claim-selection');
-                    if (selected) selected.hidden = true;
-                    summary.textContent = choice?.value ? choice.dataset.address : (menu.length > 1 ? (menu.length - 1)+' matching markets' : 'No markets found. Enter your event name below.');
-                }
-                entry.addEventListener('input', () => {
-                    const normalize = text => text.toLowerCase().replaceAll('travellers', 'travelers').replace(/[’']/g, '').trim();
-                    const term = normalize(entry.value), previous = menu.value;
-                    menu.replaceChildren(...options.filter(o => !o.value || normalize(o.text+' '+o.dataset.address+' '+o.dataset.venue).includes(term)));
-                    menu.value = [...menu.options].some(o => o.value === previous) ? previous : '';
-                    display();
-                });
-                menu.addEventListener('change',display);
-            })();
-            </script>
-            @endpush
-        @endif
-        <label>{{ $markets->isEmpty() ? 'Event name' : 'Event name if unlisted' }}<input name="requested_name" maxlength="160" value="{{ old('requested_name') }}" @required($markets->isEmpty())></label>
-        <label>How can we verify that you organize this event?<textarea name="context" rows="2" required maxlength="1500" placeholder="Share your role, the official event website and where we can confirm that you manage it.">{{ old('context') }}</textarea></label>
-        <small>Only the review team sees your evidence. Leave out passwords, financial details and ID numbers.</small>
-        <button class="button">Submit request</button>
-    </form>
+        @include('marketplace.partials.organizer-claim')
     @endif
-    <aside id="requests" aria-label="Your requests">
-    @if($claims->isNotEmpty())
-        <section class="panel"><h2>Organizer access requests</h2>
-            @foreach($claims as $claim)
-                <div class="heading-row"><strong>{{ $claim->requested_name }}</strong><span class="badge">{{ match ($claim->status) { 'requested' => 'Awaiting review', 'matched' => 'Matched to existing event', default => ucfirst($claim->status) } }}</span></div>
-                @if($scope = $claimScopes->get($claim->id))<p>{{ count($scope->payload['dates']) }} posted dates</p>
-                @elseif($claim->market)<p>{{ $claim->market->dateLabel() }}</p>@endif
-                @if($claim->status === 'approved' && $claim->market)
-                    <a class="text-link" href="{{ route('marketplace.public.organizer.dashboard', ['date' => $claim->market->id, 'when' => $claim->market->ends_at->isPast() ? 'past' : null]) }}">Open market dashboard</a>
-                @endif
-            @endforeach
-            {{ $claims->links('marketplace.partials.pagination') }}
-        </section>
-    @endif
-    @if($proposals->isNotEmpty())
-        <section class="panel"><h2>Your date proposals</h2>
-        @foreach($proposals as $proposal)
-            <p><strong>{{ $proposal->payload['name'] }}</strong> · {{ match($proposal->status) {'requested'=>'Awaiting review','applied'=>'Saved',default=>'Declined'} }}<br>
-            {{ \Illuminate\Support\Carbon::parse($proposal->payload['starts_at'])->timezone($proposal->payload['timezone'])->format('M j, Y · g:i a T') }} · {{ $proposal->payload['address'] }}</p>
-        @endforeach
-        {{ $proposals->fragment('requests')->links('marketplace.partials.pagination') }}
-        </section>
-    @endif
-    </aside></div>
 </div>
 @endsection

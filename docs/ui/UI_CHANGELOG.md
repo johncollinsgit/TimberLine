@@ -1,3 +1,11 @@
+## Maker & Basket · First product and invitations · December 22, 2026
+
+Submitting a saved draft reloads its current review status even when the browser stays on the same product. The save button remains locked through that transition. Invitations describe what a maker or an organizer can do when they scan.
+
+## Maker & Basket · Business performance and video inquiries · December 22, 2026
+
+HQ separates current shop and market records from direct orders and commission for the selected period. Unverified figures stay labelled. Advertise links to the Evergrove video packages and preserves the referring page on submitted inquiries.
+
 ## Maker & Basket · Blocking a profile · December 21, 2026
 
 Use **Profile options** on a shopper’s page to block them. A private shopper can do this without setting a public name. **Friends** lists profiles you blocked and lets you unblock them. Threads and Shorts show only the comments available to the signed-in viewer. Counts, badges and links follow that same rule.
@@ -43,6 +51,12 @@ When the last pickup option closes on an open page, the item leaves the subtotal
 
 When a maker or organizer reopens an unfinished post that had a photo, the editor shows **Reattach** and **Skip photo**. Editing text and refreshing again keep the reminder. The author can still submit a text-only post after choosing Skip photo. Market details wrap more evenly on phones.
 
+## Maker & Basket · Private product preview · December 22, 2026
+
+- A maker can start a product during shop review, keep supported files from a mixed photo selection and add delivery from the saved draft.
+- A blocked approval reopens the exact product with the reason. Connected catalog choices survive a refresh, and Shopify status is specific to the selected store.
+- Preview a product from its record, swipe through photos and return to the same product. The preview is restricted to authorized shop users and excluded from indexing.
+
 ## Maker & Basket · Following · December 21, 2026
 
 Guests can sign in from Following or browse makers. After sign-in, shoppers return to their latest posts or local suggestions. Existing follows stay saved when a block hides a shop. Shoppers can still unfollow it.
@@ -51,6 +65,10 @@ Guests can sign in from Following or browse makers. After sign-in, shoppers retu
 
 - Keep the space offer and booth assignment in reach. Collapse application answers and private scoring separately.
 - Return to the same application after a decision or validation error. Use the same chevron for expandable sections.
+- Find a listed market by name, town or venue. **Your requests** keeps the organizer’s current review status and market dashboard link in reach.
+- Follow **Find a market** from a product’s pickup settings and return to the same item after applying. Organizers can open the exact application from their inbox. Makers see one current booth alert per shop and date.
+- A canceled date shows its map and attendance history. Organizers can still review payment records and open **Customize page** to clear the cancellation.
+- Open **Find a booth** beside Directions to search confirmed makers by name or booth. A maker’s next confirmed appearance links directly to the same booth. Cancelled dates omit directions and planning actions.
 
 ## Maker & Basket · Returning to an order · December 22, 2026
 

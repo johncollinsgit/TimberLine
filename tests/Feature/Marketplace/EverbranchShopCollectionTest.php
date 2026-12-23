@@ -68,6 +68,10 @@ it('connects a maker, previews and shares a collection, and follows product edit
     $this->get($this->profile)->assertOk()->assertDontSeeText('Birch bowl');
     $this->post($this->workspace.'/collection', ['collection_id' => $this->collection->id])->assertRedirect();
     $this->get($this->workspace)->assertOk()->assertSeeText('View my shop');
+    $bring = $this->dashboard.'/bring';
+    $this->post($bring.'/preview', ['source' => 'everbranch', 'collection' => $this->collection->id])->assertRedirect()->assertSessionHasNoErrors();
+    $selection = \App\Models\Marketplace\Operation::where('kind', 'mm_bring_draft')->sole()->result;
+    expect($selection['selected'])->toBe([(string) $product->variants()->sole()->id])->and($selection['future'])->toBeTrue();
     $this->get($this->profile)->assertOk()->assertSeeText('Winter work')->assertSeeText('Birch bowl')->assertSeeText('$30.00')
         ->assertSee('https://fir-studio.theeverbranch.com/products/birch-bowl')->assertSee('https://images.example.test/bowl.jpg');
     $data['revision'] = 1;
@@ -110,11 +114,17 @@ it('previews connected collections privately and keeps future options and unchos
     $this->get($this->profile)->assertOk()->assertSeeText('Ash spoon')->assertSeeText('$31.00')->assertDontSeeText('$19.00')->assertDontSeeText('$20.00');
     $picked->update(['price_cents' => 3300]);
     $this->get($this->profile)->assertOk()->assertSeeText('$33.00');
+    $this->post($url.'/preview', ['source' => 'everbranch', 'collection' => $this->collection->id])->assertRedirect()->assertSessionHasNoErrors();
+    expect($draft()->result['selected'])->toBe([(string) $picked->id])->and($draft()->result['future'])->toBeFalse();
+    $this->post($url.'/discard', ['revision' => $draft()->result['revision'], 'discard' => 1])->assertRedirect();
     $this->post($url.'/preview', ['source' => 'everbranch'])->assertRedirect();
+    expect($draft()->result['selected'])->toBe([]);
     $this->post($url.'/save', ['revision' => $draft()->result['revision'], 'selected' => [(string) $picked->id], 'future' => 1])->assertRedirect();
     $this->post($url.'/confirm', ['revision' => $draft()->result['revision'], 'confirm' => 1])->assertRedirect()->assertSessionHasNoErrors();
     $add('Rustic', 2100);
     $this->get($this->profile)->assertOk()->assertSeeText('$21.00')->assertDontSeeText('$19.00');
+    $this->post($url.'/preview', ['source' => 'everbranch'])->assertRedirect();
+    expect($draft()->result['selected'])->toHaveCount(2)->and($draft()->result['future'])->toBeTrue();
     $this->post($url.'/withdraw', ['withdraw' => 1, 'source' => 'everbranch'])->assertRedirect();
     $this->get($this->profile)->assertOk()->assertDontSeeText('Ash spoon');
     $this->admin->tenants()->updateExistingPivot($this->tenant->id, ['membership_active' => false]);

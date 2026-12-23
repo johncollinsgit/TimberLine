@@ -2,16 +2,103 @@
 
 namespace App\Services\Marketplace;
 
+use App\Models\Marketplace\ChannelVariant;
 use App\Models\Marketplace\CommunityEntry;
+use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerApplication;
 use App\Models\Marketplace\MakerVideo;
+use App\Models\Marketplace\Market;
+use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
+use App\Models\Marketplace\Setting;
+use App\Models\Marketplace\VendorAccount;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 class MarketplaceHq
 {
+    /** Operational records only. Neither a shop nor a market claim establishes independence. */
+    private function participation(): array
+    {
+        $shops = Maker::whereIn('status', ['pending', 'approved'])
+            ->whereHas('memberships', fn ($q) => $q->where('role', 'owner')->where('active', true)
+                ->whereHas('identity', fn ($member) => $member->where('active', true)));
+        $registered = (clone $shops)->count();
+        $approved = $shops->where('status', 'approved')->count();
+        $organizers = MarketOrganizer::where('status', 'approved')
+            ->whereHas('identity', fn ($q) => $q->where('active', true))
+            ->whereHas('market', fn ($q) => $q->whereNull('superseded_by_market_id'))
+            ->distinct()->count('identity_id');
+
+        $dates = Market::where('status', 'published')->whereNull('superseded_by_market_id')
+            ->where('ends_at', '>', now())->get(['id']);
+        app(MarketNotices::class)->attach($dates);
+        $ids = $dates->reject->hasCancellationNotice->modelKeys();
+        $markets = count($ids);
+        $applications = MakerApplication::whereIntegerInRaw('market_id', $ids)->whereNotNull('submitted_at')
+            ->whereNotIn('status', ['draft', 'withdrawn'])->count();
+        // A linked vendor appears on the maker roster too. Only outside vendors need adding.
+        $booths = DB::table('marketplace_market_makers')->whereIntegerInRaw('market_id', $ids)
+            ->where('status', 'approved')->whereNotNull('booth')->where('booth', '!=', '')->count()
+            + VendorAccount::whereIntegerInRaw('market_id', $ids)->whereNull('maker_id')
+                ->where('status', 'confirmed')->whereNotNull('booth')->where('booth', '!=', '')->count();
+
+        $published = Listing::publiclyVisible()->count();
+        $settings = Setting::find(1);
+        // A provider stock check or buyer-specific offer cannot be inferred from a published card.
+        $direct = $published && config('marketplace.checkout_enabled') && $settings?->checkout_enabled
+            && ! app(MarketplacePilotAccess::class)->active();
+        $hosted = ! empty($settings?->readiness['live_shopify_installations'])
+            && ChannelVariant::publiclyVisible()->where('snapshot->available', true)->exists();
+        $purchasable = $direct || $hosted ? null : 0;
+
+        return compact('registered', 'approved', 'organizers', 'markets', 'applications', 'booths', 'published', 'purchasable');
+    }
+
+    /** Keep processing and other seller charges out of commission. Never apply today's rates. */
+    private function completedCommission(Order $order, array $snapshot): ?int
+    {
+        $items = collect($snapshot['lines'] ?? []);
+        $byListing = $items->keyBy('listing_id');
+        if ($order->checkout?->status !== 'paid' || ! $order->checkout->paid_at
+            || $order->checkout->provider_order_gid !== $order->provider_order_gid
+            || ($snapshot['merchant']['livemode'] ?? true) !== true
+            || $items->count() !== $order->lines->count() || $byListing->count() !== $items->count()) {
+            return null;
+        }
+        $total = 0;
+        foreach ($order->lines as $line) {
+            $item = $byListing->pull($line->listing_id);
+            if (! $item) {
+                return null;
+            }
+            if ($line->refunded_quantity === $line->quantity) {
+                continue;
+            }
+            // The ledger reverses the maker share, without a separate partial processing split.
+            if ($line->refunded_quantity > 0 || ($item['maker_id'] ?? null) !== $line->maker_id
+                || ($item['price_cents'] ?? null) !== $line->unit_price_cents || ($item['quantity'] ?? null) !== $line->quantity
+                || ($item['maker_total_cents'] ?? null) !== $line->makerTotalCents()) {
+                return null;
+            }
+            $fees = $item['fees'] ?? [];
+            foreach (['marketplace_cents', 'processing_cents', 'sold_item_cents'] as $field) {
+                if (! is_int($fees[$field] ?? null) || $fees[$field] < 0) {
+                    return null;
+                }
+            }
+            $deducted = $line->unit_price_cents * $line->quantity - $line->makerTotalCents();
+            if ($deducted !== $fees['marketplace_cents'] + $fees['processing_cents'] + $fees['sold_item_cents']) {
+                return null;
+            }
+            $total += $fees['marketplace_cents'];
+        }
+
+        return $total;
+    }
+
     public function earnings(CarbonImmutable $from, CarbonImmutable $to): array
     {
         $sales = $supplier = $processor = $shipping = $organizer = $unknown = $held = $orders = $refunds = 0;
@@ -25,12 +112,18 @@ class MarketplaceHq
             $trend[] = ['start' => $day->addDays($i)->format('M j'), 'net' => 0, 'orders' => 0, 'kept' => 0];
         }
         $clips = [];
+        $fulfilled = $refundedOrders = $merchandise = $commission = $missingFees = 0;
+        $purchaseDays = [];
+        $pilot = MarketplacePilotParticipants::entries('pilot_buyer_ids');
+        $verified = app(VerifiedPurchase::class);
         $settlement = app(MarketplaceOrders::class);
-        $live = Order::where('test_mode', false)->whereBetween('created_at', [$from, $to]);
-        foreach ($live->with('lines.eventPickup')->lazyById(150) as $order) {
+        $live = Order::where('test_mode', false)->whereBetween('created_at', [$from, $to])
+            ->with(['lines.eventPickup', 'lines.returns:id,order_line_id,status', 'lines.maker:id', 'lines.maker.memberships:maker_id,identity_id',
+                'checkout:id,status,paid_at,provider_order_gid,snapshot']);
+        foreach ($live->lazyById(150) as $order) {
             // Use the same financial holds that gate maker payouts and organizer accruals.
             if ($order->review_required || ! in_array($order->status, ['paid', 'partially_refunded', 'refunded'], true)
-                || $order->currency !== 'USD' || $order->lines->isEmpty() || $settlement->financialReviewPending($order)) {
+                || $order->currency !== 'USD' || $order->total_cents <= 0 || $order->lines->isEmpty() || $settlement->financialReviewPending($order)) {
                 $held++;
 
                 continue;
@@ -39,10 +132,26 @@ class MarketplaceHq
             $before = $sales - $supplier - $processor - $shipping - $organizer;
             $beforeSales = $sales;
             $orders++;
+            $refundedOrders += (int) ($order->status !== 'paid' || ! empty($order->shipping_refunds)
+                || $order->lines->contains(fn ($line) => $line->refunded_quantity > 0));
+            $kept = $order->lines->filter(fn ($line) => $line->quantity > $line->refunded_quantity);
+            if ($order->status !== 'refunded' && $kept->isNotEmpty() && $kept->every($verified->eligibleLine(...))) {
+                $fulfilled++;
+                $snapshot = $order->checkout?->snapshot ?? [];
+                $fee = $this->completedCommission($order, $snapshot);
+                $missingFees += (int) ($fee === null);
+                $commission += $fee ?? 0;
+                // Separate days avoid counting a split basket as a repeat visit.
+                if ($order->identity_id && ! isset($snapshot['pilot_review_scope']) && ! in_array((string) $order->identity_id, $pilot, true)
+                    && ! $kept->contains(fn ($line) => $line->maker->memberships->contains('identity_id', $order->identity_id))) {
+                    $purchaseDays[$order->identity_id][$order->created_at->copy()->timezone($zone)->toDateString()] = true;
+                }
+            }
             $unknown += (int) ($order->processing_cost_cents === null);
             $processor += (int) $order->processing_cost_cents;
             $shipping += (int) $order->shipping_subsidy_cents + collect($order->shipping_refunds ?? [])->sum('platform_cost_cents');
             foreach ($order->lines as $line) {
+                $merchandise += $line->unit_price_cents * $line->quantity;
                 $sales += $net = $line->netMerchandiseCents();
                 $supplier += $line->retainedMakerCents();
                 $organizer += (int) $line->eventPickup?->organizer_accrued_cents;
@@ -82,8 +191,8 @@ class MarketplaceHq
             });
         $hosted = 0;
         $hostedSales = 0;
-        foreach (Operation::where('kind', MarketplaceHostedShopify::FEE)->where('status', 'receivable')->whereBetween('created_at', [$from, $to])->lazyById() as $commission) {
-            $receipt = $commission->result;
+        foreach (Operation::where('kind', MarketplaceHostedShopify::FEE)->where('status', 'receivable')->whereBetween('created_at', [$from, $to])->lazyById() as $hostedFee) {
+            $receipt = $hostedFee->result;
             if (($receipt['test'] ?? true) || ! is_int($receipt['fee_cents'] ?? null)) {
                 continue;
             }
@@ -97,7 +206,11 @@ class MarketplaceHq
         $gross = $sales - $supplier;
         $contribution = $gross - $processor - $shipping - $organizer;
 
-        return compact('orders', 'sales', 'supplier', 'gross', 'processor', 'shipping', 'organizer', 'unknown', 'held', 'refunds', 'contribution', 'products', 'clips', 'billing', 'hosted', 'hostedSales', 'trend', 'bucket');
+        $repeat = count(array_filter($purchaseDays, fn ($days) => count($days) > 1));
+        $commission = $missingFees ? null : $commission;
+
+        return compact('orders', 'sales', 'supplier', 'gross', 'processor', 'shipping', 'organizer', 'unknown', 'held', 'refunds', 'contribution', 'products', 'clips', 'billing', 'hosted', 'hostedSales', 'trend', 'bucket',
+            'merchandise', 'commission', 'missingFees', 'fulfilled', 'repeat', 'refundedOrders');
     }
 
     public function dashboard(int $days): array
@@ -105,6 +218,7 @@ class MarketplaceHq
         $to = CarbonImmutable::now(config('marketplace.timezone', 'America/New_York'));
         $from = $to->startOfDay()->subDays($days - 1);
         $earnings = $this->earnings($from->utc(), $to->utc());
+        $participation = $this->participation();
         $terms = PilotPolicy::current();
         $earnings['development'] = (int) round($terms['codex_cents'] * $days / 30);
         $earnings['overhead'] = (int) round($terms['overhead_cents'] * $days / 30);
@@ -161,6 +275,6 @@ class MarketplaceHq
         ];
         $unsigned = $unsigned->orderBy('name')->limit(30)->get(['id', 'name']);
 
-        return compact('days', 'from', 'to', 'attention', 'unsigned', 'earnings', 'names', 'makers', 'saved', 'posts', 'clips', 'events', 'sources', 'funnel', 'organizerFunnel');
+        return compact('days', 'from', 'to', 'attention', 'unsigned', 'earnings', 'participation', 'names', 'makers', 'saved', 'posts', 'clips', 'events', 'sources', 'funnel', 'organizerFunnel');
     }
 }

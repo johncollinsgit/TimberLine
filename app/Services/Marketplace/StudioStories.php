@@ -247,15 +247,13 @@ final class StudioStories
     private function eventLink(Market $event, ?array $vendor = null): array
     {
         $ended = ! $event->ends_at->isFuture();
-        $booth = ! $ended && ! $event->hasCancellationNotice ? ($vendor['booth'] ?? null) : null;
-        $eventUrl = $booth
-            ? route('marketplace.public.markets.show', ['slug' => $event->slug, 'maker' => $vendor['slug']]).'#directory'
-            : route('marketplace.public.markets.show', $event->slug);
+        $appearance = EventBooths::appearanceLink($event, $vendor['slug'] ?? null, $vendor['booth'] ?? null);
+        $booth = $appearance['booth'];
 
         return [
             'date' => $event->dateLabel(), 'market' => $event->name, 'ended' => $ended, 'booth' => $booth,
             'action' => $booth ? 'Find booth' : ($ended ? 'Past market' : 'Market details'),
-            'label' => $event->name.' · '.$event->dateLabel(), 'url' => $eventUrl, 'cancelled' => $event->hasCancellationNotice,
+            'label' => $event->name.' · '.$event->dateLabel(), 'url' => $appearance['url'], 'cancelled' => $event->hasCancellationNotice,
         ];
     }
 

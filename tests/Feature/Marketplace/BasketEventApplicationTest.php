@@ -122,6 +122,54 @@ it('opens the right application from the actual claimed event, saves a draft, su
     $this->get($this->event)->assertOk()->assertSee('Apply as a maker')->assertDontSee('Update application')->assertDontSee($this->mine);
 });
 
+it('opens the exact application from the assigned organizer inbox', function () {
+    $other = Maker::create(['name' => 'Thread House', 'slug' => 'thread-house', 'city' => 'Easley',
+        'story' => 'Hand sewn goods', 'status' => 'approved']);
+    $otherOwner = Identity::create(['email' => 'thread-owner@example.test', 'active' => true]);
+    Membership::create(['maker_id' => $other->id, 'identity_id' => $otherOwner->id, 'role' => 'owner', 'active' => true]);
+    $this->withSession($this->owner)->post($this->submit, $this->form)->assertRedirect($this->mine);
+    $this->withSession(['marketplace_identity' => $otherOwner->id])
+        ->post($this->apply.'/'.$other->id, [...$this->form, 'statement' => 'Hand sewn goods'])
+        ->assertRedirect($this->apply.'?maker='.$other->id);
+    $manage = $this->host.'/organizer/markets/'.$this->market->id.'/applications';
+    $focus = $manage.'?application='.$this->shop->id;
+    $fragment = 'application-'.$this->shop->id;
+    $inbox = $this->host.'/account/notifications';
+
+    // Older notices can still open the event's application desk.
+    DB::table('marketplace_customer_notifications')->insert([
+        'identity_id' => $this->organizer->id, 'event_key' => str_repeat('a', 64), 'kind' => 'application_review',
+        'subject_id' => $this->market->id, 'maker_id' => null, 'message' => 'Earlier application received.', 'created_at' => now()->subHour(),
+    ]);
+    $this->withSession($this->owner)->get($inbox)->assertOk()->assertDontSee($focus.'#'.$fragment);
+    $this->get($focus)->assertNotFound();
+
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $this->withSession(['marketplace_identity' => $this->organizer->id]);
+    ($this->export)($this->get($inbox)->assertOk()->assertSee('Linwood Studio applied')->assertSee('Thread House applied')
+        ->assertSee($focus.'#'.$fragment)->assertSee($manage.'#review')->assertDontSee('A tabletop press'), 'organizer-application-notices');
+    ($this->export)($this->get($focus)->assertOk()->assertSee('id="'.$fragment.'" open', false)
+        ->assertDontSee('id="application-'.$other->id.'" open', false)->assertSee('Offer a space'), 'organizer-application-focused');
+    $this->post($manage.'/'.$this->shop->id.'/review', ['revision' => 1, 'action' => 'offer', 'feedback' => 'You have a space.'])
+        ->assertRedirect($focus.'#'.$fragment);
+    $this->withSession($this->owner)->get($inbox)->assertOk()->assertSee($this->mine)->assertDontSee('You have a space.');
+    $this->get($this->mine)->assertOk()->assertSee('You have a space.')->assertSee('Confirm my attendance');
+    $this->post($this->submit, ['revision' => 2, 'action' => 'confirm'])->assertRedirect($this->mine);
+    $this->withSession(['marketplace_identity' => $this->organizer->id])->get($inbox)->assertOk()
+        ->assertSee('Linwood Studio confirmed for')->assertSee($focus.'#'.$fragment);
+    $this->get($focus)->assertOk()->assertSee('id="'.$fragment.'" open', false)->assertSee('Assign booth');
+    $this->post($manage.'/booths', ['revision' => 1, 'maker_id' => $this->shop->id, 'booth' => 'A1'])->assertRedirect();
+    $this->withSession($this->owner)->get($this->mine)->assertOk()->assertSeeText('A1');
+
+    MarketOrganizer::where('identity_id', $this->organizer->id)->where('market_id', $this->market->id)->update(['status' => 'pending']);
+    $this->withSession(['marketplace_identity' => $this->organizer->id])->get($inbox)->assertOk()
+        ->assertDontSee($focus.'#'.$fragment)->assertDontSee('Earlier application received.');
+    $this->get($focus)->assertNotFound();
+    Http::assertNothingSent();
+});
+
 it('does not enroll another shop, defaults both channels off and rejects stale or unauthorized choices', function () {
     $shop = Maker::create(['name' => 'Thread House', 'slug' => 'thread', 'city' => 'Easley', 'story' => 'Linen', 'status' => 'approved']);
     Membership::create(['maker_id' => $shop->id, 'identity_id' => $this->member->id, 'role' => 'owner', 'active' => true]);

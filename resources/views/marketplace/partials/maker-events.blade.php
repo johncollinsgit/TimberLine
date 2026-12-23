@@ -1,4 +1,10 @@
 <section data-mm-pane class="me-finder" id="markets" aria-labelledby="me-title" data-event-finder>
+    @if(isset($pickupProduct))
+        <div class="me-pickup-return">
+            <p>Pickup for <strong>{{ $pickupProduct->title }}{{ $pickupProduct->variant_label ? ' · '.$pickupProduct->variant_label : '' }}</strong></p>
+            <a class="button secondary" href="{{ route('marketplace.public.maker.delivery', ['id' => $maker->id, 'step' => 'items', 'listing' => $pickupProduct->id], false) }}">Back to delivery</a>
+        </div>
+    @endif
     <div class="me-banner">
     <header class="me-heading">
         <h1 id="me-title">Find an event</h1>

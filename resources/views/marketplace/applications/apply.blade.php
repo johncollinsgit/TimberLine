@@ -9,6 +9,10 @@
         <button type="button" class="button compact" data-application-done>Done</button>
     </section>
 @else
+@php
+    $showBooth = !$popup && $maker?->status === 'approved' && $participation?->status === 'approved'
+        && $market->ends_at->isFuture() && !$market->hasCancellationNotice;
+@endphp
 <div @class(['page-shell mm-call', 'call-response' => !$popup && ($entry || ($basketPreview ?? false)), 'mb-apply' => $basketPreview ?? false])>
     @unless($popup)
         <a class="button compact secondary" href="{{ route('marketplace.public.markets.show', $market->slug) }}">Back to the event</a>
@@ -38,6 +42,9 @@
     @elseif($entry)
         <section class="paper">
             <h2>{{ \App\Models\Marketplace\MakerApplication::STATES[$entry->status] }}</h2>
+            @if($showBooth)
+                @include('marketplace.applications.current-booth')
+            @endif
             @if($entry->feedback)
                 @if($entry->status === 'confirmed')
                     <details><summary>Earlier message from the organizer</summary><p class="call-note">{{ $entry->feedback }}</p></details>
@@ -55,8 +62,6 @@
                     @if($entry->submission['fee'] ?? null)<p><strong>Booth fee · {{ $entry->submission['fee'] }}</strong></p>@endif
                     @if($entry->submission['terms'] ?? null)<p class="call-note">{{ $entry->submission['terms'] }}</p>@endif
                     <p>Confirm to accept the terms and add your shop to the public roster for this date.</p>
-                @elseif($entry->status === 'confirmed')
-                    <p>You’re on the roster. {{ $participation?->booth ? 'Find your space at booth '.$participation->booth.'.' : 'Your booth assignment will appear here.' }}</p>
                 @elseif($entry->status === 'waitlisted')
                     <p>We’ll leave a note in your inbox if the organizer offers you a space.</p>
                 @endif
@@ -126,6 +131,9 @@
     @elseif(! $entry && (! $market->hasCancellationNotice || ! $maker))
         <section class="paper">
             @if(in_array($participation?->status, ['approved','applied','invited'], true))
+                @if($showBooth)
+                    @include('marketplace.applications.current-booth')
+                @endif
                 @if($basketPreview ?? false)
                     <a class="button compact" href="{{ route('marketplace.public.maker.dashboard', ['id' => $maker->id, 'tab' => 'markets']) }}#market-{{ $market->id }}">Manage attendance</a>
                 @else

@@ -258,6 +258,17 @@ document.querySelectorAll('[data-pickup-handoff]').forEach(panel => {
 });
 
 // Old bookmarks, notifications and redirects can still point to a fragment.
+document.querySelectorAll('[data-listing-delivery-link]').forEach(link => {
+    const delivery = document.getElementById(link.hash.slice(1));
+    if (!delivery) return;
+
+    link.addEventListener('click', event => {
+        event.preventDefault();
+        delivery.closest('.listing-delivery-options').open = true;
+        delivery.closest('.mm-record-body details[id]').open = true;
+        delivery.focus();
+    });
+});
 const currentSection = document.querySelector('[data-maker-section]')?.dataset.makerSection;
 function openMakerSection() {
     const id = location.hash.slice(1);

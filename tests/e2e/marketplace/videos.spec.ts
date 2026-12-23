@@ -40,16 +40,23 @@ test('imports a verified PC clip and presents its own product times and captions
     const captions = {kind:'captions', path:'short-01.vtt', mime_type:'text/vtt', bytes:text.length, sha256:createHash('sha256').update(text).digest('hex'), video:media.path};
     writeFileSync(join(directory, media.path), bytes);
     writeFileSync(join(directory, captions.path), text);
-    writeFileSync(join(directory, 'studio-package.json'), JSON.stringify({schema_version:1, title:'Studio clip', approval:'approved', visibility:'public', assets:[media,captions], clips:[{kind:'short', path:media.path, product_tags:[{variant_id:key, label:'Cup', start:2, end:5}]}]}));
+    writeFileSync(join(directory, 'studio-package.json'), JSON.stringify({schema_version:1, title:'Studio clip', approval:'approved', visibility:'public',
+        assets:[media,captions], clips:[{kind:'short', path:media.path, product_tags:[
+            {variant_id:key, label:'Cup', start:2, end:5}, {variant_id:'unknown-fixture-item', label:'Matching saucer'},
+        ]}]}));
     await page.getByText('Import a Windows Studio export', {exact:true}).click();
     await page.getByLabel('Approved public export folder').setInputFiles(directory);
     await page.getByRole('button', {name:'Verify and use this video'}).click();
-    await expect(page.getByText(/verified export imported/i)).toBeVisible();
+    await expect(page.getByRole('button', {name:/Elements/})).toBeFocused();
+    await expect(page.getByRole('heading', {name:'Video elements'})).toBeVisible();
+    await expect(page.getByText(/verified export imported.*matching saucer/i)).toBeVisible();
     await expect(page.getByLabel('Title', {exact:true})).toHaveValue('Studio clip');
+    await expect(page.getByLabel('English captions (WebVTT)')).toBeVisible();
     await expect(page.getByLabel('English captions (WebVTT)')).toHaveValue(text.toString());
     await expect(page.getByLabel('Product or variant').first()).toHaveValue(key!);
     await expect(page.getByLabel('Until (sec)').first()).toHaveValue('5');
     await page.getByRole('button', {name:/Visibility/}).click();
+    await expect(page.getByRole('heading', {name:'Visibility'})).toBeVisible();
     await expect(page.getByRole('button', {name:'Submit for review'})).toBeEnabled();
     expect(errors).toEqual([]);
 });

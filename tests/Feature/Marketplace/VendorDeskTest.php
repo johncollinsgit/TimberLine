@@ -121,6 +121,40 @@ it('allows a date organizer to place and check in confirmed guests without publi
     $this->post($url.'/check-in', [...$check, 'version' => 2])->assertConflict();
 });
 
+it('keeps a canceled layout and check-in history read-only across the dashboard, map and outside vendor desk', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    $url = dirname($this->url).'/layout';
+    $this->withSession($this->org)->post($this->url, [...$this->guest, 'fee' => '0'])->assertSessionHasNoErrors();
+    $guest = VendorAccount::sole();
+    $this->post($guest->privateUrl(), $this->accept)->assertSessionHasNoErrors();
+    $key = 'v'.$guest->id;
+    $row = $this->get($url)->assertOk()->assertSeeText('Change booth')->viewData('roster')[$key];
+    $check = ['key' => $key, 'version' => $row['version'], 'admission' => $row['admission'], 'present' => 1];
+    $assign = ['key' => $key, 'revision' => 0, 'vendor_revision' => $guest->refresh()->revision, 'previous' => 'A1', 'booth' => 'B3'];
+    $cells = [['x' => 1, 'y' => 1, 'kind' => 'booth', 'label' => 'A1']];
+    $notice = 'market:'.$this->market->id;
+    DB::transaction(fn () => app(MarketNotices::class)->save($notice, $this->market->id,
+        ['notice_text' => 'Weather closure', 'notice_type' => 'cancelled'], false));
+
+    $this->get($this->host.'/organizer')->assertOk()->assertSeeText('Canceled')->assertSeeText('Market records')
+        ->assertDontSee('data-panel="Invite"', false)->assertDontSeeText('Set up applications')->assertSeeText('Customize page');
+    $this->get($url)->assertOk()->assertSeeText('Date canceled')->assertSeeText('River Soap')->assertSeeText('Booth A1')
+        ->assertDontSeeText('Change booth')->assertDontSeeText('Edit layout')->assertDontSee('name="present"', false);
+    $this->get($this->url)->assertOk()->assertSeeText('Payment ledger')->assertDontSeeText('Add a vendor')
+        ->assertDontSeeText('Send private booth details')->assertDontSee('name="booth"', false);
+    $this->postJson($url, ['revision' => 0, 'cells' => $cells])->assertUnprocessable()->assertJsonValidationErrors('market');
+    $this->postJson($url.'/check-in', $check)->assertUnprocessable()->assertJsonValidationErrors('market');
+    $this->postJson($url.'/assign', $assign)->assertUnprocessable()->assertJsonValidationErrors('market');
+    $this->postJson($this->url.'/'.$guest->id, ['action' => 'save', 'revision' => $guest->revision, 'booth' => 'B3'])
+        ->assertUnprocessable()->assertJsonValidationErrors('market');
+    expect($guest->refresh()->booth)->toBe('A1')->and(MarketCall::count())->toBe(0);
+    $this->get($url)->assertSeeText('0 of 1 here');
+    DB::transaction(fn () => app(MarketNotices::class)->save($notice, $this->market->id, [], true));
+    $this->post($url.'/check-in', $check)->assertSessionHasNoErrors()->assertRedirect();
+    $this->get($url)->assertOk()->assertSeeText('1 of 1 here')->assertSeeText('Undo check-in');
+    Http::assertNothingSent();
+});
+
 it('keeps guest offers off the public roster and isolates each date and invitation', function () {
     $this->get($this->url)->assertForbidden();
     $this->withSession($this->owner)->get($this->url)->assertNotFound();
@@ -245,6 +279,44 @@ it('rechecks queued notice authorization and uses only the enabled event transpo
     app()->call([new \App\Jobs\DeliverVendorNotice($next->id), 'handle']);
     expect($next->refresh()->status)->toBe('cancelled');
     Http::assertSentCount(1);
+});
+
+it('suppresses queued booth email and new invitations for a canceled date', function () {
+    config(['marketplace_alerts.email_enabled' => true, 'services.sendgrid.api_key' => 'fixture']);
+    Http::fake(['https://api.sendgrid.com/*' => Http::response('', 202)]);
+    $this->withSession($this->org)->post($this->url, [...$this->guest, 'channels' => ['email']])->assertSessionHasNoErrors();
+    $notice = Operation::where('kind', VendorNotices::MAIL)->where('status', 'queued')->sole();
+    $vendor = VendorAccount::sole();
+    DB::transaction(fn () => app(MarketNotices::class)->save('market:'.$this->market->id, $this->market->id,
+        ['notice_text' => 'Weather closure', 'notice_type' => 'cancelled'], false));
+
+    app()->call([new \App\Jobs\DeliverVendorNotice($notice->id), 'handle']);
+    expect($notice->fresh()->status)->toBe('cancelled');
+    $this->postJson($this->url.'/'.$vendor->id, [
+        'revision' => $vendor->revision, 'action' => 'offer', 'channels' => ['email'],
+    ])->assertUnprocessable()->assertJsonValidationErrors('channels');
+    $this->postJson($this->url, [...$this->guest, 'contact_email' => 'new@example.test'])->assertConflict();
+    expect(VendorAccount::count())->toBe(1);
+    Http::assertNothingSent();
+});
+
+it('records an already paid booth after cancellation without confirming the maker', function () {
+    $this->withSession($this->org)->post($this->participant, [
+        'action' => 'invite', 'maker_id' => $this->shop->id, 'booth' => 'A1',
+    ])->assertRedirect();
+    $this->post($this->url, ['maker_id' => $this->shop->id, 'revision' => 0, 'fee' => '75.15'])->assertSessionHasNoErrors();
+    $vendor = VendorAccount::sole();
+    $this->withSession($this->owner)->post($vendor->privateUrl(), $this->accept)->assertRedirect();
+    expect($vendor->refresh()->accepted_at)->not->toBeNull();
+
+    DB::transaction(fn () => app(MarketNotices::class)->save('market:'.$this->market->id, $this->market->id,
+        ['notice_text' => 'Weather closure', 'notice_type' => 'cancelled'], false));
+    app(VendorDesk::class)->recordSquarePayment($vendor, 'cancelled-market-payment-fixture', 7515);
+    expect($vendor->refresh()->paid_cents)->toBe(7515)
+        ->and($vendor->status)->toBe('invited')
+        ->and($this->market->makers()->sole()->pivot->status)->toBe('invited');
+    $this->withSession($this->org)->get($this->url)->assertOk()->assertSeeText('Payment ledger')
+        ->assertSeeText('Record refund')->assertDontSeeText('Send private booth details');
 });
 
 it('uses one hosted application space and checks the current agreement before confirming on acceptance', function () {

@@ -82,6 +82,17 @@
         <strong>{{ $maker?->name ?? \App\Services\Marketplace\MarketplaceBrand::name() }}</strong>
         <h1>{{ $maker ? 'Advertising' : 'Reach local shoppers' }}</h1>
     </header>
+    @if(config('marketplace.promo_video_packages'))
+        <section class="ad-sample" id="promo-video" style="margin-top:1rem" aria-label="Evergrove video production">
+            <div>
+                <strong>Evergrove promotional videos</strong>
+                <p>One short for ${{ number_format(config('evergrove_site.rates.media.options.0.amount')) }} or three for ${{ number_format(config('evergrove_site.rates.media.options.1.amount')) }}. Each runs up to 30 seconds. Ad placement is separate.</p>
+                <div class="ad-actions" style="margin-top:.5rem">
+                    <a class="button secondary" href="https://evergrovesoftware.com/services/media?via=maker-and-basket#cost-media" rel="noreferrer">View packages &amp; ask about dates</a>
+                </div>
+            </div>
+        </section>
+    @endif
     @if($maker)
         <div class="ad-actions" style="margin-top:1rem">
             @if($hasCampaigns)<a class="button" href="#ad-inquiry">New inquiry</a>@endif

@@ -260,6 +260,12 @@ nav a.mediaLink,.homeTR{margin-right:0}
 .sidewrap .venue-follow{margin-top:16px}
 .sidewrap .venue-follow>*{flex:1 1 auto}
 .mobile-actions{display:none}
+.visit-wayfinding:has([data-find-booth]){display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.visit-wayfinding:has([data-find-booth]) a{
+ display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:6px 9px;
+ border:1px solid var(--line);border-radius:10px;font-size:14px;text-decoration:none
+}
+.visit-wayfinding:has([data-find-booth]) a:hover{background:#f0f2eb}
 .upcoming li{min-width:0;padding-right:10px}
 .upcoming li:last-child{padding-right:0}
 .upcoming .event-details{overflow-wrap:anywhere}
@@ -277,6 +283,9 @@ nav a.mediaLink,.homeTR{margin-right:0}
  .mobile-actions>*{flex:1}
  .mobile-actions .venue-follow button,.mobile-actions .venue-see-updates,.mobile-actions .outline{min-height:46px;width:100%;padding:6px;font-size:14px}
  .mobile-actions .venue-follow:has(.venue-see-updates){flex:2 1 0}
+ .mobile-actions.with-booth-finder{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .mobile-actions.with-booth-finder .venue-follow{grid-column:1/-1;order:1}
+ .mobile-actions.with-booth-finder .outline:only-of-type{grid-column:1/-1}
 }
 @media(max-width:780px){
  .market-scenes{border-radius:12px}

@@ -2,10 +2,12 @@
 (() => {
     const form = document.querySelector('#bring-picker');
     if (!form) return;
+    const direct = form.hasAttribute('data-direct-product');
     const find = selector => form.querySelector(selector);
     const search = find('#bring-search'), filter = find('#bring-show'), bulk = find('#bring-all');
     const future = find('[name=future]'), undo = find('#bring-undo'), status = find('#bring-status');
     const source = find('[data-source]');
+    const searchButton = document.querySelector('.bring-picker-head [data-search-toggle]');
     const collections = new Map(Array.from(form.querySelectorAll('[data-collection]'), row => [row.dataset.collection, {
         row,
         title: row.querySelector('strong').textContent,
@@ -19,12 +21,14 @@
     }]));
     // One form field per variant. Collections sharing a product mirror the same checked state.
     const all = Array.from(source.querySelectorAll('input[name="selected[]"]'));
-    for (const card of source.querySelectorAll('.bring-card')) {
-        const options = Array.from(card.querySelectorAll('.bring-option input'));
-        const product = {card, options, text:card.textContent.toLowerCase()};
-        for (const key of JSON.parse(card.dataset.categories)) {
-            const collection = collections.get(key);
-            collection.products.push(product);
+    if (!direct) {
+        for (const card of source.querySelectorAll('.bring-card')) {
+            const options = Array.from(card.querySelectorAll('.bring-option input'));
+            const product = {card, options, text:card.textContent.toLowerCase()};
+            for (const key of JSON.parse(card.dataset.categories)) {
+                const collection = collections.get(key);
+                collection.products.push(product);
+            }
         }
     }
     const selected = () => all.filter(input => input.checked).map(input => input.value);
@@ -61,6 +65,7 @@
     }
 
     function render() {
+        if (direct) return renderActions();
         const visible = new Set();
         const needle = search.value.trim().toLowerCase();
         let rows = 0;
@@ -102,16 +107,20 @@
             if (shown) rows++;
         }
         matches = Array.from(visible);
-        const count = selected().length;
-        find('#bring-count').textContent = count + ' chosen';
         const expanded = [...collections.values()].some(c => c.panel.open);
         find('.bring-filter').hidden = !expanded && !search.value && !filter.value && !searchButton.matches('[aria-expanded=true]');
         find('#bring-matches').hidden = !!rows;
-        find('.bring-rail').hidden = !count && !previous && !dirty && !stale;
-        undo.hidden = !previous;
         find('#bring-matches').textContent = rows ? rows + (rows === 1 ? ' collection' : ' collections') : 'No matches. Try another search.';
         bulk.parentElement.hidden = !matches.length;
         sync(bulk, matches);
+        renderActions();
+    }
+
+    function renderActions() {
+        const count = selected().length;
+        find('#bring-count').textContent = count + ' chosen';
+        find('.bring-rail').hidden = !direct && !count && !previous && !dirty && !stale;
+        undo.hidden = !previous;
         find('[value=review]').disabled = count === 0;
         if (future) {
             find('[data-auto]').hidden = !count && !future.checked;
@@ -171,27 +180,30 @@
         collection.panel.addEventListener('toggle', render);
         collection.check.addEventListener('change', () => set(collection.entries, collection.check.checked));
     }
-    bulk.addEventListener('change', event => set(matches, event.target.checked));
+    bulk?.addEventListener('change', event => set(matches, event.target.checked));
     undo.addEventListener('click', () => {
         all.forEach(input => input.checked = previous.has(input.value));
         previous = null;
         changed(false);
     });
     future?.addEventListener('change', () => changed(false));
-    search.addEventListener('input', render);
-    search.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
-    filter.addEventListener('change', render);
-    const searchButton = document.querySelector('.bring-picker-head [data-search-toggle]');
-    searchButton.hidden = false;
-    searchButton.onclick = () => {
-        const open = searchButton.getAttribute('aria-expanded') === 'false';
-        searchButton.setAttribute('aria-expanded',String(open));
-        if (!open) { search.value = ''; filter.value = ''; }
-        render();
-        if (open) search.focus();
-    };
-    source.hidden = true;
-    find('[data-filters]').hidden = false;
+    if (direct) {
+        all.forEach(input => input.addEventListener('change', () => changed()));
+    } else {
+        search.addEventListener('input', render);
+        search.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
+        filter.addEventListener('change', render);
+        searchButton.hidden = false;
+        searchButton.onclick = () => {
+            const open = searchButton.getAttribute('aria-expanded') === 'false';
+            searchButton.setAttribute('aria-expanded',String(open));
+            if (!open) { search.value = ''; filter.value = ''; }
+            render();
+            if (open) search.focus();
+        };
+        source.hidden = true;
+        find('[data-filters]').hidden = false;
+    }
     document.querySelector('.bring').addEventListener('submit', async e => {
         clearTimeout(timer);
         if (submitting || waiting || stale) return e.preventDefault();

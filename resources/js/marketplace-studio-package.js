@@ -33,8 +33,11 @@ export function attachStudioImporter(editor) {
     const choice = panel.querySelector('[data-package-choice]');
     const button = panel.querySelector('[data-package-apply]');
     const message = panel.querySelector('[role="status"]');
+    const result = editor.querySelector('[data-package-result]');
+    const reviewStep = editor.querySelector('[aria-controls="studio-step-1"]');
     let manifest, choices, files;
     panel.hidden = false;
+    editor.elements.source.addEventListener('change', () => { result.hidden = true; });
     folder.addEventListener('change', async () => {
         button.disabled = true;
         choice.replaceChildren();
@@ -92,8 +95,11 @@ export function attachStudioImporter(editor) {
                 fields[2].value = Number.isFinite(suggestion.end) ? Math.ceil(suggestion.end) : '';
                 next++;
             }
-            message.textContent = 'Verified export imported. Review the captions and products before submission.'
+            message.textContent = 'Verified export imported.';
+            reviewStep.click();
+            result.textContent = message.textContent
                 + (unmatched.length ? ' Match these products manually: ' + unmatched.join(', ') : '');
+            result.hidden = false;
         } catch (error) { message.textContent = error.message; }
         finally { button.disabled = folder.disabled = choice.disabled = false; }
     });

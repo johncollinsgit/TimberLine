@@ -34,8 +34,8 @@ it('exports only a confirmed public appearance in calendar format and escapes an
     $unfolded = str_replace("\r\n ", '', $body);
     expect($body)->toStartWith("BEGIN:VCALENDAR\r\n")->toEndWith("END:VCALENDAR\r\n")
         ->not->toContain('Never include this private note', "\r\nATTENDEE:", 'VALARM');
-    expect($unfolded)->toContain('SUMMARY:River\, Clay at Studio day', 'Booth A\;4\nATTENDEE:ignored',
-        'URL:https://marketsandmakers.test/markets/studio-day', 'DTSTART:'.$this->market->starts_at->utc()->format('Ymd\THis\Z'),
+    expect($unfolded)->not->toContain('ATTENDEE:ignored')->toContain('SUMMARY:River\, Clay at Studio day',
+        'URL:https://marketsandmakers.test/markets/studio-day?maker=river-clay#directory', 'DTSTART:'.$this->market->starts_at->utc()->format('Ymd\THis\Z'),
         'DTEND:'.$this->market->ends_at->utc()->format('Ymd\THis\Z'));
     foreach (explode("\r\n", $body) as $line) {
         expect(strlen($line))->toBeLessThanOrEqual(75)->and(mb_check_encoding($line, 'UTF-8'))->toBeTrue();

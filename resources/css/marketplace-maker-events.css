@@ -6,6 +6,12 @@
     --me-inset: clamp(14px, 1.5vw, 19px);
     color: var(--me-ink);
 }
+.me-pickup-return {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px;
+    margin-bottom: 8px; padding: 6px 10px; border: 1px solid var(--me-line); border-radius: 12px; background: var(--me-card);
+}
+.me-finder .me-pickup-return p { flex: 1 1 125px; min-width: 0; margin: 0; overflow-wrap: anywhere; font-size: 14px; }
+.me-finder .me-pickup-return .button { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 10px; }
 .me-heading, .me-controls, .me-card .inline-actions, .me-actions form, .me-open {
     display: flex;
     gap: 9px;

@@ -12,7 +12,7 @@ if (finder && typeof dialog?.showModal === 'function') {
     const loading = message.textContent;
     dialog.querySelector('[data-application-close]').addEventListener('click', () => dialog.close());
 
-    // Leave external forms, existing applications and other shops on their original paths.
+    // Only links to editable hosted forms can open in the dialog.
     for (const link of finder.querySelectorAll('.me-card a[data-hosted-application][href]')) {
         if (link.hasAttribute('download') || (link.target && link.target !== '_self')) continue;
         const card = link.closest('.me-card');

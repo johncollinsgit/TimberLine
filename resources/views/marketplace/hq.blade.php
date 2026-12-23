@@ -48,6 +48,7 @@
         <small>{{ $from->format('M j, Y') }} – {{ $to->format('M j, Y') }} · Eastern</small>
     </div>
     <nav class="period" aria-label="Reporting period">@foreach([7,30,90,365] as $n)<a href="?days={{ $n }}" @if($days === $n) aria-current="page" @endif>{{ $n }} days</a>@endforeach</nav>
+    @include('marketplace.partials.hq-performance')
     <div class="split">
         <section class="box earn">
             <h2>What the marketplace kept</h2>

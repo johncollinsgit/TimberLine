@@ -139,6 +139,29 @@ test('page approval notifies only active shop owners and leaves commerce subject
     $this->get($inbox)->assertOk()->assertDontSeeText('Fieldwork test maker is live.');
 });
 
+test('a blocked product approval returns the operator to that product with the required action', function (): void {
+    $f = marketAdminFixture();
+    $listing = $f['listing'];
+    $listing->update(['status' => 'pending']);
+    $acceptance = RateAcceptance::sole();
+    $acceptance->delete();
+    $base = 'https://app.theeverbranch.test/marketplace/operations';
+    $queue = $base.'?tab=listings&detail=product-'.$listing->id;
+    $decision = $base.'/listings/'.$listing->id;
+    $reason = 'The maker must accept the current rate agreement first.';
+
+    $this->actingAs($f['owner'])->from($queue)->post($decision, ['action' => 'approve'])
+        ->assertRedirect($queue)->assertSessionHasErrors(['approval' => $reason], null, 'listingReview');
+    $page = $this->get($queue)->assertOk()->assertSeeText($reason);
+    expect($page->getContent())->toMatch('/id="product-'.$listing->id.'"\s+open/');
+    expect($listing->fresh()->status)->toBe('pending')->and($listing->fresh()->published_revision)->toBeNull();
+    $this->postJson($decision, ['action' => 'approve'])->assertUnprocessable()->assertJsonPath('message', $reason);
+
+    RateAcceptance::create(['maker_id' => $f['maker']->id, 'identity_id' => $f['identity']->id, 'rate_id' => $f['rate']->id]);
+    $this->from($queue)->post($decision, ['action' => 'approve'])->assertRedirect($queue)->assertSessionHas('status', 'Listing updated.');
+    expect($listing->fresh()->status)->toBe('approved')->and($listing->fresh()->published_revision)->toBe($listing->fresh()->revision);
+});
+
 test('a private Market Passport counts real collections once and shares only opted-in milestones', function (): void {
     $f = marketAdminFixture();
     // The maker's own pickup must never earn a stamp.

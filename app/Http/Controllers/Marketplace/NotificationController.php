@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
+use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\OrderEmailItem;
@@ -81,9 +83,18 @@ class NotificationController extends Controller
         $boothOrders = $boothLines->isEmpty() ? [] : OrderLine::whereKey($boothLines)
             ->whereIn('order_id', Order::forBuyer($identity)->where('test_mode', false)->select('id'))->pluck('order_id', 'id');
 
+        // A date can be canceled after a booth alert was sent. Recheck the visible dates together.
+        $boothDates = $items->getCollection()->where('kind', MarketplaceNotifications::MAKER_BOOTH)->pluck('subject_id');
+        $canceledBooths = [];
+        if ($boothDates->isNotEmpty()) {
+            $markets = Market::whereKey($boothDates)->get(['id', 'name']);
+            app(MarketNotices::class)->attach($markets);
+            $canceledBooths = $markets->filter(fn ($market) => $market->hasCancellationNotice)->pluck('name', 'id');
+        }
+
         $study = app(ReturnStudy::class)->choice($identity);
 
-        return response()->view('marketplace.notifications', compact('study', 'identity', 'videoAlerts', 'items', 'messages', 'shops', 'products', 'boothOrders'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.notifications', compact('study', 'identity', 'videoAlerts', 'items', 'messages', 'shops', 'products', 'boothOrders', 'canceledBooths'))->header('Cache-Control', 'private, no-store');
     }
 
     public function study(Request $request, MarketplaceAccess $access, ReturnStudy $study)

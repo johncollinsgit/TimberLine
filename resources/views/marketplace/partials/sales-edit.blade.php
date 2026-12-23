@@ -1,10 +1,15 @@
 @php($firstReview = $listing->status === 'pending' && !$listing->published_revision)
+@php($needsDelivery = $listing->needsDeliverySetup())
 <div class="mm-record-body">
 <article @class(['panel', 'listing-first-review' => $firstReview])>
+@if($privateDraft)
+    <p role="status">Private draft</p>
+    <p class="fine-print">Only your shop can see this draft.</p>
+@else
 @if($firstReview)
     <div class="listing-review-product">
         @include('marketplace.partials.sales-image', ['photo' => $listing->images[0] ?? null])
-        <div><h3>{{ $listing->title }}</h3><p role="status">In review · Hidden from the shop</p></div>
+        <div><h3>{{ $listing->title }}</h3><p role="status">{{ $needsDelivery ? 'Private draft' : 'In review · Hidden from the shop' }}</p></div>
         <strong>${{ number_format($listing->price_cents / 100, 2) }}</strong>
     </div>
     <details class="listing-fees"><summary>Selling fees</summary>
@@ -19,14 +24,21 @@
 @if(!$firstReview)<span class="fine-print">@unless($shopifyStock){{ $listing->stock_quantity }} units last confirmed · @endunless{{ $listing->published_revision ? 'Published' : 'Not published' }}</span>@endif
 <form action="/maker/{{ $maker->id }}/listings/{{ $listing->id }}/pause" method="post">
 @csrf
-<button @class(['button secondary compact' => $firstReview, 'text-button' => !$firstReview])>Pause listing</button>
+<button @class(['button secondary compact' => $firstReview && !$needsDelivery, 'text-button' => !$firstReview || $needsDelivery])>Pause listing</button>
 </form></div>
-<details id="edit-product-{{ $listing->id }}" @if($errors->listing->any() && $listing->id === (int) old('listing_id')) open @endif><summary>Edit product</summary>
+@endif
+@if($needsDelivery && in_array($maker->status, ['pending', 'approved'], true))
+    <a href="#listing-delivery-{{ $listing->id }}" class="button compact listing-delivery-link" data-listing-delivery-link>Add pickup or shipping</a>
+@endif
+<details id="edit-product-{{ $listing->id }}" @if(($privateDraft && request('detail') === 'product-'.$listing->id) || ($errors->listing->any() && $listing->id === (int) old('listing_id'))) open @endif><summary>{{ $privateDraft ? 'Edit draft' : 'Edit product' }}</summary>
 <div class="section-box">
 @include('marketplace.partials.listing-form',['editing'=>$listing])</div></details>
-@if($shopifyStock)
+<div class="listing-preview-action">
+    <a class="button secondary compact" href="{{ route('marketplace.public.maker.product-preview', [$maker->id, $listing->id]) }}">Preview product</a>
+</div>
+@if(!$privateDraft && $shopifyStock)
 <p>Manage stock in Shopify.@if($canPlanMarkets) <a class="text-link" href="{{ route('marketplace.public.maker.delivery', ['id'=>$maker->id,'step'=>'items','listing'=>$listing->id]) }}">Pickup &amp; shipping</a>@endif</p>
-@else
+@elseif(!$privateDraft)
 <details @unless($firstReview)open @endunless><summary>{{ $firstReview ? 'Manage stock' : 'Manage allocated stock' }}</summary>@if($listing->source_variant_id)
 <p>Stock for this product comes from Everbranch. <a class="text-link" href="{{ rtrim(config('app.url'),'/') }}/marketplace/workspaces/{{ $maker->id }}">Allocate native stock</a></p>
 @else

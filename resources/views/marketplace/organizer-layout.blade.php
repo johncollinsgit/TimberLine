@@ -45,10 +45,10 @@
 @endphp
 <div class="page-shell event-desk">
     @include('marketplace.partials.organizer-tools', ['deskPage'=>'map'])
-    <div class="desk-line"><h1>Booth map</h1><span class="badge">{{ $mapCount }} open</span></div>
+    <div class="desk-line"><h1>Booth map</h1><span class="badge">{{ $market->hasCancellationNotice ? 'Date canceled' : $mapCount.' open' }}</span></div>
     <p><strong>{{ $market->name }}</strong> · {{ $market->dateLabel() }}</p>
-    <noscript>Enable JavaScript to edit the map. You can still assign booths and record attendance below.</noscript>
     @if($editable)
+        <noscript>Enable JavaScript to edit the map. You can still assign booths and record attendance below.</noscript>
         <details class="desk-box" id="map-tools" hidden>
             <summary>Edit layout</summary>
             <details id="map-wizard">
@@ -108,7 +108,7 @@
         </div>
     @endif
     <section id="check-in">
-        <div class="desk-line"><h2>Check-in</h2><strong>{{ $confirmed->whereNotNull('arrived')->count() }} of {{ $confirmed->count() }} here</strong></div>
+        <div class="desk-line"><h2>{{ $market->hasCancellationNotice ? 'Attendance' : 'Check-in' }}</h2><strong>{{ $confirmed->whereNotNull('arrived')->count() }} of {{ $confirmed->count() }} here</strong></div>
         @if($roster->isNotEmpty())
             <div class="map-fields" id="map-search" hidden>
                 <label class="wide">Vendor or booth<input type="search" id="vendor-search" placeholder="Search this date"></label>

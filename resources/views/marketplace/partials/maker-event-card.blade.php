@@ -4,6 +4,8 @@
     $clock = fn ($time) => $time->format($time->minute ? 'g:i a' : 'g a');
     $details = route('marketplace.public.markets.show', $market->slug);
     $status = $participation?->status;
+    $canResumeDraft = $application === 'draft' && !$cancelled && !$vendor
+        && !in_array($status, ['invited', 'applied', 'approved'], true) && $call?->accepting($market);
     $badge = match (true) {
         $cancelled => 'Cancelled',
         $vendor !== null => $vendor->rosterStatus(),
@@ -63,7 +65,9 @@
                 @endif
             </form>
         @endif
-        @if($application)
+        @if($canResumeDraft)
+            <a class="button compact" data-hosted-application href="{{ route('marketplace.public.applications.apply', ['marketId' => $market->id, 'maker' => $maker->id]) }}">Continue draft</a>
+        @elseif($application)
             <a class="text-link" href="{{ route('marketplace.public.applications.apply', ['marketId' => $market->id, 'maker' => $maker->id]) }}">
                 View application · {{ \App\Models\Marketplace\MakerApplication::STATES[$application] }}
             </a>

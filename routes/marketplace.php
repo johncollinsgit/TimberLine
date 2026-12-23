@@ -44,6 +44,10 @@ if (config('marketplace.host')) {
             Route::delete('/{selection}', 'remove')->whereNumber('selection')->name('selected-catalog.remove');
         });
         Route::get('/shop/category/{categorySlug}', [StorefrontController::class, 'shop'])->name('shop.category');
+        Route::get('/maker/{id}/store-catalog/checkout/{installation}', \App\Http\Controllers\Marketplace\ShopifyCheckoutStatusController::class)
+            ->whereNumber(['id', 'installation'])->name('selected-catalog.checkout');
+        Route::post('/maker/{id}/store-catalog/checkout/{installation}', \App\Http\Controllers\Marketplace\ShopifyCheckoutStatusController::class)
+            ->whereNumber(['id', 'installation'])->middleware('throttle:6,1,mm-shopify-billing')->name('selected-catalog.checkout.check');
         Route::prefix('/studio-auth/meta')->middleware('throttle:30,1,studio-meta')->group(function (): void {
             Route::get('/start', [\App\Http\Controllers\Marketplace\StudioMetaController::class, 'start'])->name('studio.meta.start');
             Route::get('/callback', [\App\Http\Controllers\Marketplace\StudioMetaController::class, 'callback'])->name('studio.meta.callback');
@@ -274,6 +278,10 @@ if (config('marketplace.host')) {
         Route::get('/maker/{id}/photos/{photo}', [\App\Http\Controllers\Marketplace\MakerPhotoController::class, 'preview'])->whereNumber('id')->whereUuid('photo')->name('maker.photos.preview');
         Route::delete('/maker/{id}/photos/{photo}', [\App\Http\Controllers\Marketplace\MakerPhotoController::class, 'destroy'])->whereNumber('id')->whereUuid('photo')->name('maker.photos.destroy');
         Route::post('/maker/{id}/listings', [MakerController::class, 'save'])->name('maker.listings');
+        Route::get('/maker/{id}/listings/{listingId}/draft-photo/{file}', [MakerController::class, 'draftPhoto'])
+            ->whereNumber(['id', 'listingId'])->where('file', '[A-Za-z0-9]+\.(?:jpe?g|png|webp)')->name('maker.draft-photo');
+        Route::get('/maker/{id}/listings/{listingId}/preview', [MakerController::class, 'previewProduct'])
+            ->whereNumber(['id', 'listingId'])->name('maker.product-preview');
         Route::post('/maker/{id}/listings/{listingId}/pause', [MakerController::class, 'pause'])->name('maker.pause');
         Route::post('/maker/{id}/rates', [MakerController::class, 'accept'])->name('maker.rates');
         Route::post('/maker/{id}/refund-terms', [\App\Http\Controllers\Marketplace\RefundRecoveryController::class, 'accept'])->name('maker.refund-terms');
