@@ -124,9 +124,7 @@ class VendorNotices
             $plain .= 'Sign in with your shop owner account first. Your offer also appears in Markets and shows on your maker dashboard.'."\n";
         }
         $url = preg_replace('/^http:/', 'https:', $vendor->privateUrl());
-        $html = MarketplaceMailBrand::preview()
-            ? view('emails.basket-booth', compact('market', 'items', 'subject', 'due', 'url', 'vendor'))->render()
-            : '<p>'.nl2br(e($plain)).'</p><a href="'.e($url).'">Review booth details</a>';
+        $html = view('emails.basket-booth', compact('market', 'items', 'subject', 'due', 'url', 'vendor'))->render();
         try {
             $response = $transport->email($data['recipient'], $subject, $plain.$url, $html, $notice->uuid);
             $notice->update(['status' => $response->successful() ? 'submitted' : 'failed']);

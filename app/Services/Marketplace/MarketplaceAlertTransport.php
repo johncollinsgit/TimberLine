@@ -9,6 +9,11 @@ class MarketplaceAlertTransport
 {
     public function email(string $email, string $subject, string $plain, string $html, string $ref): Response
     {
+        $brand = MarketplaceMailBrand::name();
+        if (! str_starts_with(ltrim($plain), $brand)) {
+            $plain = $brand."\n\n".$plain;
+        }
+
         return Http::withToken(config('services.sendgrid.api_key'))->timeout(12)->post('https://api.sendgrid.com/v3/mail/send', [
             'from' => ['email' => config('marketplace_alerts.from'), 'name' => MarketplaceMailBrand::name()],
             'reply_to' => ['email' => config('marketplace_alerts.reply_to')], 'subject' => $subject,

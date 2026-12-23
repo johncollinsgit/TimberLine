@@ -18,7 +18,11 @@ class MarketplaceOrderUpdateMail extends Mailable
     public function heading(): string
     {
         return match ($this->receipt['kind']) {
-            'paid' => $this->receipt['maker'] ? 'New order to prepare' : 'Order confirmed',
+            'paid' => match ($this->receipt['delivery'] ?? null) {
+                'pickup' => $this->receipt['maker'] ? 'New order for pickup' : 'Pickup order confirmed',
+                'shipping' => $this->receipt['maker'] ? 'New order to ship' : 'Shipping order confirmed',
+                default => $this->receipt['maker'] ? 'New order to prepare' : 'Order confirmed',
+            },
             'refunded' => 'Refund confirmed',
             'ready' => 'Ready for pickup',
             'pickup_reminder' => 'Market pickup reminder',
@@ -32,10 +36,16 @@ class MarketplaceOrderUpdateMail extends Mailable
     public function summary(): string
     {
         return match ($this->receipt['kind']) {
-            'paid' => $this->receipt['maker'] ? 'Payment received. Check the order before packing.' : 'Thank you for supporting local makers.',
+            'paid' => $this->receipt['maker'] ? 'Payment received. Check the order before packing.' : match ($this->receipt['delivery'] ?? null) {
+                'pickup' => isset($this->receipt['pickup_place']['when'])
+                    ? 'Check your order for the latest booth details.'
+                    : 'Wait for your ready notice before you go.',
+                'shipping' => 'Track your package once it ships.',
+                default => 'Thank you for supporting local makers.',
+            },
             'refunded' => $this->receipt['maker'] ? 'Check the refund before packing this order.' : 'Your bank determines when the refund appears.',
             'pickup_reminder' => $this->receipt['pickup']['name'].' · '.$this->receipt['pickup']['when'].' · '.$this->receipt['pickup']['address'],
-            'ready' => 'Open your order for the location, time and pickup code.',
+            'ready' => isset($this->receipt['pickup_place']) ? 'Open your order for the pickup code.' : 'Open your order for the location, time and pickup code.',
             'booth' => 'The organizer updated your maker’s booth. Check your order for current directions.',
             'collected' => 'Your maker marked this pickup collected.',
             'shipped' => 'Your maker handed the package to the carrier. Open your order for tracking.',
@@ -122,7 +132,11 @@ class MarketplaceOrderUpdateMail extends Mailable
             with: [
                 'heading' => $this->heading(),
                 'summary' => $this->summary(),
-                'action' => $maker ? 'Open Maker orders' : (in_array($this->receipt['kind'], ['booth', 'pickup_reminder'], true) ? 'View pickup directions' : 'View your order'),
+                'action' => $maker ? 'Open Maker orders' : match ($this->receipt['kind']) {
+                    'booth', 'pickup_reminder' => 'View pickup directions',
+                    'paid' => ($this->receipt['delivery'] ?? null) === 'pickup' ? 'View pickup details' : 'View your order',
+                    default => 'View your order',
+                },
                 'charges' => $this->charges(),
                 'amountLabel' => $this->receipt['kind'] === 'refunded' ? 'Refund' : 'Total paid',
                 'amount' => ! $maker && is_int($amount) ? MarketCloseout::money($amount).' '.$this->receipt['currency'] : null,
