@@ -43,6 +43,11 @@ document.addEventListener('submit', async event => {
             const choice = other.querySelector('button');
             (other.elements.selected || other.elements.following).value = selected ? '0' : '1';
             const label = selected ? choice.dataset.on : choice.dataset.off;
+            const count = response.headers.get('X-Maker-Followers');
+            if (other.matches('[data-clip-choice]') && count && /^\d+$/.test(count)) {
+                const total = other.closest('[data-clip]')?.querySelector('[data-clip-followers]');
+                if (total) total.textContent = Number(count).toLocaleString('en-US') + (count === '1' ? ' follower' : ' followers');
+            }
             if (choice.closest('.clip-quick')) {
                 choice.setAttribute('aria-label', label);
                 choice.title = label;

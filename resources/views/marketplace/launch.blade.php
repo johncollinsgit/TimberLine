@@ -130,7 +130,7 @@
         </div>
         <div class="mm-launch-tools">
             @if($eligible->isNotEmpty())
-                <button form="mm-launch-form" type="submit" class="mm-launch-control mm-launch-primary">{{ $selected ? 'Save open channels' : (app()->isProduction() ? 'Go live' : 'Rehearse launch') }}</button>
+                <button form="mm-launch-form" type="submit" class="mm-launch-control mm-launch-primary">{{ $selected ? 'Save open channels' : (app()->isProduction() ? 'Open checkout' : 'Rehearse launch') }}</button>
             @endif
             <a class="mm-launch-control" href="{{ route('marketplace.operator.launch') }}">Recheck launch</a>
             @if($selected)
@@ -138,6 +138,22 @@
             @endif
         </div>
     </header>
+    <section class="mm-launch-channel" id="announcement" aria-labelledby="opening-title">
+        <header>
+            <div>
+                <h2 id="opening-title">January announcement · {{ $opening['mode'] === 'live' ? 'Off' : ($opening['expired'] ? 'Expired' : 'Early access') }}</h2>
+                <p class="mm-launch-meta">{{ $opening['signups'] }} {{ Str::plural('signup', $opening['signups']) }} · {{ $opening['mode'] === 'early' && !$opening['expired'] ? 'Go live hides the banner, popup and signup form.' : 'Signups closed.' }}</p>
+                <p class="mm-launch-meta">Checkout stays unchanged. No emails are sent.</p>
+            </div>
+            @unless($opening['expired'])
+                <form method="post" action="{{ route('marketplace.operator.launch.announcement') }}">
+                    @csrf
+                    <input type="hidden" name="opening_revision" value="{{ $opening['revision'] }}">
+                    <button class="mm-launch-control" type="submit" name="mode" value="{{ $opening['mode'] === 'early' ? 'live' : 'early' }}">{{ $opening['mode'] === 'early' ? 'Go live' : 'Restore early access' }}</button>
+                </form>
+            @endunless
+        </header>
+    </section>
     <form id="mm-launch-form" method="post" action="{{ route('marketplace.operator.launch.activate') }}">
         @csrf
         <input type="hidden" name="revision" value="{{ $revision }}">
