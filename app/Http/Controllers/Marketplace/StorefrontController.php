@@ -13,6 +13,7 @@ use App\Models\Marketplace\Order;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\Setting;
 use App\Services\Marketplace\CustomerFavorites;
+use App\Services\Marketplace\CustomerOrders;
 use App\Services\Marketplace\EditorialShopCatalog;
 use App\Services\Marketplace\HomeProducts;
 use App\Services\Marketplace\HostedShopBag;
@@ -365,6 +366,9 @@ class StorefrontController extends Controller
         $checkoutReady = $checkout->blockers() === [];
         $native = config('marketplace.checkout_provider') === 'everbranch';
         $holds = $checkout->cardHolds($request)->orderBy('id')->get()->keyBy('group_key');
+        $shopGroups = app(HostedShopBag::class)->groups($request);
+        $buyer = app(MarketplaceAccess::class)->identity($request);
+        $returningShopper = ! $groups && ! $shopGroups ? $buyer : null;
         $prices = [];
         $pilot = app(MarketplacePilotAccess::class);
         if ($native && $checkoutReady) {
@@ -381,14 +385,15 @@ class StorefrontController extends Controller
         }
 
         return response()->view('marketplace.cart', [
-            ...compact('groups', 'delivery', 'quote', 'rated', 'holds', 'prices', 'checkoutReady'),
+            ...compact('groups', 'shopGroups', 'delivery', 'quote', 'rated', 'holds', 'prices', 'checkoutReady'),
             'freeShipping' => ! empty($settings['free_shipping_promotion']),
             'addressHint' => $rated && ! $quote && isset($prices['shipping']) ? $fedex->addressHint($request) : null,
-            'shopGroups' => app(HostedShopBag::class)->groups($request),
             'shopPayReady' => $native && app(\App\Services\Marketplace\MarketplaceWallet::class)->ready(),
             'paypalReady' => $native && $checkoutReady && app(\App\Services\Marketplace\MarketplacePayPal::class)->ready(),
-            'repeatOwner' => config('marketplace.shop_again') && ($buyer = app(MarketplaceAccess::class)->identity($request))
-                ? ShopAgain::draftOwner($buyer) : null,
+            'repeatOwner' => config('marketplace.shop_again') && $buyer ? ShopAgain::draftOwner($buyer) : null,
+            'returningShopper' => $returningShopper !== null,
+            'savedFinds' => $returningShopper ? app(CustomerFavorites::class)->forEmptyBag($returningShopper) : collect(),
+            'recentMaker' => $returningShopper ? app(CustomerOrders::class)->recentFulfilledMaker($returningShopper) : null,
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -489,13 +494,15 @@ class StorefrontController extends Controller
     public function progress(Request $request, string $uuid, MarketplaceCheckout $checkout)
     {
         $attempt = Checkout::query()->where('uuid', $uuid)->where('session_hash', $checkout->owner($request))->firstOrFail();
-        abort_if($attempt->identity_id && (int) $attempt->identity_id !== app(MarketplaceAccess::class)->identity($request)?->id, 404);
+        $viewer = app(MarketplaceAccess::class)->identity($request);
+        abort_if($attempt->identity_id && (int) $attempt->identity_id !== $viewer?->id, 404);
+        $paymentChoice = \App\Services\Marketplace\MarketplaceCardWindow::paymentChoice($attempt, $request->query('payment'));
         if ($attempt->snapshot['manual_card'] ?? false) {
             if ($attempt->status === 'cancelled') {
                 app(\App\Services\Marketplace\MarketplaceFedEx::class)->retireQuote($request, $attempt);
             }
             if ($request->has('payment_intent_client_secret')) {
-                return redirect()->route('marketplace.public.checkout.status', [$uuid, 'returned' => 1])
+                return redirect()->route('marketplace.public.checkout.status', [$uuid, 'payment' => $paymentChoice, 'returned' => 1])
                     ->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
             }
         }
@@ -520,10 +527,9 @@ class StorefrontController extends Controller
         $remaining = 0;
         if ($attempt->status === 'paid' && $attempt->order) {
             $remaining = count($checkout->groups($request)) + count(app(HostedShopBag::class)->groups($request));
-            $member = app(MarketplaceAccess::class)->identity($request);
-            $canViewOrder = $member && Order::forBuyer($member)->whereKey($attempt->order->id)->exists();
-            if ($canViewOrder && $member->id === (int) $attempt->order->identity_id) {
-                $choices = app(MarketConnections::class)->choices($member, $attempt->order);
+            $canViewOrder = $viewer && Order::forBuyer($viewer)->whereKey($attempt->order->id)->exists();
+            if ($canViewOrder && $viewer->id === (int) $attempt->order->identity_id) {
+                $choices = app(MarketConnections::class)->choices($viewer, $attempt->order);
             }
         }
 
@@ -535,16 +541,17 @@ class StorefrontController extends Controller
         }
 
         $customerSession = null;
-        if (! $checking && ! $paused && ! $request->has('returned') && $attempt->status === 'card_ready'
+        $withoutSavedCards = $paymentChoice === 'one-time';
+        if (! $withoutSavedCards && ! $checking && ! $paused && ! $request->has('returned') && $attempt->status === 'card_ready'
             && isset($attempt->provider_cart['stripe_customer']) && $attempt->expires_at->isFuture()) {
             $customerSession = app(\App\Services\Marketplace\MarketplaceSavedCards::class)
-                ->session($attempt, app(MarketplaceAccess::class)->identity($request));
+                ->session($attempt, $viewer);
             $attempt->refresh();
             $checking = \App\Services\Marketplace\MarketplaceCardWindow::checking($attempt);
             $paused = ! $checking && $attempt->status === 'card_ready' && ! app(MarketplacePilotAccess::class)->canOffer($attempt);
         }
 
-        return response()->view('marketplace.checkout-status', compact('customerSession', 'attempt', 'choices', 'remaining', 'canViewOrder', 'paused', 'checking', 'makerNames'))
+        return response()->view('marketplace.checkout-status', compact('customerSession', 'withoutSavedCards', 'attempt', 'choices', 'remaining', 'canViewOrder', 'paused', 'checking', 'makerNames', 'viewer'))
             ->header('Cache-Control', 'private, no-store');
     }
 

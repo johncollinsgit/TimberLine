@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 
 class MemberSession
 {
-    public const SHOPPER_RETURN = '/^(?:following|orders|(?:comment|entry|receipt|again|reviewed)-[1-9][0-9]{0,17}|review-[1-9][0-9]{0,17}-[1-9][0-9]{0,17})$/D';
+    public const SHOPPER_RETURN = '/^(?:following|orders|(?:comment|entry|receipt|again(?:-session)?|reviewed)-[1-9][0-9]{0,17}|(?:review|pickup)-[1-9][0-9]{0,17}-[1-9][0-9]{0,17})$/D';
 
     public const PAYOUT_RETURN = 'mm_payout_return';
 
@@ -77,11 +77,16 @@ class MemberSession
             return ['return_clip' => $clip];
         }
         $view = $intent['return_to'] ?? null;
-        if (is_string($view) && preg_match(self::SHOPPER_RETURN, $view)) {
+        if (self::acceptsShopperReturn($view)) {
             return ['return_to' => $view];
         }
 
         return [];
+    }
+
+    public static function acceptsShopperReturn(mixed $view): bool
+    {
+        return is_string($view) && ($view === 'bag' || preg_match(self::SHOPPER_RETURN, $view) === 1);
     }
 
     public static function orderSignIn(string $view, int $status = 302): RedirectResponse
@@ -93,6 +98,9 @@ class MemberSession
     /** Resolve only a view. Prior quantities, pricing, terms and checkout actions never travel through sign-in. */
     public static function orderReturn(Identity $buyer, ?string $view): ?RedirectResponse
     {
+        if ($view === 'bag') {
+            return redirect()->route('marketplace.public.cart');
+        }
         if ($view === 'orders') {
             return redirect()->route('marketplace.public.account.orders');
         }
@@ -102,23 +110,29 @@ class MemberSession
             return $line ? redirect()->route('marketplace.public.reviews.show', [$line->order_id, $line->id])
                 : redirect()->route('marketplace.public.account.orders')->with('status', 'That review isn’t available on this account.');
         }
-        if (! $view || ! preg_match('/^(?:(receipt|again)-([1-9][0-9]{0,17})|review-([1-9][0-9]{0,17})-([1-9][0-9]{0,17}))$/D', $view, $match)) {
+        if (! $view || ! preg_match('/^(?:(receipt|again(?:-session)?)-([1-9][0-9]{0,17})|(review|pickup)-([1-9][0-9]{0,17})-([1-9][0-9]{0,17}))$/D', $view, $match)) {
             return null;
         }
 
-        $reviewLine = isset($match[4]) ? (int) $match[4] : null;
-        $order = Order::forBuyer($buyer)->find((int) ($match[3] ?? $match[2]), ['id', 'identity_id']);
+        $line = isset($match[5]) ? (int) $match[5] : null;
+        $order = Order::forBuyer($buyer)->find((int) ($match[4] ?? $match[2]), ['id', 'identity_id']);
         if (! $order) {
             return redirect()->route('marketplace.public.account.orders')
                 ->with('status', 'That order isn’t available on this account.');
         }
-        if ($match[1] === 'again' && config('marketplace.shop_again') && $order->identity_id === $buyer->id) {
-            return redirect()->route('marketplace.public.account.shop-again', $order->id);
+        if (in_array($match[1], ['again', 'again-session'], true) && config('marketplace.shop_again') && $order->identity_id === $buyer->id) {
+            return to_route('marketplace.public.account.shop-again', ['id' => $order->id]
+                + ($match[1] === 'again-session' ? ['session_expired' => 1] : []));
         }
-        if ($reviewLine !== null) {
+        if (($match[3] ?? null) === 'pickup') {
+            return $order->lines()->whereKey($line)->exists()
+                ? redirect()->to(CustomerOrders::pickupUrl($order->id, $line))
+                : redirect()->route('marketplace.public.account.order', $order->id)->with('status', 'That pickup item isn’t available on this order.');
+        }
+        if ($line !== null) {
             if (config('marketplace.product_reviews') && (int) $order->identity_id === $buyer->id
-                && $order->lines()->whereKey($reviewLine)->exists()) {
-                return redirect()->route('marketplace.public.reviews.show', [$order->id, $reviewLine]);
+                && $order->lines()->whereKey($line)->exists()) {
+                return redirect()->route('marketplace.public.reviews.show', [$order->id, $line]);
             }
 
             return redirect()->route('marketplace.public.account.order', $order->id)->with('status', 'That review isn’t available for this order.');

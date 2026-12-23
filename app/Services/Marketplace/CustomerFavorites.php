@@ -6,6 +6,7 @@ use App\Models\Marketplace\CustomerTopEight;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -93,11 +94,41 @@ class CustomerFavorites
 
     public function products(Identity $identity, string $kind): LengthAwarePaginator
     {
+        return $this->productQuery($identity, $kind)
+            ->paginate(8, ['marketplace_listings.*'], $kind)->withQueryString();
+    }
+
+    /** Product links based on the current local catalog. The item page rechecks buying options. */
+    public function forEmptyBag(Identity $identity): Collection
+    {
+        $native = $this->productQuery($identity, 'saved')->where('stock_quantity', '>', 0)
+            ->limit(2)->get(['marketplace_listings.*'])->map(fn (Listing $listing) => [
+                'title' => $listing->title,
+                'option' => $listing->variant_label,
+                'maker' => $listing->maker->name,
+                'price' => $listing->price_cents,
+                'photo' => $listing->images[0] ?? null,
+                'url' => route('marketplace.public.product', $listing->slug),
+            ])->toBase();
+        $store = $this->savedSelections($identity)->where('snapshot->available', true)->latest('id')->limit(2)
+            ->get()->map(fn ($selection) => [
+                'title' => $selection->title,
+                'option' => ($selection->snapshot['option'] ?? null) === 'Default Title' ? null : ($selection->snapshot['option'] ?? null),
+                'maker' => $selection->maker->name,
+                'price' => $selection->snapshot['price_cents'] ?? null,
+                'photo' => $selection->snapshot['photo'] ?? null,
+                'url' => route('marketplace.public.selected-catalog.visit', $selection->id),
+            ]);
+
+        return $native->concat($store)->take(3);
+    }
+
+    private function productQuery(Identity $identity, string $kind): Builder
+    {
         return Listing::publiclyVisible()->with('maker')
             ->join('marketplace_product_preferences as preference', 'preference.listing_id', '=', 'marketplace_listings.id')
             ->where('preference.identity_id', $identity->id)->where('preference.kind', $kind)
-            ->orderByDesc('preference.created_at')->orderByDesc('preference.listing_id')
-            ->paginate(8, ['marketplace_listings.*'], $kind)->withQueryString();
+            ->orderByDesc('preference.created_at')->orderByDesc('preference.listing_id');
     }
 
     public function makers(?CustomerTopEight $list): Collection

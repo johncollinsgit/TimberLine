@@ -24,6 +24,7 @@ for (const engine of [chromium, webkit]) {
         const attempts = [];
         const signIns = [];
         let expireReview = false;
+        let supportSession = 'ready';
         let state = 'form';
         page.setDefaultTimeout(5000);
         page.on('pageerror', error => errors.push(error.message));
@@ -36,7 +37,21 @@ for (const engine of [chromium, webkit]) {
                 }).formData();
                 reports.push(data);
                 if (reports.length === 1) return route.abort();
-                return route.fulfill({status:reports.length === 2 ? 200 : 201, json:{reference:'MM-810'}});
+                if (reports.length === 2) {
+                    supportSession = 'expired';
+                    return route.fulfill({status:419, json:{}});
+                }
+                return route.fulfill({status:200, json:{reference:'MM-810'}});
+            }
+            if (request.resourceType() === 'fetch' && url.href === reviewUrl.href) {
+                if (supportSession === 'expired') {
+                    if (engine === webkit) return route.fulfill({status:403, json:{}});
+                    return route.fulfill({status:302, headers:{Location:'/account?role=customer'}});
+                }
+                let page = form.replace(
+                    /(<form class="stack"[^>]+data-private-order-help[^>]*>\s*<input type="hidden" name="_token" value=")[^"]+/, '$1qa-fresh-token');
+                if (supportSession === 'mismatch') page = page.replace(/data-private-order-help="[^"]+"/, 'data-private-order-help="another-member"');
+                return route.fulfill({status:supportSession === 'different' ? 404 : 200, contentType:'text/html', body:page});
             }
             if (request.isNavigationRequest() && url.origin === orderUrl.origin) {
                 if (url.pathname === '/review-baseline') {
@@ -76,6 +91,7 @@ for (const engine of [chromium, webkit]) {
             submissions.length = 0;
             attempts.length = 0;
             signIns.length = 0;
+            supportSession = 'ready';
             const capture = async stage => {
                 if (engine === chromium && process.env.REVIEW_OUTPUT) {
                     await page.waitForTimeout(250); // Let the browser's transient tap highlight fade.
@@ -96,6 +112,7 @@ for (const engine of [chromium, webkit]) {
             const [left, right] = await Promise.all([review.boundingBox(), returns.boundingBox()]);
             assert.ok(Math.abs(left.y - right.y) <= 1 && Math.abs(left.width - right.width) <= 1);
             assert.ok(left.height >= 44 && right.height >= 44 && left.x + left.width < right.x);
+            assert.equal(await returns.evaluate(item => getComputedStyle(item, '::after').borderBottomWidth), '2px');
             await returns.tap();
             await actions.getByRole('textbox').fill('Private return details');
             await fits();
@@ -121,14 +138,41 @@ for (const engine of [chromium, webkit]) {
             await panel.getByText(/confirm delivery/).waitFor();
             assert.equal(await message.inputValue(), 'The handle broke in transit. Please help.');
             await panel.getByRole('button', {name:'Try again'}).tap();
+            await panel.getByRole('status').waitFor();
+            await capture('support-expired');
+            const resume = panel.getByRole('link', {name:'Sign in',exact:true});
+            await resume.waitFor();
+            assert.equal(await resume.getAttribute('href'), reviewUrl.href);
+            assert.equal(await resume.getAttribute('target'), '_blank');
+            const tryAgain = panel.getByRole('button', {name:'Try again'});
+            const [signInBox, retryBox] = await Promise.all([resume.boundingBox(), tryAgain.boundingBox()]);
+            assert.ok(signInBox.height >= 44 && retryBox.height >= 44 && signInBox.y === retryBox.y && signInBox.x < retryBox.x);
+            await tryAgain.tap();
+            await panel.getByText('Sign in, then return to this tab and try again.',{exact:false}).waitFor();
+            assert.equal(reports.length, 2);
+            supportSession = 'different';
+            await tryAgain.tap();
+            await panel.getByText('This order isn’t available to the signed-in account.',{exact:false}).waitFor();
+            assert.equal(reports.length, 2);
+            supportSession = 'mismatch';
+            await tryAgain.tap();
+            await panel.getByText('Sign in, then return to this tab and try again.',{exact:false}).waitFor();
+            assert.equal(reports.length, 2);
+            assert.equal(await message.inputValue(), 'The handle broke in transit. Please help.');
+            assert.equal(await page.evaluate(() => JSON.stringify(sessionStorage).includes('The handle broke in transit')), false);
+            supportSession = 'ready';
+            await tryAgain.tap();
             await panel.getByText(/Reference MM-810/).waitFor();
             assert.ok(await message.isHidden());
             assert.equal(await message.inputValue(), '');
-            assert.equal(reports.length, 2);
+            assert.equal(reports.length, 3);
             assert.deepEqual([...reports[0]], [...reports[1]]);
-            assert.deepEqual([...reports[1].keys()].sort(), ['_token','message','order_id','order_line_id','request_id','topic']);
-            assert.equal(reports[1].get('order_line_id'), reviewUrl.pathname.split('/').at(-2));
-            assert.equal(reports[1].get('message'), 'The handle broke in transit. Please help.');
+            assert.equal(reports[2].get('_token'), 'qa-fresh-token');
+            reports[2].set('_token', reports[0].get('_token'));
+            assert.deepEqual([...reports[2]], [...reports[0]]);
+            assert.deepEqual([...reports[2].keys()].sort(), ['_token','message','order_id','order_line_id','request_id','topic']);
+            assert.equal(reports[2].get('order_line_id'), reviewUrl.pathname.split('/').at(-2));
+            assert.equal(reports[2].get('message'), 'The handle broke in transit. Please help.');
             assert.equal(await page.locator('#review-body').inputValue(), 'The handle was too small for me.');
             assert.equal(await page.getByRole('checkbox').isChecked(), false);
             await fits();
@@ -179,10 +223,11 @@ for (const engine of [chromium, webkit]) {
             await message.fill('Private receipt problem');
             await panel.getByRole('button', {name:'Send to support'}).tap();
             await panel.getByText(/Reference MM-810/).waitFor();
-            assert.equal(reports.length, 3);
-            assert.equal(reports[2].has('order_line_id'), false);
-            assert.equal(reports[2].get('order_id'), reports[1].get('order_id'));
-            assert.notEqual(reports[2].get('request_id'), reports[1].get('request_id'));
+            assert.equal(reports.length, 4);
+            const receiptReport = reports.at(-1);
+            assert.equal(receiptReport.has('order_line_id'), false);
+            assert.equal(receiptReport.get('order_id'), reports[1].get('order_id'));
+            assert.notEqual(receiptReport.get('request_id'), reports[1].get('request_id'));
             assert.ok(await message.isHidden());
             await page.goto(reviewUrl.href);
             const view = page.getByRole('link', {name:'View my public review'});

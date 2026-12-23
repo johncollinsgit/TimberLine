@@ -17,6 +17,7 @@ use App\Services\Marketplace\MarketPassport;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MemberSession;
 use App\Services\Marketplace\OrderFeedback;
+use App\Services\Marketplace\OrderSupportReceipt;
 use App\Services\Marketplace\OrganizerInvites;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -346,6 +347,10 @@ class AccountController extends Controller
     {
         $sessions->clear($request);
 
+        if ($request->input('return_to') === 'bag') {
+            return MemberSession::orderSignIn('bag', 303);
+        }
+
         return redirect('/');
     }
 
@@ -359,15 +364,19 @@ class AccountController extends Controller
         return response()->view('marketplace.orders', $orders->forBuyer($buyer))->header('Cache-Control', 'private, no-store');
     }
 
-    public function order(Request $request, int $id, MarketplaceAccess $access, OrderFeedback $feedback, MarketPassport $passport)
+    public function order(Request $request, int $id, MarketplaceAccess $access, OrderFeedback $feedback, MarketPassport $passport, OrderSupportReceipt $support)
     {
+        $pickup = $request->query('pickup');
+        abort_unless($pickup === null || (is_string($pickup) && preg_match('/^[1-9][0-9]{0,17}$/D', $pickup)), 422);
         $identity = $access->identity($request);
         if (! $identity) {
             abort_if($request->expectsJson(), 403);
 
-            return MemberSession::orderSignIn('receipt-'.$id);
+            return MemberSession::orderSignIn($pickup === null ? 'receipt-'.$id : 'pickup-'.$id.'-'.$pickup);
         }
         $order = Order::forBuyer($identity)->with('lines.maker', 'lines.eventPickup.market', 'lines.returns')->findOrFail($id);
+        $pickupItem = $pickup === null ? null : $order->lines->find((int) $pickup);
+        abort_if($pickup !== null && ! $pickupItem, 404);
         foreach ($order->lines as $line) {
             $line->setRelation('order', $order);
             $line->eventPickup?->setRelation('line', $line);
@@ -375,8 +384,10 @@ class AccountController extends Controller
 
         return response()->view('marketplace.order', [
             'order' => $order,
+            'pickupItem' => $pickupItem,
             'feedback' => $feedback->forOrder($order, $identity),
             'progress' => $passport->receipt($identity, $order),
+            'supportReference' => $support->reference($identity, $id),
             'shopAgain' => app(\App\Services\Marketplace\ShopAgain::class)->available($order, $identity),
             'itemReviews' => app(\App\Services\Marketplace\ProductReviews::class)->forOrder($order, $identity),
         ])

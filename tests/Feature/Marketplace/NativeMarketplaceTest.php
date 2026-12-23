@@ -2,6 +2,7 @@
 
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\InventoryLevel;
 use App\Models\Marketplace\LedgerEntry;
 use App\Models\Marketplace\Listing;
@@ -20,6 +21,7 @@ use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceNativeCheckout;
 use App\Services\Marketplace\MarketplacePilotReview;
 use App\Services\Marketplace\MarketplaceRates;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -2404,7 +2406,9 @@ test('pickup by confirmed name requires current grant, ready status and an owner
     $asMaker()->post($handoff, ['uuid' => (string) Str::uuid(), 'action' => 'ready'])->assertRedirect();
     $collect()->assertUnprocessable();
     $code = app(\App\Services\Marketplace\MarketplaceFulfillment::class)->pickupCode($line);
-    $asBuyer()->get($buyerPage)->assertOk()->assertSee('Show pickup code')->assertDontSee($code);
+    $shortcut = $buyerPage.'/'.$order->id.'?pickup='.$line->id.'#pickup-item-'.$line->id;
+    $asBuyer()->get($buyerPage)->assertOk()->assertSee($shortcut, false)->assertDontSee($code);
+    $asBuyer()->get($shortcut)->assertOk()->assertSee($code);
     $consent(['authorize_name' => '1'])->assertOk()->assertSee('Name or code');
     $asMaker()->get($host.'/maker/'.$shop.'?tab=pickups')->assertOk()->assertSee('Use confirmed name instead')->assertDontSee($code);
     $collect(['collector_name' => 'Ana'])->assertUnprocessable();
@@ -2424,6 +2428,7 @@ test('pickup by confirmed name requires current grant, ready status and an owner
     expect($audit->identity_id)->toBe($f['identity']->id)
         ->and($audit->getRawOriginal('details'))->not->toContain('Smith')->not->toContain($code);
     $asBuyer()->get($buyerPage)->assertDontSee('Show pickup code');
+    $asBuyer()->get($shortcut)->assertOk()->assertSeeText('Pickup code no longer available.')->assertDontSee($code);
 });
 
 /** End-to-end app exercise, with explicit provider doubles for the two external APIs. */
@@ -3228,9 +3233,23 @@ test('marketplace saved cards use one platform customer and private per-view ses
     config(['marketplace.basket_design_preview' => true]);
     sellerPilotExport($this, 'card-saved', $url);
     $priorSessions = count($state->sessions);
+    $oneTime = $url.'?payment=one-time';
+    $this->get($oneTime)->assertOk()->assertDontSee('customerSessionClientSecret')
+        ->assertSee('pi_order_secret_test')->assertSeeText('Saving is off.')->assertSeeText('$12.84');
+    $this->get($oneTime.'&payment_intent_client_secret=pi_sample_secret_fixture')
+        ->assertRedirect($oneTime.'&returned=1')->assertHeader('Referrer-Policy', 'no-referrer');
+    $this->get($oneTime.'&returned=1')->assertOk()->assertDontSee('customerSessionClientSecret')
+        ->assertSeeText('Try saved cards again')->assertSee($url.'/refresh?payment=one-time');
+    sellerPilotExport($this, 'card-saved-once', $oneTime);
+    expect(count($state->sessions))->toBe($priorSessions)
+        ->and($shop->deltas)->toBe([-1])
+        ->and($row->fresh()->expires_at->equalTo($row->expires_at))->toBeTrue()
+        ->and($state->captures)->toBe(0);
     $this->withSession(['marketplace_identity' => $f['identity']->id])->get($url)->assertNotFound();
+    $this->get($oneTime)->assertNotFound();
     $this->getJson($url)->assertNotFound();
     $this->withSession(['marketplace_identity' => null])->get($url)->assertNotFound();
+    $this->get($oneTime)->assertNotFound();
     $this->getJson($url)->assertNotFound();
     $this->withSession(['marketplace_identity' => $buyer->id]);
     $status = $this->getJson($url)->assertOk()->assertExactJson(['finished' => false, 'card_state' => 'card_ready']);
@@ -3272,6 +3291,23 @@ test('marketplace saved cards use one platform customer and private per-view ses
     $this->get($url)->assertDontSee('customerSessionClientSecret');
 });
 
+test('one-time entry survives a payment status check without changing the original reservation', function (): void {
+    extract(marketStudioPilot($this));
+    config(['marketplace.stripe_platform.saved_cards' => true]);
+    marketPilotReviewFixture();
+    $this->post($base.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => $group])->assertRedirect('/cart');
+    $uuid = (string) Str::uuid();
+    $url = $base.'/checkout/'.$uuid;
+    $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
+    $attempt = Checkout::sole();
+    $this->post($url.'/refresh?payment=one-time')->assertRedirect($url.'?payment=one-time');
+    $this->get($url.'?payment=one-time')->assertOk()->assertDontSee('customerSessionClientSecret');
+    expect($attempt->fresh()->provider_payment_ref)->toBe($attempt->provider_payment_ref)
+        ->and($attempt->fresh()->expires_at->equalTo($attempt->expires_at))->toBeTrue()
+        ->and($state->sessions ?? [])->toHaveCount(0)->and($shop->deltas)->toBe([-1])
+        ->and($state->captures)->toBe(0)->and(Order::count())->toBe(0);
+});
+
 test('a failed optional Stripe customer setup keeps a one-time payment and its original reservation on retry', function () {
     extract(marketStudioPilot($this));
     config(['marketplace.stripe_platform.saved_cards' => true]);
@@ -3286,6 +3322,46 @@ test('a failed optional Stripe customer setup keeps a one-time payment and its o
     $this->get($url)->assertOk()->assertDontSee('customerSessionClientSecret')->assertSee('pi_order_secret_test');
     expect($state->intent)->not->toHaveKeys(['customer', 'setup_future_usage'])
         ->and($state->customers)->toHaveCount(1)->and($shop->deltas)->toBe([-1]);
+});
+
+test('a saved-card shopper returns to the same checkout after signing in again', function (): void {
+    extract(marketStudioPilot($this));
+    config(['marketplace.stripe_platform.saved_cards' => true, 'marketplace.basket_design_preview' => true]);
+    marketPilotReviewFixture();
+    $password = 'checkout-fixture-only';
+    foreach ([$buyer, $f['identity']] as $member) {
+        IdentityFactor::create(['identity_id' => $member->id, 'version' => 1, 'password_hash' => Hash::make($password)]);
+    }
+    $this->withSession(['marketplace_factor_version' => 1]);
+    $uuid = (string) Str::uuid();
+    $url = $base.'/checkout/'.$uuid;
+    $bag = $base.'/cart';
+    $signIn = $base.'/account?role=customer&return_to=bag';
+    $credentials = ['password' => $password, 'role' => 'customer', 'return_to' => 'bag'];
+    $this->post($base.'/cart/add', ['listing_id' => $f['listing']->id, 'quantity' => 1, 'group' => $group])->assertRedirect('/cart');
+    $this->post($base.'/checkout', compact('uuid', 'group'))->assertRedirect('/checkout/'.$uuid);
+    $this->get($url)->assertOk()->assertSee('cuss_fixture_secret_1');
+
+    $this->post($base.'/account/logout')->assertRedirect('/');
+    $this->getJson($url)->assertNotFound();
+    sellerPilotExport($this, 'card-return-guest', $bag);
+    $this->get($bag)->assertOk()->assertSee('Sign in to continue')->assertSee($signIn)->assertDontSee($uuid)->assertDontSee('$12.84');
+    $this->get($signIn)->assertOk()->assertSee('You’ll return to your bag')->assertSee('name="return_to" value="bag"', false);
+    sellerPilotExport($this, 'card-return-sign-in', $signIn);
+    $this->post($base.'/account/password', $credentials + ['email' => $f['identity']->email])->assertRedirect($bag);
+    $this->get($bag)->assertOk()->assertSee('Switch account')->assertDontSee($uuid)->assertDontSee('$12.84');
+    sellerPilotExport($this, 'card-return-switch', $bag);
+    $this->get($url)->assertNotFound();
+
+    $this->post($base.'/account/logout', ['return_to' => 'bag'])->assertStatus(303)->assertRedirect($signIn);
+    $this->post($base.'/account/password', $credentials + ['email' => $buyer->email])->assertRedirect($bag);
+    $this->get($bag)->assertOk()->assertSee('Resume checkout')->assertSee($url)->assertSee('$12.84');
+    sellerPilotExport($this, 'card-return-owner', $bag);
+    expect($state->sessions)->toHaveCount(1)->and($state->customers)->toHaveCount(1)->and($state->captures)->toBe(0);
+    $this->get($url)->assertOk()->assertSee('Place order')->assertSee('cuss_fixture_secret_2')->assertDontSee('cuss_fixture_secret_1');
+    sellerPilotExport($this, 'card-return-payment', $url);
+    expect(Checkout::sole()->status)->toBe('card_ready')->and(Order::count())->toBe(0)
+        ->and($state->customers)->toHaveCount(1)->and($state->captures)->toBe(0);
 });
 
 test('the studio pilot holds the last Shopify trimmer once through a native card checkout', function (string $outcome, ?string $wallet = null) {

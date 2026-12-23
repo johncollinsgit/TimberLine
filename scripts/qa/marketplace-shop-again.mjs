@@ -7,10 +7,21 @@ import {resolve, sep} from 'node:path';
 
 const assets = resolve('public');
 const output = process.env.BASKET_PREVIEW_OUTPUT;
+const sessionOnly = process.env.REPEAT_SESSION_ONLY === '1';
+const refillOnly = process.env.REPEAT_REFILL_ONLY === '1';
 if (output) mkdirSync(output, {recursive:true});
-const html = Object.fromEntries(['before','receipt','form','bag','event','multi','stale','revised','closed','only','partial','shop','companion','companion-bag'].map(name =>
+const fixtures = ['before','receipt','form','bag','event','multi','stale-before','stale','revised','closed','only','partial','shop','companion','companion-bag','gift','gift-item','gift-bag','first-refill','fallback-refill','soap'];
+if (sessionOnly) fixtures.push('session-original','session-before','session-login','session-fresh');
+if (refillOnly) fixtures.push('refill','refill-bag');
+if (refillOnly && output && statSync('storage/framework/testing/basket-review/again-refill-before.html', {throwIfNoEntry:false})) fixtures.push('refill-before');
+const html = Object.fromEntries(fixtures.map(name =>
     [name, readFileSync('storage/framework/testing/basket-review/again-' + name + '.html', 'utf8')]));
+if (process.env.BASKET_GIFT_BEFORE) html['gift-before'] = readFileSync(process.env.BASKET_GIFT_BEFORE, 'utf8');
 const again = new URL(html.receipt.match(/href="([^"]+\/orders\/\d+\/shop-again)"/)[1]);
+const reviewUrls = Object.fromEntries(['stale','revised','closed'].map(name =>
+    [name, html[name].match(/<form action="([^"]+\/shop-again\?review=[^"]+)" method="post"/)[1]]));
+const sessionOriginal = html['session-original']?.match(/<form action="([^"]+\/shop-again\?review=[^"]+)" method="post"/)[1];
+const sessionRecovery = new URL('?session_expired=1', again).href;
 const order = again.href.slice(0, -'/shop-again'.length);
 const cart = new URL('/cart', again).href;
 
@@ -18,7 +29,7 @@ for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
         const cases = [320, 390, 768, 1440].flatMap(width =>
-            ['regular','only','partial'].map(scenario => ({width,scenario})));
+            (refillOnly ? ['refill'] : sessionOnly ? ['session'] : ['regular','only','partial']).map(scenario => ({width,scenario})));
         for (const {width,scenario} of cases) {
             // Each width advances past the pickup deadline. Isolate its clock in a fresh context.
             const page = await browser.newPage({viewport:{width, height:844}, hasTouch:true, reducedMotion:'reduce', serviceWorkers:'block'});
@@ -27,20 +38,48 @@ for (const engine of [chromium, webkit]) {
             let state = 'before';
             let companionBag = false;
             const submissions = [];
+            const signIn = new URL('/account', again);
+            signIn.search = 'role=customer&return_to=again-session-'+again.pathname.split('/').at(-2);
+            const moveTo = (route, url) => route.fulfill({contentType:'text/html',body:`<script>location.replace(${JSON.stringify(url)})</script>`});
+            const giftAdditions = [];
             page.setDefaultTimeout(5000);
             page.on('pageerror', error => errors.push(error.message));
             await page.route('**/*', route => {
                 const request = route.request();
                 const url = new URL(request.url());
                 if (request.isNavigationRequest()) {
-                    if (request.method() === 'POST' && url.href === again.href) {
+                    if (request.method() === 'POST' && (url.href === again.href || url.href === sessionOriginal || Object.values(reviewUrls).includes(url.href))) {
                         submissions.push(new URLSearchParams(request.postData()));
-                        return route.fulfill({contentType:'text/html', body:html.bag.replace('</body>','<p>Selection captured</p></body>')});
+                        if (scenario === 'session' && submissions.length === 1) return moveTo(route, signIn.href);
+                        const bag = refillOnly ? html['refill-bag'] : html.bag;
+                        return route.fulfill({contentType:'text/html', body:bag.replace('</body>','<p>Selection captured</p></body>')});
                     }
-                    const name = url.href === again.origin+'/makers/cedar-grove-studio?section=products' ? 'shop'
+                    if (request.method() === 'POST' && url.href === cart + '/add' && state === 'gift') {
+                        giftAdditions.push(new URLSearchParams(request.postData()));
+                        return route.fulfill({contentType:'text/html', body:'<p>Gift selection captured</p>'});
+                    }
+                    if (scenario === 'session' && url.href === signIn.href) {
+                        return route.fulfill({contentType:'text/html',body:html['session-login']});
+                    }
+                    if (scenario === 'session' && request.method() === 'POST' && url.pathname === '/account/password') {
+                        const fields = new URLSearchParams(request.postData());
+                        assert.equal(fields.get('return_to'),signIn.searchParams.get('return_to'));
+                        assert.ok([...fields.keys()].every(key => !key.startsWith('items[') && key !== 'attempt'));
+                        return moveTo(route, sessionRecovery);
+                    }
+                    if (scenario === 'session' && url.href === sessionOriginal) {
+                        return route.fulfill({contentType:'text/html',body:html['session-original']});
+                    }
+                    if (scenario === 'session' && url.href === sessionRecovery) {
+                        return route.fulfill({contentType:'text/html',body:html['session-fresh']});
+                    }
+                    const review = Object.keys(reviewUrls).find(name => reviewUrls[name] === url.href);
+                    const name = review || (url.href === again.origin+'/makers/cedar-grove-studio?section=products' ? 'shop'
                         : url.pathname === '/products/cedar-pine-soy-candle' ? 'companion'
+                        : url.pathname === '/products/apple-cider-bar-soap' ? 'soap'
+                        : url.pathname === '/products/woven-coaster-set' ? 'gift-item'
                         : url.href === order ? (state === 'before' ? 'before' : 'receipt')
-                        : url.href === cart ? (companionBag ? 'companion-bag' : 'bag') : url.href === again.href ? state : null;
+                        : url.href === cart ? (state === 'gift' ? 'gift-bag' : companionBag ? 'companion-bag' : 'bag') : url.href === again.href ? state : null);
                     if (!name) return route.abort();
                     return route.fulfill({contentType:'text/html', body:html[name]});
                 }
@@ -53,7 +92,8 @@ for (const engine of [chromium, webkit]) {
                 return route.abort();
             });
             const submit = page.locator('[data-add-again]');
-            const quantity = page.locator('[data-quantity]');
+            const purchased = page.locator('[data-repeat-item]:not([data-repeat-companion])');
+            const quantity = purchased.locator('[data-quantity]');
             const summary = async (units, dollars, disabled = units === 0) => {
                 assert.equal(await page.locator('[data-units]').textContent(), units + (units === 1 ? ' item' : ' items'));
                 assert.equal(await page.locator('[data-subtotal]').textContent(), dollars);
@@ -74,24 +114,93 @@ for (const engine of [chromium, webkit]) {
                 const small = await page.locator('.shop-again label:visible,.shop-again summary:visible,.shop-again .button:visible,.shop-again input[type=number]:visible,a[href$="/shop-again"]:visible')
                     .evaluateAll(els => els.filter(e => e.offsetHeight < 44 || e.offsetWidth < 44).map(e => e.textContent.trim().slice(0,55) + ' ' + e.offsetWidth + 'x' + e.offsetHeight));
                 assert.deepEqual(small, [], label + ' ' + name + ' small touch targets ' + small);
-                if (output && engine === chromium && name !== 'multi') {
+                if (output && (scenario === 'session' ? engine.name() === (width < 600 ? 'webkit' : 'chromium') : engine === chromium)
+                    && name !== 'multi') {
                     await page.evaluate(() => window.scrollTo({top:0, behavior:'instant'}));
                     await page.screenshot({path:resolve(output, 'again-' + name + '-' + width + '.png'), fullPage:true, animations:'disabled'});
                 }
             };
             const send = async () => {
                 const count = submissions.length;
-                await Promise.all([page.waitForResponse(r => r.request().method() === 'POST' && r.url() === again.href), submit.tap()]);
+                const action = await page.locator('[data-shop-again]').getAttribute('action');
+                await Promise.all([page.waitForResponse(r => r.request().method() === 'POST' && r.url() === action), submit.tap()]);
                 await page.getByText('Selection captured').waitFor();
                 await page.waitForFunction(()=>Object.keys(sessionStorage).every(key=>!key.startsWith('marketplace:repeat-review:')));
                 assert.equal(submissions.length, count + 1);
                 return submissions.at(-1);
             };
 
+            if (scenario === 'refill') {
+                if (html['refill-before']) {
+                    state = 'refill-before';
+                    await page.goto(again.href);
+                    await page.getByRole('link', {name:'View candle', exact:true}).waitFor();
+                    await check('refill-before');
+                }
+                state = 'refill';
+                await page.goto(again.href);
+                const item = page.locator('[data-repeat-companion]');
+                const include = item.getByRole('checkbox', {name:/Include refill/});
+                assert.ok(!await include.isChecked());
+                await summary(0, '$0.00');
+                await check('refill');
+                await include.tap();
+                assert.ok(await submit.isDisabled());
+                await item.getByText('Ship to me', {exact:true}).tap();
+                await summary(1, '$21.60');
+                assert.equal(submissions.length, 0);
+                await check('refill-selected');
+                const key = (await include.getAttribute('name')).replace('[include]', '');
+                const selected = await send();
+                assert.equal(selected.get(key+'[include]'), '1');
+                assert.equal(selected.get(key+'[group]'), 'shipping');
+                assert.ok([...selected.keys()].filter(k => k.startsWith('items[')).every(k => k.startsWith(key+'[')));
+                assert.match(await page.locator('.cart-line').innerText(), /Cedar & pine soy candle/);
+                await check('refill-bag');
+                assert.deepEqual(errors, []);
+                await page.close();
+                console.log(label, 'explicit refill without the unavailable original passed');
+                continue;
+            }
+
+            if (scenario === 'session') {
+                state = 'session-before';
+                await page.goto(again.href);
+                await page.getByText('Page Expired',{exact:true}).waitFor();
+                await check('before-session');
+                await page.goto(sessionOriginal);
+                const terms = page.locator('[data-agree]');
+                await quantity.fill('2');
+                await terms.check();
+                await submit.tap();
+                await page.waitForURL(signIn.href);
+                await page.getByLabel('Email address').fill('shopper@example.test');
+                await page.getByLabel('Password',{exact:true}).fill('repeat-fixture-password');
+                await page.getByRole('button',{name:'Sign in',exact:true}).click();
+                await page.waitForURL(sessionRecovery);
+                await page.getByText('Choices restored. Review today’s prices and delivery.',{exact:true}).waitFor();
+                await page.getByText('300 Market Street, Easley, SC',{exact:true}).waitFor();
+                await summary(2, '$32.40');
+                assert.equal(await terms.isChecked(),false);
+                await check('after-session');
+                await submit.tap();
+                assert.equal(submissions.length,1);
+                const acceptance = await terms.getAttribute('name');
+                await terms.check();
+                const sent = await send();
+                assert.notEqual(sent.get('attempt'),submissions[0].get('attempt'));
+                assert.equal(sent.get(acceptance),'1');
+                assert.equal(submissions.length,2);
+                assert.deepEqual(errors,[]);
+                await page.close();
+                console.log(label, 'expired review and new pickup agreement passed');
+                continue;
+            }
+
             if (scenario !== 'regular') {
                 state = scenario;
                 await page.goto(again.href);
-                const cards = page.locator('[data-repeat-item]');
+                const cards = purchased;
                 const first = cards.first();
                 const checkbox = first.locator('[data-agree]');
                 await checkbox.tap();
@@ -154,7 +263,7 @@ for (const engine of [chromium, webkit]) {
             await quantity.fill('3');
             await summary(3, '$40.50');
             await quantity.fill('6');
-            assert.equal(await page.locator('[data-available]').innerText(), 'Only 5 available here.');
+            assert.equal(await purchased.locator('[data-available]').innerText(), 'Only 5 available here.');
             await incomplete('Check quantity');
             assert.equal(submissions.length, 0);
             await quantity.fill('');
@@ -174,14 +283,14 @@ for (const engine of [chromium, webkit]) {
 
             state = 'event';
             await page.goto(again.href);
-            const pickup = page.locator('input[type=radio][value^="pickup:"]');
+            const pickup = purchased.locator('input[type=radio][value^="pickup:"]');
             const group = await pickup.inputValue();
-            const agree = page.locator('[data-agree]');
+            const agree = purchased.locator('[data-agree]');
             assert.equal(await agree.isDisabled(), true);
             await quantity.fill('3');
             await pickup.tap();
             assert.equal(await quantity.getAttribute('max'), '2');
-            assert.equal(await page.locator('[data-available]').innerText(), 'Only 2 available here.');
+            assert.equal(await purchased.locator('[data-available]').innerText(), 'Only 2 available here.');
             await incomplete('Check quantity');
             await quantity.fill('2');
             await summary(2, '$27.00');
@@ -194,7 +303,7 @@ for (const engine of [chromium, webkit]) {
             if (await submit.isEnabled()) await submit.tap();
             assert.equal(submissions.length, 1);
             await agree.tap();
-            await page.locator('input[type=radio][value=shipping]').tap();
+            await purchased.locator('input[type=radio][value=shipping]').tap();
             assert.equal(await quantity.getAttribute('max'), '5');
             assert.ok(await agree.isDisabled() && !await agree.isVisible());
             await pickup.tap();
@@ -232,31 +341,51 @@ for (const engine of [chromium, webkit]) {
             assert.equal(reservation.get(key+'[accepted]['+group+']'), '1');
             assert.equal(reservation.get(key+'[offers]['+group+']').length, 64);
 
-            state = 'revised';
-            await page.goto(again.href);
+            await page.goto(reviewUrls.revised);
+            await page.reload();
             await summary(2, '$27.00');
             assert.ok(await pickup.isChecked());
             assert.ok(await agree.isEnabled() && !await agree.isChecked());
-            assert.match(await page.locator('fieldset').innerText(), /300 Market Street/);
+            assert.match(await purchased.locator('fieldset').innerText(), /300 Market Street/);
             assert.equal(await page.locator('[data-shop-again]').evaluate(form=>form.checkValidity()),false);
             await agree.tap();
             assert.equal(await page.locator('[data-shop-again]').evaluate(form=>form.checkValidity()),true);
+            await quantity.fill('1');
+            await page.getByRole('link',{name:'View candle',exact:true}).tap();
+            await back.waitFor();
+            assert.equal(new URL(await back.getAttribute('href'),again).href,reviewUrls.revised);
+            if (width === 390 || width === 1440) {
+                companionBag = true;
+                await page.goto(cart, {referer:page.url()});
+                const resume = page.getByRole('link',{name:'Resume Shop again',exact:true});
+                await resume.waitFor();
+                assert.equal(new URL(await resume.getAttribute('href'),again).href,reviewUrls.revised);
+                await resume.tap();
+                companionBag = false;
+            } else {
+                await back.tap();
+            }
+            await page.waitForURL(reviewUrls.revised);
+            await page.reload();
+            await summary(1, '$13.50');
+            assert.ok(await pickup.isChecked() && !await agree.isChecked());
+            await check('revised-detour');
 
             state = 'event';
             await page.goto(again.href);
             await pickup.tap();
             await agree.tap();
-            await summary(2, '$27.00');
+            await summary(1, '$13.50');
             const untilDeadline = await page.locator('[data-pickup-clock]').evaluate(el =>
                 Date.parse(el.querySelector('time').dateTime) - Number(el.dataset.now));
             await page.clock.fastForward(untilDeadline + 1000);
             await page.getByText('Pickup orders closed').waitFor();
             assert.ok(await pickup.isDisabled() && !await pickup.isChecked());
             assert.ok(await agree.isDisabled() && !await agree.isChecked());
-            assert.match(await page.locator('[data-available]').innerText(), /Choose another delivery option/);
-            await summary(2, '$27.00', true);
-            await page.locator('input[type=radio][value=shipping]').tap();
-            await summary(2, '$27.00');
+            assert.match(await purchased.locator('[data-available]').innerText(), /Choose another delivery option/);
+            await summary(1, '$13.50', true);
+            await purchased.locator('input[type=radio][value=shipping]').tap();
+            await summary(1, '$13.50');
             const replacement = await send();
             assert.equal(replacement.get(key+'[group]'), 'shipping');
             assert.ok(![...replacement.keys()].some(field => field.includes(group)));
@@ -264,7 +393,7 @@ for (const engine of [chromium, webkit]) {
             state = 'multi';
             await page.goto(again.href);
             await check('multi');
-            const include = page.locator('[data-include]');
+            const include = purchased.locator('[data-include]');
             assert.equal(await include.count(), 2);
             await summary(2, '$24.30');
             await quantity.first().fill('6');
@@ -281,8 +410,13 @@ for (const engine of [chromium, webkit]) {
             const selected = await send();
             assert.equal(selected.get(second), '2');
             assert.equal([...selected.keys()].some(field => field.startsWith(key+'[')), false);
-            state = 'stale';
+            state = 'stale-before';
             await page.goto(again.href);
+            await summary(2, '$29.70');
+            assert.equal(await include.first().isChecked(),true);
+            await check('stale-before');
+            await page.goto(reviewUrls.stale);
+            await page.reload();
             await summary(3, '$48.60');
             assert.equal(await include.first().isChecked(),false);
             assert.equal(await quantity.last().inputValue(),'3');
@@ -291,16 +425,69 @@ for (const engine of [chromium, webkit]) {
             assert.equal(retry.get(second),'3');
             assert.ok(![...retry.keys()].some(field=>field.startsWith(key+'[')));
 
-            state = 'closed';
-            await page.goto(again.href);
+            await page.goto(reviewUrls.closed);
             await summary(2, '$27.00', true);
             assert.equal(await page.locator('input[type=radio]:checked').count(),0);
             await check('closed');
-            await page.getByText('Ship to me',{exact:true}).tap();
+            await purchased.getByText('Ship to me',{exact:true}).tap();
             await summary(2,'$27.00');
             const changed=await send();
             assert.equal(changed.get(key+'[group]'),'shipping');
             assert.ok(![...changed.keys()].some(field=>field.includes(group)));
+
+            if (html['gift-before'] && output && engine === chromium) {
+                state = 'gift-before';
+                await page.goto(again.href);
+                await check('gift-before');
+                assert.equal(await page.getByRole('link', {name:'View coasters'}).count(), 0);
+            }
+            state = 'gift';
+            await page.goto(again.href);
+            assert.equal(await page.getByRole('checkbox',{name:/Include gift/}).isChecked(),false);
+            await summary(2, '$24.30');
+            await check('gift');
+            await quantity.last().fill('2');
+            await summary(3, '$35.10');
+            await page.getByRole('link', {name:'View coasters', exact:true}).tap();
+            await page.getByRole('link', {name:'Back to Shop again', exact:true}).waitFor();
+            assert.equal(giftAdditions.length, 0);
+            const giftForm = page.locator('form[data-add-to-bag]');
+            const giftId = await giftForm.locator('[name=listing_id]').inputValue();
+            const giftUrl = page.url();
+            await giftForm.getByRole('button', {name:'Add to your bag', exact:true}).tap();
+            await page.getByText('Gift selection captured').waitFor();
+            assert.equal(giftAdditions.length, 1);
+            assert.equal(giftAdditions[0].get('listing_id'), giftId);
+            assert.equal(giftAdditions[0].get('quantity'), '1');
+            await page.goto(cart, {referer:giftUrl});
+            assert.equal(await page.locator('.cart-line').count(), 1);
+            await page.locator('.cart-line').getByText('Woven coaster set', {exact:true}).waitFor();
+            await page.getByRole('link', {name:'Resume Shop again', exact:true}).tap();
+            await page.waitForURL(again.href);
+            await page.getByText('Choices restored.', {exact:false}).waitFor();
+            await summary(3, '$35.10');
+
+            // This fixture shares the order key with the gift review above.
+            await quantity.last().fill('1');
+            await summary(2, '$24.30');
+            state = 'first-refill';
+            await page.goto(again.href);
+            assert.equal(await page.getByRole('link',{name:'View candle',exact:true}).count(),1);
+            state = 'fallback-refill';
+            await page.reload();
+            await summary(2, '$24.30');
+            assert.equal(await page.getByRole('link',{name:'View candle',exact:true}).count(),0);
+            await check('fallback-refill');
+            const beforeRefill = submissions.length;
+            await page.getByRole('link',{name:'View soap',exact:true}).tap();
+            await page.waitForURL(again.origin+'/products/apple-cider-bar-soap');
+            const backToReview = page.locator('[data-repeat-return]');
+            await backToReview.waitFor();
+            await backToReview.tap();
+            await page.waitForURL(again.href);
+            await summary(2, '$24.30');
+            assert.equal(submissions.length, beforeRefill);
+
             assert.deepEqual(errors, []);
             await page.close();
             console.log(label + ' verified Shop again, updated bag, pickup terms and multi-item selection');
