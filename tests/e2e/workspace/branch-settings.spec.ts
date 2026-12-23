@@ -30,14 +30,27 @@ for (const width of [390, 820, 1440]) {
         await plan.focus(); await plan.press('ArrowRight');
         await expect(page.getByRole('tab', { name: 'Your branches', exact: true })).toBeFocused();
         await expect(page).toHaveURL(/tab=branches/);
-        await page.getByRole('tab', { name: 'Add software', exact: true }).click();
+        const add = page.getByRole('tab', { name: 'Add software', exact: true });
+        await add.click();
+        await expect(add).toHaveAttribute('aria-selected', 'true');
         if (width === 390) {
             const tiles = page.locator('[data-branch-card]:visible');
             await expect(tiles.nth(1)).toBeVisible();
-            await expect.poll(() => tiles.nth(1).locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-            const [first, second] = await tiles.evaluateAll(cards => cards.slice(0, 2).map(card => card.getBoundingClientRect().toJSON()));
-            expect(first.y).toEqual(second.y);
-            expect(second.x).toBeGreaterThan(first.right);
+            // WebKit can briefly return empty rectangles while the catalog tab replaces the previous cards.
+            // Check the images and both rendered positions in the same layout pass.
+            await expect.poll(() => tiles.evaluateAll(cards => {
+                const [first, second] = cards.slice(0, 2).map(card => ({
+                    rect: card.getBoundingClientRect(),
+                    imageLoaded: (card.querySelector('img')?.naturalWidth ?? 0) > 0,
+                }));
+                return {
+                    photographs: Boolean(first?.imageLoaded && second?.imageLoaded),
+                    sideBySide: Boolean(first && second
+                        && first.rect.width > 0 && second.rect.width > 0
+                        && first.rect.y === second.rect.y && second.rect.x > first.rect.right),
+                };
+            }), { message: 'The first two photographed branches form one mobile row' })
+                .toEqual({ photographs: true, sideBySide: true });
             await page.screenshot({path: testInfo.outputPath("workspace-branches-390.png"), scale: "css"});
         }
         await expect(page.getByRole('heading', { name: 'Separate premium software' })).toBeVisible();
@@ -182,5 +195,14 @@ test('branch discovery uses the current tab counts and recovers from empty searc
     const setupRows = page.locator('[data-branch-card][data-pending="1"], [data-branch-card][data-setup="1"]');
     await expect(rows).toHaveCount(await setupRows.count());
     await expect(count).toHaveText(expectedCount(await setupRows.count()));
+    await page.getByRole('tab', { name: 'Your plan', exact: true }).click();
+    const add = page.getByRole('button', { name: 'Add a Branch', exact: true });
+    await add.focus();
+    // Move focus before hiding the focused shortcut in the old panel.
+    const focusedTab = await add.evaluate((button: HTMLButtonElement) => {
+        button.click();
+        return document.activeElement?.id;
+    });
+    expect(focusedTab).toBe('branch-tab-add');
     expect(posts).toEqual([]); expect(errors).toEqual([]);
 });

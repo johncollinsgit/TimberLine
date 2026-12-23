@@ -323,9 +323,10 @@
         setCategory(category) { this.category = category; this.updateCount(); },
         setTab(tab, focus = false) {
             if (!this.tabs.includes(tab)) return;
+            // The tab is already visible. Focus it before hiding the shortcut's panel.
+            if (focus) document.getElementById('branch-tab-' + tab)?.focus();
             this.tab = tab; this.query = ''; this.category = 'all'; this.updateCount();
             const url = new URL(window.location.href); url.searchParams.set('tab', tab); window.history.replaceState({}, '', url);
-            if (focus) this.$nextTick(() => document.getElementById('branch-tab-' + tab)?.focus());
         },
         moveTab(amount) { this.setTab(this.tabs[(this.tabs.indexOf(this.tab) + amount + this.tabs.length) % this.tabs.length], true); },
         trapDialog(event) {

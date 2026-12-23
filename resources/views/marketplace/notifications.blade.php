@@ -124,7 +124,7 @@
                 @continue
             @endif
             @php($canceledBooth = $item->kind === \App\Services\Marketplace\MarketplaceNotifications::MAKER_BOOTH && isset($canceledBooths[$item->subject_id]))
-            <li>
+            <li @if($item->kind === \App\Services\Marketplace\MarketplaceNotifications::PRODUCT_REVIEW_DECISION)id="review-notice-{{ $item->event_key }}"@endif>
                 <div>
                     @unless($item->read_at)<small class="notice-unread">Unread</small>@endunless
                     @if($item->kind === \App\Services\Marketplace\MarketplaceNotifications::PRODUCT_REVIEW_DECISION && ($reviewLine = $reviewUpdates->get($item->subject_id)?->line))
@@ -167,6 +167,7 @@
                         @if($reviewUpdates->has($item->subject_id))
                             <form method="post" action="{{ route('marketplace.public.account.notifications.review', $item->event_key) }}">
                                 @csrf
+                                <input type="hidden" name="page" value="{{ $items->currentPage() }}">
                                 <button type="submit" class="button notice-action">View my review</button>
                             </form>
                         @endif
@@ -194,6 +195,8 @@
                         <a class="text-link" href="{{ route('marketplace.public.vendor.show', $item->subject_id) }}">Review booth details</a>
                     @elseif($canceledBooth)
                         <a class="notice-action" href="{{ route('marketplace.public.applications.apply', ['marketId' => $item->subject_id, 'maker' => $item->maker_id]) }}">View date</a>
+                    @elseif($item->kind === \App\Services\Marketplace\MarketplaceNotifications::MAKER_INVITATION)
+                        <a class="notice-action" href="{{ route('marketplace.public.maker.dashboard', $item->maker_id) }}?tab=markets#market-{{ $item->subject_id }}">View invitation</a>
                     @elseif($item->kind === \App\Services\Marketplace\MarketplaceNotifications::MAKER_BOOTH)
                         <a class="notice-action" href="{{ route('marketplace.public.applications.apply', ['marketId' => $item->subject_id, 'maker' => $item->maker_id]) }}#your-booth">View booth</a>
                     @elseif($item->kind === 'application_result')

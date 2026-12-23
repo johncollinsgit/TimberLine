@@ -218,7 +218,8 @@ class NotificationController extends Controller
     public function openProductReview(Request $request, MarketplaceAccess $access, MarketplaceNotifications $notifications, string $key)
     {
         $identity = $access->identity($request) ?? abort(403);
-        $notice = $notifications->inbox($identity)->where('kind', MarketplaceNotifications::PRODUCT_REVIEW_DECISION)->where('event_key', $key);
+        $page = $request->validate(['page' => 'nullable|integer|min:1|max:10000'])['page'] ?? 1;
+        $notice = $notifications->alerts($identity)->where('kind', MarketplaceNotifications::PRODUCT_REVIEW_DECISION)->where('event_key', $key);
         $id = $notice->value('subject_id');
         $line = $id ? ProductReview::decidedFor($identity)->with('line:id,order_id')->find($id)?->line : null;
         if (! $line) {
@@ -227,7 +228,10 @@ class NotificationController extends Controller
 
         $notice->whereNull('read_at')->update(['read_at' => now()]);
 
-        return to_route('marketplace.public.reviews.show', [$line->order_id, $line->id], 303);
+        return to_route('marketplace.public.reviews.show', [$line->order_id, $line->id], 303)
+            ->with('opened_review_notice', [
+                'buyer' => $identity->id, 'review' => (int) $id, 'page' => (int) $page, 'key' => $key,
+            ]);
     }
 
     public function read(Request $request, MarketplaceAccess $access, MarketplaceNotifications $notifications, ?string $key = null)

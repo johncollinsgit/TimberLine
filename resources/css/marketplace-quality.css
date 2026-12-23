@@ -74,7 +74,7 @@
     color: #fff;
     background: #203e2b;
 }
-.maker-quality .mq-detail .mq-action { margin-top: 7px; }
+.maker-quality .mq-detail .mq-action { display: flex; width: fit-content; margin-top: 8px; }
 .maker-quality .mq-secondary,.maker-quality .mq-order-link { background: #fffdf8; color: #243e2d; }
 .maker-quality .mq-order-link:hover,.maker-quality .mq-secondary:hover { background: #edf1e7; }
 .maker-quality .mq-order-link small { display: block; }

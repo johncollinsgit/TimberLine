@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './ai-assistant.css'
 import { formatReportCents } from './ai-report-money'
@@ -9,6 +9,7 @@ import CommitmentDraft from './ai-commitment-draft'
 import { createVoiceConversation } from './ai-voice-conversation'
 
 function Assistant({ host }) {
+  const questionLabel = useId()
   const dialog = useRef(null)
   const trigger = useRef(null)
   const sequence = useRef(0)
@@ -224,7 +225,17 @@ function Assistant({ host }) {
         <label>Conversation<select disabled={busy} value={conversation || ''} onChange={event => { if (draft.trim() && !window.confirm('Discard the question you have not sent?')) return; setDraft(''); setSession(null); requestId.current = null; stopSpeech(); refresh(Number(event.target.value) || null) }}><option value="">New private conversation</option>{session?.conversations.map(row => <option key={row.id} value={row.id}>Conversation {row.id}</option>)}</select></label>
         <div aria-label="Conversation messages">{session?.conversation?.messages.map((message, index) => <article key={message.uuid ? message.uuid + message.role : index} className={message.role}><strong>{message.role === 'assistant' ? 'Everbranch' : 'You'}</strong><p>{message.text}</p>{message.generated_at && <small>Generated {new Date(message.generated_at).toLocaleString()}</small>}{message.usage && <small>{message.usage.model} · {message.usage.input_tokens} input ({message.usage.cached_input_tokens} cached), {message.usage.output_tokens} output tokens · ${(message.usage.charge_micros / 1_000_000).toFixed(6)}</small>}{message.sources?.length ? <details><summary>Sources ({message.sources.length})</summary>{message.sources.map(source => <p key={source.ref}>{sourceLink(source)}</p>)}</details> : null}</article>)}</div>
         {session?.context && <details><summary>Context coverage</summary><p>Permitted evidence is sampled. This is not a complete activity report or financial ledger.</p></details>}
-        <form onSubmit={ask}><label>Question<textarea value={draft} maxLength={3000} disabled={busy} onChange={event => { stopVoice(); stopCapture(); setDraft(event.target.value); requestId.current = null }} placeholder="What needs my attention?" /></label><div className="assistant-actions"><button type="button" disabled={!session || busy || uncertain} onClick={() => dictate()}>{listening ? 'Stop listening' : 'Voice to text'}</button><button className="assistant-primary" disabled={!session || busy || uncertain || !draft.trim()}>Ask</button></div></form>
+        <form onSubmit={ask}>
+          <label><span id={questionLabel}>Question</span>
+            <textarea aria-labelledby={questionLabel} value={draft} maxLength={3000} disabled={busy}
+              onChange={event => { stopVoice(); stopCapture(); setDraft(event.target.value); requestId.current = null }}
+              placeholder="What needs my attention?" />
+          </label>
+          <div className="assistant-actions">
+            <button type="button" disabled={!session || busy || uncertain} onClick={() => dictate()}>{listening ? 'Stop listening' : 'Voice to text'}</button>
+            <button className="assistant-primary" disabled={!session || busy || uncertain || !draft.trim()}>Ask</button>
+          </div>
+        </form>
         <label><input type="checkbox" checked={readAloud} disabled={!('speechSynthesis' in window) || voicePhase !== 'idle'} onChange={event => { setReadAloud(event.target.checked); stopSpeech() }} />Read typed answers aloud</label><button className="assistant-link" onClick={() => { stopVoice(); stopSpeech() }}>Stop speaking</button>
         {busy && <button className="assistant-link" onClick={() => { ++sequence.current; abort.current?.abort(); stopVoice(); stopCapture(); stopSpeech(); setBusy(false); setUncertain(true); setNotice('Stopped waiting. The server may still finish. Refresh before asking again.') }}>Stop waiting</button>}
       </>}

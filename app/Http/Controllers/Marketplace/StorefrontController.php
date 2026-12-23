@@ -561,6 +561,17 @@ class StorefrontController extends Controller
 
         $customerSession = null;
         $withoutSavedCards = $paymentChoice === 'one-time';
+        if ($attempt->identity_id && $attempt->status === 'card_ready' && ! $checking && ! $paused
+            && $attempt->expires_at->isFuture() && ! $request->has('returned') && ! $request->prefetch() && ! $request->isMethod('HEAD')) {
+            // This only remembers the form choice. The original browser, buyer and hold are still required.
+            $choicesByHold = array_filter($request->session()->get('marketplace_one_time', []), fn ($until) => $until > now()->timestamp);
+            if ($withoutSavedCards) {
+                $choicesByHold[$attempt->uuid] = $attempt->expires_at->timestamp;
+            } else {
+                unset($choicesByHold[$attempt->uuid]);
+            }
+            $request->session()->put('marketplace_one_time', $choicesByHold);
+        }
         if (! $withoutSavedCards && ! $checking && ! $paused && ! $request->has('returned') && $attempt->status === 'card_ready'
             && isset($attempt->provider_cart['stripe_customer']) && $attempt->expires_at->isFuture()) {
             $customerSession = app(\App\Services\Marketplace\MarketplaceSavedCards::class)

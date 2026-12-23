@@ -354,6 +354,10 @@ class MarketplaceLabels
             $this->check(! $current->result || ($current->result['tracking'] === $evidence['tracking']
                 && $current->result['label'] === $evidence['label'] && $current->result['cents'] === $evidence['cents']
                 && (! isset($current->result['tracker']) || $current->result['tracker'] === $evidence['tracker'])), 'The carrier changed the original label. Contact support.');
+            $priorScan = $current->result['first_carrier_scan_at'] ?? null;
+            if ($priorScan && (! isset($evidence['first_carrier_scan_at']) || $priorScan < $evidence['first_carrier_scan_at'])) {
+                $evidence['first_carrier_scan_at'] = $priorScan;
+            }
             $line = $lines->firstWhere('id', $current->subject_id);
             abort_unless($line, 409);
             if ($action === 'track') {
@@ -366,7 +370,7 @@ class MarketplaceLabels
                 Audit::firstOrCreate(['action' => self::DELIVERY_CONFIRMED, 'subject_id' => $current->id]);
             }
             if (in_array($current->status, ['shipped', 'delivered'], true) && ! in_array($evidence['refund'], ['submitted', 'refunded'], true)) {
-                $evidence['status'] = $this->recordTracking($order, $lines, $current, $evidence['status']);
+                $evidence['status'] = $this->recordTracking($order, $lines, $current, $evidence['status'], $evidence['first_carrier_scan_at'] ?? null);
                 // Tracking is independent of provider billing, fulfillment and settlement.
                 $current->update(['result' => $evidence, 'status' => $evidence['status'] === 'delivered' ? 'delivered' : 'shipped']);
                 if ($current->status === 'delivered') {
@@ -425,9 +429,10 @@ class MarketplaceLabels
         return $document;
     }
 
-    public static function tracking(string $code, string $status = 'unknown'): array
+    public static function tracking(string $code, string $status = 'unknown', ?string $scan = null): array
     {
-        return ['number' => $code, 'status' => $status, 'url' => 'https://www.fedex.com/fedextrack/?trknbr='.rawurlencode($code)];
+        return ['number' => $code, 'status' => $status, 'url' => 'https://www.fedex.com/fedextrack/?trknbr='.rawurlencode($code)]
+            + ($scan ? ['first_carrier_scan_at' => $scan] : []);
     }
 
     public static function trackingLabel(?string $status): string
@@ -444,21 +449,25 @@ class MarketplaceLabels
         };
     }
 
-    private function recordTracking(Order $order, Collection $lines, Operation $op, string $status): string
+    private function recordTracking(Order $order, Collection $lines, Operation $op, string $status, ?string $scan): string
     {
         $previous = $op->result['status'] ?? 'unknown';
         // Out-of-order reads must not erase delivery proof or undo a physical scan.
         if ($previous === 'delivered' || $status === 'unknown'
             || ($status === 'pre_transit' && ! in_array($previous, ['unknown', 'pre_transit'], true))
             || ($status === 'in_transit' && in_array($previous, ['out_for_delivery', 'available_for_pickup', 'return_to_sender'], true))) {
-            return $previous;
+            $status = $previous;
         }
         $details = $order->fulfillment_details ?? [];
         $changed = false;
         foreach ($lines as $line) {
             foreach ($details['fedex_tracking'][$line->id] ?? [] as $index => $package) {
-                if ($package['number'] === $op->result['tracking'] && ($package['status'] ?? null) !== $status) {
-                    $details['fedex_tracking'][$line->id][$index]['status'] = $status;
+                if ($package['number'] !== $op->result['tracking']) {
+                    continue;
+                }
+                $updated = array_replace($package, ['status' => $status], $scan ? ['first_carrier_scan_at' => $scan] : []);
+                if ($updated !== $package) {
+                    $details['fedex_tracking'][$line->id][$index] = $updated;
                     $changed = true;
                 }
             }
@@ -534,7 +543,9 @@ class MarketplaceLabels
                 $this->check($op->status === 'purchased', 'Every parcel needs an active label before handoff.');
                 foreach ($lines as $line) {
                     if (isset($box['items'][$line->listing_id])) {
-                        $details['fedex_tracking'][$line->id][] = self::tracking($op->result['tracking'], $op->result['status']);
+                        $details['fedex_tracking'][$line->id][] = self::tracking(
+                            $op->result['tracking'], $op->result['status'], $op->result['first_carrier_scan_at'] ?? null
+                        );
                     }
                 }
                 $op->update(['status' => $op->result['status'] === 'delivered' ? 'delivered' : 'shipped']);

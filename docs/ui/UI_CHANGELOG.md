@@ -1,3 +1,7 @@
+## Maker & Basket · Invitation cards · December 22, 2026
+
+The maker and organizer QR cards now pair the code with a full-width signup button. Organizers see **Claim or create a market** before the optional demo. Claims still require verification. The browser checks exercise both cards, QR enlargement and the positions of the primary actions.
+
 ## Maker & Basket · Catalog photos and paid reels · December 22, 2026
 
 The product form loads its photo and save controls once on catalog pages. Refreshing a saved product no longer depends on a deferred script request. Paid production offers stay hidden on Maker & Basket, including the HQ booking shortcut. Makers can still publish their own videos and request ordinary advertising.

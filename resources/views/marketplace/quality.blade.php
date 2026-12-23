@@ -12,11 +12,11 @@
             <div><dt>Fulfilled orders</dt><dd>{{ $score['orders'] }} of 10</dd></div>
             <div><dt>Independent shoppers</dt><dd>{{ $score['shoppers'] }} of 5</dd></div>
             <div>
-                <dt>Ready on time <span class="mq-target">95% target</span></dt>
+                <dt>On time <span class="mq-target">· Goal 95%</span></dt>
                 <dd>{{ $score['timed'] && $score['timed'] === $score['orders'] ? floor(1000 * $score['onTime'] / $score['timed']) / 10 .'%' : 'Incomplete' }}</dd>
                 @if($score['orders'])
                     <dd class="mq-detail">
-                        @if($score['timed']){{ $score['onTime'] }} of {{ $score['timed'] }} ready by market opening.@endif
+                        @if($score['timed']){{ $score['onTime'] }} of {{ $score['timed'] }} on time.@endif
                         @if($score['orders'] > $score['timed'])
                             Timing unavailable for {{ $score['orders'] - $score['timed'] }} {{ Str::plural('order', $score['orders'] - $score['timed']) }}.
                         @endif
@@ -24,12 +24,15 @@
                     </dd>
                 @endif
             </div>
+            @if($score['shipped'])
+                <div><dt>Orders with tracking scans</dt><dd>{{ $score['carrierScanned'] }} of {{ $score['shipped'] }}</dd></div>
+            @endif
             <div><dt>Weeks with helpful replies</dt><dd>{{ $score['weeks'] }} of 3</dd></div>
         </dl>
         <details>
             <summary>What counts?</summary>
             <p>Each paid order from a signed-in shopper counts once after your items are fulfilled. We skip test orders, your team’s purchases, full refunds and orders under review.</p>
-            <p>We use the first ready time for every item at a market. Missing times, changed pickups and shipping leave the timing goal open.</p>
+            <p>Have every pickup ready by market opening. For shipping, FedEx must scan each package by the estimated ship date. Changed pickups or missing times leave the goal open.</p>
             <p>A week counts when the original poster likes your public reply in Community or Watch. Weeks start Monday in UTC.</p>
             <p>Reviews and ads have no effect. This preview gives no public badge or search boost.</p>
         </details>

@@ -152,6 +152,9 @@
                 @if(!in_array($op->result['status'],['unknown','pre_transit'],true))
                     <p>{{ ucfirst(str_replace('_',' ',$op->result['status'])) }}</p>
                 @endif
+                @if(in_array($op->status, ['shipped', 'delivered'], true))
+                    @include('marketplace.partials.first-carrier-scan', ['scanAt' => $op->result['first_carrier_scan_at'] ?? null])
+                @endif
             @endif
             @if(in_array($op->status,['purchased','shipped','delivered'],true))
                 @if($matches)

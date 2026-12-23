@@ -33,6 +33,8 @@ test('the field clock enforces one active job and reconciles idempotent breaks a
     $second = FieldServiceJob::query()->create(['tenant_id' => $tenant->id, 'assigned_user_id' => $employee->id, 'title' => 'Service call', 'status' => 'open', 'operational_status' => 'scheduled']);
     $clock = app(FieldServiceTimeClockService::class);
 
+    // Keep the first interval on the same whole-second clock as the stored timestamps.
+    $this->freezeSecond();
     $session = $clock->start($tenant, $employee, $first, '11111111-1111-4111-8111-111111111111');
     expect($clock->start($tenant, $employee, $first, '11111111-1111-4111-8111-111111111111')->id)->toBe($session->id)
         ->and($session->active_user_key)->toBe($employee->id);
@@ -71,6 +73,7 @@ test('employee timecard corrections retain the requested snapshot and return cor
     $manager->tenants()->attach($tenant->id, ['role' => 'manager', 'membership_active' => true]);
     $job = FieldServiceJob::query()->create(['tenant_id' => $tenant->id, 'assigned_user_id' => $employee->id, 'title' => 'Service correction', 'status' => 'open', 'operational_status' => 'active']);
     $clock = app(FieldServiceTimeClockService::class);
+    $this->freezeSecond();
     $session = $clock->start($tenant, $employee, $job, '12345678-3333-4333-8333-333333333333');
     $this->travel(2)->hours();
     $session = $clock->stop($tenant, $employee, '12345678-4444-4444-8444-444444444444');

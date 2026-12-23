@@ -24,6 +24,7 @@ for (const path of ['/platform/request-access', '/platform/demo']) {
 }
 
 test('public plan consultations and Enterprise pricing require a US business', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.route('**/*', route => {
         const request = route.request();
         return request.method() === 'GET' && new URL(request.url()).hostname === '127.0.0.1'
@@ -32,6 +33,8 @@ test('public plan consultations and Enterprise pricing require a US business', a
     await page.goto('/platform/contact');
     await expect(page.locator('[name=us_business]')).toHaveCount(0);
     for (const offer of ['solo', 'signature', 'enterprise']) {
+        const mobile = page.viewportSize()!.width < 500;
+        if (offer === 'enterprise' && mobile) await page.setViewportSize({ width: 320, height: 800 });
         await page.goto('/platform/contact?intent=walkthrough&offer=' + offer);
         const form = page.locator('.fb-contact-form');
         if (offer === 'enterprise') {
@@ -40,7 +43,6 @@ test('public plan consultations and Enterprise pricing require a US business', a
             await expect(form.locator('[name=source_page]')).toHaveValue('everbranch_walkthrough_enterprise');
             const submit = form.getByRole('button', { name: 'Request Enterprise pricing' });
             await expect(submit).toBeVisible();
-            if (page.viewportSize()!.width < 500) await page.setViewportSize({ width: 320, height: 800 });
             expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
             const box = (await submit.boundingBox())!;
             expect(box.height).toBeGreaterThanOrEqual(48);
@@ -52,7 +54,10 @@ test('public plan consultations and Enterprise pricing require a US business', a
         const confirmation = form.getByRole('checkbox', { name: 'My business is based in the United States.' });
         await expect(confirmation).not.toBeChecked();
         expect(await form.evaluate((element: HTMLFormElement) => element.checkValidity())).toBe(false);
-        await confirmation.check();
+        const confirmationLabel = form.getByText('My business is based in the United States.', { exact: true });
+        if (mobile) await confirmationLabel.tap();
+        else await confirmationLabel.click();
+        await expect(confirmation).toBeChecked();
         expect(await form.evaluate((element: HTMLFormElement) => element.checkValidity())).toBe(true);
     }
 });

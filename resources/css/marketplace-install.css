@@ -34,6 +34,9 @@ nav a:hover, .join:hover, .signin strong { text-decoration: underline; text-unde
 .demo-link:hover { text-decoration:underline; }
 .maker { border-top: 1px solid #dbd9c5; padding-top: 11px; }
 .join { font-size: 20px; color: #90461e; gap: 8px; }
+.actions .join { display: flex; justify-content: center; min-height: 52px; margin-bottom: 10px; padding: 10px; border-radius: 14px; background: #203c2a; color: #fffdf4; font-size: 1rem; }
+.actions .join:hover { background: #2f543e; text-decoration: none; }
+.claim-note { margin: 14px auto 0; color: #435849; font-size: 15px; text-wrap: balance; }
 .maker p { max-width: 30ch; margin: 0 auto; text-wrap: balance; color: #435849; }
 .signin { font-size: 15px; font-weight: 400; margin-top: 10px; }
 @media (max-height: 740px) and (max-width: 859px) {

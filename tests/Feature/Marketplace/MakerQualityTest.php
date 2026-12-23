@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Marketplace\Audit;
+use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\EventPickupLine;
 use App\Models\Marketplace\Identity;
@@ -192,7 +193,7 @@ it('shows unavailable timing reasons and keeps an order from being attached outs
     $other = $this->line->replicate()->fill(['maker_id' => 999, 'provider_line_gid' => 'other-maker-line', 'title' => 'Other maker item']);
     $other->save();
     $detail = $this->url.'/timing/'.$this->order->id;
-    $this->withSession($this->ownerSession)->get($detail)->assertOk()->assertSee('Shipping timing is outside this preview')->assertDontSee('Other maker item');
+    $this->withSession($this->ownerSession)->get($detail)->assertOk()->assertSee('No estimated ship date saved at checkout')->assertDontSee('Other maker item');
     $this->order->update(['group_key' => 'pickup:studio']);
     $this->get($detail)->assertOk()->assertSee('Shop pickup timing is outside this preview');
     qualityPickup($this->line);
@@ -261,4 +262,67 @@ it('uses only confirmed Shopify ready operations and never edits a payment opera
     expect(($this->snapshot)()['onTime'])->toBe(1);
     $this->actingAs($this->operator)->post($this->queue.'/'.$op->id, ['answer' => 'Wrong operation'])->assertNotFound();
     expect($op->fresh()->status)->toBe('completed');
+});
+
+it('uses the original ship date and a verified scan for every retained package before scoring timing', function () {
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-22 15:00 UTC'));
+    $checkout = Checkout::create(['uuid' => Str::uuid(), 'session_hash' => hash('sha256', 'shipping-quality'), 'provider' => 'stripe',
+        'group_key' => 'shipping', 'status' => 'paid', 'expires_at' => now(),
+        'paid_at' => '2026-12-17 22:00:00', 'snapshot' => ['lines' => []]]);
+    $this->order->update(['group_key' => 'shipping', 'checkout_id' => $checkout->id]);
+    $this->line->update(['tracking_number' => 'MAKER123', 'fulfilled_at' => now()->subHour()]);
+    expect(($this->snapshot)())->toMatchArray(['shipped' => 1, 'carrierScanned' => 0, 'timed' => 0]);
+    $this->withSession($this->ownerSession)->get($this->url)->assertOk()->assertSeeText('Orders with tracking scans')->assertSeeText('0 of 1');
+    ($this->fixture)($this->url, 'scan-before');
+
+    $packages = [$this->line->id => [
+        ['number' => '1234567890', 'status' => 'delivered', 'first_carrier_scan_at' => '2026-12-18T19:00:00+00:00'],
+        ['number' => '1234567892', 'status' => 'in_transit'],
+    ]];
+    $this->order->update(['fulfillment_details' => ['fedex_tracking' => $packages]]);
+    expect(($this->snapshot)())->toMatchArray(['shipped' => 1, 'carrierScanned' => 0, 'timed' => 0]);
+    $packages[$this->line->id][1]['first_carrier_scan_at'] = '2026-12-19T04:59:00+00:00';
+    $this->order->update(['fulfillment_details' => ['fedex_tracking' => $packages]]);
+    expect(($this->snapshot)())->toMatchArray(['shipped' => 1, 'carrierScanned' => 1, 'timed' => 0]);
+    $detail = $this->url.'/timing/'.$this->order->id;
+    $this->get($detail)->assertOk()->assertSeeText('No estimated ship date saved at checkout');
+    $estimate = ['version' => 1, 'weekdays' => 1, 'timezone' => 'America/New_York'];
+    $checkout->update(['snapshot' => ['lines' => [
+        ['maker_id' => $this->maker->id + 100, 'listing_id' => $this->line->listing_id, 'shipping_estimate' => ['weekdays' => 0] + $estimate],
+        ['maker_id' => $this->maker->id, 'listing_id' => $this->line->listing_id, 'shipping_estimate' => $estimate],
+    ]]]);
+    expect(($this->snapshot)())->toMatchArray(['shipped' => 1, 'carrierScanned' => 1, 'timed' => 1, 'onTime' => 1]);
+    $this->get($detail)->assertOk()->assertSeeText('Estimated ship date')->assertSeeText('Fri, Dec 18 EST')
+        ->assertSeeText('Last package scanned')->assertSeeText('Carrier scans confirm it shipped on time')
+        ->assertDontSee($this->buyer->email)->assertDontSee('1234567890');
+    ($this->fixture)($this->url, 'scan-after');
+    ($this->fixture)($this->url.'/timing', 'scan-orders');
+    ($this->fixture)($detail, 'scan-detail');
+    $asOf = \Carbon\CarbonImmutable::parse('2026-12-18 23:00 UTC');
+    expect(app(MakerQuality::class)->orderTiming($this->order->fresh(), collect([$this->line]), $asOf))->toBeNull();
+
+    $packages[$this->line->id][1]['first_carrier_scan_at'] = '2026-12-19T05:00:00+00:00';
+    $this->order->update(['fulfillment_details' => ['fedex_tracking' => $packages]]);
+    expect(($this->snapshot)())->toMatchArray(['timed' => 1, 'onTime' => 0]);
+    $this->get($detail)->assertOk()->assertSeeText('Carrier scanned a package after the estimated ship date');
+    $this->post($this->url, $this->payload + ['order_id' => $this->order->id])->assertRedirect($this->url);
+    $evidence = Operation::where('kind', MakerQuality::APPEAL)->sole()->payload['timing_order'];
+    expect($evidence['result'])->toBe('Late')->and($evidence['lines'][0]['state'])->toBe('shipping_late');
+    $packages[$this->line->id][1]['first_carrier_scan_at'] = '2026-12-17T21:59:59+00:00';
+    $this->order->update(['fulfillment_details' => ['fedex_tracking' => $packages]]);
+    expect(($this->snapshot)())->toMatchArray(['carrierScanned' => 0, 'timed' => 0, 'onTime' => 0]);
+});
+
+it('keeps review replies private when a shop changes owners before the answer', function () {
+    $this->withSession($this->ownerSession)->post($this->url, $this->payload)->assertRedirect($this->url);
+    $appeal = Operation::where('kind', MakerQuality::APPEAL)->sole();
+    Membership::where('identity_id', $this->vendor->id)->where('maker_id', $this->maker->id)->update(['active' => false]);
+    Membership::create(['identity_id' => $this->buyer->id, 'maker_id' => $this->maker->id, 'role' => 'owner', 'active' => true]);
+    $answer = 'This answer belongs to the previous owner.';
+    $this->actingAs($this->operator)->post($this->queue.'/'.$appeal->id, ['answer' => $answer])->assertRedirect($this->queue);
+    expect($appeal->refresh()->result['answer'])->toBe($answer);
+    $this->assertDatabaseMissing('marketplace_customer_notifications', ['kind' => MarketplaceNotifications::QUALITY_REVIEW]);
+    $this->get($this->url.'?review='.$appeal->id)->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->buyer->id])->get($this->url.'?review='.$appeal->id)->assertNotFound();
+    $this->get($this->url)->assertOk()->assertDontSeeText($answer);
 });

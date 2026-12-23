@@ -29,6 +29,8 @@ class MarketplaceNotifications
 
     public const MAKER_PAGE_APPROVED = 'maker_page_approved';
 
+    public const MAKER_INVITATION = 'maker_invitation';
+
     public const MAKER_BOOTH = 'maker_booth';
 
     public function __construct(private ConversationAlerts $conversationAlerts) {}
@@ -319,7 +321,8 @@ class MarketplaceNotifications
 
     public function makerInvited(Maker $maker, Market $market, int $auditId): void
     {
-        $this->notifyOwners($maker, 'invitation', (string) $auditId, 'Your shop was invited to '.$market->name.'.');
+        $this->notifyOwners($maker, self::MAKER_INVITATION, (string) $auditId,
+            'Your shop was invited to '.$market->name.' · '.$market->dateLabel().'.', subject: $market->id);
     }
 
     public function makerPageApproved(Maker $maker): void
@@ -426,7 +429,13 @@ class MarketplaceNotifications
 
     public function makerQualityAnswered(Operation $review): void
     {
-        $this->record((int) $review->payload['owner'], self::QUALITY_REVIEW, (string) $review->id, $review->id,
+        $owner = (int) $review->payload['owner'];
+        if (! Membership::where('maker_id', $review->subject_id)->where('identity_id', $owner)
+            ->where('active', true)->where('role', 'owner')->exists()) {
+            return;
+        }
+
+        $this->record($owner, self::QUALITY_REVIEW, (string) $review->id, $review->id,
             $review->subject_id, 'The team replied to your Top Maker review.');
     }
 
@@ -522,6 +531,11 @@ class MarketplaceNotifications
 
     private function deliveryKey(string $kind, string $event): string
     {
+        // Older invitations stored the shop as the subject. Keep their replay key across the upgrade.
+        if ($kind === self::MAKER_INVITATION) {
+            $kind = 'invitation';
+        }
+
         return hash('sha256', $kind.':'.$event);
     }
 

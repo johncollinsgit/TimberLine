@@ -371,16 +371,22 @@ export async function checkPlanTrajectory({context, origin, width, engine, datab
   await page.emulateMedia({reducedMotion:'no-preference'});
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.tr-workspace'),'::after').animationName), 'tr-page-sheen');
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.tr-workspace'),'::after').pointerEvents), 'none');
+  await page.emulateMedia({reducedMotion:'reduce'});
   assert.equal(requests.filter(request => request.path.endsWith('/dashboard')).length, 0, 'Direct household Plan stays on its authorized lightweight context');
   assert.equal(requests.filter(request => request.path.endsWith('/debt-scenarios')).length, 0, 'Monthly Plan only loads its own report');
   const accountId = planContext.account_options[0].id;
   await page.goto(origin + '/trajectory?tab=debt&account_id=' + accountId);
+  await expect(page.locator('#tr-content')).toHaveAttribute('aria-busy', 'false');
   await expect(page.getByText('Household debt uses all accounts', {exact:true})).toBeVisible();
   await expect(page.locator('.pt-debt-section,[data-tab="debt"]:visible')).toHaveCount(0);
   assert.equal(requests.filter(request => request.path.endsWith('/debt-scenarios')).length, 0, 'An account filter cannot request household debt');
-  const cleared = responseFor(page, 'debt-scenarios', 'POST');
-  await page.getByRole('button', {name:'Show all accounts'}).click();
-  assert.ok((await cleared).ok());
+  const allAccounts = page.getByRole('button', {name:'Show all accounts', exact:true});
+  await allAccounts.scrollIntoViewIfNeeded();
+  const [cleared] = await Promise.all([
+    responseFor(page, 'debt-scenarios', 'POST'),
+    allAccounts.click(),
+  ]);
+  assert.ok(cleared.ok());
   await expect(page.locator('.pt-debt-section')).toBeVisible();
   assert.equal(new URL(page.url()).searchParams.has('account_id'), false);
   const spaces = await page.locator('#trajectory').evaluate(node => JSON.parse(node.dataset.spaces));

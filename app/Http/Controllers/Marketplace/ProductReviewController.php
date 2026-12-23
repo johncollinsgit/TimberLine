@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\ProductReview;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\MemberSession;
 use App\Services\Marketplace\OrderSupportReceipt;
 use App\Services\Marketplace\ProductReviews;
@@ -70,6 +71,12 @@ class ProductReviewController extends Controller
         $review = $data['entry']['review'] ?? null;
         $product = $review?->status === 'published' && ProductReview::visibleTo($member)->whereKey($review->id)->exists()
             ? $review->listing : null;
+        $notice = $request->session()->pull('opened_review_notice');
+        $returnNotice = $review && ($notice['buyer'] ?? null) === $member->id && ($notice['review'] ?? null) === $review->id
+            && app(MarketplaceNotifications::class)->alerts($member)
+                ->where('kind', MarketplaceNotifications::PRODUCT_REVIEW_DECISION)
+                ->where('event_key', $notice['key'])->where('subject_id', $review->id)->exists()
+            ? $notice : null;
         $canRevise = $data['entry']['canRevise'] ?? false;
         $correcting = $canRevise && $request->boolean('edit');
         $revision = $canRevise ? ($review->latestDecision?->id ?? 0) : null;
@@ -78,6 +85,7 @@ class ProductReviewController extends Controller
             'product' => $product,
             'draft' => $review ? null : $this->reviews->draft($member, $lineId),
             'supportReference' => $support->reference($member, $orderId, $lineId),
+            'returnNotice' => $returnNotice,
             'correcting' => $correcting,
             'revision' => $revision,
             'draftKey' => hash_hmac('sha256', 'product-review:'.$member->id.':'.$orderId.':'.$lineId, config('app.key')),

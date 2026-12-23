@@ -155,7 +155,7 @@ final class ReturnReport
             }
             $counts['fulfilled']++;
             // A carrier scan cannot establish readiness at a market.
-            $ready = $marketPickup ? $this->quality->orderTiming($kept) : null;
+            $ready = $marketPickup ? $this->quality->orderTiming($order, $kept, $end) : null;
             if ($ready !== null) {
                 $counts['timed']++;
                 $counts['onTime'] += (int) $ready;

@@ -136,6 +136,10 @@ class MakerDeliveryController extends Controller
                     break;
                 case 'origin':
                     abort_unless($setup['shipping'], 422);
+                    $zone = $request->validate(['shipping_timezone' => ['sometimes', 'nullable', Rule::in(array_keys(MakerShippingSetup::SHIPPING_ZONES))]]);
+                    if (array_key_exists('shipping_timezone', $zone)) {
+                        $setup['shipping_timezone'] = $zone['shipping_timezone'];
+                    }
                     $setup['origin'] = $this->address($request, 'origin');
                     $setup['return'] = $request->boolean('use_return') ? $this->address($request, 'return') : $setup['origin'];
                     $next['step'] = 'boxes';

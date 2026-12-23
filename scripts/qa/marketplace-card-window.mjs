@@ -162,6 +162,10 @@ async function check(engine, browser, width) {
         if (screen.startsWith('saved') && url.pathname === new URL(savedUrl).pathname && request.headers().accept === 'application/json') {
             return route.fulfill({status:resumeStatus,json:resumeStatus === 200 ? {finished:false,card_state:'card_ready'} : {}});
         }
+        if (screen === 'return-once' && request.isNavigationRequest()) {
+            if (url.pathname === '/cart') return route.fulfill({contentType:'text/html',body:html('resume-once')});
+            if (url.href === resumeUrl) return route.fulfill({contentType:'text/html',body:html('resume-entry')});
+        }
         if (screen === 'saved' && url.pathname === '/cart') {
             return route.fulfill({contentType:'text/html',body:'<h1>Shopping bag</h1>'});
         }
@@ -571,6 +575,23 @@ async function check(engine, browser, width) {
     assert(await pay.isEnabled());
     assert.equal(pilotChecks, recoveryChecks+1);
     assert(!await page.evaluate(() => window.invalidCardOptions));
+    const resumeUrl = html('resume-entry').match(/id="mm-refresh" action="([^"]+)\/refresh\?payment=one-time"/)?.[1] + '?payment=one-time';
+    assert.equal(new URL(resumeUrl).origin, origin);
+    screen = 'return-once';
+    testWallet = null;
+    failSavedCard = false;
+    cardUnavailable = false;
+    const postCount = posts.length;
+    await page.goto(origin+'/cart');
+    const resumeOneTime = page.getByRole('link',{name:'Resume checkout',exact:true});
+    assert.equal(await resumeOneTime.getAttribute('href'), resumeUrl);
+    await resumeOneTime.click();
+    await page.waitForURL(resumeUrl);
+    await page.getByText('Enter a card for this order. Saving is off.',{exact:true}).waitFor();
+    assert.ok(await page.getByRole('link',{name:'Try saved cards again'}).isVisible());
+    assert.equal(posts.length,postCount);
+    assert.equal(await page.evaluate(() => window.walletTest.confirmations),0);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1));
     assert.deepEqual(errors, []);
     await context.close();
 }
