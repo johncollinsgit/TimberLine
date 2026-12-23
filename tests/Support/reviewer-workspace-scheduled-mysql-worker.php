@@ -33,7 +33,12 @@ final class ReviewerWorkspaceScheduledMySqlWorker
             self::configure($input['digest']);
             $connection = (int) \Illuminate\Support\Facades\DB::selectOne('SELECT CONNECTION_ID() AS id')->id;
             $barrier = getenv('ENTERPRISE_RUNTIME_ROOT').'/barrier';
-            file_put_contents($barrier.'/ready-'.$input['worker'], (string) $connection);
+            $ready = $barrier.'/ready-'.$input['worker'];
+            // Publish the connection ID atomically so the observer cannot read an empty ready file.
+            $connectionId = (string) $connection;
+            if (file_put_contents($ready.'.tmp', $connectionId) !== strlen($connectionId) || ! rename($ready.'.tmp', $ready)) {
+                throw new RuntimeException('Could not publish the worker connection ID.');
+            }
             $until = microtime(true) + 15;
             while (! is_file($barrier.'/go-'.$input['worker']) && microtime(true) < $until) {
                 usleep(10000);

@@ -28,6 +28,8 @@ if (config('marketplace.host')) {
     Route::domain(config('marketplace.host'))->middleware(MarketplacePublicHost::class)->name('marketplace.public.')->group(function (): void {
         Route::get('/', [StorefrontController::class, 'home'])->name('home');
         Route::get('/stories', [StorefrontController::class, 'index'])->name('stories');
+        Route::post('/stories/town', [\App\Http\Controllers\Marketplace\CustomerProfileController::class, 'saveTown'])
+            ->middleware('throttle:12,1,mm-following-town')->name('stories.town');
         Route::get('/api/v1/browse', [\App\Http\Controllers\Marketplace\GuestBrowseController::class, '__invoke'])->middleware('throttle:90,1,mm-browse')->name('guest.browse');
         Route::get('/market-feed', [\App\Http\Controllers\Marketplace\MarketController::class, 'feed'])->name('market-feed');
         Route::get('/makers', [StorefrontController::class, 'makers'])->name('makers');
@@ -260,9 +262,11 @@ if (config('marketplace.host')) {
             ->whereNumber('id')->middleware('throttle:30,1,mm-shop-again')->name('account.shop-again');
         Route::prefix('/account/orders/{orderId}/lines/{lineId}/review')->whereNumber(['orderId', 'lineId'])->group(function () {
             Route::get('/', [ProductReviewController::class, 'show'])->name('reviews.show');
+            Route::post('/draft', [ProductReviewController::class, 'saveDraft'])->middleware('throttle:20,1,mm-review-draft')->name('reviews.draft');
             Route::post('/', [ProductReviewController::class, 'store'])->middleware('throttle:12,1,mm-review')->name('reviews.store');
             Route::delete('/', [ProductReviewController::class, 'withdraw'])->middleware('throttle:12,1,mm-withdraw')->name('reviews.withdraw');
         });
+        Route::get('/account/reviews', [ProductReviewController::class, 'index'])->name('reviews.index');
         Route::get('/account/reviews/{review}', [ProductReviewController::class, 'manage'])->whereNumber('review')->name('reviews.manage');
         Route::post('/product-reviews/{review}/report', [ProductReviewController::class, 'report'])->whereNumber('review')->middleware('throttle:12,1,mm-report-review')->name('reviews.report');
         Route::get('/sell', [MakerController::class, 'index'])->name('sell');

@@ -20,6 +20,7 @@
         </details>
     @endif
     <div class="market-social-posts">
+        @php($storyDates = app(\App\Services\Marketplace\StudioStories::class)->feedDates($posts))
         @forelse($posts as $entry)
             @include('marketplace.community.entry')
         @empty

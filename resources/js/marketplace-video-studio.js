@@ -125,6 +125,7 @@ export function mountVideoStudio(form) {
             if (!fields.title.value.trim() || fields.title.value === autoTitle) {
                 autoTitle = selected.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 160);
                 fields.title.value = autoTitle;
+                fields.title.dispatchEvent(new Event('input', {bubbles: true}));
             }
             refresh();
         });
@@ -160,7 +161,7 @@ export function mountVideoStudio(form) {
         if (value.length > 5000) return warn('Shorten the description before adding another chapter.');
         fields.description.value = value;
         input.value = '';
-        refresh();
+        fields.description.dispatchEvent(new Event('input', {bubbles: true}));
     });
     if (fields.remove_cover.value === '1') cover.hidden = true;
     remove.hidden = cover.hidden;
@@ -173,6 +174,7 @@ export function mountVideoStudio(form) {
         fields.cover.value = '';
         fields.remove_cover.value = '1';
         coverNote.textContent = 'An automatic frame will be used.';
+        fields.cover.dispatchEvent(new Event('change', {bubbles: true}));
     }
     remove.addEventListener('click', clearCover);
     async function thumbnail(file) {

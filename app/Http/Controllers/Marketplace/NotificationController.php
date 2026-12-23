@@ -7,6 +7,10 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
+use App\Models\Marketplace\ProductReview;
+use App\Services\Marketplace\ConversationSignIn;
+use App\Services\Marketplace\MakerCircles;
+use App\Services\Marketplace\MakerCommunity;
 use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
@@ -33,14 +37,15 @@ class NotificationController extends Controller
     {
         $identity = $access->identity($request);
         if (! $identity) {
-            return redirect()->route('marketplace.public.account');
+            return app(ConversationSignIn::class)->start($request, 'alerts');
         }
 
         $messages = $request->boolean('messages');
-        $items = $notifications->inbox($identity)
+        $items = $notifications->alerts($identity)
             ->when($messages, fn ($q) => $q->whereIn('kind', MarketplaceNotifications::MESSAGES))
             ->orderByDesc('created_at')->orderByDesc('event_key')->paginate(20)->withQueryString();
 
+        $storyAlerts = $notifications->storyDiscussions($identity, $items->getCollection());
         $videoAlerts = $notifications->videoDiscussions($identity, $items->getCollection());
 
         $chatShops = $items->getCollection()->map(fn ($item) => match ($item->kind) {
@@ -82,6 +87,9 @@ class NotificationController extends Controller
         $boothLines = $items->getCollection()->where('kind', 'pickup_booth')->pluck('subject_id');
         $boothOrders = $boothLines->isEmpty() ? [] : OrderLine::whereKey($boothLines)
             ->whereIn('order_id', Order::forBuyer($identity)->where('test_mode', false)->select('id'))->pluck('order_id', 'id');
+        $reviewIds = $items->getCollection()->where('kind', MarketplaceNotifications::PRODUCT_REVIEW_DECISION)->pluck('subject_id');
+        $reviewUpdates = $reviewIds->isEmpty() ? collect() : ProductReview::decidedFor($identity)->whereKey($reviewIds)
+            ->with('line.order.checkout')->get(['id', 'order_line_id'])->keyBy('id');
 
         // A date can be canceled after a booth alert was sent. Recheck the visible dates together.
         $boothDates = $items->getCollection()->where('kind', MarketplaceNotifications::MAKER_BOOTH)->pluck('subject_id');
@@ -93,8 +101,9 @@ class NotificationController extends Controller
         }
 
         $study = app(ReturnStudy::class)->choice($identity);
+        $circleAlerts = app(MakerCircles::class)->noticeTargets($identity, $items->getCollection(), app(MakerCommunity::class));
 
-        return response()->view('marketplace.notifications', compact('study', 'identity', 'videoAlerts', 'items', 'messages', 'shops', 'products', 'boothOrders', 'canceledBooths'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.notifications', compact('study', 'identity', 'storyAlerts', 'circleAlerts', 'videoAlerts', 'items', 'messages', 'shops', 'products', 'boothOrders', 'canceledBooths', 'reviewUpdates'))->header('Cache-Control', 'private, no-store');
     }
 
     public function study(Request $request, MarketplaceAccess $access, ReturnStudy $study)
@@ -189,11 +198,43 @@ class NotificationController extends Controller
         ], 303)->withFragment('message-'.$params['message']);
     }
 
+    public function openCircle(Request $request, MarketplaceAccess $access, MarketplaceNotifications $notifications, MakerCircles $circles, MakerCommunity $social, string $key)
+    {
+        $identity = $access->identity($request) ?? abort(403);
+        $page = $request->validate(['page' => 'nullable|integer|min:1|max:10000'])['page'] ?? 1;
+        $query = $notifications->inbox($identity)->where('event_key', $key)->where('kind', 'social_circle');
+        $notice = (clone $query)->first() ?? abort(404);
+        $target = $circles->noticeTargets($identity, collect([$notice]), $social)->get($key);
+        if (! $target) {
+            return to_route('marketplace.public.account.notifications', ['page' => $page > 1 ? $page : null], 303)
+                ->with('status', 'This circle invitation or membership is no longer available.');
+        }
+        $query->whereNull('read_at')->update(['read_at' => now()]);
+
+        return to_route('marketplace.public.social.circle', ['id' => $target['id'], 'alerts_page' => $page], 303)
+            ->withFragment($target['anchor']);
+    }
+
+    public function openProductReview(Request $request, MarketplaceAccess $access, MarketplaceNotifications $notifications, string $key)
+    {
+        $identity = $access->identity($request) ?? abort(403);
+        $notice = $notifications->inbox($identity)->where('kind', MarketplaceNotifications::PRODUCT_REVIEW_DECISION)->where('event_key', $key);
+        $id = $notice->value('subject_id');
+        $line = $id ? ProductReview::decidedFor($identity)->with('line:id,order_id')->find($id)?->line : null;
+        if (! $line) {
+            return to_route('marketplace.public.account.notifications', [], 303)->with('status', 'This review is no longer available.');
+        }
+
+        $notice->whereNull('read_at')->update(['read_at' => now()]);
+
+        return to_route('marketplace.public.reviews.show', [$line->order_id, $line->id], 303);
+    }
+
     public function read(Request $request, MarketplaceAccess $access, MarketplaceNotifications $notifications, ?string $key = null)
     {
         $identity = $access->identity($request);
         abort_unless($identity, 403);
-        $query = $notifications->inbox($identity);
+        $query = $notifications->alerts($identity);
         if ($request->boolean('messages')) {
             $query->whereIn('kind', MarketplaceNotifications::MESSAGES);
         }

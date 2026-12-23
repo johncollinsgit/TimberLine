@@ -2,6 +2,7 @@
 
 namespace App\Services\Marketplace;
 
+use App\Models\Marketplace\ChannelVariant;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
@@ -27,10 +28,13 @@ final class ConversationProducts
         $store = app(MarketplaceAccess::class)->store();
         $cards = [];
         $ids = [];
+        $selections = [];
         $goods = [];
         foreach (array_unique($keys) as $key) {
             if (preg_match('/^listing:([1-9][0-9]{0,18})$/D', $key, $match)) {
                 $ids[] = $match[1];
+            } elseif (preg_match('/^selection:([1-9][0-9]{0,17})$/D', $key, $match)) {
+                $selections[] = $match[1];
             } elseif (str_starts_with($key, 'good:')) {
                 $goods[$key] = true;
             }
@@ -49,6 +53,20 @@ final class ConversationProducts
             foreach ($listings as $item) {
                 $card('listing:'.$item->id, $item->title, $item->variant_label, $item->price_cents, false,
                     $item->images[0] ?? null, route('marketplace.public.product', $item->slug));
+            }
+        }
+        if ($selections) {
+            $options = ChannelVariant::publiclyVisible()->where('maker_id', $maker->id)->whereKey($selections)
+                ->when($lock, fn ($q) => $q->lockForUpdate())->get(['id', 'title', 'snapshot']);
+            foreach ($options as $option) {
+                $snapshot = $option->snapshot;
+                $price = $snapshot['price_cents'] ?? null;
+                if (! ($snapshot['available'] ?? false) || ! is_int($price) || $price < 0 || blank($option->title)) {
+                    continue;
+                }
+                $finish = $snapshot['option'] ?? null;
+                $card('selection:'.$option->id, $option->title, $finish === 'Default Title' ? null : $finish, $price, false,
+                    $snapshot['photo'] ?? null, route('marketplace.public.selected-catalog.visit', $option->id));
             }
         }
         if ($goods) {

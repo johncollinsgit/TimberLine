@@ -20,7 +20,7 @@ class CommunityReviewController extends Controller
     public function index(Request $request)
     {
         $filter = $request->validate(['filter' => 'nullable|in:pending,reported,published'])['filter'] ?? 'pending';
-        $entries = CommunityEntry::with('photo')
+        $entries = CommunityEntry::with(['photo', 'question' => fn ($question) => $question->visible()->with('photo')])
             ->when($filter === 'reported', fn ($q) => $q->whereNotNull('reported_at')->where('status', 'published'), fn ($q) => $q->where('status', $filter))
             ->latest('id')->paginate(20)->withQueryString();
 
@@ -36,7 +36,7 @@ class CommunityReviewController extends Controller
             ->pluck('profile_revision', 'identity_id');
 
         $productReviews = config('marketplace.product_reviews') ? ProductReview::with([
-            'listing.maker', 'reports' => fn ($q) => $q->whereNull('resolved_at'),
+            'listing.maker', 'latestDecision', 'reports' => fn ($q) => $q->whereNull('resolved_at'),
         ])->when($filter === 'reported', fn ($q) => $q->where('status', 'published')
             ->whereHas('reports', fn ($reports) => $reports->whereNull('resolved_at')), fn ($q) => $q->where('status', $filter))
             ->oldest('id')->paginate(12, ['*'], 'product_page')->withQueryString() : null;
@@ -98,6 +98,11 @@ class CommunityReviewController extends Controller
                         $parent = CommunityEntry::visible()->whereNull('parent_id')->find($item->parent_id);
                         abort_if(! $parent || \App\Services\Marketplace\VideoComments::blocked($item->identity_id, $parent->identity_id),
                             409, 'The original post is unavailable.');
+                        if ($item->reply_to_id) {
+                            abort_unless(CommunityEntry::visible()->forParticipant($owner)
+                                ->where('parent_id', $item->parent_id)->whereNull('reply_to_id')
+                                ->lockForUpdate()->find($item->reply_to_id), 409, 'The comment is unavailable.');
+                        }
                     }
                 }
                 $item->update(['status' => $action === 'approve' ? 'published' : 'rejected', 'published_at' => $action === 'approve' ? now() : null, 'reviewed_by' => $request->user()->id]);

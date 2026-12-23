@@ -75,7 +75,7 @@ for (const [engine,width] of [[webkit,320],[webkit,390],[chromium,1440]]) {
         await page.goBack();
         await invite.click();
         const posted = page.waitForRequest(request => request.method() === 'POST' && request.isNavigationRequest());
-        await page.getByRole('button',{name:'Accept public membership as Jess Harper'}).click();
+        await page.locator('form.circle-membership').filter({hasText:'Jess Harper'}).getByRole('button',{name:'Accept invitation',exact:true}).click();
         assert.match((await posted).postData(), /(?:^|&)action=accept(?:&|$)/);
         await expect(page.getByText('Member · Jess Harper',{exact:true})).toBeVisible();
         await page.goto(hub+'#circles');

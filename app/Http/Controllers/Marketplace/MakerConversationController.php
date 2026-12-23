@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerMessage;
+use App\Services\Marketplace\ConversationAlerts;
 use App\Services\Marketplace\ConversationProducts;
+use App\Services\Marketplace\ConversationSignIn;
 use App\Services\Marketplace\MakerCommunity;
 use App\Services\Marketplace\MakerConversations;
 use App\Services\Marketplace\MakerFollows;
@@ -20,7 +22,7 @@ use Illuminate\Validation\ValidationException;
 
 class MakerConversationController extends Controller
 {
-    public function __construct(private MarketplaceAccess $access, private MakerConversations $conversations) {}
+    public function __construct(private MarketplaceAccess $access, private MakerConversations $conversations, private ConversationAlerts $alerts) {}
 
     private function inboxOwner(Request $request, int $id): Maker
     {
@@ -72,7 +74,9 @@ class MakerConversationController extends Controller
 
     public function inbox(Request $request)
     {
-        $shopper = $this->shopper($request);
+        if (! $shopper = $this->access->identity($request)) {
+            return app(ConversationSignIn::class)->start($request, 'inbox');
+        }
         if ($request->boolean('new')) {
             return $this->findMaker($request, $shopper);
         }
@@ -115,7 +119,11 @@ class MakerConversationController extends Controller
 
     public function shopperThread(Request $request, int $id)
     {
-        $shopper = $this->shopper($request);
+        if (! $shopper = $this->access->identity($request)) {
+            abort_if($request->hasAny(['bring_item', 'product']), 403);
+
+            return app(ConversationSignIn::class)->start($request, 'shopper', $id);
+        }
         $maker = Maker::findOrFail($id);
         $thread = $this->conversations->pair($shopper->id, $id)->first();
         $follow = $this->conversations->follow($shopper->id, $id)->first();
@@ -134,7 +142,11 @@ class MakerConversationController extends Controller
             $key = $request->query('product');
             abort_unless($follow && ! $thread?->stopped_at && $marketRequest === null && is_string($key) && mb_strlen($key) <= 200
                 && $this->conversations->contactable($maker, $shopper), 404);
-            $question = app(ConversationProducts::class)->preview($shopper, $maker, $key) ?? abort(404);
+            $question = app(ConversationProducts::class)->preview($shopper, $maker, $key);
+            if (! $question) {
+                abort_unless(preg_match('/^selection:[1-9][0-9]{0,17}$/D', $key), 404);
+                $question = [];
+            }
         }
 
         return $this->thread($shopper, $maker, $shopper->id, $thread, false, $follow, $marketRequest, $question);
@@ -150,7 +162,12 @@ class MakerConversationController extends Controller
             if ($request->has('product')) {
                 $key = $request->validate(['product' => 'required|string|max:200'])['product'];
                 abort_if($this->conversations->pair($shopper->id, $id)->whereNotNull('stopped_at')->exists(), 404);
-                abort_unless(app(ConversationProducts::class)->preview($shopper, $maker, $key), 404);
+                if (! app(ConversationProducts::class)->preview($shopper, $maker, $key)) {
+                    abort_unless(preg_match('/^selection:[1-9][0-9]{0,17}$/D', $key), 404);
+
+                    return redirect()->route('marketplace.public.maker', ['slug' => $maker->slug, 'section' => 'products'])
+                        ->with('status', 'That option is unavailable. No question was sent.');
+                }
                 $params['product'] = $key;
             }
             app(MakerFollows::class)->follow($shopper, $maker);
@@ -168,6 +185,9 @@ class MakerConversationController extends Controller
                 $references = app(ConversationProducts::class);
                 $item = $references->preview($shopper, $maker, $data['product'], true);
                 if (! $item || ! hash_equals($item['stamp'], $data['stamp'])) {
+                    if ($item) {
+                        request()->session()->flash('review_product', $item['stamp']);
+                    }
                     throw ValidationException::withMessages(['product' => 'The item changed. Review it before sending your question.']);
                 }
                 if ($references->sourceClip($shopper, $maker, $item, $data['clip_source'] ?? null)) {
@@ -224,6 +244,9 @@ class MakerConversationController extends Controller
 
     public function makerThread(Request $request, int $id, int $threadId)
     {
+        if (! $this->access->identity($request)) {
+            return app(ConversationSignIn::class)->start($request, 'maker', $id, $threadId);
+        }
         $maker = $this->inboxOwner($request, $id);
         $thread = $this->ownedThread($id, $threadId);
         $follow = $this->conversations->follow($thread->identity_id, $id)->first();
@@ -242,7 +265,15 @@ class MakerConversationController extends Controller
 
     private function act(Request $request, int $shopper, int $maker, bool $fromMaker): void
     {
-        if ($request->validate(['action' => 'required|in:send,stop'])['action'] === 'stop') {
+        $action = $request->validate(['action' => 'required|in:send,stop,alerts'])['action'];
+        if ($action === 'alerts') {
+            $muted = (bool) $request->validate(['muted' => 'required|boolean'])['muted'];
+            $thread = $this->conversations->pair($shopper, $maker)->first() ?? abort(404);
+            $this->alerts->setMuted($this->shopper($request), $fromMaker, $maker, $thread->id, $muted);
+
+            return;
+        }
+        if ($action === 'stop') {
             abort_unless($this->conversations->pair($shopper, $maker)->exists(), 404);
             $this->conversations->stop($shopper, $maker);
 
@@ -259,6 +290,11 @@ class MakerConversationController extends Controller
     {
         $references = app(ConversationProducts::class);
         $questionId = $thread && ! $fromMaker && ! request()->has('message') ? request()->integer('question') : 0;
+        // Older product links used message for the shopper's own question. Resolve
+        // only verified product questions in this thread, never a notification.
+        if ($thread && ! $fromMaker && request()->has('message') && ! request()->hasAny(['alerts', 'question', 'reply'])) {
+            $questionId = request()->integer('message');
+        }
         $questionFocus = $questionId && $references->question($maker->id, $thread->id, $questionId) ? $questionId : null;
         $replyRequested = $thread && ! $fromMaker && request()->has('reply') && ! request()->hasAny(['message', 'question']);
         $linkedReply = $replyRequested ? request()->integer('reply') : 0;
@@ -271,8 +307,7 @@ class MakerConversationController extends Controller
         }
         $name = app(MakerCommunity::class)->names('person', [$shopper])->get($shopper);
         $displayName = $name && ($follow?->share_name ?? false) ? $name : 'Private shopper';
-        $canSend = ! $thread?->stopped_at && $maker->status === 'approved' && $follow
-            && Identity::whereKey($shopper)->where('active', true)->exists();
+        $canSend = ! $thread?->stopped_at && $follow && $this->conversations->canExchange($shopper, $maker->id);
 
         $products = $thread ? $references->forMessages($maker, $thread->id, $messages->pluck('id')) : [];
         $source = ! $fromMaker && $focused ? ($products[$focused] ?? null) : null;
@@ -283,6 +318,7 @@ class MakerConversationController extends Controller
         $questions = $thread && ! $fromMaker ? $messages->getCollection()
             ->filter(fn ($message) => ! $message->from_maker && isset($products[$message->id]))->pluck('id')->all() : [];
         $latestReplies = $questions ? $references->latestReplies($maker->id, $thread->id, $questions) : [];
+        $alertsMuted = $thread && $this->alerts->muted($reader, $fromMaker, $maker->id, $thread->id);
         $replyId = $fromMaker && $canSend ? request()->integer('reply_to') : 0;
         $reply = $replyId ? $references->question($maker->id, $thread->id, $replyId) : null;
 
@@ -292,7 +328,7 @@ class MakerConversationController extends Controller
         ];
 
         $replyUnavailable = $replyRequested && ! $replyFocus;
-        $response = $this->page('maker-conversation', compact('maker', 'thread', 'fromMaker', 'follow', 'messages', 'name', 'displayName', 'canSend', 'marketRequest', 'question', 'products', 'focused', 'alertFilters', 'questionFocus', 'reply', 'replyId', 'latestReplies', 'replyFocus', 'replyUnavailable', 'sourceClip'));
+        $response = $this->page('maker-conversation', compact('maker', 'thread', 'fromMaker', 'follow', 'messages', 'name', 'displayName', 'canSend', 'marketRequest', 'question', 'products', 'focused', 'alertFilters', 'questionFocus', 'reply', 'replyId', 'latestReplies', 'replyFocus', 'replyUnavailable', 'sourceClip', 'alertsMuted'));
 
         // The ordinary product question uses a same-origin referrer for its same-tab video return.
         return $focused || $replyRequested ? $response->header('Referrer-Policy', 'no-referrer') : $response;

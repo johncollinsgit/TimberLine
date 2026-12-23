@@ -1,10 +1,18 @@
+## Maker & Basket · Catalog photos and paid reels · December 22, 2026
+
+The product form loads its photo and save controls once on catalog pages. Refreshing a saved product no longer depends on a deferred script request. Paid production offers stay hidden on Maker & Basket, including the HQ booking shortcut. Makers can still publish their own videos and request ordinary advertising.
+
 ## Maker & Basket · First product and invitations · December 22, 2026
 
 Submitting a saved draft reloads its current review status even when the browser stays on the same product. The save button remains locked through that transition. Invitations describe what a maker or an organizer can do when they scan.
 
+## Maker & Basket · Return visits and verified fulfillment · December 22, 2026
+
+The opt-in study includes Community visits. The order panel measures verified fulfillment against cleared orders with paid items remaining. Refund and problem rates include paid orders under review. Pickup timing uses the original market window.
+
 ## Maker & Basket · Business performance and video inquiries · December 22, 2026
 
-HQ separates current shop and market records from direct orders and commission for the selected period. Unverified figures stay labelled. Advertise links to the Evergrove video packages and preserves the referring page on submitted inquiries.
+HQ separates current shop and market records from direct orders and commission for the selected period. Unverified figures stay labelled. Existing Evergrove video inquiries retain the referring page while the offer is paused.
 
 ## Maker & Basket · Pickup shortcut · December 22, 2026
 
@@ -18,9 +26,33 @@ An empty bag can open a shopper’s saved products or return to a maker from a f
 
 New shops have a dedicated view. Shoppers can use their saved town and see new shops to try after a sparse search. Phone cards use two columns, real maker photos where available, and clear shop and follow buttons.
 
+## Maker & Basket · Answer a video question · December 21, 2026
+
+A shop owner can choose **Reply as maker** on a Short or longer video. Check the quoted question and shop name, or switch to Yourself. Close one reply and start another without carrying over text or consent. **Resume reply** brings the draft back while the page stays open. Sending keeps the player in place.
+
+## Maker & Basket · Product pickup choices
+
+Compare studio and market pickup beside the product price. A market pickup shows when checkout closes. **Request only** marks a pickup that requires maker approval or a private request to see the item. Requests use their own actions and review steps. Expired pickup choices drop off the product page.
+
+## Maker & Basket · Resume a Studio upload · December 22, 2026
+
+Use **Pause upload** to stop a transfer and **Resume upload** to continue from the last verified part. If sign-in expires, keep the editor open, open **Sign in (new tab)** and choose **Retry upload**. Use **Download recording** to save a local copy before leaving Studio.
+
+## Maker & Basket · Community posts and market dates · December 22, 2026
+
+On supported phones, **Camera** prepares the photo before submission. If sign-in expires, reopen the draft in the same tab to recover the photo and description. Makers can link a published Short or video alongside a product and a confirmed market.
+
+Organizers can use **Post update** when a date is canceled. Earlier posts show the cancellation in place of booth directions. A past market page offers **Next market** when there’s a matching public date.
+
 ## Maker & Basket · Blocking a profile · December 21, 2026
 
 Use **Profile options** on a shopper’s page to block them. A private shopper can do this without setting a public name. **Friends** lists profiles you blocked and lets you unblock them. Threads and Shorts show only the comments available to the signed-in viewer. Counts, badges and links follow that same rule.
+
+## Maker & Basket · Reply to a Community comment · December 21, 2026
+
+- Reply opens the existing composer below a question and shows the public recipient. Cancel keeps the draft.
+- Only show Public name when posting personally. A maker or organizer uses the selected page name.
+- The shopper can open the published answer from Alerts and follow the name link back to the exact question.
 
 ## Maker & Basket · Return from a Shopify checkout · December 21, 2026
 
@@ -38,9 +70,17 @@ After closing, use **Write a recap** on the organizer dashboard. A shopper can r
 
 Open Saved, Liked or Top 8 directly. Each product links to its maker below the price. The private maker list shows its sharing status before the rankings and keeps the share and revoke controls together. The shared page omits private product choices and editing controls.
 
+## Maker & Basket · Shop a post · December 21, 2026
+
+**Link a product** now opens a searchable list with thumbnail, finish and price. Makers can change or remove the selection before review. Shoppers see the current price and **View product** on the post. If that option sells out, the post offers the maker’s shop.
+
 ## Maker & Basket · Returning to checkout · December 21, 2026
 
 An idle checkout linked to a Stripe customer hides the order summary, email and payment controls when you leave the tab. Returning rechecks the signed-in buyer and the existing checkout. A connection problem offers **Try again** and **Back to bag**. Trying again checks access only. **Place order** still requires a separate action.
+
+## Maker & Basket · Private product questions · December 21, 2026
+
+Shoppers can ask privately about the selected Shopify option. Review the finish, photo and price before sending. The maker receives a product card with the question. Opening a new reply notification highlights the message even when it has moved to an older page.
 
 ## Maker & Basket · Published reviews · December 21, 2026
 
@@ -73,6 +113,10 @@ When a maker or organizer reopens an unfinished post that had a photo, the edito
 
 Guests can sign in from Following or browse makers. After sign-in, shoppers return to their latest posts or local suggestions. Existing follows stay saved when a block hides a shop. Shoppers can still unfollow it.
 
+## Maker & Basket · Local maker suggestions · December 22, 2026
+
+- Choose, change or clear a private town from Find makers. Highlight local shops in suggestions while preserving the chronological Following feed.
+
 ## Maker & Basket · Application review · December 22, 2026
 
 - Keep the space offer and booth assignment in reach. Collapse application answers and private scoring separately.
@@ -95,6 +139,10 @@ Signing in from a post now brings you back to its comment box or the heart you t
 
 Shoppers and makers can see who replied, the video title and an excerpt. Read reply and Open question lead directly to the approved entry and clear just that notice. The player's Back button returns to the originating page of notifications. A private message still opens the inbox. Approved video contributions have a direct View comment or View your reply action. Video alert controls use a chevron and less space.
 
+## Maker & Basket · Expandable settings · December 22, 2026
+
+Account, maker, organizer and Community disclosures use one chevron that points up when open. Product quantity controls are unchanged. Profile settings now show a single label for the current brand.
+
 ## Maker & Basket · Sign in from Shorts · December 21, 2026
 
 Guests can return to their Short after signing in to follow a maker, ask a question, like a video or report it. The Follow confirmation names the maker. Ask opens the comment box. Like opens the action menu with the heart focused. Report opens the private form. Back to Community keeps the originating post in view for same-tab visits.
@@ -114,11 +162,21 @@ The approved theme uses the original marketplace account and links. Install icon
 - Product likes and saves keep the route back to the video. Opening a basket item restores an eligible event pickup.
 - First-time makers can open pickup setup and check again without losing unsent product photos while the original tab stays open.
 
+## Maker & Basket · Find a previous maker · December 21, 2026
+
+**Your purchases** groups items by maker. Use **Shop again** to browse current products or **Receipt** to see what you paid. To add a purchase from elsewhere, select the maker and confirm what to share. Pending requests stay separate from purchases.
+
 ## Marketplace · Organizer introductions and replies · December 21, 2026
 
 Open **Introduce** from the approved roster for a published date. The editor shows the maker’s photo and current booth. Each maker has a separate draft. The organizer can recover the text if the maker withdraws. The public story and photo viewer flag the lineup change. The roster now asks before removal.
 
 The reply form uses the full card width with optional name and photo controls. The photo permission stays unchecked. Test the organizer, interrupted draft and shopper views with `INTRO_FIXTURES=1` on CommunityTest after building Vite, then run `node scripts/qa/marketplace-introduction.mjs`.
+
+## Maker & Basket · Community alerts · December 21, 2026
+
+- Open the right comment directly and return to the same alert. Show one excerpt, time and action for visible posts.
+- Link private moderation decisions to the author's own entry. Pending comments can return to the discussion.
+- Keep the edited text if a submission retries with different content. Offer a way to check the original before posting again.
 
 ## Marketplace · Card and wallet form · December 21, 2026
 

@@ -8,6 +8,7 @@
     $portrait = $maker->avatarUrl();
     $previousDay = null;
     $sameDraft = (int) old('reply_to') === ($reply ? $replyId : 0);
+    $restoreQuestion = $question && (old('stamp') === $question['stamp'] || session('review_product') === $question['stamp']);
 @endphp
 @if($focused)
     @push('scripts')
@@ -42,7 +43,7 @@
             </a>
             @if($fromMaker)<span class="chat-recipient">{{ $displayName }}</span>@endif
         </h1>
-        @if((!$fromMaker && $follow) || $canClose)
+        @if($thread || (!$fromMaker && $follow))
             <button type="button" class="chat-icon" popovertarget="chat-settings" aria-label="Conversation settings" title="Conversation settings">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3m5 0h8M4 17h8m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>
             </button>
@@ -53,6 +54,19 @@
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
                     </button>
                 </div>
+                @if($thread)
+                    <div class="chat-alert-settings">
+                        <div>
+                            <h3>Message alerts</h3>
+                            @if($alertsMuted)<p>Muted. Messages stay in Inbox.</p>@endif
+                        </div>
+                        <form method="post" action="{{ $endpoint }}">@csrf
+                            <input type="hidden" name="action" value="alerts">
+                            <input type="hidden" name="muted" value="{{ (int) !$alertsMuted }}">
+                            <button class="button secondary">{{ $alertsMuted ? 'Unmute alerts' : 'Mute alerts' }}</button>
+                        </form>
+                    </div>
+                @endif
                 @if(!$fromMaker && $follow)
                     <h3>Name visibility</h3>
                     @if($name || $follow->share_name)
@@ -91,7 +105,12 @@
     @if($canSend && $marketRequest !== null)
         @include('marketplace.partials.market-request-review')
     @endif
-    @if($canSend && $question)
+    @if($canSend && $question === [])
+        <div class="stack mm-ask-item">
+            <p role="status">This option is unavailable. No question was sent.</p>
+            <a class="button secondary" href="{{ route('marketplace.public.maker', ['slug'=>$maker->slug, 'section'=>'products']) }}#maker-goods">Shop {{ $maker->name }}</a>
+        </div>
+    @elseif($canSend && $question)
         <form method="post" action="{{ $endpoint }}" class="stack mm-ask-item">
             @csrf
             @include('marketplace.partials.conversation-items', ['cards'=>[$question]])
@@ -100,10 +119,10 @@
             <input type="hidden" name="stamp" value="{{ $question['stamp'] }}">
             <input type="hidden" name="request_id" value="{{ (string) Str::uuid() }}">
             <input type="hidden" name="clip_source" value="">
-            <label>Your question<textarea name="body" rows="2" required maxlength="2000" placeholder="What would you like to know?">{{ old('stamp') === $question['stamp'] && is_string(old('body')) ? old('body') : '' }}</textarea></label>
-            <label class="mm-ask-quantity">Quantity (optional) <input name="quantity" type="number" min="1" max="999" inputmode="numeric" value="{{ old('stamp') === $question['stamp'] && is_numeric(old('quantity')) ? old('quantity') : '' }}"></label>
+            <label>Your question<textarea name="body" rows="2" required maxlength="2000" placeholder="What would you like to know?">{{ $restoreQuestion && is_string(old('body')) ? old('body') : '' }}</textarea></label>
+            <label class="mm-ask-quantity">Quantity (optional) <input name="quantity" type="number" min="1" max="999" inputmode="numeric" value="{{ $restoreQuestion && is_numeric(old('quantity')) ? old('quantity') : '' }}"></label>
             <div class="mm-ask-actions">
-                <a class="text-link" href="{{ $question['url'] }}">Cancel</a>
+                <a class="button secondary" href="{{ $question['url'] }}">Cancel</a>
                 <button class="button" type="submit">Send question</button>
             </div>
         </form>

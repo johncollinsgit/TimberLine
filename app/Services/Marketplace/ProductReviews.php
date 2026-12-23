@@ -5,22 +5,28 @@ namespace App\Services\Marketplace;
 use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
+use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\ProductReview;
 use Illuminate\Contracts\Pagination\Paginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Ramsey\Uuid\Uuid;
 
 final class ProductReviews
 {
     private const PER_PAGE = 5;
 
-    public function __construct(private VerifiedPurchase $purchase) {}
+    private const DRAFT = 'mm_product_review_draft';
+
+    public function __construct(private VerifiedPurchase $purchase, private MarketplaceNotifications $notifications) {}
 
     /** Called with an order already scoped by Order::forBuyer. A guest email match is insufficient. */
-    public function forOrder(Order $order, Identity $buyer, bool $lock = false): Collection
+    public function forOrder(Order $order, Identity $buyer, bool $lock = false, bool $withDrafts = false): Collection
     {
         if (! config('marketplace.product_reviews') || (int) $order->identity_id !== $buyer->id) {
             return collect();
@@ -32,24 +38,82 @@ final class ProductReviews
         $shops = $buyer->memberships()->when($lock, fn ($q) => $q->lockForUpdate())->pluck('maker_id');
         $items = Listing::publiclyVisible()->whereIn('id', $lines->pluck('listing_id'))
             ->when($lock, fn ($q) => $q->lockForUpdate())->pluck('maker_id', 'id');
-        $paid = $this->purchase->eligibleOrder($order);
+        $paid = $this->purchase->eligibleRetainedOrder($order);
+        $drafts = $withDrafts ? Operation::where('kind', self::DRAFT)->where('status', 'draft')
+            ->whereIn('uuid', $lines->map(fn ($line) => $this->draftKey($buyer, $line->id)))
+            ->pluck('subject_id')->flip() : collect();
 
-        return $lines->mapWithKeys(function ($line) use ($existing, $buyer, $items, $shops, $paid) {
+        return $lines->mapWithKeys(function ($line) use ($existing, $buyer, $items, $shops, $paid, $drafts) {
             $review = $existing->get($line->id);
             if ($review && ((int) $review->identity_id !== $buyer->id || $review->status === 'withdrawn')) {
                 return [];
             }
             $retained = $paid && ! $shops->contains($line->maker_id) && $this->purchase->eligibleLine($line);
-            if (! $review && (! $retained || ! $items->has($line->listing_id)
-                || (int) $items->get($line->listing_id) !== (int) $line->maker_id)) {
+            $eligible = $retained && $items->has($line->listing_id) && (int) $items->get($line->listing_id) === (int) $line->maker_id;
+            $draft = $drafts->has($line->id);
+            if (! $review && ! $eligible && ! $draft) {
                 return [];
             }
 
-            // A stamp is derived once per retained line, regardless of quantity or rating.
-            // Refunding the purchase can remove this private stamp, never the public text.
-            return [$line->id => ['review' => $review, 'stamp' => $retained && $review?->status === 'published'
-                && (int) $line->maker_id === (int) $review->maker_id && (int) $line->listing_id === (int) $review->listing_id]];
+            return [$line->id => [
+                'review' => $review,
+                'draft' => $draft,
+                'eligible' => $eligible,
+                'stamp' => $retained && $this->earnedStamp($line, $review),
+                'canRevise' => $this->matchesItem($line, $review) && $this->canRevise($line, $review, $shops, $items),
+            ]];
         });
+    }
+
+    private function matchesItem(OrderLine $line, ?ProductReview $review): bool
+    {
+        return $review && (int) $line->maker_id === (int) $review->maker_id
+            && (int) $line->listing_id === (int) $review->listing_id;
+    }
+
+    private function earnedStamp(OrderLine $line, ?ProductReview $review): bool
+    {
+        // One private stamp per retained line, regardless of quantity or rating.
+        return $review?->status === 'published' && $this->matchesItem($line, $review);
+    }
+
+    private function canRevise(OrderLine $line, ProductReview $review, Collection $shops, Collection $items): bool
+    {
+        return in_array($review->status, ['hidden', 'rejected'], true)
+            && ! $shops->contains($line->maker_id) && (int) $items->get($line->listing_id) === (int) $line->maker_id;
+    }
+
+    public function history(Identity $buyer): Paginator
+    {
+        $owned = fn ($orders) => $orders->forBuyer($buyer)->where('identity_id', $buyer->id)->where('test_mode', false);
+        $reviews = ProductReview::where('identity_id', $buyer->id)->where('status', '!=', 'withdrawn')
+            ->whereHas('line', fn ($line) => $line->whereHas('order', $owned)
+                ->whereColumn('marketplace_order_lines.maker_id', 'marketplace_product_reviews.maker_id')
+                ->whereColumn('marketplace_order_lines.listing_id', 'marketplace_product_reviews.listing_id'))
+            ->with(['line.order' => $owned, 'line.order.checkout', 'line.maker', 'line.returns', 'line.eventPickup'])
+            ->latest('id')->simplePaginate(12);
+
+        $shops = $buyer->memberships()->pluck('maker_id');
+        $items = Listing::publiclyVisible()->whereIn('id', $reviews->getCollection()->pluck('listing_id'))->pluck('maker_id', 'id');
+        $paidOrders = [];
+        $reviews->through(function (ProductReview $review) use ($shops, $items, &$paidOrders) {
+            $line = $review->line;
+            $order = $line?->order;
+            if (! $order) {
+                return null;
+            }
+
+            $stamp = $this->earnedStamp($line, $review) && ! $shops->contains($line->maker_id)
+                && ($paidOrders[$order->id] ??= $this->purchase->eligibleRetainedOrder($order))
+                && $this->purchase->eligibleLine($line);
+
+            $canRevise = $this->canRevise($line, $review, $shops, $items);
+
+            return compact('order', 'line', 'review', 'stamp', 'canRevise');
+        });
+        $reviews->setCollection($reviews->getCollection()->filter());
+
+        return $reviews;
     }
 
     public function publishedAuthorLine(Identity $buyer, int $review): ?OrderLine
@@ -68,7 +132,8 @@ final class ProductReviews
         $order = Order::forBuyer($buyer)->where('identity_id', $buyer->id)
             ->when($lock, fn ($q) => $q->lockForUpdate())->findOrFail($orderId);
         $lines = $order->lines()->whereKey($lineId)->when($lock, fn ($q) => $q->lockForUpdate())
-            ->with(['maker', 'returns' => fn ($q) => $q->when($lock, fn ($q) => $q->lockForUpdate()),
+            ->when(! $lock, fn ($q) => $q->with('maker'))
+            ->with(['returns' => fn ($q) => $q->when($lock, fn ($q) => $q->lockForUpdate()),
                 'eventPickup' => fn ($q) => $q->when($lock, fn ($q) => $q->lockForUpdate())])->get();
         abort_if($lines->isEmpty(), 404);
         $order->setRelation('lines', $lines);
@@ -78,12 +143,73 @@ final class ProductReviews
         return compact('order', 'line', 'entry');
     }
 
-    public function submit(Identity $buyer, int $orderId, int $lineId, int $rating, string $body): void
+    private function draftKey(Identity $buyer, int $lineId): string
     {
-        DB::transaction(function () use ($buyer, $orderId, $lineId, $rating, $body): void {
+        return Uuid::uuid5(Uuid::NAMESPACE_URL, 'marketsandmakers.com/review-drafts/'.$buyer->id.'/'.$lineId)->toString();
+    }
+
+    private function drafts(Identity $buyer, int $lineId): Builder
+    {
+        return Operation::withAttributes([
+            'uuid' => $this->draftKey($buyer, $lineId),
+            'kind' => self::DRAFT, 'subject_id' => $lineId, 'status' => 'draft',
+        ]);
+    }
+
+    public function draft(Identity $buyer, int $lineId): ?array
+    {
+        return $this->drafts($buyer, $lineId)->first()?->payload;
+    }
+
+    private function requireDraftVersion(?Operation $draft, ?string $version): void
+    {
+        if (($draft?->payload['version'] ?? null) !== $version) {
+            throw ValidationException::withMessages(['draft_version' => 'Your saved draft changed. Review the current version before continuing.']);
+        }
+    }
+
+    public function saveDraft(Identity $buyer, int $orderId, int $lineId, array $data): void
+    {
+        DB::transaction(function () use ($buyer, $orderId, $lineId, $data): void {
+            ['entry' => $entry] = $this->form($buyer, $orderId, $lineId, true);
+            $drafts = $this->drafts($buyer, $lineId);
+            $draft = $drafts->lockForUpdate()->first();
+            if ($data['draft_action'] === 'discard') {
+                if ($draft) {
+                    $this->requireDraftVersion($draft, $data['draft_version'] ?? null);
+                    $draft->delete();
+                }
+
+                return;
+            }
+            if (! $entry || $entry['review']) {
+                throw ValidationException::withMessages(['review' => 'This purchase is no longer eligible for a new review.']);
+            }
+            $rating = isset($data['rating']) ? (int) $data['rating'] : null;
+            $body = trim($data['body'] ?? '');
+            if ($rating === null && $body === '') {
+                throw ValidationException::withMessages(['body' => 'Choose a rating or write a few words to save a draft.']);
+            }
+            if ($draft && $draft->payload['rating'] === $rating && $draft->payload['body'] === $body) {
+                return;
+            }
+            $this->requireDraftVersion($draft, $data['draft_version'] ?? null);
+            $payload = ['rating' => $rating, 'body' => $body, 'version' => (string) Str::uuid()];
+            ($draft ?? $drafts->newModelInstance())->fill(['payload' => $payload])->save();
+        }, 3);
+    }
+
+    public function submit(Identity $buyer, int $orderId, int $lineId, int $rating, string $body, ?int $revision = null, ?string $draftVersion = null): void
+    {
+        DB::transaction(function () use ($buyer, $orderId, $lineId, $rating, $body, $revision, $draftVersion): void {
             ['line' => $line, 'entry' => $entry] = $this->form($buyer, $orderId, $lineId, true);
             if (! $entry) {
                 throw ValidationException::withMessages(['review' => 'This purchase is no longer eligible for a review.']);
+            }
+            if ($revision !== null) {
+                $this->revise($entry, $buyer, $revision, $rating, $body);
+
+                return;
             }
             if ($review = $entry['review']) {
                 if ($review->rating !== $rating || $review->body !== $body) {
@@ -92,11 +218,32 @@ final class ProductReviews
 
                 return;
             }
+            $draft = $this->drafts($buyer, $lineId)->lockForUpdate()->first();
+            $this->requireDraftVersion($draft, $draftVersion);
             ProductReview::create([
                 'order_line_id' => $lineId, 'identity_id' => $buyer->id, 'maker_id' => $line->maker_id,
                 'listing_id' => $line->listing_id, 'rating' => $rating, 'body' => $body, 'status' => 'pending',
             ]);
+            $draft?->delete();
         }, 3);
+    }
+
+    private function revise(array $entry, Identity $buyer, int $revision, int $rating, string $body): void
+    {
+        $review = $entry['review'];
+        $decision = $review?->latestDecision;
+        if ($decision?->action === 'product_review.revise' && $decision->details['previous'] === $revision
+            && $review->rating === $rating && $review->body === $body) {
+            return;
+        }
+        if (! $entry['canRevise'] || ($decision?->id ?? 0) !== $revision) {
+            throw ValidationException::withMessages(['review' => 'The review has changed. Open your review again.']);
+        }
+
+        $review->update(['rating' => $rating, 'body' => $body, 'status' => 'pending', 'reason' => null, 'published_at' => null]);
+        $this->notifications->productReviewDecision($review);
+        Audit::create(['identity_id' => $buyer->id, 'action' => 'product_review.revise',
+            'subject_id' => $review->id, 'details' => ['previous' => $revision]]);
     }
 
     public function withdraw(Identity $buyer, int $orderId, int $lineId): void
@@ -108,6 +255,7 @@ final class ProductReviews
                 ->lockForUpdate()->firstOrFail();
             $review->update(['status' => 'withdrawn', 'body' => null, 'rating' => null, 'reason' => null]);
             $review->reports()->whereNull('resolved_at')->update(['resolved_at' => now()]);
+            $this->notifications->productReviewDecision($review);
         }, 3);
     }
 
@@ -167,10 +315,11 @@ final class ProductReviews
         }, 3);
     }
 
-    public function moderate(int $operator, int $id, string $action, ?string $reason): void
+    public function moderate(int $operator, int $id, string $action, ?string $reason, int $revision): void
     {
-        DB::transaction(function () use ($operator, $id, $action, $reason): void {
+        DB::transaction(function () use ($operator, $id, $action, $reason, $revision): void {
             $review = ProductReview::lockForUpdate()->findOrFail($id);
+            abort_unless(($review->latestDecision?->id ?? 0) === $revision, 409, 'This review has changed. Reopen it before deciding.');
             $decision = match ($action) {
                 'publish' => 'published', 'reject' => 'rejected', 'hide' => 'hidden', 'dismiss' => 'published',
             };
@@ -189,6 +338,9 @@ final class ProductReviews
             $reports->update(['resolved_at' => now()]);
             Audit::create(['actor_user_id' => $operator, 'action' => 'product_review.'.$action,
                 'subject_id' => $id, 'details' => ['reason' => $reason]]);
+            if ($action !== 'dismiss') {
+                $this->notifications->productReviewDecision($review);
+            }
         }, 3);
     }
 }

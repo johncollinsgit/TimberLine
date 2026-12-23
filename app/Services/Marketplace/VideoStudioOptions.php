@@ -4,6 +4,8 @@ namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
+use App\Models\Marketplace\Market;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
@@ -12,13 +14,23 @@ use Illuminate\Validation\ValidationException;
 
 class VideoStudioOptions
 {
+    public function taggableMarkets(?int $id = null): Collection
+    {
+        $markets = Market::where('status', 'published')->whereNull('superseded_by_market_id')
+            ->when($id !== null, fn ($query) => $query->whereKey($id))
+            ->orderByDesc('starts_at')->get();
+        app(MarketNotices::class)->attach($markets);
+
+        return $markets->reject->hasCancellationNotice;
+    }
+
     public function read(Request $request, Maker $maker, bool $submit): array
     {
         $data = $request->validate([
             'visibility' => 'nullable|in:public,unlisted',
             'timing' => 'nullable|in:now,schedule',
             'publish_at' => 'exclude_unless:timing,schedule|required|date_format:Y-m-d\TH:i',
-            'market_id' => ['nullable', 'integer', 'min:1', \Illuminate\Validation\Rule::exists('marketplace_markets', 'id')->where('status', 'published')->whereNull('superseded_by_market_id')],
+            'market_id' => 'nullable|integer|min:1',
             'playlist' => 'nullable|string|max:80', 'keywords' => 'nullable|string|max:500',
             'recorded_on' => 'nullable|date_format:Y-m-d', 'location' => 'nullable|string|max:100',
             'language' => 'nullable|in:en,es,fr,de,pt,it,other',
@@ -27,6 +39,9 @@ class VideoStudioOptions
             'cover' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:750|dimensions:min_width=120,min_height=90,max_width=4096,max_height=4096',
             'remove_cover' => 'nullable|boolean',
         ]);
+        if (isset($data['market_id']) && $this->taggableMarkets((int) $data['market_id'])->isEmpty()) {
+            throw ValidationException::withMessages(['market_id' => 'This market is unavailable. Change or remove the tag.']);
+        }
         $publish = null;
         if (isset($data['publish_at'])) {
             $publish = Carbon::createFromFormat('!Y-m-d\TH:i', $data['publish_at'], config('marketplace.timezone'));

@@ -5,9 +5,10 @@ test.use({ serviceWorkers: 'block' });
 
 // Real responses rendered by Laravel. CommunityTest and SocialNetworkTest exercise persistence and moderation.
 async function show(page: Page, file: string) {
+    const origin = test.info().project.use.baseURL ?? 'http://127.0.0.1:4178';
     const html = fs.readFileSync('storage/framework/testing/marketplace-console/story-'+file+'.html', 'utf8')
-        .replaceAll('https://marketsandmakers.test', 'http://127.0.0.1:4178')
-        .replaceAll('https://app.theeverbranch.test', 'http://127.0.0.1:4178');
+        .replaceAll('https://marketsandmakers.test', origin)
+        .replaceAll('https://app.theeverbranch.test', origin);
     await page.route('**/*', route => {
         const request = route.request();
         const url = new URL(request.url());
@@ -38,10 +39,14 @@ test('photo validation, removal, journal recovery and a reachable review button'
     await form.getByLabel('Journal title').fill('At the wheel');
     await form.getByLabel('Your update').fill('Bowls by the dozen.');
     await form.getByLabel('Link a market').selectOption({index:1});
-    await form.getByLabel('Link a product').selectOption({index:1});
+    const product = form.locator('[data-pick-product]');
+    await product.click();
+    await page.getByRole('dialog').getByRole('button', {name:/Test market mug/}).click();
+    await expect(product).toContainText('Test market mug');
     await page.reload();
     await expect(form.getByText('Draft restored.')).toBeVisible();
     await expect(form.locator('[name=request_key]')).toHaveValue(key);
+    await expect(product).toContainText('Test market mug');
     await expect(form.getByLabel('Journal title')).toHaveValue('At the wheel');
     await expect(form.getByLabel('Your update')).toHaveValue('Bowls by the dozen.');
     await expect(form.locator('[data-market-label]')).toContainText('Booth B4');

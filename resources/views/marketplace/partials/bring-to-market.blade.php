@@ -1,29 +1,15 @@
 @php($requestOptions = app(\App\Services\Marketplace\MarketDayRequests::class)->options($requestShopper, $requestMaker))
-@php($chats = app(\App\Services\Marketplace\MakerConversations::class))
-@if($requestShopper && $chats->contactable($requestMaker, $requestShopper))
-    @if(!$chats->pair($requestShopper->id, $requestMaker->id)->whereNotNull('stopped_at')->exists())
-        @if($chats->follow($requestShopper->id, $requestMaker->id)->exists())
-            <a class="button secondary" href="{{ route('marketplace.public.account.maker-messages', ['id'=>$requestMaker->id, 'product'=>$requestItem]) }}">Ask about this item</a>
-        @else
-            <form action="{{ route('marketplace.public.account.maker-messages.send', $requestMaker->id) }}" method="post">
-                @csrf
-                <input type="hidden" name="product" value="{{ $requestItem }}">
-                <button class="button secondary" type="submit" name="action" value="follow_to_chat">Follow &amp; ask about this item</button>
-            </form>
-        @endif
-    @endif
-@elseif(!$requestShopper && $requestMaker->memberships()->where('active', true)->where('role', 'owner')->whereHas('identity', fn ($q) => $q->where('active', true))->exists())
-    <a class="button secondary" href="{{ route('marketplace.public.join', ['maker'=>$requestMaker->slug, 'role'=>'customer']) }}">Sign in to ask the maker</a>
-@endif
 @if($requestOptions)
     @push('head')
         <style>
-            .mm-market-question{min-width:0;max-width:100%;margin:1.2rem 0;padding:0 1rem;border:1px solid var(--line);border-radius:12px;background:#fffef8;overflow-wrap:anywhere}
-            .mm-market-question>summary{display:flex;align-items:center;gap:.68rem;min-height:54px;padding:.85rem 0;cursor:pointer;color:var(--leaf);font-weight:680;list-style:none}
+            .mm-market-question{min-width:0;max-width:100%;margin:8px 0 14px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface,#fffef8);overflow-wrap:anywhere}
+            .mm-market-question>summary{display:flex;align-items:center;gap:8px;min-height:50px;padding:7px 0;cursor:pointer;color:var(--leaf);font-weight:680;list-style:none}
             .mm-market-question>summary::-webkit-details-marker{display:none}
             .mm-market-question>summary svg{flex:none}
-            .mm-market-question>summary::after{content:"+";margin-left:auto;font:1.5rem/1 Georgia,serif}
-            .mm-market-question[open]>summary::after{content:"−"}
+            .mm-market-question .mm-request-chevron{width:20px;height:20px}
+            .mm-market-question[open] .mm-request-chevron{transform:rotate(180deg)}
+            .mm-market-question .mm-request-kind{display:inline-block;width:max-content;max-width:100%;padding:2px 7px;border-radius:6px;background:#f2e9d9;color:#61452d;font-size:.79rem;font-weight:650;line-height:1.45}
+            .mm-market-question>summary .mm-request-kind{flex:none;margin-left:auto;white-space:nowrap}
             .mm-market-question p{font-size:.93rem;line-height:1.5;margin:0 0 .85rem}
             .mm-market-question .stack{min-width:0;gap:.85rem;margin:0 0 1rem}
             .mm-market-question fieldset{border:0;padding:0;margin:0;min-width:0}
@@ -44,14 +30,19 @@
             <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M8 18H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-4l-6 4zM8 9h8M8 13h5"/>
             </svg>
-            Bring it to market
+            <span>Ask to see it at a market</span>
+            <small class="mm-request-kind">Request only</small>
+            <svg class="mm-request-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </summary>
         @if($requestOptions['closed'])
             <p>This conversation is closed. <a class="text-link" href="{{ route('marketplace.public.account.maker-messages', $requestMaker->id) }}">Read past messages</a></p>
         @else
-            <p>Ask {{ $requestMaker->name }} to bring this piece so you can see it in person. A message won’t reserve it, place an order or charge you.</p>
+            <p>Send {{ $requestMaker->name }} a private message. No reservation or payment.</p>
             @if(!$requestShopper)
-                <p><a class="text-link" href="{{ route('marketplace.public.account') }}" target="_blank" rel="noopener">Sign in</a> or <a class="text-link" href="{{ route('marketplace.public.join', ['role'=>'customer']) }}" target="_blank" rel="noopener">join</a> in a new tab. Then <a class="text-link" href="{{ request()->url() }}?ask=1#bring-to-market">return here and refresh</a> to choose a market.</p>
+                <p>After signing in, <a class="text-link" href="{{ request()->url() }}?ask=1#bring-to-market">return here and refresh</a> to choose a market.</p>
+                <div class="stack">
+                    <a class="button secondary" href="{{ route('marketplace.public.account', ['role'=>'customer']) }}" target="_blank" rel="noopener">Sign in (new tab)</a>
+                </div>
             @else
                 <form class="stack" method="{{ $requestOptions['following'] ? 'get' : 'post' }}" action="{{ route($requestOptions['following'] ? 'marketplace.public.account.maker-messages' : 'marketplace.public.account.maker-messages.send', $requestMaker->id) }}">
                     @unless($requestOptions['following'])

@@ -18,7 +18,9 @@ use Illuminate\Support\Facades\DB;
 
 class MemberSession
 {
-    public const SHOPPER_RETURN = '/^(?:following|orders|(?:comment|entry|receipt|again(?:-session)?|reviewed)-[1-9][0-9]{0,17}|(?:review|pickup)-[1-9][0-9]{0,17}-[1-9][0-9]{0,17})$/D';
+    public const SHOPPER_RETURN = '/^(?:following|orders|inbox-[A-Za-z0-9]{24}|reviews|(?:comment|entry|receipt|film|again(?:-session)?|reviewed)-[1-9][0-9]{0,17}|review-[1-9][0-9]{0,17}-[1-9][0-9]{0,17}(?:-edit)?|pickup-[1-9][0-9]{0,17}-[1-9][0-9]{0,17})$/D';
+
+    private const PROFILE_RETURN = '/^profile-([1-9][0-9]{0,17})(?:-(photos|makers|about))?$/D';
 
     public const PAYOUT_RETURN = 'mm_payout_return';
 
@@ -26,6 +28,8 @@ class MemberSession
 
     private const FAVORITES_RETURN = ['favorites' => [], 'favorites-saved' => ['view' => 'saved'],
         'favorites-liked' => ['view' => 'liked'], 'favorites-makers' => ['view' => 'makers']];
+
+    private const CIRCLE_RETURN = '/^circle-([1-9][0-9]{0,17})$/D';
 
     /** A public slug carries the requested shop, never permission to manage it. */
     public static function makerIntent(array $intent): array
@@ -80,10 +84,10 @@ class MemberSession
             return ['return_clip' => $clip];
         }
         $view = $intent['return_to'] ?? null;
-        if (self::acceptsShopperReturn($view)) {
+        if ($view === 'posts' || self::acceptsShopperReturn($view)) {
             return ['return_to' => $view];
         }
-        if (is_string($view) && isset(self::FAVORITES_RETURN[$view])) {
+        if (is_string($view) && (isset(self::FAVORITES_RETURN[$view]) || in_array($view, ['top-eight', 'top-eight-add'], true) || preg_match(self::CIRCLE_RETURN, $view))) {
             return ['return_to' => $view];
         }
 
@@ -115,7 +119,7 @@ class MemberSession
 
     public static function acceptsShopperReturn(mixed $view): bool
     {
-        return is_string($view) && ($view === 'bag' || preg_match(self::SHOPPER_RETURN, $view) === 1);
+        return is_string($view) && ($view === 'bag' || preg_match(self::SHOPPER_RETURN, $view) === 1 || preg_match(self::PROFILE_RETURN, $view) === 1);
     }
 
     public static function orderSignIn(string $view, int $status = 302): RedirectResponse
@@ -130,8 +134,26 @@ class MemberSession
         if ($view === 'bag') {
             return redirect()->route('marketplace.public.cart');
         }
-        if ($view === 'orders') {
+        if ($view && str_starts_with($view, 'inbox-')) {
+            return app(ConversationSignIn::class)->restore(request(), $buyer, $view);
+        }
+
+        if (in_array($view, ['top-eight', 'top-eight-add'], true)) {
+            return redirect()->route('marketplace.public.account.favorites', ['view' => 'makers', 'add' => $view === 'top-eight-add' ? 1 : null]);
+        }
+        if ($view === 'reviews' && config('marketplace.product_reviews')) {
+            return redirect()->route('marketplace.public.reviews.index');
+        }
+        if ($view === 'orders' || $view === 'reviews') {
             return redirect()->route('marketplace.public.account.orders');
+        }
+        if ($view && preg_match(self::CIRCLE_RETURN, $view, $match)) {
+            return app(MakerCircles::class)->circles()->where('id', (int) $match[1])->exists()
+                ? redirect()->route('marketplace.public.social.circle', $match[1])->withFragment('circle-membership')
+                : redirect()->route('marketplace.public.social.hub')->with('status', 'This circle is no longer available.');
+        }
+        if ($view === 'posts') {
+            return to_route('marketplace.public.community.mine');
         }
         if ($view && preg_match('/^reviewed-([1-9][0-9]{0,17})$/D', $view, $match)) {
             $line = config('marketplace.product_reviews') ? app(ProductReviews::class)->publishedAuthorLine($buyer, (int) $match[1]) : null;
@@ -139,7 +161,7 @@ class MemberSession
             return $line ? redirect()->route('marketplace.public.reviews.show', [$line->order_id, $line->id])
                 : redirect()->route('marketplace.public.account.orders')->with('status', 'That review isn’t available on this account.');
         }
-        if (! $view || ! preg_match('/^(?:(receipt|again(?:-session)?)-([1-9][0-9]{0,17})|(review|pickup)-([1-9][0-9]{0,17})-([1-9][0-9]{0,17}))$/D', $view, $match)) {
+        if (! self::acceptsShopperReturn($view) || ! preg_match('/^(?:(receipt|again(?:-session)?)-([1-9][0-9]{0,17})|(review|pickup)-([1-9][0-9]{0,17})-([1-9][0-9]{0,17})(-edit)?)$/D', $view, $match)) {
             return null;
         }
 
@@ -161,13 +183,30 @@ class MemberSession
         if ($line !== null) {
             if (config('marketplace.product_reviews') && (int) $order->identity_id === $buyer->id
                 && $order->lines()->whereKey($line)->exists()) {
-                return redirect()->route('marketplace.public.reviews.show', [$order->id, $line]);
+                return redirect()->route('marketplace.public.reviews.show', [$order->id, $line, 'edit' => isset($match[6]) ? 1 : null]);
             }
 
             return redirect()->route('marketplace.public.account.order', $order->id)->with('status', 'That review isn’t available for this order.');
         }
 
         return redirect()->route('marketplace.public.account.order', $order->id);
+    }
+
+    public static function profileReturn(Identity $viewer, ?string $view): ?RedirectResponse
+    {
+        if (! $view || ! preg_match(self::PROFILE_RETURN, $view, $match)) {
+            return null;
+        }
+        $target = (int) $match[1];
+        $community = app(MakerCommunity::class);
+        if (! $community->people()->where('p.identity_id', $target)->where('p.discoverable', true)
+            ->whereNotIn('p.identity_id', $community->blockedPeople($viewer))->exists()) {
+            return redirect()->route('marketplace.public.social.hub')->with('status', 'This profile is no longer available.');
+        }
+
+        $profile = redirect()->route('marketplace.public.social.profile', ['person', $target]);
+
+        return isset($match[2]) ? $profile->withFragment($match[2]) : $profile;
     }
 
     /** A panel is a destination only. A follow still needs the existing verified maker intent. */
@@ -324,6 +363,18 @@ class MemberSession
                 return redirect()->route('marketplace.public.maker.dashboard', ['id' => $shop->id, 'tab' => 'earnings'])
                     ->withFragment('payout-setup')->with('maker_payout_feedback', ['kind' => 'resumed', 'maker_id' => $shop->id]);
             }
+            $editor = $request->session()->pull('mm_video_editor');
+            if (($editor['expires'] ?? 0) > now()->timestamp
+                && ($shop = $shops->find($editor['maker'])) && $shop->slug === ($destination['maker'] ?? null)
+                && $shop->status === 'approved' && MakerVideo::invited($shop->id)) {
+                if (! $editor['video']) {
+                    return redirect()->route('marketplace.public.maker.videos.new',
+                        ['id' => $shop->id] + ($editor['format'] === 'long' ? ['format' => 'long'] : []));
+                }
+                if (MakerVideo::where('maker_id', $shop->id)->editable()->whereKey($editor['video'])->exists()) {
+                    return redirect()->route('marketplace.public.maker.videos.edit', [$shop->id, $editor['video']]);
+                }
+            }
             // Require the same specific sign-in flow in this browser, never a user-supplied return URL.
             if ($application && MarketApplications::previewEnabled() && ($application['expires'] ?? 0) > now()->timestamp
                 && ! $request->session()->has('url.intended') && empty($destination['maker']) && empty($destination['follow_id'])
@@ -361,8 +412,8 @@ class MemberSession
         }
 
         if ($destination['role'] === 'customer' && ($community = self::shopperIntent($destination)['return_to'] ?? null)) {
-            if ($orderPage = self::orderReturn($identity, $community)) {
-                return $orderPage;
+            if ($returnPage = self::orderReturn($identity, $community) ?? self::profileReturn($identity, $community)) {
+                return $returnPage;
             }
             if ($favorites = self::favoritesReturn($community)) {
                 return $favorites;
@@ -372,6 +423,15 @@ class MemberSession
             }
 
             [$target, $id] = explode('-', $community);
+            if ($target === 'film') {
+                $film = MakerVideo::published()->where('format', 'long')->find($id);
+                if (! $film || ! $film->isPlayable()) {
+                    return redirect()->route('marketplace.public.watch')->with('status', 'That video is no longer available.');
+                }
+
+                return redirect()->route('marketplace.public.watch.show', ['videoId' => $film->id, 'comments' => $film->id])
+                    ->withFragment('video-comments-'.$film->id);
+            }
             $entry = CommunityEntry::visible()->forParticipant($identity)->find($id);
             if (! $entry || ($target === 'comment' && $entry->parent_id)) {
                 return redirect()->route('marketplace.public.stories')->with('status', 'This discussion is no longer available.');

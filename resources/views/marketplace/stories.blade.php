@@ -53,6 +53,25 @@
                 @include('marketplace.partials.first-follows')
             @else
                 @if($following && $identity && $firstPage && $posts->isNotEmpty())
+                    @if($newNearby)
+                        <aside class="following-local" aria-label="New nearby" data-new-nearby>
+                            <a href="{{ route('marketplace.public.maker', $newNearby->slug) }}">
+                                @include('marketplace.partials.craft-avatar', ['maker' => $newNearby])
+                                <span><small>New nearby</small><strong>{{ $newNearby->name }}</strong></span>
+                            </a>
+                            <form data-clip-choice method="post" action="{{ route('marketplace.public.maker.follow', $newNearby->slug) }}"
+                                  data-choice-login="{{ route('marketplace.public.account', ['role' => 'customer', 'return_to' => 'following']) }}">
+                                @csrf
+                                <input type="hidden" name="following" value="1">
+                                <input type="hidden" name="feed" value="following">
+                                <button class="button compact" aria-label="Follow {{ $newNearby->name }}" aria-pressed="false"
+                                    data-on="Following" data-off="Follow" data-label-on="Following {{ $newNearby->name }}" data-label-off="Follow {{ $newNearby->name }}">
+                                    <span data-choice-label>Follow</span>
+                                </button>
+                                <small role="status"></small>
+                            </form>
+                        </aside>
+                    @endif
                     <div class="following-tools">
                         <h2>Latest posts</h2>
                         <a class="button secondary compact" href="{{ route('marketplace.public.stories', ['feed' => 'following', 'find' => 1]) }}">

@@ -26,31 +26,44 @@
             <a href="{{ route('marketplace.public.community.index') }}">Community posts</a>
         @endif
     </nav>
-    <section id="circles" data-network-panel><h2 class="sr-only">Maker circles</h2>
-        @if($myCircles->isNotEmpty())
-            <section class="network-my-circles" aria-labelledby="my-circles-title">
-                <h3 id="my-circles-title">Your circles</h3>
+    <section id="circles" data-network-panel>
+        @if($yourCircles->isNotEmpty())
+            <section class="circle-overview" aria-labelledby="your-circles-heading">
+                <h2 id="your-circles-heading">Your circles</h2>
                 <ul>
-                    @foreach($myCircles as $circle)
+                    @foreach($yourCircles as $circle)
                         @php
-                            [$state, $action] = match ($circle->status) {
-                                'invited' => ['Invited', 'Review invite'],
-                                'requested' => ['Requested', 'View request'],
-                                default => ['Member', 'Open discussion'],
-                            };
-                            $destination = route('marketplace.public.social.circle', $circle->id).($circle->status === 'member' ? '#discussion' : '');
-                        @endphp
-                        <li>
-                            <a href="{{ $destination }}">
-                                <span><strong>{{ $circle->name }}</strong><small>{{ $state }}@if($actors->count() > 1) · {{ $actors[$circle->actor_kind.':'.$circle->actor_id] }}@endif</small></span>
-                                <span class="button compact {{ $circle->status === 'invited' ? '' : 'secondary' }}">{{ $action }}</span>
-                            </a>
+                              $seats = $yourSeats->get($circle->id, collect());
+                              $action = $seats->contains('status', 'invited') ? 'Review invite' : ($seats->contains('status', 'member') ? 'Open discussion' : 'View request');
+                          @endphp
+                          <li>
+                            <a class="circle-overview-link" href="{{ route('marketplace.public.social.circle', $circle->id) }}{{ $action === 'Open discussion' ? '#discussion' : '' }}">
+                                <span class="circle-overview-name">{{ $circle->name }}</span>
+                                <span class="circle-overview-status">
+                                    @foreach($yourSeats->get($circle->id, []) as $seat)
+                                        @php($key = $seat->actor_kind.':'.$seat->actor_id)
+                                        <span>
+                                            @if(count($yourSeats->get($circle->id)) > 1){{ $actors[$key] }} · @endif
+                                            {{ match ($seat->status) {
+                                                'invited' => 'Invitation',
+                                                'requested' => 'Request pending',
+                                                'member' => $seat->moderator ? 'Moderator' : 'Member',
+                                            } }}
+                                        </span>
+                                    @endforeach
+                                    @if($count = $requestCounts->get($circle->id))
+                                        <strong>{{ trans_choice(':count request|:count requests', $count) }}</strong>
+                                    @endif
+                                </span>
+                                <span class="button compact secondary">{{ $action }}</span>
+                              </a>
                         </li>
                     @endforeach
                 </ul>
+                {{ $yourCircles->links('marketplace.partials.pagination') }}
             </section>
-            @if($circles->isNotEmpty())<h3 class="network-circles-heading">Explore circles</h3>@endif
         @endif
+        <h2 class="circle-directory-heading">Browse circles</h2>
         @forelse($circles as $circle)
             <article class="community-entry community-circle-card">
                 @if($photo = $founderPhotos->get($circle->founder_maker_id))
@@ -61,9 +74,7 @@
                 <div>@if($founder)<small>Founded by {{ $founder->name }}</small>@endif<h3><a href="{{ route('marketplace.public.social.circle',$circle->id) }}">{{ $circle->name }}</a></h3></div></div>
                 <p>{{ $circle->introduction }}</p><a class="button compact secondary" href="{{ route('marketplace.public.social.circle',$circle->id) }}">Visit circle</a></div>
             </article>
-        @empty
-            @if($myCircles->isEmpty())<p>Maker circles are open for founding members.</p>@endif
-        @endforelse
+        @empty<p>{{ $yourCircles->total() ? 'No other circles to browse yet.' : 'Maker circles are open for founding members.' }}</p>@endforelse
         {{ $circles->links('marketplace.partials.pagination') }}
         @include('marketplace.community.discover-makers')
         @if($actors->keys()->contains(fn($k)=>str_starts_with($k,'maker:')))
@@ -112,19 +123,20 @@
         </section>
         <section id="preferences" class="community-entry" data-network-panel><h2>Privacy &amp; alerts</h2>
             <form method="post" class="stack community-form" enctype="multipart/form-data" action="{{ route('marketplace.public.social.settings') }}">@csrf
+                @if(request()->integer('return_circle') > 0)<input type="hidden" name="return_circle" value="{{ request()->integer('return_circle') }}">@endif
                 <label>Public name<input name="public_name" maxlength="100" value="{{ old('public_name',$prefs?->public_name) }}"></label>
                 <label class="check"><input type="checkbox" name="discoverable" value="1" @checked($prefs?->discoverable)> Let people find my profile and send friend requests.</label>
                 <input type="hidden" name="share_activity" value="0">
-                <label class="check"><input type="checkbox" name="share_activity" value="1" @checked($prefs?->share_activity ?? !($basketPreview ?? false))> Show item, market and pickup counts.</label>
+                <label class="check"><input type="checkbox" name="share_activity" value="1" @checked(old('share_activity', $prefs?->share_activity && $prefs?->activity_shared_at))> Show verified purchase and pickup totals on my profile.</label>
                 <label class="check"><input type="checkbox" name="share_passport" value="1" @checked($prefs?->share_passport)> Show Passport stamps and my shared Top 8.</label>
                 <label class="check"><input type="checkbox" name="recognition" value="1" @checked($prefs?->recognition)> List my name among a maker’s Top Supporters.</label>
                 <small>Orders, spending and saves stay private. You control Top 8 sharing in Favorites.</small>
                 <fieldset><legend>In-app notifications</legend>
-                @foreach(['notify_friend'=>'Accepted friendships','notify_circle'=>'Circle invitations','notify_recommendation'=>'Recommendations of my shop'] as $field=>$label)
+                @foreach(['notify_friend'=>'Accepted friendships','notify_circle'=>'Circle invitations and approvals','notify_recommendation'=>'Recommendations of my shop'] as $field=>$label)
                     <label class="check"><input type="checkbox" name="{{ $field }}" value="1" @checked($prefs?->$field ?? true)> {{ $label }}</label>
                 @endforeach</fieldset>
                 <details class="network-style" @if($errors->hasAny(['public_intro', 'cover_subject', 'public_portrait','spotlight_id','public_town','profile_posts','profile_posts.*','pinned_product'])) open @endif>
-                    <summary>@if($basketPreview ?? false)Profile, photos &amp; posts@else Photo, cover &amp; introduction @endif</summary>
+                    <summary>{{ ($basketPreview ?? false) ? 'Profile, photos & posts' : 'Photo, cover & introduction' }}</summary>
                     <div class="stack">@include('marketplace.social.style-profile')</div>
                 </details>
                 <button class="button">Save preferences</button>

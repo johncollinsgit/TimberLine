@@ -6,28 +6,36 @@ use App\Models\Marketplace\CustomerTopEight;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\LazyCollection;
 
 class MarketPassport
 {
-    public function __construct(private CustomerFavorites $favorites) {}
+    public function __construct(private CustomerFavorites $favorites, private VerifiedPurchase $purchase) {}
 
     private const PICKUP_LEVELS = [1, 3, 10, 25];
 
     // A shipment substituted for an event pickup is still fulfilled, but never a visit.
-    private function pickups(Identity $member): Builder
+    private function pickups(Identity $member, ?int $receiptId = null): LazyCollection
     {
+        $verifiedOrders = [];
+
         return OrderLine::whereHas('order', fn ($order) => $order->where([
-            'identity_id' => $member->id, 'test_mode' => false, 'status' => 'paid', 'review_required' => false,
-        ])->where('total_cents', '>', 0)->where('group_key', 'like', 'pickup:%'))
+            'identity_id' => $member->id, 'test_mode' => false, 'review_required' => false,
+        ])->whereIn('status', ['paid', 'partially_refunded'])->where('total_cents', '>', 0)->where('group_key', 'like', 'pickup:%'))
+            ->when($receiptId !== null, fn ($lines) => $lines->where('order_id', $receiptId))
             ->whereNotIn('maker_id', $member->memberships()->select('maker_id')->whereNotNull('maker_id'))
             ->where('fulfillment_status', 'fulfilled')->where('fulfilled_at', '<=', now())
             ->whereColumn('quantity', '>', 'refunded_quantity')
             ->whereRaw('unit_price_cents * quantity > discount_cents')
             ->where(fn ($items) => $items->whereDoesntHave('eventPickup')
                 ->orWhereHas('eventPickup', fn ($event) => $event->where('status', 'collected')
-                    ->where('collected_at', '<=', now())->whereNull('refund_key')));
+                    ->where('collected_at', '<=', now())->whereNull('refund_key')))
+            ->with(['order', 'maker', 'returns', 'eventPickup'])->lazyById(100)
+            ->filter(function (OrderLine $line) use (&$verifiedOrders): bool {
+                return $this->purchase->eligibleLine($line)
+                    && ($verifiedOrders[$line->order_id] ??= $this->purchase->eligibleRetainedOrder($line->order));
+            });
     }
 
     public function receipt(Identity $member, Order $order): ?array
@@ -36,14 +44,14 @@ class MarketPassport
             return null;
         }
 
-        $ids = $this->pickups($member)->where('order_id', $order->id)->pluck('id');
-        if ($ids->isEmpty()) {
+        $lines = $this->pickups($member, $order->id)->collect();
+        if ($lines->isEmpty()) {
             return null;
         }
 
-        $count = $this->pickups($member)->distinct()->count('order_id');
+        $count = $this->pickups($member)->unique('order_id')->count();
         $next = collect(self::PICKUP_LEVELS)->first(fn ($level) => $count < $level);
-        $maker = $order->lines->whereIn('id', $ids)->pluck('maker')
+        $maker = $lines->pluck('maker')
             ->first(fn ($shop) => $shop?->status === 'approved' && filled($shop->slug));
 
         return $count ? compact('count', 'next', 'maker') : null;
@@ -59,7 +67,7 @@ class MarketPassport
 
         $list = CustomerTopEight::find($member->id);
         $makers = $this->favorites->makers($list);
-        $pickups = $this->pickups($member)->distinct()->count('order_id');
+        $pickups = $this->pickups($member)->unique('order_id')->count();
         $saved = DB::table('marketplace_product_preferences')->where('identity_id', $member->id)
             ->whereIn('kind', ['saved', 'selection', 'referral', 'video_tag'])->count();
 

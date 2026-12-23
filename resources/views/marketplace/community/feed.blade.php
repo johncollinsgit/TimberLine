@@ -19,6 +19,7 @@
         <p><a class="text-link" href="{{ route('marketplace.public.account') }}">Sign in to comment or like</a></p>
     @endif
     <div class="stories-stream">
+    @php($storyDates = app(\App\Services\Marketplace\StudioStories::class)->feedDates($posts))
     @forelse($posts as $entry)
         @include('marketplace.community.entry')
     @empty

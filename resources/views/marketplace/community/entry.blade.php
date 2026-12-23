@@ -3,7 +3,7 @@
     $storyComments = (int) $entry->replies_count;
     $storyUrl = route('marketplace.public.community.show', ['entry' => $entry->id, ...($storyPosition ?? [])]);
 @endphp
-<article class="community-entry{{ $entry->parent_id ? ' community-reply' : '' }}" id="community-{{ $entry->id }}">
+<article class="community-entry{{ $entry->parent_id ? ' community-reply' : '' }}" id="community-{{ $entry->id }}" @if(isset($entry->story_context['video_ref'])) data-watch-card @endif>
     <header class="community-byline">
         @if(isset($profilePerson))
             @include('marketplace.social.shopper-avatar', ['person'=>$profilePerson])
@@ -23,6 +23,9 @@
             <a class="community-author" href="{{ route('marketplace.public.markets.show', $entry->market->slug) }}">{{ $entry->public_name }}</a>
         @else<strong>{{ isset($profilePerson) ? $name : $entry->public_name }}</strong>@endif
         @if($entry->parent_id)
+            @if($entry->reply_to_id && $entry->question)
+                <a class="story-answer-source" href="{{ route('marketplace.public.community.permalink', $entry->reply_to_id) }}">to {{ $entry->question->public_name }}</a>
+            @endif
             @include('marketplace.partials.top-comment', ['candidate' => $entry->id])
         @else
             <small>{{ isset($profilePerson) ? 'Public' : match($entry->actor_kind) { 'maker' => 'Maker', 'market' => 'Market organizer', default => 'Community member' } }} ·
@@ -62,6 +65,12 @@
             <a class="reply-date" href="{{ route('marketplace.public.community.permalink', $entry->id) }}" aria-label="Open comment from {{ $entry->published_at->format('M j, Y') }}">
                 <time datetime="{{ $entry->published_at->toIso8601String() }}">{{ $entry->published_at->format('M j') }}</time>
             </a>
+            @if($viewer && !$entry->reply_to_id && isset($replies))
+                <a class="story-answer-trigger" data-answer="{{ $entry->id }}" data-author="{{ $entry->public_name }}"
+                   data-excerpt="{{ Str::limit(Str::squish($entry->body ?: $entry->photo?->alt), 90) }}"
+                   aria-label="Reply to {{ $entry->public_name }}"
+                   href="{{ route('marketplace.public.community.show', ['entry' => $entry->parent_id, 'page' => $replies->currentPage(), 'respond' => $entry->id]) }}#reply-context">Reply</a>
+            @endif
             @include('marketplace.partials.comment-heart', ['member' => $viewer, 'note' => $entry, 'endpoint' => route('marketplace.public.community.like', $entry->id)])
         @else
         @if($viewer)<form method="post" data-community-like action="{{ route('marketplace.public.community.like', $entry->id) }}">
@@ -80,6 +89,9 @@
             </a>
             <details data-share-post class="story-share"><summary aria-label="Share post">@include('marketplace.partials.story-action-icon', ['actionIcon' => 'share'])<span class="story-action-label">Share</span></summary><div><label>Link<input type="url" readonly value="{{ route('marketplace.public.community.show', $entry->id) }}"></label><button type="button" hidden data-title="{{ $entry->public_name }}">Share link</button><small role="status"></small></div></details>
         @endunless
+        @if($entry->parent_id && session('opened_story_notice'))
+            @include('marketplace.community.notice-back')
+        @endif
         <small data-community-status role="status"></small>
     </div>
     @if($viewer && $viewer->id !== $entry->identity_id)

@@ -10,6 +10,9 @@ Route::post('/maker/{id}/update', [CommunityController::class, 'storeMakerUpdate
 Route::get('/organizer/markets/{id}/story', [CommunityController::class, 'organizerStory'])->whereNumber('id')->name('organizer.story');
 Route::post('/organizer/markets/{id}/story', [CommunityController::class, 'storeOrganizerStory'])->whereNumber('id')->middleware('throttle:12,1,mm-community-entry')->name('organizer.story.store');
 
+Route::post('/account/notifications/{key}/story', [CommunityController::class, 'openNotice'])
+    ->where('key', '[a-f0-9]{64}')->middleware('throttle:60,1,mm-open-story')->name('account.notifications.story');
+
 Route::prefix('/community')->name('community.')->group(function (): void {
     Route::get('/', [CommunityController::class, 'index'])->name('index');
     Route::get('/mine', [CommunityController::class, 'mine'])->name('mine');

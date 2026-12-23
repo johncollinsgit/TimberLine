@@ -30,6 +30,11 @@
                 <a class="button compact" href="{{ route('marketplace.public.social.hub') }}#preferences">Edit my community profile</a>
                 <a class="text-link" href="{{ route('marketplace.public.social.profile', [$kind, $target, 'visitor' => 1]) }}">View as a visitor</a>
             </div>
+        @elseif(! $viewer)
+            <div class="inline-actions">
+                <a class="button compact" href="{{ route('marketplace.public.account', ['role' => 'customer', 'return_to' => 'profile-'.$target]) }}">Sign in</a>
+                <a class="text-link" href="{{ route('marketplace.public.social.hub') }}">Circles and friends</a>
+            </div>
         @else
             <a class="text-link" href="{{ route('marketplace.public.social.hub') }}">Circles and friends</a>
         @endif

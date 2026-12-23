@@ -48,11 +48,14 @@
             @else
                 <p class="product-stock">Preview this find · Online orders open soon.</p>
             @endif
+            @if(!($item['affiliate'] ?? false) && $item['purchase_mode'] !== 'quote')
+                @include('marketplace.partials.bring-to-market', ['requestMaker'=>$maker, 'requestShopper'=>$shopIdentity, 'requestItem'=>'good:'.$item['slug']])
+            @endif
             @if(!empty($studio))
                 @include('marketplace.partials.studio-pickup', ['inlinePickup' => (bool) $pickup])
             @endif
             @if(!($item['affiliate'] ?? false) && $item['purchase_mode'] !== 'quote')
-                @include('marketplace.partials.bring-to-market', ['requestMaker'=>$maker, 'requestShopper'=>$shopIdentity, 'requestItem'=>'good:'.$item['slug']])
+                @include('marketplace.partials.product-question', ['requestMaker'=>$maker, 'requestShopper'=>$shopIdentity, 'requestItem'=>'good:'.$item['slug']])
             @endif
             @include('marketplace.partials.product-links')
         </div>

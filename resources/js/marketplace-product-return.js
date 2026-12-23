@@ -20,7 +20,7 @@ function take(step) {
 // Only retain public feed filters and the card's position across the account step.
 function watchOrigin() {
     const origin = history.state?.watchOrigin;
-    if (!origin?.path || !/^\/(?:stories|watch)(?:[?#]|$)/.test(origin.path)) return;
+    if (!origin?.path || !/^\/(?:stories|watch|community\/posts\/[1-9]\d*)(?:[?#]|$)/.test(origin.path)) return;
     const url = new URL(origin.path, location.href);
     for (const name of [...url.searchParams.keys()]) {
         if (!['posts','after','page','format','theme','playlist','maker','q','feed','tab','sort'].includes(name)) url.searchParams.delete(name);

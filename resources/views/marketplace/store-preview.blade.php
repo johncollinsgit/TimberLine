@@ -73,6 +73,11 @@
             <small class="store-current-option">{{ $row->snapshot['option'] }}</small>
         @endif
         <p class="sr-only" data-store-option-status role="status"></p>
+        @if($viewer)
+            <div class="store-question">
+                @include('marketplace.partials.product-question', ['requestMaker' => $row->maker, 'requestShopper' => $viewer, 'requestItem' => 'selection:'.$row->id, 'selectionId' => $row->id])
+            </div>
+        @endif
         @if($canBuy)
             @if(app()->environment('review'))
                 <p class="fine-print"><strong>Development store. Use Shopify test payment details.</strong></p>

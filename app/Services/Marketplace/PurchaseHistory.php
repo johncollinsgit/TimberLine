@@ -104,28 +104,47 @@ class PurchaseHistory
         return $this->notes($customer)->where('status', 'confirmed')->latest('id')->cursor();
     }
 
+    /** Keep hosted receipts identical in Orders and the shopper's maker history. */
+    public function storeItems(Checkout $checkout): array
+    {
+        $snapshot = $checkout->snapshot;
+
+        return array_map(fn ($item) => [
+            'title' => $item['title'] ?? 'Store order', 'option' => ($item['option'] ?? null) === 'Default Title' ? null : ($item['option'] ?? null),
+            'maker_id' => $snapshot['maker_id'], 'quantity' => $item['quantity'] ?? null,
+        ], ! empty($snapshot['lines']) ? $snapshot['lines'] : [$snapshot]);
+    }
+
     public function history(Identity $customer): array
     {
         $purchases = collect();
         $lines = OrderLine::with('order:id,created_at,group_key')->whereHas('order', fn ($q) => $q
             ->forBuyer($customer)->where(['status' => 'paid', 'test_mode' => false, 'review_required' => false]))
             ->whereColumn('quantity', '>', 'refunded_quantity')->whereRaw('unit_price_cents * quantity > discount_cents')
-            ->latest('id')->get(['maker_id', 'title', 'order_id']);
-        foreach ($lines as $line) {
-            $purchases->push(['maker_id' => $line->maker_id, 'product' => $line->title, 'purchased' => $line->order->created_at->toDateString(),
+            ->latest('id')->get(['maker_id', 'title', 'order_id', 'quantity', 'refunded_quantity']);
+        foreach ($lines->groupBy(fn ($line) => $line->order_id.':'.$line->maker_id) as $items) {
+            $line = $items->first();
+            $purchases->push(['maker_id' => $line->maker_id,
+                'items' => $items->map(fn ($item) => ['title' => $item->title, 'quantity' => $item->quantity - $item->refunded_quantity]),
+                'purchased' => $line->order->created_at->setTimezone('America/New_York')->toDateString(),
                 'label' => $line->order->group_key === 'shipping' ? 'Marketplace order' : 'Market pickup',
                 'receipt' => route('marketplace.public.account.order', $line->order_id)]);
         }
         foreach ($this->storeReceipts($customer) as $checkout) {
-            $snapshot = $checkout->snapshot;
-            $maker = (int) $snapshot['maker_id'];
-            $purchases->push(['maker_id' => $maker, 'product' => $snapshot['title'] ?? 'Store order', 'purchased' => $checkout->paid_at->toDateString(),
-                'label' => 'Shopify receipt', 'receipt' => route('marketplace.public.channel.receipt', $checkout->uuid)]);
+            $items = $this->storeItems($checkout);
+            $purchases->push(['maker_id' => $checkout->snapshot['maker_id'], 'items' => $items,
+                'purchased' => $checkout->paid_at->setTimezone('America/New_York')->toDateString(),
+                'label' => $checkout->status === 'partially_refunded' ? 'Shopify receipt · Partial refund' : 'Shopify receipt',
+                'receipt' => route('marketplace.public.channel.receipt', $checkout->uuid)]);
+        }
+        foreach (app(VerifiedMarketSale::class)->receipts($customer->id) as $receipt) {
+            $purchases->push(['maker_id' => $receipt['maker_id'], 'items' => $receipt['items'],
+                'purchased' => $receipt['date']->setTimezone('America/New_York')->toDateString(), 'label' => 'At the booth']);
         }
         $notes = $this->notes($customer)->latest('id')->get();
         foreach ($notes->where('status', 'confirmed') as $note) {
             $data = $note->payload;
-            $purchases->push(['maker_id' => $data['maker_id'], 'product' => $data['product'], 'purchased' => $data['purchased'],
+            $purchases->push(['maker_id' => $data['maker_id'], 'items' => [['title' => $data['product']]], 'purchased' => $data['purchased'],
                 'label' => self::SOURCES[$data['source']].' · Maker confirmed', 'uuid' => $note->uuid]);
         }
         $makerIds = $purchases->pluck('maker_id')->merge($notes->map(fn ($note) => $note->payload['maker_id']))->unique();

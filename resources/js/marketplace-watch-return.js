@@ -3,7 +3,8 @@ import {watchArrival} from './marketplace-product-return.js';
 // A transient hand-off within this tab. Never store feed content or viewing progress.
 const key = 'mm.watch.place.v1';
 const ordinary = event => !event.defaultPrevented && !event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
-const sourcePage = url => url.pathname === '/stories' || (url.pathname === '/watch'
+const storyPage = path => /^\/community\/posts\/[1-9]\d*$/.test(path);
+const sourcePage = url => url.pathname === '/stories' || storyPage(url.pathname) || (url.pathname === '/watch'
     && (url.searchParams.get('format') !== 'short' || url.searchParams.has('q')));
 const viewer = url => /^\/watch\/(?:[1-9]\d*|clips)$/.test(url.pathname)
     || (url.pathname === '/watch' && !sourcePage(url));
@@ -26,7 +27,13 @@ function remember(root) {
         const link = event.target.closest('a[href]');
         if (!ordinary(event) || !link || link.target || link.hasAttribute('download')) return;
         const target = new URL(link.href);
-        if (target.origin !== location.origin || !viewer(target)) return;
+        if (target.origin !== location.origin || !viewer(target)) {
+            if (history.state?.watchPlace) {
+                const {watchPlace, ...state} = history.state;
+                try { history.replaceState(state, ''); } catch { /* Native Back still works. */ }
+            }
+            return;
+        }
         const card = link.closest('[data-watch-card][id], .story-video[id], #watch-shorts');
         if (!card) return;
         const source = new URL(location.href);
@@ -39,7 +46,10 @@ function remember(root) {
         if (cursor) source.searchParams.set('after', cursor);
         else if (page) source.searchParams.delete('after');
         const place = {id: card.id, top: card.getBoundingClientRect().top, left: card.closest('.cinema-rail')?.scrollLeft};
-        try { history.replaceState({...history.state, watchPlace: place}, '', source); } catch { /* Native Back still works. */ }
+        try {
+            history.replaceState({...history.state, watchPlace: place}, '', source);
+            history.scrollRestoration = 'manual';
+        } catch { /* Native Back still works. */ }
         store({place, path: source.pathname, page, cursor, target: target.pathname + target.search});
     });
 
@@ -50,11 +60,12 @@ function remember(root) {
         if (!place || location.hash !== '#' + place.id || !Number.isFinite(place.top)) return;
         const card = document.getElementById(place.id);
         if (!card || !root.contains(card)) return;
-        requestAnimationFrame(() => {
+        requestAnimationFrame(() => requestAnimationFrame(() => {
             const rail = card.closest('.cinema-rail');
             if (rail && Number.isFinite(place.left)) rail.scrollLeft = place.left;
             window.scrollBy({top: card.getBoundingClientRect().top - place.top, behavior: 'instant'});
-        });
+            history.scrollRestoration = 'auto';
+        }));
     }
     window.addEventListener('pageshow', restore);
     if (document.readyState === 'complete') restore();
@@ -67,11 +78,12 @@ function back(link) {
     const returning = performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
     const viaLogin = document.querySelector('[data-clips]') ? watchArrival().playback?.origin : null;
     const prior = returning && stored?.path?.startsWith('/') ? stored
-        : /^\/(?:stories|watch)(?:[?#]|$)/.test(viaLogin?.path) ? viaLogin : null;
+        : /^\/(?:stories|watch|community\/posts\/[1-9]\d*)(?:[?#]|$)/.test(viaLogin?.path) ? viaLogin : null;
     if (!prior && !document.referrer) return;
     const source = new URL(prior?.path || document.referrer, location.href);
     if (source.origin !== location.origin || !sourcePage(source)) return;
     const community = source.pathname === '/stories';
+    const story = storyPage(source.pathname);
     const place = prior?.place ?? (arrival?.path === source.pathname && arrival.target === location.pathname + location.search
         ? arrival.place : null);
     if (!prior && community && place && arrival?.page) {
@@ -82,13 +94,13 @@ function back(link) {
     }
     const video = location.pathname.match(/^\/watch\/(\d+)$/)?.[1];
     if (place) source.hash = place.id;
-    else if (!prior && video) source.hash = (community ? 'post-video-' : 'watch-card-') + video;
+    else if (!prior && !story && video) source.hash = (community ? 'post-video-' : 'watch-card-') + video;
     if (!prior || viaLogin) {
         const watchOrigin = {path: source.pathname + source.search + source.hash, place};
         try { history.replaceState({...history.state, watchOrigin}, ''); } catch { /* Native Back still works. */ }
     }
     link.href = source.href;
-    link.title = community ? 'Back to Community' : 'Back to Watch';
+    link.title = story ? 'Back to post' : community ? 'Back to Community' : 'Back to Watch';
     link.setAttribute('aria-label', link.title);
     link.addEventListener('click', event => {
         if (!ordinary(event)) return;
@@ -106,7 +118,7 @@ function back(link) {
 
 export function mountWatchReturn() {
     if (!document.documentElement.hasAttribute('data-basket-preview')) return;
-    const root = document.querySelector('[data-watch-index], #feed.stories-stream');
+    const root = document.querySelector('[data-watch-index], #feed.stories-stream, [data-watch-story]');
     const link = document.querySelector('[data-watch-back]');
     if (root) remember(root);
     if (link) back(link);

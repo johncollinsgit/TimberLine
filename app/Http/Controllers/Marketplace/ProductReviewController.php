@@ -32,6 +32,19 @@ class ProductReviewController extends Controller
         return $member;
     }
 
+    public function index(Request $request)
+    {
+        $buyer = $this->viewer($request);
+        if (! $buyer && ! $request->expectsJson()) {
+            return MemberSession::orderSignIn('reviews');
+        }
+
+        abort_unless($buyer, 403);
+
+        return response()->view('marketplace.reviews.history', ['reviews' => $this->reviews->history($buyer)])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function manage(Request $request, int $review)
     {
         $buyer = $this->viewer($request);
@@ -50,24 +63,54 @@ class ProductReviewController extends Controller
     {
         $member = $this->viewer($request);
         if (! $member && ! $request->expectsJson()) {
-            return MemberSession::orderSignIn('review-'.$orderId.'-'.$lineId);
+            return MemberSession::orderSignIn('review-'.$orderId.'-'.$lineId.($request->boolean('edit') ? '-edit' : ''));
         }
         abort_unless($member, 403);
         $data = $this->reviews->form($member, $orderId, $lineId);
         $review = $data['entry']['review'] ?? null;
         $product = $review?->status === 'published' && ProductReview::visibleTo($member)->whereKey($review->id)->exists()
             ? $review->listing : null;
+        $canRevise = $data['entry']['canRevise'] ?? false;
+        $correcting = $canRevise && $request->boolean('edit');
+        $revision = $canRevise ? ($review->latestDecision?->id ?? 0) : null;
 
         return response()->view('marketplace.reviews.form', $data + [
             'product' => $product,
+            'draft' => $review ? null : $this->reviews->draft($member, $lineId),
             'supportReference' => $support->reference($member, $orderId, $lineId),
+            'correcting' => $correcting,
+            'revision' => $revision,
             'draftKey' => hash_hmac('sha256', 'product-review:'.$member->id.':'.$orderId.':'.$lineId, config('app.key')),
-            'restoreDraft' => $request->session()->get('review_attempt') === [$member->id, $orderId, $lineId],
+            'restoreDraft' => $request->session()->get('review_attempt') === [$member->id, $orderId, $lineId, $correcting ? $revision : null]
+                && ! $request->session()->get('errors')?->has('draft_version'),
         ])
             ->header('Cache-Control', 'private, no-store');
     }
 
     public function store(Request $request, int $orderId, int $lineId)
+    {
+        $correcting = $request->has('revision');
+        $buyer = $this->viewer($request);
+        if (! $buyer && ! $request->expectsJson()) {
+            return MemberSession::orderSignIn('review-'.$orderId.'-'.$lineId.($correcting ? '-edit' : ''), 303);
+        }
+        abort_unless($buyer, 403);
+        try {
+            $data = $request->validate(['rating' => 'required|integer|between:1,5', 'body' => 'required|string|max:1500',
+                'revision' => 'sometimes|required|integer|min:0', 'draft_version' => 'nullable|uuid', 'public_review' => 'accepted'],
+                ['public_review.accepted' => 'Confirm you want to share a public review.']);
+            $this->reviews->submit($buyer, $orderId, $lineId, (int) $data['rating'], trim($data['body']),
+                $request->has('revision') ? (int) $data['revision'] : null, $data['draft_version'] ?? null);
+        } catch (ValidationException $exception) {
+            $revision = $request->has('revision') ? $request->integer('revision', -1) : null;
+
+            return $this->formError($request, $buyer, $orderId, $lineId, $exception, $revision);
+        }
+
+        return redirect()->route('marketplace.public.reviews.show', [$orderId, $lineId]);
+    }
+
+    public function saveDraft(Request $request, int $orderId, int $lineId)
     {
         $buyer = $this->viewer($request);
         if (! $buyer && ! $request->expectsJson()) {
@@ -75,20 +118,28 @@ class ProductReviewController extends Controller
         }
         abort_unless($buyer, 403);
         try {
-            $data = $request->validate(['rating' => 'required|integer|between:1,5', 'body' => 'required|string|max:1500',
-                'public_review' => 'accepted'], ['public_review.accepted' => 'Confirm you want to share a public review.']);
-            $this->reviews->submit($buyer, $orderId, $lineId, (int) $data['rating'], trim($data['body']));
+            $data = $request->validate([
+                'draft_action' => 'required|in:save,discard', 'draft_version' => 'nullable|uuid',
+                'rating' => 'exclude_unless:draft_action,save|nullable|integer|between:1,5',
+                'body' => 'exclude_unless:draft_action,save|nullable|string|max:1500',
+            ]);
+            $this->reviews->saveDraft($buyer, $orderId, $lineId, $data);
         } catch (ValidationException $exception) {
-            if ($request->expectsJson()) {
-                throw $exception;
-            }
-
-            return redirect()->route('marketplace.public.reviews.show', [$orderId, $lineId], 303)
-                ->withErrors($exception->errors())->withInput($request->only('rating', 'body'))
-                ->with('review_attempt', [$buyer->id, $orderId, $lineId]);
+            return $this->formError($request, $buyer, $orderId, $lineId, $exception);
         }
 
-        return redirect()->route('marketplace.public.reviews.show', [$orderId, $lineId]);
+        return to_route('marketplace.public.reviews.show', [$orderId, $lineId]);
+    }
+
+    private function formError(Request $request, Identity $buyer, int $orderId, int $lineId, ValidationException $exception, ?int $revision = null)
+    {
+        if ($request->expectsJson()) {
+            throw $exception;
+        }
+
+        return to_route('marketplace.public.reviews.show', [$orderId, $lineId, 'edit' => $revision === null ? null : 1], 303)
+            ->withErrors($exception->errors())->withInput($request->only('rating', 'body'))
+            ->with('review_attempt', [$buyer->id, $orderId, $lineId, $revision]);
     }
 
     public function withdraw(Request $request, int $orderId, int $lineId)
@@ -110,9 +161,9 @@ class ProductReviewController extends Controller
     public function decide(Request $request, int $review)
     {
         abort_unless(config('marketplace.product_reviews'), 404);
-        $data = $request->validate(['action' => 'required|in:publish,hide,reject,dismiss',
+        $data = $request->validate(['action' => 'required|in:publish,hide,reject,dismiss', 'revision' => 'required|integer|min:0',
             'reason' => ['exclude_unless:action,reject,hide', 'required', Rule::in(array_keys(ProductReview::REASONS))]]);
-        $this->reviews->moderate($request->user()->id, $review, $data['action'], $data['reason'] ?? null);
+        $this->reviews->moderate($request->user()->id, $review, $data['action'], $data['reason'] ?? null, (int) $data['revision']);
 
         return back()->with('status', 'Review decision saved.');
     }

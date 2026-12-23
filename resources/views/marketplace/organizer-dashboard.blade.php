@@ -78,8 +78,8 @@
             <header class="desk-line"><h2>{{ $market->name }}</h2><span class="badge">{{ $market->hasCancellationNotice ? 'Canceled' : ucfirst($market->status) }}</span></header>
             <p><time datetime="{{ $start->toIso8601String() }}">{{ $start->format('D, M j, Y · g:i a') }}</time>–<time datetime="{{ $end->toIso8601String() }}">{{ $end->format($start->isSameDay($end) ? 'g:i a T' : 'D, M j, Y · g:i a T') }}</time><br>{{ $market->address }}</p>
             @includeWhen($shopperRsvps !== null, 'marketplace.partials.organizer-shopper-rsvps')
-            @if($market->status === 'published' && !$market->superseded_by_market_id)
-                <a class="button secondary" href="{{ route('marketplace.public.organizer.story', $market->id) }}">{{ $past ? 'Write a recap' : 'Share a market story' }}</a>
+            @if($market->status === 'published' && !$market->superseded_by_market_id && !($past && $market->hasCancellationNotice))
+                <a class="button secondary" href="{{ route('marketplace.public.organizer.story', $market->id) }}">{{ $market->hasCancellationNotice ? 'Post update' : ($past ? 'Write a recap' : 'Share a market story') }}</a>
             @endif
             <nav class="desk-links" aria-label="Run this date">
                 <a href="{{ $map }}"><strong>Booth map</strong><span>{{ $confirmed->filter(fn ($row) => blank($row['booth']))->count() }} to place</span></a>
@@ -91,7 +91,7 @@
             </nav>
             @endif
             <nav class="desk-tabs" aria-label="More date tools">
-                @if(($basketPreview ?? false) && $submitted && $market->status === 'published' && !$market->superseded_by_market_id)
+                @if(($basketPreview ?? false) && $submitted && !$market->hasCancellationNotice && $market->status === 'published' && !$market->superseded_by_market_id)
                     <a href="{{ route('marketplace.public.organizer.story', $market->id) }}">{{ $past ? 'Write a recap' : 'Share a market story' }}</a>
                 @endif
                 @if($market->status === 'published' && $market->source?->venue_slug === \App\Services\Marketplace\TravelersRest::VENUE)

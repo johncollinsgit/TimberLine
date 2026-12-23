@@ -1198,3 +1198,15 @@ test('a repeat review can suggest a refill for a later item when the first has s
     $soap->levels()->update(['quantity' => 0]);
     $this->get($this->again)->assertOk()->assertDontSeeText('View soap')->assertDontSeeText('View candle');
 });
+
+test('a missing first refill leaves room for the next retained tool without changing the bag', function () {
+    $this->other->update(['title' => 'Stoneware soap dish', 'category' => 'Soap']);
+    $dish = shopAgainPurchase($this->order, $this->other, 1200);
+    $this->candle->update(['title' => 'Rosemary bar soap', 'category' => 'Soap']);
+
+    $page = $this->get($this->again)->assertOk()->assertSee('Rosemary bar soap')->assertSee('View soap')->assertDontSee('View candle');
+    expect($page->viewData('items')->whereNotNull('line.listing_id')->pluck('line.listing_id')->all())->toEqualCanonicalizing([$this->tool->id, $this->other->id]);
+    $dish->update(['refunded_quantity' => 1]);
+    $this->get($this->again)->assertOk()->assertDontSee('View soap')->assertDontSee('Rosemary bar soap');
+    expect(session('marketplace_cart', []))->toBe([]);
+});

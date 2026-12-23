@@ -60,9 +60,10 @@ class AccountController extends Controller
         }
         $followMaker = ! $identity && $request->boolean('follow') ? $this->returnMaker($request) : null;
         $intent = MemberSession::shopperIntent($request->only(MemberSession::SHOPPER_DESTINATIONS));
+        $returnView = $intent['return_to'] ?? null;
         if ($identity && ! $joining && $role === 'customer' && ! $request->hasAny(['maker', 'security'])
-            && ($orderPage = MemberSession::orderReturn($identity, $intent['return_to'] ?? null))) {
-            return $orderPage;
+            && ($returnPage = MemberSession::orderReturn($identity, $returnView) ?? MemberSession::profileReturn($identity, $returnView))) {
+            return $returnPage;
         }
         $returnItem = null;
         if (! $identity && $role === 'customer' && ! $request->hasAny(['maker', 'security'])) {
@@ -397,7 +398,7 @@ class AccountController extends Controller
             'progress' => $passport->receipt($identity, $order),
             'supportReference' => $support->reference($identity, $id),
             'shopAgain' => app(\App\Services\Marketplace\ShopAgain::class)->available($order, $identity),
-            'itemReviews' => app(\App\Services\Marketplace\ProductReviews::class)->forOrder($order, $identity),
+            'itemReviews' => app(\App\Services\Marketplace\ProductReviews::class)->forOrder($order, $identity, withDrafts: true),
         ])
             ->header('Cache-Control', 'private, no-store');
     }

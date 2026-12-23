@@ -19,7 +19,15 @@
             @if($entry->video_id)
                 <p><a class="text-link" href="{{ route('marketplace.public.watch.show', $entry->video_id) }}" target="_blank" rel="noopener">Watch video #{{ $entry->video_id }}</a> · Comment on revision {{ $entry->video_revision }}</p>
             @endif
-            @if($entry->parent_id)<p>Reply to post #{{ $entry->parent_id }}</p>@endif
+            @if($entry->reply_to_id)
+                @if($entry->question)
+                    <p>Reply to <strong>{{ $entry->question->public_name }}</strong> · {{ Str::limit(Str::squish($entry->question->body ?: $entry->question->photo?->alt), 160) }}</p>
+                @else
+                    <p>Original comment unavailable</p>
+                @endif
+            @elseif($entry->parent_id)
+                <p>Reply to post #{{ $entry->parent_id }}</p>
+            @endif
             @if($entry->story_context)
                 @php([$destinations, $issue] = app(\App\Services\Marketplace\StudioStories::class)->review($entry))
                 @include('marketplace.community.story-links', ['fullStory' => true, 'resolvedLinks' => $destinations])

@@ -10,6 +10,7 @@ use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Membership;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\Cursor;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -122,22 +123,8 @@ class MarketplaceFeed
     {
         // Rank by the member's town without placing it in a link or returning it to the browser.
         $town = $term === '' ? ($town ?? $this->suggestionTown($viewer)) : '';
-        $following = DB::table('marketplace_maker_follows')->select('maker_id')->where('identity_id', $viewer->id);
-        $makers = app(PublicDiscovery::class)->matchingMakers($term)
-            ->when($term === '', fn ($query) => $query->whereNotIn('id', $following))
-            ->whereNotIn('id', app(MakerCommunity::class)->blockedShops($viewer, excludeOwn: true));
-
-        // A stable daily place for a newly opened local shop, independent of ads and reviews.
-        $new = null;
-        if ($town !== '') {
-            $local = (clone $makers)->whereRaw('lower(city) = lower(?)', [$town])->recentlyOpened();
-            $count = $local->count();
-            if ($count) {
-                $offset = (intdiv(now()->timestamp, 86400) + $viewer->id) % $count;
-                $new = $local->orderBy('id')->offset($offset)->first();
-            }
-        }
-        $selection = $makers->when($new, fn ($q) => $q->whereKeyNot($new->id))
+        $new = $this->newLocalMaker($viewer, $town);
+        $selection = $this->suggestibleMakers($viewer, $term)->when($new, fn ($q) => $q->whereKeyNot($new->id))
             ->when($town !== '', fn ($q) => $q->orderByRaw('case when lower(city) = lower(?) then 0 else 1 end', [$town]))
             ->orderByDesc('approved_at')->orderByDesc('id')->limit($new ? 3 : 4)->get();
         if ($new) {
@@ -146,11 +133,35 @@ class MarketplaceFeed
         }
 
         if ($term !== '' && $selection->isNotEmpty()) {
-            $matches = $following->whereIn('maker_id', $selection->modelKeys())->pluck('maker_id')->flip();
+            $matches = DB::table('marketplace_maker_follows')->where('identity_id', $viewer->id)
+                ->whereIn('maker_id', $selection->modelKeys())->pluck('maker_id')->flip();
             $selection->each(fn ($maker) => $maker->setAttribute('already_followed', $matches->has($maker->id)));
         }
 
         return $selection;
+    }
+
+    public function newLocalMaker(Identity $viewer, string $town): ?Maker
+    {
+        if ($town === '') {
+            return null;
+        }
+
+        // Both discovery surfaces offer the same rotating spot, independent of ads and reviews.
+        $today = CarbonImmutable::now('UTC');
+        $local = $this->suggestibleMakers($viewer, '')->whereRaw('lower(city) = lower(?)', [$town])
+            ->recentlyOpened();
+        $count = $local->count();
+
+        return $count ? $local->orderBy('id')->offset((intdiv($today->timestamp, 86400) + $viewer->id) % $count)->first() : null;
+    }
+
+    private function suggestibleMakers(Identity $viewer, string $term): EloquentBuilder
+    {
+        return app(PublicDiscovery::class)->matchingMakers($term)
+            ->when($term === '', fn ($query) => $query->whereNotIn('id', DB::table('marketplace_maker_follows')
+                ->where('identity_id', $viewer->id)->select('maker_id')))
+            ->whereNotIn('id', app(MakerCommunity::class)->blockedShops($viewer, excludeOwn: true));
     }
 
     public function page(?Identity $identity, bool $following): array

@@ -28,12 +28,19 @@
         $rows = array_slice(array_values($rows), 0, 12);
         if (count($rows) < 12) $rows[] = [];
     @endphp
-    <form class="watch-form" method="post" enctype="multipart/form-data" data-video-editor data-has-source="{{ ($video->exists && !$external) || $staged ? '1' : '0' }}" data-video-id="{{ $video->id }}" data-upload-url="{{ route('marketplace.public.maker.videos', $maker->id) }}/uploads" data-max-mb="{{ config('marketplace.video_upload_mb') }}" action="{{ $video->exists ? route('marketplace.public.maker.videos.save', [$maker->id, $video->id]) : route('marketplace.public.maker.videos.create', $maker->id) }}">
+    <form class="watch-form" method="post" enctype="multipart/form-data" data-video-editor data-draft-scope="{{ $draftScope }}" data-draft-saved="{{ $confirmedDraft }}" @if($errors->any()) data-draft-validation @endif data-has-source="{{ ($video->exists && !$external) || $staged ? '1' : '0' }}" data-video-id="{{ $video->id }}" data-upload-url="{{ route('marketplace.public.maker.videos', $maker->id) }}/uploads" data-max-mb="{{ config('marketplace.video_upload_mb') }}" action="{{ $video->exists ? route('marketplace.public.maker.videos.save', [$maker->id, $video->id]) : route('marketplace.public.maker.videos.create', $maker->id) }}">
         @csrf <input type="hidden" name="revision" value="{{ $video->revision }}">
         <input type="hidden" name="source_sha256" value="{{ old('source_sha256', '') }}">
         <input type="hidden" name="source_upload_id" value="{{ old('source_upload_id', '') }}">
 
         <button hidden type="submit" name="action" value="draft" tabindex="-1">Save privately</button>
+        <div class="studio-resume" data-draft-resume hidden>
+            <div role="status" aria-live="polite"></div>
+            <div class="studio-buttons">
+                <button type="button" class="button secondary compact" data-keep-video hidden>Keep saved video</button>
+                <button type="button" class="button secondary compact" data-keep-thumbnail hidden>Skip new thumbnail</button>
+            </div>
+        </div>
         <nav class="studio-steps" aria-label="Upload steps" hidden>
             @foreach(['Details','Elements','Checks','Visibility'] as $step => $name)
                 <button type="button" data-step="{{ $step }}" aria-controls="studio-step-{{ $step }}"><span>{{ $step + 1 }}</span>{{ $name }}</button>
@@ -45,7 +52,7 @@
                     <video class="watch-preview" data-source-preview controls playsinline preload="metadata" @if($video->exists && !$external && !$staged) src="{{ route('marketplace.public.maker.videos.source', [$maker->id, $video->id]) }}" @else hidden @endif></video>
                     <label class="studio-drop">
                         <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" aria-hidden="true"><path d="M12 16V3m-6 6 6-6 6 6M4 15v5h16v-5"/></svg>
-                        <strong>{{ $staged ? 'Replace staged video' : ($video->exists && !$external ? 'Replace source video' : 'Upload a video') }}</strong>
+                        <strong data-source-title>{{ $staged ? 'Replace staged video' : ($video->exists && !$external ? 'Replace source video' : 'Upload a video') }}</strong>
                         <small>MP4, MOV or WebM · up to {{ config('marketplace.video_upload_mb') }} MB</small>
                         <input data-video-file type="file" name="source" accept="video/mp4,video/webm,video/quicktime,.mov,.mp4,.webm" @required(!$video->exists && !$staged)>
                     </label>
@@ -61,6 +68,7 @@
                 <div class="studio-buttons">
                     <button type="button" class="button secondary compact" data-record hidden>Record with camera</button>
                     <button type="button" class="button secondary compact" data-stop hidden>Finish recording</button>
+                    <a class="button secondary compact" data-download-recording hidden download>Download recording</a>
                 </div>
                 <span data-record-status role="status"></span>
             </aside>
@@ -87,7 +95,7 @@
                         </div>
                         <small data-cover-note role="status">Leave blank for an automatic frame.</small>
                     </div>
-                    @include('marketplace.tr.picker', ['chosen'=>old('market_id',$prefs['market_id']??''),'markets'=>\App\Models\Marketplace\Market::where('status','published')->whereNull('superseded_by_market_id')->with('source')->orderByDesc('starts_at')->get(),'field'=>'market_id'])
+                    @include('marketplace.tr.picker', ['chosen'=>old('market_id',$prefs['market_id']??''),'markets'=>$markets,'field'=>'market_id'])
                     <label>Playlist<input name="playlist" list="studio-playlists" maxlength="80" placeholder="Choose or create a playlist" value="{{ old('playlist', $prefs['playlist'] ?? '') }}"></label>
                     <datalist id="studio-playlists">@foreach($playlists as $list)<option value="{{ $list }}"></option>@endforeach</datalist>
                     <details class="studio-more"><summary>More options</summary>
@@ -182,8 +190,16 @@
         </div>
         @if(in_array($video->status, ['approved','unlisted']))<p class="studio-warning">Saving any edit removes this version from Watch and disables its shared link until the new edit is approved.</p>@endif
         <p data-studio-warning role="alert" hidden></p>
-            <div data-upload-panel hidden><progress max="100" aria-label="Video upload progress"></progress> <span role="status" aria-live="polite"></span>
-                <button type="button" class="button secondary compact" data-retry-upload hidden>Retry upload</button>
+            <div data-upload-panel hidden>
+                <progress max="100" aria-label="Video upload progress"></progress>
+                <div class="studio-upload-status">
+                    <span role="status" aria-live="polite"></span>
+                    <a class="button compact" data-upload-signin href="{{ route('marketplace.public.account', ['role' => 'maker', 'maker' => $maker->slug]) }}"
+                       target="_blank" rel="noopener" hidden>Sign in (new tab)</a>
+                    <button type="button" class="button secondary compact" data-pause-upload hidden>Pause upload</button>
+                    <button type="button" class="button secondary compact" data-retry-upload hidden>Retry upload</button>
+                    <a class="button secondary compact" data-reopen-editor hidden href="{{ $video->exists ? route('marketplace.public.maker.videos.edit', [$maker->id, $video->id]) : route('marketplace.public.maker.videos.new', ['id' => $maker->id] + ($video->format === 'long' ? ['format' => 'long'] : [])) }}">Reopen editor</a>
+                </div>
             </div>
 
         <div class="studio-actions">
