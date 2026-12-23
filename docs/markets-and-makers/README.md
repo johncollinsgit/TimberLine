@@ -34,6 +34,14 @@ It is a source change until its release is verified; payment activation is separ
 
 Shop setup saves committed steps server-side. Selected measurements and choices can survive a same-tab reload. Addresses, stock, bank details and approvals are excluded from browser drafts. A changed setup can require another rehearsal. Use `MARKETPLACE_SELLER_CHECKS=true` in nonproduction to exercise the gates. Production enforces them independently.
 
+### Invite friends and order links
+
+Open **Invite friends** from Community or the public navigation menu. Share the general invitation at `/join`, or go directly to `/join/shopper`, `/join/maker` or `/join/organizer`. The recipient chooses whether to join. Sharing opens a composer or copies a public link. It never forwards the sender's current URL, identity, claim token or order destination.
+
+`MarketplaceInvitations` supplies the titles, descriptions and public links for the share sheet and page previews. The four 1200 × 630 JPEGs live under `public/images/marketplace/tent/invitations`. The home page keeps its own artwork. Check the role, canonical URL and image together when changing a card. Other apps can cache previews. Keep organizer claim links separate.
+
+When a shopper opens an order link and the sign-in form expires, the server rejects the stale submission. A new request checks the current session and the requested order again. Signed-out shoppers get a fresh sign-in form. Passwords and email codes are never resubmitted automatically.
+
 ### Market directory and invitations
 
 - **Sign in** with the person icon in the guest header or the button on the Join page. The organizer path carries a selected market through sign-in.

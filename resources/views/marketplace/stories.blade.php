@@ -23,6 +23,7 @@
     </aside>
     <div class="stories-main">
         <header class="stories-heading"><div><h1 id="feed-title">{{ ($basketPreview ?? false) ? 'Community' : 'Real Local Stories' }}</h1>@unless($basketPreview ?? false)<p>Only good news.</p>@endunless</div>
+            @include('marketplace.partials.invite-button')
             @if($basketPreview ?? false)
                 <a class="mb-friends" href="{{ route('marketplace.public.social.hub') }}">Friends &amp; circles</a>
             @else

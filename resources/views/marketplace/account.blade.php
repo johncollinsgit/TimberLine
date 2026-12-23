@@ -51,7 +51,9 @@
         @php($accessMode = in_array(request('access'), ['reset', 'email'], true) ? request('access') : null)
         @php($context = array_filter(['role' => $role, ...request()->only('maker', 'follow', 'security'), ...\App\Services\Marketplace\MemberSession::organizerIntent(['role' => $role, ...request()->only('claim_market', 'action')]), ...\App\Services\Marketplace\MemberSession::shopperIntent(request()->only(\App\Services\Marketplace\MemberSession::SHOPPER_DESTINATIONS))]))
         <h1 id="account-entry-title">{{ $joining ? match ($role) { 'customer' => 'Join as a Shopper', 'maker' => 'Start your maker page', 'market' => 'Organize a market', default => 'Create your account' } : match ($accessMode) { 'reset' => 'Set or reset your password', 'email' => 'Sign in with an email link', default => ($basketPreview ?? false) ? 'Sign in' : 'Sign in to Markets & Makers' } }}</h1>
-        @if($resumingPayouts)
+        @if(!$joining && $role === 'customer' && isset($context['return_to']) && request()->boolean('sign_in_expired'))
+            <p role="status" class="account-entry-note">Sign in again to view your orders.</p>
+        @elseif($resumingPayouts)
             <p class="account-entry-note">Sign in to return to payout setup.</p>
         @elseif($returnItem)
             <p class="account-entry-note">You’ll return to <strong>{{ $returnItem->title }}@if(filled($returnItem->variant_label)) · {{ $returnItem->variant_label }}@endif</strong>.</p>
@@ -126,7 +128,7 @@
                 <button class="button">{{ $accessMode === 'reset' ? 'Email me a password link' : 'Email me a sign-in link' }}</button>
             </form>
         @else
-            <form method="post" class="stack" action="{{ route('marketplace.public.password.login') }}">@csrf
+            <form method="post" class="stack" action="{{ route('marketplace.public.password.login') }}" data-market-login>@csrf
                 @foreach($context as $key => $value)@if(is_scalar($value))<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endif @endforeach
                 <label>Email address<input type="email" name="email" value="{{ old('email') }}" autocomplete="username" required></label>
                 <label>Password<input type="password" name="password" autocomplete="current-password" required></label>

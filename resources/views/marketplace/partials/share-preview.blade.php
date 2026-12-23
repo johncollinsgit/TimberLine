@@ -5,15 +5,33 @@
         'customer' => ['Join as a Shopper', 'Keep your favorite finds, makers and market plans together.'],
         default => ['Find us between Saturdays', 'Shop handmade goods, meet local makers and find your next market.'],
     };
+    $invitation = null;
+    if (empty($share) && request()->routeIs('marketplace.public.join*', 'marketplace.public.invite', 'marketplace.public.invite.organizer', 'marketplace.public.sell', 'marketplace.public.stories', 'marketplace.public.community.index')) {
+        $cardKey = match (request()->route()->getName()) {
+            'marketplace.public.join.path' => request()->route('path'),
+            'marketplace.public.sell', 'marketplace.public.invite' => 'maker',
+            'marketplace.public.invite.organizer' => 'organizer',
+            default => 'community',
+        };
+        $invitation = \App\Services\Marketplace\MarketplaceInvitations::cards()[$cardKey] ?? null;
+        if ($invitation) {
+            $headline = $invitation['title'];
+            $description = $invitation['description'];
+        }
+    }
     $origin = rtrim(route('marketplace.public.home'), '/');
     $cardPhoto = \App\Services\Marketplace\MarketplaceSharePreview::image($origin, $share['images'] ?? []);
-    $previewImage = $cardPhoto ?? $origin.'/images/marketplace/'.$marketBrand::directory().'between-saturdays.jpg';
+    $previewImage = $invitation['image'] ?? $cardPhoto ?? $origin.'/images/marketplace/'.$marketBrand::directory().'between-saturdays.jpg';
     $brandName = \App\Services\Marketplace\MarketplaceBrand::name();
     $headline = $share['title'] ?? $headline;
     $summary = Str::squish(strip_tags($share['description'] ?? ''));
     $description = $summary === '' ? $description : Str::limit($summary, 160, '…');
-    $imageAlt = $cardPhoto ? ($share['imageAlt'] ?? $headline) : $brandName.' · Find us between Saturdays';
+    $imageAlt = $invitation['headline'] ?? ($cardPhoto ? ($share['imageAlt'] ?? $headline) : $brandName.' · Find us between Saturdays');
 @endphp
+@if($invitation && request()->routeIs('marketplace.public.join*'))
+<meta property="og:url" content="{{ $invitation['url'] }}">
+<link rel="canonical" href="{{ $invitation['url'] }}">
+@endif
 @isset($share['url'])
 <link rel="canonical" href="{{ $share['url'] }}">
 <meta property="og:url" content="{{ $share['url'] }}">

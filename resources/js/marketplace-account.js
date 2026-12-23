@@ -1,5 +1,15 @@
 import '../css/marketplace-account.css';
 
+// Block a second password POST while the first is rotating the session.
+for (const login of document.querySelectorAll('[data-market-login]')) {
+    const submit = login.querySelector('button:not([type=button])');
+    login.addEventListener('submit', event => {
+        if (submit.disabled) return event.preventDefault();
+        if (!event.defaultPrevented) submit.disabled = true;
+    });
+    window.addEventListener('pageshow', () => { submit.disabled = false; });
+}
+
 for (const toggle of document.querySelectorAll('[data-password-toggle]')) {
     const inputs = [...toggle.form.querySelectorAll('input[type=password]')];
     toggle.hidden = false;
