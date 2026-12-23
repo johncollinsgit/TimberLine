@@ -40,6 +40,14 @@ class LaunchController extends Controller
         return redirect()->route('marketplace.operator.launch')->with('status', 'Support delivery receipt checked.');
     }
 
+    public function funds(MarketplaceCashControl $funds)
+    {
+        abort_unless(config('marketplace.checkout_provider') === 'everbranch' && $funds->required(), 404);
+        $funds->refresh();
+
+        return redirect()->route('marketplace.operator.launch')->withFragment('launch-refund-reserve');
+    }
+
     public function activate(Request $request, MarketplaceLaunch $launch)
     {
         $data = $request->validate(['revision' => 'required|string|size:64', 'channels' => 'required|array|min:1',

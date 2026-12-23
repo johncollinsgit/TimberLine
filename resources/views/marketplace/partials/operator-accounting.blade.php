@@ -7,7 +7,7 @@
     $cashLabel = match ($cashState) {
         'protected' => 'Funds verified',
         'stale' => 'Check overdue',
-        'review' => 'Review required',
+        'review' => ($cashControl['waiting_for_reserve'] ?? false) ? 'Refund deposit pending' : 'Review required',
         default => 'Setup needed',
     };
 @endphp
@@ -73,8 +73,8 @@
             <p>{{ $cashControl['message'] }}</p>
             @if($cashCurrent)
                 <dl class="mm-funds-lines">
-                    @foreach(['reserve' => 'Refund reserve', 'shortfall' => 'Funding gap', 'stripe_fees' => 'Stripe processing fees'] as $key => $label)
-                        @if($cashControl[$key.'_cents'] !== null)
+                    @foreach(['reserve' => 'Refund reserve available', 'refund_target' => 'Required refund reserve', 'refund_pending' => 'Refund deposit pending', 'shortfall' => 'Funding gap', 'stripe_fees' => 'Stripe processing fees'] as $key => $label)
+                        @if(isset($cashControl[$key.'_cents']) && ($key !== 'refund_pending' || $cashControl[$key.'_cents'] > 0))
                             <div><dt>{{ $label }}</dt><dd>{{ $money($cashControl[$key.'_cents']) }}</dd></div>
                         @endif
                     @endforeach

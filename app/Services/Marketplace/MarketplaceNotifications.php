@@ -21,6 +21,8 @@ class MarketplaceNotifications
 
     public const QUALITY_REVIEW = 'maker_quality_review';
 
+    public const MAKER_PAGE_APPROVED = 'maker_page_approved';
+
     public function inbox(Identity $identity): Builder
     {
         return DB::table('marketplace_customer_notifications')
@@ -31,6 +33,8 @@ class MarketplaceNotifications
                 MarketOrganizer::select('market_id')->where('identity_id', $identity->id)->where('status', 'approved')))
             ->where(fn ($q) => $q->whereNull('maker_id')->orWhereIn('maker_id', Membership::select('maker_id')
                 ->where('identity_id', $identity->id)->where('role', 'owner')->where('active', true)))
+            ->where(fn ($q) => $q->where('kind', '!=', self::MAKER_PAGE_APPROVED)
+                ->orWhereIn('maker_id', Maker::where('status', 'approved')->select('id')))
             ->when(config('marketplace.top_maker_preview'),
                 fn ($q) => $q->where(fn ($notices) => $notices->where('kind', '!=', self::QUALITY_REVIEW)
                     ->orWhereIn('maker_id', Maker::where('status', 'approved')->select('id'))),
@@ -212,6 +216,11 @@ class MarketplaceNotifications
     public function makerInvited(Maker $maker, Market $market, int $auditId): void
     {
         $this->notifyOwners($maker, 'invitation', (string) $auditId, 'Your shop was invited to '.$market->name.'.');
+    }
+
+    public function makerPageApproved(Maker $maker): void
+    {
+        $this->notifyOwners($maker, self::MAKER_PAGE_APPROVED, (string) $maker->id, $maker->name.' is live.');
     }
 
     public function applicationDecision(Maker $maker, Market $market, string $decision, int $auditId): void

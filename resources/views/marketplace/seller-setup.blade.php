@@ -41,6 +41,11 @@
 .setup-guide .path-grid:has([value="{{ $key }}"]:checked)+.path-note #how-{{ $key }}{display:block}
 @endforeach
 @media(max-width:359px){.mm-console .setup-guide .path-grid .choice{font-size:14px;gap:5px;padding:5px 6px}}
+.mm-console .setup-guide .panel.setup-next{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;margin:6px 0 12px;background:#f0f4eb}
+.setup-next h2{font:inherit;font-weight:650;margin:0;color:var(--ink)}
+.setup-next .button{display:inline-flex;align-items:center;justify-content:center;text-align:center;min-height:44px;flex-shrink:0}
+.setup-guide :is([id^="setup-test-"],#submit-shop-setup){scroll-margin-top:80px}
+@media(max-width:480px){.mm-console .setup-guide .panel.setup-next{align-items:stretch;flex-direction:column;gap:8px}}
 </style>
 @endpush
 @section('content')
@@ -49,6 +54,12 @@
         <h1>Shop setup</h1>
         @if(empty($plan['path']))<a href="{{ route('marketplace.public.demo.soap') }}">Soap shop demo</a>@endif
     </div>
+    @if($nextStep)
+        <section class="panel setup-next" aria-labelledby="setup-next-title">
+            <h2 id="setup-next-title">{{ $nextStep[0] }}</h2>
+            <a class="button" href="{{ $nextStep[2] }}">{{ $nextStep[1] }}</a>
+        </section>
+    @endif
     @if($maker->status==='pending')<p>Profile in review</p>@endif
     <section class="panel">
         <details @if(empty($plan['path'])) open @endif>
@@ -131,14 +142,14 @@
                 @if($method==='pickup' && $studioSetup)
                     @php($label = 'Studio pickup')
                     @if($studioSetup['waiting'])
-                        <details open>
+                        <details id="setup-test-pickup" open>
                             <summary><b>Studio pickup</b><span>Next step</span></summary>
                             <p>{{ $studioSetup['waiting'] }}</p>
                         </details>
                         @continue
                     @endif
                 @endif
-                <details @if(!$checked[$method]['tested'] && $maker->status==='approved') open @endif>
+                <details id="setup-test-{{ $method }}" @if(!$checked[$method]['tested'] && $maker->status==='approved') open @endif>
                     <summary><b>{{ $label }}</b><span>{{ $checked[$method]['passed'] ? 'HQ verified' : ($checked[$method]['tested'] ? 'Check passed' : 'Test needed') }}</span></summary>
                     @if($checked[$method]['tested'])<p>{{ $plan['tests'][$method]['summary'] }}</p>@endif
                     @if($maker->status==='approved')
@@ -159,7 +170,7 @@
             @elseif(isset($plan['submitted']) && !collect($checked)->contains('tested',false))
                 <p role="status">{{ collect($checked)->contains('passed',false) ? 'With our team for review.' : 'Setup submitted. Payment availability is controlled separately.' }}</p>
             @elseif(!collect($checked)->contains('tested',false) && (!$native || isset($methods['pickup']) || isset($methods['shipping'])))
-                <form method="post" class="stack" style="margin-top:20px">@csrf
+                <form id="submit-shop-setup" method="post" class="stack" style="margin-top:20px">@csrf
                     <input type="hidden" name="revision" value="{{ $revision }}">
                     @unless($myPromise)
                         @include('marketplace.partials.maker-promise')

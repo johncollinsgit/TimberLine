@@ -23,6 +23,8 @@ use Throwable;
 /** Everbranch is the merchant platform and inventory/order source of truth. */
 class MarketplaceNativeCheckout
 {
+    public const RESERVE_UNVERIFIED = 'Verify settled funds for the refund reserve before opening checkout.';
+
     public function blockers(bool $beforeLaunch = false, ?string $quotedPilotScope = null): array
     {
         $settings = app(MarketplaceAccess::class)->settings();
@@ -37,8 +39,12 @@ class MarketplaceNativeCheckout
             $reasons[] = 'Prepare the dedicated Markets and Makers merchant workspace in Everbranch.';
         }
         $cash = app(MarketplaceCashControl::class);
-        if ($cash->required() && ! $cash->configured()) {
-            $reasons[] = 'Verify the dedicated marketplace funds account and card checkout.';
+        if ($cash->required()) {
+            if (! $cash->configured()) {
+                $reasons[] = 'Verify the dedicated marketplace funds account and card checkout.';
+            } elseif ($beforeLaunch && ! $settings->checkout_enabled && $cash->status()['state'] !== 'protected') {
+                $reasons[] = self::RESERVE_UNVERIFIED;
+            }
         }
         if ($store) {
             // The live card pilot uses the marketplace's own Stripe event destination.

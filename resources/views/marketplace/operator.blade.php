@@ -8,9 +8,9 @@
 <a class="button" href="{{ route('marketplace.operator.hq') }}">Markets &amp; Makers HQ · Earnings, trends &amp; reports</a>
 <span class="eyebrow">YOUR MARKETPLACE WORKSPACE</span><h1>Keep the good things moving.</h1>
 <p>Review the next application, product or order. Bring the makers and their markets together.</p>
-@php($nextTab = $makers->contains('status','pending') ? 'makers' : ($listings->contains('status','pending') ? 'listings' : 'orders'))
-<section class="mm-next"><div><h2>{{ $nextTab==='makers' ? 'Meet your next maker.' : ($nextTab==='listings' ? 'A product is ready for review.' : 'Check the order queue.') }}</h2><p>Start with the work that needs a decision. Existing approvals and payment gates still apply.</p></div><a class="button" href="?tab={{ $nextTab }}">Open {{ $nextTab==='listings' ? 'products' : $nextTab }}</a></section>
-<div class="mm-attention"><a href="?tab=makers&amp;status=pending"><strong>{{ $makers->where('status','pending')->count() }}</strong><span>Applications in the latest 100 makers</span></a><a href="?tab=listings&amp;status=pending"><strong>{{ $listings->where('status','pending')->count() }}</strong><span>Pending in the latest 100 products</span></a><a href="?tab=orders"><strong>{{ $orders->filter(fn($o)=>$o->review_required || !$o->shipping_allocated_at)->count() }}</strong><span>Need review/allocation in latest 50 orders, including tests</span></a></div>
+@php($nextTab = $pendingMakerCount ? 'makers' : ($listings->contains('status','pending') ? 'listings' : 'orders'))
+<section class="mm-next"><div><h2>{{ $nextTab==='makers' ? 'Maker profiles awaiting review' : ($nextTab==='listings' ? 'A product is ready for review.' : 'Check the order queue.') }}</h2></div><a class="button" href="{{ $nextTab==='makers' ? '?tab=makers&review=1' : '?tab='.$nextTab }}">{{ match($nextTab) { 'makers' => 'Review applications', 'listings' => 'Open products', default => 'Open orders' } }}</a></section>
+<div class="mm-attention"><a href="?tab=makers&amp;review=1"><strong>{{ $pendingMakerCount }}</strong><span>Maker applications</span></a><a href="?tab=listings&amp;status=pending"><strong>{{ $listings->where('status','pending')->count() }}</strong><span>Pending in the latest 100 products</span></a><a href="?tab=orders"><strong>{{ $orders->filter(fn($o)=>$o->review_required || !$o->shipping_allocated_at)->count() }}</strong><span>Need review/allocation in latest 50 orders, including tests</span></a></div>
 <section class="panel"><h2>Launch the marketplace</h2><p>Check which shops can take payments and open the pilot when you’re ready.</p><a class="button" href="{{ route('marketplace.operator.launch') }}">Open launch controls</a> <a class="text-link" href="{{ route('marketplace.operator.sellers') }}">Seller readiness</a></section>
 <details class="mm-readiness"><summary>Checkout readiness · {{ count($blockers) ? count($blockers).' checks need attention' : 'Configured checks pass' }}</summary>@if($blockers)<ul class="status-list">@foreach($blockers as $blocker)<li>{{ $blocker }}</li>@endforeach</ul>@else<p>All configured launch checks pass. Provider and device availability still apply.</p>@endif<a class="text-link" href="?tab=payments">Review payment setup</a></details>
 @include('marketplace.partials.merchant-overview')
@@ -18,6 +18,28 @@
 <a href="{{ route('marketplace.operator.videos') }}">Review uploads and trusted publishers</a>
 @break
 @case('makers')
+<section aria-label="Maker directory">
+    <div class="heading-row">
+        <h1>{{ $makerReview ? 'Maker applications' : 'Makers' }}</h1>
+        @if($makerReview)
+            <a class="button secondary" href="?tab=makers">All makers</a>
+        @else
+            <a class="button" href="?tab=makers&amp;review=1">Review applications ({{ $pendingMakerCount }})</a>
+        @endif
+    </div>
+    @unless($makerReview)
+        @include('marketplace.partials.management-search', ['searchLabel'=>'makers', 'searchScope'=>'Search the latest 100 authorized makers.', 'searchStatuses'=>['pending'=>'Pending','approved'=>'Approved','suspended'=>'Suspended']])
+    @endunless
+    <div class="dashboard-list">
+        @forelse($makers as $maker)
+            @include('marketplace.partials.operator-maker-row')
+        @empty
+            <p>{{ $makerReview ? 'No applications awaiting review.' : 'Maker applications will appear here.' }}</p>
+        @endforelse
+    </div>
+    @if($makerReview){{ $makers->links() }}@endif
+</section>
+@unless($makerReview)
 <section class="panel" id="plus-requests">
     <h2>Maker Plus invitation requests</h2>
     <p>Review the shop before starting a trial. Requesting an invitation never starts the {{ \App\Services\Marketplace\PilotPolicy::current()['trial_days'] }} days.</p>
@@ -37,9 +59,7 @@
         {{ $plusOrganizerRequests->links() }}
     @endif
 </section>
-@include('marketplace.partials.management-search', ['searchLabel'=>'makers', 'searchScope'=>'Latest 100 authorized makers; search filters the loaded directory.', 'searchStatuses'=>['pending'=>'Pending','approved'=>'Approved','suspended'=>'Suspended']])
-
-<h2>People behind the goods.</h2><div class="dashboard-list">@forelse($makers as $maker)<details class="mm-record" data-mm-row data-mm-status="{{ $maker->status }}" data-mm-detail="maker-{{ $maker->id }}"><summary><span class="mm-record-copy"><strong>{{ $maker->name }}</strong><small>@if(filled($maker->city)){{ $maker->city }} · @endif{{ $maker->tenant_id ? 'Everbranch connected' : 'Standalone maker' }}</small></span><span class="badge">{{ $maker->status }}</span></summary><div class="mm-record-body"><section class="panel"><div class="heading-row"><h3><a data-mm-profile-link href="{{ '/marketplace/operations/makers/'.$maker->id.'?'.http_build_query(request()->only(['q','status','from','to','maker','customer','include_test','detail'])) }}">{{ $maker->name }}</a></h3><span class="badge">{{ $maker->status }}</span></div><p>@if(filled($maker->city)){{ $maker->city }}, SC · @endif{{ $maker->tenant_id ? 'Everbranch connected' : 'Standalone maker' }}</p><p class="preserve-lines">{{ $maker->story }}</p><form action="/marketplace/operations/makers/{{ $maker->id }}" method="post" class="inline-actions">@csrf<label>Status<select name="status">@foreach(['pending','approved','suspended'] as $status)<option @selected($maker->status===$status)>{{ $status }}</option>@endforeach</select></label><button class="button compact">Update maker</button></form></section></div></details>@empty<p>Maker applications will appear here.</p>@endforelse</div>
+@endunless
 @break
 @case('listings')
 <section class="ms-directory ms-products">

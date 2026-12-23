@@ -61,7 +61,8 @@ class MarketplaceCashControl
     {
         return ['state' => $state, 'separate' => $state !== 'setup', 'message' => $message,
             'checked_at' => null, 'available_cents' => null, 'reserve_cents' => null,
-            'shortfall_cents' => null, 'stripe_fees_cents' => null, ...$amounts];
+            'shortfall_cents' => null, 'stripe_fees_cents' => null, 'refund_pending_cents' => null,
+            'refund_target_cents' => null, ...$amounts];
     }
 
     private function digest(array $report): string
@@ -143,7 +144,9 @@ class MarketplaceCashControl
             && $balance->json('livemode') === $this->platform->live(), 409);
         $available = $this->usd($balance->json('available'));
         $prefunding = $balance->json('refund_and_dispute_prefunding');
-        $reserve = $prefunding === null ? 0 : $this->usd($prefunding['available'] ?? null, 0);
+        abort_unless($prefunding === null || is_array($prefunding), 409);
+        $reserve = $this->usd($prefunding['available'] ?? [], 0);
+        $refundPending = $this->usd($prefunding['pending'] ?? [], 0);
         $target = $this->funds->reserveCents();
         abort_unless($target !== null && $protected >= 0 && $reserve >= 0, 409);
         // Restricted refund cash can never make up a shortfall in maker, tax or organizer funds.
@@ -151,9 +154,17 @@ class MarketplaceCashControl
         if ($pending > 0) {
             abort_unless($this->usd($balance->json('pending')) >= $pending, 409);
         }
-        $gap = max(0, $protected - $pending - $available) + max(0, $target - $reserve);
+        $ordersGap = max(0, $protected - $pending - $available);
+        $reserveGap = max(0, $target - $reserve);
+        $gap = $ordersGap + $reserveGap;
+        $waitingForReserve = $ordersGap === 0 && $reserveGap > 0 && $refundPending >= $reserveGap;
         $amounts = ['available_cents' => $available, 'reserve_cents' => $reserve, 'shortfall_cents' => $gap,
-            'stripe_fees_cents' => $charges['fees'], 'pending_cents' => $pending, 'waiting' => $charges['waiting']];
+            'stripe_fees_cents' => $charges['fees'], 'pending_cents' => $pending, 'waiting' => $charges['waiting'],
+            'refund_pending_cents' => $refundPending, 'refund_target_cents' => $target, 'waiting_for_reserve' => $waitingForReserve];
+
+        if ($waitingForReserve) {
+            return $this->result('review', 'Check again after Stripe settles the deposit.', $amounts);
+        }
 
         return $gap ? $this->result('review', 'Cover the shortfall before resuming sales and payouts.', $amounts)
             : $this->result('protected', 'Order balances and the refund reserve are covered.', $amounts);

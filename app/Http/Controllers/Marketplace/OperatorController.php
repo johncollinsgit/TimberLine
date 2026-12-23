@@ -79,6 +79,14 @@ class OperatorController extends Controller
         // Only load the lightweight date list for a page with an unlisted request.
         $needsDates = $requests?->getCollection()->contains(fn ($claim) => $claim->status === 'requested' && ! $claim->market_id)
             && $access->canConfirmOrganizer($request->user());
+        $makerReview = $tab === 'makers' && $request->boolean('review');
+        $pendingMakers = Maker::where('status', 'pending');
+        $makers = $makerReview
+            ? (clone $pendingMakers)->oldest('id')->paginate(20, ['*'], 'maker_page')->withQueryString()
+            : Maker::query()->where('status', '!=', 'unclaimed')->latest('id')->limit(100)->get();
+        if ($makerReview && $makers->currentPage() > $makers->lastPage()) {
+            return redirect($makers->url($makers->lastPage()));
+        }
 
         return response()->view('marketplace.operator', [
             ...$report,
@@ -103,7 +111,9 @@ class OperatorController extends Controller
             'stripeSandbox' => $tab === 'payments' ? app(\App\Services\Marketplace\MarketplaceStripeSandbox::class) : null,
             'consoleBusinessHint' => filled($context['confirmed_at'] ?? null) ? ($context['specialty'] ?? null) : null,
             'walletConnection' => app(\App\Services\Marketplace\MarketplaceWallet::class)->connection(),
-            'makers' => Maker::query()->where('status', '!=', 'unclaimed')->with('memberships')->latest('id')->limit(100)->get(), 'listings' => Listing::query()->with('maker', 'levels')->latest('id')->limit(100)->get(),
+            'makers' => $makers, 'makerReview' => $makerReview,
+            'pendingMakerCount' => $makerReview ? $makers->total() : (in_array($tab, ['overview', 'makers'], true) ? $pendingMakers->count() : 0),
+            'listings' => Listing::query()->with('maker', 'levels')->latest('id')->limit(100)->get(),
             'orders' => $tab === 'orders' ? ($request->boolean('include_test') ? Order::with('lines.maker')->whereBetween('created_at', [$report['from']->utc(), $report['to']->utc()])->when($request->filled('maker'), fn ($q) => $q->whereHas('lines', fn ($line) => $line->where('maker_id', $request->integer('maker'))))->when($request->filled('customer'), fn ($q) => $q->where('email_hash', hash('sha256', strtolower(trim($request->query('customer'))))))->latest('id')->limit(2000)->get() : $report['salesOrders']) : Order::query()->with('lines.maker')->latest('id')->limit(50)->get(), 'statements' => Statement::query()->with('maker', 'entries')->latest('id')->limit(50)->get(),
             'rates' => RateAgreement::query()->latest('id')->limit(100)->get(), 'locations' => PickupLocation::query()->get(),
             'events' => WebhookEvent::query()->select('id', 'topic', 'status', 'failure_code', 'created_at')->latest('id')->limit(30)->get(),
@@ -189,7 +199,7 @@ class OperatorController extends Controller
     public function makerDetail(Request $request, int $id)
     {
         $maker = Maker::with('memberships.identity')->findOrFail($id);
-        $returnFilters = $request->only(['q', 'status', 'from', 'to', 'maker', 'customer', 'include_test', 'detail']);
+        $returnFilters = $request->only(['q', 'status', 'from', 'to', 'maker', 'customer', 'include_test', 'detail', 'review', 'maker_page']);
         $request->query->set('maker', $id);
 
         return view('marketplace.operator-maker', ['returnFilters' => $returnFilters, ...app(\App\Services\Marketplace\MarketplaceReporting::class)->overview($request), 'maker' => $maker, 'listings' => $maker->listings()->with('levels')->get(), 'statements' => Statement::where('maker_id', $id)->latest('id')->get(), 'links' => \App\Models\Marketplace\StoreLink::where('maker_id', $id)->where('status', 'shared')->get(), 'markets' => \App\Models\Marketplace\Market::whereHas('makers', fn ($q) => $q->where('marketplace_makers.id', $id))->with(['makers' => fn ($q) => $q->where('marketplace_makers.id', $id)])->orderBy('starts_at')->get()]);
@@ -270,6 +280,7 @@ class OperatorController extends Controller
 
             if ($status === 'approved' && $maker->wasChanged('status')) {
                 app(\App\Services\Marketplace\DirectoryConnections::class)->announce($maker->id, $maker->id);
+                app(\App\Services\Marketplace\MarketplaceNotifications::class)->makerPageApproved($maker);
             }
 
             return $maker;
@@ -281,7 +292,7 @@ class OperatorController extends Controller
         }
         Audit::query()->create(['actor_user_id' => $request->user()->id, 'action' => 'maker.'.$status, 'subject_id' => $id]);
 
-        return back()->with('status', 'Maker status updated.');
+        return back()->with('status', $status === 'approved' ? 'Maker page published.' : 'Maker status updated.');
     }
 
     public function listing(Request $request, int $id, MarketplaceCatalog $catalog, MarketplaceShopify $shopify)

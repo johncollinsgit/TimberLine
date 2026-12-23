@@ -68,6 +68,77 @@ function marketTestSale(array $f, bool $testMode = false): Order
     return $order;
 }
 
+test('maker applications stay reachable through the full oldest-first review queue', function (): void {
+    $f = marketAdminFixture();
+    $base = 'https://app.theeverbranch.test/marketplace/operations';
+    $review = $base.'?tab=makers&review=1';
+    $applicants = Maker::insert(array_map(fn ($n) => ['name' => "Applicant $n", 'slug' => "applicant-$n", 'status' => 'pending', 'city' => 'Easley', 'story' => 'Handmade goods'], range(1, 22)));
+    expect($applicants)->toBeTrue();
+    Maker::insert(array_map(fn ($n) => ['name' => "Listed maker $n", 'slug' => "listed-$n", 'status' => 'approved', 'city' => 'Easley', 'story' => 'Handmade goods'], range(1, 105)));
+    $this->actingAs($f['owner'])->get($base)->assertOk()->assertViewHas('pendingMakerCount', 22)->assertSee('?tab=makers&review=1');
+    $this->get($review)->assertOk()->assertViewHas('makers', fn ($makers) => $makers->total() === 22
+        && $makers->first()->slug === 'applicant-1' && $makers->last()->slug === 'applicant-20')
+        ->assertSeeText('Maker applications')->assertDontSeeText('Maker Plus invitation requests');
+    $second = $this->get($review.'&maker_page=2')->assertOk()->assertSeeText('Applicant 21')->assertSeeText('Applicant 22');
+    $last = Maker::where('slug', 'applicant-22')->sole();
+    $href = $base.'/makers/'.$last->id.'?review=1&maker_page=2';
+    $second->assertSee($href);
+    $this->get($href)->assertOk()->assertSee('/marketplace/operations?tab=makers&review=1&maker_page=2');
+    $this->postJson($base.'/makers/'.$last->id, ['status' => 'approved'])->assertUnprocessable();
+    $this->get($review.'&maker_page=9')->assertRedirect($review.'&maker_page=2');
+});
+
+test('page approval notifies only active shop owners and leaves commerce subject to its own checks', function (): void {
+    config(['marketplace.basket_design_preview' => true]);
+    $f = marketAdminFixture();
+    $maker = $f['maker'];
+    $maker->update(['status' => 'pending']);
+    $base = 'https://app.theeverbranch.test/marketplace/operations';
+    $review = $base.'?tab=makers&review=1';
+    $decision = $base.'/makers/'.$maker->id;
+    $site = 'https://marketsandmakers.test';
+    $inbox = $site.'/account/notifications';
+    $applicant = $f['identity'];
+    $other = Identity::create(['email' => 'unrelated@example.test', 'active' => true]);
+    $former = Identity::create(['email' => 'former@example.test', 'active' => true]);
+    $maker->memberships()->create(['identity_id' => $former->id, 'role' => 'owner', 'active' => false]);
+
+    $fixture = function ($page, string $name) {
+        if (getenv('BASKET_APPLICATION_REVIEW_FIXTURES')) {
+            $directory = storage_path('framework/testing/marketplace-console');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+            file_put_contents($directory.'/maker-review-'.$name.'.html', $page->getContent());
+        }
+    };
+    if (getenv('BASKET_APPLICATION_REVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $this->get($site.'/makers/'.$maker->slug)->assertNotFound();
+    $this->actingAs(User::factory()->create())->post($decision, ['status' => 'approved'])->assertForbidden();
+    $this->actingAs($f['owner']);
+    $fixture($this->get($review)->assertOk()->assertSeeText('Approve maker page'), 'pending');
+    $settings = app(\App\Services\Marketplace\MarketplaceAccess::class)->settings();
+    $before = $settings->getAttributes();
+    foreach ([1, 2] as $_) {
+        $this->from($review)->post($decision, ['status' => 'approved'])->assertRedirect($review)->assertSessionHas('status', 'Maker page published.');
+    }
+    expect($settings->fresh()->getAttributes())->toBe($before);
+    $fixture($this->get($review)->assertOk()->assertSeeText('No applications awaiting review.'), 'empty');
+    $this->get($site.'/makers/'.$maker->slug)->assertOk();
+
+    $notice = DB::table('marketplace_customer_notifications')->where('kind', 'maker_page_approved')->sole();
+    expect((int) $notice->identity_id)->toBe($applicant->id)->and((int) $notice->maker_id)->toBe($maker->id);
+    $this->withSession(['marketplace_identity' => $other->id])->get($inbox)->assertOk()->assertDontSeeText('Fieldwork test maker is live.');
+    $fixture($this->withSession(['marketplace_identity' => $applicant->id])->get($inbox)->assertOk()
+        ->assertSeeText('Fieldwork test maker is live.')->assertSee($site.'/maker/'.$maker->id.'/launch'), 'notice');
+    $fixture($this->get($site.'/maker/'.$maker->id.'/launch')->assertOk()->assertSeeText('Shop setup'), 'setup');
+    $this->post($decision, ['status' => 'suspended'])->assertRedirect();
+    $this->get($inbox)->assertOk()->assertDontSeeText('Fieldwork test maker is live.');
+    $this->post($decision, ['status' => 'approved'])->assertRedirect();
+    $maker->memberships()->where('identity_id', $applicant->id)->update(['active' => false]);
+    $this->get($inbox)->assertOk()->assertDontSeeText('Fieldwork test maker is live.');
+});
+
 test('a private Market Passport counts real collections once and shares only opted-in milestones', function (): void {
     $f = marketAdminFixture();
     // The maker's own pickup must never earn a stamp.
@@ -365,6 +436,7 @@ test('export marketplace management browser fixtures', function (): void {
         file_put_contents($directory.'/'.$fixture.'.html', $response->getContent());
     }
     file_put_contents($directory.'/maker-invite.html', $this->get('https://marketsandmakers.test/join?role=maker&via=invite')->assertOk()->getContent());
+    file_put_contents($directory.'/get-app.html', $this->get('https://marketsandmakers.test/get-app')->assertOk()->getContent());
     file_put_contents($directory.'/organizer-signup.html', $this->get('https://marketsandmakers.test/join?role=market')->assertOk()->getContent());
     file_put_contents($directory.'/community-preview.html', $this->get('https://marketsandmakers.test/?preview=community')->assertOk()->getContent());
     file_put_contents($directory.'/member-feed.html', $this->withSession(['marketplace_identity' => $f['identity']->id])->get('https://marketsandmakers.test/stories')->assertOk()->getContent());

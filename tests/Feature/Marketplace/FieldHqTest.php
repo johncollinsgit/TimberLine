@@ -64,8 +64,8 @@ it('serves a session-free invite, a distinct booth code and only records invitat
     $this->get($this->site.'/get-app')->assertOk()->assertSee('/images/marketplace/app.webmanifest')->assertDontSee('invite.webmanifest');
     $this->assertDatabaseCount('marketplace_invite_visits', 0);
     $this->get($this->site.'/join?role=maker&via=invite')->assertOk()
-        ->assertSee('Add to Home Screen')->assertSee('Explore first')->assertSee('/join/maker')
-        ->assertSee('Start my maker page')->assertDontSee('community-access');
+        ->assertSeeText('Start your maker page')->assertSeeText('Email me a link')->assertSee('community-access')
+        ->assertSee('/get-app')->assertSeeText('Browse first')->assertDontSeeText('Add to Home Screen');
     $this->get($this->site.'/join?role=maker&via=invite')->assertOk();
     $this->get($this->site.'/join?role=maker')->assertOk()->assertSee('community-access')
         ->assertSee('name="role" value="maker"', false)->assertDontSee('Add to Home Screen');
@@ -83,6 +83,42 @@ it('serves a session-free invite, a distinct booth code and only records invitat
     $this->get('https://app.theeverbranch.test/get-app')->assertNotFound();
     expect(DB::table('marketplace_invite_visits')->count())->toBe(1)
         ->and(DB::table('marketplace_memberships')->count())->toBe(0);
+});
+
+it('signs up an invited maker from the QR link and continues to their private shop setup', function () {
+    Mail::fake();
+    $market = Market::create(['name' => 'Paper Market', 'slug' => 'paper-market', 'status' => 'published', 'address' => '12 Test Lane',
+        'starts_at' => now()->addWeek(), 'ends_at' => now()->addWeek()->addHours(4), 'created_by' => $this->owner->id]);
+    $invite = $this->site.'/join/maker?via=invite&event='.$market->id;
+    $this->get($this->site.'/invite?market='.$market->id)->assertOk()->assertSee($invite);
+    $this->call('HEAD', $invite)->assertOk();
+    $this->assertDatabaseCount('marketplace_invite_visits', 0);
+    $this->get($invite)->assertOk()->assertSee('pottery-workbench.webp')
+        ->assertSee('name="role" value="maker"', false)->assertSeeText('Email me a link');
+
+    $this->from($invite)->post($this->site.'/join/maker', ['email' => 'invalid'])->assertRedirect($invite)->assertSessionHasErrors('email');
+    $this->get($invite)->assertOk()->assertSeeText('Start your maker page')->assertSeeText('Email me a link');
+    $email = 'invited@fixture.test';
+    $this->post($this->site.'/join/maker', ['email' => $email, 'maker_guide' => 1])->assertRedirect($this->site.'/sell');
+    $this->get($this->site.'/sell')->assertOk()->assertSeeText('Check your email.');
+    $verify = Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl;
+    $this->get($verify)->assertOk();
+    expect(DB::table('marketplace_invite_visits')->sole()->joined_at)->toBeNull();
+    $this->post($verify)->assertRedirect($this->site.'/account/set-password');
+    $password = 'test-only-first-maker-342';
+    $this->post($this->site.'/account/set-password', ['password' => $password, 'password_confirmation' => $password])
+        ->assertRedirect($this->site.'/sell');
+
+    $this->post($this->site.'/sell', ['name' => 'Paper & Thread', 'city' => 'Easley', 'story' => 'Hand-bound journals.', 'maker_promise' => 1])
+        ->assertRedirect();
+    $maker = Maker::where('name', 'Paper & Thread')->sole();
+    $member = Identity::where('email', $email)->sole();
+    $visit = DB::table('marketplace_invite_visits')->sole();
+    expect($maker->status)->toBe('pending')->and($visit->market_id)->toBe($market->id)
+        ->and($visit->identity_id)->toBe($member->id)->and($visit->joined_at)->not->toBeNull();
+    $this->get($invite)->assertRedirect($this->site.'/maker/'.$maker->id);
+    $this->assertDatabaseCount('marketplace_invite_visits', 1);
+    $this->get($this->site.'/maker/'.$maker->id.'/launch')->assertOk()->assertSeeText('Shop setup');
 });
 
 it('reopens each public invitation on its own QR without installing the private organizer desk', function () {

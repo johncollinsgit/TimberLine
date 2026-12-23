@@ -107,6 +107,8 @@ button, input, select, textarea { font-family: var(--sans); }
 .auth-print { height: 140px; background: url('/images/marketplace/pottery-workbench.webp') center 45%/cover; }
 .craft-auth .panel { margin: 0; border-radius: 0; padding: clamp(20px,4vw,45px); }
 .craft-auth .panel h1 { margin: 12px 0; }
+.craft-auth.link-recovery .auth-print { height: clamp(72px, 14vw, 124px); }
+.craft-auth.link-recovery .panel h1 { font-size: clamp(1.8rem, 4vw, 2.5rem); margin: 0 0 8px; }
 .member-security .panel { min-width: 0; overflow-wrap: anywhere; }
 .member-security li { padding-block: .25rem; }
 .member-security img { height: auto; }

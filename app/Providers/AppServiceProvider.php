@@ -14,6 +14,7 @@ use App\Observers\MarketingReviewHistoryObserver;
 use App\Services\Integrations\ConnectionManager;
 use App\Services\Integrations\Instagram\InstagramConnector;
 use App\Services\Integrations\QuickBooks\QuickBooksConnector;
+use App\Services\Marketplace\MemberSession;
 use App\Services\Onboarding\Rails\DirectOnboardingRailAdapter;
 use App\Services\Onboarding\Rails\OnboardingRailAdapterRegistry;
 use App\Services\Onboarding\Rails\ShopifyOnboardingRailAdapter;
@@ -94,16 +95,36 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinutes(10, 10)->by('email:'.hash('sha256', strtolower(trim(is_string($request->input('email')) ? $request->input('email') : '')))),
         ]);
         RateLimiter::for('marketplace-sign-in-links', function (Request $request) {
-            return Limit::perMinutes(10, 3)->by($request->ip())->response(function (Request $request, array $headers) {
+            $joinPath = $request->routeIs('marketplace.public.join.submit') ? $request->route('path') : null;
+            $response = static function (Request $request, array $headers, bool $recipientLimited = false) use ($joinPath) {
                 $minutes = max(1, (int) ceil($headers['Retry-After'] / 60));
-                $context = $request->only(['role', 'maker', 'follow', 'claim_market', 'security']);
+                $wait = 'Try again in '.$minutes.' '.str('minute')->plural($minutes).'.';
+                $context = [...$request->only(['role', 'maker', 'follow', 'claim_market', 'action', 'security']),
+                    ...MemberSession::shopperIntent($request->only(MemberSession::SHOPPER_DESTINATIONS))];
+                $retryUrl = match (true) {
+                    $joinPath !== null => route('marketplace.public.join.path', ['path' => $joinPath, ...$context]),
+                    $request->routeIs('marketplace.public.facebook.email.send') => route('marketplace.public.facebook.email'),
+                    default => route('marketplace.public.account', [...$context, 'access' => $request->boolean('password_setup') ? 'reset' : 'email']),
+                };
 
                 return response()->view('marketplace.link-unavailable', [
-                    'heading' => 'Please wait before requesting another link.',
-                    'message' => 'Check your inbox for your latest sign-in link, or try again in '.$minutes.' '.str('minute')->plural($minutes).'.',
-                    'retryUrl' => route('marketplace.public.account', $context),
+                    'heading' => $recipientLimited ? 'Link already requested' : 'Try again shortly',
+                    'message' => $recipientLimited ? 'Check your inbox for the latest link. '.$wait : 'This network has reached its link limit. '.$wait,
+                    'retryUrl' => $retryUrl,
+                    'retryLabel' => $joinPath !== null ? 'Back to sign-up' : 'Back to sign-in',
                 ], 429, $headers)->header('Cache-Control', 'private, no-store');
-            });
+            };
+
+            // Give sign-ups at a market room to share Wi-Fi while keeping retries bounded per inbox.
+            $network = $joinPath !== null ? 'join-ip:' : 'sign-in-ip:';
+            $limits = [Limit::perMinutes(10, $joinPath !== null ? 12 : 3)->by($network.$request->ip())->response($response)];
+            $email = $request->input('email');
+            if (is_string($email) && trim($email) !== '') {
+                $limits[] = Limit::perMinutes(10, 3)->by('email:'.hash('sha256', strtolower(trim($email))))
+                    ->response(fn (Request $request, array $headers) => $response($request, $headers, true));
+            }
+
+            return $limits;
         });
         MarketingReviewHistory::observe(MarketingReviewHistoryObserver::class);
         MarketingProfile::observe(MarketingProfileWorkflowObserver::class);

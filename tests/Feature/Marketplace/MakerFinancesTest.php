@@ -1,7 +1,9 @@
 <?php
 
+use App\Mail\MarketplaceSignInMail;
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\LedgerEntry;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Membership;
@@ -14,14 +16,17 @@ use App\Models\Tenant;
 use App\Models\TenantPaymentAccount;
 use App\Services\Billing\TenantStripeConnectionService;
 use App\Services\Marketplace\MakerStripeOnboarding;
+use App\Services\Marketplace\MakerWorkspaces;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceStripePlatform;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Ramsey\Uuid\Uuid;
@@ -419,8 +424,6 @@ it('resumes an expired Stripe link with the original recipient and verifies its 
     expect($links[0]['refresh_url'])->toStartWith($this->start.'/refresh/')
         ->and(app(MakerStripeOnboarding::class)->destination($this->maker->id))->toBeNull();
     $this->get($links[0]['refresh_url'])->assertRedirect($this->url);
-    $this->withSession(['marketplace_identity' => null])->get($links[1]['return_url'])->assertForbidden();
-    $this->withSession(['marketplace_identity' => $this->owner->id]);
     $this->get($links[0]['return_url'])->assertRedirect($this->payoutSetup);
     expect($operation->fresh()->status)->toBe('incomplete');
     $this->get($links[1]['return_url'])->assertRedirect($this->payoutSetup)
@@ -434,6 +437,67 @@ it('resumes an expired Stripe link with the original recipient and verifies its 
         ->and(Http::recorded(fn ($r) => $r->url() === 'https://api.stripe.com/v2/core/accounts'))->toHaveCount(1);
     $this->membership->update(['active' => false]);
     expect(app(MakerStripeOnboarding::class)->destination($this->maker->id))->toBeNull();
+});
+
+it('returns a signed-out maker to the original payout setup after signing in', function (string $access) {
+    Http::fake([
+        'https://api.stripe.com/v1/account' => Http::response($this->platform),
+        'https://api.stripe.com/v2/core/accounts' => Http::response($this->incomplete),
+        'https://api.stripe.com/v2/core/account_links' => Http::response($this->link),
+        'https://api.stripe.com/v2/core/accounts/acct_maker*' => Http::sequence()->push([
+            ...$this->recipient,
+            'requirements' => ['entries' => [['minimum_deadline' => ['status' => 'currently_due'], 'awaiting_action_from' => 'stripe']]],
+        ])->push($this->recipient),
+        'https://api.stripe.com/v1/balance_settings' => Http::response($this->daily),
+    ]);
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->url);
+    $link = Http::recorded(fn ($request) => $request->url() === 'https://api.stripe.com/v2/core/account_links')->sole()[0];
+    $callback = $link['use_case']['account_onboarding'][$access === 'password' ? 'return_url' : 'refresh_url'];
+
+    $second = Maker::create(['name' => 'Juniper Studio', 'slug' => 'juniper-studio', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Fixtures']);
+    Membership::create(['maker_id' => $second->id, 'identity_id' => $this->owner->id, 'role' => 'owner', 'active' => true]);
+    app(MakerWorkspaces::class)->remember($this->owner->id, $second->id);
+    $this->withSession(['marketplace_identity' => null]);
+    $account = route('marketplace.public.account', ['role' => 'maker']);
+    $this->get($callback)->assertRedirect($account)->assertHeader('Referrer-Policy', 'no-referrer');
+    $this->get($account)->assertOk()->assertSeeText('Sign in to return to payout setup.')->assertDontSee($callback);
+    Http::assertSentCount(3);
+
+    if ($access === 'password') {
+        IdentityFactor::create(['identity_id' => $this->owner->id, 'password_hash' => Hash::make('fixture-password-2026'), 'version' => 1]);
+        $login = $this->post(route('marketplace.public.password.login'), ['email' => $this->owner->email, 'password' => 'fixture-password-2026', 'role' => 'maker']);
+    } else {
+        Mail::fake();
+        $this->post(route('marketplace.public.account.link'), ['email' => $this->owner->email, 'entry' => 'signin', 'role' => 'maker'])->assertRedirect();
+        $email = Mail::sent(MarketplaceSignInMail::class)->sole();
+        expect($email->signInUrl)->not->toContain($callback, 'payouts/');
+        $login = $this->post($email->signInUrl);
+    }
+    $login->assertRedirect($this->payoutSetup)->assertSessionHas('maker_payout_feedback.kind', 'resumed');
+    $this->get($this->screen)->assertOk()->assertSeeText('Check Stripe for the latest status.')->assertSeeTextInOrder(['Check status', 'Continue setup']);
+    $this->get($callback)->assertRedirect($this->payoutSetup)->assertSessionHas('maker_payout_feedback.kind', 'expired');
+    Http::assertSentCount(3);
+
+    $this->post($this->start, ['action' => 'check'])->assertRedirect($this->payoutSetup);
+    $this->get($this->screen)->assertOk()->assertSeeText('Verification in progress')->assertDontSeeText('Bank connected');
+    $this->post($this->start, ['action' => 'check'])->assertRedirect($this->payoutSetup);
+    $this->get($this->screen)->assertOk()->assertSeeText('Bank connected');
+    expect(Operation::where('kind', 'mm_maker_recipient')->count())->toBe(1);
+    expect(Http::recorded(fn ($request) => $request->method() === 'POST'))->toHaveCount(2);
+})->with(['password', 'email link']);
+
+it('checks shop ownership again after a signed-out Stripe return', function () {
+    Http::fake();
+    $this->withSession(['marketplace_identity' => null])->get($this->start.'/return/'.str_repeat('S', 48))
+        ->assertRedirect(route('marketplace.public.account', ['role' => 'maker']));
+    $another = Identity::create(['email' => 'other@studio.example.test', 'active' => true]);
+    IdentityFactor::create(['identity_id' => $another->id, 'password_hash' => Hash::make('fixture-password-2026'), 'version' => 1]);
+    $this->post(route('marketplace.public.password.login'), ['email' => $another->email, 'password' => 'fixture-password-2026', 'role' => 'maker'])
+        ->assertRedirect(route('marketplace.public.account'))
+        ->assertSessionHas('status', 'Use the account that owns the shop to resume payouts.');
+    $this->get($this->screen)->assertForbidden();
+    $this->get($this->start.'/return/'.str_repeat('S', 48))->assertForbidden();
+    Http::assertNothingSent();
 });
 
 it('returns an expired Stripe callback to payout setup without making new provider requests', function () {

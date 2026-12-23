@@ -154,6 +154,8 @@
                         <a class="text-link" href="{{ route('marketplace.public.account.order', $item->subject_id) }}">View order</a>
                     @elseif($item->kind === 'maker_joined' && $shops->has($item->subject_id))
                         <a class="text-link" href="{{ route('marketplace.public.maker',$shops[$item->subject_id]->slug) }}">View maker</a>
+                    @elseif($item->kind === \App\Services\Marketplace\MarketplaceNotifications::MAKER_PAGE_APPROVED)
+                        <a class="button compact" href="{{ route('marketplace.public.maker.setup', $item->maker_id) }}">Open Shop setup</a>
                     @elseif($item->kind === 'tr_organizer')
                         <a class="text-link" href="{{ route('marketplace.public.tr') }}">Open market</a>
                     @elseif(in_array($item->kind, ['market_change','organizer_joined'], true))

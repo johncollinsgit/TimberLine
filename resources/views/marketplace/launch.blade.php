@@ -78,6 +78,9 @@
 .mm-launch-check .mm-launch-control { width: 100%; }
 .mm-launch-funds { display: grid; gap: .3rem; padding: .55rem .75rem; border-top: 1px solid var(--line); }
 .mm-launch-funds p { font-size: .875rem; line-height: 1.4; color: var(--ink); }
+.mm-reserve-amounts { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.6rem, 1fr)); gap: .5rem; margin: .15rem 0; }
+.mm-reserve-amounts dt { font-size: .8125rem; color: var(--muted); }
+.mm-reserve-amounts dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
 .mm-launch-funds-meta { display: flex; gap: .4rem .65rem; flex-wrap: wrap; align-items: center; justify-content: space-between; }
 .mm-launch .mm-launch-links { padding: 0; border: 0; background: none; }
 .mm-launch .mm-launch-links summary { width: 100%; justify-content: space-between; list-style: none; }
@@ -92,8 +95,15 @@
     border-radius: 50%;
     background: #e4efe3;
 }
-.mm-launch-disclosure::before { content: '+'; font-size: 1.14rem; line-height: 1; }
-.mm-launch-links[open] .mm-launch-disclosure::before { content: '−'; }
+.mm-launch-disclosure::before {
+    content: '';
+    width: .48rem;
+    height: .48rem;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: translateY(-.08rem) rotate(45deg);
+}
+.mm-launch-links[open] .mm-launch-disclosure::before { transform: translateY(.08rem) rotate(225deg); }
 .mm-launch-links .mm-launch-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); margin-block: .45rem; }
 .mm-launch-links .mm-launch-control { justify-content: start; text-align: start; }
 .mm-launch-links p { margin: .35rem 0; font-size: .875rem; }
@@ -154,17 +164,31 @@
                     <p class="mm-launch-meta">{{ $choice['description'] }}</p>
                 @endif
                 @if($key === 'marketplace' && ($funds || $sandboxVerifiedAt))
-                    <div class="mm-launch-funds">
+                    <div class="mm-launch-funds" id="launch-refund-reserve">
                         @if($funds)
-                            <p><strong>Refund reserve</strong> · {{ match ($funds['state']) {
+                            <p><strong>Refund reserve</strong> · {{ ($funds['waiting_for_reserve'] ?? false) ? 'Deposit pending' : match ($funds['state']) {
                                 'protected' => 'Verified', 'stale' => 'Check needed', 'review' => 'Needs review', default => 'Setup needed',
                             } }}</p>
                             <p>{{ $funds['message'] }}</p>
+                            @if(isset($funds['refund_target_cents'], $funds['reserve_cents']))
+                                @php($money = \App\Services\Marketplace\MarketCloseout::money(...))
+                                <dl class="mm-reserve-amounts">
+                                    <div><dt>Available</dt><dd>{{ $money($funds['reserve_cents']) }}</dd></div>
+                                    <div><dt>Required</dt><dd>{{ $money($funds['refund_target_cents']) }}</dd></div>
+                                    @if(($funds['refund_pending_cents'] ?? 0) > 0)
+                                        <div><dt>Pending</dt><dd>{{ $money($funds['refund_pending_cents']) }}</dd></div>
+                                    @endif
+                                </dl>
+                            @endif
                             <div class="mm-launch-funds-meta">
                                 @if($funds['checked_at'])
                                     <span class="mm-launch-meta">Last funds check <time datetime="{{ $funds['checked_at'] }}">{{ \Illuminate\Support\Carbon::parse($funds['checked_at'])->timezone($reviewedAt->timezone)->format('M j, g:i a T') }}</time></span>
                                 @endif
-                                <a class="mm-launch-control" href="{{ route('marketplace.operator.index', ['tab' => 'payments']) }}#mm-funds-title">Review marketplace funds</a>
+                                @if($funds['state'] !== 'setup')
+                                    <button form="mm-launch-funds-check" type="submit" class="mm-launch-control">Check marketplace funds</button>
+                                @else
+                                    <a class="mm-launch-control" href="{{ route('marketplace.operator.index', ['tab' => 'payments']) }}#mm-funds-title">Review marketplace funds</a>
+                                @endif
                             </div>
                         @endif
                         @if($sandboxVerifiedAt)
@@ -175,6 +199,11 @@
             </section>
         @endforeach
     </form>
+    @if($funds && $funds['state'] !== 'setup')
+        <form id="mm-launch-funds-check" method="post" action="{{ route('marketplace.operator.launch.funds') }}">
+            @csrf
+        </form>
+    @endif
     @if($selected)
         <form id="mm-launch-pause" method="post" action="{{ route('marketplace.operator.launch.pause') }}">
             @csrf
