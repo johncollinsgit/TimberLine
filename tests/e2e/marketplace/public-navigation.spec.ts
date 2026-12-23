@@ -865,7 +865,8 @@ test('phones keep help in Menu and desktop keeps the small footer', async ({page
         expect((await footer.boundingBox())!.height).toBeLessThan(62);
         await toggle.click();
         await expect(footer.getByRole('link', {name:'Privacy'})).toBeInViewport();
-        await expect(footer.locator('nav a')).toHaveCount(12);
+        await expect(footer.getByRole('link', {name:'Our Story', exact:true})).toHaveAttribute('href', '/our-story');
+        await expect(footer.locator('nav a')).toHaveCount(13);
         expect(await footer.locator('nav').evaluate(el => el.getBoundingClientRect().left)).toBeGreaterThanOrEqual(0);
         await page.keyboard.press('Escape');
         await expect(footer.locator('nav')).toBeHidden();
