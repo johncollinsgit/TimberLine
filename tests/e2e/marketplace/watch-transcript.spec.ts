@@ -113,12 +113,22 @@ test('clips open muted, swipe between films and load comments, saves and shoppin
     await expect(saveButton).toBeHidden();
     await share.click();
     await expect(page.locator('body')).toHaveAttribute('data-shared-clip', (await active.getAttribute('data-share-url'))!);
+    // The expanded action menu occupies the space above the icons. Read the
+    // public count on this clip while it is still visible to the viewer.
+    await expect(publicViews).toBeVisible();
+    const displayedViews = (await publicViews.innerText()).trim();
+    expect(displayedViews).toMatch(/^\d[\d,]* views?$/);
     await toggle.click();
+    await expect(publicViews).toBeHidden();
     await active.locator('button.clip-info').click();
     await expect(detailViews).toBeVisible();
-    await expect(detailViews).toHaveText((await publicViews.innerText()).trim());
+    await expect(detailViews).toHaveText(displayedViews);
     await expect(active.locator('[data-mm-view="chapters"]')).toBeVisible();
     await page.keyboard.press('Escape');
+    await expect(detailViews).toBeHidden();
+    await toggle.click();
+    await expect(publicViews).toBeVisible();
+    await expect(publicViews).toHaveText(displayedViews);
     await page.keyboard.press('ArrowUp');
     await expect(active.locator('[data-watch-save]')).toHaveAttribute('aria-pressed','true');
     expect(errors).toEqual([]);
