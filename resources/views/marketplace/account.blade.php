@@ -90,6 +90,9 @@
                 <a class="join-demo-link" href="{{ $role === 'market' ? route('marketplace.public.demo.market') : route('marketplace.public.demo.soap') }}">{{ $role === 'market' ? 'Preview a market workspace' : 'Explore a demo soap shop' }}</a>
             @endif
         @endif
+        @if($joining && $role === 'maker' && !$pendingProvider)
+            @include('marketplace.partials.founder-welcome', ['welcome' => \App\Services\Marketplace\MakerWelcome::card()])
+        @endif
         @if($followMaker)
             <div class="join-follow-maker">@include('marketplace.partials.craft-avatar', ['maker' => $followMaker])<strong>Follow {{ $followMaker->name }}</strong></div>
         @endif

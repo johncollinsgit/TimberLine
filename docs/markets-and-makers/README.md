@@ -12,6 +12,12 @@ The [optional return study](return-visits.md#return-visits-in-hq) uses the marke
 
 The marketplace identity owns private saves, follows and video alert preferences. Public comment attribution uses the existing authorized actor and moderation record. An active owner membership scopes each maker inquiry, approval and report. Session counters for an ad never create a customer record. Commerce retains each originating shop and order line, rate agreement and provider. Linked retail customers continue to use the tenant’s canonical profile and existing source checks. No cross-shop identity merge, retail rewards write, birthday change or provider cutover occurs here.
 
+## Founder welcome
+
+[John’s welcome](https://marketsandmakers.com/watch/97#clip-97) is a public Clip. `MakerWelcome` checks the approved maker, revision, storage and active brand before showing the film on `/sell`, `/join/maker` or the directory invitation. The signup player opens in place. Invitations link to the public player and keep their claim link separate. Sending invitations remains a separate action.
+
+The founder’s public Community post uses `format=welcome` and `video_ref=97:1`. The author must still own the shop. The profile uses the ordinary pinned post control and follows post visibility. When replacing the film, review the new edition, update the reference in the service and post together, and check the poster, both mobile qualities and signup playback. Run `MakerWelcomeTest` and check signup with the network slowed.
+
 ## Start a pilot
 
 1. Invite three to five makers to try a profile and a post. Have one person unfamiliar with the product start at the QR code, choose a shop and return through Google and email on a physical phone. Verify the maker promise, account boundaries, moderation and a genuine Studio upload.

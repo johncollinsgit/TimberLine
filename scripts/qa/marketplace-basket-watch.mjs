@@ -131,6 +131,14 @@ async function checkShortActions(page, origin) {
             return {x,y,width,height,right,bottom};
         }));
         assert.equal(boxes.length, 5);
+        const counts = await clip.locator('.clip-numbers').evaluate(node => {
+            const [fans, views] = [...node.children].map(el => el.getBoundingClientRect());
+            return {bottom:views.bottom, sameLine:Math.abs(fans.y - views.y) < 1,
+                lines:node.clientHeight / parseFloat(getComputedStyle(node).lineHeight),
+                center:(fans.x + views.right) / 2};
+        });
+        assert.ok(counts.sameLine && counts.lines < 1.1 && counts.bottom <= boxes[1].y, JSON.stringify(counts));
+        assert.ok(Math.abs(counts.center - (boxes[1].x + boxes[4].right) / 2) < 2, JSON.stringify(counts));
         boxes.forEach((box,i) => {
             assert.ok(box.width >= 44 && box.height >= 44 && box.bottom <= height && box.y >= 0, JSON.stringify(box));
             assert.ok(box.x >= (boxes[i-1]?.right ?? 0) && box.right <= width && Math.abs(box.y - boxes[0].y) < 1, JSON.stringify(boxes));

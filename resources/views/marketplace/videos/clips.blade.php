@@ -55,14 +55,14 @@
                                 <span></span><strong></strong>
                             </button>
                         @endif
+                        @php($total = (int) ($followers[$video->maker_id] ?? 0))
+                        <span class="clip-numbers">
+                            <span data-clip-followers>{{ number_format($total) }} {{ Str::plural('follower', $total) }}</span>
+                            @include('marketplace.videos.views')
+                        </span>
                         <div class="clip-credit">
                             <a class="clip-maker" href="{{ $makerUrl }}" title="{{ $video->maker->name }}">@include('marketplace.partials.craft-avatar', ['maker' => $video->maker])<strong id="clip-maker-{{ $video->id }}">{{ $video->maker->name }}</strong></a>
                             <button type="button" class="clip-name" data-clip-open title="{{ $video->title }}">{{ $video->title }}</button>
-                            @php($total = (int) ($followers[$video->maker_id] ?? 0))
-                            <span class="clip-numbers">
-                                <span data-clip-followers>{{ number_format($total) }} {{ Str::plural('follower', $total) }}</span>
-                                @include('marketplace.videos.views')
-                            </span>
                         </div>
                         <div class="clip-tools">
                             <div class="clip-quick">

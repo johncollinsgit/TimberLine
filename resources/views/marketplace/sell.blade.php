@@ -26,10 +26,14 @@
             </a>
             <div class="guide-cost">Free to list. <a href="{{ route('marketplace.public.fees') }}" data-guide-go="fees">See selling fees</a></div>
             <a class="guide-link" href="{{ route('marketplace.public.demo.soap') }}">Explore a demo shop</a>
-            <a class="guide-watch" href="{{ route('marketplace.public.watch') }}">
-                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M10 7.5v9l7-4.5z" fill="currentColor"/></svg>
-                Watch the makers
-            </a>
+            @if($welcome = \App\Services\Marketplace\MakerWelcome::card())
+                @include('marketplace.partials.founder-welcome', ['welcome' => $welcome])
+            @else
+                <a class="guide-watch" href="{{ route('marketplace.public.watch') }}">
+                    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M10 7.5v9l7-4.5z" fill="currentColor"/></svg>
+                    Watch the makers
+                </a>
+            @endif
         </section>
         <section data-guide-step="email" @if($first !== 'email') hidden @endif>
             @include('marketplace.partials.guide-progress', ['number' => 1, 'back' => 'welcome'])

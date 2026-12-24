@@ -4,7 +4,7 @@
         'journal' => 'Studio journal', 'introduction' => 'Meet a maker', 'recap' => 'Market recap', default => null,
     };
     $stories = app(\App\Services\Marketplace\StudioStories::class);
-    $destinations = $resolvedLinks ?? $stories->links($entry, $storyDates ?? null);
+    $destinations = $resolvedLinks ?? $stories->links($entry, $storyDates ?? null, $viewer ?? null);
     $notice = isset($resolvedLinks) ? null : $stories->storyNotice($entry, $destinations);
     $cancelled = $destinations['event']['cancelled'] ?? false;
     $excerpt = $story['format'] === 'journal' && !($fullStory ?? false) && mb_strlen($entry->body) > 260;
@@ -27,7 +27,9 @@
 @if(!$notice && $excerpt)
     <a class="button compact secondary studio-more" href="{{ $storyUrl ?? route('marketplace.public.community.show', $entry->id) }}">Read journal</a>
 @endif
-@if($actions)
+@if($story['format'] === 'welcome')
+    @include('marketplace.partials.founder-welcome', ['welcome' => $destinations['video'] ?? null])
+@elseif($actions)
     <div @class(['studio-links', 'studio-links-recap' => $story['format'] === 'recap'])>
         @foreach($actions as $destination)
             @if(($notice || $cancelled) && isset($destination['market']))
