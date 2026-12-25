@@ -34,19 +34,20 @@ class MarketplaceAlertTransport
         return [(string) $account, (string) $token];
     }
 
-    public function smsReady(): bool
+    public function smsReady(bool $pickup = false): bool
     {
         [$account, $token] = $this->credentials();
 
-        return config('marketplace.enabled') && config('marketplace_alerts.sms_enabled')
+        return config('marketplace.enabled') && (config('marketplace_alerts.sms_enabled')
+            || ($pickup && config('marketplace_alerts.pickup_reminders')))
             && preg_match('/^AC[0-9a-f]{32}$/iD', $account) && filled($token)
             && preg_match('/^MG[0-9a-f]{32}$/iD', (string) config('marketplace_alerts.messaging_service'))
             && preg_match('/^\+[1-9]\d{7,14}$/D', (string) config('marketplace.support_phone'));
     }
 
-    public function sms(string $phone, string $body, string $ref): Response
+    public function sms(string $phone, string $body, string $ref, bool $pickup = false): Response
     {
-        if (! $this->smsReady()) {
+        if (! $this->smsReady($pickup)) {
             throw new \LogicException('Marketplace text alerts are paused.');
         }
         [$sid, $token] = $this->credentials();

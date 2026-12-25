@@ -82,16 +82,27 @@ it('checks the current buyer and shop assignment, test mode, holds, freshness an
 });
 
 it('reminds both sides, then suppresses ready texts after collection and excludes the organizer', function () {
+    $market = Market::create(['slug' => 'spring', 'name' => 'Spring Market', 'status' => 'published',
+        'address' => 'Town hall', 'created_by' => 1, 'timezone' => 'America/New_York',
+        'starts_at' => now()->addDay()->subMinute(), 'ends_at' => now()->addDay()->addHours(4)]);
     $line = ($this->item)(($this->order)(['identity_id' => null, 'created_at' => now()->subDays(2)]));
-    $pickup = EventPickupLine::create(['order_line_id' => $line->id, 'market_id' => 1, 'organizer_assignment_id' => 1,
+    $pickup = EventPickupLine::create(['order_line_id' => $line->id, 'market_id' => $market->id, 'organizer_assignment_id' => 1,
         'organizer_identity_id' => $this->other->id, 'status' => 'reserved', 'terms' => [], 'reminder_at' => now()->subMinute(), 'resolve_at' => now()->addDay()]);
     $this->membership->update(['created_at' => now()->subDays(2), 'updated_at' => now()->subDays(2)]);
     $this->texts->run();
     Http::assertSentCount(2);
+    $url = 'https://marketsandmakers.test/account/orders/'.$line->order_id;
+    Http::assertSent(fn ($r) => $r['To'] === '+18645550110'
+        && str_contains($r['Body'], $url.'#market-pickup-'.$line->id.' Reply STOP')
+        && strlen($r['Body']) <= 160);
+    Http::assertSent(fn ($r) => $r['To'] === '+18645550111'
+        && str_contains($r['Body'], 'https://marketsandmakers.test/maker/'.$line->maker_id.'?tab=orders&detail=line-'.$line->id));
+    Http::assertNotSent(fn ($r) => preg_match('/birthday|MM-PRIVATE|@example|Town hall/i', $r['Body']));
     $line->update(['fulfillment_status' => 'ready']);
     app(MarketplaceNotifications::class)->pickupMilestone($line, 'ready');
     $this->texts->run();
-    Http::assertSent(fn ($r) => $r['To'] === '+18645550110' && str_contains($r['Body'], 'ready for pickup'));
+    Http::assertSent(fn ($r) => $r['To'] === '+18645550110' && str_contains($r['Body'], 'ready for pickup')
+        && str_contains($r['Body'], $url.'?pickup='.$line->id.'#pickup-item-'.$line->id.' Reply STOP'));
     $line->update(['fulfillment_status' => 'fulfilled', 'fulfilled_at' => now()]);
     $pickup->update(['status' => 'collected', 'collected_at' => now()]);
     $this->texts->run();
@@ -100,6 +111,49 @@ it('reminds both sides, then suppresses ready texts after collection and exclude
     Http::assertSent(fn ($r) => str_contains($r['Body'], 'marked collected'));
     Http::assertNotSent(fn ($r) => $r['To'] === '+18645550112');
 });
+
+it('isolates pickup alerts from general texts and checks the topic again at dispatch', function () {
+    config(['marketplace_alerts.sms_enabled' => false, 'marketplace_alerts.pickup_reminders' => true]);
+    expect(app(\App\Services\Marketplace\MarketplaceAlertTransport::class)->smsReady())->toBeFalse();
+    ($this->item)(($this->order)());
+    ($this->item)(($this->order)(['group_key' => 'shipping']));
+    $this->texts->run();
+    Http::assertNothingSent();
+    $line = ($this->item)(($this->order)(['created_at' => now()->subDays(2)]), ['fulfillment_status' => 'ready']);
+    app(MarketplaceNotifications::class)->pickupMilestone($line, 'ready');
+    DB::table('marketplace_alert_phones')->where('identity_id', $this->buyer->id)->update(['pickups_at' => null]);
+    $this->texts->run();
+    Http::assertNothingSent();
+});
+
+it('checks the market date before sending shopper and maker reminders across channels', function (string $change) {
+    config(['marketplace_alerts.sms_enabled' => false, 'marketplace_alerts.pickup_reminders' => true]);
+    $market = Market::create(['slug' => 'spring', 'name' => 'Spring Market', 'status' => 'published',
+        'address' => 'Town hall', 'created_by' => 1, 'timezone' => 'America/New_York',
+        'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHours(4)]);
+    $line = ($this->item)(($this->order)(['created_at' => now()->subDays(2)]));
+    EventPickupLine::create(['order_line_id' => $line->id, 'market_id' => $market->id, 'organizer_assignment_id' => 1,
+        'organizer_identity_id' => $this->other->id, 'status' => $change === 'replacement' ? 'alternative_confirmed' : 'reserved',
+        'terms' => ['market' => $market->name], 'reminder_at' => now(), 'resolve_at' => now()->addDays(3)]);
+    config(['marketplace.market_reminders' => true]);
+    if ($change === 'moved') {
+        $market->update(['starts_at' => now()->addDays(2), 'ends_at' => now()->addDays(2)->addHours(4)]);
+    } elseif ($change !== 'unchanged') {
+        $market->update(['status' => 'cancelled']);
+    }
+    for ($i = 0; $i < 2; $i++) {
+        $this->artisan('marketplace:event-pickups')->assertSuccessful();
+        $this->texts->run();
+    }
+    $notify = in_array($change, ['unchanged', 'replacement'], true);
+    Http::assertSentCount($notify ? 2 : 0);
+    foreach (['pickup_reminder', 'maker_packing'] as $kind) {
+        expect(DB::table('marketplace_customer_notifications')->where('kind', $kind)->count())->toBe($notify ? 1 : 0);
+    }
+    if (! $notify || $change === 'replacement') {
+        expect(Operation::where('kind', \App\Services\Marketplace\OrderUpdateEmails::KIND)->count())->toBe(0);
+    }
+})->with(['unchanged', 'moved', 'cancelled', 'replacement']);
 
 it('routes pickup requests to the owner and a current counteroffer to the buyer without copying the request', function () {
     $order = ($this->order)(['created_at' => now()->subDays(2)]);

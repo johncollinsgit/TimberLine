@@ -59,6 +59,10 @@ class MarketplaceEventPickups extends Command
                         if ($line->reminded_at || $line->line->order->review_required || $line->line->fulfilled_at || $line->line->refunded_quantity >= $line->line->quantity) {
                             return;
                         }
+                        // A confirmed replacement has its own pickup time, independent of the original market.
+                        if ($line->status !== 'alternative_confirmed' && ! EventBooths::marketReminderDue($line->line->order, $line->line, $line)) {
+                            return;
+                        }
                         $label = $line->status === 'alternative_confirmed' ? 'your new pickup arrangement' : $line->terms['market'];
                         if (EventBooths::collectingAtEvent($line->line->order, $line->line, $line)
                             && ($booth = app(EventBooths::class)->current($line->market_id, $line->line->maker_id))) {
@@ -67,7 +71,7 @@ class MarketplaceEventPickups extends Command
                         if (in_array($line->status, EventPickupLine::HANDOFF_STATUSES, true)) {
                             $notifications->makerPackingReminder($line, $label);
                         }
-                        if (config('marketplace.market_reminders')) {
+                        if (config('marketplace_alerts.pickup_reminders')) {
                             app(OrderUpdateEmails::class)->marketPickup($line);
                         }
                         $message = 'Pickup reminder for '.\Illuminate\Support\Str::limit($line->line->title, 70).' at '.$label.'.';

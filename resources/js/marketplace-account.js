@@ -10,6 +10,13 @@ for (const toggle of document.querySelectorAll('[data-password-toggle]')) {
     });
 }
 
+// A single autofill or paste can confirm. Keep a submit button for manual entry.
+for (const input of document.querySelectorAll('[data-pickup-code]')) {
+    input.addEventListener('input', () => {
+        if (/^[0-9]{6}$/.test(input.value) && input.form.requestSubmit) input.form.requestSubmit();
+    });
+}
+
 const panel = document.getElementById('profile');
 if (panel) {
     const openProfile = () => {

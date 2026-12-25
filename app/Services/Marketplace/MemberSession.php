@@ -235,7 +235,7 @@ class MemberSession
     {
         app(MarketplacePilotAccess::class)->endSession($request);
         $request->session()->forget(['marketplace_identity', 'marketplace_factor_version', 'marketplace_authenticated_at',
-            'marketplace_challenge', 'marketplace_enrollment', 'marketplace_password_setup', 'marketplace_oauth', 'marketplace_facebook_email', 'marketplace_link_provider']);
+            'marketplace_challenge', 'marketplace_enrollment', 'marketplace_password_setup', 'pickup_setup_return', 'plus_code', 'marketplace_oauth', 'marketplace_facebook_email', 'marketplace_link_provider']);
         $request->session()->regenerate(true);
     }
 
@@ -292,7 +292,11 @@ class MemberSession
         OrganizerInvites::verified($request, $identity, $destination['role'] ?? '');
         $next = $this->destination($request, $identity, $destination);
         if (! empty($destination['password_setup'])) {
-            $request->session()->put('marketplace_password_setup', ['id' => $identity->id, 'next' => $next->getTargetUrl(), 'expires' => now()->addMinutes(10)->timestamp]);
+            $request->session()->put('marketplace_password_setup', [
+                'id' => $identity->id, 'next' => $next->getTargetUrl(), 'expires' => now()->addMinutes(10)->timestamp,
+                'new_shopper' => $identity->wasRecentlyCreated && ! empty($destination['remember_workspace'])
+                    && ($destination['role'] ?? '') === 'customer',
+            ]);
 
             return redirect()->route('marketplace.public.password.setup');
         }

@@ -7,9 +7,12 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\LoginLink;
 use App\Models\Marketplace\Maker;
+use App\Services\Marketplace\MakerPlus;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceAlertTransport;
 use App\Services\Marketplace\MemberAuthenticator;
 use App\Services\Marketplace\MemberSession;
+use App\Services\Marketplace\PickupReminders;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
@@ -41,11 +44,14 @@ class MemberPasswordController extends Controller
 
     public function setup(Request $request, MarketplaceAccess $access)
     {
-        if (! $this->verifiedMember($request, $access)) {
+        if (! ($member = $this->verifiedMember($request, $access))) {
             return redirect()->route('marketplace.public.account', ['access' => 'reset'])->with('status', 'Request a fresh email link to set your password.');
         }
 
-        return response()->view('marketplace.set-password')->header('Cache-Control', 'private, no-store');
+        $pickupSignup = $this->pickupSignup($request) ? app(PickupReminders::class)->settings($member)['revision'] : null;
+        $offerTexts = $pickupSignup && app(MarketplaceAlertTransport::class)->smsReady(pickup: true);
+
+        return response()->view('marketplace.set-password', compact('pickupSignup', 'offerTexts'))->header('Cache-Control', 'private, no-store');
     }
 
     public function save(Request $request, MarketplaceAccess $access, MemberAuthenticator $authenticator)
@@ -58,7 +64,12 @@ class MemberPasswordController extends Controller
         if (strlen($password) > 72 || str_contains($password, "\0")) {
             throw ValidationException::withMessages(['password' => 'Choose a password up to 72 bytes long without null characters.']);
         }
-        $version = $authenticator->locked($member->id, (int) $member->factor_version, function (Identity $member, IdentityFactor $factor) use ($password) {
+        $signup = $this->pickupSignup($request);
+        $version = $authenticator->locked($member->id, (int) $member->factor_version, function (Identity $member, IdentityFactor $factor) use ($password, $request, $signup) {
+            if ($signup && $request->input('pickup_email') === '1') {
+                $data = $request->validate(['pickup_revision' => 'required|string|size:64']);
+                app(PickupReminders::class)->save($member, $data['pickup_revision'], true, signup: true);
+            }
             $factor->forceFill(['password_hash' => Hash::make($password), 'version' => $factor->version + 1])->save();
             LoginLink::where('email', $member->email)->whereNull('consumed_at')->update(['consumed_at' => now()]);
 
@@ -68,7 +79,22 @@ class MemberPasswordController extends Controller
         $request->session()->regenerate(true);
         $request->session()->put('marketplace_factor_version', $version);
 
+        if ($signup && $request->boolean('setup_pickup_texts') && app(MarketplaceAlertTransport::class)->smsReady(pickup: true)
+            && ! app(MakerPlus::class)->textSettings($member->id)) {
+            $request->session()->forget('plus_code');
+            $request->session()->put('pickup_setup_return', [
+                'member' => $member->id, 'url' => $next, 'expires' => now()->addMinutes(15)->timestamp,
+            ]);
+
+            return redirect()->to(route('marketplace.public.plus.preferences').'#texts-title');
+        }
+
         return redirect()->to($next)->with('status', 'Your password is saved.');
+    }
+
+    private function pickupSignup(Request $request): bool
+    {
+        return config('marketplace_alerts.pickup_reminders') && $request->session()->get('marketplace_password_setup.new_shopper') === true;
     }
 
     private function verifiedMember(Request $request, MarketplaceAccess $access): ?Identity

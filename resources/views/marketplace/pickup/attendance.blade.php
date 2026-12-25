@@ -1,4 +1,4 @@
-@if(config('marketplace.market_reminders'))
+@if(config('marketplace.market_reminders') || config('marketplace_alerts.pickup_reminders'))
     @php
         // Resume from the checkout's agreed event, even if the market listing has changed.
         $visit = isset($attendanceOrder) && str_starts_with($attendanceOrder->group_key, 'pickup:')
@@ -34,7 +34,7 @@
                     </span>
                 @endif
             @endif
-            <span class="pickup-privacy">After payment, you’ll count as going and get an email reminder. Sharing your name is optional.</span>
+            <span class="pickup-privacy">Payment counts you as going. Choose email reminders in Market alerts. Sharing your name is optional.</span>
         </div>
     @endif
 @endif

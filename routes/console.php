@@ -364,14 +364,14 @@ Schedule::command('ai-branch:prune --apply')->dailyAt('03:40')->withoutOverlappi
 
 // Read-only provider reconciliation continues for accepted events while checkout is off.
 Schedule::call(fn () => app(\App\Services\Marketplace\TextEnrollment::class)->run())
-    ->name('marketplace:text-confirmations')->everyFiveMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && config('marketplace_alerts.sms_enabled'));
+    ->name('marketplace:text-confirmations')->everyFiveMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && (config('marketplace_alerts.sms_enabled') || config('marketplace_alerts.pickup_reminders')));
 Schedule::call(fn () => app(\App\Services\Marketplace\MarketplaceEventAlerts::class)->run())
     ->name('marketplace:event-alerts')->everyFifteenMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && (config('marketplace_alerts.email_enabled') || config('marketplace_alerts.sms_enabled')));
 
 Schedule::call(fn () => app(\App\Services\Marketplace\MarketRoleTexts::class)->run())
     ->name('marketplace:market-texts')->everyFiveMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && config('marketplace_alerts.sms_enabled'));
 Schedule::call(fn () => app(\App\Services\Marketplace\OrderUpdateTexts::class)->run())
-    ->name('marketplace:order-texts')->everyFiveMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && config('marketplace_alerts.sms_enabled'));
+    ->name('marketplace:order-texts')->everyFiveMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && (config('marketplace_alerts.sms_enabled') || config('marketplace_alerts.pickup_reminders')));
 Schedule::command('marketplace:order-emails')->everyMinute()->withoutOverlapping(5)->runInBackground()
     ->when(fn () => config('marketplace.enabled') && config('marketplace-mail.order_updates_enabled'));
 

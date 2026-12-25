@@ -29,7 +29,7 @@ class SupportPhoneController extends Controller
             // Advanced Opt-Out has already responded. START alone must never restore subscriptions.
             return $this->twiml('');
         }
-        if (in_array($keyword, ['HELP', 'INFO'], true) && app(MarketplaceAlertTransport::class)->smsReady()) {
+        if (in_array($keyword, ['HELP', 'INFO'], true) && app(MarketplaceAlertTransport::class)->smsReady(pickup: true)) {
             $help = htmlspecialchars('Markets & Makers alerts. Help: https://'.config('marketplace.host').'/help. Reply STOP to unsubscribe.', ENT_XML1);
 
             return $this->twiml('<Message>'.$help.'</Message>');

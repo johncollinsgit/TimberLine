@@ -32,7 +32,7 @@
         @csrf
         <input type="hidden" name="going" value="1">
         @if($paid)
-            <p class="mb-paid-plan">Your paid pickup counts you in. We’ll email your pickup reminder.</p>
+            <p class="mb-paid-plan">Your paid pickup counts you in. Choose reminders in Market alerts.</p>
         @elseif($canRemind && $settings['emailReady'])
             <input type="hidden" name="email_reminder" value="0">
             <label><input type="checkbox" name="email_reminder" value="1" @checked($plan->email_reminder ?? false)> Email me the day before</label>

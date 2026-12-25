@@ -16,7 +16,7 @@ final class ShopperActivity
 
     public function plans(Identity $member): Collection
     {
-        $tickets = config('marketplace.market_reminders') ? app(PaidMarketAttendance::class)->marketIds($member->id) : [];
+        $tickets = (config('marketplace.market_reminders') || config('marketplace_alerts.pickup_reminders')) ? app(PaidMarketAttendance::class)->marketIds($member->id) : [];
 
         return Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>', now())
             ->where(fn ($query) => $query
