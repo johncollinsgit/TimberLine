@@ -7,12 +7,13 @@
 <s-section heading="Markets &amp; Makers account">
     <s-stack direction="inline" gap="base" alignItems="center">
         <s-badge tone="{{ $connected ? 'success' : 'info' }}">{{ $connected ? 'Shop connected' : match ($state) {
-            'prepared' => 'Ready to confirm', 'pending' => 'Pending review',
+            'preview' => 'Private catalog', 'prepared' => 'Ready to confirm', 'pending' => 'Pending review',
             'agreement_required', 'renewal_required' => 'Paused', 'revoked' => 'Disconnected', default => 'Setup',
         } }}</s-badge>
     </s-stack>
     <div class="identity">
         <h1 tabindex="-1">{{ $connected ? $profile['name'] : match($state) {
+            'preview' => 'Choose products for your shop',
             'prepared' => 'Confirm your shop',
             'expired' => 'Request expired',
             'renewal_required' => 'Reconnect your shop',
@@ -23,10 +24,9 @@
         } }}</h1>
         <p class="domain">{{ $shop }}</p>
     </div>
-    @if(!$connected)
+    @if(!$connected && empty($privatePreview))
         <s-banner tone="info" heading="Who can connect">
-            You must own an approved maker profile. Your Shopify store needs an active US market and USD as its store currency.
-            Submit your profile for review in Markets &amp; Makers. You can connect after approval.
+            Your Shopify store needs an active US market and USD as its store currency. You can prepare products privately while we review your maker profile.
         </s-banner>
     @endif
     @if($connected)
@@ -44,6 +44,16 @@
             @endif
             <s-link href="shopify://admin/settings/apps" target="_top">Manage connection in Shopify</s-link>
         </s-stack>
+    @elseif($state === 'preview' && !empty($makerId))
+        <s-banner tone="info">Select Markets &amp; Makers under Publishing in Shopify Products. Your selection stays private until you share it after approval.</s-banner>
+        <s-button variant="primary" target="_blank" href="{{ $market }}/maker/{{ $makerId }}/bring{{ !empty($storeId) ? '?store='.$storeId : '' }}">Choose products</s-button>
+        <s-button target="_blank" href="{{ $market }}/maker/{{ $makerId }}">Back to my shop</s-button>
+        @if(!empty($disconnectUrl))
+            <s-button target="_blank" href="{{ $disconnectUrl }}">Disconnect maker account</s-button>
+        @endif
+    @elseif($state === 'prepared' && !empty($privatePreview))
+        <p>Connect your catalog for a private preview. Products and inventory stay hidden from shoppers.</p>
+        <s-button variant="primary" id="connect">Confirm connection</s-button>
     @elseif($state === 'prepared' && $profile)
         <p>Link this store to <strong>{{ $profile['name'] }}</strong>. You choose what appears on your maker page. Connecting won’t turn on paid checkout.</p>
         <s-button variant="primary" id="connect">Confirm connection</s-button>
@@ -67,7 +77,7 @@
         @elseif($state === 'revoked' && !$direct)
             <p>Open your maker workspace and start a new request from your Shopify catalog.</p>
         @else
-            <p>Sign in and choose your approved maker profile. Then come back to Shopify to confirm. You decide which products to share.</p>
+            <p>Sign in and choose your maker profile. Then come back to Shopify to confirm. You decide which products to share.</p>
         @endif
         @if($state === 'revoked' && !$direct)
             <s-button variant="primary" href="{{ $market }}/account" target="_top">Open maker workspace</s-button>

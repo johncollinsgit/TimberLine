@@ -429,7 +429,7 @@ Schedule::command('marketplace:reconcile-maker-payouts')->everyThirtyMinutes()
     ->when(fn () => config('marketplace.stripe_platform.enabled'))->withoutOverlapping()->runInBackground();
 
 Schedule::call(function (): void {
-    \App\Models\Marketplace\Operation::where('kind', 'mm_direct_store_install')->where('status', 'connected')->select('id')->chunkById(100, function ($rows): void {
+    \App\Models\Marketplace\Operation::where('kind', 'mm_direct_store_install')->whereIn('status', ['connected', 'preview'])->select('id')->chunkById(100, function ($rows): void {
         foreach ($rows as $row) {
             \App\Jobs\SyncDirectShopifyCatalog::dispatch($row->id);
         }

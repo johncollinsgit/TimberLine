@@ -11,6 +11,7 @@ use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\Setting;
 use App\Models\Marketplace\WorkspaceLink;
+use App\Services\Marketplace\ApplicationHandoff;
 use App\Services\Marketplace\EventPacking;
 use App\Services\Marketplace\MakerAgreement;
 use App\Services\Marketplace\MakerFinances;
@@ -45,7 +46,10 @@ class MakerController extends Controller
         $memberships = $identity?->memberships()->where('active', true)->with('maker')->get() ?? collect();
         $hasShops = $memberships->contains('role', 'owner');
 
-        return response()->view('marketplace.sell', compact('identity', 'preview', 'memberships', 'hasShops'))
+        $handle = $identity ? $request->session()->get('mm_shopify_link') : null;
+        $shopifyDomain = $handle ? cache()->get('mm-shopify-handoff:'.hash('sha256', $handle))['domain'] ?? null : null;
+
+        return response()->view('marketplace.sell', compact('identity', 'preview', 'memberships', 'hasShops', 'shopifyDomain'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -95,6 +99,10 @@ class MakerController extends Controller
             $data['private_details']['bring_logo'] = $preview['profile']['logo'];
         }
         unset($data['website'], $data['category'], $data['shop_preview'], $data['maker_promise']);
+        $application = app(ApplicationHandoff::class)->duringSetup($request, $identity);
+        if ($application && $request->integer('application_market') === $application->id) {
+            $data['private_details']['market_application'] = ['owner' => $identity->id, 'market' => $application->id];
+        }
         $maker = DB::transaction(function () use ($catalog, $identity, $data, $intake, $preview, $selected) {
             $maker = $catalog->apply($identity, $data);
             app(MakerPromise::class)->sign($identity, $maker);
@@ -112,8 +120,21 @@ class MakerController extends Controller
             $intake->forget($identity, $request->input('shop_preview'));
         }
 
-        if ($handle = $request->session()->get('mm_shopify_link')) {
+        $request->session()->forget(ApplicationHandoff::SESSION);
+        $handle = $request->session()->pull('mm_shopify_link');
+        if ($request->input('connect_shopify') === '0') {
+            $handle = null;
+        }
+        if ($handle && cache()->has('mm-shopify-handoff:'.hash('sha256', $handle))) {
             return redirect()->route('marketplace.public.channel.link', $handle);
+        }
+        if ($handle || $request->boolean('connect_shopify')) {
+            return redirect()->route('marketplace.public.channel.setup', $maker->id)
+                ->with('status', $handle ? 'Your Shopify link expired. Reopen your store to continue.' : 'Application received.');
+        }
+
+        if (isset($data['private_details']['market_application'])) {
+            return redirect()->route('marketplace.public.applications.apply', ['marketId' => $application->id, 'maker' => $maker->id]);
         }
 
         if ($selected) {

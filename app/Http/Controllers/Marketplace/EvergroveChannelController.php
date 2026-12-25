@@ -59,6 +59,42 @@ class EvergroveChannelController extends Controller
         return redirect()->away($install->prepare($maker, $identity->id, $request->only(['data_agreement', 'agreement_store', 'agreement_digest'])));
     }
 
+    public function signup(Request $request, EvergroveChannelInstallation $install, MarketplaceAccess $access)
+    {
+        abort_unless($access->identity($request), 403);
+
+        return $this->openShopify($request, $install);
+    }
+
+    private function openShopify(Request $request, EvergroveChannelInstallation $install)
+    {
+        if (! $install->enabled()) {
+            return back()->withErrors(['store' => 'Shopify setup is paused. You can connect later.']);
+        }
+        $data = $request->validate(['store' => ['required', 'string', 'max:100',
+            'regex:~\A(?:https://)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.myshopify\.com)?/?\z~i']],
+            ['store.regex' => 'Enter the store name or its myshopify.com address.']);
+        $store = \Illuminate\Support\Str::of($data['store'])->lower()->after('https://')->rtrim('/')->before('.myshopify.com');
+
+        // Shopify's signed return and owner consent determine the link. Never bind by typed name.
+        return redirect()->away('https://admin.shopify.com/store/'.$store.'/oauth/install?client_id='.rawurlencode(config('evergrove_channel.client_id')));
+    }
+
+    public function setup(Request $request, int $id, EvergroveChannelInstallation $install, MarketplaceAccess $access, \App\Services\Marketplace\DirectShopifyCatalog $catalog)
+    {
+        $maker = $access->maker($request, $id);
+        $owner = $access->identity($request);
+        abort_unless($owner && in_array($maker->status, ['pending', 'approved'], true), 403);
+        if ($request->isMethod('post')) {
+            return $this->openShopify($request, $install);
+        }
+        $stores = $catalog->connections($maker, $owner->id)->get();
+        $enabled = $install->enabled();
+
+        return response()->view('marketplace.shopify-setup', compact('maker', 'stores', 'enabled'))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function start(Request $request, EvergroveChannelInstallation $install)
     {
         abort_unless($request->getHost() === parse_url((string) config('app.url'), PHP_URL_HOST), 404);
@@ -73,6 +109,10 @@ class EvergroveChannelController extends Controller
         $request->session()->put('mm_shopify_link', $handle);
         $identity = $access->identity($request);
         $shops = $identity?->memberships()->where('active', true)->where('role', 'owner')->with('maker')->get()->pluck('maker')->filter() ?? collect();
+
+        if ($identity && $shops->isEmpty()) {
+            return redirect()->route('marketplace.public.sell')->header('Referrer-Policy', 'no-referrer');
+        }
 
         return response()->view('marketplace.shopify-link', compact('domain', 'identity', 'shops', 'handle'))
             ->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');

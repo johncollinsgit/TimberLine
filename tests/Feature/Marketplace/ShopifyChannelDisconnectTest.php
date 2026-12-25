@@ -98,6 +98,23 @@ test('the owner can confirm a disconnect without uninstalling and cannot replay 
         ->and($item->fresh())->toBeNull()->and($other->fresh())->not->toBeNull();
 });
 
+test('a pending owner can remove the private channel and its staged selection before approval', function () {
+    $this->maker->update(['status' => 'pending']);
+    $agreement = \App\Services\Marketplace\ChannelAgreement::accept($this->maker, $this->owner->id, $this->shop,
+        ['data_agreement' => '1', 'agreement_store' => $this->shop, 'agreement_digest' => \App\Services\Marketplace\ChannelAgreement::digest()], [], true);
+    $this->row->update(['status' => 'preview', 'payload' => [...$this->row->payload, ...$agreement,
+        'owner_id' => $this->owner->id, 'private_preview' => true, 'storefront_token' => null]]);
+    $draft = app(\App\Services\Marketplace\ShopIntake::class)->draft($this->maker);
+    $draft->fill(['status' => 'draft', 'payload' => ['type' => 'shopify', 'install_id' => $this->row->id]])->save();
+    $panel = $this->channel->panel($this->shop);
+    expect($panel['state'])->toBe('preview')->and($panel['profile'])->toBeNull();
+    $this->get($panel['disconnectUrl'])->assertOk();
+    $this->post($panel['disconnectUrl'], ['disconnect' => 1])->assertRedirect();
+    expect($this->row->fresh()->status)->toBe('revoked')->and($draft->fresh())->toBeNull()
+        ->and($this->provider->deleted)->toBe(1);
+    $this->get($panel['disconnectUrl'])->assertGone();
+});
+
 test('signing in continues to the owner review without taking action', function () {
     $this->withSession(['marketplace_identity' => null])->get($this->url)->assertRedirect(route('marketplace.public.account', ['role' => 'maker']));
     $redirect = app(MemberSession::class)->signIn(request(), $this->owner, 0, ['role' => 'maker', 'security' => false]);

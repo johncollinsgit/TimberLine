@@ -37,6 +37,7 @@ details[open]>summary>.listing-chevron{transform:rotate(180deg)}
     @elseif(in_array($tab, ['products', 'orders', 'customers', 'pickups', 'booth-fees'], true))
         @include('marketplace.partials.sales-navigation')
         @if($tab === 'products')
+            @include('marketplace.applications.resume')
             @php($rateService=app(\App\Services\Marketplace\MarketplaceRates::class))
             @include('marketplace.partials.sales-products')
         @elseif($tab === 'booth-fees')

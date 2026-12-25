@@ -471,6 +471,97 @@ test('an abandoned setup expires without reserving the shop for the wrong maker'
     expect(Operation::where('kind', 'mm_hosted_store_install')->sole()->payload['maker_id'])->toBe($second->id);
 });
 
+test('a pending shop privately tracks its published Shopify variants and only its approved owner can share them', function () {
+    \Illuminate\Support\Facades\Queue::fake();
+    $this->maker->update(['tenant_id' => null, 'status' => 'pending']);
+    $token = mmHostedSession($this->shop);
+    $handle = $this->install->startFromShopify($token);
+    $owner = $this->signer->id;
+    expect(fn () => $this->install->prepareDirect($handle, $this->maker, $owner, []))
+        ->toThrow(\Illuminate\Validation\ValidationException::class);
+    $this->install->prepareDirect($handle, $this->maker, $owner, $this->consent);
+    expect($this->install->panel($this->shop))->toMatchArray(['privatePreview' => true, 'state' => 'prepared', 'profile' => null]);
+    $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.mmHostedSession($this->shop, ['sub' => '999'])])->assertForbidden();
+    $this->postJson($this->url.'/connect', [], ['Authorization' => 'Bearer '.$token])->assertOk();
+    $catalog = app(\App\Services\Marketplace\DirectShopifyCatalog::class);
+    $install = $catalog->connections($this->maker, $owner)->sole();
+    expect($this->install->panel($this->shop))->toMatchArray(['privatePreview' => true, 'state' => 'preview',
+        'makerId' => $this->maker->id, 'storeId' => $install->id, 'profile' => null, 'visible' => 0, 'checkoutSelected' => false])
+        ->and($catalog->connections($this->maker, $owner + 1)->count())->toBe(0)
+        ->and($catalog->connections($this->maker)->count())->toBe(0)
+        ->and($this->install->settings($this->shop))->toBeNull()
+        ->and($install->payload['storefront_token'])->toBeNull()
+        ->and(\App\Services\Marketplace\StoreOrderChannels::connections($this->maker))->toBeEmpty();
+    \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\SyncDirectShopifyCatalog::class);
+    $variant = ['legacyResourceId' => '11', 'price' => '18.50', 'title' => 'Fern green', 'inventoryItem' => ['tracked' => true],
+        'media' => ['nodes' => [['image' => ['url' => 'https://cdn.shopify.com/green.jpg']]]]];
+    $this->state->published = [['id' => 'gid://shopify/Product/10', 'legacyResourceId' => '10', 'title' => 'Mug',
+        'status' => 'ACTIVE', 'publishedOnPublication' => true, 'variants' => ['nodes' => [], 'pageInfo' => ['hasNextPage' => false]]]];
+    foreach ([2, 1, 0, 4] as $quantity) {
+        $this->state->published[0]['variants']['nodes'] = [
+            [...$variant, 'sellableOnlineQuantity' => $quantity, 'availableForSale' => $quantity > 0],
+            [...$variant, 'legacyResourceId' => '12', 'inventoryItem' => ['tracked' => false], 'sellableOnlineQuantity' => 99, 'availableForSale' => true],
+        ];
+        $catalog->sync($install->id);
+        $items = $catalog->preview($install)['items'];
+        expect($items)->toHaveCount(2)
+            ->and($items[0])->toMatchArray(['quantity' => $quantity, 'available' => $quantity > 0,
+                'option' => 'Fern green', 'photo' => 'https://cdn.shopify.com/green.jpg', 'price' => 1850])
+            ->and($items[0]['checked_at'])->not->toBeNull()
+            ->and($items[1]['quantity'])->toBeNull()
+            ->and(\App\Models\Marketplace\ChannelVariant::where('visible', true)->count())->toBe(0);
+    }
+
+    $scope = ['include' => ['11'], 'exclude' => ['12'], 'future' => false];
+    $publish = fn ($actor) => DB::transaction(fn () => $catalog->share($install, $scope, $actor));
+    expect(fn () => $publish($owner))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $this->maker->update(['status' => 'approved']);
+    \App\Models\Marketplace\ChannelVariant::query()->update(['checked_at' => now()->subMinutes(61)]);
+    expect($catalog->preview($install)['items'])->toBeEmpty();
+    expect(fn () => $publish($owner))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $catalog->sync($install->id);
+    expect(fn () => $publish($owner + 1))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect(\App\Models\Marketplace\ChannelVariant::publiclyVisible()->count())->toBe(0)
+        ->and($this->install->settings($this->shop))->toBeNull();
+    Http::assertNotSent(fn (Request $request) => in_array($request['query'] ?? '', [
+        EvergroveChannelInstallation::TOKENS, EvergroveChannelInstallation::TOKEN, \App\Services\Marketplace\ShopifyProductFeedback::SUBMIT,
+    ], true));
+    $publish($owner);
+    expect($install->fresh()->status)->toBe('connected')
+        ->and(\App\Models\Marketplace\ChannelVariant::publiclyVisible()->sole()->variant_id)->toBe('11')
+        ->and($this->install->settings($this->shop)['storefront_token'])->toBe('fixture-storefront');
+});
+
+test('loss of Shopify preview authority stops catalog access and keeps the selection private', function (string $reason) {
+    \Illuminate\Support\Facades\Queue::fake();
+    $this->maker->update(['tenant_id' => null, 'status' => 'pending']);
+    $token = mmHostedSession($this->shop);
+    $this->install->prepareDirect($this->install->startFromShopify($token), $this->maker, $this->signer->id, $this->consent);
+    $this->install->connect($token);
+    $catalog = app(\App\Services\Marketplace\DirectShopifyCatalog::class);
+    $install = $catalog->connections($this->maker, $this->signer->id)->sole();
+    $draft = app(\App\Services\Marketplace\ShopIntake::class)->draft($this->maker);
+    $draft->fill(['status' => 'draft', 'payload' => ['type' => 'shopify', 'install_id' => $install->id]])->save();
+    if ($reason === 'revoked') {
+        $this->state->uninstalled = true;
+        $this->install->revoke($this->shop, '1111', now()->timestamp, false);
+        expect($draft->fresh())->toBeNull()->and($install->fresh()->status)->toBe('revoked');
+    } elseif ($reason === 'agreement') {
+        Operation::where('kind', 'mm_data_agreement')->update(['status' => 'withdrawn']);
+    } elseif ($reason === 'membership') {
+        $this->maker->memberships()->update(['active' => false]);
+    } elseif ($reason === 'inactive') {
+        $this->signer->update(['active' => false]);
+    } else {
+        $this->maker->update(['status' => 'suspended']);
+    }
+    $catalog->sync($install->id);
+    expect($catalog->connections($this->maker, $this->signer->id)->count())->toBe(0)
+        ->and($this->install->settings($this->shop))->toBeNull();
+    expect(fn () => $catalog->preview($install))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    Http::assertNotSent(fn (Request $request) => ($request['query'] ?? null) === \App\Services\Marketplace\DirectShopifyCatalog::PAGE);
+})->with(['revoked', 'agreement', 'membership', 'inactive', 'suspended']);
+
 test('an independent shop connects from Shopify and only its published variants follow the source', function () {
     \Illuminate\Support\Facades\Queue::fake();
     $this->maker->update(['tenant_id' => null]);

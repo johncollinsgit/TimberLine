@@ -11,6 +11,11 @@ if (guide) {
         for (const [name, panel] of panels) panel.hidden = name !== next;
         // Only the visible submit action may receive an implicit Enter.
         if (application) {
+            const shopify = application.elements.namedItem('connect_shopify');
+            if (next === 'website' && shopify) shopify.value = '0';
+            for (const hint of application.querySelectorAll('[data-shopify-next]')) {
+                hint.hidden = shopify?.value !== '1';
+            }
             for (const button of application.querySelectorAll('button[type=submit]')) {
                 button.disabled = button.closest('[data-guide-step]').hidden;
             }
@@ -74,6 +79,8 @@ if (guide) {
         const next = link.dataset.guideGo;
         if (next === 'review' && !profileValid()) return;
         if (link.hasAttribute('data-skip-website')) {
+            const shopify = application.elements.namedItem('connect_shopify');
+            if (shopify) shopify.value = link.hasAttribute('data-connect-shopify') ? '1' : '0';
             application.elements.namedItem('website').value = '';
             application.elements.namedItem('file').value = '';
             application.querySelector('[data-product-picker]')?.remove();

@@ -146,6 +146,7 @@
                 if (!response.ok) throw new Error();
                 const result = await response.json();
                 if (!result.revision) throw new Error();
+                document.querySelector('.bring [data-discard]')?.removeAttribute('hidden');
                 document.querySelectorAll('.bring input[name=revision]').forEach(el => el.value = result.revision);
                 if (!dirty) status.textContent = 'Saved privately';
             } catch {

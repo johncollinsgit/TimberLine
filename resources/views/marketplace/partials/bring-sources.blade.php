@@ -9,7 +9,7 @@
     $open = old('source') === 'shopify' && is_scalar(old('store')) ? 'shopify-'.old('store') : old('source', $default);
 @endphp
 <div class="bring-sources">
-    @if(!$draft && !$errors->has('website'))
+    @if(!$draft && !$errors->has('website') && !isset($connected[$preferred]))
         <div class="bring-single">
             <img src="/images/marketplace/pottery-workbench.webp" alt="">
             <div>
@@ -26,7 +26,7 @@
             <summary>{{ $heading }}</summary>
             <form method="post" action="{{ $base }}/preview" enctype="multipart/form-data" class="stack">
                 @csrf
-                <input type="hidden" name="revision" value="{{ $revision }}">
+                <input type="hidden" name="revision" value="{{ $initialStore ? '' : $revision }}">
                 <input type="hidden" name="source" value="{{ Str::before($source,'-') }}">
                 @if($source === 'website')
                     <p>Preview products from a link. USD prices only.</p>
@@ -61,7 +61,7 @@
                     <p>Choose from the current products published to Markets &amp; Makers in your Shopify admin.</p>
                     <input type="hidden" name="store" value="{{ Str::after($source, '-') }}">
                 @endif
-                @if($draft)<label class="check"><input type="checkbox" name="replace" value="1" required>Replace my saved preview with this one.</label>@endif
+                @if($draft || $staleShopify)<label class="check"><input type="checkbox" name="replace" value="1" required>Replace my saved preview with this one.</label>@endif
                 <button class="button {{ $open === $source && ($source !== 'website' || $errors->has('website')) ? '' : 'secondary' }}">{{ $source === 'website' ? 'Preview this page' : 'Browse products' }}</button>
             </form>
             @if($source === 'website' && $errors->has('website'))
@@ -71,6 +71,7 @@
     @endforeach
 </div>
 <div class="bring-connections">
+    @if($stores->isEmpty())<a class="button secondary" href="{{ route('marketplace.public.channel.setup', $maker->id) }}">Connect Shopify</a>@endif
     @unless($site)<a class="button secondary" href="/maker/{{ $maker->id }}?tab=connection">{{ $maker->tenant_id ? 'Manage Everbranch' : 'Connect Everbranch' }}</a>@endunless
     @if($maker->status === 'approved')<a class="button secondary" href="{{ route('marketplace.public.selected-catalog', $maker->id) }}">Manage Shopify connection</a>@endif
     @unless($draft)

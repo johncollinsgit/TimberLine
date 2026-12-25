@@ -57,8 +57,8 @@
 .bring .bring-collection details{padding:0;margin:0;border:0}
 .bring .bring-collection summary{display:flex;gap:10px;align-items:center;justify-content:space-between;cursor:pointer;min-height:64px;padding:9px 17px 9px 58px;list-style:none;border-radius:12px}
 .bring .bring-collection summary::-webkit-details-marker{display:none}
-.bring .bring-collection summary::after{content:"+";font:500 1.45rem/1 var(--sans,sans-serif);color:#17412d}
-.bring .bring-collection details[open]>summary::after{content:"−"}
+.bring .bring-collection summary::after{content:"";width:10px;height:10px;border:solid #17412d;border-width:0 2px 2px 0;transform:rotate(45deg);margin:-5px 3px 0;flex-shrink:0}
+.bring .bring-collection details[open]>summary::after{transform:rotate(225deg);margin-top:5px}
 .bring .bring-collection summary strong{display:block;font-size:1.02rem;line-height:1.22}
 .bring .bring-collection summary small{color:#526759;font-size:.85rem;line-height:1.3;display:block;margin-top:2px}
 .bring .bring-collection .bring-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid #dde7db;margin:0;padding:clamp(.5rem,1.6vw,1.3rem);background:#f8f7ef;border-radius:0 0 12px 12px}
@@ -88,6 +88,7 @@
 @media(hover:hover){.bring .bring-photo:hover>img{transform:scale(1.035)}}
 @media(max-width:800px){
  .bring .bring-rail{bottom:calc(68px + env(safe-area-inset-bottom));padding-bottom:.6rem}
+ .mm-console .mh-main .bring .bring-rail{bottom:0}
  .bring .bring-grid .bring-option,.bring .bring-photo{scroll-margin-bottom:180px}
 }
 @media(max-width:680px){
@@ -191,12 +192,20 @@
 @php
     $linked = $draft && in_array($draft['type'], ['everbranch','shopify'],true);
     $base = route('marketplace.public.bring', $maker->id);
+    $isShopify = ($draft['type'] ?? null) === 'shopify';
+    $privateShopify = $isShopify && $maker->status === 'pending';
+    $checked = $isShopify ? collect($draft['items'])->pluck('checked_at')->filter()->min() : null;
+    $sharedStores = $stores->where('status', 'connected');
     $groups = collect($draft['items'] ?? [])->groupBy('product');
     $directProduct = !$review && ($draft['type'] ?? null) === 'website' && $groups->count() === 1 && count($draft['items']) <= 12;
     $requestedStore = $stores->firstWhere('id', request()->integer('store'));
     $switchStore = $draft && !$review && $requestedStore && ($draft['install_id'] ?? null) !== $requestedStore->id;
 @endphp
 <div class="bring" @if($review) data-review @elseif(!$draft) data-intake @endif @if($directProduct && !$review) data-website-product @endif>
+    @include('marketplace.applications.resume', ['maker' => $maker])
+    @if($staleShopify)
+        <p class="notice" role="status">Shopify stock needs a fresh check. Reconnect or choose a current catalog below.</p>
+    @endif
     @if($switchStore)
         <p class="notice">Current preview · {{ $draft['label'] }}. <a class="text-link" href="#bring-sources">Switch to {{ $requestedStore->payload['domain'] }}</a></p>
     @endif
@@ -218,7 +227,7 @@
             <p class="bring-review-meta">{{ $draft['label'] }} · Private preview</p>
             <p class="bring-review-count">
                 <span>{{ count($selected) }} of {{ count($draft['items']) }} options chosen</span>
-                @if($changes)<strong>{{ $changes['added'] }} to add · {{ $changes['hidden'] }} to hide</strong>@endif
+                @if($changes && !$privateShopify)<strong>{{ $changes['added'] }} to add · {{ $changes['hidden'] }} to hide</strong>@endif
             </p>
         @else
             <div class="bring-picker-head">
@@ -229,11 +238,17 @@
                 </button>
                 @endunless
             </div>
+            @if($isShopify)
+                <p class="bring-note" style="overflow-wrap:anywhere">{{ $draft['label'] }} · {{ $privateShopify ? 'Private preview' : 'Shopify' }}
+                    @if($checked)<br>Stock checked {{ \Illuminate\Support\Carbon::parse($checked)->diffForHumans(['options' => \Carbon\CarbonInterface::JUST_NOW]) }}@endif
+                </p>
+            @endif
             @if($directProduct)<p class="bring-source-caption">{{ $draft['label'] }} · Private preview</p>@endif
             @if(!empty($draft['skipped']))<p>{{ $draft['skipped'] }} rows skipped. Check prices, USD currency, visibility and duplicate options.</p>@endif
             <form id="bring-picker" action="{{ $base }}/save" method="post" @if($directProduct) data-direct-product @endif>
                 @csrf
                 <input type="hidden" name="revision" value="{{ $revision }}">
+                @if($initialStore)<input type="hidden" name="initial_store" value="{{ $initialStore }}">@endif
                 @if($directProduct)
                 <div data-source>
                 @else
@@ -252,7 +267,7 @@
                                 <label class="bring-bulk">
                                     <input type="checkbox" data-collection-check aria-label="All products and options in {{ $collection['title'] }}">
                                 </label>
-                                <details>
+                                <details @if($initialStore && $loop->first && $collection['products'] <= 24) open @endif>
                                     <summary>
                                         @include('marketplace.partials.collection-thumbnail')
                                         <span><strong>{{ $collection['title'] }}</strong>
@@ -300,7 +315,7 @@
                         <label class="bring-option">
                             @if(!$review)<input type="checkbox" name="selected[]" value="{{ $choice['key'] }}" @checked(in_array($choice['key'], $selected, true))>@endif
                             @if($choice['photo'] && $choice['photo'] !== $photo)<img loading="lazy" referrerpolicy="no-referrer" src="{{ $choice['photo'] }}" alt="">@endif
-                            <span>@if(!empty($choice['options']) && $choice['option'] !== 'Default Title')@foreach($choice['options'] as $pair){{ $pair['name'] }} {{ $pair['value'] }}@unless($loop->last) · @endunless @endforeach @else{{ filled($choice['option']) && $choice['option'] !== 'Default Title' ? $choice['option'] : ($review || $directProduct ? 'Standard' : 'Choose') }}@endif@if(($choice['available'] ?? true) === false) · Sold out @elseif(($choice['reference']['quantity'] ?? null) === 0) · 0 in stock @endif @if($review && !empty($choice['weight_oz']))<small>Ship weight {{ $choice['weight_oz'] }} oz</small>@endif</span>
+                            <span>@if(!empty($choice['options']) && $choice['option'] !== 'Default Title')@foreach($choice['options'] as $pair){{ $pair['name'] }} {{ $pair['value'] }}@unless($loop->last) · @endunless @endforeach @else{{ filled($choice['option']) && $choice['option'] !== 'Default Title' ? $choice['option'] : ($review || $directProduct ? 'Standard' : 'Choose') }}@endif@if($isShopify)<small style="display:block">{{ !($choice['available'] ?? false) ? 'Sold out' : (isset($choice['quantity']) ? $choice['quantity'].' online' : 'Count unavailable') }}</small>@elseif(($choice['available'] ?? true) === false) · Sold out @elseif(($choice['reference']['quantity'] ?? null) === 0) · 0 in stock @endif @if($review && !empty($choice['weight_oz']))<small>Ship weight {{ $choice['weight_oz'] }} oz</small>@endif</span>
                             <strong>{{ is_null($choice['price']) ? 'Quote' : '$'.number_format($choice['price']/100, 2) }}</strong>
                         </label>
                     @endforeach
@@ -310,7 +325,7 @@
         </div>
         @if(!$review)
             @if($directProduct)</div>@else</details>@endif
-            @if($linked)
+            @if($linked && !$privateShopify)
                 <details class="bring-config" data-auto @if($future) open @endif><summary>Future products{{ $future ? ' · Automatic sharing on' : '' }}</summary>
                 <label class="check"><input type="checkbox" name="future" value="1" @checked($future)>Also share future additions to {{ $draft['label'] }} automatically.</label>
                 <p class="fine-print">This applies to the whole source, including new variants. Options left out today stay private. Leave this off to review new items yourself.</p>
@@ -320,7 +335,7 @@
                 <div><strong id="bring-count" aria-live="polite">{{ count($selected) }} chosen</strong><small id="bring-status"></small></div>
                 <div class="bring-line">
                     <button type="button" class="bring-action" id="bring-undo" disabled>Undo</button>
-                    <button class="button" name="next" value="review">Review picks</button>
+                    <button class="button" name="next" value="review">{{ $privateShopify ? 'Save privately' : 'Review picks' }}</button>
                 </div>
             </div>
             </form>
@@ -332,7 +347,7 @@
                 @endif
                 <button form="bring-picker" class="bring-action" name="next" value="later">Finish later</button>
                 <a class="text-link" href="/maker/{{ $maker->id }}/launch">Shop setup</a>
-            <details class="bring-manage">
+            <details class="bring-manage" data-discard @if($initialStore) hidden @endif>
                 <summary>Discard this preview</summary>
                 <form method="post" action="{{ $base }}/discard" class="stack">@csrf
                     <input type="hidden" name="revision" value="{{ $revision }}">
@@ -344,7 +359,7 @@
             <section class="panel">
                 @if($linked)
                     @if(!$changes && $draft['type'] === 'everbranch' && $shared)<p>This replaces your shared Everbranch selection.</p>@endif
-                    <p>Your source shop controls prices and availability. {{ $future ? 'New options will be shared automatically. Options left out today stay private.' : 'New options stay private until you select them.' }}</p>
+                    @unless($privateShopify)<p>Your source shop controls prices and availability. {{ $future ? 'New options will be shared automatically. Options left out today stay private.' : 'New options stay private until you select them.' }}</p>@endunless
                     @if($draft['type'] === 'everbranch')<p>Customers open the original product page, which may include other options.</p>@endif
                 @else
                     <h2>Save as private drafts</h2>
@@ -369,9 +384,9 @@
                         <button class="button">{{ $linked ? 'Share selection' : 'Create private drafts' }}</button>
                     </form>
                 @else
-                    <p class="notice">Your choices are saved. Come back after maker approval to share this selection.</p>
+                    <p class="notice">Your choices are saved. Share them after approval.</p>
                 @endif
-                <a class="button secondary compact" href="/maker/{{ $maker->id }}">Finish later</a>
+                <a class="button secondary compact" href="/maker/{{ $maker->id }}">{{ $privateShopify ? 'Back to my shop' : 'Finish later' }}</a>
             </section>
         @endif
     @endif
@@ -380,10 +395,10 @@
         @include('marketplace.partials.bring-sources')
         @if($draft)</details>@endif
     @endunless
-    @if(!$review && ($shared || $stores->isNotEmpty()))
+    @if(!$review && ($shared || $sharedStores->isNotEmpty()))
         <details class="bring-manage"><summary>Stop sharing connected products</summary>
             <p>Removes shared products from your maker page. Your source shop, previous orders and independent listings stay as they are.</p>
-            @foreach([...($shared ? ['everbranch' => 'Everbranch'] : []), ...$stores->mapWithKeys(fn ($connection) => ['shop-'.$connection->id => $connection->payload['domain']])] as $key => $label)
+            @foreach([...($shared ? ['everbranch' => 'Everbranch'] : []), ...$sharedStores->mapWithKeys(fn ($connection) => ['shop-'.$connection->id => $connection->payload['domain']])] as $key => $label)
                 <form method="post" action="{{ $base }}/withdraw" class="stack">@csrf
                     <input type="hidden" name="source" value="{{ $key === 'everbranch' ? 'everbranch' : 'shopify' }}">
                     @if($key !== 'everbranch')<input type="hidden" name="store" value="{{ substr($key,5) }}">@endif

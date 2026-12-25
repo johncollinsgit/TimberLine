@@ -30,7 +30,7 @@
         <nav class="join-path-list" aria-label="Choose how to join">
             @foreach([
                 ['shopper', 'customer', 'Shopper', 'Save finds and plan market days.', ['market', 'maker', 'follow', 'return_item', 'return_store', 'return_clip', 'return_to']],
-                ['maker', 'maker', 'Maker', 'Bring your shop or start a new one.', ['via', 'event']],
+                ['maker', 'maker', 'Maker', 'Bring your shop or start a new one.', ['via', 'event', 'market']],
                 ['organizer', 'market', 'Market organizer', 'Claim a market or add a date.', ['claim_market', 'action', 'via']],
             ] as [$pathKey, $photo, $label, $hint, $keys])
                 <a class="join-path-card" href="{{ route('marketplace.public.join.path', ['path' => $pathKey, 'provider' => $pendingProvider, ...request()->only($keys)]) }}">

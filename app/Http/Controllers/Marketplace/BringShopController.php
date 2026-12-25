@@ -10,6 +10,7 @@ use App\Models\TenantSite;
 use App\Models\User;
 use App\Services\Marketplace\DirectShopifyCatalog;
 use App\Services\Marketplace\EverbranchShopCollection;
+use App\Services\Marketplace\HostedShopPay;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\PilotReviews;
 use App\Services\Marketplace\ShopImportFile;
@@ -21,6 +22,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Ramsey\Uuid\Uuid;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class BringShopController extends Controller
@@ -51,9 +53,29 @@ class BringShopController extends Controller
         return $this->intake->draft($maker);
     }
 
-    private function current(Request $request, Maker $maker): Operation
+    // A first visit can open the picker without creating a draft or replacing a saved selection.
+    private function firstPreview(Operation $draft, Operation $install): void
+    {
+        $source = $this->shopify->preview($install);
+        if (! $source['items']) {
+            return;
+        }
+        if (strlen(json_encode($source, JSON_THROW_ON_ERROR)) > 4500000) {
+            $this->files->tooMany();
+        }
+        $draft->fill(['status' => 'draft', 'payload' => $source, 'result' => [
+            'revision' => (string) Uuid::uuid5(Uuid::NAMESPACE_URL, 'mm/picker/'.HostedShopPay::binding($install)),
+        ]]);
+    }
+
+    private function current(Request $request, Maker $maker, bool $saving = false): Operation
     {
         $draft = $this->draft($maker);
+        if ($saving && ! $draft->exists && $request->integer('initial_store')) {
+            $install = $this->shopify->connections($maker, $this->access->identity($request)->id)
+                ->where('status', 'preview')->lockForUpdate()->findOrFail($request->integer('initial_store'));
+            $this->firstPreview($draft, $install);
+        }
         $revision = $draft->result['revision'] ?? '';
         abort_unless(hash_equals($revision, (string) $request->string('revision')), 409, 'Your selection changed. Reload Bring your shop to continue.');
 
@@ -74,10 +96,10 @@ class BringShopController extends Controller
         return $this->shops->publicSite($tenant);
     }
 
-    private function sharingScope(Maker $maker, array $source): ?array
+    private function sharingScope(Request $request, Maker $maker, array $source): ?array
     {
         if ($source['type'] === 'shopify') {
-            $install = $this->shopify->connections($maker)->find($source['install_id']);
+            $install = $this->shopify->connections($maker, $this->access->identity($request)->id)->find($source['install_id']);
             if ($install && $install->payload['domain'] === $source['label']
                 && ($install->payload['installed_at'] ?? null) === ($source['installed_at'] ?? null)) {
                 return $this->shopify->selection($install);
@@ -122,25 +144,43 @@ class BringShopController extends Controller
     {
         $maker = $this->owner($request, $id);
         $record = $this->draft($maker);
+        $stores = $this->shopify->connections($maker, $this->access->identity($request)->id)->get();
+        $firstStore = $record->exists ? null : $stores->where('status', 'preview')->find($request->integer('store'));
+        if ($firstStore) {
+            $this->firstPreview($record, $firstStore);
+        }
         $draft = $record->payload ?? null;
+        $initialStore = $firstStore && $draft ? $firstStore->id : null;
+        $staleShopify = false;
+        if ($record->exists && ($draft['type'] ?? null) === 'shopify') {
+            // A stored selection alone never grants access after a disconnect or owner change.
+            $install = $stores->find($draft['install_id']);
+            $current = $install ? $this->shopify->preview($install) : null;
+            if (! $current || $current['label'] !== $draft['label'] || $current['installed_at'] !== ($draft['installed_at'] ?? null)
+                || ! $current['items']) {
+                $staleShopify = true;
+                $draft = null;
+            } else {
+                $draft = $current;
+            }
+        }
         [$pickerCollections,$pickerGroups] = $this->pickerGroups($draft);
-        $selected = $record->result['selected'] ?? [];
+        $selected = array_values(array_intersect($record->result['selected'] ?? [], array_column($draft['items'] ?? [], 'key')));
         $future = $record->result['future'] ?? false;
         $revision = $record->result['revision'] ?? '';
         $review = $request->boolean('review') && $selected;
         $changes = null;
-        if ($review && ($scope = $this->sharingScope($maker, $draft)) !== null) {
+        if ($review && ($scope = $this->sharingScope($request, $maker, $draft)) !== null) {
             $sharedKeys = $this->intake->sharedKeys($draft, $scope);
             $changes = ['added' => count(array_diff($selected, $sharedKeys)), 'hidden' => count(array_diff($sharedKeys, $selected))];
         }
         $site = $this->site($maker);
         $collections = $site ? $this->shops->collections($site)->get(['id', 'title']) : collect();
         $shared = $this->shops->selection($maker);
-        $stores = $this->shopify->connections($maker)->get();
         $url = $draft['url'] ?? $maker->private_details['bring_website'] ?? '';
         $platform = $draft['platform'] ?? ($url ? $this->web->platform($url) : 'Website');
 
-        return response()->view('marketplace.bring', compact('maker', 'draft', 'selected', 'future', 'revision', 'review', 'changes', 'site', 'collections', 'shared', 'stores', 'url', 'platform', 'pickerCollections', 'pickerGroups'))
+        return response()->view('marketplace.bring', compact('maker', 'draft', 'selected', 'future', 'revision', 'review', 'changes', 'site', 'collections', 'shared', 'stores', 'initialStore', 'staleShopify', 'url', 'platform', 'pickerCollections', 'pickerGroups'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -176,7 +216,7 @@ class BringShopController extends Controller
                 'website' => $this->web->preview($request->input('website')),
                 'csv' => $this->files->preview($request->file('file')),
                 'everbranch' => $this->everbranch($maker, $request->integer('collection')),
-                'shopify' => $this->shopify->preview($this->shopify->connections($maker)->findOrFail($request->integer('store'))),
+                'shopify' => $this->shopify->preview($this->shopify->connections($maker, $this->access->identity($request)->id)->findOrFail($request->integer('store'))),
             };
             if (! $source['items']) {
                 throw ValidationException::withMessages(['source' => 'No current products found. Check which products you’ve published to this channel or try a product file.']);
@@ -199,7 +239,7 @@ class BringShopController extends Controller
             if ($draft->exists) {
                 $request->validate(['replace' => 'required|accepted']);
             }
-            $this->intake->stage($draft, $source, $maker, $this->sharingScope($maker, $source));
+            $this->intake->stage($draft, $source, $maker, $this->sharingScope($request, $maker, $source));
             Audit::create(['subject_id' => $id, 'action' => PilotReviews::IMPORT_SUCCESS, 'details' => ['source' => $request->input('source')]]);
         });
 
@@ -211,14 +251,27 @@ class BringShopController extends Controller
         $data = $request->validate(['revision' => 'required|uuid', 'selected' => 'sometimes|array|list|max:'.ShopImportFile::LIMIT,
             'selected.*' => 'string|max:64|distinct:strict', 'future' => 'nullable|boolean', 'next' => 'nullable|in:review,later']);
         $revision = DB::transaction(function () use ($request, $id, $data) {
-            $draft = $this->current($request, $this->owner($request, $id, true));
+            $maker = $this->owner($request, $id, true);
+            $draft = $this->current($request, $maker, true);
+            if ($draft->payload['type'] === 'shopify') {
+                $install = $this->shopify->connections($maker, $this->access->identity($request)->id)
+                    ->lockForUpdate()->findOrFail($draft->payload['install_id']);
+                $current = $this->shopify->preview($install);
+                abort_unless($current['installed_at'] === ($draft->payload['installed_at'] ?? null)
+                    && $current['label'] === $draft->payload['label'], 409);
+                abort_if($request->boolean('future') && $maker->status !== 'approved', 403);
+                $draft->payload = $current;
+            }
             $selected = $data['selected'] ?? [];
             $keys = array_column($draft->payload['items'], 'key');
             $future = $request->boolean('future');
             abort_if(array_diff($selected, $keys), 422);
             abort_if($future && (! $selected || ! in_array($draft->payload['type'], ['shopify', 'everbranch'], true)), 422);
             $revision = (string) Str::uuid();
-            $draft->update(['result' => compact('revision', 'selected', 'future')]);
+            if (! $draft->exists) {
+                Audit::create(['subject_id' => $id, 'action' => PilotReviews::IMPORT_SUCCESS, 'details' => ['source' => 'shopify']]);
+            }
+            $draft->fill(['result' => compact('revision', 'selected', 'future')])->save();
 
             return $revision;
         });
@@ -262,11 +315,12 @@ class BringShopController extends Controller
                     $details['everbranch_shop_collection'] = [...Arr::only($source, ['tenant_id', 'site_id', 'collection_id']), 'scope' => $scope];
                     $maker->update(['private_details' => $details]);
                 } else {
-                    $install = $this->shopify->connections($maker)->lockForUpdate()->findOrFail($source['install_id']);
+                    $owner = $this->access->identity($request)->id;
+                    $install = $this->shopify->connections($maker, $owner)->lockForUpdate()->findOrFail($source['install_id']);
                     $this->checkCatalog($source, $this->shopify->preview($install));
                     $previous = $this->shopify->selection($install);
                     $scope = $this->preserveMissingPicks($scope, $previous, $source);
-                    $this->shopify->share($install, $this->preserveExclusions($scope, $previous));
+                    $this->shopify->share($install, $this->preserveExclusions($scope, $previous), $owner);
                 }
                 $message = 'Selection shared. Price and availability stay connected to your original shop.';
             } else {
@@ -304,6 +358,12 @@ class BringShopController extends Controller
 
     private function checkCatalog(array $source, array $current): void
     {
+        if ($source['type'] === 'shopify') {
+            // A successful refresh may update timestamps without changing any product.
+            $stable = static fn (array $item) => Arr::except($item, 'checked_at');
+            $source['items'] = array_map($stable, $source['items']);
+            $current['items'] = array_map($stable, $current['items']);
+        }
         if ($source !== $current) {
             throw ValidationException::withMessages(['source' => 'The catalog changed. Refresh it to review the latest options.']);
         }
@@ -325,7 +385,7 @@ class BringShopController extends Controller
             if ($request->input('source') === 'everbranch') {
                 $maker->update(['private_details' => Arr::except($maker->private_details ?? [], 'everbranch_shop_collection')]);
             } else {
-                $install = $this->shopify->connections($maker)->lockForUpdate()->findOrFail($request->integer('store'));
+                $install = $this->shopify->connections($maker, $this->access->identity($request)->id)->where('status', 'connected')->lockForUpdate()->findOrFail($request->integer('store'));
                 $this->shopify->share($install, ['include' => [], 'exclude' => [], 'future' => false]);
             }
             $draft = $this->draft($maker);

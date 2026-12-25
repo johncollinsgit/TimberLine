@@ -1,5 +1,6 @@
 <?php
 
+use App\Mail\MarketplaceSignInMail;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\Maker;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
 
@@ -279,6 +281,77 @@ it('resumes a guest application after sign-in only for that shop owner and match
         $this->get($target)->assertOk()->assertSee('Send application')->assertSee('Linwood Studio');
     }
 })->with(['matching', 'expired', 'backed out', 'different date', 'other destination', 'other workspace', 'removed owner']);
+
+it('returns a first-time maker to the right application across email signup, shop review and a new session', function () {
+    Mail::fake();
+    $email = 'river-studio@example.test';
+    $password = 'local-only-test-login';
+    $join = $this->host.'/join/maker';
+    $sell = $this->host.'/sell';
+    $this->get($this->apply)->assertOk()->assertSee('Create a maker account');
+    $this->post($this->apply.'/sign-in', ['signup' => 1])->assertRedirect($join.'?market='.$this->market->id);
+    $this->get($join.'?market='.$this->market->id)->assertOk()->assertSee('name="market" value="'.$this->market->id.'"', false);
+    $this->post($join, ['email' => $email, 'market' => $this->market->id, 'maker_guide' => 1])->assertRedirect($sell);
+    $verify = Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl;
+    $this->get($verify)->assertOk();
+    $this->post($verify)->assertRedirect($this->host.'/account/set-password');
+    $this->post($this->host.'/account/set-password', ['password' => $password, 'password_confirmation' => $password])->assertRedirect($sell);
+    $this->get($sell)->assertOk()->assertSee('name="application_market" value="'.$this->market->id.'"', false)->assertSee('The Winter Market');
+    $setup = $this->post($sell, ['name' => 'River Studio', 'city' => 'Easley', 'story' => 'Journals', 'maker_promise' => 1,
+        'application_market' => $this->market->id])->assertSessionHasNoErrors()->assertSessionMissing('mm_market_setup');
+    $shop = Maker::where('name', 'River Studio')->sole();
+    $home = $this->host.'/maker/'.$shop->id;
+    $url = $this->apply.'?maker='.$shop->id;
+    $setup->assertRedirect($url);
+    $this->assertDatabaseCount('marketplace_maker_applications', 0);
+    $this->get($url)->assertOk()->assertSee('Save draft')->assertDontSee('Send application')->assertDontSee('name="agree"', false);
+    $this->post($this->apply.'/'.$shop->id, [...$this->form, 'action' => 'draft'])->assertSessionHasNoErrors();
+    $this->get($home)->assertOk()->assertSee('Continue application')->assertSee($url);
+    $this->flushSession();
+    $this->travel(2)->hours();
+    $shop->update(['status' => 'approved']);
+    $this->post($this->host.'/account/password', compact('email', 'password') + ['role' => 'maker'])->assertRedirect($home);
+    $this->get($home)->assertOk()->assertSee('Continue application')->assertSee($url);
+    $this->get($url)->assertOk()->assertSee('A tabletop press')->assertSee('Send application');
+    $this->post($this->apply.'/'.$shop->id, [...$this->form, 'revision' => 1])->assertSessionHasNoErrors();
+    expect(MakerApplication::sole()->status)->toBe('submitted');
+    $this->get($home)->assertOk()->assertDontSee('Continue application');
+});
+
+it('keeps the dated application available when Shopify setup is interrupted', function () {
+    $owner = Identity::create(['email' => 'cedarshop@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $owner->id])->post($this->apply.'/sign-in')->assertRedirect($this->host.'/sell');
+    $setup = $this->post($this->host.'/sell', ['name' => 'Cedar Shop', 'city' => 'Easley', 'story' => 'Woodwork', 'maker_promise' => 1,
+        'application_market' => $this->market->id, 'connect_shopify' => 1])->assertSessionHasNoErrors();
+    $shop = Maker::where('name', 'Cedar Shop')->sole();
+    $path = $this->host.'/maker/'.$shop->id.'/shopify/setup';
+    $setup->assertRedirect($path);
+    $this->get($path)->assertOk()->assertSee('Continue application')->assertSee($this->apply.'?maker='.$shop->id);
+    $this->get($this->host.'/maker/'.$shop->id)->assertOk()->assertSee('Continue application');
+    $this->get($this->apply.'?maker='.$shop->id)->assertOk()->assertSee('Save draft');
+    $this->assertDatabaseCount('marketplace_maker_applications', 0);
+});
+
+it('binds an event handoff to this owner, setup window and accepting date only', function (string $change) {
+    $owner = Identity::create(['email' => 'oakshop@example.test', 'active' => true]);
+    $sell = $this->host.'/sell';
+    $this->withSession(['marketplace_identity' => $owner->id])->get($this->apply)->assertSee('Set up a shop');
+    $this->post($this->apply.'/sign-in')->assertRedirect($sell);
+    $this->get($sell)->assertSee('application_market');
+    $date = $this->market->id;
+    match ($change) {
+        'expired' => $this->travel(21)->minutes(),
+        'changed date' => $date++,
+        'another owner' => $this->withSession($this->owner),
+        'closed' => MarketCall::whereKey($date)->update(['closes_at' => now()->subMinute()]),
+        'cancelled' => $this->market->update(['status' => 'cancelled']),
+    };
+    $this->post($sell, ['name' => 'Oak Shop', 'city' => 'Easley', 'story' => 'Woodwork', 'maker_promise' => 1,
+        'application_market' => $date])->assertSessionHasNoErrors();
+    $shop = Maker::where('name', 'Oak Shop')->sole();
+    expect($shop->private_details['market_application'] ?? null)->toBeNull();
+    $this->get($this->host.'/maker/'.$shop->id)->assertOk()->assertDontSee('Continue application');
+})->with(['expired', 'changed date', 'another owner', 'closed', 'cancelled']);
 
 it('blocks a cancelled event even if the application form was already open or a submission alert was pending', function () {
     $this->withSession($this->owner)->post($this->submit, [...$this->form, 'alert_revision' => ($this->settings)(), 'alert_email' => 1, 'alert_text' => 1])
