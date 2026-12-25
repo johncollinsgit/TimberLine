@@ -390,7 +390,7 @@ class EvergroveChannelInstallation
             $publication = $this->publication($domain, $token, $channel['id']);
             $storefront = $private ? null : $this->storefront($domain, $token);
             $row->update(['status' => $private ? 'preview' : 'connected', 'payload' => [...$row->payload, ...$tokens, 'installed_at' => $row->status === 'connected' ? $row->payload['installed_at'] : now()->timestamp,
-                'storefront_token' => $storefront, 'shop_gid' => $shop['id'], 'publication_gid' => $publication, 'channel_gid' => $channel['id'],
+                'catalog_pending' => $private, 'storefront_token' => $storefront, 'shop_gid' => $shop['id'], 'publication_gid' => $publication, 'channel_gid' => $channel['id'],
                 'mode' => $shop['plan']['partnerDevelopment'] ? 'test' : 'live']]);
             if ($row->kind === 'mm_direct_store_install') {
                 \App\Jobs\SyncDirectShopifyCatalog::dispatch($row->id)->afterCommit();

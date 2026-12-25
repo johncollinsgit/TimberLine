@@ -1060,6 +1060,11 @@ test('export maker Shopify onboarding browser fixtures', function () {
     $owner = Identity::create(['email' => 'new@market.example.test', 'active' => true]);
     $this->withSession(['marketplace_identity' => $owner->id]);
     $record('sell', '/sell');
+    $signing = Str::random(56);
+    cache()->put('mm-shopify-handoff:'.hash('sha256', $signing), ['domain' => 'river-clay.myshopify.com', 'staff' => 'fixture'], 60);
+    $this->get($host.'/shopify/connect/'.$signing)->assertRedirect($host.'/sell');
+    $record('quick', '/sell');
+    $this->session(['mm_shopify_link' => null]);
     $signup = $this->post($host.'/sell', ['name' => 'River Clay', 'city' => 'Easley', 'story' => 'Handmade cups',
         'maker_promise' => '1', 'connect_shopify' => '1'])->assertSessionHasNoErrors();
     $maker = Maker::where('name', 'River Clay')->where('status', 'pending')->sole();

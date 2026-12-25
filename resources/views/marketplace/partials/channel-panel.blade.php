@@ -46,14 +46,14 @@
         </s-stack>
     @elseif($state === 'preview' && !empty($makerId))
         <s-banner tone="info">Select Markets &amp; Makers under Publishing in Shopify Products. Your selection stays private until you share it after approval.</s-banner>
-        <s-button variant="primary" target="_blank" href="{{ $market }}/maker/{{ $makerId }}/bring{{ !empty($storeId) ? '?store='.$storeId : '' }}">Choose products</s-button>
+        <s-button variant="primary" target="_blank" id="private-picker" href="{{ $market }}/maker/{{ $makerId }}/bring{{ !empty($storeId) ? '?store='.$storeId : '' }}">Choose products</s-button>
         <s-button target="_blank" href="{{ $market }}/maker/{{ $makerId }}">Back to my shop</s-button>
         @if(!empty($disconnectUrl))
             <s-button target="_blank" href="{{ $disconnectUrl }}">Disconnect maker account</s-button>
         @endif
     @elseif($state === 'prepared' && !empty($privatePreview))
         <p>Connect your catalog for a private preview. Products and inventory stay hidden from shoppers.</p>
-        <s-button variant="primary" id="connect">Confirm connection</s-button>
+        <s-button variant="primary" id="connect">Confirm and choose products</s-button>
     @elseif($state === 'prepared' && $profile)
         <p>Link this store to <strong>{{ $profile['name'] }}</strong>. You choose what appears on your maker page. Connecting won’t turn on paid checkout.</p>
         <s-button variant="primary" id="connect">Confirm connection</s-button>

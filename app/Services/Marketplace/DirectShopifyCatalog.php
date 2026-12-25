@@ -93,6 +93,14 @@ class DirectShopifyCatalog
                 $removed = $rows->reject(fn ($row) => isset($seen[$row->variant_id]))->pluck('id');
                 ChannelVariant::whereKey($removed)->update(['visible' => false, 'snapshot' => null, 'checked_at' => now()]);
             });
+            if ($private && ($installation->payload['catalog_pending'] ?? false)) {
+                DB::transaction(function () use ($installation) {
+                    $row = Operation::where('status', 'preview')->lockForUpdate()->find($installation->id);
+                    if ($row && HostedShopPay::binding($installation) === HostedShopPay::binding($row)) {
+                        $row->update(['payload' => [...$row->payload, 'catalog_pending' => false]]);
+                    }
+                });
+            }
             $feedback?->publish($this->api);
         });
     }
@@ -219,6 +227,10 @@ class DirectShopifyCatalog
             $current = $install->fresh();
             abort_unless($current && HostedShopPay::binding($current) === HostedShopPay::binding($install)
                 && EvergroveChannelInstallation::previewAllowed($current), 403);
+            if ($current->payload['catalog_pending'] ?? false) {
+                return ['type' => 'shopify', 'install_id' => $current->id, 'label' => $current->payload['domain'],
+                    'installed_at' => $current->payload['installed_at'], 'items' => []];
+            }
         }
         $rows = $this->rows($install)->whereNotNull('snapshot')->where('checked_at', '>=', now()->subHour())
             ->orderBy('product_id')->orderBy('variant_id')->limit(ShopImportFile::LIMIT + 1)->get();

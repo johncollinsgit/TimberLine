@@ -899,6 +899,33 @@ it('reopens the first saved product after a retry without duplicating its photos
     $this->get('https://marketsandmakers.test/products/'.$listing->slug)->assertNotFound();
 });
 
+it('combines the signed shop return and maker signup only with both approvals for the correct store', function () {
+    $host = 'https://marketsandmakers.test';
+    config(['evergrove_channel.client_secret' => 'setup-fixture']);
+    $member = Identity::create(['email' => 'combined@example.test', 'active' => true]);
+    $domain = 'birch.myshopify.com';
+    $handle = Str::random(56);
+    cache()->put('mm-shopify-handoff:'.hash('sha256', $handle), [
+        'domain' => $domain, 'staff' => 'shop-owner', 'prior' => [null, null],
+    ], now()->addMinutes(30));
+    $this->withSession(['marketplace_identity' => $member->id])->get($host.'/shopify/connect/'.$handle)->assertRedirect($host.'/sell');
+    $this->get($host.'/sell')->assertSee('Apply and link Shopify')->assertSee('birch.myshopify.com');
+    $input = ['name' => 'Birch Workshop', 'city' => 'Easley', 'story' => 'Ceramics', 'submit_link' => '1',
+        'maker_promise' => '1', 'connect_shopify' => '1', 'agreement_store' => $domain,
+        'agreement_digest' => \App\Services\Marketplace\ChannelAgreement::digest()];
+    $this->post($host.'/sell', $input)->assertSessionHasErrors('data_agreement');
+    $input['data_agreement'] = 1;
+    $this->post($host.'/sell', ['agreement_store' => 'other.myshopify.com'] + $input)->assertSessionHasErrors('data_agreement');
+    $this->post($host.'/sell', ['maker_promise' => 0] + $input)->assertSessionHasErrors('maker_promise');
+    expect(Maker::where('name', 'Birch Workshop')->exists())->toBeFalse();
+    $this->post($host.'/sell', $input)->assertSessionHasNoErrors()
+        ->assertRedirect('https://admin.shopify.com/store/birch/apps/'.config('evergrove_channel.client_id'));
+    $maker = Maker::where('name', 'Birch Workshop')->sole();
+    $connection = Operation::where('kind', 'mm_direct_store_install')->sole();
+    expect($maker->status)->toBe('pending')->and($connection->subject_id)->toBe($maker->id)
+        ->and($connection->status)->toBe('prepared')->and($connection->payload['owner_id'])->toBe($member->id);
+});
+
 it('returns from Shopify to create the first maker before consent and shop confirmation', function () {
     $host = 'https://marketsandmakers.test';
     config(['evergrove_channel.client_secret' => 'setup-fixture']);

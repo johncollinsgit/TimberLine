@@ -214,7 +214,26 @@
     @if($switchStore)
         <p class="notice">Current preview · {{ $draft['label'] }}. <a class="text-link" href="#bring-sources">Switch to {{ $requestedStore->payload['domain'] }}</a></p>
     @endif
-    @if(!$draft)
+    @if(!$draft && !$staleShopify && $requestedStore?->status === 'preview')
+        <div class="bring-heading"><h1>Choose products</h1></div>
+        @if($requestedStore->payload['catalog_pending'] ?? false)
+            <p role="status">Checking your Shopify products and stock…</p>
+            <script>
+                if (!new URL(location.href).searchParams.has('checked')) {
+                    setTimeout(() => {
+                        const url = new URL(location.href);
+                        url.searchParams.set('checked', '1');
+                        location.replace(url);
+                    }, 2500);
+                }
+            </script>
+        @else
+            <p>No current products yet. In Shopify, publish products to Markets &amp; Makers, then check again.</p>
+            <a class="button secondary" href="https://admin.shopify.com/store/{{ Str::before($requestedStore->payload['domain'], '.') }}/products" target="_blank" rel="noopener">Open Shopify products</a>
+        @endif
+        <a class="button" href="{{ $base }}?store={{ $requestedStore->id }}">Check again</a>
+        <a class="button secondary" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">Finish later</a>
+    @elseif(!$draft)
         <div class="bring-heading">
             @if(!empty($maker->private_details['bring_logo']))
                 <img src="{{ $maker->private_details['bring_logo'] }}" width="36" height="36" alt="" style="border-radius:8px;object-fit:contain" referrerpolicy="no-referrer">
@@ -395,11 +414,11 @@
             </section>
         @endif
     @endif
-    @unless($review)
+    @if(!$review && ($draft || $staleShopify || $requestedStore?->status !== 'preview'))
         @if($draft)<details id="bring-sources" class="bring-manage" @if($errors->any() || $switchStore) open @endif><summary>Choose a different source</summary>@endif
         @include('marketplace.partials.bring-sources')
         @if($draft)</details>@endif
-    @endunless
+    @endif
     @if(!$review && ($shared || $sharedStores->isNotEmpty()))
         <details class="bring-manage"><summary>Stop sharing connected products</summary>
             <p>Removes shared products from your maker page. Your source shop, previous orders and independent listings stay as they are.</p>

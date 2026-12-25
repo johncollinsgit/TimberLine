@@ -103,9 +103,18 @@ class MakerController extends Controller
         if ($application && $request->integer('application_market') === $application->id) {
             $data['private_details']['market_application'] = ['owner' => $identity->id, 'market' => $application->id];
         }
-        $maker = DB::transaction(function () use ($catalog, $identity, $data, $intake, $preview, $selected) {
+        $handle = $request->input('connect_shopify') === '0' ? null : $request->session()->get('mm_shopify_link');
+        $quick = $handle && $request->boolean('submit_link') && ! $preview
+            && cache()->has('mm-shopify-handoff:'.hash('sha256', $handle));
+        $destination = null;
+        $maker = DB::transaction(function () use ($catalog, $identity, $data, $intake, $preview, $selected, $quick, $handle, $request, &$destination) {
             $maker = $catalog->apply($identity, $data);
             app(MakerPromise::class)->sign($identity, $maker);
+            if ($quick) {
+                $destination = app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->prepareDirect(
+                    $handle, $maker, $identity->id, $request->only(['data_agreement', 'agreement_store', 'agreement_digest'])
+                );
+            }
             if ($selected) {
                 $count = $intake->createDrafts($maker, $preview, $selected);
                 Audit::create(['identity_id' => $identity->id, 'subject_id' => $maker->id, 'action' => 'maker.import_confirmed',
@@ -121,9 +130,9 @@ class MakerController extends Controller
         }
 
         $request->session()->forget(ApplicationHandoff::SESSION);
-        $handle = $request->session()->pull('mm_shopify_link');
-        if ($request->input('connect_shopify') === '0') {
-            $handle = null;
+        $request->session()->forget('mm_shopify_link');
+        if ($destination) {
+            return redirect()->away($destination);
         }
         if ($handle && cache()->has('mm-shopify-handoff:'.hash('sha256', $handle))) {
             return redirect()->route('marketplace.public.channel.link', $handle);

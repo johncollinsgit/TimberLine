@@ -67,6 +67,13 @@
 .maker-guide details { margin-top: 4px; padding: 0; background: none; border: none; }
 .maker-guide summary, .fee-guide summary { min-height: 44px; padding: 12px 0; cursor: pointer; font-size: 15px; font-weight: 600; }
 .maker-guide .maker-promise { padding: 0; margin: 12px 0 0; min-width: 0; border: 0; }
+.maker-guide [data-quick-link][hidden], .maker-guide [data-guide-go="review"][hidden] { display:none!important; }
+.maker-guide [data-quick-link] > legend { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+.maker-guide [data-quick-link] .maker-promise { margin:0; }
+.maker-guide [data-quick-link] label { font-size:14px; }
+.maker-guide [data-quick-link] [name=submit_link] { margin-top:0; }
+.maker-guide [data-quick-link] small { display:block; margin-top:8px; }
+.maker-guide [data-quick-link] label a { display:inline; overflow-wrap:anywhere; }
 .maker-guide .maker-promise legend { font-size: 16px; font-weight: 600; padding: 0; }
 .maker-guide .maker-promise label { flex-direction: row; font-weight: 400; margin: 8px 0; }
 .maker-guide .maker-promise input { min-height: 20px; cursor: pointer; margin: 2px 0; accent-color: #214a36; }

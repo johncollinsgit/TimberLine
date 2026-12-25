@@ -88,6 +88,30 @@ test('a new maker chooses Shopify, can back out, and must approve the correct st
     expect(errors).toEqual([]);
 });
 
+test('Shopify return combines profile and review and requires each agreement', async ({page, baseURL}) => {
+    const {open, errors} = await onboarding(page, baseURL!);
+    await open('quick');
+    const form = page.locator('[data-maker-form]');
+    await expect(form.getByRole('button', {name: 'Review my page'})).toHaveCount(0);
+    await form.locator('[name=name]').fill('River Clay');
+    await form.locator('[name=city]').fill('Easley');
+    await form.locator('[name=story]').fill('Handmade pottery');
+    await form.evaluate(el => el.addEventListener('submit', event => {
+        if (!event.defaultPrevented) el.setAttribute('data-ready','1');
+        event.preventDefault();
+    }));
+    const submit = form.getByRole('button', {name:'Apply and link Shopify'});
+    await submit.click();
+    await expect(form).not.toHaveAttribute('data-ready','1');
+    await form.locator('[name=maker_promise]').check();
+    await submit.click();
+    await expect(form).not.toHaveAttribute('data-ready','1');
+    await form.locator('[name=data_agreement]').check();
+    await submit.click();
+    await expect(form).toHaveAttribute('data-ready','1');
+    expect(errors).toEqual([]);
+});
+
 test('a pending maker keeps one Shopify variant private through approval', async ({page, baseURL}) => {
     const {open, errors} = await onboarding(page, baseURL!);
     await open('bring');
