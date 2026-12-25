@@ -21,3 +21,13 @@ test('a lower seasonal income and changed split cover the tightest month without
         ->and($changed['accounts'][0]['funding']['2027-01'])->toBe(4500)
         ->and($changed['accounts'][1]['funding']['2027-01'])->toBe(4500);
 });
+
+test('matched QuickBooks expense months replace posted interest without adding income or guessing incomplete months', function () {
+    $report = new \App\Services\Trajectory\PlannerInterestReport;
+    $interest = $report->interest([
+        ['month' => '2025-12', 'expenses' => [['label' => 'Expenses / 40230 Interest Expense', 'cents' => 194477], ['label' => 'Expenses / Fees', 'cents' => 500]], 'incomplete' => []],
+        ['month' => '2026-01', 'expenses' => [['label' => 'Expenses / Other', 'cents' => 200]], 'incomplete' => []],
+        ['month' => '2026-02', 'expenses' => [], 'incomplete' => ['Expenses']],
+    ]);
+    expect($interest)->toBe(['2025-12' => 194477, '2026-01' => 0]);
+});

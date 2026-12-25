@@ -149,9 +149,12 @@ class AnalysisService
         $selectedRows = [...$selected['expenses']->map(fn ($e) => [...$e, 'direction' => 'out'])->values()->all(),
             ...$selected['receipts']->map(fn ($e) => [...$e, 'direction' => 'in'])->values()->all()];
 
-        return ['range' => ['from' => $from, 'through' => $through, 'start' => $from, 'end' => $through],
+        return ['debt_activity' => app(DebtActivityService::class)->totals($selected['economic'], $scopeAccounts, $space->currency) + ($accountId === null && $programId === null ? app(PlannerInterestReport::class)->period($space, $viewer, $from, $through) : []), 'range' => ['from' => $from, 'through' => $through, 'start' => $from, 'end' => $through],
             'scope' => ['space_id' => $space->id, 'space_name' => $space->name, 'kind' => $space->kind, 'account_id' => $accountId, 'program_id' => $programId, 'basis' => $basis, 'calendar_range' => $calendarRange],
             'currency' => 'USD', 'today' => $today->toDateString(), 'year' => $year, 'grain' => $grain,
+            'annual_card_activity' => $space->kind === 'household' && ! $programId && substr($from, 5) === '01-01'
+                && ($through === substr($from, 0, 4).'-12-31' || ($through === $today->toDateString() && substr($from, 0, 4) === $today->format('Y')))
+                ? app(CardActivityService::class)->personalSummary($space, $accountId ? $accounts->where('id', $accountId) : $accounts, $from, $through, $viewer) : null,
             'calendar_ranges' => $calendarRanges,
             'budget_context' => ['month' => substr($through, 0, 7), 'actual_through' => CarbonImmutable::parse($through, $space->timezone)->endOfMonth()->min($today)->toDateString()],
             'summary' => ['inflow_cents' => $selectedAvailable ? (int) $selected['receipts']->sum('amount_cents') : null,
