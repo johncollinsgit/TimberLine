@@ -1099,5 +1099,13 @@ test('export maker Shopify onboarding browser fixtures', function () {
     $record('review', $base.'/bring?review=1');
     $maker->update(['status' => 'approved']);
     $record('approved', $base.'/bring?review=1');
+    foreach (['Vase', 'Pitcher', 'Planter', 'Dinner plate', 'Pasta bowl'] as $i => $title) {
+        ChannelVariant::create(['maker_id' => $maker->id, 'channel_installation_id' => $store->id,
+            'shop_domain' => $domain, 'variant_id' => (string) (201 + $i), 'product_id' => (string) (200 + $i),
+            'title' => $title, 'visible' => false, 'checked_at' => now(),
+            'snapshot' => ['option' => 'Natural', 'price_cents' => 2400, 'available' => true,
+                'seller_reference' => ChannelVariant::sealedReference(['sellableOnlineQuantity' => 2], ['shopify-1' => 'Pottery', 'shopify-2' => 'Gifts'])]]);
+    }
+    $record('collection', $base.'/bring');
     expect(ChannelVariant::where('maker_id', $maker->id)->where('visible', true)->exists())->toBeFalse();
 });

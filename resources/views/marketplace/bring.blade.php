@@ -186,6 +186,11 @@
     .bring .bring-direct-card{grid-template-columns:minmax(0,1fr)}
     .bring .bring-direct-card .bring-photo{height:clamp(130px,39vw,190px);min-height:0}
  }
+.bring .bring-collection summary[aria-haspopup=dialog]::after{transform:rotate(-45deg);margin-top:0}
+.mm-option-modal .mv-product{display:flex;align-items:center;padding:10px 16px;gap:12px;font-size:15px;overflow-wrap:anywhere;background:#f7f5ee;border-top:1px solid #dce5d8}
+.mm-option-modal .mv-search{min-height:44px;width:calc(100% - 32px);margin:0 16px 12px;padding:8px 12px;border:1px solid #bac7b9;border-radius:10px;font:inherit;font-size:16px;flex-shrink:0}
+.mm-option-modal .mv-empty{padding:14px 18px}
+.mm-option-modal [hidden]{display:none!important}
 </style>
 @endpush
 @section('content')
@@ -245,7 +250,7 @@
             @endif
             @if($directProduct)<p class="bring-source-caption">{{ $draft['label'] }} · Private preview</p>@endif
             @if(!empty($draft['skipped']))<p>{{ $draft['skipped'] }} rows skipped. Check prices, USD currency, visibility and duplicate options.</p>@endif
-            <form id="bring-picker" action="{{ $base }}/save" method="post" @if($directProduct) data-direct-product @endif>
+            <form id="bring-picker" @if($isShopify) data-store-picker @endif action="{{ $base }}/save" method="post" @if($directProduct) data-direct-product @endif>
                 @csrf
                 <input type="hidden" name="revision" value="{{ $revision }}">
                 @if($initialStore)<input type="hidden" name="initial_store" value="{{ $initialStore }}">@endif
@@ -258,7 +263,7 @@
                         <label><span class="sr-only">Show</span><select id="bring-show"><option value="">All</option><option value="yes">Chosen</option><option value="no">Left out</option></select></label>
                     </div>
                     <div class="bring-line bring-tools">
-                        <label class="bring-toggle" hidden><input id="bring-all" type="checkbox"> Select all shown on this page</label>
+                        <label class="bring-toggle" hidden><input id="bring-all" type="checkbox"> <span data-all-label>Select all shown on this page</span></label>
                         <span role="status" id="bring-matches" hidden></span>
                     </div>
                     <div id="bring-collections">
@@ -267,7 +272,7 @@
                                 <label class="bring-bulk">
                                     <input type="checkbox" data-collection-check aria-label="All products and options in {{ $collection['title'] }}">
                                 </label>
-                                <details @if($initialStore && $loop->first && $collection['products'] <= 24) open @endif>
+                                <details>
                                     <summary>
                                         @include('marketplace.partials.collection-thumbnail')
                                         <span><strong>{{ $collection['title'] }}</strong>

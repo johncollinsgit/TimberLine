@@ -96,13 +96,16 @@ test('a pending maker keeps one Shopify variant private through approval', async
     await expect(page.getByRole('link', {name: 'Choose products'})).toHaveAttribute('href', /\/bring\?store=\d+$/);
     await open('sources');
     await expect(page.locator('#bring-picker [name=initial_store]')).toHaveCount(1);
-    await expect(page.getByText('Speckled stoneware cup').first()).toBeVisible();
+    const initial = page.getByRole('dialog', {name: 'Speckled stoneware cup'});
+    await expect(initial).toBeVisible();
+    await initial.getByRole('checkbox', {name: /Sage/}).check();
+    await initial.getByRole('button', {name: 'Cancel changes'}).click();
+    await expect(page.locator('[data-source] [name="selected[]"]:checked')).toHaveCount(0);
+    await expect(page.locator('.bring-collection .bring-grid')).not.toBeVisible();
     await open('picker');
     await expect(page.locator('[name=future]')).toHaveCount(0);
     const collection = page.locator('[data-collection="shopify-1"]');
     await collection.locator('details > summary').first().click();
-    await expect(collection.getByText('Speckled stoneware cup')).toBeVisible();
-    await collection.locator('.bring-variants summary').click();
     const variants = page.getByRole('dialog', {name: 'Speckled stoneware cup'});
     await expect(variants).toContainText('4 online');
     await expect(variants).toContainText('Sold out');
@@ -110,6 +113,8 @@ test('a pending maker keeps one Shopify variant private through approval', async
     await variants.getByRole('checkbox', {name: /Sage/}).check();
     await variants.getByRole('button', {name: 'Done'}).click();
     await expect(page.locator('#bring-count')).toHaveText('1 chosen');
+    await expect(collection.locator('details')).not.toHaveAttribute('open', '');
+    await expect(collection.locator('summary')).toBeFocused();
     await expect(page.locator('#bring-status')).toHaveText('Saved privately');
     const save = page.getByRole('button', {name: 'Save privately'});
     await expect(save).toBeVisible();
@@ -125,6 +130,46 @@ test('a pending maker keeps one Shopify variant private through approval', async
     await expect(share.locator('[name=confirm]')).not.toBeChecked();
     await expect(share.locator('[name=confirm]')).toHaveJSProperty('required', true);
     await expect(share.getByRole('button', {name: 'Share selection'})).toBeVisible();
+    expect(errors).toEqual([]);
+});
+
+test('filtering a Shopify collection keeps prior choices and Cancel does not save changes', async ({ page, baseURL }) => {
+    const {open, errors} = await onboarding(page, baseURL!);
+    await open('collection');
+    const trigger = page.locator('[data-collection="shopify-1"] summary').first();
+    await trigger.click();
+    const products = page.getByRole('dialog', {name:'Pottery'});
+    await products.getByRole('searchbox').fill('Vase');
+    await expect(products.getByText('Pitcher')).not.toBeVisible();
+    await products.getByRole('checkbox', {name:/Natural/}).check();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#bring-count')).toHaveText('1 chosen');
+    await trigger.click();
+    await products.getByRole('searchbox').fill('plate');
+    await products.getByRole('checkbox', {name:/Natural/}).check();
+    await products.getByRole('button', {name:'Done'}).click();
+    await expect(page.locator('#bring-count')).toHaveText('2 chosen');
+    await expect(page.locator('#bring-status')).toHaveText('Saved privately');
+    expect(await page.locator('[data-source] [name="selected[]"]:checked').evaluateAll(options =>
+        options.map(input => (input as HTMLInputElement).value).sort())).toEqual(['101','204']);
+    expect(errors).toEqual([]);
+});
+
+test('one tap selects the entire connected catalog without counting shared products twice', async ({page, baseURL}) => {
+    const {open, errors} = await onboarding(page, baseURL!);
+    await open('collection');
+    await expect(page.locator('[data-collection]')).toHaveCount(2);
+    await page.getByRole('checkbox', {name:'Select all products', exact:true}).click();
+    await expect(page.locator('#bring-count')).toHaveText('7 chosen');
+    await expect(page.locator('#bring-status')).toHaveText('Saved privately');
+    await expect(page.locator('[data-source] [name="selected[]"]:checked')).toHaveCount(7);
+    await expect(page.locator('[name=future]')).not.toBeChecked();
+    await page.getByRole('button', {name:'Undo'}).click();
+    await expect(page.locator('#bring-count')).toHaveText('1 chosen');
+    await page.getByRole('button', {name:'Search'}).click();
+    await page.locator('#bring-search').fill('pitcher');
+    await page.getByRole('checkbox', {name:'Select all matches'}).check();
+    await expect(page.locator('#bring-count')).toHaveText('2 chosen');
     expect(errors).toEqual([]);
 });
 
