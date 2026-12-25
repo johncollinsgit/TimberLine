@@ -23,6 +23,7 @@ class MarketplaceEventAlerts
         }
 
         app(MarketChangeAlerts::class)->run();
+        app(MarketWeather::class)->run();
         app(MarketReminders::class)->emails($this);
         app(MarketApplicationAlerts::class)->run();
         $local = now(config('marketplace.timezone'));

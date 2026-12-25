@@ -13,6 +13,7 @@ Route::post('/maker/{makerId}/event-pickup/{line}/return-stock', [EventPickupCon
 Route::get('/account/pickup-requests', [EventPickupController::class, 'index'])->name('pickup.asks');
 Route::post('/event-pickup/{offerId}/ask', [EventPickupController::class, 'ask'])->whereNumber('offerId')->middleware('throttle:12,60,mm-pickup-ask')->name('pickup.ask');
 
+Route::post('/account/event-pickup/{line}/refund', [EventPickupResolutionController::class, 'refund'])->whereNumber('line')->middleware('throttle:20,1')->name('pickup.cancelled-refund');
 Route::post('/account/event-pickup/{line}/options', [EventPickupResolutionController::class, 'choose'])->whereNumber('line')->name('pickup.options');
 Route::post('/account/event-pickup/{line}/confirm', [EventPickupResolutionController::class, 'accept'])->whereNumber('line')->middleware('throttle:20,1')->name('pickup.confirm');
 Route::post('/maker/{makerId}/event-pickup/{line}/alternative', [EventPickupResolutionController::class, 'propose'])->whereNumber(['makerId', 'line'])->name('pickup.alternative');

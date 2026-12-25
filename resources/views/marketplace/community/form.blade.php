@@ -11,7 +11,11 @@
             <label>Optional name<input name="public_name" maxlength="100" placeholder="Market member" value="{{ old('public_name') }}"></label>
         </details>
     @else
-        @unless(str_starts_with($preferredActor ?? '', 'market:'))<label>Public name <small>(for personal posts)</small><input name="public_name" maxlength="100" placeholder="Market member" value="{{ old('public_name') }}"></label>@endunless
+        @php($profileName = ($basketPreview ?? false) && isset($viewer) && $authors->has('customer')
+            ? app(\App\Services\Marketplace\MakerCommunity::class)->names('person', [$viewer->id])->get($viewer->id) : null)
+        @unless(str_starts_with($preferredActor ?? '', 'market:'))
+            <label>Public name <small>(for personal posts)</small><input name="public_name" maxlength="100" placeholder="Market member" value="{{ old('public_name', $profileName) }}"></label>
+        @endunless
         <label>Your post<textarea name="body" rows="3" maxlength="3000">{{ old('body') }}</textarea></label>
     @endif
     @unless($photoFirst ?? false)<details @if($errors->hasAny(['photo', 'alt', 'feature_consent'])) open @endif><summary><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m3 17 5-4 4 3 5-6 4 5"/></svg> Add a photo</summary>@endunless
@@ -22,7 +26,12 @@
     @if($replyTo)
         <small>Public after review</small>
     @else
-    <p class="fine-print">Public once approved. A blank personal name appears as Market member.</p>
+        @if($profileName)
+            <label class="check"><input type="checkbox" name="show_on_profile" value="1" @checked(!old('request_key') || old('show_on_profile'))> Show on my profile after review</label>
+            <small>Public in Community. A different name keeps this post off your profile.</small>
+        @else
+            <p class="fine-print">Public once approved. A blank personal name appears as Market member.</p>
+        @endif
     @endif
     <button class="button">{{ $replyTo ? (isset($question) ? 'Reply' : 'Comment') : 'Submit post' }}</button>
 </form>

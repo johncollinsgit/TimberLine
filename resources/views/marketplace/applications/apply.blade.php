@@ -52,6 +52,9 @@
                     <p class="call-note">{{ $entry->feedback }}</p>
                 @endif
             @endif
+            @if($identity && $entry->status === 'confirmed' && $market->status === 'published' && \App\Services\Marketplace\MarketAudience::vendorDates($identity)->where('market_id', $market->id)->exists())
+                <a class="button secondary compact" href="{{ route('marketplace.public.market.questions', [$market->id, 'vendors']) }}">Vendor Q&amp;A</a>
+            @endif
             @if($vendor?->status === 'confirmed' && $market->status === 'published' && $maker?->status === 'approved')
                 <a class="text-link" href="{{ route('marketplace.public.organizer.messages', ['marketId' => $market->id, 'channel' => 'vendors']) }}">Vendor messages</a>
             @endif
@@ -61,6 +64,7 @@
                 @elseif($entry->status === 'offered')
                     @if($entry->submission['fee'] ?? null)<p><strong>Booth fee · {{ $entry->submission['fee'] }}</strong></p>@endif
                     @if($entry->submission['terms'] ?? null)<p class="call-note">{{ $entry->submission['terms'] }}</p>@endif
+                    @include('marketplace.series.booth-terms', ['terms' => $entry->submission])
                     <p>Confirm to accept the terms and add your shop to the public roster for this date.</p>
                 @elseif($entry->status === 'waitlisted')
                     <p>We’ll leave a note in your inbox if the organizer offers you a space.</p>
@@ -104,6 +108,7 @@
             @endif
             @if($compactTerms)</div>@endif
             @if($call->details['terms'] ?? null)<p class="call-note">{{ $call->details['terms'] }}</p>@endif
+            @include('marketplace.series.booth-terms', ['terms' => $call->details])
             @if($popup || ($basketPreview ?? false))
                 <small>Free to apply · Shared only with organizers</small>
             @else

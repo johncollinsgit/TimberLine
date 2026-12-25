@@ -7,7 +7,7 @@ use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Operation;
-use App\Models\Marketplace\VendorAccount;
+use App\Services\Marketplace\MarketAudience;
 use App\Services\Marketplace\MarketplaceAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -32,9 +32,8 @@ class MarketMessagesController extends Controller
         $team = MarketOrganizer::where('identity_id', $identity->id)->where('market_id', $marketId)->where('status', 'approved')
             ->when($write, fn ($q) => $q->lockForUpdate())->first();
         $market = Market::whereNull('superseded_by_market_id')->when($write, fn ($q) => $q->lockForUpdate())->findOrFail($marketId);
-        $shops = VendorAccount::where('market_id', $marketId)->where('status', 'confirmed')->whereNotNull('maker_id')
-            ->whereHas('maker', fn ($q) => $q->where('status', 'approved'))
-            ->when(! $team, fn ($q) => $q->whereIn('maker_id', $identity->memberships()->where('role', 'owner')->where('active', true)->select('maker_id')))
+        $shops = MarketAudience::confirmed()->where('market_id', $marketId)
+            ->when(! $team, fn ($q) => $q->whereIn('maker_id', MarketAudience::owners($identity)))
             ->when($write, fn ($q) => $q->lockForUpdate())->orderBy('name')->get(['id', 'maker_id', 'name']);
         abort_unless($team || ($shops->isNotEmpty() && $market->status === 'published'), 403);
         $channels = $team ? ['team' => 'Team'] : [];

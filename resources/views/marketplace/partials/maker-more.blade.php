@@ -36,6 +36,7 @@
             'Everbranch connection' => $base.'?tab=connection',
             'Switch shop' => route('marketplace.public.maker.switch'),
             'Maker account' => '/account',
+            'My personal profile' => ! request()->attributes->has('studio_maker') && session('marketplace_identity') ? route('marketplace.public.social.me') : null,
             'Text alerts' => route('marketplace.public.plus.preferences'),
             'Sign-in security' => route('marketplace.public.account.security'),
         ],

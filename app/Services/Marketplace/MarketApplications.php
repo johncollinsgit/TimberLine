@@ -68,11 +68,21 @@ class MarketApplications
             if (! empty($data['capacity']) && $this->reserved($marketId) > $data['capacity']) {
                 throw ValidationException::withMessages(['capacity' => 'Capacity must cover existing offers, invitations and confirmed makers.']);
             }
+            $previous = $call->details ?? [];
             $call->fill(['mode' => $data['mode'], 'capacity' => $data['capacity'] ?? null,
                 'closes_at' => $close, 'revision' => $call->revision + 1,
                 'owner_id' => $call->owner_id ?? $identity->id,
                 'details' => MarketQuestions::details($call, $data)]);
             $call->save();
+            if (($previous['fee'] ?? null) !== ($call->details['fee'] ?? null)) {
+                // Free-text fee descriptions are date-specific and must never replace a numeric booth fee.
+                $fee = app(VendorDesk::class)->settings($marketId)['fee_cents'];
+                app(MarketSeries::class)->preserve($marketId, 'fee', $fee === null ? null : number_format($fee / 100, 2, '.', ''));
+            }
+            $prompts = static fn (array $details) => implode("\n", array_filter([$details['question'] ?? null, ...($details['extra_questions'] ?? [])], 'filled'));
+            if ($prompts($previous) !== $prompts($call->details)) {
+                app(MarketSeries::class)->preserve($marketId, 'questions', $prompts($call->details) ?: null);
+            }
             Audit::create(['identity_id' => $identity->id, 'action' => 'market.application_settings', 'subject_id' => $marketId,
                 'details' => ['mode' => $call->mode, 'revision' => $call->revision]]);
         }, 3);
@@ -131,6 +141,7 @@ class MarketApplications
                     }
                     $entry->submission = [
                         'terms' => $call->details['terms'] ?? null, 'fee' => $call->details['fee'] ?? null,
+                        ...array_intersect_key($call->details, array_flip(['booth_policy', 'setup'])),
                         'question' => $call->details['question'] ?? null, 'call_revision' => $call->revision,
                         'event' => $this->eventDetails($market), 'identity_id' => $identity->id,
                         ...MarketQuestions::snapshot($call, $data, $photos),

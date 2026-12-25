@@ -45,19 +45,34 @@
     <label>Public location (optional)
         <input name="public_town" maxlength="80" placeholder="City or region" value="{{ old('public_town', $choices['town'] ?? '') }}">
     </label>
+    @if($affiliations->isNotEmpty())
+        <fieldset>
+            <legend>Verified roles on my profile</legend>
+            @foreach($affiliations as $key => $role)
+                <label class="check">
+                    <input type="checkbox" name="affiliations[]" value="{{ $key }}" @checked(in_array($key, old('edit_showcase') ? (array)old('affiliations') : ($choices['affiliations'] ?? []), true))>
+                    {{ $role['role'] }} · {{ $role['name'] }}
+                </label>
+            @endforeach
+        </fieldset>
+    @endif
     @if($highlights->isNotEmpty())
         <label>Product link on pinned post (optional)
             <input type="url" name="pinned_product" maxlength="500" placeholder="Paste a {{ $marketBrand::name() }} product link" value="{{ old('pinned_product', $pinnedProduct ? route('marketplace.public.product', $pinnedProduct->slug) : '') }}">
         </label>
+        <a class="button secondary compact" href="{{ route('marketplace.public.community.mine') }}">Manage posts on my profile</a>
+        @php($olderPosts = $highlights->whereNotIn('id', $choices['timeline'] ?? []))
+        @if($olderPosts->isNotEmpty())
         <fieldset>
-            <legend>More posts on your profile</legend>
-            <small>Choose up to 24 public posts. Their pictures and your pinned photo appear in Photos.</small>
-            @foreach($highlights as $post)
+            <legend>Earlier posts</legend>
+            <small>Choose up to 24 posts to add.</small>
+            @foreach($olderPosts as $post)
                 <label class="check">
                     <input type="checkbox" name="profile_posts[]" value="{{ $post->id }}" @checked(in_array($post->id, (array) (old('edit_showcase') ? old('profile_posts', []) : ($choices['posts'] ?? []))))>
                     {{ $post->published_at->format('M j') }} · {{ Str::limit($post->body ?: $post->photo?->alt, 60) }}
                 </label>
             @endforeach
         </fieldset>
+        @endif
     @endif
 @endif

@@ -57,10 +57,21 @@ class VendorAccount extends Model
         return max(0, (int) $this->fee_cents - (int) $this->paid_cents);
     }
 
+    public function needsBoothAgreement(): bool
+    {
+        return filled($this->details['booth_policy'] ?? null) && empty($this->details['booth_agreement']);
+    }
+
+    public function boothCreditCents(): int
+    {
+        return collect($this->ledger)->filter(fn ($line) => $line['kind'] === 'credit' && ! isset($line['returned_at']))->sum('cents');
+    }
+
     public function paymentStatus(): string
     {
         return match (true) {
             $this->fee_cents === null => 'Not set',
+            $this->fee_cents === 0 && $this->boothCreditCents() > 0 => 'Credited',
             $this->fee_cents === 0 => 'Waived',
             ! $this->balanceCents() => 'Paid',
             $this->paid_cents > 0 => 'Part paid',

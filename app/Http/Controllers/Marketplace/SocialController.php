@@ -28,6 +28,27 @@ class SocialController extends Controller
         return $this->access->identity($request) ?? abort(403);
     }
 
+    public function myProfile(Request $request)
+    {
+        $viewer = $this->access->identity($request);
+        if (! $viewer) {
+            return redirect()->route('marketplace.public.account');
+        }
+
+        $compose = $request->boolean('compose') && config('marketplace.customer_posts');
+        if ((! $compose || ShopperShowcase::enabled()) && $this->social->names('person', [$viewer->id])->has($viewer->id)) {
+            $profile = redirect()->route('marketplace.public.social.profile', ['person', $viewer->id] + ($compose ? ['compose' => 1] : []));
+
+            return ($compose ? $profile->withFragment('posts') : $profile)->header('Cache-Control', 'private, no-store');
+        }
+
+        // A personal post does not require the member to publish a profile.
+        return ($compose
+            ? redirect()->route('marketplace.public.stories', ['compose' => 'personal'])->withFragment('personal-post')
+            : redirect()->route('marketplace.public.social.hub')->withFragment('preferences'))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function hub(Request $request, CommunityPhotography $photography)
     {
         $viewer = $this->access->identity($request);
@@ -85,13 +106,14 @@ class SocialController extends Controller
 
         $covers = $this->covers($photography);
         $choices = ShopperShowcase::enabled() ? ShopperShowcase::choices($prefs) : [];
+        $affiliations = $viewer && ShopperShowcase::enabled() ? ShopperShowcase::affiliations($viewer->id) : collect();
         $pinnedProduct = ShopperShowcase::enabled() ? ShopperShowcase::product($prefs) : null;
         $highlights = $viewer ? ShopperShowcase::eligible($viewer->id)->with('photo')
             ->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [$prefs?->spotlight_id ?? 0])
             ->when(! empty($choices['posts']), fn ($q) => $q->orderByRaw('CASE WHEN id IN ('.implode(',', array_fill(0, count($choices['posts']), '?')).') THEN 0 ELSE 1 END', $choices['posts']))
             ->latest('published_at')->limit(30)->get(['id', 'body', 'published_at']) : collect();
 
-        return response()->view('marketplace.social.hub', compact('privateBlocks', 'choices', 'pinnedProduct', 'incoming', 'covers', 'highlights', 'cover', 'founderPhotos', 'discovery', 'founders', 'viewer', 'actors', 'actor', 'circles', 'myCircles', 'yourCircles', 'yourSeats', 'requestCounts', 'people', 'edges', 'names', 'prefs', 'search'))
+        return response()->view('marketplace.social.hub', compact('privateBlocks', 'affiliations', 'choices', 'pinnedProduct', 'incoming', 'covers', 'highlights', 'cover', 'founderPhotos', 'discovery', 'founders', 'viewer', 'actors', 'actor', 'circles', 'myCircles', 'yourCircles', 'yourSeats', 'requestCounts', 'people', 'edges', 'names', 'prefs', 'search'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -135,6 +157,8 @@ class SocialController extends Controller
         }
         if (ShopperShowcase::enabled() && $request->boolean('edit_showcase')) {
             $fields = $request->validate([
+                'affiliations' => 'nullable|array|max:100',
+                'affiliations.*' => ['string', 'distinct', 'regex:/^(maker|market):[1-9][0-9]{0,18}$/D'],
                 'profile_posts' => 'nullable|array|max:24',
                 'profile_posts.*' => 'integer|min:1|distinct',
                 'public_town' => 'nullable|string|max:80',
@@ -153,6 +177,12 @@ class SocialController extends Controller
             $prefs = DB::table('marketplace_social_people')->where('identity_id', $viewer->id)->lockForUpdate()->first();
             if (isset($values['showcase']) && $request->integer('profile_revision') !== (int) ($prefs?->profile_revision ?? 0)) {
                 throw ValidationException::withMessages(['profile_revision' => 'Your profile changed in another tab. Reload to review the latest choices.']);
+            }
+            if (isset($values['showcase'])) {
+                // The owner manages automatic posts individually, independently of the legacy curated set.
+                $selection = json_decode($values['showcase'], true, flags: JSON_THROW_ON_ERROR);
+                $selection['timeline'] = ShopperShowcase::choices($prefs)['timeline'] ?? [];
+                $values['showcase'] = json_encode($selection, JSON_THROW_ON_ERROR);
             }
             if (! $values['discoverable'] || ! $prefs?->discoverable || $prefs->public_name !== $values['public_name']) {
                 \App\Services\Marketplace\MarketReminders::hideName($viewer->id);
@@ -173,6 +203,29 @@ class SocialController extends Controller
         }
 
         return redirect()->route('marketplace.public.social.hub')->with('status', 'Community preferences saved.');
+    }
+
+    public function profilePost(Request $request, int $entry)
+    {
+        abort_unless(ShopperShowcase::enabled(), 404);
+        $viewer = $this->viewer($request);
+        $request->validate(['show' => 'required|boolean', 'profile_revision' => 'required|integer|min:0']);
+        $show = $request->boolean('show');
+        DB::transaction(function () use ($viewer, $entry, $request, $show): void {
+            Identity::where('active', true)->lockForUpdate()->findOrFail($viewer->id);
+            $profile = DB::table('marketplace_social_people')->where('identity_id', $viewer->id)
+                ->where('discoverable', true)->lockForUpdate()->firstOrFail();
+            ShopperShowcase::eligible($viewer->id)->whereKey($entry)->lockForUpdate()->firstOrFail();
+            if (in_array($entry, ShopperShowcase::postIds($profile)) === $show) {
+                return;
+            }
+            if ($request->integer('profile_revision') !== (int) $profile->profile_revision) {
+                throw ValidationException::withMessages(['profile_revision' => 'Your profile changed. Reload to see your latest posts.']);
+            }
+            ShopperShowcase::setPost($profile, $entry, $show);
+        });
+
+        return back()->with('status', $show ? 'Added to your profile.' : 'Hidden from your profile. Still public in Community.');
     }
 
     public function profile(Request $request, string $kind, int $target, MakerSupporters $supporters, CommunityPhotography $photography)
@@ -206,7 +259,7 @@ class SocialController extends Controller
             : null;
 
         $person = $kind === 'person' ? $this->social->people()->where('p.identity_id', $target)->where('p.discoverable', true)
-            ->firstOrFail(['p.public_intro', 'p.cover_subject', 'p.public_portrait', 'p.spotlight_id', 'p.share_activity', 'p.activity_shared_at', ...(ShopperShowcase::enabled() ? ['p.showcase'] : [])]) : null;
+            ->firstOrFail(['p.public_intro', 'p.cover_subject', 'p.public_portrait', 'p.spotlight_id', 'p.share_activity', 'p.activity_shared_at', ...(ShopperShowcase::enabled() ? ['p.showcase', 'p.profile_revision'] : [])]) : null;
         $activity = $person?->share_activity && $person->activity_shared_at
             ? app(\App\Services\Marketplace\ShopperActivity::class)->publicCounts(Identity::where('active', true)->findOrFail($target)) : null;
         $backdrop = $this->covers($photography)[$person?->cover_subject ?? 'ridge'] ?? $this->covers($photography)['ridge'];

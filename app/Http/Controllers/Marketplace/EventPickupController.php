@@ -77,9 +77,11 @@ class EventPickupController extends Controller
         $asks = PickupAsk::with('offer.market', 'offer.listing')->whereIn('offer_id', PickupOffer::select('id')->where('maker_id', $makerId))
             ->where('status', 'pending')->where('expires_at', '>', now())->orderBy('expires_at')->paginate(20);
 
-        $resolutions = EventPickupLine::with('line.order')->whereHas('line', fn ($q) => $q->where('maker_id', $makerId)
+        $resolutions = EventPickupLine::with('line.order', 'market')->whereHas('line', fn ($q) => $q->where('maker_id', $makerId)
             ->whereNull('fulfilled_at')->whereColumn('refunded_quantity', '<', 'quantity'))
             ->where(fn ($q) => $q->whereIn('status', ['alternative_requested', 'shipping_requested', 'shipping_paid', 'maker_review', 'refund_review'])
+                ->orWhere(fn ($work) => $work->where('status', 'reserved')->whereIn('terms->kind', ['personalized', 'perishable'])
+                    ->whereHas('line.order', fn ($order) => $order->where('status', 'partially_refunded')->where('review_required', false)))
                 ->orWhere(fn ($held) => $held->whereIn('status', ['reserved', 'shipping_suggested', 'shipping_offered', 'alternative_offered', 'alternative_confirmed'])
                     ->whereHas('line.order', fn ($order) => $order->where('review_required', true)->whereIn('review_reason', \App\Models\Marketplace\Order::PICKUP_HOLDS))))
             ->orderBy('resolve_at')->paginate(25, ['*'], 'arrangements')->fragment('arrangements');
@@ -88,7 +90,7 @@ class EventPickupController extends Controller
             ->where('status', 'refunded')->whereNotNull('refund_key')->whereNotIn('order_line_id', Audit::select('subject_id')->where('action', 'pickup.stock_reviewed'))
             ->orderBy('resolve_at')->paginate(10, ['*'], 'returns');
 
-        $handoffs = EventPickupLine::with('line.order')->whereIn('status', EventPickupLine::HANDOFF_STATUSES)->whereNull('collected_at')
+        $handoffs = EventPickupLine::with('line.order', 'market')->whereIn('status', EventPickupLine::HANDOFF_STATUSES)->whereNull('collected_at')
             ->where('resolve_at', '>', now())->whereHas('line', fn ($q) => $q->where('maker_id', $makerId)
             ->whereNull('fulfilled_at')->where('fulfillment_status', '!=', 'fulfilled')->whereColumn('refunded_quantity', '<', 'quantity')
             ->whereHas('order', fn ($order) => $order->where('status', 'paid')->where('group_key', 'like', 'pickup:%')

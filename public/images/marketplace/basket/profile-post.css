@@ -1,0 +1,56 @@
+.sp-write, .sp-receipt {
+    display:flex; align-items:center; gap:10px; padding:11px 14px;
+    border-radius:16px; border:1px solid var(--line); background:var(--paper);
+}
+.sp-write .sp-prompt, .sp-write .sp-add, .sp-write button {
+    display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:44px; min-width:44px;
+    font:600 15px/1.25 var(--mb-sans,sans-serif); text-decoration:none; border:0; border-radius:24px;
+    color:var(--sprig); background:transparent; cursor:pointer; padding:0;
+}
+.sp-write .sp-prompt {
+    flex:1; text-align:left; justify-content:flex-start; padding:8px 16px;
+    font-weight:450; color:#49574e; background:#f1f2ec;
+}
+.sp-write :is(.sp-prompt,.sp-add,button):hover { background:#e6ecdf }
+.sp-write .sp-add { color:#406c4d }
+.sp-write>form { display:none }
+.sp-write:has(>form:target), .sp-write[data-open]:has(>form) { flex-wrap:wrap }
+.sp-write>form:target, .sp-write[data-open]>form { display:block; width:100% }
+.sp-receipt { justify-content:space-between; font-size:14px; color:var(--sprig); background:var(--sage) }
+.sp-receipt a { font-weight:650; color:inherit; padding:8px }
+html:has(.sp-write dialog[open]) { overflow:hidden }
+.sp-write dialog {
+    box-sizing:border-box; margin:auto; padding:0; width:min(500px,calc(100vw - 24px)); max-width:none;
+    max-height:calc(100dvh - 32px); border:0; border-radius:20px; color:var(--ink);
+    background:var(--paper); box-shadow:0 20px 70px #17261630;
+}
+.sp-write dialog::backdrop { background:rgba(26,34,27,.47) }
+.sp-write dialog form { display:flex; flex-direction:column; max-height:calc(100dvh - 32px); margin:0 }
+.sp-write form header, .sp-write form footer, .sp-author {
+    display:flex; align-items:center; gap:10px; flex:none;
+}
+.sp-write form header { justify-content:space-between; padding:8px 12px 8px 20px; border-bottom:1px solid var(--line) }
+.sp-write h2 { font:650 19px/1.25 var(--mb-sans,sans-serif); margin:0; color:inherit }
+.sp-write [data-close] { background:#f1f2ec }
+.sp-write-body { padding:16px 20px 10px; overflow:auto; overscroll-behavior:contain; min-height:0 }
+.sp-author { margin-bottom:16px }
+.sp-author small { display:block; color:#586357; font-size:13px; line-height:1.35; margin-top:2px }
+.sp-write form textarea { display:block; resize:none; width:100%; font:400 18px/1.45 var(--mb-sans,sans-serif); color:inherit; padding:4px 0; background:none; border:0; box-shadow:none; border-radius:0 }
+.sp-write form textarea:focus { outline:2px solid #7f927f; outline-offset:4px; border-radius:6px }
+.sp-write-body:has(.sp-attachment img:not([hidden])) textarea { height:4.4em; min-height:0; margin-bottom:10px }
+.sp-write .sp-attachment { position:relative; font-size:14px; font-weight:550 }
+.sp-attachment img { width:100%; max-height:30dvh; object-fit:contain; border-radius:10px; background:#edece7 }
+.sp-write button[data-remove] { position:absolute; right:8px; top:8px; background:var(--paper); font-size:13px; padding-inline:12px }
+.sp-write [data-alt] { display:grid; gap:4px; margin-top:8px }
+.sp-write [data-alt] input { min-height:44px; font-size:16px; width:100%; min-width:0 }
+.sp-write [role=alert] { color:#95361c }
+.sp-write form footer { justify-content:space-between; border-top:1px solid var(--line); padding:10px 16px; background:transparent }
+.sp-write [data-choose] { padding-inline:8px }
+.sp-write button[type=submit] { background:var(--sprig); color:white; padding:9px 28px; min-width:106px; margin-left:auto }
+.sp-write button:disabled { color:#566257; background:#e6ebdf; cursor:default }
+@media(max-width:440px) {
+    .sp-write { gap:6px; padding:8px }
+    .sp-write .sp-prompt { font-size:14px; padding-inline:12px }
+    .sp-write .sp-avatar { width:36px; height:36px }
+    .sp-write-body { padding:14px }
+}

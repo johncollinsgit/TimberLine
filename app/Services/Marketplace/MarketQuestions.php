@@ -52,6 +52,7 @@ class MarketQuestions
     {
         $current = $call->details ?? [];
         $settings = array_intersect_key($data, array_flip(['url', 'terms', 'categories', 'question', 'rows', 'columns', 'fee']));
+        $settings += array_intersect_key($current, array_flip(['setup', 'booth_policy']));
         if (isset($current['layout_labels'])) {
             $settings['layout_labels'] = $current['layout_labels'];
         }

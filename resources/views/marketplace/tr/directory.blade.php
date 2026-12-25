@@ -131,6 +131,7 @@
 </div>
 @if(!$isTr && !$basketEvent && ($brand['about'] || $profile['about']))<p class="market-about">{{ $brand['about'] ?: $profile['about'] }}</p>@endif
 @if($event) @include('marketplace.tr.date-tools') @endif
+@if($event) @include('marketplace.partials.event-discussion', ['event' => $event]) @endif
 @if($isTr && $brand['about'])<p class="market-about tr-mobile">{{ $brand['about'] }}</p>@endif
 @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
 <section id="directory" aria-label="Maker directory" tabindex="-1" @if($boothFinder) data-booth-roster @endif

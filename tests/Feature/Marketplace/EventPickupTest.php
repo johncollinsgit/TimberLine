@@ -195,7 +195,8 @@ test('a cancelled paid pickup gives each shop a private independent remedy while
     $secondMakerUrl = $secondMakerPage.'/'.$second->order_line_id;
     $customerUrl = $this->base.'/account/event-pickup/'.$first->order_line_id;
     $receipt = $this->base.'/account/orders/'.$first->line->order_id;
-    $this->travelTo(Carbon::parse('2026-12-16 13:00:00', 'UTC')); // The original no-show window has passed.
+    // Cancellation choices close 48 hours after cancellation, regardless of the former no-show date.
+    $this->travel(47)->hours();
     $this->withSession(['marketplace_identity' => $this->shopper->id])->get($receipt)->assertOk()->assertSee('The market date, location or availability changed')->assertSee('Send request')->assertDontSee('Resolve by');
     $choice = ['choice' => 'alternative', 'details' => 'Friday at the studio'];
     $this->post($customerUrl.'/options', $choice)->assertRedirect();
@@ -1061,5 +1062,108 @@ test('a return after a paid organizer week offsets the next week and references 
     }
     expect((string) OrganizerPickupStatement::where('status', 'paid')->sum('amount_cents'))->toBe('300')
         ->and(\App\Models\Marketplace\Audit::where('action', 'pickup.payment_recorded')->count())->toBe(2);
+    Http::assertNothingSent();
+});
+
+function cancelFixtureMarket($test): void
+{
+    $test->actingAs($test->staff)->post('https://app.pickup.test/marketplace/operations/markets', [
+        'market_id' => $test->market->id, 'name' => 'Winter market', 'kind' => 'market', 'status' => 'cancelled',
+        'address' => $test->market->address, 'timezone' => $test->market->timezone,
+        'starts_at' => '2026-12-12T10:00', 'ends_at' => '2026-12-12T16:00',
+    ])->assertSessionHasNoErrors()->assertRedirect();
+}
+
+test('a cancelled date refunds one remaining standard pickup once, without touching a shipment or a protected order', function () {
+    $offer = enrolledPickup($this);
+    $record = paidPickup($this, $offer, true);
+    $record->line->update(['refunded_quantity' => 1]);
+    $shipment = paidPickup($this, $offer, true);
+    $shipment->update(['status' => 'shipping_paid']);
+    $hold = paidPickup($this, $offer, true);
+    $hold->line->order->update(['review_required' => true, 'review_reason' => 'Financial dispute']);
+    $other = paidPickup($this, $offer, true);
+    $other->update(['private_details' => ['dispute' => ['status' => 'open']]]);
+    $accepted = paidPickup($this, $offer, true);
+    $accepted->update(['status' => 'alternative_confirmed', 'private_details' => ['accepted_at' => now()->toIso8601String()]]);
+    cancelFixtureMarket($this);
+    $deadline = $record->fresh()->cancellationDeadline();
+    expect($deadline?->equalTo(now()->addHours(48)))->toBeTrue();
+    $this->travel(2)->hours();
+    cancelFixtureMarket($this);
+    $this->travel(46 * 60 - 1)->minutes();
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    expect($record->fresh()->refund_key)->toBeNull();
+    $fake = Mockery::mock(MarketplaceFulfillment::class);
+    $fake->shouldReceive('refundPreview')->once()->andReturn(['amount_cents' => 6000]);
+    $fake->shouldReceive('refund')->once()->andReturnUsing(function ($line, $quantity, $ship, $cents, $key) use ($record) {
+        expect($line->id)->toBe($record->order_line_id)->and($quantity)->toBe(2)->and($ship)->toBe(0)
+            ->and($cents)->toBe(6000)->and($key)->toBe($record->fresh()->refund_key);
+        $line->update(['refunded_quantity' => 3]);
+    });
+    $this->app->instance(MarketplaceFulfillment::class, $fake);
+    $this->travel(1)->minute();
+    $this->withSession(['marketplace_identity' => $this->shopper->id])
+        ->post($this->base.'/account/event-pickup/'.$record->order_line_id.'/options',
+            ['choice' => 'alternative', 'details' => 'After the 48-hour deadline'])->assertConflict();
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    expect($record->fresh()->status)->toBe('refunded')
+        ->and($record->fresh()->private_details)->not->toHaveKey('no_show_units')
+        ->and($shipment->fresh()->status)->toBe('shipping_paid')
+        ->and($hold->fresh()->refund_key)->toBeNull()
+        ->and($other->fresh()->refund_key)->toBeNull()
+        ->and($accepted->fresh()->status)->toBe('alternative_confirmed');
+    Http::assertNothingSent();
+});
+
+test('only the original shopper can request an early cancellation refund and a live line stays in review by default', function () {
+    $record = paidPickup($this, enrolledPickup($this));
+    cancelFixtureMarket($this);
+    $url = $this->base.'/account/event-pickup/'.$record->order_line_id.'/refund';
+    $data = ['confirm' => 1, 'quote' => $record->fresh()->quoteKey()];
+    $this->withSession(['marketplace_identity' => $this->seller->id])->post($url, $data)->assertNotFound();
+    $this->withSession(['marketplace_identity' => $this->shopper->id])->get($this->base.'/account/orders/'.$record->line->order_id)
+        ->assertOk()->assertSee('Request refund now')->assertSee('Market cancelled');
+    $this->post($url, ['quote' => str_repeat('0', 64)] + $data)->assertConflict();
+    $this->post($url, $data)->assertRedirect();
+    $this->post($url, $data)->assertRedirect();
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    expect($record->fresh()->status)->toBe('refund_review')->and($record->line->fresh()->refunded_quantity)->toBe(0);
+    Http::assertNothingSent();
+});
+
+test('a cancelled date immediately refunds unstarted work and protects work already started', function (string $kind) {
+    $offer = enrolledPickup($this, $kind);
+    $unstarted = paidPickup($this, $offer, true);
+    $working = paidPickup($this, $offer, true);
+    $working->update(['private_details' => ['work_started_at' => now()->subHour()->toIso8601String()]]);
+    cancelFixtureMarket($this);
+    $fake = Mockery::mock(MarketplaceFulfillment::class);
+    $fake->shouldReceive('refundPreview')->once()->andReturn(['amount_cents' => 9000]);
+    $fake->shouldReceive('refund')->once()->andReturnUsing(function ($line) use ($unstarted) {
+        expect($line->id)->toBe($unstarted->order_line_id);
+        $line->update(['refunded_quantity' => 3]);
+    });
+    $this->app->instance(MarketplaceFulfillment::class, $fake);
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    $this->travel(49)->hours();
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    expect($unstarted->fresh()->status)->toBe('refunded')->and($working->fresh()->status)->toBe('reserved')
+        ->and($working->fresh()->cancellationDeadline())->toBeNull();
+    Http::assertNothingSent();
+})->with(['perishable', 'personalized']);
+
+test('an existing pickup hold without a cancellation clock keeps remedies after the old no-show window', function () {
+    $record = paidPickup($this, enrolledPickup($this), true);
+    $order = $record->line->order;
+    $order->update(['review_required' => true, 'review_reason' => Order::PICKUP_CHANGED]);
+    $this->travelTo(Carbon::parse('2026-12-16 13:00:00', 'UTC'));
+    $this->artisan('marketplace:event-pickups')->assertSuccessful();
+    $this->withSession(['marketplace_identity' => $this->shopper->id])
+        ->get($this->base.'/account/orders/'.$order->id)->assertOk()->assertSee('Send request')->assertDontSee('Resolve by');
+    $this->post($this->base.'/account/event-pickup/'.$record->order_line_id.'/options',
+        ['choice' => 'alternative', 'details' => 'Friday at the studio'])->assertRedirect();
+    expect($record->fresh()->status)->toBe('alternative_requested')->and($record->fresh()->refund_key)->toBeNull();
     Http::assertNothingSent();
 });

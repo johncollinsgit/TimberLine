@@ -5,6 +5,8 @@ use App\Http\Controllers\Marketplace\OrganizerController;
 use App\Http\Controllers\Marketplace\VendorDeskController;
 use Illuminate\Support\Facades\Route;
 
+require __DIR__.'/marketplace-series.php';
+
 Route::get('/event-covers/{marketId}/{version}/{size}.jpg', [MarketCoverController::class, 'show'])
     ->whereNumber('marketId')->whereUuid('version')->whereIn('size', ['card', 'hero'])->name('event-cover');
 

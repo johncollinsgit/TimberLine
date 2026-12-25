@@ -64,7 +64,7 @@ final class MarketClaimSeries
 
     public function children()
     {
-        return Operation::select('subject_id')->where('kind', self::MEMBER)->where('status', 'approved');
+        return Operation::select('subject_id')->whereIn('kind', [self::MEMBER, CoordinatorAccess::MANAGED])->where('status', 'approved');
     }
 
     public function summaries(Collection $requests): Collection

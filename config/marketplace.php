@@ -119,6 +119,8 @@ return [
     // Select only as part of a verified domain handover. Blank retains the prior deployment.
     'profile' => env('MARKETPLACE_PROFILE', env('APP_ENV') === 'production' ? 'markets' : null),
     // Separate review gate for makerandbasket.com. Never grant this alias a marketplace session.
+    // Live refunds are a separate rollout. Sandbox orders still use the existing test provider.
+    'cancelled_pickup_auto_refunds' => env('MARKETPLACE_CANCELLED_PICKUP_AUTO_REFUNDS', false) === true,
     'market_reminders' => env('MARKETPLACE_MARKET_REMINDERS', false) === true,
     'shop_again' => env('MARKETPLACE_SHOP_AGAIN', false) === true,
     'return_study_members' => env('MARKETPLACE_RETURN_STUDY_MEMBERS', ''),

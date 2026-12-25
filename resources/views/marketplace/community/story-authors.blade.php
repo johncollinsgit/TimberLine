@@ -8,7 +8,7 @@
     @endforeach
 </div>
 @if($authors->has('customer'))
-    <details @if($errors->any()) open @endif><summary>Personal post</summary>
+    <details id="personal-post" @if($errors->any() || ($composePersonal ?? false)) open @endif><summary>Personal post</summary>
         @include('marketplace.community.form', ['replyTo' => null, 'preferredActor' => 'customer', 'authors' => $authors->only('customer'), 'photoFirst' => true])
     </details>
 @endif

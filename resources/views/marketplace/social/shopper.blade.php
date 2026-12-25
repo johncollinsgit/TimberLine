@@ -3,7 +3,7 @@
 @push('head')
     @vite('resources/js/marketplace-feed.js')
     <link rel="preload" as="image" href="{{ $backdrop['src'] }}" fetchpriority="high">
-    <link rel="stylesheet" href="/images/marketplace/basket/shopper.css?v=2">
+    <link rel="stylesheet" href="/images/marketplace/basket/shopper.css?v=3">
     <script src="/images/marketplace/basket/shopper.js" defer></script>
 @endpush
 @section('content')
@@ -12,8 +12,8 @@
     $url = route('marketplace.public.social.profile', [$kind, $target]);
     $settings = route('marketplace.public.social.hub').'#preferences';
     $panels = ['posts' => 'Posts'];
-    if ($photos->isNotEmpty()) $panels['photos'] = 'Photos';
     if ($top->isNotEmpty()) $panels['makers'] = 'Top 8';
+    if ($photos->isNotEmpty()) $panels['photos'] = 'Photos';
     $panels['about'] = 'About';
 @endphp
 <div class="sp-page community-page" @if($person->public_portrait) style="--portrait:url('data:image/jpeg;base64,{{ $person->public_portrait }}')" @endif>
@@ -56,6 +56,7 @@
                     <div class="sp-town"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10q0 5-8 12Q4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>{{ $town }}</div>
                 @endif
                 @if($person->public_intro)<p>{{ $person->public_intro }}</p>@endif
+                @include('marketplace.social.profile-roles', ['roleLimit' => 2])
                 @if($ownProfile && !$preview)<a class="button secondary compact" href="{{ $url }}?visitor=1">View as a visitor</a>@endif
                 @isset($backdrop['credit'])<small>Cover by <a href="{{ $backdrop['url'] }}">{{ $backdrop['credit'] }}</a></small>@endisset
             </div>
@@ -65,42 +66,37 @@
         </nav>
     </header>
     <div class="sp-layout">
-        @if($top->isNotEmpty() || $circles->isNotEmpty())
-            <aside class="sp-aside">
-                @if($top->isNotEmpty())
-                    <section class="sp-card">
-                        <a class="sp-see" href="#makers"><h2>Top 8</h2><span>See all</span></a>
-                        <div class="sp-row">
-                            @foreach($top->take(3) as $maker)
-                                <a aria-label="{{ $maker->name }}" href="{{ route('marketplace.public.maker',$maker->slug) }}">@include('marketplace.partials.craft-avatar')</a>
-                            @endforeach
-                        </div>
-                    </section>
-                @endif
+        <aside class="sp-aside sp-details">
+            <section class="sp-card">
+                <h2>About</h2>
+                @if($town)<div class="sp-town">@include('marketplace.partials.maker-glyph', ['glyph' => 'pin']){{ $town }}</div>@endif
+                @include('marketplace.social.profile-roles', ['roleLimit' => 3])
+                @if($activity && array_sum($activity))@include('marketplace.partials.shopper-counts')@endif
                 @if($circles->isNotEmpty())
-                    <section class="sp-card">
-                        <h2>Circles</h2>
-                        @foreach($circles->take(4) as $circle)
-                            <a class="sp-line" href="{{ route('marketplace.public.social.circle',$circle->id) }}">{{ $circle->name }}</a>
-                        @endforeach
-                    </section>
+                    <h2>Circles</h2>
+                    @foreach($circles->take(3) as $circle)
+                        <a class="sp-line" href="{{ route('marketplace.public.social.circle',$circle->id) }}">{{ $circle->name }}</a>
+                    @endforeach
                 @endif
-            </aside>
-        @endif
+                <a class="button secondary compact" href="#about">More about {{ Str::before($name, ' ') }}</a>
+            </section>
+        </aside>
         <div class="sp-content">
             <section class="sp-feed" id="posts" aria-label="Posts">
+                @if($ownProfile && !$preview && config('marketplace.customer_posts'))
+                    @include('marketplace.social.profile-composer')
+                @endif
                 @forelse($stories as $post)
                     @include('marketplace.community.entry', ['entry'=>$post, 'viewer'=>$preview ? null : $viewer, 'profilePerson'=>$person, 'profilePinned'=>$post->id == $person->spotlight_id])
+                    @if($loop->first)@include('marketplace.social.profile-favorites')@endif
                 @empty
                     <div class="sp-card">
                         <p>No posts shared here yet.</p>
-                        @if($ownProfile && !$preview)
-                            <a class="button compact" href="{{ route('marketplace.public.community.index') }}">Share a story</a>
-                        @else
-                            <a class="button secondary compact" href="{{ route('marketplace.public.community.index') }}">Explore community</a>
-                        @endif
+                        <a class="button secondary compact" href="{{ route('marketplace.public.community.index') }}">Explore community</a>
                     </div>
+                    @include('marketplace.social.profile-favorites')
                 @endforelse
+                {{ $stories->links('marketplace.partials.pagination') }}
             </section>
             @if($photos->isNotEmpty())
                 <section id="photos" class="sp-grid" aria-label="Photos">
@@ -109,6 +105,7 @@
                             <img loading="lazy" src="{{ route('marketplace.public.community.photo',$post->id) }}" alt="{{ $post->photo->alt }}">
                         </a>
                     @endforeach
+                    {{ $photos->links('marketplace.partials.pagination') }}
                 </section>
             @endif
             @if($top->isNotEmpty())
@@ -119,9 +116,11 @@
                 </section>
             @endif
             <section id="about" class="sp-card" aria-label="About">
+                <h2>About {{ $name }}</h2>
+                @include('marketplace.social.profile-roles')
                 @if($activity && array_sum($activity))@include('marketplace.partials.shopper-counts')@endif
                 @if($passport)
-                    @include('marketplace.partials.market-passport')
+                    @include('marketplace.partials.market-passport', ['passport' => ['makers' => collect()] + $passport])
                 @elseif($ownProfile && !$preview)
                     <a class="button secondary" href="{{ route('marketplace.public.account') }}#market-passport">View your private Market Passport</a>
                 @endif
@@ -143,6 +142,15 @@
                 <a class="button secondary compact" href="{{ route('marketplace.public.social.hub') }}">Explore circles</a>
             </section>
         </div>
+        <aside class="sp-aside sp-explore">
+            @include('marketplace.social.profile-favorites')
+            <section class="sp-card">
+                <h2>Discover</h2>
+                <a class="sp-line" href="{{ route('marketplace.public.markets') }}">@include('marketplace.partials.maker-glyph', ['glyph' => 'markets']) Find markets</a>
+                <a class="sp-line" href="{{ route('marketplace.public.makers') }}">@include('marketplace.partials.maker-glyph', ['glyph' => 'bag']) Meet makers</a>
+                <a class="sp-line" href="{{ route('marketplace.public.social.hub') }}#circles">@include('marketplace.partials.maker-glyph', ['glyph' => 'customers']) Explore circles</a>
+            </section>
+        </aside>
     </div>
 </div>
 @endsection

@@ -4,6 +4,8 @@ namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Market;
+use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\Setting;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -284,6 +286,50 @@ class MarketplaceCardWindow
         });
     }
 
+    /** Recheck the accepted reservation, not today's product page or the deadline for new shoppers. */
+    private function pickupHonored(Checkout $checkout): bool
+    {
+        if (! str_starts_with($checkout->group_key, 'pickup:')) {
+            return true;
+        }
+        $snapshot = $checkout->snapshot;
+        $lines = collect($snapshot['lines']);
+        $locationId = (int) substr($checkout->group_key, 7);
+        $market = Market::where('pickup_location_id', $locationId)->lockForUpdate()->first();
+        if (! $market) {
+            // Ordinary store pickup does not have an event contract.
+            return $lines->every(fn ($line) => ! isset($line['pickup_terms']));
+        }
+        $location = PickupLocation::where('active', true)->lockForUpdate()->find($locationId);
+        $frozen = $snapshot['pickup'] ?? [];
+        if (! $location || ($frozen['id'] ?? null) !== $locationId || ($frozen['address'] ?? null) !== $location->address
+            || ($frozen['tax_address'] ?? null) != $location->tax_address || ! $market->ends_at->isFuture()
+            || app(MarketNotices::class)->cancelled($market)) {
+            return false;
+        }
+        $roster = DB::table('marketplace_market_makers')->where('market_id', $market->id)
+            ->where('status', 'approved')->whereIn('maker_id', $lines->pluck('maker_id'))->lockForUpdate()->pluck('maker_id');
+        $disruptions = app(PickupDisruptions::class);
+        foreach ($lines as $line) {
+            $terms = $line['pickup_terms'] ?? [];
+            if (! $checkout->identity_id || ($terms['agreed_by'] ?? null) !== $checkout->identity_id
+                || ($terms['market_id'] ?? null) !== $market->id || ! $roster->contains($line['maker_id'])) {
+                return false;
+            }
+            // These fields are attached after EventPickupOffers::agreement. Version one omitted the default policy.
+            $signed = array_diff_key($terms, array_flip(['agreement', 'agreed_by', 'ask_id', 'booth_at_selection']));
+            if (($signed['policy'] ?? null) === EventPickupPolicy::DEFAULTS) {
+                unset($signed['policy']);
+            }
+            if (! hash_equals(hash('sha256', json_encode($signed, JSON_THROW_ON_ERROR)), (string) ($terms['agreement'] ?? ''))
+                || ! $disruptions->honors($market, $terms)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     public function sync(Checkout $checkout, ?int $authorizedAt = null): ?array
     {
         $row = $checkout->fresh();
@@ -384,8 +430,17 @@ class MarketplaceCardWindow
                 $current->update(['status' => 'card_cancel']);
             }
 
+            // Applies to the first capture and every retry. Already captured payments retain normal reconciliation.
+            if ($current->status === 'card_capture' && $intent['status'] === 'requires_capture') {
+                abort_unless($current->provider_cart['charge_id'] === $intent['latest_charge']['id']
+                    && $current->provider_cart['authorized_cents'] === $intent['amount_capturable'], 409);
+                if (! $this->pickupHonored($current)) {
+                    $current->update(['status' => 'card_cancel']);
+                }
+            }
+
             return $current;
-        });
+        }, 3);
         if ($row->status === 'cancelled') {
             return null;
         }

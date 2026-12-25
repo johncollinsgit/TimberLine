@@ -44,6 +44,7 @@ class EventPickupSettlement
             if ($record->status === 'collecting' && ($details['handoff_key'] ?? null) === $uuid) {
                 return;
             }
+            abort_if(($details['dispute']['status'] ?? null) === 'open', 409, 'Wait for the marketplace team to review this pickup before handing it over.');
             abort_unless(in_array($record->status, EventPickupLine::HANDOFF_STATUSES, true) && $record->resolve_at->isFuture(), 409, 'This pickup is being resolved. Check its current instructions.');
             $collector = trim((string) ($data['collector_name'] ?? ''));
             abort_unless($collector !== '' && mb_strlen($collector) <= 120 && ! empty($data['maker_identity_id']), 422, 'Record the name of the person presenting the pickup code.');
@@ -95,12 +96,58 @@ class EventPickupSettlement
         }, 3);
     }
 
+    /** A cancelled event is never a no-show. Never release a financial hold to process it. */
+    public function cancelled(int $id, MarketplaceFulfillment $fulfillment): void
+    {
+        $record = DB::transaction(function () use ($id) {
+            $line = OrderLine::lockForUpdate()->findOrFail($id);
+            $pickup = EventPickupLine::lockForUpdate()->findOrFail($id);
+            $order = $line->order()->lockForUpdate()->firstOrFail();
+            $pickup->setRelation('line', $line->setRelation('order', $order));
+            $deadline = $pickup->cancellationDeadline();
+            if (! $deadline || $deadline->isFuture() || ! $order->heldForPickupChange()
+                || $order->review_reason !== \App\Models\Marketplace\Order::PICKUP_CHANGED
+                || ! in_array($order->status, ['paid', 'partially_refunded'], true)
+                || ! $pickup->market()->where('status', 'cancelled')->exists()) {
+                return null;
+            }
+            $kind = $pickup->terms['kind'] ?? null;
+            if ($kind !== 'resellable' && (! in_array($kind, ['perishable', 'personalized'], true)
+                || isset($pickup->private_details['work_started_at']) || isset($pickup->private_details['work_completed_at']))) {
+                return null;
+            }
+            // Evaluate non-pickup holds without changing the actual order's review state.
+            $financial = clone $order;
+            $financial->review_required = false;
+            if (app(MarketplaceOrders::class)->financialReviewPending($financial)) {
+                return null;
+            }
+            if ($order->provider !== 'stripe' || (! $order->test_mode && ! config('marketplace.cancelled_pickup_auto_refunds'))) {
+                $pickup->update(['status' => 'refund_review']);
+
+                return null;
+            }
+            $pickup->update(['status' => 'refund_due', 'refund_key' => $pickup->refund_key ?? (string) Str::uuid()]);
+
+            return $pickup;
+        }, 3);
+        if (! $record) {
+            return;
+        }
+        $line = $record->line;
+        $units = $line->quantity - $line->refunded_quantity;
+        $preview = $fulfillment->refundPreview($line, $units, 0);
+        $fulfillment->refund($line, $units, 0, $preview['amount_cents'], $record->refund_key, null);
+        $this->sync($line->fresh());
+    }
+
     public function noShow(int $id, MarketplaceFulfillment $fulfillment): void
     {
         $record = DB::transaction(function () use ($id) {
             $record = EventPickupLine::lockForUpdate()->findOrFail($id);
             $line = $record->line;
             if (! in_array($record->status, ['reserved', 'alternative_requested', 'alternative_offered', 'alternative_confirmed', 'shipping_requested', 'refund_due'], true)
+                || isset($record->private_details['cancelled_at']) || isset($record->private_details['dispute'])
                 || $record->resolve_at->isFuture() || $line->fulfilled_at || $line->order->review_required) {
                 return null;
             }

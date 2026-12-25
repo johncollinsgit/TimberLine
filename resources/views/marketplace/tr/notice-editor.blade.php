@@ -13,6 +13,9 @@
         @if($notice)<span class="posted">Active</span>@endif
     </summary>
     <div class="customize-fields">
+        @if(($notice['type'] ?? null) === 'cancelled' && !($canCancelNotice ?? false))
+            <p>Only an administrator or authorized coordinator can change this cancellation.</p>
+        @else
         <input type="hidden" name="notice_keep_closed" value="{{ $persistentCancellation ? 1 : 0 }}">
         <label>Message
             <textarea rows="2" name="notice_text" maxlength="180" placeholder="A short update for visitors">{{ old('notice_text', $notice['text'] ?? '') }}</textarea>
@@ -21,7 +24,7 @@
             <label>Type
                 <select name="notice_type">
                     @foreach(\App\Services\Marketplace\MarketNotices::TYPES as $value => $label)
-                        @if($value !== 'cancelled' || !$isVenue || $noticeDates->isNotEmpty())
+                        @if($value !== 'cancelled' || (($canCancelNotice ?? false) && (!$isVenue || $noticeDates->isNotEmpty())))
                             <option value="{{ $value }}" @selected(old('notice_type', $notice['type'] ?? 'update') === $value)>{{ $label }}</option>
                         @endif
                     @endforeach
@@ -45,5 +48,6 @@
             <small data-notice-warning>{{ $hideExpiry ? 'Applications and booth changes stay closed until you clear this notice. Manage existing bookings separately.' : 'Local market time. A date notice ends when the event ends.' }}</small>
             <button type="button" data-clear-notice>Clear announcement</button>
         </div>
+        @endif
     </div>
 </details>

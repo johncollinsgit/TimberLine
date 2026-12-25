@@ -2890,7 +2890,7 @@ test('Shop Pay and PayPal show the signed event pickup window before approval on
     Http::assertNothingSent();
 });
 
-test('an event checkout started one second before closing keeps its payment and cancellation windows', function () {
+test('an event checkout started one second before closing keeps its payment and cancellation windows', function (string $change) {
     $this->freezeSecond();
     extract(marketCardSetup());
     $buyer = marketPilotBuyer($this, $f, $other);
@@ -2959,12 +2959,36 @@ test('an event checkout started one second before closing keeps its payment and 
     $this->artisan('marketplace:process-cards')->assertSuccessful()->run();
     expect($state->captures)->toBe(0);
     $this->travel(1)->second();
+    if (in_array($change, ['retry', 'lost response'], true)) {
+        $state->captureUnavailable = $change === 'retry';
+        $state->lost = $change === 'lost response';
+        $this->artisan('marketplace:process-cards')->assertFailed()->run();
+        $state->captureUnavailable = $state->lost = false;
+        expect($row->fresh()->status)->toBe('card_capture');
+    }
+    match ($change) {
+        'canceled', 'retry', 'lost response' => $market->update(['status' => 'cancelled']),
+        'notice' => app(\App\Services\Marketplace\MarketNotices::class)->save('market:'.$market->id, $market->id,
+            ['notice_type' => 'cancelled', 'notice_text' => 'Closed for weather.'], false),
+        'moved' => $market->update(['address' => 'Other Street']),
+        'shortened' => $market->update(['ends_at' => $market->ends_at->subHour()]),
+        'extended' => $market->update(['ends_at' => $market->ends_at->addHour()]),
+        'withdrawn' => $market->makers()->updateExistingPivot($f['maker']->id, ['status' => 'withdrawn']),
+        'stale signature' => $row->update(['snapshot' => array_replace_recursive($row->snapshot, ['lines' => [['pickup_terms' => ['agreement' => str_repeat('a', 64)]]]])]),
+        default => null,
+    };
     $this->artisan('marketplace:process-cards')->assertSuccessful()->run();
     $this->artisan('marketplace:process-cards')->assertSuccessful()->run();
+    if (! in_array($change, ['unchanged', 'extended', 'lost response'], true)) {
+        expect($row->fresh()->status)->toBe('cancelled')->and($state->voids)->toBe(1)->and($state->captures)->toBe(0)
+            ->and(Order::count())->toBe(0)->and(LedgerEntry::count())->toBe(0)->and($state->refunds)->toBeEmpty();
+
+        return;
+    }
     $order = Order::sole();
     expect($state->captures)->toBe(1)->and($order->email_hash)->toBe(hash('sha256', $buyer->email))
         ->and(\App\Models\Marketplace\EventPickupLine::findOrFail($order->lines()->sole()->id)->market_id)->toBe($market->id);
-});
+})->with(['unchanged', 'extended', 'canceled', 'notice', 'moved', 'shortened', 'withdrawn', 'stale signature', 'retry', 'lost response']);
 
 test('a card authorized at the payment deadline is voided once and the shopper keeps the bag', function () {
     $this->freezeSecond();

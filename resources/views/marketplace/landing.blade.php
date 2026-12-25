@@ -6,7 +6,7 @@
 @endunless
 @push('head')
     @if($basketPreview ?? false)
-        <link rel="stylesheet" href="/images/marketplace/basket/landing.css">
+        <link rel="stylesheet" href="/images/marketplace/basket/landing.css?v=2">
         @if($term === '')
             <script src="/images/marketplace/basket/landing.js" defer></script>
         @endif
@@ -18,13 +18,11 @@
         }
     </script>
 @endpush
-@section('home-search')
-    @if($basketPreview ?? false)
-        @include('marketplace.partials.basket-landing-search', ['prompt' => 'Search all'])
-    @else
+@unless($basketPreview ?? false)
+    @section('home-search')
         @include('marketplace.partials.home-search')
-    @endif
-@endsection
+    @endsection
+@endunless
 @section('content')
 <div class="home-choices" data-home-choices>
     @if($basketPreview ?? false)

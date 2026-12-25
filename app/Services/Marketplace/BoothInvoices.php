@@ -68,7 +68,7 @@ class BoothInvoices
 
     public function paymentUrl(VendorAccount $vendor): ?string
     {
-        if (! $this->enabled() || ! $vendor->balanceCents() || ! in_array($vendor->status, ['invited', 'confirmed'], true)
+        if (! $this->enabled() || $vendor->needsBoothAgreement() || ! $vendor->balanceCents() || ! in_array($vendor->status, ['invited', 'confirmed'], true)
             || $vendor->hold_until?->isPast() || ! $vendor->accepted_at && $vendor->status === 'invited') {
             return null;
         }
@@ -95,6 +95,7 @@ class BoothInvoices
         $row = DB::transaction(function () use ($marketId, $vendorId, $actor, $revision, $deposit) {
             $market = app(MarketApplications::class)->managed($marketId, $actor, true);
             $vendor = VendorAccount::where('market_id', $market->id)->lockForUpdate()->findOrFail($vendorId);
+            abort_if($vendor->needsBoothAgreement(), 409, 'The vendor must accept the booth terms first.');
             $binding = $this->binding($marketId);
             abort_unless($binding && (int) $binding->payload['identity_id'] === $actor->id && $this->authorizedBinding($marketId, $binding->payload), 403);
             abort_unless($market->status === 'published' && ($vendor->details['event'] ?? null) === app(MarketApplications::class)->eventVersion($market),

@@ -106,10 +106,14 @@ class MarketplaceEventPickups extends Command
                 }
             }
         }, 'order_line_id');
-        EventPickupLine::whereIn('status', [...$active, 'refund_due'])->where('resolve_at', '<=', now())->chunkById(50, function ($lines) use ($settlement, $fulfillment, &$failed): void {
+        EventPickupLine::whereIn('status', [...$active, 'refund_due', 'shipping_suggested'])->where('resolve_at', '<=', now())->chunkById(50, function ($lines) use ($settlement, $fulfillment, &$failed): void {
             foreach ($lines as $record) {
                 try {
-                    $settlement->noShow($record->order_line_id, $fulfillment);
+                    if (isset($record->private_details['cancelled_at'])) {
+                        $settlement->cancelled($record->order_line_id, $fulfillment);
+                    } else {
+                        $settlement->noShow($record->order_line_id, $fulfillment);
+                    }
                 } catch (Throwable $error) {
                     $this->warn('Original-provider refund needs reconciliation for line '.$record->order_line_id.'.');
                     $failed++;

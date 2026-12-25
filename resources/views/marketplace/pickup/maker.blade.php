@@ -155,6 +155,7 @@
     <h2 id="arrangements">Pickup arrangements</h2>
     @forelse($resolutions as $record)
         <article class="panel"><h3>{{ $record->line->title }}</h3><p>{{ $record->line->order->number }} · {{ $record->terms['market'] }} · {{ str_replace('_', ' ', $record->status) }}</p>
+            @include('marketplace.pickup.work-review', ['pickup' => $record, 'role' => 'maker'])
             @if($record->line->order->review_required && ! $record->line->order->heldForPickupChange())
                 <p>The marketplace team is reviewing this order. Fulfillment is paused.</p>
             @elseif($record->makerCanOffer())

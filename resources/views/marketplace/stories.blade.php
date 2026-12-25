@@ -42,7 +42,8 @@
             @endif
         </nav>
         @if(!$starting && $authors->isNotEmpty())
-            <details class="community-compose stories-compose" @if($errors->any()) open @endif>
+            @php($composePersonal = request('compose') === 'personal' && $authors->has('customer'))
+            <details class="community-compose stories-compose" @if($errors->any() || $composePersonal) open @endif>
                 <summary>{{ ($basketPreview ?? false) ? 'Share a post or photo' : 'Share something good' }}</summary>
                 @include('marketplace.community.story-authors', ['viewer' => $identity])
             </details>

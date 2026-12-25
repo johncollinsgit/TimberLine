@@ -767,6 +767,10 @@ test('a canceled date keeps organizer history and rejects decisions and booth ch
     $capture($open, 'open');
 
     $editor = $this->host.'/organizer/markets/'.$this->market->id.'/design';
+    $this->post($editor, ['notice_text' => 'Weather closure', 'notice_type' => 'cancelled'])->assertForbidden();
+    $administrator = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    config(['marketplace.operator_user_ids' => [$administrator->id]]);
+    app(\App\Services\Marketplace\CoordinatorAccess::class)->assign($administrator, $this->organizer->id, 'date:'.$this->market->id, true);
     $this->get($editor)->assertOk()->assertSee('name="notice_keep_closed" value="1"', false);
     $this->post($editor, ['notice_text' => 'Weather closure', 'notice_type' => 'cancelled', 'notice_keep_closed' => '1',
         'notice_until' => now($this->market->timezone)->toDateString()])->assertRedirect()->assertSessionHasNoErrors();

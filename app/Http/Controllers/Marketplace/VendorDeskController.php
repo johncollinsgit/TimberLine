@@ -8,6 +8,7 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerApplication;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\VendorAccount;
+use App\Services\Marketplace\BoothCancellation;
 use App\Services\Marketplace\BoothFeeSandbox;
 use App\Services\Marketplace\BoothInvoices;
 use App\Services\Marketplace\MarketApplications;
@@ -47,6 +48,7 @@ class VendorDeskController extends Controller
         $call = $this->applications->settings($marketId);
         $reserved = $this->applications->reserved($marketId);
         $all = VendorAccount::where('market_id', $marketId)->orderBy('name')->orderBy('id')->get();
+        $balances = Operation::where('kind', BoothCancellation::KIND)->whereIn('subject_id', $all->modelKeys())->get()->keyBy('subject_id');
         $active = $all->filter->active();
         $roster = $market->makers()->wherePivotIn('status', ['approved', 'invited'])->get();
         $offered = Maker::whereIn('id', MakerApplication::select('maker_id')->where('market_id', $marketId)->where('status', 'offered'))->get();
@@ -68,7 +70,7 @@ class VendorDeskController extends Controller
         $vendors->getCollection()->load('maker:id,slug,image_url,status');
         $deliveries = Operation::where('kind', VendorNotices::MAIL)->whereIn('id', $vendors->getCollection()->pluck('details.mail_id')->filter())->pluck('status', 'id');
 
-        return view('marketplace.vendors.index', compact('market', 'identity', 'settings', 'call', 'reserved', 'active', 'untracked',
+        return view('marketplace.vendors.index', compact('market', 'identity', 'settings', 'call', 'reserved', 'active', 'untracked', 'balances',
             'editable', 'emailEnabled', 'q', 'filter', 'vendors', 'deliveries'));
     }
 
@@ -148,6 +150,13 @@ class VendorDeskController extends Controller
         $identity = $this->access->identity($request);
         $vendor = VendorAccount::with('market')->findOrFail($vendorId);
         $key = is_string($request->query('key')) ? $request->query('key') : null;
+        if ($vendor->market?->status === 'cancelled') {
+            $this->desk->authorizeOwner($vendor, $identity, $key);
+            $balance = Operation::where('kind', BoothCancellation::KIND)->where('subject_id', $vendor->id)->firstOrFail();
+
+            return response()->view('marketplace.series.canceled-offer', compact('vendor', 'balance'))->header('Cache-Control', 'private, no-store')
+                ->header('Referrer-Policy', 'no-referrer')->header('X-Robots-Tag', 'noindex, nofollow, noarchive');
+        }
         $this->desk->authorizeVendor($vendor, $identity, $key);
         $market = $vendor->market;
         app(MarketNotices::class)->attach($market->newCollection([$market]));
@@ -156,7 +165,9 @@ class VendorDeskController extends Controller
         $booking = BoothFeeSandbox::enabled() ? app(BoothFeeSandbox::class)->offer($vendor, $identity, $key) : null;
         $application = $vendor->maker_id ? MakerApplication::find(MakerApplication::keyFor($market->id, $vendor->maker_id)) : null;
 
-        return response()->view('marketplace.vendors.show', compact('vendor', 'market', 'links', 'paymentUrl', 'application', 'identity', 'booking'))
+        $credits = $market->hasCancellationNotice || $paymentUrl ? collect() : app(BoothCancellation::class)->credits($vendor);
+
+        return response()->view('marketplace.vendors.show', compact('vendor', 'market', 'links', 'paymentUrl', 'application', 'identity', 'booking', 'credits'))
             ->header('Cache-Control', 'private, no-store')
             ->header('Referrer-Policy', 'no-referrer')->header('X-Robots-Tag', 'noindex, nofollow, noarchive');
     }
@@ -179,11 +190,28 @@ class VendorDeskController extends Controller
 
             return redirect()->to($vendor->privateUrl())->with('status', 'Sandbox payment verified. No real money moved.');
         }
-        $data = $request->validate(['action' => 'required|in:accept,decline', 'revision' => 'required|integer|min:1', 'agreement' => 'accepted_if:action,accept']);
+        if ($request->input('action') === 'credit') {
+            abort_unless($identity && $vendor->maker_id, 403);
+            $data = $request->validate(['credit' => 'required|integer|min:1', 'revision' => 'required|integer|min:1', 'amount' => 'required|integer|min:1']);
+            app(BoothCancellation::class)->apply($vendor, $identity, $data['credit'], $data['revision'], $data['amount']);
+
+            return redirect()->to($vendor->privateUrl())->with('status', 'Booth credit applied.');
+        }
+        $data = $request->validate(['action' => 'required|in:accept,accept-policy,decline', 'revision' => 'required|integer|min:1', 'agreement' => 'accepted_if:action,accept,accept-policy']);
         $this->desk->respond($vendor, $identity, $key, $data);
 
         return $data['action'] === 'decline'
             ? redirect()->route('marketplace.public.markets.show', $vendor->market->slug)->with('status', 'Your space was released.')
             : redirect()->to($vendor->privateUrl())->with('status', 'Acceptance recorded. Check your booth status below.');
+    }
+
+    public function refunded(Request $request, int $marketId, int $vendorId)
+    {
+        $identity = $this->organizer($request, $marketId);
+        $data = $request->validate(['revision' => 'required|integer|min:1', 'method' => ['required', Rule::in(array_keys(VendorDesk::METHODS))],
+            'reference' => 'required|string|max:120', 'confirmed' => 'required|accepted']);
+        $this->desk->recordBoothRefund($marketId, $vendorId, $identity, $data['revision'], $data['method'], $data['reference']);
+
+        return back()->with('status', 'External refund recorded. No payment sent.');
     }
 }

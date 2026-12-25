@@ -193,3 +193,14 @@
     .market-tabs svg { transition: transform .18s ease; }
     .market-tabs a:hover svg { transform: translateY(-2px); }
 }
+
+.market-profile-links { grid-column:1/-1; display:flex; gap:8px; margin-bottom:6px }
+.market-public-site .market-phone-menu .market-phone-menu-links .market-profile-links a {
+    flex:1; display:flex; align-items:center; justify-content:center;
+    min-height:44px; font-size:14px; border:1px solid #ced6ca; border-radius:12px;
+}
+.market-public-site .market-masthead .site-header .market-phone-nav .menu-destination[aria-current],
+.market-public-site .market-masthead .site-header .market-phone-menu-links .market-profile-links a + a,
+.market-public-site .account-shortcuts a.account-create-post { background:#244631; color:#fffefa }
+.market-public-site .market-masthead .site-header .market-phone-menu-links .market-profile-links a + a:hover,
+.market-public-site .account-shortcuts a.account-create-post:hover { background:#193421 }

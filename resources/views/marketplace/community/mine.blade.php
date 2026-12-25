@@ -36,6 +36,9 @@
             @elseif($posts->has($entry->id))
                 <a class="button compact secondary" href="{{ route('marketplace.public.community.permalink', $entry->id) }}">{{ $entry->parent_id ? 'View comment' : 'Open story' }}</a>
             @endif
+            @if($personal->has($entry->id))
+                @include('marketplace.social.profile-post', ['profile' => $publicProfile, 'show' => !in_array($entry->id, $profilePosts)])
+            @endif
             @if($entry->story_context && $entry->status === 'pending' && $actors->has($entry->actor_kind.':'.($entry->maker_id ?? $entry->market_id)))
                 @php($editor = $entry->maker_id ? 'marketplace.public.maker.update' : 'marketplace.public.organizer.story')
                 <a class="button compact" href="{{ route($editor, ['id' => $entry->maker_id ?? $entry->market_id, 'revise' => $entry->id]) }}">{{ $issue ? 'Fix post' : 'Edit post' }}</a>

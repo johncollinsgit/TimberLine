@@ -71,6 +71,7 @@ if (config('marketplace.host')) {
         require __DIR__.'/marketplace-alerts.php';
         require __DIR__.'/marketplace-customer-favorites.php';
         require __DIR__.'/marketplace-organizers.php';
+        require __DIR__.'/marketplace-discussion.php';
         require __DIR__.'/marketplace-tr.php';
         require __DIR__.'/marketplace-organizer-chat.php';
 
@@ -319,6 +320,8 @@ Route::middleware(['auth', MarketplaceAppHost::class])->prefix('marketplace')->n
 });
 
 Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('marketplace/operations')->name('marketplace.operator.')->group(function (): void {
+    Route::match(['get', 'post'], '/series', [\App\Http\Controllers\Marketplace\MarketSeriesController::class, 'team'])
+        ->middleware('throttle:60,1,mm-series-team')->name('series');
     Route::post('/makers/{id}/plus-trial', [\App\Http\Controllers\Marketplace\MakerPlusController::class, 'grant'])->whereNumber('id')->name('plus.grant');
     require __DIR__.'/marketplace-label-operations.php';
     Route::match(['get', 'post'], '/markets/{marketId}/design', [\App\Http\Controllers\Marketplace\MarketBrandController::class, 'operator'])
@@ -417,3 +420,4 @@ Route::post('/webhooks/marketplace/paypal', [\App\Http\Controllers\Marketplace\P
 Route::post('/webhooks/marketplace/channel-orders/shopify', [\App\Http\Controllers\Marketplace\ChannelCheckoutController::class, 'webhook'])->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->name('marketplace.hosted-shopify.webhook');
 
 require __DIR__.'/marketplace-wholesale.php';
+require __DIR__.'/marketplace-pickup-reviews.php';

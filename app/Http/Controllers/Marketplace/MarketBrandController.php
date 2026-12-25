@@ -129,6 +129,8 @@ class MarketBrandController extends Controller
             $notice = null;
         }
         $data['notice'] = $notice;
+        $data['canCancelNotice'] = $data['operator'] || (! $data['isVenue'] &&
+            ($identity = $this->access->identity(request())) && app(\App\Services\Marketplace\MarketSeries::class)->canCancel($identity, $data['market']));
         $data['noticeZone'] = $notices->zone($data['isVenue'] ? null : $data['market']);
 
         return response()->view('marketplace.market-design', $data)->header('Cache-Control', 'private, no-store');
