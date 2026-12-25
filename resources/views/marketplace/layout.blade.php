@@ -27,7 +27,7 @@
     @endunless
     @if($publicMarket && (! ($basketPreview ?? false) || \App\Services\Marketplace\MarketplaceBrand::live()))
         @include('marketplace.partials.app-head')
-        @if(request()->routeIs('marketplace.public.home', 'marketplace.public.join*', 'marketplace.public.sell'))
+        @if(request()->routeIs('marketplace.public.home', 'marketplace.public.join*', 'marketplace.public.sell', 'marketplace.public.stories', 'marketplace.public.community.index'))
             @include('marketplace.partials.share-preview', ['audience' => request()->routeIs('marketplace.public.sell') ? 'maker' : ($role ?? null), 'share' => request()->routeIs('marketplace.public.home') ? ['url' => route('marketplace.public.home')] : []])
         @endif
     @endif
@@ -129,5 +129,8 @@
         @include('marketplace.partials.footer')
     @endif
 @endunless
+@if($publicMarket && ! $guestAccount && (! $marketBrand::basket() || $marketBrand::tent()))
+    @include('marketplace.partials.invite-friends')
+@endif
 @stack('scripts')
 </body></html>

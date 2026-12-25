@@ -1,0 +1,57 @@
+/* Use the site menu so an invitation never floats over checkout or playback. */
+body button.mm-invite-button:not([hidden]) {
+    display:inline-flex; justify-content:center; align-items:center; gap:7px; min-height:44px;
+    padding:9px 14px; border-radius:12px; color:#fff; background:#304a38;
+    font:600 14px/1.15 var(--mb-sans, system-ui); white-space:nowrap; border:0; cursor:pointer;
+}
+body .market-phone-menu-links button.mm-invite-button { grid-column:1/-1; width:100%; margin:5px 0 }
+body .stories-heading:has(.mm-invite-button) { flex-wrap:wrap; gap:8px; align-items:center }
+body .stories-heading .mm-invite-button { margin-left:auto }
+@media(max-width:560px) {
+    body .stories-heading:has(.mm-invite-button) .mb-friends { order:2 }
+    body .stories-heading:has(.mm-invite-button)>div { flex:1 0 100% }
+    body .stories-heading .mm-invite-button { margin:0 }
+}
+body:has(dialog.mm-invites[open]) { overflow:hidden }
+body dialog.mm-invites {
+    background:#fcf9f1; color:#222e25; border:0; padding:0; width:min(446px,calc(100vw - 24px));
+    max-width:100%; margin:auto; border-radius:20px; max-height:calc(100dvh - 32px);
+    overflow-y:auto; overscroll-behavior:contain; box-shadow:0 18px 80px #0e271e33;
+    font:500 15px/1.35 var(--mb-sans,system-ui);
+}
+.mm-invites::backdrop { background:rgb(14 31 24 / 54%) }
+.mm-invites-inner { display:grid; gap:15px; padding:14px clamp(12px,4vw,21px) 20px }
+.mm-invites-inner>* { min-width:0 }
+.mm-invites-inner header { display:flex; align-items:center; justify-content:space-between }
+.mm-invites-inner h2 { margin:0; font:400 29px/1.1 var(--mb-display,Georgia,serif); letter-spacing:-.035em }
+.mm-invites-inner :is(button,a) {
+    border:none; font:inherit; color:#243e2e; background:transparent; text-decoration:none;
+    display:flex; justify-content:center; align-items:center; min-height:44px; min-width:0; padding:0;
+    cursor:pointer; border-radius:12px
+}
+.mm-invites-inner button[data-close] { width:44px; background:#f0ece1 }
+.mm-invites-inner [hidden],.mm-invites-inner small:empty { display:none }
+.mm-invites-inner svg { width:24px; height:24px; stroke:currentColor; stroke-width:1.9; fill:none; stroke-linejoin:round; stroke-linecap:round }
+.mm-invites-inner fieldset {
+    border:0; padding:0; margin:0; display:grid; gap:5px;
+    grid-template-columns:1.35fr .95fr .85fr 1.08fr;
+}
+.mm-invites-inner legend { font:500 14px/1.4 var(--mb-sans,system-ui); padding:0 0 9px; color:#545e55 }
+.mm-invites-inner label { position:relative; cursor:pointer; display:block; min-width:0 }
+.mm-invites-inner label input { position:absolute; width:1px; height:1px; opacity:0; margin:0 }
+.mm-invites-inner label span { display:grid; place-items:center; min-height:44px; border-radius:11px; border:1px solid #cecfc2; font-size:13px; font-weight:600 }
+.mm-invites-inner label input:checked+span,.mm-invite-controls button:last-child,.mm-invite-controls button:has(+[hidden]) { background:#304a38; color:white; border-color:#304a38 }
+.mm-invites-inner :focus-visible,.mm-invites-inner label input:focus-visible+span { outline:3px solid #aa5739; outline-offset:2px }
+.mm-invites-inner img { width:100%; height:auto; display:block; aspect-ratio:1200/630; border-radius:12px; box-shadow:0 0 0 1px #38473520 }
+.mm-invite-methods { display:grid; grid-template-columns:repeat(4,1fr) }
+.mm-invite-methods a { flex-direction:column; gap:6px; min-height:62px; font-size:13px }
+.mm-invite-methods a:hover,.mm-invites-inner label:hover { background:#edece2; border-radius:12px }
+.mm-invite-controls { display:flex; gap:10px }
+.mm-invite-controls button { min-height:46px; flex:1; font-weight:650; border:1px solid #83917e }
+.mm-invites-inner small { text-align:center; color:#304a38 }
+.mm-invites-inner input[data-manual] { width:100%; font-size:16px }
+@media(max-width:370px){
+    .mm-invites-inner fieldset { grid-template-columns:1fr 1fr }
+    .mm-invites-inner { gap:11px }
+    .mm-invite-methods a { font-size:12px }
+}

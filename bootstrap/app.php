@@ -101,6 +101,18 @@ return Application::configure(basePath: dirname(__DIR__))
                 return $response;
             }
 
+            // A second tab or the mail browser can finish signing in before this form posts.
+            // Reject the POST. A clean GET resolves ownership again, including an already active session.
+            if ($request->routeIs('marketplace.public.password.login', 'marketplace.public.account.link',
+                'marketplace.public.account.consume', 'marketplace.public.oauth.start', 'marketplace.public.facebook.email.send')
+                && $request->input('role') === 'customer'
+                && is_string($return = $request->input('return_to'))
+                && preg_match('/^(?:orders|receipt-[1-9][0-9]{0,17}|pickup-[1-9][0-9]{0,17}-[1-9][0-9]{0,17})$/D', $return)) {
+                return redirect()->to(route('marketplace.public.account', [
+                    'role' => 'customer', 'return_to' => $return, 'sign_in_expired' => 1,
+                ], false), 303)->header('Cache-Control', 'private, no-store');
+            }
+
             if ($request->routeIs('marketplace.public.reviews.store', 'marketplace.public.reviews.draft') && config('marketplace.product_reviews')) {
                 // Open a fresh form after an expired session. Keep the failed POST out of session storage.
                 return redirect()->to(route('marketplace.public.reviews.show', [

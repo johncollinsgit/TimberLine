@@ -4,7 +4,9 @@
 @section('hide-footer', true)
 @section('content')
 <div class="page-shell community-page story-thread">
-    <header class="stories-heading"><div><h1>{{ $maker ? $maker->name.' stories' : ($market ? $market->name.' stories' : 'Real Local Stories') }}</h1><p>Only good news.</p></div></header>
+    <header class="stories-heading"><div><h1>{{ $maker ? $maker->name.' stories' : ($market ? $market->name.' stories' : 'Real Local Stories') }}</h1><p>Only good news.</p></div>
+        @include('marketplace.partials.invite-button')
+    </header>
     <nav class="stories-filter" aria-label="Community pages">
         <a href="{{ route('marketplace.public.stories') }}">All stories</a>
         <a href="{{ route('marketplace.public.social.hub') }}">Maker circles &amp; friends</a>

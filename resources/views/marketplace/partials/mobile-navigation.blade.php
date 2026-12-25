@@ -58,6 +58,7 @@
                     </a>
                 @endforeach
             @endif
+            @include('marketplace.partials.invite-button')
             @foreach($accountLinks as [$label,$path,$patterns])
                 <a class="menu-personal" href="{{ $marketRoot }}{{ $path }}" @if($patterns && request()->is(...$patterns)) aria-current="page" @endif>{{ $label }}</a>
             @endforeach

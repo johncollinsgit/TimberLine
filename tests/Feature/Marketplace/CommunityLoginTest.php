@@ -409,9 +409,64 @@ test('guided sign up keeps the maker role through email verification and returns
     $this->get($sell)->assertDontSee($data['email'])->assertSee('data-maker-guide="welcome"', false);
 });
 
+test('order sign-in recovers an expired form without replaying credentials or accepting a return URL', function () {
+    $this->app->instance(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class, new class(app(), app('encrypter')) extends \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken
+    {
+        protected function runningUnitTests()
+        {
+            return false;
+        }
+    });
+    Mail::fake();
+    $signIn = $this->site.'/account?role=customer&return_to=orders';
+    $this->get($this->site.'/account/orders')->assertRedirect($signIn);
+    $this->get($signIn)->assertOk()->assertSee('name="return_to" value="orders"', false);
+    $stale = ['_token' => 'stale', 'role' => 'customer', 'email' => 'buyer@example.test', 'password' => 'discard-me', 'return_to' => 'orders'];
+    $this->withSession(['_token' => 'fresh']);
+    $resume = $signIn.'&sign_in_expired=1';
+    $this->post($this->site.'/account/password', $stale)->assertStatus(303)->assertRedirect($resume)
+        ->assertHeaderContains('Cache-Control', 'no-store')->assertSessionMissing('marketplace_identity')->assertSessionMissing('_old_input');
+    $this->get($resume)->assertOk()->assertSee('Sign in again to view your orders.')->assertDontSee('discard-me');
+    foreach (['receipt-31', 'pickup-31-7'] as $view) {
+        $this->post($this->site.'/account/link', ['return_to' => $view] + $stale)->assertStatus(303)
+            ->assertRedirect($this->site.'/account?role=customer&return_to='.$view.'&sign_in_expired=1');
+    }
+    $this->postJson($this->site.'/account/password', $stale)->assertStatus(419);
+    $this->post($this->site.'/account/password', ['return_to' => 'https://elsewhere.test'] + $stale)->assertStatus(419);
+    Mail::assertNothingSent();
+
+    $buyer = Identity::create(['email' => 'buyer@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $buyer->id, '_token' => 'after-sign-in']);
+    $this->post($this->site.'/account/password', $stale)->assertStatus(303)->assertRedirect($resume);
+    $this->get($resume)->assertRedirect($this->site.'/account/orders');
+});
+
+test('each invitation shares its own public card without leaking the sender or personal destination', function () {
+    $stories = $this->get($this->site.'/stories')->assertOk()->assertSee('data-invite-friends', false)->getContent();
+    expect(substr_count($stories, 'data-invite-dialog'))->toBe(1);
+    $photos = [];
+    foreach (['community' => 'Join our community', 'shopper' => 'Shop handmade goods', 'maker' => 'Start your maker page', 'organizer' => 'Organize a market'] as $key => $title) {
+        $url = $this->site.'/join'.($key === 'community' ? '' : '/'.$key);
+        $photo = '/images/marketplace/tent/invitations/'.$key.'.jpg';
+        $html = $this->get($url.'?role=market&return_to=orders')->assertOk()
+            ->assertSee('property="og:title" content="'.$title.' · Markets &amp; Makers"', false)
+            ->assertSee('property="og:url" content="'.$url.'"', false)
+            ->assertSee('property="og:image" content="'.$this->site.$photo.'"', false)
+            ->assertSee('name="twitter:image" content="'.$this->site.$photo.'"', false)->getContent();
+        expect(substr_count($html, 'property="og:title"'))->toBe(1)
+            ->and(substr_count($html, 'property="og:image"'))->toBe(1)
+            ->and(substr_count($html, 'data-invite-dialog'))->toBe(0)
+            ->and(array_slice(getimagesize(public_path($photo)), 0, 2))->toBe([1200, 630]);
+        $photos[] = hash_file('sha256', public_path($photo));
+    }
+    expect(array_unique($photos))->toHaveCount(4);
+    config(['marketplace.basket_design_preview' => true, 'marketplace.profile' => 'basket']);
+    $this->get($this->site.'/join')->assertOk()->assertDontSee('/tent/invitations/');
+});
+
 test('each signup URL binds its role and link previews use the branded landscape card', function () {
     $this->get($this->site.'/join')->assertOk()->assertDontSee('type="radio"', false)
-        ->assertSee('Find us between Saturdays')->assertSee($this->site.'/images/marketplace/between-saturdays.jpg');
+        ->assertSee('Good people. Handmade things.')->assertSee($this->site.'/images/marketplace/tent/invitations/community.jpg');
     foreach (['shopper' => 'customer', 'maker' => 'maker', 'organizer' => 'market'] as $path => $role) {
         $url = $this->site.'/join/'.$path;
         $this->get($url.'?role=market')->assertOk()->assertSee('action="'.$url.'"', false)
