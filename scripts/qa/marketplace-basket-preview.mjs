@@ -95,10 +95,20 @@ async function check(engine) {
                 }
                 if (screen === 'home') {
                     const next = page.locator('.mb-next-slide');
+                    const search = page.locator('.mb-search-row input[name=find]');
+                    await search.fill('clay');
+                    await search.press('ArrowLeft');
+                    assert.equal(await search.evaluate(field => field.selectionStart), 3, message + ' search lost its caret');
+                    assert.ok(await page.locator('[data-slide=discover]').isVisible(), message + ' search changed the banner');
+                    const ribbon = page.locator('.mb-search-row');
+                    const before = await ribbon.boundingBox();
                     await next.tap();
                     await page.locator('[data-slide=saturdays]').waitFor();
+                    assert.equal(await search.inputValue(), 'clay', message + ' search reset on slide change');
+                    assert.deepEqual(await ribbon.boundingBox(), before, message + ' search moved on slide change');
                     await next.press('ArrowLeft');
                     await page.locator('[data-slide=discover]').waitFor();
+                    await search.clear();
                 }
                 if (screen === 'maker' && width <= 800) {
                     await checkNavigation(page, 844);

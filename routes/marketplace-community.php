@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Marketplace\CircleVoteController;
 use App\Http\Controllers\Marketplace\CommunityController;
 use App\Http\Controllers\Marketplace\SocialController;
 use Illuminate\Support\Facades\Route;
@@ -23,6 +24,7 @@ Route::prefix('/community')->name('community.')->group(function (): void {
     Route::post('/posts/{entry}/comments', [CommunityController::class, 'store'])->whereNumber('entry')->middleware('throttle:12,1,mm-community-entry')->name('reply');
     Route::get('/entries/{entry}', [CommunityController::class, 'permalink'])->whereNumber('entry')->name('permalink');
     Route::get('/entries/{entry}/photo', [CommunityController::class, 'photo'])->whereNumber('entry')->name('photo');
+    Route::post('/entries/{entry}/vote', CircleVoteController::class)->whereNumber('entry')->middleware('throttle:45,1,mm-poll-vote')->name('vote');
     Route::post('/entries/{entry}/like', [CommunityController::class, 'like'])->whereNumber('entry')->middleware('throttle:90,1')->name('like');
     Route::post('/entries/{entry}/report', [CommunityController::class, 'report'])->whereNumber('entry')->middleware('throttle:12,60')->name('report');
     Route::post('/entries/{entry}/withdraw', [CommunityController::class, 'withdraw'])->whereNumber('entry')->name('withdraw');
@@ -34,7 +36,7 @@ Route::prefix('/community/network')->name('social.')->controller(SocialControlle
     Route::get('/me', 'myProfile')->name('me');
     Route::post('/profile/posts/{entry}', 'profilePost')->whereNumber('entry')->middleware('throttle:30,1,mm-profile-post')->name('profile.post');
     Route::post('/preferences', 'settings')->middleware('throttle:30,1')->name('settings');
-    Route::post('/circles', 'create')->middleware('throttle:5,60')->name('create');
+    Route::post('/circles', 'create')->middleware('throttle:marketplace-circle-create')->name('create');
     Route::get('/circles/{id}', 'circle')->whereNumber('id')->name('circle');
     Route::post('/circles/{id}/members', 'change')->whereNumber('id')->middleware('throttle:30,1')->name('circle.change');
     Route::post('/circles/{id}/moderation', 'moderate')->whereNumber('id')->middleware('throttle:30,1')->name('circle.moderate');

@@ -76,7 +76,9 @@ class MarketplaceNotifications
             ->where(fn ($q) => $q->whereNotIn('kind', ['video_question', 'video_reply'])
                 ->orWhereIn('subject_id', VideoComments::visible()->forParticipant($identity)->select('id')))
             ->where(fn ($q) => $q->whereNotIn('kind', ['community_like', 'community_reply', 'social_recommendation'])
-                ->orWhereIn('subject_id', CommunityEntry::visible()->forParticipant($identity)->select('id')))
+                ->orWhereIn('subject_id', CommunityEntry::visible($identity)->forParticipant($identity)->select('id')))
+            ->where(fn ($q) => $q->where('kind', '!=', 'community_review')
+                ->orWhereIn('subject_id', CommunityEntry::circleAccess($identity)->select('id')))
             ->where(function ($query) use ($identity) {
                 $query->where('kind', '!=', self::PRODUCT_REVIEW_DECISION);
                 if (config('marketplace.product_reviews')) {
@@ -117,10 +119,10 @@ class MarketplaceNotifications
             return collect();
         }
 
-        $public = CommunityEntry::visible()->forParticipant($identity)->whereKey($notices->pluck('subject_id'))
+        $public = CommunityEntry::visible($identity)->forParticipant($identity)->whereKey($notices->pluck('subject_id'))
             ->get(['id', 'identity_id', 'parent_id', 'status', 'public_name', 'published_at', 'body', 'story_context'])->keyBy('id');
         $privateIds = $notices->where('kind', 'community_review')->pluck('subject_id')->diff($public->keys());
-        $private = $privateIds->isEmpty() ? collect() : CommunityEntry::whereKey($privateIds)->whereNull('video_id')
+        $private = $privateIds->isEmpty() ? collect() : CommunityEntry::circleAccess($identity)->whereKey($privateIds)->whereNull('video_id')
             ->where('identity_id', $identity->id)->whereIn('status', ['rejected', 'hidden'])
             ->get(['id', 'identity_id', 'parent_id', 'status'])->keyBy('id');
 
@@ -162,6 +164,22 @@ class MarketplaceNotifications
         return $counts;
     }
 
+    /** A private discussion may continue after its author or another participant leaves. */
+    private function canReceiveDiscussion(CommunityEntry $item, int $recipient): bool
+    {
+        if ($item->video_id) {
+            return true;
+        }
+        $circles = app(MakerCircles::class);
+        $circleId = $circles->circleForEntry($item);
+        if (! $circleId) {
+            return true;
+        }
+        $person = Identity::where('active', true)->find($recipient);
+
+        return $person && $circles->canRead($circleId, $person);
+    }
+
     public function communityLike(CommunityEntry $item, Identity $viewer, bool $liked): void
     {
         if ($item->identity_id === $viewer->id) {
@@ -169,6 +187,9 @@ class MarketplaceNotifications
         }
         $event = $viewer->id.':'.$item->id;
         if ($liked) {
+            if (! $this->canReceiveDiscussion($item, $item->identity_id)) {
+                return;
+            }
             $this->record($item->identity_id, 'community_like', $event, $item->id, null, $item->parent_id ? 'Someone liked your comment.' : 'Someone liked your post.');
         } else {
             DB::table('marketplace_customer_notifications')->where('identity_id', $item->identity_id)
@@ -178,6 +199,9 @@ class MarketplaceNotifications
 
     public function communityReviewed(CommunityEntry $item): void
     {
+        if (! $this->canReceiveDiscussion($item, $item->identity_id)) {
+            return;
+        }
         $this->record($item->identity_id, 'community_review', $item->id.':'.$item->status, $item->id, null, match ($item->status) {
             'published' => 'Your community contribution was published.',
             'hidden' => 'Your community contribution was taken down.',
@@ -196,13 +220,14 @@ class MarketplaceNotifications
         }
         if ($item->status === 'published' && $item->reply_to_id) {
             $recipient = $item->question->identity_id;
-            if ($recipient !== $item->identity_id) {
+            if ($recipient !== $item->identity_id && $this->canReceiveDiscussion($item, $recipient)) {
                 $this->record($recipient, 'community_reply', (string) $item->id, $item->id, null, 'Someone replied to your comment.');
             }
 
             return;
         }
-        if ($item->status === 'published' && $item->parent_id && $item->parent->identity_id !== $item->identity_id) {
+        if ($item->status === 'published' && $item->parent_id && $item->parent->identity_id !== $item->identity_id
+            && $this->canReceiveDiscussion($item, $item->parent->identity_id)) {
             $this->record($item->parent->identity_id, 'community_reply', (string) $item->id, $item->id, null, 'Someone commented on your post.');
         }
     }

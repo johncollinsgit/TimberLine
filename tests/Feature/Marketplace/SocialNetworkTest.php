@@ -85,10 +85,11 @@ test('accepted friendships are private, blocking clears them and prohibits new r
     expect(DB::table('marketplace_customer_notifications')->where('kind', 'social_friend')->count())->toBe(1);
 });
 
-test('circle members approve public membership before posting a moderated photo recommendation', function (): void {
+test('legacy maker circles retain approval before posting a moderated photo recommendation', function (): void {
     $makerActor = 'maker:'.$this->maker->id;
     $fanActor = 'person:'.$this->fan->id;
-    $this->withSession(['marketplace_identity' => $this->owner->id])->post($this->network.'/circles', ['actor' => $makerActor, 'name' => 'Upstate artisans', 'introduction' => 'Meet local artists.'])->assertRedirect();
+    app(\App\Services\Marketplace\MakerCircles::class)->create($this->maker->id, 'Upstate artisans', 'Meet local artists.');
+    $this->withSession(['marketplace_identity' => $this->owner->id]);
     $circle = DB::table('marketplace_circles')->first();
     $url = $this->network.'/circles/'.$circle->id;
     $this->get($url)->assertOk()->assertSee('Upstate artisans')->assertSee('Manage circle members');

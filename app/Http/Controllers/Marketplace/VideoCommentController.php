@@ -33,14 +33,16 @@ class VideoCommentController extends Controller
         } catch (ValidationException $error) {
             throw $error->errorBag('videoComment'.$videoId)->redirectTo($destination);
         }
-        $entry = $this->comments->submit($viewer, $video, $data);
+        $entry = $this->comments->submit($viewer, $video, $data, $request);
+        $published = $entry->status === 'published';
         if ($request->expectsJson()) {
-            return response()->json(['status' => $entry->status, 'next_key' => (string) Str::uuid()])
+            return response()->json(['status' => $entry->status, 'next_key' => (string) Str::uuid(),
+                'message' => $published ? 'Posted' : 'In review',
+                'url' => $published ? VideoComments::discussionUrl($entry) : null])
                 ->header('Cache-Control', 'private, no-store');
         }
 
-        return redirect()->to($destination)->with('video_comment_'.$videoId, $entry->status === 'published'
-            ? 'Your comment is already public.' : 'Thanks. Your comment is waiting for review.');
+        return redirect()->to($destination)->with('video_comment_'.$videoId, $published ? 'Posted' : 'In review. Your comment is waiting for review.');
     }
 
     public function show(Request $request, int $entry): RedirectResponse

@@ -2,6 +2,7 @@
 
 namespace App\Models\Marketplace;
 
+use App\Services\Marketplace\CirclePolls;
 use App\Services\Marketplace\CommunityAuthors;
 use App\Services\Marketplace\MakerCircles;
 use App\Services\Marketplace\MakerCommunity;
@@ -70,7 +71,14 @@ class CommunityEntry extends Model
         return $this->belongsTo(MakerVideo::class);
     }
 
-    public function scopePublished(Builder $query, int|array|Builder|null $videoId = null, bool $includeReplies = true): Builder
+    /** A reply, answer or photo inherits its root post's audience. Guests see only public circles. */
+    public function scopeCircleAccess(Builder $query, ?Identity $viewer): Builder
+    {
+        return $query->whereNotIn(DB::raw('coalesce(parent_id, id)'), DB::table('marketplace_circle_posts')
+            ->whereNotIn('circle_id', app(MakerCircles::class)->readable($viewer)->select('id'))->select('entry_id'));
+    }
+
+    public function scopePublished(Builder $query, int|array|Builder|null $videoId = null, bool $includeReplies = true, ?Identity $viewer = null): Builder
     {
         // Video discussions only belong on the public edition viewers commented on.
         return $query->where('status', 'published')
@@ -78,22 +86,22 @@ class CommunityEntry extends Model
             // Story answers stay in the post's chronological thread. A removed question
             // also removes its answers from public counts, photos, likes and permalinks.
             ->when($videoId === null && $includeReplies, fn ($q) => $q->where(fn ($rows) => $rows
-                ->whereNull('reply_to_id')->orWhereIn('reply_to_id', self::query()->published(null, false)
+                ->whereNull('reply_to_id')->orWhereIn('reply_to_id', self::query()->published(null, false, $viewer)
                 ->whereNotNull('parent_id')->whereNull('reply_to_id')->select('id'))))
             ->when($videoId !== null, fn ($q) => $q->whereHas('video', fn ($video) => $video->published()
                 ->whereColumn('marketplace_videos.revision', 'marketplace_community_entries.video_revision')))
             ->when($videoId !== null && $includeReplies, fn ($q) => $q->where(fn ($rows) => $rows
                 ->whereNull('parent_id')->orWhereIn('parent_id', self::published($videoId, false)->whereNull('parent_id')->select('id'))))
-            ->whereNotIn('id', DB::table('marketplace_circle_posts')->select('entry_id')
-                ->whereNotIn('circle_id', app(MakerCircles::class)->circles()->select('id')))
+            ->when($videoId === null, fn ($q) => $q->circleAccess($viewer))
             ->whereHas('identity', fn ($identity) => $identity->where('active', true))
             ->where(fn ($q) => $q->whereNull('maker_id')->orWhereHas('maker', fn ($maker) => $maker->where('status', 'approved')))
             ->where(fn ($q) => $q->whereNull('market_id')->orWhereHas('market', fn ($market) => $market->where('status', 'published')));
     }
 
-    public function scopeVisible(Builder $query): Builder
+    public function scopeVisible(Builder $query, ?Identity $viewer = null): Builder
     {
-        return $query->published()->where(fn ($q) => $q->whereNull('parent_id')->orWhereHas('parent', fn ($parent) => $parent->published()));
+        return $query->published(null, true, $viewer)->where(fn ($q) => $q->whereNull('parent_id')
+            ->orWhereHas('parent', fn ($parent) => $parent->published(null, false, $viewer)));
     }
 
     public function scopeFeatured(Builder $query): Builder
@@ -135,8 +143,9 @@ class CommunityEntry extends Model
 
     public function scopeForFeed(Builder $query, ?Identity $viewer): Builder
     {
-        return $query->visible()->forParticipant($viewer)->withAuthors($viewer)->with(['photo', 'question:id,public_name,parent_id'])
-            ->withCount(['likes', 'replies' => fn ($replies) => $replies->published()->forParticipant($viewer)])
-            ->withExists(['likes as viewer_likes' => fn ($likes) => $likes->where('identity_id', $viewer?->id ?? 0)]);
+        return $query->visible($viewer)->forParticipant($viewer)->withAuthors($viewer)->with(['photo', 'question:id,public_name,parent_id'])
+            ->withCount(['likes', 'replies' => fn ($replies) => $replies->published(null, true, $viewer)->forParticipant($viewer)])
+            ->withExists(['likes as viewer_likes' => fn ($likes) => $likes->where('identity_id', $viewer?->id ?? 0)])
+            ->afterQuery(fn ($entries) => CirclePolls::prepare($entries, $viewer));
     }
 }

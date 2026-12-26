@@ -54,7 +54,10 @@ it('opens a player before the Clips shelf and links the same films from Communit
     $watch = $this->get($this->origin.'/watch')->assertOk()->assertSee('data-watch-index')->assertSee('aria-label="Clips"', false)
         ->assertSeeInOrder(['data-watch-lead', 'data-film-stage', 'Full video', 'cinema-shorts', 'Along the stalls'])
         ->assertSee('id="watch-card-'.$short->id.'"', false)->assertDontSee('private/raw.mp4');
-    $full = $this->get($this->origin.'/watch/'.$long->id)->assertOk()->assertSee('data-watch-back')
+    $watch->assertSeeInOrder(['aria-label="Video channels"', '/watch"', 'aria-current="page"', '/watch/clips', '/watch/live', 'class="cinema-search"'], false);
+    $live = $this->get($this->origin.'/watch/live')->assertOk()->assertSee('aria-label="Video channels"', false)
+        ->assertSeeInOrder(['aria-label="Video channels"', '/watch/live"', 'aria-current="page"'], false)->assertSee('data-watch-tools')->assertDontSee('class="site-header"', false);
+    $full = $this->get($this->origin.'/watch/'.$long->id)->assertOk()->assertSee('data-watch-back')->assertDontSee('cinema-destinations')
         ->assertSee('data-film-stage')->assertDontSee('data-clips')
         ->assertSee('aria-label="Clips by Field Notes"', false)
         ->assertSee('href="'.$this->origin.'/watch/'.$short->id.'?maker=field-notes"', false)
@@ -66,7 +69,7 @@ it('opens a player before the Clips shelf and links the same films from Communit
         ->assertSee('id="post-video-'.$long->id.'"', false)->assertSee('id="post-video-'.$short->id.'"', false)
         ->assertSee('href="'.$this->origin.'/watch/'.$long->id.'"', false)
         ->assertSee('href="'.$this->origin.'/watch/'.$short->id.'"', false);
-    foreach (['watch' => $watch, 'watch-long' => $full, 'watch-short' => $clips, 'watch-community' => $community] as $name => $page) {
+    foreach (['watch' => $watch, 'watch-long' => $full, 'watch-short' => $clips, 'watch-community' => $community, 'watch-live' => $live] as $name => $page) {
         $page->assertDontSee('Private draft')->assertDontSee('Scheduled tomorrow');
         if (getenv('BASKET_PREVIEW_FIXTURES')) {
             $directory = storage_path('framework/testing/basket-review');

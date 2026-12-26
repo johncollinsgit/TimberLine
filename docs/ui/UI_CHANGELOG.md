@@ -1,3 +1,9 @@
+## Markets & Makers · Community first · December 26, 2026
+
+Visitors can explore Community or shop from the new watercolor banner. Members see recent conversations, a New post button and a compact search area with My orders and Saved finds. Watch, Clips and Live have direct navigation. Returning from a Clip restores the original Home card.
+
+Shoppers can start public and private Circles, post as themselves and add polls. Verified members can comment, react and vote in public personal Circles before joining. Private discussions require approval. Authors see Posted or In review. A profile draft survives an interrupted sign-in in the same tab for the same account.
+
 ## Markets & Makers · Linked personal profiles · December 26, 2026
 
 Profiles bring the welcome post, Friends, followed makers, Top 8, shops and upcoming booths together. Maker and Organizer badges open the relevant section. On a phone, the profile keeps the post composer and pinned welcome first. The owner can preview the visitor view. Rounded controls and accessible switches replace the overlapping tab focus, square links and misaligned checkboxes.

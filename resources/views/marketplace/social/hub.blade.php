@@ -11,7 +11,9 @@
         $waiting = $incoming->count();
         $circleInvites = $myCircles->where('status', 'invited')->count();
         $initialPanel = ($waiting || $search !== '' || request()->filled('as')) ? 'connections' : 'circles';
+        $creating = request()->boolean('create_circle') || $errors->hasAny(['circle_profile', 'name', 'introduction', 'visibility']);
         if (($errors->any() && !old('actor')) || session('status') === 'Community preferences saved.') $initialPanel = 'preferences';
+        if ($creating) $initialPanel = 'circles';
         // Missing switches on a validation retry mean the member turned them off.
         $wasSubmitted = session()->hasOldInput('share_activity') || session()->hasOldInput('edit_showcase');
         $selected = fn ($field, $saved) => $wasSubmitted ? in_array(old($field), [1, '1', true], true) : $saved;
@@ -41,6 +43,36 @@
         @endif
     </nav>
     <section id="circles" data-network-panel>
+        @if($viewer)
+            <details class="community-compose circle-create" @if($creating) open @endif>
+                <summary>Start a circle</summary>
+                @if(!$verified)
+                    <p>Sign in again to start a circle.</p>
+                    <a class="button compact" href="{{ route('marketplace.public.account') }}">Go to account</a>
+                @elseif(!$prefs?->discoverable || !$prefs->public_name)
+                    <p>Choose your community name and turn on profile discovery to start a circle.</p>
+                    <a class="button compact" href="#preferences">Set up your community profile</a>
+                @else
+                    <form class="stack community-form" method="post" action="{{ route('marketplace.public.social.create') }}">
+                        @csrf
+                        <div class="community-byline">
+                            @include('marketplace.social.circle-avatar', ['profile' => $prefs, 'label' => $prefs->public_name])
+                            <div><strong>{{ $prefs->public_name }}</strong><br><small>You’ll be the first moderator.</small></div>
+                        </div>
+                        <label>Circle name<input name="name" maxlength="100" value="{{ old('name') }}" required></label>
+                        <label>Public summary<textarea name="introduction" maxlength="500" required>{{ old('introduction') }}</textarea></label>
+                        <fieldset class="circle-visibility">
+                            <legend>Who can take part?</legend>
+                            <label><input type="radio" name="visibility" value="public" @checked(old('visibility', 'public') === 'public')>
+                                <span><strong>Public</strong>Anyone can read. Signed-in people can reply, react and vote. Join to start a thread.</span></label>
+                            <label><input type="radio" name="visibility" value="private" @checked(old('visibility') === 'private')>
+                                <span><strong>Private</strong>Only the name and summary are public. A moderator approves each member, even after an invitation.</span></label>
+                        </fieldset>
+                        <button class="button">Create circle</button>
+                    </form>
+                @endif
+            </details>
+        @endif
         @if($yourCircles->isNotEmpty())
             <section class="circle-overview" aria-labelledby="your-circles-heading">
                 <h2 id="your-circles-heading">Your circles</h2>
@@ -54,6 +86,7 @@
                             <a class="circle-overview-link" href="{{ route('marketplace.public.social.circle', $circle->id) }}{{ $action === 'Open discussion' ? '#discussion' : '' }}">
                                 <span class="circle-overview-name">{{ $circle->name }}</span>
                                 <span class="circle-overview-status">
+                                    <span>{{ ucfirst($circle->visibility) }}</span>
                                     @foreach($yourSeats->get($circle->id, []) as $seat)
                                         @php($key = $seat->actor_kind.':'.$seat->actor_id)
                                         <span>
@@ -83,23 +116,36 @@
                 @if($photo = $founderPhotos->get($circle->founder_maker_id))
                     <a class="circle-card-photo" href="{{ route('marketplace.public.social.circle', $circle->id) }}" aria-label="Visit {{ $circle->name }}"><img src="{{ $photo['src'] }}" alt="{{ $photo['alt'] }}" width="368" height="260" loading="lazy"></a>
                 @endif
-                <div><div class="community-byline">
-                @if($founder=$founders->get($circle->founder_maker_id))@include('marketplace.partials.craft-avatar',['maker'=>$founder])@endif
-                <div>@if($founder)<small>Founded by {{ $founder->name }}</small>@endif<h3><a href="{{ route('marketplace.public.social.circle',$circle->id) }}">{{ $circle->name }}</a></h3></div></div>
-                <p>{{ $circle->introduction }}</p><a class="button compact secondary" href="{{ route('marketplace.public.social.circle',$circle->id) }}">Visit circle</a></div>
+                <div>
+                    <div class="community-byline">
+                        @php($founder = $circle->visibility === 'public' ? $circlePeople->get($circle->founder_identity_id) : null)
+                        @if($founder)
+                            @include('marketplace.social.circle-avatar', ['profile' => $founder, 'label' => $founder->public_name])
+                        @elseif($makerFounder = $founders->get($circle->founder_maker_id))
+                            @include('marketplace.partials.craft-avatar', ['maker' => $makerFounder])
+                        @endif
+                        <div>
+                            <small>{{ ucfirst($circle->visibility) }} @if($founder) · Founded by {{ $founder->public_name }} @elseif($makerFounder) · Founded by {{ $makerFounder->name }} @endif</small>
+                            <h3><a href="{{ route('marketplace.public.social.circle', $circle->id) }}">{{ $circle->name }}</a></h3>
+                            @include('marketplace.social.circle-badges', ['person' => $founder])
+                        </div>
+                    </div>
+                    <p>{{ $circle->introduction }}</p>
+                    <div class="circle-membership-actions">
+                        <a class="button compact secondary" href="{{ route('marketplace.public.social.circle', $circle->id) }}">Visit circle</a>
+                        @if($joinable->contains($circle->id))
+                            <form method="post" action="{{ route('marketplace.public.social.circle.change', $circle->id) }}">
+                                @csrf
+                                <input type="hidden" name="actor" value="person:{{ $viewer->id }}">
+                                <button class="button compact" name="action" value="join" aria-label="Join {{ $circle->name }}">Join</button>
+                            </form>
+                        @endif
+                    </div>
+                </div>
             </article>
-        @empty<p>{{ $yourCircles->total() ? 'No other circles to browse yet.' : 'Maker circles are open for founding members.' }}</p>@endforelse
+        @empty<p>{{ $yourCircles->total() ? 'No other circles to browse yet.' : 'Start a circle around a craft, market or neighborhood.' }}</p>@endforelse
         {{ $circles->links('marketplace.partials.pagination') }}
         @include('marketplace.community.discover-makers')
-        @if($actors->keys()->contains(fn($k)=>str_starts_with($k,'maker:')))
-            <details class="community-compose"><summary>Start a maker circle</summary>
-                <form class="stack" method="post" action="{{ route('marketplace.public.social.create') }}">@csrf
-                    <label>Founding maker<select name="actor">@foreach($actors as $key=>$label)@if(str_starts_with($key,'maker:'))<option value="{{ $key }}">{{ $label }}</option>@endif @endforeach</select></label>
-                    <label>Circle name<input name="name" maxlength="100" required></label><label>Pinned introduction<textarea name="introduction" maxlength="500" required></textarea></label>
-                    <button class="button">Create circle</button>
-                </form>
-            </details>
-        @endif
     </section>
     @if($viewer)
         <section id="connections" data-network-panel><h2 class="sr-only">Your connections</h2>

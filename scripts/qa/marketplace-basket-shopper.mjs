@@ -122,8 +122,8 @@ async function check(browser, width) {
 }
 
 // A layout can pass a horizontal overflow check while squeezing the whole feed into a sliver.
-async function ownerLayout(browser) {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+async function ownerPage(browser, options = {}) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', ...options });
     await page.route('**/*', route => {
         const url = new URL(route.request().url());
         if (route.request().isNavigationRequest()) return route.fulfill({contentType: 'text/html; charset=UTF-8', body: owner});
@@ -133,6 +133,11 @@ async function ownerLayout(browser) {
         }
         return route.abort();
     });
+    return page;
+}
+
+async function ownerLayout(browser) {
+    const page = await ownerPage(browser);
     await page.goto(profile);
     await page.evaluate(() => document.fonts.ready);
     for (const width of [320,360,375,390,393,412,430,540,640,768,820,821,912,1000,1001,1280,1440,390]) {
@@ -156,10 +161,88 @@ async function ownerLayout(browser) {
     console.log(browser.browserType().name(), 'owner feed, composer and market card passed 18 layouts');
 }
 
+// Starting a post on touch should leave text entry unfocused until a deliberate tap.
+async function composer(browser, touch) {
+    const page = await ownerPage(browser, { hasTouch: touch, isMobile: touch });
+    await page.goto(profile);
+    const prompt = page.locator('.sp-prompt');
+    if (touch) await prompt.tap();
+    else await prompt.press('Enter');
+    const dialog = page.locator('.sp-write dialog[open]');
+    await dialog.waitFor();
+    const field = dialog.getByRole('textbox', { name: 'Your post', exact: true });
+    assert.equal(await field.evaluate(element => element === document.activeElement), !touch);
+    if (touch) {
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'write-heading');
+        await field.tap();
+        assert.ok(await field.evaluate(element => element === document.activeElement));
+    }
+    await field.fill('Draft text');
+    await dialog.getByRole('button', { name: 'Close and keep draft' }).click();
+    await page.locator('.sp-write dialog').waitFor({ state: 'hidden' });
+    assert.equal((await prompt.textContent()).trim(), 'Continue your draft');
+    const picker = page.waitForEvent('filechooser');
+    await page.locator('.sp-add').click();
+    await picker;
+    await dialog.waitFor();
+    assert.ok(!(await field.evaluate(element => element === document.activeElement)));
+    assert.equal(await field.inputValue(), 'Draft text');
+    await page.close();
+}
+
+async function interruptedPost(browser) {
+    const page = await ownerPage(browser);
+    page.setDefaultTimeout(5000);
+    const requests = [];
+    await page.route('**/community/posts', route => {
+        requests.push(route.request().postDataBuffer().toString());
+        if (requests.length === 1) return route.fulfill({status:419, json:{message:'Expired'}});
+        if (requests.length === 2) return route.abort();
+        return route.fulfill({status:200, json:{status:'Posted', profile:profile+'#posts'}});
+    });
+    await page.goto(profile);
+    const form = page.locator('#write-post');
+    const prompt = page.locator('.sp-prompt');
+    const field = form.locator('[name=body]');
+    const photo = form.locator('[name=photo]');
+    const button = form.locator('[type=submit]');
+    const ownerId = await form.locator('[name=profile_owner]').inputValue();
+    const key = await form.locator('[name=request_key]').inputValue();
+    await prompt.click();
+    await field.fill('An unfinished bowl');
+    await photo.setInputFiles('public/images/marketplace/categories/ceramics.jpg');
+    await form.locator('[name=alt]').fill('Bowl on a wheel');
+    await button.click();
+    await form.getByText(/same account/).waitFor();
+    await page.route('**/profiles/person/999', route => route.fulfill({contentType:'text/html; charset=UTF-8',
+        body: owner.replace('name="profile_owner" value="'+ownerId+'"', 'name="profile_owner" value="999"')}));
+    await page.goto('https://circle.test/community/network/profiles/person/999');
+    assert.equal(await field.inputValue(), '');
+    await page.goto(profile);
+    await prompt.click();
+    await form.getByText(/Reattach your photo/).waitFor();
+    assert.equal(await field.inputValue(), 'An unfinished bowl');
+    assert.ok(await button.isDisabled());
+    await photo.setInputFiles('public/images/marketplace/categories/ceramics.jpg');
+    assert.equal(await form.locator('[name=alt]').inputValue(), 'Bowl on a wheel');
+    await button.click();
+    await form.getByText(/same draft/).waitFor();
+    assert.equal(await photo.evaluate(el => el.files.length), 1);
+    await Promise.all([page.waitForEvent('load'), button.click()]);
+    assert.equal(requests.length, 3);
+    assert.ok(requests.every(body => body.includes(key) && body.includes('An unfinished bowl') && body.includes('ceramics.jpg')));
+    assert.equal(await field.inputValue(), '');
+    await page.close();
+}
+
 for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
         await ownerLayout(browser);
+        await composer(browser, true);
+        await composer(browser, false);
+        await interruptedPost(browser);
+        console.log(engine.name(), 'composer focus and draft passed on touch and keyboard');
         for (const width of [320,390,768,1440]) {
             await check(browser, width);
             console.log(engine.name(), width, 'passed');

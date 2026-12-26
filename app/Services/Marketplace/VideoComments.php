@@ -109,13 +109,14 @@ class VideoComments
         }, 3);
     }
 
-    public function submit(Identity $viewer, MakerVideo $video, array $data): CommunityEntry
+    public function submit(Identity $viewer, MakerVideo $video, array $data, ?Request $request = null): CommunityEntry
     {
-        return DB::transaction(function () use ($viewer, $video, $data): CommunityEntry {
+        return DB::transaction(function () use ($viewer, $video, $data, $request): CommunityEntry {
             $viewer = Identity::where('active', true)->lockForUpdate()->findOrFail($viewer->id);
             $current = MakerVideo::published()->lockForUpdate()->findOrFail($video->id);
             abort_unless($current->commentsEnabled(), 403);
             abort_unless($current->revision === (int) $data['video_revision'], 409, 'The video has changed. Review the new edition before commenting.');
+            abort_unless($current->isPlayable(), 404);
             $actor = $this->authors->choices($viewer)->get($data['actor']);
             abort_unless($actor, 403);
             $parent = null;
@@ -136,6 +137,9 @@ class VideoComments
                 && $entry->maker_id === $actor['maker_id'] && $entry->market_id === $actor['market_id']
                 && $entry->actor_kind === $actor['kind'] && $entry->public_name === $name && $entry->body === $data['body']
                 && in_array($entry->status, ['pending', 'published'], true), 409);
+            if ($request) {
+                app(CommunityPublishing::class)->consider($request, $viewer, $entry);
+            }
 
             return $entry;
         }, 3);

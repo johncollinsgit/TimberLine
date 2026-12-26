@@ -67,7 +67,7 @@
 @if($videos->isNotEmpty())
     @component('marketplace.partials.home-shelf', ['key' => 'videos', 'label' => $search ? 'Videos' : 'Watch the makers', 'url' => route('marketplace.public.watch', $search)])
         @foreach($videos as $clip)
-            <a class="home-video" href="{{ route('marketplace.public.watch.show', $clip->id) }}">
+            <a class="home-video" href="{{ route('marketplace.public.watch.show', $clip->id) }}" @if($basketPreview ?? false) data-watch-card id="home-clip-{{ $clip->id }}" @endif>
                 <img src="{{ route('marketplace.public.watch.poster', $clip->id) }}" width="480" height="270" loading="lazy" alt="">
                 <strong>{{ $clip->title }}</strong>
                 <span>{{ $clip->maker->name }}</span>

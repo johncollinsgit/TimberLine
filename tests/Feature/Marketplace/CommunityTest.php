@@ -1597,7 +1597,9 @@ test('community bylines link only a selected post or a matching public comment t
     $replies = CommunityEntry::forFeed(null)->where('parent_id', $post->id)->orderBy('id');
     DB::enableQueryLog();
     $urls = (clone $replies)->get()->map(fn ($entry) => $entry->authorUrl());
-    $lookups = collect(DB::getQueryLog())->filter(fn ($query) => str_contains($query['query'], 'marketplace_social_people'));
+    // Count the batched byline lookup, excluding nested profile checks for circle visibility.
+    $lookups = collect(DB::getQueryLog())->filter(fn ($query) => str_starts_with(
+        ltrim(Str::after($query['query'], ' from '), '"`'), 'marketplace_social_people'));
     DB::disableQueryLog();
     expect($urls->all())->toBe([$reader, $author, null, null])->and($lookups)->toHaveCount(1)
         ->and($replies->pluck('id'))->toHaveCount(4);
@@ -1765,10 +1767,10 @@ test('guest discussion sign-in restores a visible target and never reacts on the
     $signed = $this->get($thread)->assertOk()->assertSee('id="add-comment"', false)->assertSee('id="story-actions-'.$post->id.'"', false);
     if ($target === 'comment') {
         $draft = ['request_key' => (string) Str::uuid(), 'actor' => 'customer', 'body' => 'Will you bring a blue cup?'];
-        $this->postJson($thread.'/comments', $draft)->assertStatus(202);
-        $this->postJson($thread.'/comments', $draft)->assertStatus(202);
+        $this->postJson($thread.'/comments', $draft)->assertOk()->assertJsonPath('status', 'Posted');
+        $this->postJson($thread.'/comments', $draft)->assertOk()->assertJsonPath('status', 'Posted');
         $saved = CommunityEntry::where('identity_id', $this->shopper->id)->sole();
-        expect($saved->parent_id)->toBe($post->id)->and($saved->status)->toBe('pending');
+        expect($saved->parent_id)->toBe($post->id)->and($saved->status)->toBe('published');
     }
     if ($target === 'comment' && getenv('DISCUSSION_LOGIN_FIXTURES') === '1') {
         $export($guest, 'guest');

@@ -2,9 +2,11 @@
 
 See [Return visits](return-visits.md) and [M&M Advertising](advertising-review.md) for the current work. Verify deployments separately.
 
-Clips keep playback and the product drawer in place for private product saves and maker follows. Asking a question creates a moderated public comment. The maker and shopper can open the approved thread from their in-app alerts and turn those notices off. A withdrawn thread, blocked participant or superseded video revision must stop appearing. Following stays chronological. Paid placements stay outside Following.
+Clips keep playback and the product drawer in place for private product saves and maker follows. Asking a question creates a public comment. The maker and shopper can open the published thread from their in-app alerts and turn those notices off. A withdrawn thread, blocked participant or superseded video revision must stop appearing. Following stays chronological. Paid placements stay outside Following.
 
 ### Watch and Clips
+
+The Watch header groups Watch, Clips and Live beside search and Library. On phones, the channels have a separate row while browsing. The player keeps its compact single row. A Home Clip remembers the originating card and position across product visits or a sign-in in the same tab.
 
 The Clips name keeps existing `/watch/clips`, `/watch/{id}` and shared links. A fresh visit starts muted. Within the feed, the viewer’s sound and caption choices follow each swipe. A browser that blocks audible autoplay can still start muted. Data Saver and reduced motion wait for a tap.
 
@@ -14,25 +16,26 @@ When a long video has no tagged products, featured markets or related videos, it
 
 The discovery pages use Georgia for headings and DM Sans for interface text. Keep the watercolor art, photo previews and compact layouts. Check both platform and shop routes when editing labels.
 
-Home is a decision page, with the approved watercolor welcome and six destinations:
+### Home and Circles
 
-| Choice | Destination |
-| --- | --- |
-| Shop Online | `/shop` — goods and their existing checkout choices |
-| Shop Local | `/markets` — dates, search and the existing map |
-| Real Local Stories | `/stories` — maker and market updates, products and videos |
-| Watch Videos | `/watch` — the existing theater and Clips viewer |
-| Become a Maker | `/sell` — guided signup, import and the demo shop |
-| Add Your Market | `/organizer/setup` — organizer onboarding with claim review |
+Visitors see **Social media, made neighborly.** and **Find us between Saturdays**. Search, My orders and Saved finds stay in place across both slides. Members see **Your community**, a short watercolor header and a direct posting action. The first four posts come from eligible friends, followed makers, market dates and joined Circles, newest first. Members with no matching conversations see recent public Circle, maker and market posts or local discovery actions. Keep shared caches away from member pages.
 
-Desktop gives the four customer choices equal square photos, with two compact
-business choices below. Phones use two columns. My Orders and Saved Finds are
-smaller personal shortcuts after sign-in. Home has no dismissible welcome gate,
-bottom navigation or large footer. The short watercolor introduction remains.
+Under **Friends & Circles**, choose a community name and enable profile discovery to start a Circle. The limit is five creation attempts per person per hour. Saving preferences and joining a Circle have separate limits. The founder moderates as themselves. Existing shop-founded Circles stay public under their existing approval and moderator rules.
+
+| Action | Public personal Circle | Private personal Circle |
+| --- | --- | --- |
+| See the discussion and photos | Anyone | Approved current members |
+| Reply, react or vote | Verified people without joining | Verified current members |
+| Start a post or poll | Join with a discoverable name | Get approval with a community name. Discovery can remain off. |
+| Show a business badge | Chosen verified affiliation | Same rule. Colleagues get no access through it. |
+
+A private listing exposes the name and public summary. Invitations still require approval. Keep photos, replies, member lists, votes and notifications inside the conversation. Recheck direct URLs after leaving, removal and blocks. Never alert an outside shop solely because it was mentioned in a private Circle.
+
+Polls offer two to four distinct choices and close 48 hours after publication. Tapping a different choice changes the vote. Tapping the selected choice withdraws it. Each person gets one vote regardless of shop roles. Count eligible votes with no names in the response. Voting never joins the Circle or enables notifications.
 
 Stories uses one reading column on phones, with discovery links alongside it on
-desktop. Discover includes published maker and market organizer posts. Following
-currently follows makers; it does not claim to follow organizers. Circle posts,
+desktop. Discover includes published maker and market organizer posts. Following stays chronological.
+Circle posts,
 pending content, scheduled posts and private videos remain outside Discover.
 Comments, likes, photo viewing, sharing, reporting and moderation keep their
 existing endpoints and ownership rules. Phone actions use icons and nonzero
@@ -51,11 +54,13 @@ A failed like retains its prior state and
 offers a retry; counts come from the server. Infinite loading preserves scope and
 the existing paged Back behavior.
 
-`MARKETPLACE_CUSTOMER_POSTS` defaults to false. Approved maker owners and approved
-organizers can submit public root posts for review. Customers can still comment
-and react. The POST endpoint enforces this restriction independently of the UI.
-Existing circle participation remains available inside circles, and existing
-permalinks are retained. The flag is not a moderation or payment bypass.
+The server checks `MARKETPLACE_CUSTOMER_POSTS` for personal Community posts. It defaults to false until enabled. A completed marketplace sign-in allows ordinary first posts and replies to publish immediately, subject to the chosen author’s current permissions. See [Return visits](return-visits.md) for screening, retry and moderation behavior.
+
+### Rehearse with isolated data
+
+1. Run `npm run build`. Set `BASKET_PREVIEW_FIXTURES=1` and run BasketLandingTest, BasketWatchTest, VideoCommentsTest and CommunityTest. Then run `node scripts/qa/marketplace-basket-watch.mjs`.
+2. Set `PERSONAL_CIRCLE_FIXTURES=1` for PersonalCirclesTest. Run `node scripts/qa/marketplace-personal-circles.mjs`. CirclePollTest checks voting, permission changes and time limits. CommunityPublishingTest checks automatic publication, flagged text and retries.
+3. Check first post, join, request, approval and revocation in separate browser contexts. Use isolated accounts. Circle schema recovery tests and the MySQL baseline remain part of protected validation.
 
 ## Posts from a phone
 
@@ -68,7 +73,7 @@ Open [the private comparison](https://markets-and-makers-walkthroughs.john-colli
 - To reproduce photo recovery, build Vite, set STUDIO_RECOVERY_FIXTURES=1, run php vendor/bin/pest tests/Feature/Marketplace/CommunityTest.php, then run node scripts/qa/marketplace-studio-recovery.mjs. The HTTP suite tests the actual pending post, moderation state and duplicate submissions. Chromium and WebKit send multipart forms with a local image to a loopback fixture server.
 
 - On supported phones, **Camera** opens the rear-camera capture control alongside **Add photo**. The composer prepares camera shots and oversized selected photos locally as upright JPEGs up to 1,280 pixels on the long edge. Makers and organizers can preview or replace the photo before submission. The server still validates the file and stores only the resized pixels with the author’s description.
-- The current tab keeps unfinished text, photo descriptions and choices for up to one day, scoped to the account and shop or market. It encrypts the selected photo in browser storage using a key kept with that tab’s draft. A reload or same-tab sign-in restores the preview and description for the original editor. The photo stays on the device until submission. If the browser loses the stored photo, **Reattach** or **Skip photo** lets the author continue. Removing a photo or receiving a submission receipt clears the corresponding local copy. Replaying the same submission keeps one pending post.
+- The current tab keeps unfinished text, photo descriptions and choices for up to one day, scoped to the account and shop or market. It encrypts the selected photo in browser storage using a key kept with that tab’s draft. A reload or same-tab sign-in restores the preview and description for the original editor. The photo stays on the device until submission. If the browser loses the stored photo, **Reattach** or **Skip photo** lets the author continue. Removing a photo or receiving a submission receipt clears the corresponding local copy. Replaying a submission keeps the original post and publication status.
 - To reproduce photo recovery, build Vite, set STUDIO_RECOVERY_FIXTURES=1, run php vendor/bin/pest tests/Feature/Marketplace/CommunityTest.php, then run node scripts/qa/marketplace-studio-recovery.mjs. The HTTP suite tests the pending post, moderation state and duplicate submissions. Chromium and WebKit verify encrypted local storage, recovery on reload, the missing-photo fallback and the original image bytes in the submitted form.
 - The video editor retains draft details, product tags and release choices for up to one day in the same tab. The draft belongs to one account, shop and video revision. Sign in again if the session expires, then select the same video to continue a partial upload. Saving with a different video releases the unfinished upload and keeps the draft details. Video and thumbnail files stay out of browser storage. Publishing still requires a fresh action and rights confirmation.
 - After recording in Studio, use **Download recording** to keep a local copy before leaving the page. Reattach that copy to resume the draft. Downloading creates no post and uses no upload.

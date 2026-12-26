@@ -7,7 +7,8 @@ This is the product plan for the period between market days. Keep the [invited p
 ## What can already be reused
 
 - The discovery feed mixes creators. Following is chronological. Native clips support playback, comments, sharing, product moments and market links. Watch later, a saved product, a public comment and a maker follow are distinct actions.
-- Community posts, photos and replies have moderation. Approved maker and organizer identities, friends, circles, sharing controls, private alerts and revocable Top 8 shares already exist. A contribution can stay pending or be removed.
+- After a completed marketplace sign-in, eligible posts, photos, comments and replies publish immediately, including the first contribution. The same rule applies to maker and organizer stories and Watch discussions. The shop, organizer, circle, product and video access checks still apply. Sessions that lack a completed sign-in cannot publish immediately.
+- **Posted** confirms publication. **In review** means the contribution stays private pending a decision. Screening checks the text, byline, heading, photo description and poll options for link floods, apparent payment or prize scams, credential requests and direct threats. Moderators see a reason for matches in the current text. Criticism alone does not trigger review. A report on a published entry sends it to **Reported** and leaves it visible until a moderator acts. Retrying a submission preserves its original time and sends no duplicate alerts.
 - Market Passport counts personal milestones for verified pickups, Top 8 makers and saved finds. MarketPerks checks separate event eligibility, funding evidence, commitments and redemption. A regular studio purchase cannot automatically redeem an event benefit.
 - The order-level buy-again question is private. Never republish that answer as a review. The existing card checkout uses Stripe Elements, eligible wallets and a separate eligible merchant Shopify checkout.
 
@@ -71,9 +72,11 @@ Open /community/network/me. New profile setup preselects verified roles and new 
 
 New follows made while discovery and follow sharing are on appear on the profile. Old private follows stay private. Unfollowing removes the entry. Showing a name in messages and a shop’s follower list remains a separate setting. Use View as a visitor to check the result. Blocked profiles and shops must be absent from counts, pages and author links.
 
-For a maker with multiple shops, write an update in the intended shop and select **Also show on my personal profile**. Every post starts unchecked. The original author, shop, review status and thread stay together. Hiding the post on the profile leaves it on the business page. Verify private, pending, withdrawn, unrelated and blocked entries never surface. Personal posts under a matching public name can be hidden individually.
+For a maker with multiple shops, write an update in the intended shop and select **Also show on my personal profile**. Every post starts unchecked. The original author, shop, review status and thread stay together. Hiding the post on the profile leaves it on the business page. Verify private, pending, withdrawn, unrelated and blocked entries never surface. Personal posts under a matching public name can be hidden individually. On touchscreens the post editor opens without activating the text field. Tap the field to type, or use the photo button to open the picker directly.
 
-Run SocialNetworkTest and MarketLifeTest with BASKET_PREVIEW_FIXTURES=1 and MM_PREFERENCE_FIXTURES=1 after building assets. Then run node scripts/qa/marketplace-basket-shopper.mjs and node scripts/qa/marketplace-profile-preferences.mjs in the project. ProfileFollowTest covers separation of public follows from private messaging.
+An interrupted personal profile post keeps the draft text and retry key in the current tab for the original account for up to a day when tab storage is available. Closing the editor keeps the selected photo on the page. After a reload or sign-in, reattach the photo or choose **Skip photo**. A confirmed submission clears the draft, including one held for review.
+
+Run CommunityPublishingTest, SocialNetworkTest and MarketLifeTest with BASKET_PREVIEW_FIXTURES=1 and MM_PREFERENCE_FIXTURES=1 after building assets. Then run node scripts/qa/marketplace-basket-shopper.mjs and node scripts/qa/marketplace-profile-preferences.mjs in the project. ProfileFollowTest covers separation of public follows from private messaging.
 
 ## Saved finds and Top 8
 
@@ -225,7 +228,7 @@ Build Vite and run BasketWatchTest, ClipShopTest, CustomerFavoritesTest, VideoCo
 
 ## Video questions and replies
 
-On a video from a shop you actively own, **Reply as maker** selects that shop. The reply composer shows the question and the public author. You can still select Yourself. Other viewers start with a personal reply. The server checks current authority, blocks, the video edition and the parent again at submission. Only an approved reply can alert the shopper.
+On a video from a shop you actively own, **Reply as maker** selects that shop. The reply composer shows the question and the public author. You can still select Yourself. Other viewers start with a personal reply. The server checks current authority, blocks, the video edition and the parent again at submission. Only a published reply can alert the shopper.
 
 Each unfinished comment or reply keeps its text, public name, author, consent choice and retry key separately in the open page. Close a reply to return to the original comment. **Resume reply** reopens that question’s draft. Leaving or refreshing the page clears drafts. A long video stays in place while sending and offers **Write another** after confirmation.
 
@@ -334,7 +337,7 @@ The order popup, receipt and private review form use the option saved at checkou
 
 Reply opens one public composer under the chosen comment. The maker chooses the shop under Post as. Switching the target or canceling preserves unsent text. The original comment stays visible during composition. Personal names apply only to personal responses.
 
-Answers keep the story as their parent and point to one original comment on that story. Show them in publication order with a link to the question. Only the question author receives the reply alert, once approved. Do not alert the author for a self-reply. Recheck visibility, blocks and shop or organizer access before publication. Removed questions take their answers out of public results. Answers may earn hearts. Only original comments qualify for Top comment.
+Answers keep the story as their parent and point to one original comment on that story. Show them in publication order with a link to the question. Only the question author receives the reply alert, once published. Do not alert the author for a self-reply. Recheck visibility, blocks and shop or organizer access before publication. Removed questions take their answers out of public results. Answers may earn hearts. Only original comments qualify for Top comment.
 
 Build Vite and run CommunityTest.php with ANSWER_CAPTURE=after, then run node scripts/qa/marketplace-comment-answers.mjs for keyboard and touch interactions on the rendered test pages. The feature suite exercises submission, moderation, retries, alerts, photo viewer, page links and blocking.
 
@@ -460,7 +463,7 @@ Build Vite and run MakerTourTest with MAKER_APPEARANCE_FIXTURES=1, then run node
 
 ## Joining a maker circle
 
-Your circles shows memberships, requests and invitations for the shopper's eligible public profiles and shops. Browse circles shows other groups. Moderators see the count of reviewable requests and can act above the circle discussion. Approving membership gives permission to submit a post for moderation. People can disable circle invitation and approval alerts in Community settings. A repeat request or approval keeps the existing state and does not send a duplicate alert.
+Your circles shows memberships, requests and invitations. Browse circles shows other groups. Moderators see the count of reviewable requests and can act above the circle discussion. Members can start discussions. Signed-in people can reply in a public circle without joining. Private discussions and photos require current membership, even for a former member’s own posts. People can disable circle invitation and approval alerts in Community settings. A repeat request or approval keeps the existing state and does not send a duplicate alert.
 
 ## Correcting a pending post
 

@@ -15,6 +15,7 @@ use App\Models\Marketplace\Setting;
 use App\Services\Marketplace\CustomerFavorites;
 use App\Services\Marketplace\CustomerOrders;
 use App\Services\Marketplace\EditorialShopCatalog;
+use App\Services\Marketplace\HomeCommunity;
 use App\Services\Marketplace\HomeProducts;
 use App\Services\Marketplace\HostedShopBag;
 use App\Services\Marketplace\MakerCommunity;
@@ -22,6 +23,7 @@ use App\Services\Marketplace\MakerFollows;
 use App\Services\Marketplace\MarketConnections;
 use App\Services\Marketplace\MarketFollows;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceBrand;
 use App\Services\Marketplace\MarketplaceCheckout;
 use App\Services\Marketplace\MarketplaceFeed;
 use App\Services\Marketplace\MarketplaceNativeCheckout;
@@ -51,11 +53,22 @@ class StorefrontController extends Controller
         [$videos] = $discovery->videos($term, limit: 8, viewer: $identity);
         $markets = $discovery->markets($term, limit: 8);
         $makers = $discovery->makers($term, limit: 8);
+        $community = null;
+        if ($identity && MarketplaceBrand::basket()) {
+            $blocked = Maker::whereIn('id', app(MakerCommunity::class)->blockedShops($identity))
+                ->whereIn('slug', $products->pluck('maker')->merge($makers->pluck('slug')))->pluck('slug')->flip();
+            $products = $products->reject(fn ($card) => $blocked->has($card['maker']));
+            $makers->setCollection($makers->getCollection()->reject(fn ($maker) => $blocked->has($maker->slug)));
+            if ($term === '') {
+                $community = app(HomeCommunity::class)->forMember($identity);
+            }
+        }
         $savedListings = $identity ? DB::table('marketplace_product_preferences')
             ->where(['identity_id' => $identity->id, 'kind' => 'saved'])
             ->whereIn('listing_id', $products->where('kind', 'listing')->pluck('item.id'))->pluck('listing_id') : collect();
 
         return response()->view('marketplace.landing', compact('term', 'identity', 'markets', 'makers', 'videos', 'products', 'savedListings') + [
+            'community' => $community,
             'shopIdentity' => $identity,
             'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($identity),
         ])
