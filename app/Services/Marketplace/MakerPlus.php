@@ -30,7 +30,7 @@ class MakerPlus
 
     public function invitations(): Builder
     {
-        // A revoked owner cannot nominate a shop. A previous trial, even an expired one, closes the request.
+        // Keep past requests for operators, except shops with existing or previous access.
         return DB::table('marketplace_audits as request')
             ->join('marketplace_makers as shop', 'shop.id', '=', 'request.subject_id')
             ->join('marketplace_memberships as member', fn ($join) => $join
@@ -38,6 +38,7 @@ class MakerPlus
             ->join('marketplace_identities as owner', 'owner.id', '=', 'member.identity_id')
             ->leftJoin('maker_plus_trials as trial', 'trial.maker_id', '=', 'shop.id')
             ->where('request.action', 'maker_plus.invite_requested')->whereNull('trial.maker_id')
+            ->whereNotIn('shop.id', app(MakerPlusBilling::class)->paid())
             ->where('shop.status', 'approved')->where('owner.active', true)
             ->where('member.active', true)->where('member.role', 'owner')
             ->groupBy('shop.id', 'shop.name')
@@ -48,7 +49,6 @@ class MakerPlus
     {
         return [
             'requested' => $this->invitations()->whereIn('shop.id', $ids)->get()->keyBy('id'),
-            'trials' => DB::table('maker_plus_trials')->whereIn('maker_id', $ids)->pluck('ends_at', 'maker_id'),
         ];
     }
 
@@ -59,14 +59,14 @@ class MakerPlus
             abort_unless(Identity::where('active', true)->lockForUpdate()->find($member->id)
                 && $shop->memberships()->where('identity_id', $member->id)->where('active', true)
                     ->where('role', 'owner')->lockForUpdate()->first(), 403);
-            if (DB::table('maker_plus_trials')->where('maker_id', $id)->exists()) {
-                return 'This shop has already received its one Maker Plus trial.';
+            if (DB::table('maker_plus_trials')->where('maker_id', $id)->exists() || app(MakerPlusAccess::class)->active($id)) {
+                return 'Open Maker Plus to check your subscription.';
             }
             if (! $this->invitations()->where('shop.id', $id)->exists()) {
                 Audit::create(['action' => 'maker_plus.invite_requested', 'subject_id' => $id, 'identity_id' => $member->id]);
             }
 
-            return 'Invitation requested for '.$shop->name.'. Your trial has not started.';
+            return 'Invitation requested for '.$shop->name.'. No subscription has started.';
         });
     }
 
@@ -96,15 +96,6 @@ class MakerPlus
         return $this->promoted()
             ->join('marketplace_alert_subscriptions as subscription', 'subscription.maker_id', '=', 'maker.id')
             ->where('subscription.identity_id', $member);
-    }
-
-    public function grant(int $maker): bool
-    {
-        abort_unless($this->digestReady(), 409, 'Market Monday must be ready before a trial can start.');
-
-        return (bool) DB::table('maker_plus_trials')->insertOrIgnore([
-            'maker_id' => $maker, 'started_at' => now(), 'ends_at' => now()->addDays(PilotPolicy::current()['trial_days']),
-        ]);
     }
 
     /** Call inside the transaction that edits the date. Turning texts off never needs verification. */

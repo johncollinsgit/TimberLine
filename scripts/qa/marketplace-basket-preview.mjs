@@ -110,10 +110,13 @@ async function check(engine) {
                     await page.locator('[data-slide=discover]').waitFor();
                     await search.clear();
                     const films = page.locator('.mb-film');
-                    assert.equal(await films.count(), 4, message + ' craft films');
-                    for (const [index, id] of ['markets', 'community', 'discover'].entries()) {
-                        await page.locator('.mb-film-dot').nth((index + 2) % 4).tap();
+                    assert.equal(await films.count(), 5, message + ' local market films');
+                    for (const [index, id] of ['markets', 'clips', 'community', 'discover'].entries()) {
+                        await page.locator('.mb-film-dot').nth((index + 2) % 5).tap();
                         await page.locator('[data-slide=' + id + ']').waitFor();
+                        const place = await page.locator('.mb-slide:visible .mb-film-place').boundingBox();
+                        const gap = place.y - before.y - before.height;
+                        assert.ok(gap >= 0 && gap <= 16, message + ' location separated from search');
                         assert.equal(await page.locator('.mb-slide:visible').count(), 1, message + ' multiple actions');
                         assert.deepEqual(await ribbon.boundingBox(), before, message + ' search shifted');
                     }

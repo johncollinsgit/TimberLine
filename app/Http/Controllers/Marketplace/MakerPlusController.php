@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\Marketplace;
 
-use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
+use App\Services\Marketplace\MakerMarketNotes;
 use App\Services\Marketplace\MakerPlus;
 use App\Services\Marketplace\MakerPlusAccess;
 use App\Services\Marketplace\MakerPlusBilling;
@@ -143,16 +143,6 @@ class MakerPlusController
         })->with('status', $status);
     }
 
-    public function start(Request $request, int $id, MakerPlusAccess $access)
-    {
-        abort_if($request->attributes->has('studio_maker'), 403);
-        $owner = $this->member($request);
-        $request->validate(['days' => 'required|integer|min:1', 'price' => 'required|integer|min:1']);
-        $started = $access->start($owner, $id, $request->integer('days'), $request->integer('price'));
-
-        return to_route('marketplace.public.plus.workspace', $id)->with('plus_started', $started);
-    }
-
     public function workspace(Request $request, int $id, MakerPlusFilms $library, MakerPlusAccess $access, MakerPlusBilling $subscriptions)
     {
         abort_if($request->attributes->has('studio_maker'), 403);
@@ -167,13 +157,18 @@ class MakerPlusController
         $saves = DB::table('marketplace_saved_events')->whereIn('market_id', $events->pluck('market_id'))->groupBy('market_id')->selectRaw('market_id, count(*) as total')->pluck('total', 'market_id');
         $counts = DB::table('marketplace_alert_deliveries')->whereJsonContains('maker_ids', $id)->groupBy('state')->selectRaw('state, count(*) as total')->pluck('total', 'state');
 
+        $planner = $eligible && ! in_array($request->query('tool'), ['booth', 'kit'], true)
+            ? app(MakerPlusPlanner::class)->workspace($maker) : null;
+
         return response()->view('marketplace.plus.workspace', [
             ...compact('maker', 'trial', 'events', 'featured', 'saves', 'counts', 'eligible', 'billing', 'policy'),
-            'planner' => $eligible && ! in_array($request->query('tool'), ['booth', 'kit'], true) ? app(MakerPlusPlanner::class)->workspace($maker) : null,
+            'planner' => $planner,
+            'noteDates' => $planner ? app(MakerMarketNotes::class)->links($owner,
+                $planner['tracking']->concat($planner['matches']->items())->pluck('market'), true) : [],
             'digestReady' => $this->plus->digestReady(),
             'activeTrial' => $trial && now()->gte($trial->started_at) && now()->lt($trial->ends_at),
             'hasFilms' => (bool) $library->catalog(),
-            'requested' => ! $trial && $this->plus->invitations()->where('shop.id', $id)->exists(),
+            'requested' => ! $eligible && ! $trial && $this->plus->invitations()->where('shop.id', $id)->exists(),
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -194,23 +189,6 @@ class MakerPlusController
         DB::table('maker_plus_appearances')->insertOrIgnore($key);
 
         return back()->with('status', 'Appearance selected for the next eligible Market Monday email.');
-    }
-
-    public function grant(Request $request, int $id)
-    {
-        $request->validate(['digest_confirmed' => 'accepted']);
-        $started = DB::transaction(function () use ($request, $id) {
-            Maker::where('status', 'approved')->lockForUpdate()->findOrFail($id);
-            if ($this->plus->grant($id)) {
-                Audit::create(['actor_user_id' => $request->user()->id, 'action' => 'maker_plus.trial_started', 'subject_id' => $id, 'details' => ['days' => 30, 'charge' => 0]]);
-
-                return true;
-            }
-
-            return false;
-        });
-
-        return back()->with('status', $started ? 'Founding trial started. No card or automatic charge.' : 'This shop has already received its one trial.');
     }
 
     public function unsubscribe(Request $request, int $member)

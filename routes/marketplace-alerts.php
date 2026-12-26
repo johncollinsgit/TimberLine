@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Marketplace\MakerMarketNotesController;
 use App\Http\Controllers\Marketplace\MakerPlusBillingController;
 use App\Http\Controllers\Marketplace\MakerPlusController;
 use App\Http\Controllers\Marketplace\MakerPlusEntryController;
@@ -19,9 +20,12 @@ Route::post('/organizer/maker-plus-invite', MakerPlusOrganizerInviteController::
     ->middleware('throttle:15,1,mm-organizer-plus')->name('plus.organizer-invite');
 
 Route::controller(MakerPlusController::class)->middleware('throttle:50,1,mm-event-alerts')->name('plus.')->group(function () {
-    Route::post('/maker/{id}/plus/start', 'start')->whereNumber('id')->name('start');
     Route::post('/maker/{id}/plus/checkout', [MakerPlusBillingController::class, 'checkout'])->whereNumber('id')->name('checkout');
     Route::post('/maker/{id}/plus/portal', [MakerPlusBillingController::class, 'portal'])->whereNumber('id')->name('portal');
+    Route::get('/maker/{id}/market-notes', [MakerMarketNotesController::class, 'index'])->whereNumber('id')->name('notes');
+    Route::get('/maker/{id}/market-notes/mine', [MakerMarketNotesController::class, 'mine'])->whereNumber('id')->name('notes.mine');
+    Route::match(['post', 'delete'], '/maker/{id}/market-notes/{market}', [MakerMarketNotesController::class, 'save'])
+        ->whereNumber(['id', 'market'])->middleware('throttle:15,1,mm-market-notes')->name('notes.save');
     Route::post('/maker/{id}/opportunities/preferences', [MakerPlusPlannerController::class, 'preferences'])->whereNumber('id')->name('planner.preferences');
     Route::post('/maker/{id}/opportunities/{market}', [MakerPlusPlannerController::class, 'track'])->whereNumber(['id', 'market'])->name('planner.track');
     Route::get('/maker/{id}/opportunities/{market}/reminders.ics', [MakerPlusPlannerController::class, 'calendar'])->whereNumber(['id', 'market'])->name('planner.calendar');

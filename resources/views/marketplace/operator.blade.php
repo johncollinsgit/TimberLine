@@ -42,7 +42,7 @@
 @unless($makerReview)
 <section class="panel" id="plus-requests">
     <h2>Maker Plus invitation requests</h2>
-    <p>Review the shop before starting a trial. Requesting an invitation never starts the {{ \App\Services\Marketplace\PilotPolicy::current()['trial_days'] }} days.</p>
+    <p>Shop owners subscribe in Maker Plus. Requesting an invitation does not start billing.</p>
     @forelse($plusRequests as $shop)
         <p><a class="text-link" href="{{ route('marketplace.operator.maker.detail',$shop->id) }}#maker-plus">{{ $shop->name }}</a>
             · Requested {{ \Illuminate\Support\Carbon::parse($shop->requested_at)->format('M j, Y') }}</p>
@@ -51,7 +51,7 @@
     {{ $plusRequests->links() }}
     @if($plusOrganizerRequests->total())
         <h3 id="plus-organizers">Organizer requests</h3>
-        <p>These organizers asked about Maker Plus for their markets. Each shop owner requests their own trial.</p>
+        <p>These organizers asked about Maker Plus. Each shop chooses whether to subscribe.</p>
         @foreach($plusOrganizerRequests as $event)
             <p><strong>{{ $event->name }}</strong> · {{ $event->dateLabel() }}<br>
                 {{ $event->requester }} · Requested {{ $event->requested_at->format('M j, Y') }}</p>

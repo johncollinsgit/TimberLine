@@ -324,7 +324,6 @@ Route::middleware(['auth', MarketplaceAppHost::class])->prefix('marketplace')->n
 Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('marketplace/operations')->name('marketplace.operator.')->group(function (): void {
     Route::match(['get', 'post'], '/series', [\App\Http\Controllers\Marketplace\MarketSeriesController::class, 'team'])
         ->middleware('throttle:60,1,mm-series-team')->name('series');
-    Route::post('/makers/{id}/plus-trial', [\App\Http\Controllers\Marketplace\MakerPlusController::class, 'grant'])->whereNumber('id')->name('plus.grant');
     require __DIR__.'/marketplace-label-operations.php';
     Route::match(['get', 'post'], '/markets/{marketId}/design', [\App\Http\Controllers\Marketplace\MarketBrandController::class, 'operator'])
         ->whereNumber('marketId')->middleware('throttle:45,1,mm-admin-design')->name('markets.design');

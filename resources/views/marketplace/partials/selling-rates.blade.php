@@ -11,7 +11,7 @@
     <div>
         <h3>Maker Plus</h3>
         <p>{{ '$'.number_format($policy['plus_cents'] / 100, $policy['plus_cents'] % 100 ? 2 : 0) }} per shop per month, plus applicable tax</p>
-        <p>Approved shop owners can start a free <span>{{ $policy['trial_days'] }}-day trial.</span> No card or automatic charge.</p>
+        <p>Optional for approved shops. Cancel anytime.</p>
     </div>
     <a class="button secondary" href="{{ route('marketplace.public.plus.entry') }}">Explore Maker Plus</a>
 </aside>

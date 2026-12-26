@@ -34,8 +34,8 @@
         <div class="mp-actions">
             <a class="mp-discover" data-mp-discover href="{{ $first['discover'] }}">Discover Maker Plus</a>
             @if($forShop)
-                @if($pending && !$trial)<strong>Invitation requested · You can start now.</strong>@endif
-                <a class="mp-request" href="{{ route('marketplace.public.plus.workspace', $shop->id) }}">{{ $trial ? 'Open Maker Plus' : 'Try Maker Plus free' }}</a>
+                @if($pending && !$plusActive)<strong>Invitation requested</strong>@endif
+                <a class="mp-request" href="{{ route('marketplace.public.plus.workspace', $shop->id) }}">{{ $plusActive ? 'Open Maker Plus' : 'Explore Maker Plus' }}</a>
             @elseif($available->isEmpty())
                 <strong>Invitation requested</strong>
                 <small>The market team has your request. Each maker chooses whether to join.</small>

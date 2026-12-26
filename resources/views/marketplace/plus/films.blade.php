@@ -44,17 +44,15 @@
             @endunless
             @include('marketplace.plus.benefits')
             @foreach($shops as $shop)
-                @if(in_array($shop->id, $activeIds, true) && (!$trials->has($shop->id) || now()->gte($trials[$shop->id])))
+                @if(in_array($shop->id, $activeIds, true))
                     <p>{{ $shop->name }} · Maker Plus active</p>
-                @elseif($trials->has($shop->id))
-                    <p><strong>{{ $shop->name }}</strong> · Your trial {{ now()->lt($trials[$shop->id]) ? 'ends' : 'ended' }} {{ \Illuminate\Support\Carbon::parse($trials[$shop->id])->format('M j, Y') }}.</p>
-                @else
-                    @include('marketplace.plus.invitation', ['pending'=>$requested->has($shop->id)])
+                @elseif($requested->has($shop->id))
+                    <p>{{ $shop->name }} · Invitation requested</p>
                 @endif
-                <a class="text-link" href="{{ route('marketplace.public.plus.workspace', $shop->id) }}">{{ $shop->name }} · Open Maker Plus</a>
+                <a class="button secondary" href="{{ route('marketplace.public.plus.workspace', $shop->id) }}">{{ $shop->name }} · Open Maker Plus</a>
             @endforeach
             @if($organizes)
-                <p>Organizing a market? Ask approved shop owners to open <strong>Promote your shop</strong> to start their own free trial.</p>
+                <p>Share Maker Plus with your market. Shop owners choose whether to subscribe.</p>
                 <a class="text-link" href="{{ route('marketplace.public.organizer.dashboard') }}">Market dashboard</a>
             @endif
         </section>

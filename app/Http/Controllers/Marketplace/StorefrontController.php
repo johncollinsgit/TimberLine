@@ -123,7 +123,8 @@ class StorefrontController extends Controller
             $localAd = ! $following && $firstPage && $posts->isNotEmpty()
                 ? app(\App\Services\Marketplace\MarketplaceLocalAds::class)->placement($request) : null;
             $authors = $identity ? app(\App\Services\Marketplace\CommunityAuthors::class)->postChoices($identity) : collect();
-            $response = response()->view('marketplace.stories', $data + compact('makers', 'marketSuggestions', 'localAd', 'authors', 'starting', 'near', 'firstPage', 'hasTown', 'hasLocalMakers', 'newNearby'));
+            $nearbyShoppers = app(\App\Services\Marketplace\CommunityPeople::class)->nearby($identity);
+            $response = response()->view('marketplace.stories', $data + compact('makers', 'marketSuggestions', 'localAd', 'authors', 'starting', 'near', 'firstPage', 'hasTown', 'hasLocalMakers', 'newNearby', 'nearbyShoppers'));
         }
 
         return $response->header('Cache-Control', 'private, no-store')->header('Vary', 'Accept');

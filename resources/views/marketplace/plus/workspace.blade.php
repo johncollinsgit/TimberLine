@@ -2,6 +2,7 @@
 @section('title', 'Maker Plus · '.$maker->name)
 @push('head')
     <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=2">
+    @if($eligible) @vite(['resources/css/marketplace-maker-notes.css', 'resources/js/marketplace-maker-notes.js']) @endif
 @endpush
 @section('content')
 @php
@@ -12,6 +13,7 @@
     $paid = $eligible && !$activeTrial;
     $tool = in_array(request('tool'), ['tracker', 'booth', 'kit'], true) ? request('tool') : 'markets';
     $ending = $billing['cancel_at_period_end'];
+    $showOffer = !$eligible && ($billing['can_checkout'] || (!$trial && in_array($billing['status'], [null,'expired','canceled'], true)));
 @endphp
 <div class="page-shell mplus" data-plus-shop="{{ $maker->id }}">
     <div class="mplus-top">
@@ -21,7 +23,7 @@
         </a>
         @if($activeTrial)
             <details class="mplus-status">
-                <summary>@if(session('plus_started'))<span role="status" class="sr-only">Trial started</span>@endif Free until {{ \Illuminate\Support\Carbon::parse($trial->ends_at)->timezone('America/New_York')->format('M j') }} @include('marketplace.partials.maker-glyph', ['glyph'=>'down'])</summary>
+                <summary>Access until {{ $date($trial->ends_at) }} @include('marketplace.partials.maker-glyph', ['glyph'=>'down'])</summary>
                 <p>{{ $price }}/month plus applicable tax if you continue. No automatic charge.</p>
             </details>
         @elseif($paid)
@@ -33,23 +35,29 @@
             </details>
         @endif
     </div>
-    @if(!$eligible && (!$trial || $billing['can_checkout']))
+    @if($showOffer)
         <section class="mplus-offer" aria-labelledby="plus-title">
             <div class="mplus-photo"><img src="/images/marketplace/welcome/market.webp" alt="" fetchpriority="high">
                 <span class="mplus-badge">@include('marketplace.partials.maker-glyph', ['glyph'=>'star']) Maker Plus</span>
             </div>
             <div class="mplus-copy">
-                @include('marketplace.plus.offer', ['renew' => (bool) $trial])
-                @if($trial)
+                @include('marketplace.plus.offer', ['renew' => $trial || $billing['status']])
+                @if($billing['can_checkout'])
                     <form class="mplus-start" action="{{ route('marketplace.public.plus.checkout', $maker->id) }}" method="post">
                         @csrf
                         <button type="submit" class="button" name="billing_consent" value="yes">{{ $billing['status'] === 'checkout' ? 'Resume checkout' : 'Continue to Stripe' }}</button>
                     </form>
                     <p class="mplus-hint">Renews monthly after you confirm on Stripe.<br>Cancel anytime in Manage billing.</p>
                 @else
-                    @if($requested)<p class="mplus-hint">Invitation requested · You can start now.</p>@endif
-                    @include('marketplace.plus.start', ['shop' => $maker])
-                    <p class="mplus-hint">No card or automatic charge.</p>
+                    @if($requested)
+                        <p class="mplus-hint" role="status">Invitation requested</p>
+                    @else
+                        <form class="mplus-start" action="{{ route('marketplace.public.plus.invite', $maker->id) }}" method="post">
+                            @csrf
+                            <button type="submit" class="button">Request an invite</button>
+                        </form>
+                    @endif
+                    <p class="mplus-hint">Plus signup is paused. You can still apply for free.</p>
                 @endif
             </div>
         </section>
@@ -59,8 +67,8 @@
             <h1>Maker Plus</h1>
             @if($paid && $ending)<span class="mplus-pill">Ends {{ $date($billing['paid_through']) }}</span>@endif
         </div>
-        @if(!$eligible && now()->lt($trial->started_at))
-            <p>Your trial starts {{ $date($trial->started_at) }}.</p>
+        @if(!$eligible && $trial && now()->lt($trial->started_at))
+            <p>Your access starts {{ $date($trial->started_at) }}.</p>
         @elseif(!$eligible)
             <section class="mplus-renew">
                 @if($billing['can_manage'])
@@ -72,7 +80,7 @@
                     <p>Check your status before paying again. Only the owner who started checkout can manage billing.</p>
                     <a class="button secondary" href="{{ $workspace }}">Check status</a>
                 @else
-                    <h2>Trial ended {{ $date($trial->ends_at) }}</h2>
+                    @if($trial)<h2>Access ended {{ $date($trial->ends_at) }}</h2>@endif
                     <p>Plus signup is paused. You can still apply for free.</p>
                     <a class="button" href="{{ $finder }}">Find an event</a>
                 @endif
@@ -90,6 +98,13 @@
             @if($tool === 'booth')
                 <section id="booth">@include('marketplace.plus.earnings')</section>
             @elseif($tool !== 'kit')
+                @if($tool === 'markets')
+                    <a class="mn-explore" href="{{ route('marketplace.public.plus.notes', $maker->id) }}">
+                        @include('marketplace.plus.tool-icon', ['icon'=>'notes'])
+                        <strong>What makers say</strong>
+                        @include('marketplace.partials.maker-glyph', ['glyph'=>'next'])
+                    </a>
+                @endif
                 @include('marketplace.plus.planner')
             @endif
         @endif
@@ -125,7 +140,7 @@
         </section>
     @endif
     <div class="mplus-links">
-        @if(!$eligible && (!$trial || $billing['can_checkout']))<a href="{{ $finder }}">Browse free events</a>@endif
+        @if($showOffer)<a href="{{ $finder }}">Browse free events</a>@endif
         @if($hasFilms)<a href="{{ route('marketplace.public.plus.films') }}">Maker Plus Clips</a>@endif
     </div>
 </div>

@@ -18,9 +18,23 @@ The discovery pages use Georgia for headings and DM Sans for interface text. Kee
 
 ### Home and Circles
 
-The guest banner highlights local shopping, following makers, planning a market visit and joining the community. Each message focuses on an action people can take. The film changes every five seconds. Search, My orders and Saved finds stay in place. Visitors can pause, swipe, choose a scene or use the arrow keys. The search field keeps its own arrow keys. Reduced motion and Data Saver start on a still frame. Playback pauses when the tab is hidden, the banner scrolls off screen or the visitor focuses on a link or the search field.
+The guest banner rotates through five market days, one every five seconds. The town sits directly below Search, My orders and Saved finds. It identifies the footage. A shopper chooses pickup or shipping from the options offered for each item at checkout. The current market calendar remains the source for upcoming dates.
 
-The silent films and WebP posters live in `public/images/marketplace/films`. Phones in portrait use 600 × 900 cuts. Wider screens use landscape cuts. The browser requests each video as its scene becomes active. The films illustrate the crafts and do not represent specific sellers. See the [Pexels license](https://www.pexels.com/license/).
+Visitors can pause, swipe, choose a scene or use the arrow keys. Search preserves text and the caret. Reduced motion and Data Saver start on a still frame. Playback pauses in a hidden tab, off screen and while using search or a featured action.
+
+John supplied these market-day recordings. The silent films and WebP posters live in `public/images/marketplace/films`. Each scene loads one MP4 when active, either a 770 × 1370 portrait cut or a 1440 × 810 landscape cut. Keep audio, location metadata and original camera files out of the published assets.
+
+| Town | Film | Destination |
+| --- | --- | --- |
+| Travelers Rest, SC | `travelers-rest` | Shop |
+| Greenville, SC | `greenville` | Makers |
+| Anderson, SC | `anderson` | Markets |
+| Saluda, NC | `saluda` | Clips |
+| Banner Elk, NC | `banner-elk` | Community |
+
+### Previous craft films
+
+The original files remain available for older cached pages under the [Pexels license](https://www.pexels.com/license/).
 
 | Scene | Footage | Destination |
 | --- | --- | --- |

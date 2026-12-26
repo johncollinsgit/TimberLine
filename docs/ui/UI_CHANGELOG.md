@@ -1,12 +1,20 @@
 ## Markets & Makers · Maker Plus · December 26, 2026
 
-Approved owners can choose a shop and start 30 days free. Markets, Tracker, Costs and Booth kit use illustrated tabs. Owners can find vendor deadlines, import reminders, track applications privately and prepare for confirmed market dates. The offer shows $5 per shop per month plus applicable tax. No card is required for a trial. Paid enrollment has a separate release switch. Public listings, applications and verified role badges remain free.
+Approved owners can choose a shop and subscribe for $5 per month plus applicable tax when paid enrollment opens. Existing access continues until its promised end date. The calendar, application links and verified badges remain free.
+
+**What makers say** opens dated vendor highlights from the event finder and Maker Plus planner. Owners can search by market, town or shop, read a note without leaving their results and contribute tips from a past booth. Only active Plus shops can read other makers’ notes.
 
 ## Markets & Makers · Community first · December 26, 2026
 
 Visitors can explore Community or shop from the new watercolor banner. Members see recent conversations, a New post button and a compact search area with My orders and Saved finds. Watch, Clips and Live have direct navigation. Returning from a Clip restores the original Home card.
 
 Shoppers can start public and private Circles, post as themselves and add polls. Verified members can comment, react and vote in public personal Circles before joining. Private discussions require approval. Authors see Posted or In review. A profile draft survives an interrupted sign-in in the same tab for the same account.
+
+## Markets & Makers · Local market days · December 26, 2026
+
+Five market scenes replace the craft demonstrations. Each town appears under the search and account shortcuts. Visitors can shop, follow makers, plan a visit, watch Clips or enter Community. The first slide introduces pickup and shipping.
+
+Meet local shoppers shows up to three nearby people in the left column or below the first story on phones. A portrait opens that person's profile. Find people opens the full directory.
 
 ## Markets & Makers · Find people · December 26, 2026
 

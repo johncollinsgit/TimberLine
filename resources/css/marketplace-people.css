@@ -72,3 +72,40 @@
 @media(max-width:355px) {
     html[data-basket-preview] .stories-main .stories-filter:has(.stories-people-tab) a {font-size:.76rem;padding-inline:0}
 }
+
+.stories-shoppers {
+    border-top:1px solid var(--mb-line,#dddcd2); margin-top:12px; padding:18px 8px 4px;
+    display:grid; gap:10px; min-width:0;
+}
+.stories-shoppers h2 {margin:0;font:700 20px/1.15 var(--market-display);text-wrap:balance}
+.stories-shoppers .shopper-scene {width:100%;height:94px;object-fit:cover;border-radius:13px}
+.shopper-list {display:grid;gap:2px;min-width:0}
+.stories-shoppers .shopper-list a {
+    display:flex;min-width:0;gap:10px;align-items:center;color:inherit;
+    padding:5px 0;text-decoration:none;border-radius:12px;
+}
+.stories-shoppers .shopper-list a:hover {background:#ecf0e7}
+.stories-shoppers .craft-avatar {width:42px;height:42px;flex:none;object-fit:cover;border-radius:50%}
+.stories-shoppers .craft-initial {display:grid;place-items:center;background:#e6ecdf;color:#244934}
+.shopper-list a > span:last-child {min-width:0}
+.stories-shoppers :is(strong,small) {display:block;font:650 15px/1.35 var(--sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stories-shoppers small {color:#596553;font-size:13px;font-weight:450}
+.stories-shoppers .stories-find-people {
+    display:flex;gap:8px;justify-content:center;align-items:center;min-height:44px;
+    border-radius:99px;color:#234633;background:#e7ede2;padding:8px 12px;
+    font:650 14px/1.2 var(--sans);text-decoration:none;
+}
+.stories-shoppers .stories-find-people svg {width:20px;height:20px}
+.stories-shoppers .stories-find-people:hover {background:#d7e3d1}
+@media(max-width:1000px) {
+    .stories-stream .stories-shoppers {
+        margin:14px 0;padding:14px;gap:12px;
+        background:#fffefb;border:1px solid var(--mb-line,#dddcd2);border-radius:18px;
+    }
+    .stories-shoppers .shopper-list {display:flex;gap:6px;justify-content:space-evenly}
+    .stories-shoppers .shopper-list a {flex:1 1 0;max-width:136px;flex-direction:column;text-align:center;gap:6px}
+    .shopper-list a > span:last-child {max-width:100%}
+    .stories-shoppers .craft-avatar {width:58px;height:58px}
+    .stories-shoppers strong {font-size:14px;white-space:normal;overflow-wrap:anywhere}
+    .stories-shoppers small {font-size:12px}
+}

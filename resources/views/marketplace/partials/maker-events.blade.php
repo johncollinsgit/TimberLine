@@ -1,4 +1,7 @@
 <section data-mm-pane class="me-finder" id="markets" aria-labelledby="me-title" data-event-finder>
+    @if($plusOwner ?? false)
+        @vite(['resources/css/marketplace-maker-notes.css', 'resources/js/marketplace-maker-notes.js'])
+    @endif
     @if(isset($pickupProduct))
         <div class="me-pickup-return">
             <p>Pickup for <strong>{{ $pickupProduct->title }}{{ $pickupProduct->variant_label ? ' · '.$pickupProduct->variant_label : '' }}</strong></p>
@@ -20,6 +23,9 @@
                 <nav aria-label="Market tools">
                     @if($canPlanMarkets)
                         <a href="{{ route('marketplace.public.applications.details', $maker->id) }}">Application details</a>
+                        @if($canContribute ?? false)
+                            <a href="{{ route('marketplace.public.plus.notes.mine', $maker->id) }}">Share a market note</a>
+                        @endif
                     @endif
                     @if($maker->status === 'approved')
                     <a href="?tab=booth-fees">Maker desk &amp; booth fees</a>
@@ -34,7 +40,7 @@
         <div data-event-controls class="me-controls" hidden>
             <label class="me-search">
                 @include('marketplace.partials.icon', ['name'=>'search'])
-                <input type="search" data-event-search placeholder="Market, city or month" aria-label="Search by market, city or month" autocomplete="off">
+                <input type="search" data-event-search placeholder="Market or city" aria-label="Search by market, city or month" autocomplete="off">
             </label>
             <button type="button" data-event-mine aria-pressed="false">My events</button>
             <span role="status" class="sr-only" data-event-count></span>
@@ -48,11 +54,19 @@
         </div>
     @endif
     @if($plusOwner ?? false)
+        <div class="mn-strip">
         <a class="me-plus-entry" href="{{ route('marketplace.public.plus.workspace', $maker->id) }}">
             @include('marketplace.partials.maker-glyph',['glyph'=>'star'])
-            <span><strong>Maker Plus</strong> · {{ $plusActive ? 'Your matches & tracker' : 'Booth fees & deadlines' }}</span>
+            <span><strong>Maker Plus</strong> · {{ $plusActive ? 'Planner & tracker' : 'Fees & deadlines' }}</span>
             <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>
         </a>
+        <div class="mn-shortcuts">
+            @include('marketplace.plus.notes-link', ['unlocked'=>$plusActive, 'noteEvent'=>null])
+            @if($canContribute ?? false)
+                <a class="mn-link" href="{{ route('marketplace.public.plus.notes.mine', $maker->id) }}">Add a note</a>
+            @endif
+        </div>
+        </div>
         <style>.me-finder .me-plus-entry{display:flex;align-items:center;gap:.62rem;margin:.65rem 0;padding:.7rem .85rem;min-height:46px;color:#264d37;background:#eef2e7;border-radius:.85rem;font-size:.92rem;text-decoration:none}.me-plus-entry span{flex:1}.me-plus-entry svg{flex:none}.me-plus-entry:hover{background:#e5ebdb}</style>
     @endif
     <div class="me-grid">

@@ -4527,6 +4527,20 @@ CREATE TABLE `landlord_prospects` (
   CONSTRAINT `landlord_prospects_created_by_user_id_foreign` FOREIGN KEY (`created_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `maker_market_notes`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `maker_market_notes` (
+  `market_id` bigint unsigned NOT NULL,
+  `maker_id` bigint unsigned NOT NULL,
+  `identity_id` bigint unsigned NOT NULL,
+  `edition` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `choices` json NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`maker_id`,`market_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `maker_plus_appearances`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -16369,3 +16383,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (411,'2026_12_22_01
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (412,'2026_12_26_100000_add_marketplace_personal_circles',100);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (413,'2026_12_26_100100_add_marketplace_circle_polls',100);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (414,'2026_12_26_100300_create_maker_plus_subscriptions',101);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (415,'2026_12_26_150000_create_maker_market_notes',102);

@@ -3,6 +3,7 @@
 namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\Identity;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -36,12 +37,12 @@ final class CommunityPeople
         return $labels;
     }
 
-    public function directory(Identity $viewer, array $filters): array
+    private function selection(Identity $viewer, array $filters): ?array
     {
         $mine = $this->social->discoverablePeople($viewer)->where('p.identity_id', $viewer->id)
             ->first(['p.public_name', 'p.showcase']);
         if (! $mine || ! trim($mine->public_name)) {
-            return ['directory' => null];
+            return null;
         }
 
         $enabled = ShopperShowcase::enabled();
@@ -80,6 +81,35 @@ final class CommunityPeople
         if ($local !== '') {
             $query->orderByRaw("case when $place = ? then 0 else 1 end", [$local]);
         }
+
+        return [$query, $location, $areas, $area, $search];
+    }
+
+    /** Show only public profiles in the same area. A purchase is never a signal. */
+    public function nearby(?Identity $viewer): Collection
+    {
+        if (! $viewer || ! ShopperShowcase::enabled() || ! ($selection = $this->selection($viewer, []))) {
+            return collect();
+        }
+        [$query, $location] = $selection;
+
+        return $query->whereNotExists(fn ($links) => $links->selectRaw('1')->from('marketplace_friendships as f')
+            ->where('f.actor_kind', 'person')
+            ->where(fn ($q) => $q->where('f.accepted', true)->orWhereNotNull('f.requested_by'))
+            ->where(fn ($q) => $q->where(fn ($pair) => $pair->where('f.low_id', $viewer->id)->whereColumn('f.high_id', 'p.identity_id'))
+                ->orWhere(fn ($pair) => $pair->where('f.high_id', $viewer->id)->whereColumn('f.low_id', 'p.identity_id'))))
+            ->orderByRaw('case when p.public_portrait is null then 1 else 0 end')
+            ->orderBy('p.public_name')->orderBy('p.identity_id')->limit(3)
+            ->get(['p.identity_id', 'p.public_name', 'p.public_portrait', DB::raw("$location as town")]);
+    }
+
+    public function directory(Identity $viewer, array $filters): array
+    {
+        $selection = $this->selection($viewer, $filters);
+        if (! $selection) {
+            return ['directory' => null];
+        }
+        [$query, $location, $areas, $area, $search] = $selection;
         $directory = $query->orderBy('p.public_name')->orderBy('p.identity_id')
             ->simplePaginate(12, ['p.identity_id', DB::raw("$location as town")])
             ->appends(['area' => $area, 'q' => $search === '' ? null : $search]);

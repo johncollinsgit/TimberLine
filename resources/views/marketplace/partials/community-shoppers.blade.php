@@ -1,0 +1,18 @@
+<section class="stories-shoppers" aria-labelledby="meet-shoppers" @if($nearbyShoppers->isNotEmpty()) data-nearby-shoppers @endif>
+    <h2 id="meet-shoppers">Meet local shoppers</h2>
+    @if($nearbyShoppers->isNotEmpty())
+        <div class="shopper-list">
+            @foreach($nearbyShoppers as $profile)
+                <a href="{{ route('marketplace.public.social.profile', ['person', $profile->identity_id]) }}">
+                    @include('marketplace.social.circle-avatar', ['label' => $profile->public_name])
+                    <span><strong>{{ $profile->public_name }}</strong><small>{{ $profile->town }}</small></span>
+                </a>
+            @endforeach
+        </div>
+    @else
+        <img class="shopper-scene" src="/images/marketplace/films/anderson.webp" width="480" height="200" alt="" loading="lazy">
+    @endif
+    <a class="stories-find-people" href="{{ route('marketplace.public.community.people') }}">
+        @include('marketplace.partials.maker-glyph', ['glyph'=>'customers']) Find people
+    </a>
+</section>

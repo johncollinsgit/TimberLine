@@ -65,7 +65,7 @@ test('each dashboard offers one muted player and the correct Plus action for the
         $page = $this->get($url)->assertOk()->assertSee('data-plus-feature')
             ->assertSee('Private lesson 91')->assertSee('Private lesson 110')
             ->assertSee('Discover Maker Plus')->assertSee('href="'.$this->films.'?start=', false)
-            ->assertSee($role === 'maker' ? 'Try Maker Plus free' : 'Request an invite')->assertDontSee('catalog.json')->assertDontSee('maker-plus/91.mp4');
+            ->assertSee($role === 'maker' ? 'Explore Maker Plus' : 'Request an invite')->assertDontSee('catalog.json')->assertDontSee('maker-plus/91.mp4');
         if ($role === 'maker') {
             $page->assertSee('href="'.$this->workspace.'"', false)->assertDontSee($this->invite)
                 ->assertDontSee($organizerInvite);
@@ -173,9 +173,9 @@ test('guests, shoppers, non-owners, unapproved shops and pending organizers cann
 
 test('an approved owner can play, seek and read captions, but stale links and revoked access fail closed', function () {
     $this->withSession($this->sessionId)->get($this->marketHost.'/advertising')->assertOk()->assertSee('/maker-plus/films');
-    $this->get($this->workspace)->assertOk()->assertSee('/maker-plus/films')->assertSee('Start 30 days free');
+    $this->get($this->workspace)->assertOk()->assertSee('/maker-plus/films')->assertSee('Request an invite')->assertDontSee('days free');
     $gallery = $this->get($this->films)->assertOk()->assertSee('Private lesson 91')->assertSee('Private lesson 110')
-        ->assertSee('Start 30 days free')->assertDontSee('catalog.json')->assertDontSee('/storage/')
+        ->assertSee('Open Maker Plus')->assertDontSee('days free')->assertDontSee('catalog.json')->assertDontSee('/storage/')
         ->assertSee('Market Monday')->assertSee('printable QR sign')->assertSee('break-even calculator')
         ->assertHeader('Cache-Control', 'max-age=0, must-revalidate, no-cache, no-store, private')->assertHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
     expect(preg_match_all('/<track\b[^>]*kind="captions"[^>]*>/', $gallery->getContent()))->toBe(20);
@@ -227,7 +227,7 @@ test('an organizer needs an active approved assignment and cannot act for vendor
 test('incomplete or malformed film collections do not advertise or expose media', function () {
     $this->media->delete('maker-plus/105.vtt');
     $this->withSession($this->sessionId)->get($this->films)->assertNotFound();
-    $this->get($this->workspace)->assertOk()->assertDontSee('/maker-plus/films')->assertSee('Start 30 days free');
+    $this->get($this->workspace)->assertOk()->assertDontSee('/maker-plus/films')->assertSee('Request an invite')->assertDontSee('days free');
     $this->claim->update(['status' => 'approved', 'reviewed_by' => $this->staff->id]);
     foreach ([$this->dashboard, $this->marketHost.'/organizer'] as $url) {
         $this->get($url)->assertOk()->assertDontSee('data-plus-feature')->assertDontSee('Private lesson')->assertDontSee('/maker-plus/films');
@@ -246,7 +246,7 @@ test('incomplete or malformed film collections do not advertise or expose media'
 test('a dual-role member requests a single invite only for an approved shop they own', function () {
     $this->claim->update(['status' => 'approved', 'reviewed_by' => $this->staff->id]);
     $other = Maker::create(['name' => 'Other', 'slug' => 'other', 'city' => 'Easley', 'story' => 'Tea', 'status' => 'approved']);
-    $this->withSession($this->sessionId)->get($this->films)->assertOk()->assertSee('Market dashboard')->assertSee('/maker/'.$this->shop->id.'/plus/start')->assertDontSee('/maker/'.$other->id.'/plus/start');
+    $this->withSession($this->sessionId)->get($this->films)->assertOk()->assertSee('Market dashboard')->assertSee('/maker/'.$this->shop->id.'/upcoming-markets')->assertDontSee('/maker/'.$other->id.'/upcoming-markets');
     $this->post($this->marketHost.'/maker/'.$other->id.'/plus-invitation')->assertForbidden();
     foreach (range(1, 2) as $i) {
         $this->post($this->invite, ['maker_id' => $other->id, 'source' => 'films'])->assertRedirect($this->films);
@@ -256,34 +256,19 @@ test('a dual-role member requests a single invite only for an approved shop they
     $this->assertDatabaseCount('maker_plus_trials', 0);
     $this->get($this->workspace)->assertOk()->assertSee('Invitation requested')->assertDontSee('Request an invite');
     $this->actingAs($this->staff)->get($this->ops.'?tab=makers')->assertOk()->assertSee('Maker Plus invitation requests')->assertSee('Clay Shop')->assertSee('#maker-plus');
-    $this->get($this->ops.'/makers/'.$this->shop->id)->assertOk()->assertSee('Trials are on hold')->assertSee('An owner of this shop requested an invitation.');
+    $this->get($this->ops.'/makers/'.$this->shop->id)->assertOk()->assertDontSee('plus-trial')->assertSee('An owner of this shop requested an invitation.');
     $this->member->update(['active' => false]);
     expect(app(MakerPlus::class)->invitations()->exists())->toBeFalse();
     $this->get($this->films)->assertOk()->assertDontSee('/plus-invitation');
     Http::assertNothingSent();
 });
 
-test('an operator must confirm working Market Monday email before the one free trial starts', function () {
+test('the operator can see a request but cannot create a trial even with old confirmation data', function () {
     $grant = $this->ops.'/makers/'.$this->shop->id.'/plus-trial';
-    $this->withSession($this->sessionId)->post($this->invite, ['source' => 'https://example.test'])->assertRedirect($this->workspace);
-    $this->actingAs(User::factory()->create())->post($grant, ['digest_confirmed' => true])->assertForbidden();
-    $this->actingAs($this->staff)->post($grant, ['digest_confirmed' => true])->assertStatus(409);
-    config(['marketplace_alerts.email_enabled' => true, 'services.sendgrid.api_key' => null]);
-    $this->post($grant, ['digest_confirmed' => true])->assertStatus(409);
-    config(['services.sendgrid.api_key' => 'fixture', 'marketplace_alerts.from' => '']);
-    $this->post($grant, ['digest_confirmed' => true])->assertStatus(409);
-    config(['marketplace_alerts.from' => 'events@example.test']);
-    $this->postJson($grant)->assertUnprocessable();
-    $this->assertDatabaseCount('maker_plus_trials', 0);
-    $this->post($grant, ['digest_confirmed' => true])->assertRedirect();
-    $end = DB::table('maker_plus_trials')->value('ends_at');
-    expect(app(MakerPlus::class)->invitations()->exists())->toBeFalse();
-    $this->get($this->films)->assertOk()->assertSee('Your trial')->assertDontSee('Request an invite');
-    $this->travel(31)->days();
-    $this->post($grant, ['digest_confirmed' => true])->assertRedirect();
     $this->withSession($this->sessionId)->post($this->invite)->assertRedirect();
-    $this->assertDatabaseCount('maker_plus_trials', 1);
-    expect(DB::table('maker_plus_trials')->value('ends_at'))->toBe($end);
+    $this->actingAs($this->staff)->post($grant, ['digest_confirmed' => true])->assertNotFound();
+    expect(app(MakerPlus::class)->invitations()->exists())->toBeTrue();
+    $this->assertDatabaseCount('maker_plus_trials', 0);
     $this->assertDatabaseCount('marketplace_alert_subscriptions', 0);
     Http::assertNothingSent();
 });
@@ -306,47 +291,27 @@ test('only current trial owners see the calculator and links for each confirmed 
     $this->get($this->workspace)->assertOk()->assertDontSee('data-plus-plan')->assertDontSee('/booth-kit')->assertDontSee('Request an invite');
 });
 
-test('an approved owner starts once from the current offer, sees planning tools immediately and keeps the free shop', function () {
-    config(['marketplace_alerts.email_enabled' => false]);
-    $start = $this->marketHost.'/maker/'.$this->shop->id.'/plus/start';
-    $offer = ['days' => 30, 'price' => 500];
-    Http::preventStrayRequests();
-    $this->post($start, $offer)->assertForbidden();
-    $this->withSession($this->sessionId)->get($this->workspace)->assertOk()->assertSee('Start 30 days free')
-        ->assertSee('$5')->assertSee('plus applicable tax')->assertSee('No card')->assertSee($start)->assertDontSee('id="opportunities"', false);
-    $this->post($start, ['price' => 1500, 'days' => 30])->assertSessionHasErrors('offer');
-    $this->post($start, ['price' => 500, 'days' => 60])->assertSessionHasErrors('offer');
-    $this->assertDatabaseCount('maker_plus_trials', 0);
-    $this->post($start, $offer)->assertRedirect($this->workspace)->assertSessionHas('plus_started', true);
-    $this->get($this->workspace)->assertOk()->assertSee('Trial started')->assertSee('id="opportunities"', false)
-        ->assertSee('Booth calculator')->assertDontSee('Start 30 days free')->assertDontSee('billing_consent');
-    $end = DB::table('maker_plus_trials')->sole()->ends_at;
+test('existing access expires on schedule without renewal or an automatic charge', function () {
+    $this->withSession($this->sessionId);
+    DB::table('maker_plus_trials')->insert(['maker_id' => $this->shop->id, 'started_at' => now(), 'ends_at' => now()->addDay()]);
+    $this->get($this->workspace)->assertOk()->assertSee('Access until')->assertSee('id="opportunities"', false)
+        ->assertSee('Booth calculator')->assertDontSee('days free')->assertDontSee('billing_consent');
     $this->travel(2)->days();
-    $this->post($start, $offer)->assertSessionHas('plus_started', false);
-    $this->travel(29)->days();
-    $this->post($start, $offer)->assertSessionHas('plus_started', false);
-    expect(DB::table('maker_plus_trials')->sole()->ends_at)->toBe($end);
-    expect(DB::table('marketplace_audits')->where('action', 'maker_plus.trial_started')->count())->toBe(1);
-    $this->get($this->workspace)->assertOk()->assertDontSee('id="opportunities"', false)->assertDontSee('Start 30 days free')->assertSee('Find an event');
+    $this->get($this->workspace)->assertOk()->assertDontSee('id="opportunities"', false)->assertDontSee('days free')->assertSee('Find an event');
     $this->assertDatabaseCount('maker_plus_subscriptions', 0);
     $this->assertDatabaseCount('marketplace_alert_subscriptions', 0);
     $this->get($this->dashboard)->assertOk();
     Http::assertNothingSent();
 });
 
-test('trial creation requires a current owner of the selected approved shop and never uses a posted shop id', function () {
+test('old self-serve URLs cannot create Plus access for any shop', function () {
     $start = $this->marketHost.'/maker/'.$this->shop->id.'/plus/start';
     $data = ['days' => 30, 'price' => 500];
-    $this->withSession($this->sessionId);
-    $this->member->update(['role' => 'staff']);
-    $this->post($start, $data)->assertForbidden();
-    $this->member->update(['role' => 'owner', 'active' => false]);
-    $this->post($start, $data)->assertForbidden();
-    $this->member->update(['active' => true]);
-    $this->shop->update(['status' => 'pending']);
+    $this->withSession($this->sessionId)->get($this->workspace)->assertOk()->assertSee('$5')
+        ->assertSee('plus applicable tax')->assertSee('Plus signup is paused')->assertDontSee($start)
+        ->assertDontSee('days free')->assertDontSee('id="opportunities"', false);
     $this->post($start, $data)->assertNotFound();
+    $this->post($start, $data + ['maker_id' => 999])->assertNotFound();
     $this->assertDatabaseCount('maker_plus_trials', 0);
-    $this->shop->update(['status' => 'approved']);
-    $this->post($start, $data + ['maker_id' => 999])->assertRedirect($this->workspace);
-    expect(DB::table('maker_plus_trials')->sole()->maker_id)->toBe($this->shop->id);
+    $this->assertDatabaseCount('maker_plus_subscriptions', 0);
 });

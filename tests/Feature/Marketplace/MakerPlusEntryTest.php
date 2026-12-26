@@ -50,13 +50,13 @@ test('the fee guide links to the public offer without selecting a shop or prepar
         $this->get($this->host.$path)->assertOk()->assertSee('href="'.$this->entry.'"', false)->assertSee('Explore Maker Plus');
     }
     $page = $this->get($this->entry.'?maker=1&return_to=https://unrelated.test')->assertOk()
-        ->assertSeeText('$5 per shop per month, plus applicable tax')->assertSeeText('free for 30 days')
-        ->assertSee('No card or automatic charge.')->assertSee('action="'.$this->signIn.'"', false)
+        ->assertSeeText('$5 per shop per month, plus applicable tax')->assertDontSeeText('free for')
+        ->assertDontSee('No card or automatic charge.')->assertSee('action="'.$this->signIn.'"', false)
         ->assertDontSee('unrelated.test')->assertDontSee('/plus/start')->assertDontSee('/plus/checkout')
         ->assertSessionMissing(MemberSession::MAKER_PLUS_RETURN);
     expect($page->headers->get('Cache-Control'))->toContain('private', 'no-store');
     PilotPolicy::publish(['plus_cents' => 625, 'trial_days' => 21], 1, User::factory()->create());
-    $this->get($this->entry)->assertOk()->assertSeeText('$6.25 per shop per month, plus applicable tax')->assertSeeText('free for 21 days');
+    $this->get($this->entry)->assertOk()->assertSeeText('$6.25 per shop per month, plus applicable tax')->assertDontSeeText('free for 21 days');
 });
 
 test('the chooser only shows approved shops the current member still owns', function () {

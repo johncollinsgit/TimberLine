@@ -74,7 +74,14 @@ final class MakerEventFinder
             return $row;
         });
 
-        return $listing + ['plusOwner' => $owner, 'plusActive' => $plus];
+        $notes = app(MakerMarketNotes::class);
+        $member = $owner ? $this->access->identity(request()) : null;
+
+        return $listing + [
+            'plusOwner' => $owner, 'plusActive' => $plus,
+            'noteDates' => $member ? $notes->links($member, $listing['events']->pluck('market'), $plus) : [],
+            'canContribute' => $member && $notes->past($maker, $member)->exists(),
+        ];
     }
 
     public function picture(Market $market): array
