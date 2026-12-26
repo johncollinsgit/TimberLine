@@ -183,15 +183,32 @@ class CustomerFavorites
         return $ids->map(fn (int $id) => $approved->get($id))->filter()->values();
     }
 
-    public function changeMaker(Identity $identity, Maker $maker, string $action, ?int $position, bool $shared = false): void
+    // Legacy link-only lists never gain a named audience just because the profile UI changed.
+    public static function profileChoice(?object $person, ?CustomerTopEight $list): bool
     {
-        DB::transaction(function () use ($identity, $maker, $action, $position, $shared): void {
+        return ShopperShowcase::choices($person)['share_top_eight'] ?? (bool) ($person?->share_passport && $list?->share_key);
+    }
+
+    public function onProfile(Identity $identity, ?CustomerTopEight $list): bool
+    {
+        if (! ShopperShowcase::enabled()) {
+            return false;
+        }
+        $profile = DB::table('marketplace_social_people')->where('identity_id', $identity->id)
+            ->where('discoverable', true)->first(['share_passport', 'showcase']);
+
+        return $profile && self::profileChoice($profile, $list);
+    }
+
+    public function changeMaker(Identity $identity, Maker $maker, string $action, ?int $position, bool $shared = false, bool $onProfile = false): void
+    {
+        DB::transaction(function () use ($identity, $maker, $action, $position, $shared, $onProfile): void {
             $list = $this->lockedList($identity);
             $ids = $this->makers($list)->pluck('id')->all();
             $current = array_search($maker->id, $ids, true);
 
             if ($action === 'add' && $current === false) {
-                if ($shared !== ($list->share_key !== null)) {
+                if ($shared !== ($list->share_key !== null) || $onProfile !== $this->onProfile($identity, $list)) {
                     throw ValidationException::withMessages(['maker' => 'Your sharing setting changed. Check Your Top 8 before adding this maker.']);
                 }
                 if (count($ids) >= self::TOP_EIGHT_LIMIT) {

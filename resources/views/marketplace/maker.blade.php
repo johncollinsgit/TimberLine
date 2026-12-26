@@ -74,7 +74,8 @@
                         <form method="post" action="{{ route('marketplace.public.account.top-eight.maker', $maker->slug) }}">@csrf
                             <input type="hidden" name="action" value="{{ $inTopEight ? 'remove' : 'add' }}">
                             <input type="hidden" name="shared" value="{{ $sharedTopEight ? 1 : 0 }}">
-                            <button>{{ $inTopEight ? 'Remove from Top 8' : ($sharedTopEight ? 'Add to shared Top 8' : 'Add to Top 8') }}</button>
+                            <input type="hidden" name="on_profile" value="{{ $profileTopEight ? 1 : 0 }}">
+                            <button>{{ $inTopEight ? 'Remove from Top 8' : ($profileTopEight ? 'Add to public Top 8' : ($sharedTopEight ? 'Add to shared Top 8' : 'Add to Top 8')) }}</button>
                         </form><a href="{{ route('marketplace.public.account.favorites', ['view' => 'makers']) }}">Your Top 8</a>
                         <a href="{{ route('marketplace.public.makers') }}">Maker directory</a>
 

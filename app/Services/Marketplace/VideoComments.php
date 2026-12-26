@@ -64,8 +64,8 @@ class VideoComments
                 $page = intdiv($newer, 10) + 1;
             }
         }
-        $comments = $visible->select(['id', 'parent_id', 'body', 'identity_id', 'actor_kind', 'public_name', 'published_at', 'maker_id'])
-            ->with(['parent:id,public_name,body', 'maker:id,name,slug,image_url,status'])->withCount('likes')
+        $comments = $visible->select(['id', 'video_id', 'parent_id', 'body', 'identity_id', 'actor_kind', 'public_name', 'published_at', 'maker_id', 'market_id'])
+            ->withAuthors($viewer)->with('parent:id,public_name,body')->withCount('likes')
             ->withExists(['likes as viewer_likes' => fn ($likes) => $likes->where('identity_id', $viewer?->id ?? 0)])
             ->when($top, fn ($q) => $q->orderByRaw('case when id = ? then 0 else 1 end', [$top]))
             ->latest('published_at')->latest('id')->simplePaginate(10, ['*'], 'comments_page', $page);

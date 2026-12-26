@@ -11,6 +11,7 @@ use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\StoreLink;
 use App\Services\Marketplace\CommunityAuthors;
 use App\Services\Marketplace\EventPickupCatalog;
+use App\Services\Marketplace\MakerCommunity;
 use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketCovers;
 use App\Services\Marketplace\MarketFollows;
@@ -174,9 +175,10 @@ class MarketController extends Controller
         $media = $event ? route('marketplace.public.markets.media', $event->slug) :
             route('marketplace.public.markets.venue-media', $venue);
         $nextDate = $event ? $pages->nextDate($event) : null;
+        $organizers = $event && $claimed ? app(MakerCommunity::class)->affiliatedPeople($event, $planner) : collect();
         $isTr = false;
 
-        return response()->view('marketplace.tr.directory', compact('profile', 'venue', 'planner', 'following',
+        return response()->view('marketplace.tr.directory', compact('profile', 'venue', 'planner', 'following', 'organizers',
             'makers', 'dates', 'attending', 'brand', 'cover', 'event', 'pickupOffers', 'claimed', 'canFollow', 'isTr', 'media', 'post', 'nextDate'))
             ->header('Cache-Control', 'private, no-store');
     }

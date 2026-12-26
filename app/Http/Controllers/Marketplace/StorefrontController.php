@@ -255,7 +255,7 @@ class StorefrontController extends Controller
             'studio' => app(\App\Services\Marketplace\StudioPickup::class)->forProduct($maker, $item),
             'shopIdentity' => $identity, 'savedReferralIds' => $favorites->savedReferralIds($identity), 'referralSource' => 'product',
             'item' => $item, 'maker' => $maker, 'markets' => $profile->markets($maker),
-            'people' => $profile->linkedProfiles($maker), 'related' => $goods->where('slug', '!=', $productSlug)->take(4),
+            'people' => $profile->linkedProfiles($maker, $identity), 'related' => $goods->where('slug', '!=', $productSlug)->take(4),
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -274,7 +274,7 @@ class StorefrontController extends Controller
         $canShip = $listing->shipping && $launch->allowed($listing, 'shipping');
         $canPickup = $launch->allowed($listing, 'pickup');
         $eventChoices = $storeAvailable && $canPickup ? app(\App\Services\Marketplace\EventPickupOffers::class)->productChoices($listing, $identity) : [];
-        $people = app(\App\Services\Marketplace\MakerProfile::class)->linkedProfiles($listing->maker);
+        $people = app(\App\Services\Marketplace\MakerProfile::class)->linkedProfiles($listing->maker, $identity);
 
         $inviteOnly = $studio !== null && $canPurchase && ! app(MarketplacePilotAccess::class)->canShop($identity, $listing);
 
@@ -299,7 +299,8 @@ class StorefrontController extends Controller
 
         $section = $request->validate(['section' => 'sometimes|in:overview,products,markets'])['section'] ?? 'overview';
         $markets = $profile->markets($maker, $section === 'markets');
-        $people = $profile->linkedProfiles($maker);
+        $viewer = $access->identity($request);
+        $people = $profile->linkedProfiles($maker, $viewer);
         $businesses = $profile->businesses($maker);
         $makers = [$maker->id, ...$businesses->pluck('id')->all()];
         $bio = $profile->biography($maker);
@@ -310,7 +311,7 @@ class StorefrontController extends Controller
         $channelArt = $maker->channelArt();
         // Render only public profile content without mutating the owner's session.
         $visitor = $request->boolean('visitor');
-        $identity = $visitor ? null : $access->identity($request);
+        $identity = $visitor ? null : $viewer;
         $videos = MakerVideo::published()->withoutBlockedShops($identity)
             ->whereIn('maker_id', $makers)->with('maker')->orderByDesc('publish_at')->limit(6)->get();
         if ($visitor) {
@@ -322,6 +323,7 @@ class StorefrontController extends Controller
         $topEight = $identity ? CustomerTopEight::find($identity->id) : null;
         $inTopEight = in_array($maker->id, $topEight?->maker_ids ?? [], true);
         $sharedTopEight = $topEight?->share_key !== null;
+        $profileTopEight = $identity && app(CustomerFavorites::class)->onProfile($identity, $topEight);
 
         $storeProducts = app(StoreProductCards::class)->paginate(
             ChannelVariant::publiclyVisible()->whereIn('maker_id', $makers), $request->integer('store_variant')
@@ -329,7 +331,9 @@ class StorefrontController extends Controller
 
         $everbranchCollection = $section === 'markets' ? null : app(\App\Services\Marketplace\EverbranchShopCollection::class)->shared($maker);
 
-        return response()->view('marketplace.maker', [...compact('visitor', 'everbranchCollection', 'maker', 'identity', 'isFollowing', 'inTopEight', 'sharedTopEight', 'businesses', 'bio', 'markets', 'people', 'posts', 'videos', 'channelArt', 'listings', 'storeGoods', 'storeProducts', 'section'), 'shopIdentity' => $identity, 'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($identity), 'referralSource' => 'profile', 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id)])->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.maker', [
+            'supporters' => $section === 'overview' ? app(\App\Services\Marketplace\MakerSupporters::class)->publicSupporters($maker, $viewer) : collect(),
+            ...compact('visitor', 'everbranchCollection', 'maker', 'identity', 'isFollowing', 'inTopEight', 'sharedTopEight', 'profileTopEight', 'businesses', 'bio', 'markets', 'people', 'posts', 'videos', 'channelArt', 'listings', 'storeGoods', 'storeProducts', 'section'), 'shopIdentity' => $identity, 'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($identity), 'referralSource' => 'profile', 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id)])->header('Cache-Control', 'private, no-store');
     }
 
     public function follow(Request $request, string $slug, MarketplaceAccess $access)

@@ -98,6 +98,7 @@
                 <label>Public name (optional)
                     <input type="text" name="public_name" maxlength="100" autocomplete="off" value="{{ $commentRetry && is_string(old('public_name')) ? old('public_name') : '' }}">
                 </label>
+                <small>Using your public profile name links to your profile when it’s discoverable. Leave this blank to appear as Market member.</small>
             </details>
             <small class="film-visibility">Public after review</small>
             <div class="film-consent">
@@ -130,7 +131,7 @@
                     <a class="answer-context" href="{{ route('marketplace.public.watch.discussion', $comment->parent_id) }}">{{ Str::limit($comment->parent->body, 75) }}</a>
                 @endif
                 <div class="answer-head">
-                    <strong>{{ $comment->public_name }}</strong>
+                    <strong>@if($authorUrl = $comment->authorUrl())<a class="community-author" href="{{ $authorUrl }}">{{ $comment->public_name }}</a>@else{{ $comment->public_name }}@endif</strong>
                     @if($comment->actor_kind !== 'customer')<span>{{ $comment->actor_kind === 'maker' ? 'Maker' : 'Organizer' }}</span>@endif
                     @unless($comment->parent_id)
                         @include('marketplace.partials.top-comment', ['candidate' => $comment->id])

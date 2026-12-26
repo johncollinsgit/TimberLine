@@ -16,7 +16,11 @@
                 <a data-photo-group="featured" data-photo-entry="{{ route('marketplace.public.community.permalink', $entry->id) }}" data-photo-title="{{ $entry->public_name }}" href="{{ route('marketplace.public.community.permalink', $entry->id) }}">
                     <img class="community-photo" src="{{ route('marketplace.public.community.featured.photo', $entry->id) }}" alt="{{ $entry->photo->alt }}" loading="lazy">
                 </a>
-                <figcaption>{{ $entry->public_name }}</figcaption>
+                <figcaption>
+                    @if($authorUrl = $entry->authorUrl())
+                        <a class="community-author" href="{{ $authorUrl }}">{{ $entry->public_name }}</a>
+                    @else{{ $entry->public_name }}@endif
+                </figcaption>
             </figure>
         @endforeach
     </div>

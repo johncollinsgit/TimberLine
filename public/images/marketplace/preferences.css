@@ -1,0 +1,187 @@
+/* Shared by profile settings, business posting and My Markets. */
+#preferences.mm-preferences, .mm-life .mm-preferences {
+    --leaf: #204e3c;
+    --muted: #566558;
+    --line: #e1dfd6;
+    --white: #fffefa;
+    color: #202e27;
+    background: var(--white);
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    padding: clamp(16px, 3vw, 24px);
+    scroll-margin-top: 4rem;
+    overflow-wrap: anywhere;
+}
+#preferences.mm-preferences { margin-block: 12px; }
+#preferences.mm-preferences h2, .mm-life .mm-preferences h2 {
+    font: 400 clamp(26px, 3vw, 30px)/1.2 var(--market-display);
+    letter-spacing: -.035em;
+}
+.mm-life .mm-preferences > p { margin: 6px 0 12px; font-size: 15px; line-height: 1.45; }
+.mm-preferences .stack, #preferences.mm-preferences .community-form { gap: 14px; min-width: 0; }
+#preferences.mm-preferences .community-form { margin: 14px 0; padding-top: 14px; border-top: 1px solid var(--line); border-radius: 0; }
+#preferences.mm-preferences fieldset { border: 0; padding: 0; border-radius: 0; }
+#preferences.mm-preferences :is(fieldset, details) { scroll-margin-top: 5rem; }
+.mm-preferences legend { padding: 0; font: 600 16px/1.4 var(--sans); }
+.mm-preferences .stack label { min-width: 0; font-size: 15px; font-weight: 550; line-height: 1.35; }
+.mm-preferences .stack label:not(.mm-preference) { display: flex; flex-direction: column; gap: 5px; }
+.mm-preferences .stack small { display: block; font-size: 13px; line-height: 1.4; font-weight: 400; color: var(--muted); margin: 3px 0 0; }
+#preferences #name-error { color: #873718; margin-top: -6px; }
+.mm-preferences :focus-visible { outline: 3px solid #9f481e; outline-offset: 3px; }
+
+/* The full row is a label. The native checkbox handles focus, keyboard and form state. */
+.studio-post form label.mm-preference {
+    --leaf:#204e3c;
+    text-align:left;
+    font-size:14px;
+    font-weight:600;
+}
+.studio-post form label.mm-preference small { display:block; font-size:13px; font-weight:400; color:#536859 }
+.studio-post form label.mm-preference,
+.mm-preferences .stack label.mm-preference {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    padding-block: 11px;
+    cursor: pointer;
+}
+.mm-preference + .mm-preference { border-top: 1px solid var(--line); }
+.mm-preference .mh-icon, .mm-preference-note .mh-icon { width: 20px; height: 20px; stroke-width: 1.7; }
+label.mm-preference input[type=checkbox][role=switch] {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 46px;
+    min-width: 46px;
+    box-sizing: border-box;
+    height: 28px;
+    min-height: 0;
+    border: 1px solid #758174;
+    border-radius: 20px;
+    padding: 3px;
+    margin: 0;
+    background: #afb7ad;
+    cursor: inherit;
+}
+.mm-preference input[role=switch]::before {
+    content: "";
+    display: block;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px #10271d26;
+}
+label.mm-preference input[type=checkbox][role=switch]:checked { background: var(--leaf); border-color: var(--leaf); }
+.mm-preference input[role=switch]:checked::before { transform: translateX(18px); }
+@media (prefers-reduced-motion: no-preference) {
+    label.mm-preference input[type=checkbox][role=switch] { transition: background-color .15s; }
+    .mm-preference input[role=switch]::before { transition: transform .15s ease-out; }
+}
+@media (forced-colors: active) {
+    label.mm-preference input[type=checkbox][role=switch] { appearance: auto; }
+    .mm-preference input[role=switch]::before { display: none; }
+}
+.mm-preference-note {
+    display: grid;
+    grid-template-columns: 20px 1fr;
+    align-items: center;
+    gap: 10px;
+    padding: 13px 15px;
+    border-radius: 15px;
+    background: #edf2e9;
+    color: var(--leaf);
+    font-size: 14px;
+    line-height: 1.4;
+}
+.mm-profile-hidden { display: none; }
+fieldset:has([name=discoverable]:not(:checked)):has(:is([name=share_passport], [name=share_following]):checked) .mm-profile-hidden {
+    display: grid;
+}
+.mm-preferences .stack :is(input:not([type=checkbox],[type=radio]), select, textarea) {
+    width: 100%;
+    min-height: 44px;
+    border: 1px solid #bec8ba;
+    border-radius: 12px;
+    font-size: 16px;
+    font-weight: 400;
+    padding: 10px 12px;
+    background: white;
+}
+.mm-preferences .stack label input[type=file] { padding: 4px; font-size: 14px; }
+.mm-preferences ::file-selector-button {
+    border: 0;
+    border-radius: 24px;
+    padding: 10px 12px;
+    color: var(--leaf);
+    background: #edf2e9;
+    font: 550 14px var(--sans);
+    cursor: pointer;
+}
+#preferences .network-style { border: 0; background: transparent; padding: 0; }
+#preferences .network-style > summary { border-radius: 14px; background: #edf2e9; font-weight: 550; padding: 11px 14px; }
+#preferences .network-style[open] > summary { margin-bottom: 14px; }
+.mm-covers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(108px, 100%), 1fr)); gap: 12px; margin-top: 10px; }
+.mm-preferences .mm-covers label { position: relative; cursor: pointer; font-size: 14px; }
+.mm-covers img { width: 100%; aspect-ratio: 1.75; border-radius: 10px; margin-bottom: 3px; }
+.mm-covers input { position: absolute; inset: 6px auto auto 6px; accent-color: var(--leaf); width: 19px; height: 19px; min-height: 0; margin: 0; }
+.mm-covers input:checked + img { outline: 3px solid var(--leaf); outline-offset: 1px; }
+.mm-covers input:focus-visible + img { outline: 3px dashed #9f481e; outline-offset: 3px; }
+.mm-covers span { color: var(--muted); font-size: 12px; }
+.mm-portrait { display: flex; gap: 10px; align-items: center; }
+.mm-portrait img { border-radius: 50%; }
+.mm-preferences .mm-portrait label.mm-preference { flex: 1; grid-template-columns: 1fr auto; }
+.mm-portrait .mh-icon { display: none; }
+
+.mm-preference-actions, .mm-preference-links { display: flex; gap: 8px; flex-wrap: wrap; }
+.mm-preference-actions .button { flex: 1 1 200px; }
+#preferences.mm-preferences .button, .mm-life .mm-preferences .button {
+    min-height: 44px;
+    border-radius: 30px;
+    padding: 10px 16px;
+    text-align: center;
+    font: 550 15px/1.35 var(--sans);
+}
+.mm-preferences .button:not(.secondary):hover { background: #133b2e; }
+.mm-preferences .button.secondary:hover { background: #edf2e9; }
+.mm-preference-links { border-top: 1px solid var(--line); padding-top: 8px; gap: 0 22px; }
+.mm-preference-links a, .mm-preferences > a.text-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    font-size: 14px;
+    font-weight: 550;
+    color: var(--leaf);
+    text-underline-offset: 4px;
+}
+.mm-preference-links a { flex: 1 1 134px; justify-content: space-between; gap: 4px; }
+.mm-preference-links a:hover { text-decoration: underline; }
+.mm-preference-links svg { width: 16px; }
+.mm-preferences > a.text-link { width: fit-content; margin: 6px auto 0; text-decoration: underline; }
+@media (min-width: 880px) {
+    #preferences.mm-preferences .community-form {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 22px 36px;
+        align-items: start;
+    }
+    #preferences .community-form > details { align-self: end; }
+    #preferences .community-form:has(details[open], #name-error) > :is(label, small, details),
+    .mm-preference-actions { grid-column: 1 / -1; }
+    #preferences .community-form > .stack { gap: 22px; }
+    .mm-preference-links { gap: 36px; }
+}
+@media (max-width: 360px) {
+    .studio-post form label.mm-preference {
+    --leaf:#204e3c;
+    text-align:left;
+    font-size:14px;
+    font-weight:600;
+}
+.studio-post form label.mm-preference small { display:block; font-size:13px; font-weight:400; color:#536859 }
+.studio-post form label.mm-preference,
+.mm-preferences .stack label.mm-preference { gap: 8px; }
+    .mm-covers { gap: 10px; }
+}

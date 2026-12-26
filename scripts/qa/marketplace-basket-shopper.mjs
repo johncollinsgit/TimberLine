@@ -7,6 +7,7 @@ import {resolve, sep} from 'node:path';
 
 const html = readFileSync('storage/framework/testing/basket-review/shopper-profile-review.html', 'utf8');
 const guest = readFileSync('storage/framework/testing/basket-review/shopper-profile-guest.html', 'utf8');
+const owner = readFileSync('storage/framework/testing/basket-review/shopper-profile-owner-market.html', 'utf8');
 const login = readFileSync('storage/framework/testing/basket-review/shopper-profile-sign-in.html', 'utf8');
 const profile = 'https://circle.test/community/network/profiles/person/2';
 const assets = resolve('public');
@@ -76,6 +77,9 @@ async function check(browser, width) {
     assert.ok(await page.locator('.sp-options textarea').isVisible());
     await fits();
     await tap('.sp-options>summary');
+    await tap('.sp-badge[href="#shop"]');
+    await page.locator('#shop').waitFor({state:'visible'});
+    assert.equal(await page.locator('#shop .sp-shop-name strong').textContent(), 'Foothill Candle Co.');
     for (const key of ['photos','makers','about','posts']) {
         await tap('.sp-tabs a[href="#'+key+'"]');
         await page.locator('#'+key).waitFor({state:'visible'});
@@ -94,6 +98,8 @@ async function check(browser, width) {
     assert.equal(new URLSearchParams((await request).postData()).get('action'), 'request');
     guestMode = true;
     await page.goto(profile);
+    await tap('.sp-tabs a[href="#shop"]');
+    assert.equal(new URL(await page.locator('[data-profile-login]').getAttribute('href')).searchParams.get('return_to'), 'profile-2-shop');
     await tap('.sp-tabs a[href="#photos"]');
     assert.equal(new URL(await page.locator('[data-profile-login]').getAttribute('href')).searchParams.get('return_to'), 'profile-2-photos');
     if (out && browser.browserType() === chromium) {
@@ -115,9 +121,45 @@ async function check(browser, width) {
     await page.close();
 }
 
+// A layout can pass a horizontal overflow check while squeezing the whole feed into a sliver.
+async function ownerLayout(browser) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+    await page.route('**/*', route => {
+        const url = new URL(route.request().url());
+        if (route.request().isNavigationRequest()) return route.fulfill({contentType: 'text/html; charset=UTF-8', body: owner});
+        const file = resolve(assets, '.' + url.pathname);
+        if (url.origin === 'https://circle.test' && file.startsWith(assets + sep) && statSync(file, {throwIfNoEntry:false})?.isFile()) {
+            return route.fulfill({path:file});
+        }
+        return route.abort();
+    });
+    await page.goto(profile);
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [320,360,375,390,393,412,430,540,640,768,820,821,912,1000,1001,1280,1440,390]) {
+        await page.setViewportSize({width, height:844});
+        const result = await page.evaluate(() => {
+            const rect = selector => document.querySelector(selector).getBoundingClientRect();
+            const composer = rect('#posts .sp-write');
+            const prompt = rect('#posts .sp-prompt');
+            const article = rect('#posts article');
+            const market = rect('.sp-explore .sp-market');
+            return { composer:composer.width, prompt:prompt.width, height:prompt.height, post:article.width,
+                stacked:market.top >= article.bottom && market.width >= article.width - 2,
+                overflow:document.documentElement.scrollWidth > innerWidth };
+        });
+        const min = width <= 820 ? Math.min(width,640) - 22 : 380;
+        assert.ok(!result.overflow && result.composer >= min && result.post >= min &&
+            result.prompt >= min - 153 && result.height <= 62 && (width > 820 || result.stacked),
+            browser.browserType().name() + ' owner profile at ' + width + 'px ' + JSON.stringify(result));
+    }
+    await page.close();
+    console.log(browser.browserType().name(), 'owner feed, composer and market card passed 18 layouts');
+}
+
 for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
+        await ownerLayout(browser);
         for (const width of [320,390,768,1440]) {
             await check(browser, width);
             console.log(engine.name(), width, 'passed');

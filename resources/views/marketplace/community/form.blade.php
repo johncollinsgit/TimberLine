@@ -9,6 +9,7 @@
         <details data-personal-name @if($errors->has('public_name') || old('public_name')) open @endif>
             <summary>@include('marketplace.partials.maker-glyph', ['glyph'=>'customers']) Public name</summary>
             <label>Optional name<input name="public_name" maxlength="100" placeholder="Market member" value="{{ old('public_name') }}"></label>
+            @if($basketPreview ?? false)<small>Using your public profile name links this reply to your profile.</small>@endif
         </details>
     @else
         @php($profileName = ($basketPreview ?? false) && isset($viewer) && $authors->has('customer')

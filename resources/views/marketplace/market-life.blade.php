@@ -13,8 +13,6 @@
     .mm-life .inline-actions a { flex:1 1 160px }
     .mm-life .inline-actions>a:has(small) { display:block }
     .mm-life small { display:block; margin:.4rem 0; font-size:.88rem; line-height:1.45 }
-    .mm-life label.check { display:flex; align-items:flex-start; gap:.65rem; cursor:pointer; line-height:1.4 }
-    .mm-life label.check input { flex:none; width:19px; height:19px; margin:.1rem 0 0; accent-color:var(--leaf) }
     .mm-life .button,.mm-life summary { min-height:44px; cursor:pointer }
     .mm-life .mm-earned-stamp,.mm-life .perk { scroll-margin-top:9rem }
     .mm-life .mm-earned-stamp { padding:.75rem 0; border-bottom:1px solid var(--line) }
@@ -29,6 +27,7 @@
     .mm-life .perk summary { display:list-item; padding:.55rem 0; font-weight:650; color:var(--leaf) }
     @media(max-width:760px){.mm-life-grid{grid-template-columns:minmax(0,1fr)}}
 </style>
+<link rel="stylesheet" href="/images/marketplace/preferences.css">
 @endpush
 @section('content')
 <div class="mm-life">
@@ -65,9 +64,17 @@
                 <p><a class="text-link" href="{{ route('marketplace.public.plus.preferences') }}">All saved dates and event alerts</a></p>
             </section>
             @include('marketplace.partials.market-connections')
-            <section class="panel" id="passport">
+            <section class="panel mm-preferences" id="passport">
                 <h2>Private passport</h2>
                 <p>Collect one stamp for each verified market pickup or eligible booth purchase. Some markets offer perks while supplies last.</p>
+                <form class="stack" method="post" action="{{ route('marketplace.public.market-life.preferences') }}">@csrf
+                    <input type="hidden" name="section" value="passport">
+                    <x-marketplace.preference-switch name="passport" glyph="stamp" label="Earn stamps and claim perks"
+                        hint="Only you can see these stamps. Turning this off keeps your reservations."
+                        :checked="$preferences?->passport_at" />
+                    <button class="button">Save passport choice</button>
+                </form>
+                <a class="text-link" href="{{ route('marketplace.public.social.hub') }}#preferences">Manage public profile badges</a>
                 @foreach($counts as $id => $count)
                     @if(isset($markets[$id]))
                         <div class="mm-earned-stamp" id="stamp-{{ $id }}"><strong class="stamp" aria-label="{{ $count }} {{ Str::plural('stamp', $count) }}">{{ $count }}</strong> {{ $markets[$id] }}</div>
@@ -113,19 +120,12 @@
                         @endif
                     </article>
                 @endforeach
-                <form class="stack" method="post" action="{{ route('marketplace.public.market-life.preferences') }}">@csrf
-                    <input type="hidden" name="section" value="passport">
-                    <label class="check"><input type="checkbox" name="passport" value="1" @checked($preferences?->passport_at)> Let me collect private stamps and claim perks.</label>
-                    <small>Separate from public profile badges. Turning this off pauses collection and keeps existing reservations.</small>
-                    <button class="button secondary">Save passport choice</button>
-                </form>
             </section>
         </div>
         <div>
-            <section class="panel" id="roundup">
+            <section class="panel mm-preferences" id="roundup">
                 <h2>Market Mondays</h2>
-                <p>Plan the week with a local roundup of markets across Georgia and the Carolinas.</p>
-                <p><a class="text-link" href="{{ route('marketplace.public.mondays', ['area' => $preferences->area ?? 'ALL']) }}">Read this week’s edition</a></p>
+                <p>Find upcoming markets in Georgia and the Carolinas.</p>
                 <form class="stack" method="post" action="{{ route('marketplace.public.market-life.preferences') }}">@csrf
                     <input type="hidden" name="section" value="roundup">
                     <label>Where to look
@@ -135,12 +135,22 @@
                             @endforeach
                         </select>
                     </label>
-                    <label class="check"><input type="checkbox" name="mondays" value="1" @checked($preferences?->mondays_at)> Email me the weekly roundup.</label>
-                    <label class="check"><input type="checkbox" name="sponsors" value="1" @checked($preferences?->sponsors_at)> Include labeled sponsors and funded perks in the roundup.</label>
-                    <small>Sponsor choices never start emails by themselves. You can change either setting anytime.</small>
-                    @unless($delivery)<small>Delivery is paused. We’ll keep your choices for when it opens.</small>@endunless
+                    <div>
+                        <x-marketplace.preference-switch name="mondays" glyph="email" label="Weekly market roundup"
+                            hint="Email me upcoming market dates." :checked="$preferences?->mondays_at" />
+                        <x-marketplace.preference-switch name="sponsors" glyph="gift" label="Include sponsored perks"
+                            hint="Labeled sponsors and perks appear only in the roundup. This won’t start emails."
+                            :checked="$preferences?->sponsors_at" />
+                    </div>
+                    @unless($delivery)
+                        <div class="mm-preference-note">
+                            @include('marketplace.partials.maker-glyph', ['glyph' => 'info'])
+                            Delivery is paused. We’ll keep your choices.
+                        </div>
+                    @endunless
                     <button class="button">Save email choices</button>
                 </form>
+                <a class="text-link" href="{{ route('marketplace.public.mondays', ['area' => $preferences->area ?? 'ALL']) }}">Read this week’s edition</a>
             </section>
             <section class="panel">
                 <h2>Find a maker again</h2>

@@ -1,6 +1,10 @@
 <svg class="mh-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     @switch($glyph)
         @case('email')<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="m3.5 6 8.5 6 8.5-6"/>@break
+        @case('stamp')<path d="M4 21h16M3 18v-2a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v2H3ZM10 13c0-4-1.5-5-1.5-7a3.5 3.5 0 0 1 7 0c0 2-1.5 3-1.5 7"/>@break
+        @case('gift')<path d="M4 11v10h16V11M2 7h20v4H2zM12 7v14M12 7C11 0 5 1 5 4c0 2 2 3 7 3Zm0 0c1-7 7-6 7-3 0 2-2 3-7 3Z"/>@break
+        @case('star')<path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/>@break
+        @case('info')<circle cx="12" cy="12" r="10"/><path d="M12 11v5m0-9v.1"/>@break
         @case('pin')<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/>@break
         @case('bell')<path d="M5 10a7 7 0 1 1 14 0v4l2 3H3l2-3ZM10 20a2.5 2.5 0 0 0 4 0"/>@break
         @case('home')<path d="M2 11 12 3l10 8m-17-2v12h5v-7h4v7h5V9"/>@break

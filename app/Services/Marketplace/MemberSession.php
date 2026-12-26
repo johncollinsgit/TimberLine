@@ -20,7 +20,7 @@ class MemberSession
 {
     public const SHOPPER_RETURN = '/^(?:following|orders|inbox-[A-Za-z0-9]{24}|reviews|(?:comment|entry|receipt|film|again(?:-session)?|reviewed)-[1-9][0-9]{0,17}|review-[1-9][0-9]{0,17}-[1-9][0-9]{0,17}(?:-edit)?|pickup-[1-9][0-9]{0,17}-[1-9][0-9]{0,17})$/D';
 
-    private const PROFILE_RETURN = '/^profile-([1-9][0-9]{0,17})(?:-(photos|makers|about))?$/D';
+    private const PROFILE_RETURN = '/^profile-([1-9][0-9]{0,17})(?:-(photos|makers|about|shop|markets|following|friends))?$/D';
 
     public const PAYOUT_RETURN = 'mm_payout_return';
 

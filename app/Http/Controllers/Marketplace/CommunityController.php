@@ -20,6 +20,7 @@ use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceFeed;
 use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\MemberSession;
+use App\Services\Marketplace\ProfileBusinessPosts;
 use App\Services\Marketplace\ShopperShowcase;
 use App\Services\Marketplace\StudioStories;
 use App\Services\Marketplace\TopComment;
@@ -110,7 +111,7 @@ class CommunityController extends Controller
             ->orderBy('published_at')->orderBy('id')->paginate(self::COMMENTS_PER_PAGE);
 
         return response()->json([
-            'author' => $photo->public_name, 'caption' => $caption, 'date' => $photo->published_at?->toDateString(),
+            'author' => $photo->public_name, 'authorUrl' => $photo->authorUrl(), 'caption' => $caption, 'date' => $photo->published_at?->toDateString(),
             'likes' => $photo->likes_count, 'liked' => (bool) $photo->viewer_likes,
             'like' => $viewer && (! $photo->parent_id || $photo->identity_id !== $viewer->id || $photo->viewer_likes)
                 ? route('marketplace.public.community.like', $photo->id) : null,
@@ -123,7 +124,7 @@ class CommunityController extends Controller
                 'like' => $viewer && ($viewer->id !== $reply->identity_id || $reply->viewer_likes)
                     ? route('marketplace.public.community.like', $reply->id) : null,
                 'answerTo' => $reply->question?->public_name,
-                'name' => $reply->public_name, 'text' => $reply->body ?: $reply->photo?->alt,
+                'name' => $reply->public_name, 'authorUrl' => $reply->authorUrl(), 'text' => $reply->body ?: $reply->photo?->alt,
                 'url' => route('marketplace.public.community.permalink', $reply->id),
             ]),
         ])->header('Cache-Control', 'private, no-store')->header('Vary', 'Accept');
@@ -194,10 +195,13 @@ class CommunityController extends Controller
 
         $publicProfile = ShopperShowcase::enabled() ? DB::table('marketplace_social_people')->where('identity_id', $viewer->id)
             ->where('discoverable', true)->first(['showcase', 'spotlight_id', 'profile_revision']) : null;
-        $personal = $publicProfile ? ShopperShowcase::eligible($viewer->id)->whereKey($postIds)->pluck('id')->flip() : collect();
+        $roles = $publicProfile ? ProfileBusinessPosts::visibleRoles($viewer->id, $publicProfile) : collect();
+        $linkedShops = $roles->pluck('maker_id')->filter();
+        $personal = $publicProfile ? ShopperShowcase::shareable($viewer->id, $roles)
+            ->whereKey($postIds)->pluck('id')->flip() : collect();
         $profilePosts = $publicProfile ? ShopperShowcase::postIds($publicProfile) : [];
 
-        return view('marketplace.community.mine', compact('personal', 'publicProfile', 'profilePosts', 'viewer', 'entries', 'actors', 'discussions', 'posts'));
+        return view('marketplace.community.mine', compact('personal', 'publicProfile', 'profilePosts', 'linkedShops', 'viewer', 'entries', 'actors', 'discussions', 'posts'));
     }
 
     public function makerUpdate(Request $request, int $id, MakerUpdates $updates)
@@ -217,6 +221,7 @@ class CommunityController extends Controller
 
         return view('marketplace.maker-update', [
             'revision' => $revision,
+            'canShareShop' => ! $revision && ProfileBusinessPosts::shops($viewer->id)->containsStrict($maker->id),
             'maker' => $maker, 'viewer' => $viewer, 'studio' => MakerVideo::invited($id), 'products' => $this->stories->products($maker),
             'videos' => $request->filled('neighbor') ? collect() : $this->stories->videos($maker, is_string($selectedVideo) ? $selectedVideo : null),
             ...$updates->context($request, $maker),
@@ -305,6 +310,7 @@ class CommunityController extends Controller
             'story_version' => $editing ? 'required|integer|min:0|max:2147483646' : 'prohibited',
             'profile_owner' => 'sometimes|required|integer|min:1',
             'show_on_profile' => 'sometimes|boolean',
+            'share_shop' => $entry !== null || $editing ? 'prohibited' : 'sometimes|required|integer|min:1',
             'circle_id' => 'nullable|integer|min:1', 'recommended_maker_id' => 'nullable|integer|min:1',
             'request_key' => 'required|uuid', 'actor' => 'required|string|max:40',
             'public_name' => 'nullable|string|max:100', 'body' => ($story['format'] ?? null) === 'journal' ? 'required|string|max:12000' : ($editing ? 'nullable|string|max:3000' : 'nullable|required_without:photo|string|max:3000'),
@@ -323,6 +329,10 @@ class CommunityController extends Controller
             $identity = Identity::where('active', true)->lockForUpdate()->findOrFail($viewer->id);
             $actor = $this->authors->choices($identity)->get($data['actor']);
             abort_unless($actor, 403);
+            if (isset($data['share_shop'])) {
+                abort_unless(ShopperShowcase::enabled() && empty($data['circle_id']) && $actor['kind'] === 'maker'
+                    && (int) $data['share_shop'] === $actor['maker_id'], 422);
+            }
             if (isset($data['profile_owner'])) {
                 abort_unless((int) $data['profile_owner'] === (int) $identity->id && $actor['kind'] === 'customer'
                     && $entry === null && ! $story && empty($data['circle_id']) && ShopperShowcase::enabled(), 403);
@@ -400,6 +410,9 @@ class CommunityController extends Controller
             if ($item->wasRecentlyCreated && $entry === null && ! $circle && $actor['kind'] === 'customer'
                 && ($data['show_on_profile'] ?? false) && ShopperShowcase::enabled()) {
                 ShopperShowcase::includeNewPost($item);
+            }
+            if ($item->wasRecentlyCreated && isset($data['share_shop'])) {
+                ProfileBusinessPosts::select($item, (int) $data['share_shop']);
             }
             if ($story && $item->wasRecentlyCreated) {
                 $this->stories->check($item);
@@ -502,7 +515,8 @@ class CommunityController extends Controller
 
     public function featured(Request $request, CommunityPhotography $photography)
     {
-        $entries = CommunityEntry::featured()->forParticipant($this->access->identity($request))->latest('published_at')->orderByDesc('id')->paginate(12);
+        $viewer = $this->access->identity($request);
+        $entries = CommunityEntry::featured()->forParticipant($viewer)->withAuthors($viewer)->latest('published_at')->orderByDesc('id')->paginate(12);
 
         return view('marketplace.community.featured', ['entries' => $entries, 'emptyCover' => $photography->craft('candles')]);
     }

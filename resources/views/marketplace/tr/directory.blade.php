@@ -130,6 +130,13 @@
     @endunless
 </div>
 @if(!$isTr && !$basketEvent && ($brand['about'] || $profile['about']))<p class="market-about">{{ $brand['about'] ?: $profile['about'] }}</p>@endif
+@if($basketEvent && $organizers->isNotEmpty())
+    <div class="guide-credit"><strong>Organizer team</strong>
+        @foreach($organizers as $id => $label)
+            <a href="{{ route('marketplace.public.social.profile', ['person', $id]) }}">{{ $label }}</a>
+        @endforeach
+    </div>
+@endif
 @if($event) @include('marketplace.tr.date-tools') @endif
 @if($event) @include('marketplace.partials.event-discussion', ['event' => $event]) @endif
 @if($isTr && $brand['about'])<p class="market-about tr-mobile">{{ $brand['about'] }}</p>@endif

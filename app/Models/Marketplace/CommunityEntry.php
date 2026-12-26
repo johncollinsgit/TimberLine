@@ -2,6 +2,7 @@
 
 namespace App\Models\Marketplace;
 
+use App\Services\Marketplace\CommunityAuthors;
 use App\Services\Marketplace\MakerCircles;
 use App\Services\Marketplace\MakerCommunity;
 use Illuminate\Database\Eloquent\Builder;
@@ -16,6 +17,8 @@ class CommunityEntry extends Model
     protected $table = 'marketplace_community_entries';
 
     protected $guarded = [];
+
+    public bool $linksToProfile = false;
 
     protected function casts(): array
     {
@@ -114,9 +117,25 @@ class CommunityEntry extends Model
                 ->orWhereNotIn('parent_id', self::query()->select('id')->whereIn('identity_id', $blocked)));
     }
 
+    public function scopeWithAuthors(Builder $query, ?Identity $viewer): Builder
+    {
+        return $query->with(['maker:id,name,slug,image_url,status', 'market:id,name,slug,image_url'])
+            ->afterQuery(fn ($entries) => app(CommunityAuthors::class)->attachProfiles($entries, $viewer));
+    }
+
+    public function authorUrl(bool $visitor = false): ?string
+    {
+        return match (true) {
+            $this->actor_kind === 'maker' && $this->maker !== null => route('marketplace.public.maker', ['slug' => $this->maker->slug, ...($visitor ? ['visitor' => 1] : [])]),
+            $this->actor_kind === 'market' && $this->market !== null => route('marketplace.public.markets.show', $this->market->slug),
+            $this->actor_kind === 'customer' && $this->linksToProfile => route('marketplace.public.social.profile', ['person', $this->identity_id]),
+            default => null,
+        };
+    }
+
     public function scopeForFeed(Builder $query, ?Identity $viewer): Builder
     {
-        return $query->visible()->forParticipant($viewer)->with(['photo', 'question:id,public_name,parent_id', 'maker:id,name,slug,image_url,status', 'market:id,name,slug,image_url'])
+        return $query->visible()->forParticipant($viewer)->withAuthors($viewer)->with(['photo', 'question:id,public_name,parent_id'])
             ->withCount(['likes', 'replies' => fn ($replies) => $replies->published()->forParticipant($viewer)])
             ->withExists(['likes as viewer_likes' => fn ($likes) => $likes->where('identity_id', $viewer?->id ?? 0)]);
     }
