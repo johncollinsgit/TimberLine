@@ -82,7 +82,12 @@
         <button class="button">Save option</button>
     @endif
 </form>
-@if(isset($shopifyBoundIds[$item->id]))
+@if($squarespaceStock = $squarespaceByListing[$item->id] ?? null)
+    <div class="sheet">
+        <strong>Manage stock in Squarespace</strong>
+        <small>{{ $squarespaceStock['quantity'] === null ? 'Stock unavailable' : number_format($squarespaceStock['quantity']).' in stock' }}@if($squarespaceStock['sku'] !== null) · SKU {{ $squarespaceStock['sku'] }}@endif</small>
+    </div>
+@elseif(isset($shopifyBoundIds[$item->id]))
     <p>Manage stock in Shopify</p>
 @elseif($item->source_variant_id)
     <a class="text-link" href="{{ rtrim(config('app.url'),'/') }}/marketplace/workspaces/{{ $maker->id }}">Manage stock in Everbranch</a>

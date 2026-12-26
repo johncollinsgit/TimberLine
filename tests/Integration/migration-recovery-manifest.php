@@ -3,6 +3,14 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_26_181100_create_marketplace_squarespace_variants.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore both listing and remote variant uniqueness after partial DDL without losing the stock source on rollback.'],
+    ],
+    '2026_12_26_181000_create_marketplace_squarespace_stores.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore missing ownership indexes and keep the encrypted grant and original website through replay.'],
+    ],
     '2026_12_26_100300_create_maker_plus_subscriptions.php' => [
         'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
         'scenarios' => ['Restore interrupted subscription indexes while preserving consent and unique provider receipts across replay and rollback.'],

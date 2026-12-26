@@ -2,6 +2,8 @@
 
 ## Bring your shop
 
+The [Squarespace connection](marketplace-squarespace.md) lets a maker import all eligible products or selected options into private drafts. This opt-in connection updates stock in both directions. Website and CSV copies have no live inventory connection.
+
 Owners of pending or approved makers can open **Bring your shop** from the maker dashboard. An optional website on the maker application takes the applicant here after the community promise. The website address stays in the encrypted maker record. No website request runs until the owner asks for a preview.
 
 Signed-in applicants can choose **Fill from my website** before applying. Public shop metadata supplies editable suggestions for the business name, town, story and product category. A suggested image remains private. An encrypted preview is tied to the signed-in account for 20 minutes. Submitting the matching website transfers available collection and product details into an unselected private preview. Larger product sets can be loaded from the website again after applying. A default category fills gaps only in website and CSV drafts.

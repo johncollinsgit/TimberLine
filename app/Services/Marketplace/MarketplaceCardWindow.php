@@ -67,10 +67,8 @@ class MarketplaceCardWindow
             return $checkout;
         }
         $snapshot = $checkout->snapshot;
-        if ($snapshot['shopify_stock'] ?? false) {
-            // External inventory must be confirmed outside the checkout transaction, before Stripe.
-            $this->stock->confirmReservations($checkout);
-        }
+        // External inventory must be confirmed outside the checkout transaction, before Stripe.
+        $this->stock->confirmReservations($checkout);
         $merchant = $snapshot['merchant'];
         try {
             abort_unless(self::hasPublishableKey($merchant['livemode']), 423);

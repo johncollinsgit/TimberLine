@@ -21,7 +21,7 @@
 @php($amounts=$rateService->preview($listing))@if($amounts)<p class="earnings">For a single-item order, you receive <strong>${{ number_format($amounts['maker_cents']/100,2) }}</strong> · Total seller fees ${{ number_format($amounts['fee_cents']/100,2) }} · Shipping is separate.</p>@else<p class="earnings">The current fee exceeds this product’s price. Update the price or ask Markets and Makers to revise the rate before this item can sell.</p>@endif
 @if($firstReview)</details>@endif
 <div class="inline-actions">
-@if(!$firstReview)<span class="fine-print">@unless($shopifyStock){{ $listing->stock_quantity }} units last confirmed · @endunless{{ $listing->published_revision ? 'Published' : 'Not published' }}</span>@endif
+@if(!$firstReview)<span class="fine-print">@unless($shopifyStock || $squarespaceStock){{ $listing->stock_quantity }} units last confirmed · @endunless{{ $listing->published_revision ? 'Published' : 'Not published' }}</span>@endif
 <form action="/maker/{{ $maker->id }}/listings/{{ $listing->id }}/pause" method="post">
 @csrf
 <button @class(['button secondary compact' => $firstReview && !$needsDelivery, 'text-button' => !$firstReview || $needsDelivery])>Pause listing</button>
@@ -36,7 +36,13 @@
 <div class="listing-preview-action">
     <a class="button secondary compact" href="{{ route('marketplace.public.maker.product-preview', [$maker->id, $listing->id]) }}">Preview product</a>
 </div>
-@if(!$privateDraft && $shopifyStock)
+@if($squarespaceStock)
+    <p>Manage stock in Squarespace.@if($canPlanMarkets && $squarespaceStock['sku'] !== null) SKU {{ $squarespaceStock['sku'] }}.@endif
+        @if($canPlanMarkets && !$privateDraft)
+            <a class="text-link" href="{{ route('marketplace.public.maker.delivery', ['id'=>$maker->id,'step'=>'items','listing'=>$listing->id]) }}">Pickup &amp; shipping</a>
+        @endif
+    </p>
+@elseif(!$privateDraft && $shopifyStock)
 <p>Manage stock in Shopify.@if($canPlanMarkets) <a class="text-link" href="{{ route('marketplace.public.maker.delivery', ['id'=>$maker->id,'step'=>'items','listing'=>$listing->id]) }}">Pickup &amp; shipping</a>@endif</p>
 @elseif(!$privateDraft)
 <details @unless($firstReview)open @endunless><summary>{{ $firstReview ? 'Manage stock' : 'Manage allocated stock' }}</summary>@if($listing->source_variant_id)

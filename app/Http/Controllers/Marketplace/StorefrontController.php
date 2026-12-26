@@ -278,7 +278,8 @@ class StorefrontController extends Controller
 
         $storeAvailable = app(\App\Services\Marketplace\ExternalOrderStores::class)->available($listing);
         $studio = app(\App\Services\Marketplace\ShopifyLocationStock::class)->studioLevels($listing);
-        $stock = $studio === null ? $listing->stock_quantity : array_sum($studio);
+        $squarespace = \App\Services\Marketplace\SquarespaceStock::levels($listing);
+        $stock = $squarespace === null ? ($studio === null ? $listing->stock_quantity : array_sum($studio)) : max($squarespace ?: [0]);
         $canPurchase = $storeAvailable && $stock > 0 && app(\App\Services\Marketplace\MarketplaceRates::class)->accepted($listing)
             && app(\App\Services\Marketplace\MarketplaceCheckout::class)->blockers() === [];
         $launch = app(\App\Services\Marketplace\SellerLaunch::class);

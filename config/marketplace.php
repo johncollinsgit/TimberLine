@@ -25,6 +25,11 @@ return [
         'places' => (bool) env('MARKETPLACE_GOOGLE_MAPS_PLACES', false),
     ],
     'seller_checks' => (bool) env('MARKETPLACE_SELLER_CHECKS', false),
+    'squarespace' => [
+        'enabled' => (bool) env('MARKETPLACE_SQUARESPACE_ENABLED', false),
+        'client_id' => env('MARKETPLACE_SQUARESPACE_CLIENT_ID'),
+        'client_secret' => env('MARKETPLACE_SQUARESPACE_CLIENT_SECRET'),
+    ],
     'fedex' => [
         'enabled' => (bool) env('MARKETPLACE_FEDEX_ENABLED', false),
         'key' => env('MARKETPLACE_EASYPOST_KEY'),

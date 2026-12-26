@@ -16,6 +16,7 @@ use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceMarkets;
 use App\Services\Marketplace\ShopifyLocationStock;
+use App\Services\Marketplace\SquarespaceStock;
 use App\Services\Marketplace\StudioPickup;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -82,9 +83,10 @@ class MakerDeliveryController extends Controller
 
         $sourceGroups = $item ? [] : $this->sourceGroups($maker, $listings);
         $shopifyBoundIds = ShopifyLocationStock::boundIds($item ? [$item] : $listings);
+        $squarespaceByListing = SquarespaceStock::forListings($item ? [$item] : $listings);
         $studio = $setup['pickup'] ? app(StudioPickup::class)->deliveryLocation($maker, $item?->id) : null;
 
-        return response()->view('marketplace.maker-delivery', compact('sourceGroups', 'maker', 'setup', 'steps', 'step', 'revision', 'policy', 'item', 'listings', 'values', 'locations', 'connected', 'shopifyBoundIds', 'studio'))
+        return response()->view('marketplace.maker-delivery', compact('sourceGroups', 'maker', 'setup', 'steps', 'step', 'revision', 'policy', 'item', 'listings', 'values', 'locations', 'connected', 'shopifyBoundIds', 'squarespaceByListing', 'studio'))
             ->header('Cache-Control', 'private, no-store');
     }
 

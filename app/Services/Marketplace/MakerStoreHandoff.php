@@ -13,6 +13,7 @@ class MakerStoreHandoff
     public function register(Checkout $checkout): void
     {
         foreach (collect($checkout->snapshot['lines'] ?? [])->filter(fn ($line) => isset($line['external_store']))->groupBy('maker_id') as $maker => $lines) {
+            abort_if($lines->contains(fn ($line) => isset($checkout->snapshot['squarespace_stock'][$line['listing_id']])), 409);
             $uuid = Uuid::uuid5(Uuid::NAMESPACE_URL, 'marketsandmakers:paid-delivery:'.$checkout->uuid.':'.$maker)->toString();
             Operation::firstOrCreate(['uuid' => $uuid], ['kind' => ExternalOrderStores::DELIVERY, 'subject_id' => $checkout->id, 'status' => 'queued',
                 'payload' => ['binding' => $lines->first()['external_store'], 'maker_id' => (int) $maker]]);

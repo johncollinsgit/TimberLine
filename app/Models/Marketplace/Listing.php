@@ -2,6 +2,7 @@
 
 namespace App\Models\Marketplace;
 
+use App\Services\Marketplace\SquarespaceStock;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -35,6 +36,27 @@ class Listing extends Model
     {
         return $query->where('marketplace_listings.status', 'approved')
             ->whereHas('maker', fn (Builder $maker) => $maker->where('status', 'approved'));
+    }
+
+    /** Apply source freshness before limiting recommendations or showing a product as in stock. */
+    public function scopeInStock(Builder $query): Builder
+    {
+        return $query->where('marketplace_listings.stock_quantity', '>', 0)->where(function (Builder $stock) {
+            $stock->whereDoesntHave('squarespaceVariant');
+            if (SquarespaceStock::enabled()) {
+                $stock->orWhereHas('squarespaceVariant', fn ($variant) => $variant
+                    ->where('confirmed_at', '>', now()->subMinutes(SquarespaceStock::FRESH_MINUTES))->where('confirmed_at', '<=', now())
+                    ->whereNull(['marketplace_listings.connection_id', 'marketplace_listings.source_variant_id',
+                        'marketplace_listings.shopify_product_gid', 'marketplace_listings.shopify_variant_gid'])
+                    ->whereHas('store', fn ($store) => $store->where('status', 'connected')
+                        ->whereColumn('marketplace_squarespace_stores.maker_id', 'marketplace_listings.maker_id')));
+            }
+        });
+    }
+
+    public function squarespaceVariant(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(SquarespaceVariant::class, 'listing_id');
     }
 
     protected function casts(): array

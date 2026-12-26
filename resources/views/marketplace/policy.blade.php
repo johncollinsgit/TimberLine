@@ -91,6 +91,13 @@
             <p>A market directory manager can provide a private business email for a one-time invitation. When a signed-in member confirms an invitation, we send a link to request profile review. The address stays private. We record the request and a protected address identifier to prevent duplicate invitations.</p>
             <p>Directory notifications appear in your account. You can turn off a pending notification on the listing. Invitations and in-app notifications do not sign you up for marketing or text alerts. <a class="text-link" href="{{ route('marketplace.public.help') }}">Contact us</a> to correct a listing or remove a contact.</p>
         </section>
+        @if(config('marketplace.squarespace.enabled'))
+            <section id="squarespace">
+                <h2>Connecting a Squarespace store</h2>
+                <p>Evergrove Software uses your Squarespace site ID, site name and encrypted access tokens to connect your shop. We read product details, photos, prices and stock so you can choose what to import. Imports start as private drafts.</p>
+                <p>We adjust stock in Squarespace for reservations, cancellations and restocked returns. This connection does not request customer lists or copy orders. To stop sync, open Products, choose Squarespace and select Manage connection. You can also revoke access in Squarespace.</p>
+            </section>
+        @endif
         <section id="shopify">
             <h2>Connecting a Shopify store</h2>
             <p>Before you link a store, review the <a class="text-link" href="{{ route('marketplace.public.channel.agreement') }}">merchant data agreement</a>. Owners can save their acceptance receipt in Shopify settings. Send access, correction or deletion requests to <a class="text-link" href="{{ route('marketplace.public.help') }}">Markets &amp; Makers support</a>. We respond to Shopify privacy requests within 30 days, subject to any shorter deadline or legal retention duty.</p>

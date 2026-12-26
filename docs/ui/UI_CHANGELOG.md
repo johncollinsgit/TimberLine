@@ -1,3 +1,7 @@
+## Markets & Makers · Squarespace import · December 26, 2026
+
+Behind the Squarespace feature flag, a maker can connect during application or from Bring your shop. Import all eligible products or search and pick options in a mobile sheet. Imported products start as private drafts. The Products filter identifies connected listings and their stock source.
+
 ## Markets & Makers · Suggested friends · December 26, 2026
 
 Community keeps suggested friends and Follow buttons at the top left as you scroll. Phones show the suggestions after the first post. Follow adds the person’s public profile posts to Following without sending a friend request or moving the feed. Manage follows in Find people.

@@ -8005,6 +8005,45 @@ CREATE TABLE `marketplace_social_reports` (
   KEY `mm_open_reports` (`reviewed_at`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_squarespace_stores`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_squarespace_stores` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `maker_id` bigint unsigned NOT NULL,
+  `website_id` varchar(128) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` varchar(24) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `revision` int unsigned NOT NULL DEFAULT '1',
+  `access_token` text COLLATE utf8mb4_unicode_ci,
+  `access_token_expires_at` datetime DEFAULT NULL,
+  `refresh_token` text COLLATE utf8mb4_unicode_ci,
+  `refresh_token_expires_at` datetime DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `mm_sq_store_maker` (`maker_id`),
+  UNIQUE KEY `mm_sq_store_site` (`website_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_squarespace_variants`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_squarespace_variants` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `store_id` bigint unsigned NOT NULL,
+  `listing_id` bigint unsigned NOT NULL,
+  `product_id` varchar(160) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `variant_id` varchar(160) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `sku` varchar(160) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `confirmed_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `mm_sqv_listing` (`listing_id`),
+  UNIQUE KEY `mm_sqv_store_variant` (`store_id`,`variant_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_statements`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -16394,3 +16433,5 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (413,'2026_12_26_10
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (414,'2026_12_26_100300_create_maker_plus_subscriptions',101);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (415,'2026_12_26_150000_create_maker_market_notes',102);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (416,'2026_12_26_163000_create_marketplace_person_follows',103);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (417,'2026_12_26_181000_create_marketplace_squarespace_stores',104);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (418,'2026_12_26_181100_create_marketplace_squarespace_variants',104);

@@ -418,6 +418,10 @@ Schedule::call(function (): void {
 Schedule::command('marketplace:reconcile --limit=25')->everyFiveMinutes()->withoutOverlapping(10)->runInBackground();
 Schedule::command('marketplace:process-cards')->everyMinute()->withoutOverlapping(5)->runInBackground();
 Schedule::command('marketplace:recover-shopify-stock')->everyMinute()->withoutOverlapping(5)->runInBackground();
+Schedule::command('marketplace:sync-squarespace --recover-only')->everyMinute()
+    ->when(fn () => config('marketplace.squarespace.enabled') && now()->minute % 5 !== 0)->withoutOverlapping(10)->runInBackground();
+Schedule::command('marketplace:sync-squarespace')->everyFiveMinutes()
+    ->when(fn () => config('marketplace.squarespace.enabled'))->withoutOverlapping(20)->runInBackground();
 Schedule::command('marketplace:check-funds')->everyFifteenMinutes()->withoutOverlapping(20)->runInBackground()
     ->when(fn () => config('marketplace.enabled') && config('marketplace.stripe_platform.enabled')
         && (config('marketplace.stripe_platform.live') || filled(config('marketplace.treasury.account_id'))));

@@ -18,7 +18,7 @@ class MakerVideoCatalog
     public function options(Maker $maker): array
     {
         $cards = [];
-        foreach ($maker->listings()->where('status', 'approved')->orderBy('title')->get() as $listing) {
+        foreach ($maker->listings()->where('status', 'approved')->with('squarespaceVariant.store')->orderBy('title')->get() as $listing) {
             $cards[] = $this->listingCard($maker, $listing);
         }
         foreach (app(EditorialShopCatalog::class)->reviewedFor($maker) as $item) {
@@ -196,14 +196,15 @@ class MakerVideoCatalog
     {
         $quoteSource = $listing->source_variant_id && WebsiteProductVariant::query()->whereKey($listing->source_variant_id)
             ->whereHas('product', fn ($q) => $q->where('product_type', 'quote'))->exists();
-        $available = ! $quoteSource && $listing->stock_quantity > 0 && app(MarketplaceRates::class)->accepted($listing)
+        $inStock = $listing->stock_quantity > 0 && (! $listing->squarespaceVariant || SquarespaceStock::fresh($listing->squarespaceVariant, $listing));
+        $available = ! $quoteSource && $inStock && app(MarketplaceRates::class)->accepted($listing)
             && app(MarketplaceCheckout::class)->blockers() === [];
         if ($available && config('marketplace.checkout_provider') === 'shopify') {
             $available = $listing->shopify_variant_gid && $listing->published_revision === $listing->revision
                 && (int) $listing->connection_id === (int) app(MarketplaceAccess::class)->settings()->connection_id;
         }
         $path = '/products/'.rawurlencode($listing->slug);
-        $preview = ! $available && ! $quoteSource && $maker->status === 'approved' && $listing->stock_quantity > 0;
+        $preview = ! $available && ! $quoteSource && $maker->status === 'approved' && $inStock;
         $card = $this->card($maker, 'marketplace:'.$listing->id, $listing->title, $listing->variant_label ?? '', (bool) $available, 'https://'.config('marketplace.host').$path,
             price: $this->usd($listing->price_cents), image: $this->photo($listing->images ?? []), previewUrl: $preview ? $path : null);
 

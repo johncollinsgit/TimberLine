@@ -118,6 +118,10 @@ class EventPickupOffers
     public function availableUnits(PickupOffer $offer): int
     {
         $market = $offer->market;
+        $remote = SquarespaceStock::levels($offer->listing);
+        if ($remote !== null) {
+            return $remote['eb:pickup:'.$market->pickup_location_id] ?? 0;
+        }
         $location = config('marketplace.checkout_provider') === 'everbranch'
             ? app(MarketplaceStock::class)->location($offer->listing, 'pickup:'.$market->pickup_location_id)
             : $market->pickupLocation?->shopify_location_gid;

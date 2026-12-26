@@ -142,7 +142,7 @@ class CustomerFavorites
     /** Product links based on the current local catalog. The item page rechecks buying options. */
     public function forEmptyBag(Identity $identity): Collection
     {
-        $native = $this->productQuery($identity, 'saved')->where('stock_quantity', '>', 0)
+        $native = $this->productQuery($identity, 'saved')->inStock()
             ->limit(2)->get(['marketplace_listings.*'])->map(fn (Listing $listing) => [
                 'title' => $listing->title,
                 'option' => $listing->variant_label,

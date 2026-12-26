@@ -1,5 +1,7 @@
 # Paid orders in Wix and Squarespace
 
+This guide covers the separate paid order delivery service. [Squarespace inventory connections](marketplace-squarespace.md) use stock adjustments only. Exclude those listings from order delivery to avoid deducting the same units twice.
+
 Markets & Makers collects through its existing native checkout, settles the maker’s marketplace ledger and sends the maker’s portion of the paid order to the selected store. An exported order does not trigger another charge or a second payout. A merchant handles its returns through the marketplace’s existing return process. Event pickup requires the customer’s original pickup confirmation.
 
 ## Current verification

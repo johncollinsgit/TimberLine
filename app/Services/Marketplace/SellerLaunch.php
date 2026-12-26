@@ -104,6 +104,10 @@ class SellerLaunch
 
     public function allowed(Listing $listing, string $method, bool $checkStock = true): bool
     {
+        $remote = SquarespaceStock::levels($listing);
+        if ($remote !== null && (! $remote || ($checkStock && max($remote) < 1))) {
+            return false;
+        }
         if ($binding = ShopifyLocationStock::binding($listing)) {
             if ($method !== 'pickup' || ! app(ShopifyLocationStock::class)->studioGroup($listing, $binding)) {
                 return false;
@@ -120,7 +124,8 @@ class SellerLaunch
             return app(MarketplaceFedEx::class)->configured() && config('marketplace.fedex.labels')
                 && ! app(MarketplaceLabels::class)->blocked($maker->id)
                 && isset(MakerShippingSetup::forMaker($maker)['items'][$listing->id])
-                && (! $checkStock || $listing->levels()->where('shopify_location_gid', 'eb:shipping:'.$maker->id)->where('quantity', '>', 0)->exists());
+                && (! $checkStock || ($remote['eb:shipping:'.$maker->id] ?? 0) > 0
+                    || $listing->levels()->where('shopify_location_gid', 'eb:shipping:'.$maker->id)->where('quantity', '>', 0)->exists());
         }
 
         return true;
@@ -248,6 +253,8 @@ class SellerLaunch
             $levels = $item->levels->where('quantity', '>', 0)->pluck('shopify_location_gid')->all();
             if ($studioId) {
                 $levels = array_keys(array_filter(app(ShopifyLocationStock::class)->studioLevels($item) ?? []));
+            } elseif (($remote = SquarespaceStock::levels($item)) !== null) {
+                $levels = array_keys(array_filter($remote));
             }
             if ($method === 'shipping' && $item->shipping && in_array('eb:shipping:'.$maker->id, $levels, true)
                 && isset(MakerShippingSetup::forMaker($maker)['items'][$item->id])) {

@@ -30,6 +30,8 @@ use App\Services\Marketplace\ShopifyLocationStock;
 use App\Services\Marketplace\ShopImportFile;
 use App\Services\Marketplace\ShopImportWebsite;
 use App\Services\Marketplace\ShopIntake;
+use App\Services\Marketplace\SquarespaceConnection;
+use App\Services\Marketplace\SquarespaceStock;
 use App\Services\Marketplace\StoreProductCards;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -103,7 +105,11 @@ class MakerController extends Controller
         if ($application && $request->integer('application_market') === $application->id) {
             $data['private_details']['market_application'] = ['owner' => $identity->id, 'market' => $application->id];
         }
-        $handle = $request->input('connect_shopify') === '0' ? null : $request->session()->get('mm_shopify_link');
+        $squarespace = $request->boolean('connect_squarespace');
+        if ($squarespace && ($preview || $request->boolean('connect_shopify') || $request->boolean('submit_link'))) {
+            throw ValidationException::withMessages(['website' => 'Choose one store to connect.']);
+        }
+        $handle = $squarespace || $request->input('connect_shopify') === '0' ? null : $request->session()->get('mm_shopify_link');
         $quick = $handle && $request->boolean('submit_link') && ! $preview
             && cache()->has('mm-shopify-handoff:'.hash('sha256', $handle));
         $destination = null;
@@ -131,6 +137,15 @@ class MakerController extends Controller
 
         $request->session()->forget(ApplicationHandoff::SESSION);
         $request->session()->forget('mm_shopify_link');
+        if ($squarespace) {
+            $provider = app(SquarespaceConnection::class);
+            if ($provider->ready()) {
+                return $provider->start($request, $maker->id, $identity->id);
+            }
+
+            return redirect()->route('marketplace.public.bring', $maker->id)
+                ->with('status', 'Application received. Squarespace is unavailable right now. You can still import a product file.');
+        }
         if ($destination) {
             return redirect()->away($destination);
         }
@@ -232,6 +247,7 @@ class MakerController extends Controller
         }
         if (isset($data['listings'])) {
             $data['shopifyBoundIds'] = ShopifyLocationStock::boundIds($data['listings']);
+            $data['squarespaceByListing'] = SquarespaceStock::forListings($data['listings']);
         }
         if ($tab === 'agreements' && $data['marketplace'] && $data['agreements']->isNotEmpty()
             && $data['agreements']->every(fn ($offer) => $offer['acceptance'])) {

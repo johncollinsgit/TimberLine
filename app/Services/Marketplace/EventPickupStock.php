@@ -39,8 +39,16 @@ class EventPickupStock
                 $reservation = StockReservation::where('checkout_id', $checkout->id)->where('listing_id', $listing->id)->whereNotNull('committed_at')->whereNull('released_at')->lockForUpdate()->first();
                 if ($reservation) {
                     $location = $reservation->location_key;
-                    abort_unless($location === 'eb:'.$order->group_key && $reservation->quantity >= $units, 409, 'Review the original event stock allocation.');
-                    app(MarketplaceStock::class)->adjust($listing, $location, $quantity);
+                    abort_unless($reservation->quantity >= $units, 409, 'Review the original event stock allocation.');
+                    if (str_starts_with($location, SquarespaceReservations::PREFIX)) {
+                        $refund = Operation::where('uuid', $pickup->refund_key)->where('kind', 'native_refund')->firstOrFail();
+                        abort_unless($checkout->group_key === $order->group_key && isset($checkout->snapshot['squarespace_stock'][$listing->id])
+                            && ($refund->result['status'] ?? null) === 'succeeded' && ($refund->payload['quantity'] ?? 0) >= $units, 409);
+                        app(SquarespaceReservations::class)->inspectedReturn($reservation, $quantity);
+                    } else {
+                        abort_unless($location === 'eb:'.$order->group_key, 409, 'Review the original event stock allocation.');
+                        app(MarketplaceStock::class)->adjust($listing, $location, $quantity);
+                    }
                 } else {
                     $original = collect($checkout->snapshot['lines'])->firstWhere('listing_id', $listing->id);
                     $location = $original['location_gid'] ?? '';

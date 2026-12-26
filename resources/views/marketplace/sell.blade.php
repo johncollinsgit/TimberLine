@@ -4,6 +4,7 @@
 @section('content')
 @php
     $returning = $memberships->isNotEmpty();
+    $canConnectSquarespace = app(\App\Services\Marketplace\SquarespaceConnection::class)->ready();
     $quickLink = !empty($shopifyDomain) && !$hasShops && !$preview;
     $first = match (true) {
         !$identity && session('maker_link_sent') => 'sent',
@@ -101,6 +102,9 @@
             @csrf
             @include('marketplace.applications.onboarding')
             <input type="hidden" name="connect_shopify" value="{{ old('connect_shopify', !empty($shopifyDomain) ? '1' : '0') === '1' ? '1' : '0' }}">
+            @if($canConnectSquarespace)
+                <input type="hidden" name="connect_squarespace" value="{{ old('connect_squarespace') === '1' ? '1' : '0' }}">
+            @endif
             <section data-guide-step="website">
                 @include('marketplace.partials.guide-progress', ['number' => 2, 'back' => $returning ? 'shops' : null])
                 <h1>Have a shop online?</h1>
@@ -108,6 +112,12 @@
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16l1 14H3L4 7Z"/><path d="M8 9V6a4 4 0 0 1 8 0v3"/></svg>
                     Connect Shopify
                 </button>
+                @if($canConnectSquarespace)
+                    <button type="button" class="guide-primary guide-website" data-guide-go="profile" data-skip-website data-connect-squarespace>
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 15l6-6M13 6l1-1a4.24 4.24 0 0 1 6 6l-3 3a4.24 4.24 0 0 1-6 0M11 18l-1 1a4.24 4.24 0 0 1-6-6l3-3a4.24 4.24 0 0 1 6 0"/></svg>
+                        Connect Squarespace
+                    </button>
+                @endif
                 <small class="guide-sync">Preview products and track inventory.</small>
                 <div class="guide-divider">or</div>
                 <label>Shop website <small>(optional)</small><input name="website" value="{{ old('website') }}" inputmode="url" autocomplete="url" autocapitalize="none" maxlength="1800" placeholder="yourshop.com"></label>
@@ -123,6 +133,7 @@
                 @include('marketplace.partials.guide-progress', ['number' => 3, 'back' => 'website'])
                 <h1>Tell us about your work.</h1>
                 <p class="guide-connection" data-shopify-next hidden>Shopify selected · {{ $shopifyDomain ?? 'Connect after you submit this page.' }}</p>
+                @if($canConnectSquarespace)<p class="guide-connection" data-squarespace-next hidden>Squarespace · Connect after you apply.</p>@endif
                 @if($preview)
                     <div data-website-preview>
                         <input type="hidden" name="shop_preview" value="{{ old('shop_preview') }}">
@@ -181,6 +192,7 @@
             <section data-guide-step="review">
                 @include('marketplace.partials.guide-progress', ['number' => 4, 'back' => 'profile'])
                 <h1>Ready to apply?</h1>
+                @if($canConnectSquarespace)<p class="guide-connection" data-squarespace-next hidden>Next, sign in to Squarespace and choose products.</p>@endif
                 <div class="guide-review" hidden>
                     <strong data-guide-name></strong><span data-guide-city></span>
                     <p data-guide-story></p>

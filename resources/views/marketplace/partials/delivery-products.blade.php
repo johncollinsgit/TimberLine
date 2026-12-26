@@ -120,6 +120,12 @@
     @forelse($listings as $listing)
         @php
             $size = $setup['items'][$listing->id] ?? null;
+            $squarespaceStock = $squarespaceByListing[$listing->id] ?? null;
+            $stockLabel = match (true) {
+                $squarespaceStock !== null => $squarespaceStock['quantity'] === null ? 'Squarespace stock unavailable' : number_format($squarespaceStock['quantity']).' in Squarespace',
+                isset($shopifyBoundIds[$listing->id]) => 'Shopify stock',
+                default => $listing->levels->sum('quantity').' in stock',
+            };
             $label = $setup['shipping'] && $listing->shipping ? ($size ? $size['weight'].' oz · '.$setup['packages'][$size['package']]['name'] : 'Needs measurements') : '';
             if ($setup['pickup'] && $listing->pickup_location_ids) {
                 $label .= ($label ? ' · ' : '').($studio && in_array($studio->id,$listing->pickup_location_ids) ? 'Studio pickup' : 'Pickup');
@@ -136,7 +142,7 @@
             <span><strong>{{ $listing->title }}</strong> {{ $listing->variant_label === 'Default Title' ? '' : $listing->variant_label }}
                 @if($plans->has($listing->id))<small class="dl-tag">Planned · {{ $labels[$plans[$listing->id]] }}</small>@endif
                 @unless($plans->has($listing->id))
-                    <small>{{ $label ?: 'Choose delivery' }} · {{ isset($shopifyBoundIds[$listing->id]) ? 'Shopify stock' : $listing->levels->sum('quantity').' in stock' }} · {{ ucfirst($listing->status) }}</small>
+                    <small>{{ $label ?: 'Choose delivery' }} · {{ $stockLabel }} · {{ ucfirst($listing->status) }}</small>
                 @endunless
             </span>
         </a>

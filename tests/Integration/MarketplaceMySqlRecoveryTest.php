@@ -1,10 +1,79 @@
 <?php
 
+use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 uses(Tests\TestCase::class);
+
+it('repairs interrupted Squarespace ownership indexes and preserves the original grant', function () {
+    $db = DB::connection();
+    if ($db->getDriverName() !== 'mysql') {
+        $this->markTestSkipped('Requires disposable MySQL.');
+    }
+    if (! app()->environment('testing') || ! preg_match('/(^|_)(ci|test|testing)(_|$)/i', $db->getDatabaseName())
+        || ! in_array($db->getConfig('host'), ['127.0.0.1', 'localhost'], true)) {
+        throw new RuntimeException('Refusing Squarespace recovery outside disposable local MySQL.');
+    }
+
+    $migration = require database_path('migrations/2026_12_26_181000_create_marketplace_squarespace_stores.php');
+    $migration->up();
+    $table = 'marketplace_squarespace_stores';
+    $row = ['maker_id' => 9412601, 'website_id' => 'testsite1', 'name' => 'Test site', 'status' => 'connected',
+        'access_token' => 'encrypted-test-access', 'refresh_token' => 'encrypted-test-refresh', 'revision' => 2];
+    $id = DB::table($table)->insertGetId($row);
+    try {
+        $original = (array) DB::table($table)->find($id);
+        foreach (['mm_sq_store_maker', 'mm_sq_store_site'] as $index) {
+            Schema::table($table, fn (Blueprint $t) => $t->dropUnique($index));
+            $migration->up();
+            expect(Schema::hasIndex($table, $index, 'unique'))->toBeTrue();
+        }
+        $migration->down();
+        $migration->up();
+        expect((array) DB::table($table)->find($id))->toBe($original);
+        expect(fn () => DB::table($table)->insert([...$row, 'maker_id' => 9412602]))->toThrow(QueryException::class);
+        expect(fn () => DB::table($table)->insert([...$row, 'website_id' => 'testsite2']))->toThrow(QueryException::class);
+    } finally {
+        DB::table($table)->whereIn('maker_id', [9412601, 9412602])->delete();
+        $migration->up();
+    }
+});
+
+it('recovers both Squarespace stock mapping constraints and preserves the original variant', function (): void {
+    $db = DB::connection();
+    if ($db->getDriverName() !== 'mysql') {
+        $this->markTestSkipped('Requires disposable MySQL.');
+    }
+    if (! app()->environment('testing') || ! preg_match('/(^|_)(ci|test|testing)(_|$)/i', $db->getDatabaseName())
+        || ! in_array($db->getConfig('host'), ['127.0.0.1', 'localhost'], true)) {
+        throw new RuntimeException('Refusing mapping recovery outside disposable local MySQL.');
+    }
+
+    $migration = require database_path('migrations/2026_12_26_181100_create_marketplace_squarespace_variants.php');
+    $migration->up();
+    $table = 'marketplace_squarespace_variants';
+    $row = ['store_id' => 9234567, 'listing_id' => 9345678, 'product_id' => 'product-1', 'variant_id' => 'variant-1', 'sku' => '0002', 'confirmed_at' => now()];
+    DB::table($table)->insert($row);
+    try {
+        $before = (array) DB::table($table)->where('store_id', $row['store_id'])->sole();
+        DB::statement('ALTER TABLE marketplace_squarespace_variants DROP INDEX mm_sqv_listing, DROP INDEX mm_sqv_store_variant');
+        $migration->up();
+        DB::statement('ALTER TABLE marketplace_squarespace_variants DROP INDEX mm_sqv_store_variant');
+        $migration->up();
+        $migration->down();
+        $migration->up();
+        expect((array) DB::table($table)->where('store_id', $row['store_id'])->sole())->toBe($before)
+            ->and(Schema::hasIndex($table, 'mm_sqv_listing', 'unique'))->toBeTrue()
+            ->and(Schema::hasIndex($table, 'mm_sqv_store_variant', 'unique'))->toBeTrue();
+        expect(fn () => DB::table($table)->insert([...$row, 'variant_id' => 'variant-2']))->toThrow(QueryException::class);
+        expect(fn () => DB::table($table)->insert([...$row, 'listing_id' => $row['listing_id'] + 1]))->toThrow(QueryException::class);
+    } finally {
+        DB::table($table)->where('store_id', $row['store_id'])->delete();
+        $migration->up();
+    }
+});
 
 it('recovers Maker Plus billing indexes after partial MySQL DDL and keeps the original consent and payment', function (): void {
     $db = DB::connection();

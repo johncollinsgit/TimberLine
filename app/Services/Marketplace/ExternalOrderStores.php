@@ -95,6 +95,7 @@ class ExternalOrderStores
     public function bind(Maker $maker, Listing $listing, int $connectionId, string $product, string $variant, int $owner): void
     {
         abort_unless($maker->tenant_id && (int) $listing->maker_id === $maker->id && $listing->status === 'approved', 422);
+        abort_if(SquarespaceStock::binding($listing), 422, 'Squarespace already manages stock for this item.');
         $connection = $this->verifiedConnections($maker)->firstWhere('id', $connectionId);
         abort_unless($connection, 423, 'A verified fulfillment connection is required.');
         $binding = ['listing' => $listing->id, 'maker' => $maker->id, 'tenant' => $maker->tenant_id, 'connection' => $connection->id, 'provider' => $connection->provider,
@@ -121,6 +122,7 @@ class ExternalOrderStores
         if (! $record) {
             return [];
         }
+        abort_if(SquarespaceStock::binding($listing), 423, 'Review the inventory source before sending orders to another store.');
         $binding = $record->payload;
         abort_unless($record->status === 'active' && $binding['maker'] === $listing->maker_id && $binding['tenant'] === $listing->maker->tenant_id
             && ($live === null || ($binding['mode'] === 'live') === $live) && (! app()->environment('production') || $binding['mode'] === 'live'), 423, 'This maker is reconnecting order fulfillment.');
