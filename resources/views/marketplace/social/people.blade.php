@@ -102,8 +102,8 @@
                         </li>
                     @empty
                         <li class="people-empty">
-                            <h3>{{ $search !== '' ? 'No matches here' : ($area === 'following' ? 'You haven’t followed anyone yet' : 'No profiles here yet') }}</h3>
-                            @if($area !== 'all')
+                            <h3>{{ $noOtherProfiles ? 'No other public profiles yet' : ($search !== '' ? 'No matches here' : ($area === 'following' ? 'You haven’t followed anyone yet' : 'No profiles here yet')) }}</h3>
+                            @if($area !== 'all' && !$noOtherProfiles)
                                 <a class="person-button" href="{{ route('marketplace.public.community.people', ['area'=>'all', 'q'=>$search === '' ? null : $search]) }}">Search all areas</a>
                             @elseif($search !== '' || $directory->currentPage() > 1)
                                 <a class="person-button" href="{{ $find }}?area=all">See everyone</a>

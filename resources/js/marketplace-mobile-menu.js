@@ -27,6 +27,27 @@ for (const photo of document.querySelectorAll('.shop-maker-photo > img:not(.shop
     else photo.addEventListener('error', fallback, { once: true });
 }
 
+// Move the same controls so follow and invitation state survive a resize.
+const friendWidget = document.querySelector('.stories-shortcuts > [data-friend-widget]');
+if (friendWidget) {
+    const menu = friendWidget.parentElement;
+    const layout = menu.closest('.stories-layout');
+    const stream = layout.querySelector('#feed, [data-community-stream]');
+    const directory = layout.querySelector('.people-directory');
+    const narrow = matchMedia('(max-width: 1000px)');
+    function placeFriends() {
+        if (!narrow.matches) menu.prepend(friendWidget);
+        else if (directory) (directory.querySelector('.people-search') || directory.querySelector('.people-title')).after(friendWidget);
+        else if (stream) {
+            const first = stream.querySelector(':scope > article');
+            if (first) first.after(friendWidget);
+            else stream.prepend(friendWidget);
+        }
+    }
+    placeFriends();
+    narrow.addEventListener('change', placeFriends);
+}
+
 if (document.querySelector('[data-share-post], [data-local-ad]')) import('./marketplace-feed.js');
 if (document.querySelector('[data-watch-home], .network-circle [data-watch-card]')) {
     import('./marketplace-watch-return.js').then(({mountWatchReturn}) => mountWatchReturn());
