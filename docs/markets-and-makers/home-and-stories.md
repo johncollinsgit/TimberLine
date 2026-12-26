@@ -35,8 +35,7 @@ Polls offer two to four distinct choices and close 48 hours after publication. T
 
 Stories uses one reading column on phones, with discovery links alongside it on
 desktop. Discover includes published maker and market organizer posts. Following stays chronological.
-Circle posts,
-pending content, scheduled posts and private videos remain outside Discover.
+Circle posts, pending content, scheduled posts and private videos remain outside Discover.
 Comments, likes, photo viewing, sharing, reporting and moderation keep their
 existing endpoints and ownership rules. Phone actions use icons and nonzero
 counts in a 44-pixel row without extra vertical padding. Desktop keeps text

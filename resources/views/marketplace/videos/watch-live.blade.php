@@ -18,7 +18,9 @@
                         @include('marketplace.videos.engagement', ['video' => $recording])
                     </article>
                 @endif
-                <a class="button secondary"  href="{{ route('marketplace.public.watch') }}">Browse recorded maker videos</a>
+                <a class="cinema-more-films" href="{{ route('marketplace.public.watch') }}">
+                    Browse videos @include('marketplace.videos.theater-icon', ['icon' => 'next'])
+                </a>
             </section>
         @endif
     </div>
