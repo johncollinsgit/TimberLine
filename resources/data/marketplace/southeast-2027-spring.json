@@ -1437,147 +1437,251 @@
             "url": "https://docs.google.com/forms/d/e/1FAIpQLSdOAHFvrhWa9d9M3za4tJ85L0gRDDNLHAVDl22J25AQxMnTPg/viewform",
             "note": "First Saturday of each month.",
             "cost": "$35 per date",
-            "label": "Vendor form"
+            "label": "Vendor form",
+            "categories": [
+                "Growers",
+                "Food",
+                "Handmade"
+            ]
         },
         "frosty-farmer": {
             "url": "https://www.frostyfarmer.com/for-vendors",
             "note": "2027 season",
-            "deadline": "2026-09-15"
+            "deadline": "2026-09-15",
+            "categories": [
+                "Growers",
+                "Food",
+                "Handmade"
+            ]
         },
         "trfm": {
             "url": "https://www.travelersrestfarmersmarket.com/vendor-portal",
             "note": "Winter Pop-Ups",
-            "deadline": "2026-12-22"
+            "deadline": "2026-12-22",
+            "categories": [
+                "Growers",
+                "Food",
+                "Handmade"
+            ]
         },
         "greenville-home-garden": {
             "url": "https://southernhomeandgardenshow.com/wp-content/uploads/2026/07/2027-Artisan-Market-Application-Fillable0726.pdf",
             "note": "Decisions by Jan 14. No deadline posted.",
             "cost": "$150 if selected",
             "label": "Artisan form (PDF)",
-            "review_until": "2027-01-14"
+            "review_until": "2027-01-14",
+            "categories": [
+                "Handmade"
+            ]
         },
         "spring-jubilee": {
             "note": "Juried artists",
             "cost": "$25 jury fee · $175 booth",
             "deadline": "2026-12-31",
             "label": "Artist application",
-            "use_event_page": true
+            "use_event_page": true,
+            "categories": [
+                "Original art",
+                "Crafts"
+            ]
         },
         "bear-on-the-square": {
             "note": "Handmade by the artist",
             "cost": "$15 application · $195 for 10 × 10",
             "deadline": "2027-02-01",
             "label": "Artist application",
-            "use_event_page": true
+            "use_event_page": true,
+            "categories": [
+                "Original art",
+                "Crafts"
+            ]
         },
         "anderson-soiree": {
             "url": "https://www.zapplication.org/event-info.php?ID=14992",
             "note": "Juried artists",
-            "deadline": "2026-12-06"
+            "deadline": "2026-12-06",
+            "categories": [
+                "Original art",
+                "Crafts"
+            ]
         },
         "greer-winter": {
             "url": "https://greerfarmersmarket.com/resources/",
-            "note": "No separate winter deadline posted."
+            "note": "No separate winter deadline posted.",
+            "categories": [
+                "Growers",
+                "Food",
+                "Handmade"
+            ]
         },
         "greer-core": {
             "url": "https://greerfarmersmarket.com/resources/",
             "note": "Returning vendors Jan 15. Public applications Jan 29.",
-            "label": "Vendor schedule"
+            "label": "Vendor schedule",
+            "categories": [
+                "Growers",
+                "Food",
+                "Handmade"
+            ],
+            "opens_at": "2027-01-29"
         },
         "drayton-spring": {
             "url": "https://docs.google.com/forms/d/e/1FAIpQLSe6N7q7gO7yEi-3_XDakpuNZ8F5p8ncGLcT9nDOIUr7M7FnlQ/viewform",
             "note": "No deadline posted.",
             "cost": "$65 tent · $80 trailer",
-            "label": "Vendor form"
+            "label": "Vendor form",
+            "categories": [
+                "Handmade",
+                "Food"
+            ]
         },
         "knockout": {
             "url": "https://docs.google.com/forms/d/e/1FAIpQLSeeFh5D5cUcNcYejehBnmqBfJq6OpQiE8oi9xfa1OqCr-Pt2w/viewform",
             "note": "Third Saturdays from April.",
             "cost": "$35 per date",
-            "label": "Vendor form"
+            "label": "Vendor form",
+            "categories": [
+                "Growers",
+                "Food",
+                "Handmade"
+            ]
         },
         "greenwood-foodees": {
             "url": "https://www.eventeny.com/events/greenwood-foodees-fest-31767/",
             "note": "Vendor terms say 2026. Confirm the year before paying.",
-            "label": "Check event details"
+            "label": "Check event details",
+            "categories": [
+                "Food",
+                "Original art",
+                "Crafts"
+            ]
         },
         "boone-king-winter": {
             "url": "https://docs.google.com/forms/d/e/1FAIpQLSdqrsAdLg7nlp0KeCMOjaQNp1DsFFHvs-GXXFld3mgyppLZvw/viewform",
             "note": "Late applications considered. Space isn’t guaranteed.",
             "cost": "$25 application",
-            "label": "Winter form"
+            "label": "Winter form",
+            "categories": [
+                "Growers",
+                "Food"
+            ]
         },
         "watauga": {
             "url": "https://www.wataugacountyfarmersmarket.org/application",
             "note": "New vendors",
-            "deadline": "2026-12-05"
+            "deadline": "2026-12-05",
+            "categories": [
+                "Growers",
+                "Crafts"
+            ]
         },
         "asheville-city": {
             "url": "https://asapconnections.org/find-local-food/farmers-markets/asheville-city-market/",
             "note": "The posted application is for 2026. Check for the 2027 form.",
-            "label": "Vendor updates"
+            "label": "Vendor updates",
+            "categories": [
+                "Growers",
+                "Food"
+            ]
         },
         "asheville-arts": {
             "url": "https://arts-craftsconference.com/exhibitor-information/",
             "note": "Apply by email or letter. Confirm space first.",
-            "label": "Exhibitor details"
+            "label": "Exhibitor details",
+            "categories": [
+                "Vintage",
+                "Crafts"
+            ]
         },
         "southern-touch-morganton": {
             "url": "https://www.eventeny.com/events/vendor/?id=59155",
             "note": "Juried handmade goods",
             "cost": "$100 inline booth",
             "deadline": "2027-04-03 00:00",
-            "label": "Vendor application"
+            "label": "Vendor application",
+            "categories": [
+                "Handmade"
+            ]
         },
         "southern-touch-hendersonville": {
             "url": "https://www.eventeny.com/events/vendor/?id=60360",
             "note": "Juried handmade goods",
             "cost": "$100 inline booth",
             "deadline": "2027-04-13 00:00",
-            "label": "Vendor application"
+            "label": "Vendor application",
+            "categories": [
+                "Handmade"
+            ]
         },
         "maggie-valley-ravens": {
             "url": "https://www.eventeny.com/events/vendor/?id=60639",
             "note": "Craft and artisan vendors",
             "cost": "$150 for 10 × 10",
             "deadline": "2027-04-02 00:00",
-            "label": "Vendor application"
+            "label": "Vendor application",
+            "categories": [
+                "Original art",
+                "Crafts"
+            ]
         },
         "valdese-spring": {
             "url": "https://www.visitvaldese.com/events/spring-craft-market/2027-04-24/",
             "note": "Applications expected in January. No deadline posted.",
-            "label": "Vendor updates"
+            "label": "Vendor updates",
+            "categories": [
+                "Handmade"
+            ]
         },
         "commerce-vintage": {
             "note": "New vendors need photo approval. Confirm space first.",
             "label": "Vendor requirements",
-            "use_event_page": true
+            "use_event_page": true,
+            "categories": [
+                "Vintage",
+                "Crafts"
+            ]
         },
         "calhoun-arts": {
             "url": "https://www.eventeny.com/events/vendor/?id=50485",
             "note": "Original artwork",
             "cost": "$25 application · booths from $75",
             "deadline": "2027-02-26 23:59",
-            "label": "Artist application"
+            "label": "Artist application",
+            "categories": [
+                "Original art",
+                "Food"
+            ]
         },
         "ball-ground-farm": {
             "url": "https://www.eventeny.com/events/vendor/?id=60386",
             "note": "Original art and handmade goods",
             "cost": "$75 booth plus processing",
             "deadline": "2027-03-06 23:59",
-            "label": "Artist application"
+            "label": "Artist application",
+            "categories": [
+                "Original art",
+                "Handmade"
+            ]
         },
         "braselton-weekly": {
             "url": "https://www.explorebraselton.com/farmers-market",
             "note": "Local food only. Ask for the 2027 form.",
-            "label": "Market contact"
+            "label": "Market contact",
+            "categories": [
+                "Growers",
+                "Food"
+            ]
         },
         "buford-spring": {
             "url": "https://www.eventeny.com/events/vendor/?id=60488",
             "note": "Non-member, non-food vendors",
             "cost": "$195 booth",
             "deadline": "2027-04-10 00:00",
-            "label": "Vendor application"
+            "label": "Vendor application",
+            "categories": [
+                "Food",
+                "General"
+            ]
         }
     }
 }

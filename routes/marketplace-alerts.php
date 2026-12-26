@@ -1,12 +1,17 @@
 <?php
 
+use App\Http\Controllers\Marketplace\MakerPlusBillingController;
 use App\Http\Controllers\Marketplace\MakerPlusController;
+use App\Http\Controllers\Marketplace\MakerPlusEntryController;
 use App\Http\Controllers\Marketplace\MakerPlusFilmController;
 use App\Http\Controllers\Marketplace\MakerPlusOrganizerInviteController;
+use App\Http\Controllers\Marketplace\MakerPlusPlannerController;
 use Illuminate\Support\Facades\Route;
 
 require __DIR__.'/marketplace-booth-kit.php';
 
+Route::get('/maker-plus', [MakerPlusEntryController::class, 'show'])->name('plus.entry');
+Route::post('/maker-plus/sign-in', [MakerPlusEntryController::class, 'signIn'])->name('plus.sign-in');
 Route::get('/maker-plus/films', MakerPlusFilmController::class)->name('plus.films');
 Route::get('/maker-plus/films/{film}/{asset}', MakerPlusFilmController::class)
     ->whereNumber('film')->whereIn('asset', ['video', 'poster', 'captions'])->name('plus.asset');
@@ -14,6 +19,12 @@ Route::post('/organizer/maker-plus-invite', MakerPlusOrganizerInviteController::
     ->middleware('throttle:15,1,mm-organizer-plus')->name('plus.organizer-invite');
 
 Route::controller(MakerPlusController::class)->middleware('throttle:50,1,mm-event-alerts')->name('plus.')->group(function () {
+    Route::post('/maker/{id}/plus/start', 'start')->whereNumber('id')->name('start');
+    Route::post('/maker/{id}/plus/checkout', [MakerPlusBillingController::class, 'checkout'])->whereNumber('id')->name('checkout');
+    Route::post('/maker/{id}/plus/portal', [MakerPlusBillingController::class, 'portal'])->whereNumber('id')->name('portal');
+    Route::post('/maker/{id}/opportunities/preferences', [MakerPlusPlannerController::class, 'preferences'])->whereNumber('id')->name('planner.preferences');
+    Route::post('/maker/{id}/opportunities/{market}', [MakerPlusPlannerController::class, 'track'])->whereNumber(['id', 'market'])->name('planner.track');
+    Route::get('/maker/{id}/opportunities/{market}/reminders.ics', [MakerPlusPlannerController::class, 'calendar'])->whereNumber(['id', 'market'])->name('planner.calendar');
     Route::post('/maker/{id}/plus-invitation', 'invite')->whereNumber('id')->name('invite');
     Route::get('/account/event-alerts', 'preferences')->name('preferences');
     Route::match(['post', 'delete'], '/account/event-alerts/makers/{maker}', 'subscribe')->whereNumber('maker')->name('subscribe');

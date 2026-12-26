@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Marketplace;
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\PaymentEvent;
+use App\Services\Marketplace\MakerPlusBillingEvents;
 use App\Services\Marketplace\MarketplaceNativeCheckout;
 use App\Services\Marketplace\MarketplaceStripePlatform;
 use App\Services\Marketplace\MarketplaceStripeSandbox;
@@ -77,6 +78,9 @@ class StripeWebhookController extends Controller
             return response()->json(['received' => true]);
         }
         $checkout = $this->checkoutFor($payload);
+        if (! $checkout && $isPlatform && ($billing = app(MakerPlusBillingEvents::class)->receive($payload, $raw))) {
+            return response()->json(['received' => true], $billing->status === 'processed' ? 200 : 503);
+        }
         if (! $checkout || $isPlatform !== ($checkout->snapshot['merchant']['stripe_platform'] ?? false)
             || ! is_bool($payload['livemode'] ?? null) || $payload['account'] !== ($checkout->snapshot['merchant']['account_id'] ?? null)
             || ($payload['livemode'] ?? null) !== ($checkout->snapshot['merchant']['livemode'] ?? null)) {
@@ -105,6 +109,11 @@ class StripeWebhookController extends Controller
 
     public function process(PaymentEvent $event, ?Checkout $checkout = null): void
     {
+        if ($event->provider === MakerPlusBillingEvents::PROVIDER) {
+            app(MakerPlusBillingEvents::class)->process($event);
+
+            return;
+        }
         if ($event->status === 'processed') {
             return;
         }

@@ -3,7 +3,13 @@
         <section class="sp-card sp-shop">
             <a class="sp-shop-name" href="{{ route('marketplace.public.maker', $maker->slug) }}">
                 @include('marketplace.partials.craft-avatar')
-                <span><strong>{{ $maker->name }}</strong>@if($maker->city)<small>{{ $maker->city }}</small>@endif</span>
+                <span>
+                    <strong>{{ $maker->name }}</strong>
+                    @isset($plusShops[$maker->id])
+                        @include('marketplace.partials.maker-plus-badge')
+                    @endisset
+                    @if($maker->city)<small>{{ $maker->city }}</small>@endif
+                </span>
                 @include('marketplace.partials.maker-glyph',['glyph'=>'next'])
             </a>
             @if($maker->listings->isNotEmpty())

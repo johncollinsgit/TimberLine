@@ -59,7 +59,7 @@ class MarketApplicationLinks
             ->whereIn('id', $member->memberships()->where('role', 'owner')->where('active', true)->select('maker_id'))
             ->orderBy('name')->get(['id', 'name', 'status']) : collect();
         if ($shops->isEmpty()) {
-            return collect([$this->publicAction($market, $option) ?? $this->guides->action($market)])->filter();
+            return collect([$this->publicAction($market, $option) ?? $this->guides->listing($this->guides->action($market), false)])->filter();
         }
 
         $ids = $shops->pluck('id');
@@ -101,7 +101,11 @@ class MarketApplicationLinks
         })->filter();
 
         // A third-party form is shared by all shops. Preserve existing participation and application actions.
-        return $actions->isNotEmpty() ? $actions : collect([$this->guides->action($market)])->filter();
+        if ($actions->isNotEmpty() || ! ($reviewed = $this->guides->action($market))) {
+            return $actions;
+        }
+
+        return collect([$this->guides->listing($reviewed, (bool) app(MakerPlusAccess::class)->activeIds($ids->all()))]);
     }
 
     private function publicAction(Market $market, ?array $option, ?Maker $shop = null): ?array

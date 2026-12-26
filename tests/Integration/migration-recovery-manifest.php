@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_26_100300_create_maker_plus_subscriptions.php' => [
+        'test' => 'tests/Integration/MarketplaceMySqlRecoveryTest.php',
+        'scenarios' => ['Restore interrupted subscription indexes while preserving consent and unique provider receipts across replay and rollback.'],
+    ],
     '2026_12_26_100000_add_marketplace_personal_circles.php' => [
         'test' => 'tests/Integration/MarketplaceCirclesMySqlRecoveryTest.php',
         'scenarios' => ['Resume after changing the founder column and adding visibility while retaining memberships, removals and private choices.'],

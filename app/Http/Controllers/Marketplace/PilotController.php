@@ -15,10 +15,10 @@ class PilotController extends Controller
     {
         abort_unless($access->canConfirmOrganizer($request->user()), 403);
         $current = PilotPolicy::current();
-        $version = $request->integer('restore', $current['version']);
+        $values = $request->has('restore') ? PilotPolicy::at($request->integer('restore')) : $current;
 
         return response()->view('marketplace.pilot', [
-            'current' => $current, 'values' => PilotPolicy::at($version), 'groups' => PilotPolicy::GROUPS,
+            'current' => $current, 'values' => $values, 'groups' => PilotPolicy::GROUPS,
             'history' => PilotPolicy::history()->limit(20)->get(),
         ])->header('Cache-Control', 'private, no-store');
     }

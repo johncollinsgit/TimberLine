@@ -26,6 +26,8 @@ class MemberSession
 
     public const MAKER_ORDERS_RETURN = 'mm_maker_orders_return';
 
+    public const MAKER_PLUS_RETURN = 'mm_maker_plus_return';
+
     public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_store', 'return_clip', 'return_to'];
 
     private const FAVORITES_RETURN = ['favorites' => [], 'favorites-saved' => ['view' => 'saved'],
@@ -247,13 +249,18 @@ class MemberSession
     public function clear(Request $request): void
     {
         app(MarketplacePilotAccess::class)->endSession($request);
-        $request->session()->forget([ApplicationHandoff::SESSION, 'marketplace_identity', 'marketplace_factor_version', 'marketplace_authenticated_at',
+        $request->session()->forget([ApplicationHandoff::SESSION, self::MAKER_PLUS_RETURN, 'marketplace_identity', 'marketplace_factor_version', 'marketplace_authenticated_at',
             'marketplace_challenge', 'marketplace_enrollment', 'marketplace_password_setup', 'marketplace_oauth', 'marketplace_facebook_email', 'marketplace_link_provider']);
         $request->session()->regenerate(true);
     }
 
     public function afterPrimary(Request $request, Identity $identity, ?LoginLink $link, array $destination): RedirectResponse
     {
+        // Consume this browser's choice once and carry only the expiry through any second factor.
+        $plusUntil = $request->session()->pull(self::MAKER_PLUS_RETURN);
+        if (is_int($plusUntil) && $destination['role'] === 'maker') {
+            $destination[self::MAKER_PLUS_RETURN] = $plusUntil;
+        }
         $factor = IdentityFactor::find($identity->id);
         if ($factor?->getRawOriginal('secret') !== null) {
             // The authenticator consumes this proof once, including for a returning social login.
@@ -299,6 +306,7 @@ class MemberSession
         }
 
         if (($visit = $request->session()->pull('mm_invite_visit')) && $destination['role'] === 'maker') {
+            unset($destination[self::MAKER_PLUS_RETURN]);
             DB::table('marketplace_invite_visits')->where('visit', $visit)->whereNull('joined_at')->where('opened_at', '>=', now()->subDay())
                 ->update(['identity_id' => $identity->id, 'joined_at' => now()]);
         }
@@ -416,6 +424,11 @@ class MemberSession
                 return redirect()->route('marketplace.public.maker.dashboard', [
                     'id' => $shop->id, 'tab' => 'orders', 'detail' => $orders['detail'],
                 ]);
+            }
+
+            if (($destination[self::MAKER_PLUS_RETURN] ?? 0) > now()->timestamp && empty($destination['maker'])
+                && empty($destination['follow_id']) && ! self::shopperIntent($destination) && ! $request->session()->has('url.intended')) {
+                return redirect()->route('marketplace.public.plus.entry')->header('Cache-Control', 'private, no-store');
             }
 
             return redirect()->to($workspaces->home($identity, $shops, $destination['maker'] ?? null));

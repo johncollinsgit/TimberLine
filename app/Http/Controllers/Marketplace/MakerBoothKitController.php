@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Services\Marketplace\MakerPlus;
+use App\Services\Marketplace\MakerPlusAccess;
 use App\Services\Marketplace\MarketplaceAccess;
 use BaconQrCode\Common\ErrorCorrectionLevel;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
@@ -12,17 +13,15 @@ use BaconQrCode\Writer;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 
 class MakerBoothKitController
 {
     public function __invoke(Request $request, int $id, int $market, MarketplaceAccess $access, MakerPlus $plus): Response
     {
         $member = $access->identity($request);
-        abort_unless($member, 403);
+        abort_unless($member && ! $request->attributes->has('studio_maker'), 403);
         $maker = $plus->ownedShops($member)->findOrFail($id);
-        abort_unless(DB::table('maker_plus_trials')->where('maker_id', $maker->id)
-            ->where('started_at', '<=', now())->where('ends_at', '>', now())->exists(), 403);
+        abort_unless(app(MakerPlusAccess::class)->active($maker->id), 403);
         $event = $plus->appearances()->where('maker.id', $maker->id)->where('event.id', $market)->first();
         abort_unless($event, 404);
 

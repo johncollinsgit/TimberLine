@@ -7,9 +7,13 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
 use App\Services\Marketplace\MakerPlus;
+use App\Services\Marketplace\MakerPlusAccess;
+use App\Services\Marketplace\MakerPlusBilling;
 use App\Services\Marketplace\MakerPlusFilms;
+use App\Services\Marketplace\MakerPlusPlanner;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceAlertTransport;
+use App\Services\Marketplace\PilotPolicy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -139,21 +143,38 @@ class MakerPlusController
         })->with('status', $status);
     }
 
-    public function workspace(Request $request, int $id, MakerPlusFilms $library)
+    public function start(Request $request, int $id, MakerPlusAccess $access)
     {
-        $maker = $this->plus->ownedShops($this->member($request))->findOrFail($id);
+        abort_if($request->attributes->has('studio_maker'), 403);
+        $owner = $this->member($request);
+        $request->validate(['days' => 'required|integer|min:1', 'price' => 'required|integer|min:1']);
+        $started = $access->start($owner, $id, $request->integer('days'), $request->integer('price'));
+
+        return to_route('marketplace.public.plus.workspace', $id)->with('plus_started', $started);
+    }
+
+    public function workspace(Request $request, int $id, MakerPlusFilms $library, MakerPlusAccess $access, MakerPlusBilling $subscriptions)
+    {
+        abort_if($request->attributes->has('studio_maker'), 403);
+        $owner = $this->member($request);
+        $maker = $this->plus->ownedShops($owner)->findOrFail($id);
+        $billing = $subscriptions->summary($id, $owner->id);
+        $eligible = $access->active($id);
+        $policy = PilotPolicy::current();
         $trial = DB::table('maker_plus_trials')->where('maker_id', $id)->first();
         $events = $this->plus->appearances()->where('maker.id', $id)->get();
         $featured = DB::table('maker_plus_appearances')->where('maker_id', $id)->pluck('market_id');
         $saves = DB::table('marketplace_saved_events')->whereIn('market_id', $events->pluck('market_id'))->groupBy('market_id')->selectRaw('market_id, count(*) as total')->pluck('total', 'market_id');
         $counts = DB::table('marketplace_alert_deliveries')->whereJsonContains('maker_ids', $id)->groupBy('state')->selectRaw('state, count(*) as total')->pluck('total', 'state');
 
-        return view('marketplace.plus.workspace', [
-            ...compact('maker', 'trial', 'events', 'featured', 'saves', 'counts'),
+        return response()->view('marketplace.plus.workspace', [
+            ...compact('maker', 'trial', 'events', 'featured', 'saves', 'counts', 'eligible', 'billing', 'policy'),
+            'planner' => $eligible && ! in_array($request->query('tool'), ['booth', 'kit'], true) ? app(MakerPlusPlanner::class)->workspace($maker) : null,
+            'digestReady' => $this->plus->digestReady(),
             'activeTrial' => $trial && now()->gte($trial->started_at) && now()->lt($trial->ends_at),
             'hasFilms' => (bool) $library->catalog(),
-            'requested' => $this->plus->invitations()->where('shop.id', $id)->exists(),
-        ]);
+            'requested' => ! $trial && $this->plus->invitations()->where('shop.id', $id)->exists(),
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function feature(Request $request, int $id, int $market)
@@ -165,8 +186,10 @@ class MakerPlusController
 
             return back()->with('status', 'Appearance removed from Market Monday.');
         }
-        abort_unless(DB::table('maker_plus_trials')->where('maker_id', $id)
-            ->where('started_at', '<=', now())->where('ends_at', '>', now())->exists(), 403);
+        abort_unless(app(MakerPlusAccess::class)->active($id), 403);
+        if (! $this->plus->digestReady()) {
+            return back()->with('status', 'Market Monday delivery is paused. Your booth kit is available.');
+        }
         abort_unless($this->plus->appearances()->where('maker.id', $id)->where('event.id', $market)->exists(), 404);
         DB::table('maker_plus_appearances')->insertOrIgnore($key);
 
