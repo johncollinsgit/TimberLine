@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Marketplace\ChannelVariant;
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Identity;
@@ -9,6 +10,7 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Membership;
+use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\PickupLocation;
@@ -19,6 +21,7 @@ use App\Models\Marketplace\StoreLink;
 use App\Models\Tenant;
 use App\Models\TenantPaymentAccount;
 use App\Models\User;
+use App\Services\Marketplace\ChannelAgreement;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceMarkets;
 use App\Services\Marketplace\MarketplaceRates;
@@ -1038,4 +1041,76 @@ test('export marketplace studio and connection browser fixtures', function () {
     $record('organizer', '/organizer/markets/'.$event->id.'/story');
     $this->travel(9)->days();
     $record('recap', '/organizer/markets/'.$event->id.'/story');
+});
+
+test('export maker Shopify onboarding browser fixtures', function () {
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES') !== '1') {
+        $this->markTestSkipped('Synthetic browser fixtures are opt-in.');
+    }
+    $this->withVite();
+    config(['marketplace.basket_design_preview' => true, 'marketplace.profile' => 'markets',
+        'evergrove_channel.client_id' => 'fixture', 'evergrove_channel.client_secret' => 'fixture-only']);
+    $directory = storage_path('framework/testing/marketplace-console');
+    \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+    $host = 'https://marketsandmakers.test';
+    $record = function (string $name, string $path) use ($directory, $host) {
+        file_put_contents($directory.'/onboarding-'.$name.'.html', $this->get($host.$path)->assertOk()->getContent());
+    };
+    marketAdminFixture();
+    $owner = Identity::create(['email' => 'new@market.example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $owner->id]);
+    $record('sell', '/sell');
+    $signing = Str::random(56);
+    cache()->put('mm-shopify-handoff:'.hash('sha256', $signing), ['domain' => 'river-clay.myshopify.com', 'staff' => 'fixture'], 60);
+    $this->get($host.'/shopify/connect/'.$signing)->assertRedirect($host.'/sell');
+    $record('quick', '/sell');
+    $this->session(['mm_shopify_link' => null]);
+    $signup = $this->post($host.'/sell', ['name' => 'River Clay', 'city' => 'Easley', 'story' => 'Handmade cups',
+        'maker_promise' => '1', 'connect_shopify' => '1'])->assertSessionHasNoErrors();
+    $maker = Maker::where('name', 'River Clay')->where('status', 'pending')->sole();
+    $base = '/maker/'.$maker->id;
+    $signup->assertRedirect($host.$base.'/shopify/setup');
+    $record('setup', $base.'/shopify/setup');
+    $record('bring', $base.'/bring');
+
+    // Synthetic Shopify handoff and source snapshot. No store access or network requests.
+    $domain = 'river-clay.myshopify.com';
+    $handle = Str::random(56);
+    cache()->put('mm-shopify-handoff:'.hash('sha256', $handle), ['domain' => $domain, 'staff' => 'fixture'], 60);
+    $record('agreement', '/shopify/connect/'.$handle);
+    $receipt = ChannelAgreement::accept($maker, $owner->id, $domain, ['agreement_store' => $domain,
+        'agreement_digest' => ChannelAgreement::digest(), 'data_agreement' => '1'], [], true);
+    $store = Operation::create(['kind' => 'mm_direct_store_install', 'subject_id' => $maker->id,
+        'status' => 'preview', 'uuid' => Str::uuid(), 'payload' => [...$receipt, 'domain' => $domain,
+            'private_preview' => true, 'maker_id' => $maker->id, 'owner_id' => $owner->id, 'installed_at' => now()->timestamp]]);
+    foreach (['101' => ['Sage', 4], '102' => ['Ocean', 0]] as $variant => [$color, $quantity]) {
+        ChannelVariant::create(['maker_id' => $maker->id, 'channel_installation_id' => $store->id,
+            'shop_domain' => $domain, 'variant_id' => (string) $variant, 'product_id' => '100',
+            'title' => 'Speckled stoneware cup', 'visible' => false, 'checked_at' => now(),
+            'snapshot' => ['option' => $color, 'price_cents' => 1800, 'available' => $quantity > 0,
+                'photo' => '/images/marketplace/categories/ceramics.jpg',
+                'seller_reference' => ChannelVariant::sealedReference(['sellableOnlineQuantity' => $quantity], ['shopify-1' => 'Pottery'])]]);
+    }
+    $record('connected', $base.'/shopify/setup');
+    $record('sources', $base.'/bring?store='.$store->id);
+    $url = $host.$base.'/bring';
+    $this->post($url.'/preview', ['source' => 'shopify', 'store' => $store->id])->assertRedirect($url);
+    $record('picker', $base.'/bring');
+    $draft = Operation::where('kind', 'mm_bring_draft')->sole();
+    $this->post($url.'/save', ['revision' => $draft->result['revision'], 'selected' => ['101'], 'next' => 'review'])
+        ->assertSessionHasNoErrors()->assertRedirect();
+    expect($draft->fresh()->result['selected'])->toBe(['101']);
+    $record('saved', $base.'/bring');
+    $record('review', $base.'/bring?review=1');
+    $maker->update(['status' => 'approved']);
+    $record('approved', $base.'/bring?review=1');
+    foreach (['Vase', 'Pitcher', 'Planter', 'Dinner plate', 'Pasta bowl'] as $i => $title) {
+        ChannelVariant::create(['maker_id' => $maker->id, 'channel_installation_id' => $store->id,
+            'shop_domain' => $domain, 'variant_id' => (string) (201 + $i), 'product_id' => (string) (200 + $i),
+            'title' => $title, 'visible' => false, 'checked_at' => now(),
+            'snapshot' => ['option' => 'Natural', 'price_cents' => 2400, 'available' => true,
+                'seller_reference' => ChannelVariant::sealedReference(['sellableOnlineQuantity' => 2], ['shopify-1' => 'Pottery', 'shopify-2' => 'Gifts'])]]);
+    }
+    $record('collection', $base.'/bring');
+    expect(ChannelVariant::where('maker_id', $maker->id)->where('visible', true)->exists())->toBeFalse();
 });

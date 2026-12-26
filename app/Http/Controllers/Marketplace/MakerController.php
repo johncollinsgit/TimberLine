@@ -11,6 +11,7 @@ use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\Setting;
 use App\Models\Marketplace\WorkspaceLink;
+use App\Services\Marketplace\ApplicationHandoff;
 use App\Services\Marketplace\EventPacking;
 use App\Services\Marketplace\MakerAgreement;
 use App\Services\Marketplace\MakerFinances;
@@ -45,7 +46,10 @@ class MakerController extends Controller
         $memberships = $identity?->memberships()->where('active', true)->with('maker')->get() ?? collect();
         $hasShops = $memberships->contains('role', 'owner');
 
-        return response()->view('marketplace.sell', compact('identity', 'preview', 'memberships', 'hasShops'))
+        $handle = $identity ? $request->session()->get('mm_shopify_link') : null;
+        $shopifyDomain = $handle ? cache()->get('mm-shopify-handoff:'.hash('sha256', $handle))['domain'] ?? null : null;
+
+        return response()->view('marketplace.sell', compact('identity', 'preview', 'memberships', 'hasShops', 'shopifyDomain'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -95,9 +99,22 @@ class MakerController extends Controller
             $data['private_details']['bring_logo'] = $preview['profile']['logo'];
         }
         unset($data['website'], $data['category'], $data['shop_preview'], $data['maker_promise']);
-        $maker = DB::transaction(function () use ($catalog, $identity, $data, $intake, $preview, $selected) {
+        $application = app(ApplicationHandoff::class)->duringSetup($request, $identity);
+        if ($application && $request->integer('application_market') === $application->id) {
+            $data['private_details']['market_application'] = ['owner' => $identity->id, 'market' => $application->id];
+        }
+        $handle = $request->input('connect_shopify') === '0' ? null : $request->session()->get('mm_shopify_link');
+        $quick = $handle && $request->boolean('submit_link') && ! $preview
+            && cache()->has('mm-shopify-handoff:'.hash('sha256', $handle));
+        $destination = null;
+        $maker = DB::transaction(function () use ($catalog, $identity, $data, $intake, $preview, $selected, $quick, $handle, $request, &$destination) {
             $maker = $catalog->apply($identity, $data);
             app(MakerPromise::class)->sign($identity, $maker);
+            if ($quick) {
+                $destination = app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->prepareDirect(
+                    $handle, $maker, $identity->id, $request->only(['data_agreement', 'agreement_store', 'agreement_digest'])
+                );
+            }
             if ($selected) {
                 $count = $intake->createDrafts($maker, $preview, $selected);
                 Audit::create(['identity_id' => $identity->id, 'subject_id' => $maker->id, 'action' => 'maker.import_confirmed',
@@ -112,8 +129,21 @@ class MakerController extends Controller
             $intake->forget($identity, $request->input('shop_preview'));
         }
 
-        if ($handle = $request->session()->get('mm_shopify_link')) {
+        $request->session()->forget(ApplicationHandoff::SESSION);
+        $request->session()->forget('mm_shopify_link');
+        if ($destination) {
+            return redirect()->away($destination);
+        }
+        if ($handle && cache()->has('mm-shopify-handoff:'.hash('sha256', $handle))) {
             return redirect()->route('marketplace.public.channel.link', $handle);
+        }
+        if ($handle || $request->boolean('connect_shopify')) {
+            return redirect()->route('marketplace.public.channel.setup', $maker->id)
+                ->with('status', $handle ? 'Your Shopify link expired. Reopen your store to continue.' : 'Application received.');
+        }
+
+        if (isset($data['private_details']['market_application'])) {
+            return redirect()->route('marketplace.public.applications.apply', ['marketId' => $application->id, 'maker' => $maker->id]);
         }
 
         if ($selected) {

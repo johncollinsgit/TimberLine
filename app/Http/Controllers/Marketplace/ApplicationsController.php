@@ -10,6 +10,7 @@ use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketCall;
 use App\Models\Marketplace\VendorAccount;
 use App\Services\Marketplace\ApplicationDetails;
+use App\Services\Marketplace\ApplicationHandoff;
 use App\Services\Marketplace\MarketApplicationAlerts;
 use App\Services\Marketplace\MarketApplications;
 use App\Services\Marketplace\MarketNotices;
@@ -71,14 +72,22 @@ class ApplicationsController extends Controller
         abort_unless(MarketApplications::previewEnabled(), 404);
         $market = Market::where('status', 'published')->whereNull('superseded_by_market_id')
             ->where('starts_at', '>', now())->findOrFail($marketId);
-        if ($this->access->identity($request)) {
+        if ($owner = $this->access->identity($request)) {
+            if (! $owner->memberships()->where('active', true)->where('role', 'owner')->exists()) {
+                app(ApplicationHandoff::class)->begin($request, $owner, $market);
+
+                return redirect()->route('marketplace.public.sell');
+            }
+
             return redirect()->route('marketplace.public.applications.apply', $marketId);
         }
         app(MarketNotices::class)->attach($market->newCollection([$market]));
         abort_if($market->hasCancellationNotice, 409);
         $request->session()->put('mm_application_return', ['market' => $marketId, 'expires' => now()->addMinutes(20)->timestamp]);
 
-        return redirect()->route('marketplace.public.account', ['role' => 'maker', 'market' => $marketId]);
+        return $request->boolean('signup')
+            ? redirect()->route('marketplace.public.join.path', ['path' => 'maker', 'market' => $marketId])
+            : redirect()->route('marketplace.public.account', ['role' => 'maker', 'market' => $marketId]);
     }
 
     public function apply(Request $request, int $marketId, ApplicationDetails $details)

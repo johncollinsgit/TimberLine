@@ -109,18 +109,23 @@
             @else
                 <p>There’s no charge to apply here. The organizer handles any booth fees separately. Your application stays between your shop and the organizers.</p>
             @endif
-            @if(! $identity)
+            @if(! $identity || (! $maker && $shops->isEmpty()))
                 @if($basketPreview ?? false)
-                    <form method="post" action="{{ route('marketplace.public.applications.sign-in', $market->id) }}">
+                    <form class="inline-actions" method="post" action="{{ route('marketplace.public.applications.sign-in', $market->id) }}">
                         @csrf
-                        <button class="button compact">Sign in to apply</button>
+                        @if($identity)
+                            <button class="button compact">Set up a shop</button>
+                        @else
+                            <button class="button compact" name="signup" value="1">Create a maker account</button>
+                            <button class="button compact secondary">Sign in to apply</button>
+                        @endif
                     </form>
+                @elseif($identity)
+                    <a class="button compact" href="{{ route('marketplace.public.join', ['role' => 'maker']) }}">Set up a shop first</a>
                 @else
                     <a class="button compact" href="{{ route('marketplace.public.join', ['role' => 'maker']) }}">Sign in or start a maker profile</a>
                     <p>Then open this date under Markets and shows in your maker dashboard.</p>
                 @endif
-            @elseif(! $maker && $shops->isEmpty())
-                <a class="button compact" href="{{ route('marketplace.public.join', ['role' => 'maker']) }}">Set up a shop first</a>
             @elseif(! $maker)
                 <h3>Choose your shop</h3>
                 @foreach($shops as $shop)
@@ -222,11 +227,14 @@
                 @if($basketPreview ?? false)
                     @include('marketplace.applications.alerts', ['manage' => false])
                 @endif
-                <label class="full check"><input type="checkbox" name="agree" value="1" required> I’ve reviewed the date, location and booth terms. I’ll confirm if I accept an offer.</label>
+                @if($maker->status === 'approved')
+                    <label class="full check"><input type="checkbox" name="agree" value="1" required> I’ve reviewed the date, location and booth terms. I’ll confirm if I accept an offer.</label>
+                @else
+                    <small class="full">You can submit after shop approval.</small>
+                @endif
                 <div class="full inline-actions">
-                    @if($maker->status === 'approved')<button class="button compact" name="action" value="submit">Send application</button>
-                    @else<p>Save a draft while your shop is awaiting approval.</p>@endif
-                    <button class="button compact secondary" name="action" value="draft" formnovalidate>{{ $compactApplication ? 'Save draft' : 'Save private draft' }}</button>
+                    @if($maker->status === 'approved')<button class="button compact" name="action" value="submit">Send application</button>@endif
+                    <button @class(['button compact', 'secondary' => $maker->status === 'approved']) name="action" value="draft" formnovalidate>{{ $compactApplication ? 'Save draft' : 'Save private draft' }}</button>
                 </div>
             </form>
         </section>

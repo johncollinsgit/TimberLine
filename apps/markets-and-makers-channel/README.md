@@ -1,5 +1,19 @@
 # Markets & Makers Shopify sales channel
 
+### Maker signup and inventory preview
+
+Choose **Connect Shopify** during signup, enter the shop address and continue in Shopify Admin.
+The address only opens Admin. The signed channel handoff, named maker, data agreement and Shopify confirmation authorize the connection.
+Shopify limits the picker to products published to this sales channel. If the list is empty, check Publishing in Shopify first.
+A pending owner sees the current options directly when choosing products. Opening the picker does not replace any existing draft.
+A first edit saves privately and later edits check the draft revision. An approved owner must still review and explicitly share the selection.
+No billing, stock adjustments, order export or checkout activation occurs during signup.
+
+A maker can finish their profile and resume the selected market application without Shopify. Verify the date after sign-in,
+then save the application before leaving. Only the approved shop can submit it.
+For regression checks use BringShopTest, BasketEventApplicationTest, EvergroveChannelInstallationTest and the
+Shopify onboarding browser fixtures in MarketManagementTest. A local signed-return fixture cannot verify Shopify app distribution.
+
 Keep these two registrations separate. Never paste client secrets in the repository or in command arguments.
 
 | Registration | Dashboard | Shopify config | Runtime |
@@ -11,18 +25,26 @@ Use the Partner configuration with `--config partner` in an isolated test enviro
 
 ## Merchant data and consent
 
-Before connecting, the approved owner must separately accept the [merchant data agreement](https://marketsandmakers.com/policies/merchant-data). The same rule applies from Shopify and the maker workspace. The server checks the permanent domain, owner and document digest. Opening the form, starting setup and agreeing to commission terms never create data consent. The encrypted receipt contains the exact accepted version and is available in Shopify settings. For changed terms, the original owner can resume an existing connection there or use a fresh Shopify handoff. Disconnect remains available.
+Before connecting, the active shop owner must separately accept the [merchant data agreement](https://marketsandmakers.com/policies/merchant-data). The same rule applies from Shopify and the maker workspace. The server checks the permanent domain, owner and document digest. Opening the form, starting setup and agreeing to commission terms never create data consent. The encrypted receipt contains the exact accepted version and is available in Shopify settings. For changed terms, the original owner can resume an existing connection there or use a fresh Shopify handoff. Disconnect remains available.
 
 Follow [privacy operations](../../docs/operations/Markets-and-Makers-submission-checklist.md#privacy-operations) for the 30-day workflow. For material changes, add a new immutable agreement document, change the version and test renewal. Never generate acceptance on a merchant's behalf.
 
 ## Connect a maker
 
-1. In Shopify admin, open Markets & Makers and choose **Connect my maker profile**. Continue to the marketplace, sign in or create a maker profile, and explicitly select the approved profile for the displayed shop. Return to Shopify to confirm. This path needs no Everbranch tenant or retail integration. Existing Everbranch retail owners can still start from **Connected store products**.
-2. The embedded channel checks the signed launch and App Bridge identity token. It verifies the shop, installed app and granted scopes. It creates or reuses the maker’s US channel connection, matches that channel ID to its catalog publication, and obtains a Storefront token for that shop. Offline grants and refresh tokens are encrypted independently of the existing retail integration.
+1. From maker signup, choose **Connect Shopify** or open Markets & Makers in Shopify admin and choose **Connect my maker profile**. Sign in or create a maker profile, choose the correct profile for the displayed shop and return to Shopify to confirm. Direct connections support pending or approved profiles. Existing Everbranch retail owners still need an approved profile for **Connected store products**.
+2. The embedded channel checks the signed launch and App Bridge identity token. It verifies the shop, installed app and granted scopes. It creates or reuses the maker’s US channel connection and matches that channel ID to its catalog publication. Offline grants and refresh tokens are encrypted independently of the existing retail integration.
 3. Standalone makers use Shopify Products → Publishing to select the Markets & Makers channel. Signed product notifications and a five-minute reconciliation read the exact channel publication, including price, photo, variants and withdrawals. Only an approved maker with an active channel appears publicly. Existing retail-integrated makers can still select individual variants in their workspace. Checkout requires separate fee terms. Shopify must make each variant available to the channel for it to appear in a buyer’s cart.
 4. Shopify hosts checkout and pays the merchant. The cart sets the `markets-and-makers` attribution source and carries a private checkout reference. Shopify sends order and refund callbacks to the order reconciliation endpoint. The merchant handles fulfillment and returns.
 
 A renewed grant stays tied to the same permanent shop and maker. An uninstall clears the dedicated credentials. Shopify privacy deliveries appear in Everbranch’s existing privacy review queue for follow-up. The US maker account determines the channel even when the same app also has channels for other regions. An ambiguous US assignment or publication requires resolution by the merchant.
+
+## Private catalog during maker review
+
+A direct installation started by a pending owner enters `preview`. The signed channel page exposes a link to the authenticated picker, with no profile details or credentials. Only the consenting owner can see the preview. The catalog reader tracks the options the store publishes to the channel. It skips product feedback writes and does not issue Storefront credentials. The picker shows the last successful check, suppresses rows older than one hour and leaves untracked quantities unknown. It never adds mirrored stock to a Shopify count.
+
+Maker approval alone keeps the selection private. When the owner chooses to share, check the active ownership, current agreement, original shop, publication and reviewed options before changing the installation to `connected`. Only then obtain the channel Storefront token. Billing and checkout retain their own checks. A disconnect clears the affected draft and catalog snapshots. Loss of owner access or consent blocks preview and sync.
+
+Before wider use, rehearse a real disposable channel install and disconnect. In a test store, change a tracked option from 2 to 1 to 0 and restock it. Verify the private quantity, absence from public results before explicit sharing and correct availability afterward. Repository fixtures exercise the provider boundary with simulated responses. They do not establish distribution approval or live access.
 
 ## Direct shop commissions
 

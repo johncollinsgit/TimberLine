@@ -30,12 +30,13 @@ class DirectShopifyCatalog
     public function sync(int $id): void
     {
         Cache::lock('mm-direct-catalog-'.$id, 300)->block(5, function () use ($id): void {
-            $installation = Operation::where('kind', 'mm_direct_store_install')->where('status', 'connected')->find($id);
+            $installation = Operation::where('kind', 'mm_direct_store_install')->whereIn('status', ['preview', 'connected'])->find($id);
             if (! $installation) {
                 return;
             }
             $domain = $installation->payload['domain'];
-            $settings = $this->api->settings($domain);
+            $private = $installation->status === 'preview';
+            $settings = $private ? app(EvergroveChannelInstallation::class)->previewSettings($installation) : $this->api->settings($domain);
             if (! ($settings['enabled'] ?? false) || ($settings['installation_id'] ?? null) !== $installation->id) {
                 return;
             }
@@ -46,7 +47,7 @@ class DirectShopifyCatalog
             do {
                 $data = $this->api->graph($domain, $settings, self::PAGE, ['pub' => $pub, 'after' => $cursor]);
                 abort_unless(data_get($data, 'shop.myshopifyDomain') === $domain && data_get($data, 'shop.currencyCode') === 'USD' && data_get($data, 'publication.id') === $pub, 503);
-                if ($cursor === null) {
+                if (! $private && $cursor === null) {
                     $feedback = ShopifyProductFeedback::forPublication($installation, $settings, $data['currentAppInstallation'] ?? []);
                 }
                 $page = $data['publication']['products'];
@@ -92,6 +93,14 @@ class DirectShopifyCatalog
                 $removed = $rows->reject(fn ($row) => isset($seen[$row->variant_id]))->pluck('id');
                 ChannelVariant::whereKey($removed)->update(['visible' => false, 'snapshot' => null, 'checked_at' => now()]);
             });
+            if ($private && ($installation->payload['catalog_pending'] ?? false)) {
+                DB::transaction(function () use ($installation) {
+                    $row = Operation::where('status', 'preview')->lockForUpdate()->find($installation->id);
+                    if ($row && HostedShopPay::binding($installation) === HostedShopPay::binding($row)) {
+                        $row->update(['payload' => [...$row->payload, 'catalog_pending' => false]]);
+                    }
+                });
+            }
             $feedback?->publish($this->api);
         });
     }
@@ -164,8 +173,9 @@ class DirectShopifyCatalog
         DB::transaction(function () use ($install, $domain, $variant, $product, $memberships) {
             // Re-read consent after the provider request. Late responses must respect withdrawal and new exclusions.
             $current = Operation::where('kind', 'mm_direct_store_install')->where('subject_id', $install->subject_id)
-                ->where('status', 'connected')->lockForUpdate()->find($install->id);
+                ->where('status', $install->status)->lockForUpdate()->find($install->id);
             if (! $current || $current->payload['domain'] !== $domain || $current->payload['publication_gid'] !== $install->payload['publication_gid']
+                || ($current->status === 'preview' && ! EvergroveChannelInstallation::previewAllowed($current))
                 || ($current->payload['installed_at'] ?? null) !== ($install->payload['installed_at'] ?? null)) {
                 return;
             }
@@ -177,7 +187,7 @@ class DirectShopifyCatalog
                 : ($scope['future'] ? ! in_array($id, $scope['exclude'], true) : in_array($id, $scope['include'], true));
             $row->fill([
                 'shop_domain' => $domain, 'maker_id' => $install->subject_id, 'product_id' => (string) $product['legacyResourceId'],
-                'title' => $product['title'], 'visible' => $visible, 'checked_at' => now(), 'snapshot' => [
+                'title' => $product['title'], 'visible' => $current->status === 'connected' && $visible, 'checked_at' => now(), 'snapshot' => [
                     'option' => $variant['title'], 'options' => $variant['selectedOptions'] ?? [],
                     'description' => $product['description'] ?? null, 'category' => $product['productType'] ?? null,
                     'price_cents' => MarketplaceShopify::cents($variant['price']),
@@ -190,9 +200,19 @@ class DirectShopifyCatalog
         });
     }
 
-    public function connections(Maker $maker)
+    public function connections(Maker $maker, ?int $ownerId = null)
     {
-        return Operation::where('kind', 'mm_direct_store_install')->where('subject_id', $maker->id)->where('status', 'connected');
+        $stores = Operation::where('kind', 'mm_direct_store_install')->where('subject_id', $maker->id);
+        if ($ownerId === null) {
+            return $stores->where('status', 'connected');
+        }
+        // The consenting owner is stored only in the encrypted installation payload.
+        $previews = (clone $stores)->where('status', 'preview')->get()
+            ->filter(fn ($row) => ($row->payload['owner_id'] ?? null) === $ownerId
+                && EvergroveChannelInstallation::previewAllowed($row))->modelKeys();
+
+        return $stores->where(fn ($q) => $q->where('status', 'connected')
+            ->orWhere(fn ($private) => $private->where('status', 'preview')->whereKey($previews)));
     }
 
     private function rows(Operation $install)
@@ -203,13 +223,22 @@ class DirectShopifyCatalog
 
     public function preview(Operation $install): array
     {
+        if ($install->status === 'preview') {
+            $current = $install->fresh();
+            abort_unless($current && HostedShopPay::binding($current) === HostedShopPay::binding($install)
+                && EvergroveChannelInstallation::previewAllowed($current), 403);
+            if ($current->payload['catalog_pending'] ?? false) {
+                return ['type' => 'shopify', 'install_id' => $current->id, 'label' => $current->payload['domain'],
+                    'installed_at' => $current->payload['installed_at'], 'items' => []];
+            }
+        }
         $rows = $this->rows($install)->whereNotNull('snapshot')->where('checked_at', '>=', now()->subHour())
             ->orderBy('product_id')->orderBy('variant_id')->limit(ShopImportFile::LIMIT + 1)->get();
         if ($rows->count() > ShopImportFile::LIMIT) {
             app(ShopImportFile::class)->tooMany();
         }
         $maker = $rows->first()?->maker;
-        $counts = $maker && MarketplaceHostedShopify::shopPayDomain($maker->slug) === $install->payload['domain']
+        $counts = $install->status === 'connected' && $maker && MarketplaceHostedShopify::shopPayDomain($maker->slug) === $install->payload['domain']
             ? app(ShopifyLocationStock::class)->quantities($maker, $rows->pluck('variant_id')) : [];
         $items = $rows->map(fn ($row) => [
             'key' => (string) $row->variant_id, 'product' => (string) $row->product_id, 'title' => $row->title,
@@ -218,6 +247,8 @@ class DirectShopifyCatalog
             'options' => $row->snapshot['options'] ?? [], 'available' => ($row->snapshot['available'] ?? false)
                 && (! array_key_exists($row->variant_id, $counts) || $counts[$row->variant_id] > 0),
             'weight_oz' => $row->snapshot['weight_oz'] ?? null,
+            'quantity' => array_key_exists($row->variant_id, $counts) ? $counts[$row->variant_id] : ($row->sourceReference($maker)['quantity'] ?? null),
+            'checked_at' => $row->checked_at->toIso8601String(),
             ...$row->privateCollectionData(),
         ])->all();
 
@@ -227,6 +258,10 @@ class DirectShopifyCatalog
 
     public function selection(Operation $install): array
     {
+        if ($install->status === 'preview') {
+            return ['include' => [], 'exclude' => [], 'future' => false];
+        }
+
         return $install->payload['catalog_scope'] ?? [
             'include' => $this->rows($install)->where('visible', true)->pluck('variant_id')->map(fn ($id) => (string) $id)->all(),
             'exclude' => [], 'future' => false,
@@ -234,8 +269,19 @@ class DirectShopifyCatalog
     }
 
     /** Caller has locked the installation. No provider request is needed to unshare. */
-    public function share(Operation $install, array $scope): void
+    public function share(Operation $install, array $scope, ?int $ownerId = null): void
     {
+        if ($scope['include'] || $scope['future']) {
+            abort_unless(Maker::whereKey($install->subject_id)->where('status', 'approved')->exists(), 403);
+        }
+        if ($install->status === 'preview') {
+            abort_unless($ownerId && $scope['include'], 403);
+            $fresh = $this->rows($install)->whereNotNull('snapshot')->where('checked_at', '>=', now()->subHour())
+                ->whereIn('variant_id', $scope['include'])->count();
+            abort_unless($fresh === count($scope['include']), 409, 'Refresh Shopify to review the current selection.');
+            app(EvergroveChannelInstallation::class)->publishPreview($install, $ownerId);
+        }
+        abort_unless($install->status === 'connected', 409);
         $install->update(['payload' => [...$install->payload, 'catalog_scope' => $scope]]);
         $this->rows($install)->update(['visible' => false]);
         $this->rows($install)->whereNotNull('snapshot')->where('checked_at', '>=', now()->subHour())

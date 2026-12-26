@@ -898,3 +898,118 @@ it('reopens the first saved product after a retry without duplicating its photos
     $this->flushSession();
     $this->get('https://marketsandmakers.test/products/'.$listing->slug)->assertNotFound();
 });
+
+it('combines the signed shop return and maker signup only with both approvals for the correct store', function () {
+    $host = 'https://marketsandmakers.test';
+    config(['evergrove_channel.client_secret' => 'setup-fixture']);
+    $member = Identity::create(['email' => 'combined@example.test', 'active' => true]);
+    $domain = 'birch.myshopify.com';
+    $handle = Str::random(56);
+    cache()->put('mm-shopify-handoff:'.hash('sha256', $handle), [
+        'domain' => $domain, 'staff' => 'shop-owner', 'prior' => [null, null],
+    ], now()->addMinutes(30));
+    $this->withSession(['marketplace_identity' => $member->id])->get($host.'/shopify/connect/'.$handle)->assertRedirect($host.'/sell');
+    $this->get($host.'/sell')->assertSee('Apply and link Shopify')->assertSee('birch.myshopify.com');
+    $input = ['name' => 'Birch Workshop', 'city' => 'Easley', 'story' => 'Ceramics', 'submit_link' => '1',
+        'maker_promise' => '1', 'connect_shopify' => '1', 'agreement_store' => $domain,
+        'agreement_digest' => \App\Services\Marketplace\ChannelAgreement::digest()];
+    $this->post($host.'/sell', $input)->assertSessionHasErrors('data_agreement');
+    $input['data_agreement'] = 1;
+    $this->post($host.'/sell', ['agreement_store' => 'other.myshopify.com'] + $input)->assertSessionHasErrors('data_agreement');
+    $this->post($host.'/sell', ['maker_promise' => 0] + $input)->assertSessionHasErrors('maker_promise');
+    expect(Maker::where('name', 'Birch Workshop')->exists())->toBeFalse();
+    $this->post($host.'/sell', $input)->assertSessionHasNoErrors()
+        ->assertRedirect('https://admin.shopify.com/store/birch/apps/'.config('evergrove_channel.client_id'));
+    $maker = Maker::where('name', 'Birch Workshop')->sole();
+    $connection = Operation::where('kind', 'mm_direct_store_install')->sole();
+    expect($maker->status)->toBe('pending')->and($connection->subject_id)->toBe($maker->id)
+        ->and($connection->status)->toBe('prepared')->and($connection->payload['owner_id'])->toBe($member->id);
+});
+
+it('returns from Shopify to create the first maker before consent and shop confirmation', function () {
+    $host = 'https://marketsandmakers.test';
+    config(['evergrove_channel.client_secret' => 'setup-fixture']);
+    $member = Identity::create(['email' => 'new-shop@example.test', 'active' => true]);
+    $domain = 'birch.myshopify.com';
+    $handle = Str::random(56);
+    $link = $host.'/shopify/connect/'.$handle;
+    $this->withSession(['marketplace_identity' => $member->id])->post($host.'/sell/shopify', ['store' => 'Birch'])
+        ->assertRedirect('https://admin.shopify.com/store/birch/oauth/install?client_id='.config('evergrove_channel.client_id'));
+    cache()->put('mm-shopify-handoff:'.hash('sha256', $handle), [
+        'domain' => $domain, 'staff' => 'shop-owner', 'prior' => [null, null],
+    ], now()->addMinutes(30));
+    $this->get($link)->assertRedirect($host.'/sell');
+    $this->get($host.'/sell')->assertOk()->assertSee('data-maker-guide="profile"', false)->assertSee($domain);
+    $this->post($host.'/sell', ['name' => 'Birch Workshop', 'city' => 'Easley', 'story' => 'Ceramics',
+        'maker_promise' => '1', 'connect_shopify' => '1'])->assertSessionHasNoErrors()->assertRedirect($link);
+    $maker = Maker::where('name', 'Birch Workshop')->sole();
+    $this->get($link)->assertOk()->assertSee('Link Birch Workshop in Shopify');
+    $this->post($link, ['maker_id' => $maker->id, 'accept' => 1, 'agreement_store' => $domain,
+        'agreement_digest' => \App\Services\Marketplace\ChannelAgreement::digest(), 'data_agreement' => 1])
+        ->assertRedirect('https://admin.shopify.com/store/birch/apps/'.config('evergrove_channel.client_id'));
+    expect(Operation::where('kind', 'mm_direct_store_install')->sole()->status)->toBe('prepared');
+    $this->get($link)->assertGone();
+});
+
+it('starts Shopify from signup without connecting by a typed shop name', function () {
+    $host = 'https://marketsandmakers.test';
+    config(['evergrove_channel.client_secret' => 'setup-fixture']);
+    $this->get($host.'/sell')->assertOk()->assertSee('Connect Shopify');
+    $signup = $this->post($host.'/sell', ['name' => 'Birch Workshop', 'city' => 'Easley', 'story' => 'Ceramics',
+        'maker_promise' => '1', 'connect_shopify' => '1'])->assertSessionHasNoErrors();
+    $maker = Maker::where('name', 'Birch Workshop')->sole();
+    $setup = $host.'/maker/'.$maker->id.'/shopify/setup';
+    $signup->assertRedirect($setup);
+    $this->get($setup)->assertOk()->assertSee('Continue to Shopify')->assertSee($maker->name);
+    foreach (['birch', 'Birch.myshopify.com', 'https://birch.myshopify.com/'] as $input) {
+        $this->post($setup, ['store' => $input])->assertRedirect('https://admin.shopify.com/store/birch/oauth/install?client_id='.config('evergrove_channel.client_id'));
+    }
+    foreach (['birch.com', 'https://another.test/birch', 'birch/admin', 'birch.myshopify.com.invalid', 'a@b'] as $invalid) {
+        $this->postJson($setup, ['store' => $invalid])->assertUnprocessable();
+    }
+    expect(Operation::where('kind', 'mm_direct_store_install')->exists())->toBeFalse();
+    config(['evergrove_channel.client_secret' => null]);
+    $this->get($setup)->assertOk()->assertSee('Shopify setup is paused')->assertDontSee('Continue to Shopify');
+    $this->post($setup, ['store' => 'birch'])->assertSessionHasErrors('store');
+    $this->flushSession()->get($setup)->assertForbidden();
+});
+
+it('refreshes private stock without showing a stale pick after loss of access', function () {
+    $domain = 'ash-studio.myshopify.com';
+    $owner = $this->owner->id;
+    $receipt = \App\Services\Marketplace\ChannelAgreement::accept($this->maker, $owner, $domain, [
+        'agreement_store' => $domain, 'agreement_digest' => \App\Services\Marketplace\ChannelAgreement::digest(),
+        'data_agreement' => '1'], [], true);
+    $link = Operation::create(['kind' => 'mm_direct_store_install', 'subject_id' => $this->maker->id,
+        'uuid' => Str::uuid(), 'status' => 'preview', 'payload' => [...$receipt, 'domain' => $domain,
+            'private_preview' => true, 'maker_id' => $this->maker->id, 'owner_id' => $owner, 'installed_at' => now()->timestamp]]);
+    $variant = ChannelVariant::create(['maker_id' => $this->maker->id, 'channel_installation_id' => $link->id,
+        'shop_domain' => $domain, 'product_id' => '100', 'variant_id' => '101', 'title' => 'Ash mug', 'visible' => false,
+        'checked_at' => now(), 'snapshot' => ['price_cents' => 1200, 'option' => 'Green', 'available' => true,
+            'seller_reference' => ChannelVariant::sealedReference(['sellableOnlineQuantity' => 4])]]);
+    $picker = $this->get($this->url.'?store='.$link->id)->assertOk()->assertSee('4 online')->assertSee('Ash mug');
+    expect(Operation::where('kind', 'mm_bring_draft')->exists())->toBeFalse();
+    $initial = ['initial_store' => $link->id, 'selected' => ['101']];
+    $this->postJson($this->url.'/save', $initial + ['revision' => (string) Str::uuid()])->assertConflict();
+    $initial['revision'] = $picker->viewData('revision');
+    $this->postJson($this->url.'/save', $initial)->assertOk();
+    $this->postJson($this->url.'/save', $initial)->assertConflict();
+    $draft = ($this->draft)();
+    expect($draft->result['selected'])->toBe(['101']);
+    $this->get($this->url)->assertOk()->assertSee('4 online')->assertSee('Save privately')->assertDontSee('Share selection');
+    $variant->update(['snapshot' => [...$variant->snapshot, 'available' => false,
+        'seller_reference' => ChannelVariant::sealedReference(['sellableOnlineQuantity' => 0])]]);
+    $this->get($this->url)->assertOk()->assertSee('Sold out')->assertDontSee('4 online');
+    $payload = ['revision' => $draft->result['revision'], 'selected' => ['101']];
+    $this->post($this->url.'/save', $payload + ['future' => 1])->assertForbidden();
+    $this->post($this->url.'/save', $payload)->assertRedirect();
+    $revision = $draft->fresh()->result['revision'];
+    $this->post($this->url.'/confirm', ['revision' => $revision, 'confirm' => 1])->assertForbidden();
+    $other = Identity::create(['email' => 'also-owner@example.test', 'active' => true]);
+    $this->maker->memberships()->create(['identity_id' => $other->id, 'role' => 'owner', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $other->id])->get($this->url)->assertOk()->assertDontSee('Ash mug')->assertDontSee($domain);
+    $this->post($this->url.'/save', ['revision' => $revision, 'selected' => ['101']])->assertNotFound();
+    $link->update(['status' => 'revoked']);
+    $this->withSession(['marketplace_identity' => $owner])->get($this->url)->assertOk()->assertDontSee('Ash mug')->assertDontSee($domain);
+    expect($variant->fresh()->visible)->toBeFalse();
+});

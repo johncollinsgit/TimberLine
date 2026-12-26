@@ -206,7 +206,7 @@ it('counts one shared option exactly once across direct and retail pickers', fun
     expect($products->first()['quantities'])->toHaveCount(2)->and($products->first()['total'])->toBe(15);
     $this->live->available = 0;
     $preview = app(DirectShopifyCatalog::class)->preview($install);
-    expect($preview['items'][0]['available'])->toBeFalse();
+    expect($preview['items'][0]['available'])->toBeFalse()->and($preview['items'][0]['quantity'])->toBe(0);
 });
 
 it('refuses a cart that lost availability between the inventory read and Shopify checkout', function () {
