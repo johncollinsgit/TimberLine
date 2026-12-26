@@ -22,7 +22,6 @@
                         <a href="{{ route('marketplace.public.applications.details', $maker->id) }}">Application details</a>
                     @endif
                     @if($maker->status === 'approved')
-                    <a href="{{ route('marketplace.public.plus.workspace', $maker->id) }}">Upcoming markets</a>
                     <a href="?tab=booth-fees">Maker desk &amp; booth fees</a>
                     <a href="?tab=pickups">Pickups</a>
                     <a href="{{ route('marketplace.public.maker.closeout', $maker->id) }}">Cash box &amp; SNAP closeout</a>
@@ -47,6 +46,14 @@
             <h2>No matching dates</h2>
             <button type="button" class="button" data-event-clear>Show all events</button>
         </div>
+    @endif
+    @if($plusOwner ?? false)
+        <a class="me-plus-entry" href="{{ route('marketplace.public.plus.workspace', $maker->id) }}">
+            @include('marketplace.partials.maker-glyph',['glyph'=>'star'])
+            <span><strong>Maker Plus</strong> · {{ $plusActive ? 'Your matches & tracker' : 'Booth fees & deadlines' }}</span>
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>
+        </a>
+        <style>.me-finder .me-plus-entry{display:flex;align-items:center;gap:.62rem;margin:.65rem 0;padding:.7rem .85rem;min-height:46px;color:#264d37;background:#eef2e7;border-radius:.85rem;font-size:.92rem;text-decoration:none}.me-plus-entry span{flex:1}.me-plus-entry svg{flex:none}.me-plus-entry:hover{background:#e5ebdb}</style>
     @endif
     <div class="me-grid">
         @forelse($events as $event)

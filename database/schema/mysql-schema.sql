@@ -4539,6 +4539,41 @@ CREATE TABLE `maker_plus_appearances` (
   CONSTRAINT `maker_plus_appearances_market_id_fk` FOREIGN KEY (`market_id`) REFERENCES `marketplace_markets` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `maker_plus_subscriptions`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `maker_plus_subscriptions` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `uuid` char(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `maker_id` bigint unsigned NOT NULL,
+  `identity_id` bigint unsigned NOT NULL,
+  `account_id` varchar(120) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `livemode` tinyint(1) NOT NULL,
+  `platform_fingerprint` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `api_version` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `price_id` varchar(120) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `product_id` varchar(120) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `checkout_request` json NOT NULL,
+  `session_id` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `subscription_id` varchar(120) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `customer_id` varchar(120) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `invoice_id` varchar(120) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `charge_id` varchar(120) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `status` varchar(24) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'checkout',
+  `cancel_at_period_end` tinyint(1) NOT NULL DEFAULT '0',
+  `paid_through` datetime DEFAULT NULL,
+  `revision` int unsigned NOT NULL DEFAULT '0',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `mp_attempt` (`uuid`),
+  UNIQUE KEY `mp_checkout` (`session_id`),
+  UNIQUE KEY `mp_subscription` (`subscription_id`),
+  UNIQUE KEY `mp_customer` (`customer_id`),
+  UNIQUE KEY `mp_charge` (`charge_id`),
+  KEY `mp_shop` (`maker_id`,`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `maker_plus_trials`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -16333,3 +16368,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (410,'2026_12_22_01
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (411,'2026_12_22_010000_record_marketplace_profile_activity_choice',99);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (412,'2026_12_26_100000_add_marketplace_personal_circles',100);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (413,'2026_12_26_100100_add_marketplace_circle_polls',100);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (414,'2026_12_26_100300_create_maker_plus_subscriptions',101);

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Services\Marketplace\MakerPlus;
+use App\Services\Marketplace\MakerPlusAccess;
 use App\Services\Marketplace\MakerPlusFilms;
 use App\Services\Marketplace\MarketplaceAccess;
 use Illuminate\Http\Request;
@@ -49,6 +50,7 @@ class MakerPlusFilmController
         return response()->view('marketplace.plus.films', [
             'digestReady' => $plus->digestReady(),
             'films' => array_values($films), 'shops' => $shops, 'organizes' => $organizes,
+            'activeIds' => app(MakerPlusAccess::class)->activeIds($shops->modelKeys()),
             ...$plus->invitationStatus($shops->modelKeys()),
         ], 200, self::HEADERS);
     }

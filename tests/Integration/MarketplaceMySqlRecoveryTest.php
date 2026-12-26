@@ -6,6 +6,45 @@ use Illuminate\Support\Facades\Schema;
 
 uses(Tests\TestCase::class);
 
+it('recovers Maker Plus billing indexes after partial MySQL DDL and keeps the original consent and payment', function (): void {
+    $db = DB::connection();
+    if ($db->getDriverName() !== 'mysql') {
+        $this->markTestSkipped('Requires disposable MySQL.');
+    }
+    if (! app()->environment('testing') || ! preg_match('/(^|_)(ci|test|testing)(_|$)/i', $db->getDatabaseName())
+        || ! in_array($db->getConfig('host'), ['127.0.0.1', 'localhost'], true)) {
+        throw new RuntimeException('Refusing subscription recovery outside disposable local MySQL.');
+    }
+
+    $migration = require database_path('migrations/2026_12_26_100300_create_maker_plus_subscriptions.php');
+    $migration->up();
+    $uuid = (string) \Illuminate\Support\Str::uuid();
+    $row = [
+        'uuid' => $uuid, 'maker_id' => 991281, 'identity_id' => 991282, 'account_id' => 'acct_fixture',
+        'livemode' => false, 'platform_fingerprint' => hash('sha256', $uuid), 'api_version' => '2026-12-16.endive',
+        'price_id' => 'price_fixture', 'product_id' => 'prod_fixture', 'checkout_request' => '{"mode":"subscription"}',
+        'subscription_id' => 'sub_'.$uuid, 'charge_id' => 'ch_'.$uuid, 'paid_through' => now()->addMonth(),
+    ];
+    $table = 'maker_plus_subscriptions';
+    DB::table($table)->insert($row);
+    try {
+        $original = (array) DB::table($table)->where('uuid', $uuid)->sole();
+        DB::statement('ALTER TABLE maker_plus_subscriptions DROP INDEX mp_subscription, DROP INDEX mp_customer, DROP INDEX mp_charge');
+        $migration->up();
+        $migration->down();
+        $migration->up();
+        expect((array) DB::table($table)->where('uuid', $uuid)->sole())->toBe($original);
+        foreach (['mp_subscription', 'mp_customer', 'mp_charge'] as $index) {
+            expect(Schema::hasIndex($table, $index, 'unique'))->toBeTrue();
+        }
+        expect(fn () => DB::table($table)->insert([...$row, 'uuid' => (string) \Illuminate\Support\Str::uuid(), 'charge_id' => null]))
+            ->toThrow(\Illuminate\Database\QueryException::class);
+    } finally {
+        DB::table($table)->where('subscription_id', 'sub_'.$uuid)->delete();
+        $migration->up();
+    }
+});
+
 it('preserves Local Ad consent and aggregate counts when interrupted advertising indexes are replayed', function (): void {
     $migration = require database_path('migrations/2026_12_08_110000_create_marketplace_local_ads.php');
     $migration->up();

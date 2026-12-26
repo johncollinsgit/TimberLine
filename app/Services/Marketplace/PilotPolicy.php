@@ -39,7 +39,7 @@ final class PilotPolicy
             'monday_cents' => ['Market Monday spot', 5000, 1, 10000000],
             'week_cents' => ['Market week', 7500, 1, 10000000],
             'sponsor_cents' => ['Monthly sponsor', 20000, 1, 10000000],
-            'plus_cents' => ['Maker Plus per month', 1500, 1, 1000000],
+            'plus_cents' => ['Maker Plus per shop per month', 500, 1, 1000000],
             'trial_days' => ['Trial days', 30, 1, 365],
         ],
         'Supplier & operating costs' => [
@@ -87,7 +87,12 @@ final class PilotPolicy
 
     public static function at(int $version): array
     {
-        return $version === 1 ? self::defaults() : self::history()->where('subject_id', $version)->firstOrFail()->payload + self::defaults();
+        // Version one predates persisted snapshots. Preserve the original offer for explicit restores.
+        if ($version === 1) {
+            return ['plus_cents' => 1500] + self::defaults();
+        }
+
+        return self::history()->where('subject_id', $version)->firstOrFail()->payload + self::defaults();
     }
 
     public static function publish(array $values, int $expected, User $actor): array

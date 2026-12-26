@@ -19,9 +19,10 @@ final class MakerEventFinder
         private ReviewedVendorGuides $guides,
     ) {}
 
-    public function upcoming(Maker $maker): array
+    public function upcoming(Maker $maker, ?int $marketId = null): array
     {
         $markets = Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>', now())
+            ->when($marketId !== null, fn ($query) => $query->whereKey($marketId))
             ->withExists(['organizers as has_organizer' => fn ($query) => $query->where('status', 'approved')])
             ->with(['pickupLocation', 'makers' => fn ($query) => $query->where('marketplace_makers.id', $maker->id)])
             ->orderBy('starts_at')->orderBy('id')->get();
@@ -51,8 +52,8 @@ final class MakerEventFinder
             $cover = $this->picture($market);
             // Never collapse an offer, application, notice or pickup instruction behind another date.
             $series = ! $participation && ! $mine && ! $planned && ! $call && ! $cancelled && ! $market->pickup_location_id
-                ? json_encode([$market->name, $market->address, $market->timezone, $cover['src'],
-                    parse_url($market->source?->source_url ?? '', PHP_URL_HOST), $guide], JSON_THROW_ON_ERROR)
+                ? hash('sha256', json_encode([$market->name, $market->address, $market->timezone, $cover['src'],
+                    parse_url($market->source?->source_url ?? '', PHP_URL_HOST), $guide], JSON_THROW_ON_ERROR))
                 : null;
 
             return compact('market', 'participation', 'vendor', 'application', 'call', 'mine', 'planned', 'cancelled', 'cover', 'series', 'guide');
@@ -60,6 +61,20 @@ final class MakerEventFinder
 
         return ['events' => $events, 'credits' => $events->filter(fn ($event) => filled($event['cover']['credit'] ?? null))
             ->unique(fn ($event) => $event['market']->name.'|'.$event['cover']['src'])];
+    }
+
+    public function forDashboard(Maker $maker): array
+    {
+        $listing = $this->upcoming($maker);
+        $owner = $maker->status === 'approved' && $this->access->canPlanMarketDates(request(), $maker);
+        $plus = $owner && app(MakerPlusAccess::class)->active($maker->id);
+        $listing['events'] = $listing['events']->map(function ($row) use ($plus) {
+            $row['guide'] = $this->guides->listing($row['guide'], $plus);
+
+            return $row;
+        });
+
+        return $listing + ['plusOwner' => $owner, 'plusActive' => $plus];
     }
 
     public function picture(Market $market): array

@@ -1723,6 +1723,10 @@ the route is live. See `docs/operations/lees-mcrae-campus-demo.md`.
 <!-- SES actual event binding: native tenant auto-tag is ses:tenant; signed source may include a display name. See the simulator checkpoint in docs/operations/ses-migration.md. -->
 <!-- SES customer usage billing policy: see docs/operations/ses-migration.md. Explicit email-only tenant exclusions freeze at reservation; provider cost and units remain metered. -->
 <!-- SES platform mail: default-off ses_platform encrypted outbox, dedicated queue and signed events; SendGrid stays default. See docs/operations/ses-migration.md before activation. -->
+## Markets & Makers · Maker Plus
+
+Each approved shop can start one 30-day trial at `/maker-plus`. Active access covers the owner’s market planner, application tracker, booth tools and the shop’s Plus badge. Free listings, official application decisions and verified roles remain independent. The [billing runbook](docs/markets-and-makers/maker-plus-billing.md) describes the separate, default-off Stripe subscription and signed invoice checks. A trial never starts a charge.
+
 ## Markets & Makers management (source candidate, October 20)
 
 The [management console map](docs/architecture/markets-makers-management-console.md)

@@ -483,7 +483,8 @@ test('reviewed vendor forms respect local closing times and disappear after a cl
     $date = $dates['southern-touch-hendersonville:2027-04-17'];
     $form = 'https://www.eventeny.com/events/vendor/?id=60360';
     $path = $this->base.'/markets/'.$date->slug;
-    $this->get($path)->assertOk()->assertSee('Apply by Apr 13, 12:00 am EDT')->assertSee('$100 inline booth')
+    expect($service->action($date))->toMatchArray(['title' => 'Apply by Apr 13, 12:00 am EDT', 'cost' => '$100 inline booth']);
+    $this->get($path)->assertOk()->assertDontSee('Apply by Apr 13, 12:00 am EDT')->assertDontSee('$100 inline booth')
         ->assertSee($form)->assertSee('nofollow noopener noreferrer')->assertDontSee('data-hosted-application');
     $date->hasCancellationNotice = true;
     expect($service->action($date))->toBeNull();

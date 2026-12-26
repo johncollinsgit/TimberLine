@@ -211,7 +211,10 @@ it('keeps reviewed vendor forms outside hosted applications and gives the organi
         '--file' => resource_path('data/marketplace/southeast-2027-spring.json')])->assertSuccessful();
     config(['marketplace.checkout_provider' => 'everbranch']);
     $form = 'https://www.eventeny.com/events/vendor/?id=60386';
-    $this->get($this->finder)->assertOk()->assertSee($form)->assertSee('Apply by Mar 6, 11:59 pm EST')
+    $this->get($this->finder)->assertOk()->assertSee($form)->assertSee('Maker Plus')
+        ->assertDontSee('Apply by Mar 6')->assertDontSee('$75 booth')->assertDontSee('2027-03-06 23:59');
+    DB::table('maker_plus_trials')->insert(['maker_id' => $this->shop->id, 'started_at' => now(), 'ends_at' => now()->addDays(30)]);
+    $this->get($this->finder)->assertOk()->assertSee($form)->assertSee('Apply by Mar 6, 11:59 pm EST')->assertSee('$75 booth')
         ->assertSee('No deadline posted.')->assertDontSee('data-hosted-application href=', false);
     $event = Market::where('name', 'Art on the Farm')->sole();
     $owner = Identity::create(['email' => 'farm-host@example.test', 'active' => true]);

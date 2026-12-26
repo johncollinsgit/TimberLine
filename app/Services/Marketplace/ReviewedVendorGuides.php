@@ -29,6 +29,25 @@ final class ReviewedVendorGuides
         return $this->index;
     }
 
+    /** Keep eligibility, actual forms, closing notices and safety warnings public.
+     * Reviewed deadline and price comparisons are part of the private planner. */
+    public function listing(?array $action, bool $plus): ?array
+    {
+        if (! $action || $plus) {
+            return $action;
+        }
+        if (! $action['closed'] && ($action['deadline_local'] || $action['opens_at'])) {
+            $action['title'] = $action['opens_at'] ? 'Opening soon' : 'Vendor information';
+            if ($action['opens_at']) {
+                $action['note'] = 'Check the organizer’s dates for new and returning vendors.';
+            }
+        }
+        $action['cost'] = null;
+        unset($action['opens_at'], $action['deadline_local'], $action['categories']);
+
+        return $action;
+    }
+
     public function action(Market $market): ?array
     {
         if (! $market->exists || $market->status !== 'published' || $market->superseded_by_market_id
@@ -56,6 +75,7 @@ final class ReviewedVendorGuides
             return null;
         }
 
+        $closed = false;
         $title = 'Vendor information';
         $label = $guide['label'] ?? 'Vendor details';
         $cost = $guide['cost'] ?? null;
@@ -64,6 +84,7 @@ final class ReviewedVendorGuides
             $by = CarbonImmutable::parse($guide['deadline'], $zone);
             // Date-only listings must not close at the beginning of the advertised day.
             if ($now->gte($timed ? $by : $by->addDay())) {
+                $closed = true;
                 $title = 'Applications closed · '.$by->format('M j');
                 $label = 'Vendor details';
                 $cost = null;
@@ -72,6 +93,10 @@ final class ReviewedVendorGuides
             }
         }
 
-        return ['title' => $title, 'note' => $guide['note'], 'cost' => $cost, 'external' => true, 'url' => $url, 'label' => $label];
+        return [
+            'title' => $title, 'note' => $guide['note'], 'cost' => $cost, 'external' => true, 'url' => $url, 'label' => $label,
+            'categories' => $guide['categories'] ?? [], 'opens_at' => $guide['opens_at'] ?? null,
+            'deadline_local' => $guide['deadline'] ?? null, 'closed' => $closed,
+        ];
     }
 }

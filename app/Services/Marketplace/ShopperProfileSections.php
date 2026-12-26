@@ -11,13 +11,19 @@ use Illuminate\Support\Facades\DB;
 
 final class ShopperProfileSections
 {
-    public function __construct(private MakerCommunity $social, private MarketNotices $notices, private MarketCovers $covers) {}
+    public function __construct(
+        private MakerCommunity $social,
+        private MarketNotices $notices,
+        private MarketCovers $covers,
+        private MakerPlusAccess $plus,
+    ) {}
 
     /** Only approved assignments selected for this profile can contribute shops or dates. */
     public function forMember(Identity $member, ?Identity $viewer, Collection $affiliations, bool $shareFollowing, array $publicFollowIds): array
     {
         $owner = $viewer?->id === $member->id;
         $profileShops = $this->shops($affiliations->pluck('maker_id')->filter());
+        $plusShops = $profileShops->isEmpty() ? [] : array_fill_keys($this->plus->activeIds($profileShops->pluck('id')->all()), true);
         $viewerFollowingIds = $viewer && $profileShops->isNotEmpty()
             ? DB::table('marketplace_maker_follows')->where('identity_id', $viewer->id)
                 ->whereIn('maker_id', $profileShops->pluck('id'))->pluck('maker_id')
@@ -30,7 +36,7 @@ final class ShopperProfileSections
         $profileFriends = $friendsPage?->getCollection() ?? collect();
         $profileFollowing = $followingPage?->getCollection() ?? collect();
 
-        return compact('profileShops', 'viewerFollowingIds', 'profileMarkets', 'friendsPage', 'followingPage', 'profileFriends', 'profileFollowing');
+        return compact('profileShops', 'plusShops', 'viewerFollowingIds', 'profileMarkets', 'friendsPage', 'followingPage', 'profileFriends', 'profileFollowing');
     }
 
     private function shops(Collection $ids): Collection

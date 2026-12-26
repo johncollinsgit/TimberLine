@@ -35,7 +35,10 @@
         <div class="mm-profile-identity">
             @if($portrait)<img class="mm-profile-avatar" src="{{ $portrait }}" alt="" width="100" height="100">@else<span class="mm-profile-avatar" aria-hidden="true">{{ mb_substr($maker->name, 0, 1) }}</span>@endif
             <div class="mm-profile-name">
-                <h1>{{ $maker->name }}</h1>
+                <div class="mm-profile-title">
+                    <h1>{{ $maker->name }}</h1>
+                    @includeWhen($hasMakerPlus, 'marketplace.partials.maker-plus-badge')
+                </div>
                 @if(filled($bio['location'] ?? null))
                     <p class="mm-profile-location"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>{{ $bio['location'] }}</p>
                 @endif

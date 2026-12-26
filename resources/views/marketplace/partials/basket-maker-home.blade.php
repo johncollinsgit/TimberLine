@@ -129,7 +129,9 @@
                     if ($shopOwner) {
                         $tools[] = ['fees', 'Finances', 'Sales & payouts', '?tab=earnings'];
                     }
-                    $tools[] = ['share', 'Advertising', 'Promote your shop', route('marketplace.public.advertising', ['maker'=>$maker->id])];
+                    $tools[] = $shopOwner
+                        ? ['star', 'Maker Plus', 'Fees & deadlines', route('marketplace.public.plus.workspace', $maker->id)]
+                        : ['share', 'Advertising', 'Promote your shop', route('marketplace.public.advertising', ['maker'=>$maker->id])];
                     $tools[] = ['audience', 'Messages', $home['replies'] ? $home['replies'].' awaiting reply' : 'Open inbox', $inboxUrl];
                     $tools[] = ['markets', 'Studio', 'Manage videos', route('marketplace.public.maker.videos', $maker->id)];
                 } else {
@@ -153,5 +155,6 @@
         <a href="?tab=customers">Customers</a>
         @if($approved && $canPlanMarkets)<a href="?tab=booth-fees">Maker desk</a>@endif
         @if($approved)<a href="{{ route('marketplace.public.maker.setup', $maker->id) }}">Shop setup</a>@endif
+        @if($approved && $shopOwner)<a href="{{ route('marketplace.public.advertising', ['maker'=>$maker->id]) }}">Advertising</a>@endif
     </nav>
 @endif

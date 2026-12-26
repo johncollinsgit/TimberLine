@@ -88,8 +88,7 @@ class MakerPlus
             ->join('maker_plus_appearances as promotion', function ($join) {
                 $join->on('promotion.market_id', '=', 'event.id')->on('promotion.maker_id', '=', 'maker.id');
             })
-            ->join('maker_plus_trials as trial', 'trial.maker_id', '=', 'maker.id')
-            ->where('trial.started_at', '<=', now())->where('trial.ends_at', '>', now());
+            ->whereIn('maker.id', app(MakerPlusAccess::class)->eligible());
     }
 
     public function subscribed(int $member): Builder
