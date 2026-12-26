@@ -73,7 +73,7 @@ class MakerCircles
                 ->orWhere(fn ($maker) => $maker->where('actor_kind', 'maker')->whereIn('actor_id', $ids->get('maker', []))));
     }
 
-    public function requestCounts(Collection $moderatedIds, MakerCommunity $social): Collection
+    public function requestCounts(Collection $moderatedIds, MakerCommunity $social, ?Identity $viewer): Collection
     {
         if ($moderatedIds->isEmpty()) {
             return collect();
@@ -82,7 +82,7 @@ class MakerCircles
         return DB::table('marketplace_circle_members')->whereIn('circle_id', $moderatedIds)->where('status', 'requested')
             ->where(fn ($q) => $q
                 ->where(fn ($person) => $person->where('actor_kind', 'person')->whereIn('actor_id',
-                    $social->people()->where('p.discoverable', true)->select('p.identity_id')))
+                    $social->discoverablePeople($viewer)->select('p.identity_id')))
                 ->orWhere(fn ($maker) => $maker->where('actor_kind', 'maker')->whereIn('actor_id',
                     Maker::where('status', 'approved')->select('id'))))
             ->selectRaw('circle_id, count(*) as total')->groupBy('circle_id')->pluck('total', 'circle_id');

@@ -2,6 +2,7 @@
 
 namespace App\Services\Marketplace;
 
+use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Membership;
@@ -60,9 +61,18 @@ class MakerProfile
         return $events;
     }
 
-    public function linkedProfiles(Maker $business): Collection
+    public function linkedProfiles(Maker $business, ?Identity $viewer): Collection
     {
-        $link = $this->personAttachment($business);
+        $people = app(MakerCommunity::class)->affiliatedPeople($business, $viewer)
+            ->map(fn ($name, $id) => ['name' => $name, 'city' => null, 'photo' => null, 'community' => true,
+                'url' => route('marketplace.public.social.profile', ['person', $id])]);
+
+        return $this->attachedProfiles($business, $viewer)->concat($people);
+    }
+
+    private function attachedProfiles(Maker $business, ?Identity $viewer): Collection
+    {
+        $link = $this->personAttachment($business, $viewer);
         if (! $link) {
             return collect();
         }
@@ -81,13 +91,14 @@ class MakerProfile
             'photo' => $page->channelArt() ? $page->channelArt().'-avatar.webp' : $page->image_url]]);
     }
 
-    public function personAttachment(Maker $business): ?array
+    public function personAttachment(Maker $business, ?Identity $viewer = null): ?array
     {
         $link = $business->private_details['public_profile']['person_attachment'] ?? [];
         if ($business->status !== 'approved' || ! in_array($link['kind'] ?? '', ['page', 'card'], true) || empty($link['owner_id'])) {
             return null;
         }
         $active = Membership::where(['maker_id' => $business->id, 'identity_id' => $link['owner_id'], 'role' => 'owner', 'active' => true])
+            ->when($viewer && $link['kind'] === 'card', fn ($q) => $q->whereNotIn('identity_id', app(MakerCommunity::class)->blockedPeople($viewer)))
             ->whereHas('identity', fn ($identity) => $identity->where('active', true))->exists();
 
         return $active ? $link : null;

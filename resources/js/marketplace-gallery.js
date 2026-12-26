@@ -51,10 +51,18 @@ function openSheet(mode) {
     get('.mg-drawer h2').focus({preventScroll: true});
     updateSheet();
 }
+function setAuthor(container, name, url) {
+    container.textContent = name;
+    if (!url || new URL(url, location.href).origin !== location.origin) return;
+    const link = document.createElement('a');
+    link.href = url;
+    link.textContent = name;
+    container.replaceChildren(link);
+}
 function updateSheet() {
     const data = current.data, comments = sheet === 'comments';
     get('.mg-metadata').hidden = comments;
-    get('.mg-metadata strong').textContent = data?.author || current.name;
+    setAuthor(get('.mg-metadata strong'), data?.author || current.name, data?.authorUrl);
     get('.mg-metadata p').textContent = data?.caption || current.caption;
     const size = current.img?.naturalWidth ? current.img.naturalWidth + ' × ' + current.img.naturalHeight : '';
     get('.mg-metadata small').textContent = [data?.date, size, data ? data.likes + (data.likes === 1 ? ' like' : ' likes') : ''].filter(Boolean).join(' · ');
@@ -70,10 +78,13 @@ function updateSheet() {
     if (!data) list.textContent = current.failed ? 'Open the discussion to try again.' : 'Loading comments…';
     else if (!data.comments.length) list.textContent = 'Be the first to comment.';
     else for (const comment of data.comments) {
-        const row = document.createElement('a');
-        row.href = comment.url;
+        const row = document.createElement('div');
+        const body = document.createElement('a');
+        body.href = comment.url;
+        body.textContent = comment.text || 'View photo';
         const name = document.createElement('strong');
-        name.textContent = comment.answerTo ? comment.name + ' replied to ' + comment.answerTo : comment.name;
+        setAuthor(name, comment.name, comment.authorUrl);
+        if (comment.answerTo) name.append(' replied to ' + comment.answerTo);
         const item = current;
         const group = document.createElement('div');
         group.className = 'mg-note';
@@ -83,7 +94,7 @@ function updateSheet() {
             badge.textContent = 'Top comment';
             name.append(' ', badge);
         }
-        row.append(name, document.createTextNode(comment.text || 'View photo'));
+        row.append(name, body);
         group.append(row);
         if (comment.like || comment.likes) {
             const heart = document.createElement('button');

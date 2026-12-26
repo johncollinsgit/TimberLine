@@ -22,6 +22,9 @@
                     <small>{{ ucfirst($entry->status) }}</small>
                 @endif
             </header>
+            @if($entry->status === 'pending' && $entry->actor_kind === 'maker' && $linkedShops->containsStrict($entry->maker_id) && in_array($entry->id, $profilePosts, true))
+                <small>Shop and personal profile after approval</small>
+            @endif
             @if($entry->story_context)
                 @php([$destinations, $issue] = app(\App\Services\Marketplace\StudioStories::class)->review($entry))
                 @include('marketplace.community.story-links', ['fullStory' => true, 'resolvedLinks' => $destinations])

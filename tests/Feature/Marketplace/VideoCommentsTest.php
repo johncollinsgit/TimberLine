@@ -5,9 +5,11 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\IdentityFactor;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
+use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Membership;
 use App\Models\User;
 use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -76,6 +78,33 @@ test('video comments need consent and review and stay out of unrelated posts and
     $this->post($this->review.'/'.$item->id, ['action' => 'hide'])->assertRedirect();
     $this->get($this->page)->assertDontSeeText($item->body);
     $this->post($report, ['reason' => 'Hidden'])->assertNotFound();
+});
+
+test('watch comments and replies link to the chosen public actor without revealing the account behind a shop', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    DB::table('marketplace_social_people')->insert([
+        ['identity_id' => $this->shopper->id, 'public_name' => 'Rowan', 'discoverable' => true],
+        ['identity_id' => $this->other->id, 'public_name' => $this->maker->name, 'discoverable' => true],
+    ]);
+    $author = $this->host.'/community/network/profiles/person/'.$this->shopper->id;
+    $owner = $this->host.'/community/network/profiles/person/'.$this->other->id;
+    $business = $this->host.'/makers/'.$this->maker->slug;
+    $comment = CommunityEntry::create(['identity_id' => $this->shopper->id, 'request_key' => (string) Str::uuid(),
+        'actor_kind' => 'customer', 'public_name' => 'Rowan', 'body' => 'Is this porcelain?',
+        'video_id' => $this->film->id, 'video_revision' => 2, 'status' => 'published', 'published_at' => now()]);
+    CommunityEntry::create(['identity_id' => $this->other->id, 'request_key' => (string) Str::uuid(), 'parent_id' => $comment->id,
+        'actor_kind' => 'maker', 'maker_id' => $this->maker->id, 'public_name' => $this->maker->name, 'body' => 'Yes!',
+        'video_id' => $this->film->id, 'video_revision' => 2, 'status' => 'published', 'published_at' => now()]);
+    $event = Market::create(['name' => 'Pottery Fair', 'slug' => 'pottery-fair', 'status' => 'published', 'address' => 'Town Hall',
+        'starts_at' => now()->addWeek(), 'ends_at' => now()->addWeek()->addHours(2), 'created_by' => $this->operator->id, 'timezone' => 'America/New_York']);
+    CommunityEntry::create(['identity_id' => $this->other->id, 'request_key' => (string) Str::uuid(), 'parent_id' => $comment->id,
+        'actor_kind' => 'market', 'market_id' => $event->id, 'public_name' => $event->name, 'body' => 'Come see it on Saturday.',
+        'video_id' => $this->film->id, 'video_revision' => 2, 'status' => 'published', 'published_at' => now()]);
+    $this->get($this->page)->assertOk()->assertSee('href="'.$author.'">Rowan</a>', false)
+        ->assertSee('href="'.$business.'">Clay studio</a>', false)
+        ->assertSee('href="'.$this->host.'/markets/pottery-fair">Pottery Fair</a>', false)->assertDontSee($owner);
+    $comment->update(['public_name' => 'Pen name']);
+    $this->get($this->page)->assertSeeText('Pen name')->assertDontSee($author);
 });
 
 test('signing in to a long film reopens its comments without submitting anything', function () {

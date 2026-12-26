@@ -2,10 +2,13 @@
     $storyLikes = (int) $entry->likes_count;
     $storyComments = (int) $entry->replies_count;
     $storyUrl = route('marketplace.public.community.show', ['entry' => $entry->id, ...($storyPosition ?? [])]);
+    $authorUrl = $entry->authorUrl($visitor ?? false);
+    $personalByline = isset($profilePerson) && $entry->actor_kind === 'customer';
 @endphp
 <article class="community-entry{{ $entry->parent_id ? ' community-reply' : '' }}" id="community-{{ $entry->id }}" @if(isset($entry->story_context['video_ref'])) data-watch-card @endif>
     <header class="community-byline">
-        @if(isset($profilePerson))
+        @if($authorUrl && !$personalByline)<a href="{{ $authorUrl }}" tabindex="-1" aria-hidden="true">@endif
+        @if($personalByline)
             @include('marketplace.social.shopper-avatar', ['person'=>$profilePerson])
         @elseif($entry->maker)
             @include('marketplace.partials.craft-avatar', ['maker' => $entry->maker])
@@ -16,19 +19,18 @@
         @else
             <span class="craft-avatar craft-initial" aria-hidden="true">{{ mb_substr($entry->public_name, 0, 1) }}</span>
         @endif
+        @if($authorUrl && !$personalByline)</a>@endif
         <div>
-        @if($entry->maker)
-            <a class="community-author" href="{{ route('marketplace.public.maker', ['slug'=>$entry->maker->slug, ...(($visitor ?? false) ? ['visitor'=>1] : [])]) }}">{{ $entry->public_name }}</a>
-        @elseif($entry->market)
-            <a class="community-author" href="{{ route('marketplace.public.markets.show', $entry->market->slug) }}">{{ $entry->public_name }}</a>
-        @else<strong>{{ isset($profilePerson) ? $name : $entry->public_name }}</strong>@endif
+        @if($authorUrl && !$personalByline)
+            <a class="community-author" href="{{ $authorUrl }}">{{ $entry->public_name }}</a>
+        @else<strong>{{ $personalByline ? $name : $entry->public_name }}</strong>@endif
         @if($entry->parent_id)
             @if($entry->reply_to_id && $entry->question)
                 <a class="story-answer-source" href="{{ route('marketplace.public.community.permalink', $entry->reply_to_id) }}">to {{ $entry->question->public_name }}</a>
             @endif
             @include('marketplace.partials.top-comment', ['candidate' => $entry->id])
         @else
-            <small>{{ isset($profilePerson) ? 'Public' : match($entry->actor_kind) { 'maker' => 'Maker', 'market' => 'Market organizer', default => 'Community member' } }} ·
+            <small>{{ $personalByline ? 'Public' : match($entry->actor_kind) { 'maker' => 'Maker', 'market' => 'Market organizer', default => 'Community member' } }} ·
                 <a href="{{ !empty($storyPosition) ? $storyUrl : route('marketplace.public.community.permalink', $entry->id) }}" aria-label="Open post from {{ $entry->published_at->format('M j, Y') }}"><time datetime="{{ $entry->published_at->toIso8601String() }}">{{ $entry->published_at->format('M j, Y') }}</time></a>
             </small>
         @endif

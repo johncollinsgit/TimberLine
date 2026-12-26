@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\CommunityEntry;
+use App\Models\Marketplace\CustomerTopEight;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
 use App\Services\Marketplace\CommunityPhotography;
 use App\Services\Marketplace\CommunityReports;
+use App\Services\Marketplace\CustomerFavorites;
 use App\Services\Marketplace\MakerCircles;
 use App\Services\Marketplace\MakerCommunity;
 use App\Services\Marketplace\MakerSupporters;
@@ -62,7 +64,7 @@ class SocialController extends Controller
             ->paginate(8, ['*'], 'your_circles')->withQueryString()->fragment('circles');
         $yourSeats = $seats->whereIn('circle_id', $yourCircles->pluck('id'))->get()->groupBy('circle_id');
         $moderatedIds = $yourSeats->filter(fn ($seats) => $seats->contains(fn ($seat) => $seat->status === 'member' && $seat->moderator))->keys();
-        $requestCounts = $this->groups->requestCounts($moderatedIds, $this->social);
+        $requestCounts = $this->groups->requestCounts($moderatedIds, $this->social, $viewer);
         $circles = $directory->whereNotIn('id', $personalCircleIds)->paginate(16, ['*'], 'circles')->withQueryString()->fragment('circles');
         $myCircles = $yourSeats->flatten(1)->map(fn ($seat) => (object) [
             'id' => $seat->circle_id, 'status' => $seat->status, 'actor_kind' => $seat->actor_kind,
@@ -82,8 +84,8 @@ class SocialController extends Controller
             });
             $names = $this->social->names($kind, $edges->keys());
             if ($search !== '' && $kind === 'person') {
-                $people = $this->social->people()->where('p.discoverable', true)->where('p.public_name', 'like', '%'.addcslashes($search, '%_\\').'%')
-                    ->where('p.identity_id', '<>', $id)->whereNotIn('p.identity_id', $this->social->edges($kind, $id)->filter(fn ($e) => $e->low_blocked || $e->high_blocked)->keys())->orderBy('p.public_name')->limit(30)->pluck('p.public_name', 'p.identity_id');
+                $people = $this->social->discoverablePeople($viewer)->where('p.public_name', 'like', '%'.addcslashes($search, '%_\\').'%')
+                    ->where('p.identity_id', '<>', $id)->orderBy('p.public_name')->limit(30)->pluck('p.public_name', 'p.identity_id');
             }
         }
         $privateBlocks = collect();
@@ -106,6 +108,8 @@ class SocialController extends Controller
 
         $covers = $this->covers($photography);
         $choices = ShopperShowcase::enabled() ? ShopperShowcase::choices($prefs) : [];
+        $list = $viewer && ShopperShowcase::enabled() ? CustomerTopEight::find($viewer->id) : null;
+        $showTopEight = (! $prefs && ! $list) || CustomerFavorites::profileChoice($prefs, $list);
         $affiliations = $viewer && ShopperShowcase::enabled() ? ShopperShowcase::affiliations($viewer->id) : collect();
         $pinnedProduct = ShopperShowcase::enabled() ? ShopperShowcase::product($prefs) : null;
         $highlights = $viewer ? ShopperShowcase::eligible($viewer->id)->with('photo')
@@ -113,7 +117,7 @@ class SocialController extends Controller
             ->when(! empty($choices['posts']), fn ($q) => $q->orderByRaw('CASE WHEN id IN ('.implode(',', array_fill(0, count($choices['posts']), '?')).') THEN 0 ELSE 1 END', $choices['posts']))
             ->latest('published_at')->limit(30)->get(['id', 'body', 'published_at']) : collect();
 
-        return response()->view('marketplace.social.hub', compact('privateBlocks', 'affiliations', 'choices', 'pinnedProduct', 'incoming', 'covers', 'highlights', 'cover', 'founderPhotos', 'discovery', 'founders', 'viewer', 'actors', 'actor', 'circles', 'myCircles', 'yourCircles', 'yourSeats', 'requestCounts', 'people', 'edges', 'names', 'prefs', 'search'))
+        return response()->view('marketplace.social.hub', compact('privateBlocks', 'showTopEight', 'affiliations', 'choices', 'pinnedProduct', 'incoming', 'covers', 'highlights', 'cover', 'founderPhotos', 'discovery', 'founders', 'viewer', 'actors', 'actor', 'circles', 'myCircles', 'yourCircles', 'yourSeats', 'requestCounts', 'people', 'edges', 'names', 'prefs', 'search'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -162,6 +166,9 @@ class SocialController extends Controller
                 'profile_posts' => 'nullable|array|max:24',
                 'profile_posts.*' => 'integer|min:1|distinct',
                 'public_town' => 'nullable|string|max:80',
+                'share_following' => 'sometimes|boolean',
+                'edit_top_eight' => 'sometimes|boolean',
+                'share_top_eight' => 'sometimes|boolean',
                 'pinned_product' => 'nullable|url:http,https|max:500',
                 'profile_revision' => 'required|integer|min:0',
             ]);
@@ -181,7 +188,14 @@ class SocialController extends Controller
             if (isset($values['showcase'])) {
                 // The owner manages automatic posts individually, independently of the legacy curated set.
                 $selection = json_decode($values['showcase'], true, flags: JSON_THROW_ON_ERROR);
-                $selection['timeline'] = ShopperShowcase::choices($prefs)['timeline'] ?? [];
+                $previous = ShopperShowcase::choices($prefs);
+                $selection['timeline'] = $previous['timeline'] ?? [];
+                $selection['public_follow_ids'] = $previous['public_follow_ids'] ?? [];
+                if ($request->boolean('edit_top_eight')) {
+                    $selection['share_top_eight'] = $values['discoverable'] && $request->boolean('share_top_eight');
+                } elseif (isset($previous['share_top_eight'])) {
+                    $selection['share_top_eight'] = $previous['share_top_eight'];
+                }
                 $values['showcase'] = json_encode($selection, JSON_THROW_ON_ERROR);
             }
             if (! $values['discoverable'] || ! $prefs?->discoverable || $prefs->public_name !== $values['public_name']) {
@@ -215,7 +229,8 @@ class SocialController extends Controller
             Identity::where('active', true)->lockForUpdate()->findOrFail($viewer->id);
             $profile = DB::table('marketplace_social_people')->where('identity_id', $viewer->id)
                 ->where('discoverable', true)->lockForUpdate()->firstOrFail();
-            ShopperShowcase::eligible($viewer->id)->whereKey($entry)->lockForUpdate()->firstOrFail();
+            $roles = \App\Services\Marketplace\ProfileBusinessPosts::visibleRoles($viewer->id, $profile);
+            ShopperShowcase::shareable($viewer->id, $roles)->whereKey($entry)->lockForUpdate()->firstOrFail();
             if (in_array($entry, ShopperShowcase::postIds($profile)) === $show) {
                 return;
             }
@@ -242,7 +257,7 @@ class SocialController extends Controller
         $circles = $this->groups->memberships($kind, $target);
         $markets = $maker ? Market::where('status', 'published')->whereHas('makers', fn ($q) => $q->where('marketplace_makers.id', $maker->id)->where('marketplace_market_makers.status', 'approved'))
             ->orderByRaw('case when ends_at >= ? then 0 else 1 end', [now()])->orderBy('starts_at')->paginate(12) : collect();
-        $names = $maker ? $supporters->forMaker($maker) : collect();
+        $names = $maker ? $supporters->publicSupporters($maker, $viewer) : collect();
         $connections = collect();
         foreach ($actors as $key => $label) {
             [, $id] = explode(':', $key);
@@ -254,14 +269,13 @@ class SocialController extends Controller
                 'sharedCircles' => $edge?->accepted ? $circles->whereIn('id', $this->groups->memberships($kind, (int) $id)->pluck('id')) : collect()]);
         }
 
-        $passport = $kind === 'person'
-            ? app(\App\Services\Marketplace\MarketPassport::class)->forMember(Identity::where('active', true)->findOrFail($target), true)
-            : null;
+        $member = $kind === 'person' ? Identity::where('active', true)->findOrFail($target) : null;
+        $passport = $member ? app(\App\Services\Marketplace\MarketPassport::class)->forMember($member, true) : null;
 
         $person = $kind === 'person' ? $this->social->people()->where('p.identity_id', $target)->where('p.discoverable', true)
-            ->firstOrFail(['p.public_intro', 'p.cover_subject', 'p.public_portrait', 'p.spotlight_id', 'p.share_activity', 'p.activity_shared_at', ...(ShopperShowcase::enabled() ? ['p.showcase', 'p.profile_revision'] : [])]) : null;
+            ->firstOrFail(['p.public_intro', 'p.cover_subject', 'p.public_portrait', 'p.spotlight_id', 'p.share_activity', 'p.activity_shared_at', ...(ShopperShowcase::enabled() ? ['p.showcase', 'p.profile_revision', 'p.share_passport'] : [])]) : null;
         $activity = $person?->share_activity && $person->activity_shared_at
-            ? app(\App\Services\Marketplace\ShopperActivity::class)->publicCounts(Identity::where('active', true)->findOrFail($target)) : null;
+            ? app(\App\Services\Marketplace\ShopperActivity::class)->publicCounts($member) : null;
         $backdrop = $this->covers($photography)[$person?->cover_subject ?? 'ridge'] ?? $this->covers($photography)['ridge'];
         $highlight = ! ShopperShowcase::enabled() && $person?->spotlight_id ? ShopperShowcase::eligible($target)->with('photo')->find($person->spotlight_id) : null;
         $preview = $person && $ownProfile && $request->boolean('visitor');
@@ -270,8 +284,21 @@ class SocialController extends Controller
         }
 
         if ($person && ShopperShowcase::enabled()) {
-            return response()->view('marketplace.social.shopper', ShopperShowcase::timeline($target, $person, $preview ? null : $viewer)
-                + compact('person', 'activity', 'backdrop', 'preview', 'viewer', 'kind', 'target', 'name', 'circles', 'connections', 'ownProfile', 'passport'))
+            $profileViewer = $preview ? null : $viewer;
+            $list = CustomerTopEight::find($member->id);
+            $top = CustomerFavorites::profileChoice($person, $list) ? app(CustomerFavorites::class)->makers($list) : collect();
+            foreach (collect([$member, $profileViewer])->filter()->unique('id') as $participant) {
+                if ($top->isNotEmpty()) {
+                    $blocked = $this->social->blockedShops($participant)->whereIn('maker_id', $top->pluck('id'))->pluck('maker_id');
+                    $top = $top->whereNotIn('id', $blocked)->values();
+                }
+            }
+            if ($passport) {
+                $passport['makers'] = collect();
+            }
+
+            return response()->view('marketplace.social.shopper', ShopperShowcase::timeline($member, $person, $profileViewer)
+                + compact('person', 'top', 'activity', 'backdrop', 'preview', 'viewer', 'kind', 'target', 'name', 'circles', 'connections', 'ownProfile', 'passport'))
                 ->header('Cache-Control', 'private, no-store');
         }
 
@@ -328,7 +355,7 @@ class SocialController extends Controller
         $listed = $moderators->isNotEmpty() ? $seats : $active;
         $names = collect();
         foreach (['maker', 'person'] as $kind) {
-            foreach ($this->social->names($kind, $listed->where('actor_kind', $kind)->pluck('actor_id')) as $actorId => $name) {
+            foreach ($this->social->names($kind, $listed->where('actor_kind', $kind)->pluck('actor_id'), $viewer) as $actorId => $name) {
                 $names->put($kind.':'.$actorId, $name);
             }
         }
@@ -347,7 +374,7 @@ class SocialController extends Controller
         $find = trim($query['find'] ?? '');
         $matching = '%'.addcslashes($find, '%_\\').'%';
         $choices = ($postActors->isNotEmpty() || $moderators->isNotEmpty()) ? Maker::where('status', 'approved')->when($find !== '', fn ($q) => $q->where('name', 'like', $matching))->orderBy('name')->limit(50)->pluck('name', 'id') : collect();
-        $invitePeople = $moderators->isNotEmpty() ? $this->social->people()->where('p.discoverable', true)->when($find !== '', fn ($q) => $q->where('p.public_name', 'like', $matching))->orderBy('p.public_name')->limit(50)->pluck('p.public_name', 'p.identity_id') : collect();
+        $invitePeople = $moderators->isNotEmpty() ? $this->social->discoverablePeople($viewer)->when($find !== '', fn ($q) => $q->where('p.public_name', 'like', $matching))->orderBy('p.public_name')->limit(50)->pluck('p.public_name', 'p.identity_id') : collect();
 
         $circleEntries = DB::table('marketplace_circle_posts')->where('circle_id', $id)->select('entry_id');
         $reported = $moderators->isEmpty() ? collect() : CommunityEntry::visible()->whereNotNull('reported_at')

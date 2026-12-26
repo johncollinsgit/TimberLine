@@ -1,3 +1,9 @@
+## Markets & Makers · Linked personal profiles · December 26, 2026
+
+Profiles bring the welcome post, Friends, followed makers, Top 8, shops and upcoming booths together. Maker and Organizer badges open the relevant section. On a phone, the profile keeps the post composer and pinned welcome first. The owner can preview the visitor view. Rounded controls and accessible switches replace the overlapping tab focus, square links and misaligned checkboxes.
+
+Community, photo galleries, video comments, supporters and public business pages link eligible people back to their profile. A shop owner can choose to show an individual shop update on their profile after approval. Private follows and purchases stay private.
+
 ## Markets & Makers · Shop, market pickup and mail · December 23, 2026
 
 Phone product pages now use full-width photos with the buying details aligned below. Search on Home mentions markets. The maker event card keeps Apply above the phone navigation. A confirmed booth opens pickup setup directly and preserves the date. Expired maker order links prompt sign-in and return the owner to the requested order. Order details distinguish the time ordered from the confirmed pickup or collection time.

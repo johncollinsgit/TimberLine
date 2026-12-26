@@ -1563,6 +1563,51 @@ test('photo viewer shares visible reactions, paged public comments and the moder
     $this->getJson($child)->assertNotFound();
 });
 
+test('community bylines link only a selected post or a matching public comment to its own profile', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    $author = $this->community.'/network/profiles/person/'.$this->shopper->id;
+    $reader = $this->community.'/network/profiles/person/'.$this->other->id;
+    $write = fn ($member, $name, $parent = null, $question = null) => CommunityEntry::create([
+        'request_key' => (string) Str::uuid(), 'identity_id' => $member->id, 'actor_kind' => 'customer',
+        'public_name' => $name, 'body' => 'On the shelf', 'parent_id' => $parent?->id, 'reply_to_id' => $question?->id,
+        'status' => 'published', 'published_at' => now()->subMinute(),
+    ]);
+    $post = $write($this->shopper, 'Robin');
+    $hidden = $write($this->shopper, 'Robin');
+    CommunityPhoto::create(['entry_id' => $post->id, 'alt' => 'Blue bowl', 'jpeg' => base64_encode('fixture'),
+        'feature_consented_at' => now(), 'featured_at' => now()]);
+    $reply = $write($this->other, 'Robin', $post);
+    $write($this->shopper, 'Robin', $post, $reply);
+    $write($this->other, 'robin', $post);
+    $write($this->other, 'Market member', $post);
+    DB::table('marketplace_social_people')->insert([
+        ['identity_id' => $this->shopper->id, 'public_name' => 'Robin', 'discoverable' => true, 'showcase' => json_encode(['timeline' => [$post->id]])],
+        ['identity_id' => $this->other->id, 'public_name' => 'Robin', 'discoverable' => true, 'showcase' => null],
+    ]);
+    $entry = $this->community.'/entries/'.$post->id;
+    $thread = $this->community.'/posts/'.$post->id;
+    $this->get($thread)->assertOk()->assertSee('href="'.$author.'">Robin</a>', false)->assertSee('href="'.$reader.'">Robin</a>', false)
+        ->assertSee('<strong>robin</strong>', false)->assertSee('<strong>Market member</strong>', false)
+        ->assertDontSee($this->shopper->name)->assertDontSee($this->shopper->email);
+    $this->get($this->community.'/posts/'.$hidden->id)->assertOk()->assertDontSee($author);
+    $this->get($this->community.'/featured')->assertOk()->assertSee($author);
+    $this->getJson($entry)->assertOk()->assertJsonPath('authorUrl', $author)
+        ->assertJsonPath('comments.0.authorUrl', $reader)->assertJsonPath('comments.1.authorUrl', $author)
+        ->assertJsonPath('comments.2.authorUrl', null)->assertJsonPath('comments.3.authorUrl', null);
+    $replies = CommunityEntry::forFeed(null)->where('parent_id', $post->id)->orderBy('id');
+    DB::enableQueryLog();
+    $urls = (clone $replies)->get()->map(fn ($entry) => $entry->authorUrl());
+    $lookups = collect(DB::getQueryLog())->filter(fn ($query) => str_contains($query['query'], 'marketplace_social_people'));
+    DB::disableQueryLog();
+    expect($urls->all())->toBe([$reader, $author, null, null])->and($lookups)->toHaveCount(1)
+        ->and($replies->pluck('id'))->toHaveCount(4);
+    DB::table('marketplace_social_people')->where('identity_id', $this->other->id)->update(['public_name' => 'Market member']);
+    $this->get($thread)->assertOk()->assertDontSee($reader);
+    DB::table('marketplace_social_people')->where('identity_id', $this->shopper->id)->update(['discoverable' => false]);
+    $this->get($this->community.'/featured')->assertOk()->assertDontSee($author);
+    $this->getJson($entry)->assertOk()->assertJsonPath('authorUrl', null)->assertJsonPath('comments.1.authorUrl', null);
+});
+
 test('member blocks apply to discussions, photos, replies and old links in both directions', function () {
     if (getenv('BLOCK_FIXTURES')) {
         $this->withVite();

@@ -21,10 +21,21 @@ final class ShopperShowcase
 
     public static function eligible(int $id): Builder
     {
+        return self::shareable($id, collect());
+    }
+
+    /** Include business posts only for the member's explicitly displayed, current assignments. */
+    public static function shareable(int $target, Collection $affiliations): Builder
+    {
         return CommunityEntry::visible()->where('published_at', '<=', now())
-            ->where('identity_id', $id)->where('actor_kind', 'customer')
-            ->whereNull('parent_id')->whereNull('maker_id')->whereNull('market_id')
-            ->whereNotIn('id', DB::table('marketplace_circle_posts')->select('entry_id'));
+            ->where('identity_id', $target)->whereNull('parent_id')
+            ->whereNotIn('id', DB::table('marketplace_circle_posts')->select('entry_id'))
+            ->where(function (Builder $query) use ($target, $affiliations) {
+                $query->where(fn ($personal) => $personal->where('actor_kind', 'customer')->whereNull('maker_id')->whereNull('market_id'));
+                if ($affiliations->isNotEmpty()) {
+                    ProfileBusinessPosts::includeShared($query, $target, $affiliations);
+                }
+            });
     }
 
     public static function choices(?object $person): array
@@ -33,26 +44,31 @@ final class ShopperShowcase
     }
 
     /** Only return live assignments. The saved choice is a membership key, never a claim or business name. */
-    public static function affiliations(int $target, ?array $selected = null): Collection
+    public static function affiliations(int $target, ?array $selected = null, ?Identity $viewer = null): Collection
     {
         if ($selected === []) {
             return collect();
         }
 
         $makers = Membership::where(['identity_id' => $target, 'active' => true, 'role' => 'owner'])
+            ->whereHas('identity', fn ($q) => $q->where('active', true))
+            ->when($viewer, fn ($q) => $q->whereNotIn('maker_id', app(MakerCommunity::class)->blockedShops($viewer)))
             ->whereHas('maker', fn ($q) => $q->where('status', 'approved'))
             ->with(['maker' => fn ($q) => $q->where('status', 'approved')->select('id', 'slug', 'name')])
             ->get(['id', 'maker_id'])->filter(fn ($membership) => $membership->maker)
             ->mapWithKeys(fn ($membership) => ['maker:'.$membership->id => [
+                'maker_id' => $membership->maker->id, 'market_id' => null,
                 'role' => 'Maker', 'name' => $membership->maker->name,
                 'url' => route('marketplace.public.maker', $membership->maker->slug),
             ]]);
         $published = fn ($q) => $q->where('status', 'published')->whereNull('superseded_by_market_id');
         $organizers = MarketOrganizer::where(['identity_id' => $target, 'status' => 'approved'])
+            ->whereHas('identity', fn ($q) => $q->where('active', true))
             ->whereHas('market', $published)
             ->with(['market' => fn ($q) => $published($q)->select('id', 'slug', 'name', 'starts_at', 'timezone')])
             ->get(['id', 'market_id'])->filter(fn ($assignment) => $assignment->market)
             ->sortByDesc('market.starts_at')->mapWithKeys(fn ($assignment) => ['market:'.$assignment->id => [
+                'maker_id' => null, 'market_id' => $assignment->market->id,
                 'role' => 'Organizer team',
                 'name' => $assignment->market->name.' · '.$assignment->market->starts_at->timezone($assignment->market->timezone)->format('M j, Y'),
                 'url' => route('marketplace.public.markets.show', $assignment->market->slug),
@@ -88,17 +104,20 @@ final class ShopperShowcase
         }
 
         return json_encode(['affiliations' => $affiliations, 'town' => $data['public_town'] ?? null, 'posts' => $ids,
+            'share_following' => ! empty($data['discoverable']) && ! empty($data['share_following']),
             'pin' => (int) ($data['spotlight_id'] ?? 0), 'listing' => $listing?->id], JSON_THROW_ON_ERROR);
     }
 
-    public static function product(?object $person): ?Listing
+    public static function product(?object $person, ?Identity $viewer = null): ?Listing
     {
         $choices = self::choices($person);
         if (empty($choices['listing']) || (int) $person->spotlight_id !== ($choices['pin'] ?? null)) {
             return null;
         }
 
-        return Listing::publiclyVisible()->where('stock_quantity', '>', 0)->with('maker')->find($choices['listing']);
+        return Listing::publiclyVisible()->where('stock_quantity', '>', 0)
+            ->when($viewer, fn ($q) => $q->whereNotIn('maker_id', app(MakerCommunity::class)->blockedShops($viewer)))
+            ->with('maker')->find($choices['listing']);
     }
 
     public static function postIds(object $person): array
@@ -139,19 +158,24 @@ final class ShopperShowcase
         DB::table('marketplace_social_people')->where('identity_id', $profile->identity_id)->update($values);
     }
 
-    public static function timeline(int $target, object $person, ?Identity $viewer): array
+    public static function timeline(Identity $member, object $person, ?Identity $viewer): array
     {
         $choices = self::choices($person);
-        $affiliations = self::affiliations($target, $choices['affiliations'] ?? []);
-        $stories = self::eligible($target)->whereIntegerInRaw('id', self::postIds($person))->forFeed($viewer)
+        $selected = $choices['affiliations'] ?? [];
+        $available = self::affiliations($member->id, $viewer?->id === $member->id ? null : $selected, $viewer);
+        $hasEligibleRoles = $available->isNotEmpty();
+        $affiliations = $available->only($selected);
+        $posts = self::shareable($member->id, $affiliations)->whereIntegerInRaw('id', self::postIds($person));
+        $stories = (clone $posts)->forFeed($viewer)
             ->orderByRaw('case when id = ? then 0 else 1 end', [$person->spotlight_id ?? 0])
             ->latest('published_at')->latest('id')->simplePaginate(12)->withQueryString()->fragment('posts');
-        $photos = self::eligible($target)->whereIntegerInRaw('id', self::postIds($person))
-            ->forParticipant($viewer)->has('photo')->with('photo')->latest('published_at')->latest('id')
+        $photos = $posts->forParticipant($viewer)->has('photo')->with('photo')->latest('published_at')->latest('id')
             ->simplePaginate(24, ['id'], 'photos_page')->withQueryString()->fragment('photos');
-        $find = $stories->getCollection()->contains('id', $person->spotlight_id) ? self::product($person) : null;
+        $find = $stories->getCollection()->contains('id', $person->spotlight_id) ? self::product($person, $viewer) : null;
         $town = $choices['town'] ?? null;
+        $shareFollowing = ($choices['share_following'] ?? false) === true;
 
-        return compact('stories', 'photos', 'town', 'find', 'affiliations');
+        return compact('stories', 'photos', 'town', 'find', 'affiliations', 'hasEligibleRoles', 'shareFollowing')
+            + app(ShopperProfileSections::class)->forMember($member, $viewer, $affiliations, $shareFollowing, is_array($choices['public_follow_ids'] ?? null) ? $choices['public_follow_ids'] : []);
     }
 }

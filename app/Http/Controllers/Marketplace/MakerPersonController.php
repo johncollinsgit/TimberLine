@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Marketplace;
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Membership;
+use App\Services\Marketplace\MakerCommunity;
 use App\Services\Marketplace\MakerProfile;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplacePortrait;
@@ -54,11 +55,13 @@ class MakerPersonController extends Controller
         return redirect()->route('marketplace.public.maker.profile.edit', $id)->withFragment('person-profile')->with('status', 'Your person profile choice is saved.');
     }
 
-    public function show(string $slug, string $key, MakerProfile $profile)
+    public function show(string $slug, string $key, MakerProfile $profile, MakerCommunity $community)
     {
-        [$maker, $card] = $this->publishedCard($slug, $key, $profile);
+        [$maker, $card, $viewer] = $this->publishedCard($slug, $key, $profile);
+        $showProfile = $community->affiliatedPeople($maker, $viewer)->has($card['owner_id']);
 
-        return view('marketplace.person', compact('maker', 'card'));
+        return response()->view('marketplace.person', compact('maker', 'card', 'showProfile'))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function photo(string $slug, string $key, MakerProfile $profile)
@@ -72,9 +75,10 @@ class MakerPersonController extends Controller
     private function publishedCard(string $slug, string $key, MakerProfile $profile): array
     {
         $maker = Maker::where(['slug' => $slug, 'status' => 'approved'])->firstOrFail();
-        $card = $profile->personAttachment($maker);
+        $viewer = app(MarketplaceAccess::class)->identity(request());
+        $card = $profile->personAttachment($maker, $viewer);
         abort_unless(($card['kind'] ?? null) === 'card' && $card['key'] === $key, 404);
 
-        return [$maker, $card];
+        return [$maker, $card, $viewer];
     }
 }

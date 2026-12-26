@@ -69,6 +69,7 @@ it('separates roundup, sponsor and passport consents and records only the acting
     $this->get($this->page)->assertRedirect();
     $this->post($path, ['section' => 'passport', 'passport' => 1])->assertForbidden();
     $this->withSession($this->memberSession)->get($this->page)->assertOk()->assertSee('Delivery is paused')
+        ->assertSee('role="switch"', false)->assertSee('/community/network#preferences')
         ->assertDontSee('value="1" checked', false)->assertDontSee('Collect stamp');
     $this->assertDatabaseCount('marketplace_market_preferences', 0);
     $this->post($path, ['section' => 'roundup', 'area' => 'TN'])->assertSessionHasErrors('area');
@@ -78,13 +79,29 @@ it('separates roundup, sponsor and passport consents and records only the acting
     $saved = $prefs->sole();
     expect($saved->identity_id)->toBe($this->member->id)->and($saved->mondays_at)->toBeNull()
         ->and($saved->sponsors_at)->not->toBeNull()->and($saved->passport_at)->toBeNull();
+    $this->get($this->page)->assertSee('name="sponsors" value="1" checked', false)
+        ->assertDontSee('name="mondays" value="1" checked', false)->assertDontSee('name="passport" value="1" checked', false);
     $this->post($path, ['section' => 'passport', 'passport' => 1, 'mondays' => 1])->assertRedirect();
     expect($prefs->sole()->sponsors_at)->toBe($saved->sponsors_at)->and($prefs->sole()->area)->toBe('NC')->and($prefs->sole()->mondays_at)->toBeNull();
     $this->post($path, ['section' => 'roundup', 'mondays' => 1, 'area' => 'GA'])->assertRedirect();
     expect($prefs->sole()->sponsors_at)->toBeNull()->and($prefs->sole()->mondays_at)->not->toBeNull()->and($prefs->sole()->passport_at)->not->toBeNull();
+    $this->get($this->page)->assertSee('name="mondays" value="1" checked', false)
+        ->assertSee('name="passport" value="1" checked', false)->assertDontSee('name="sponsors" value="1" checked', false);
+    if (getenv('MM_PREFERENCE_FIXTURES')) {
+        config(['marketplace.basket_design_preview' => true]);
+        $this->withVite();
+        $directory = storage_path('framework/testing/mm-preferences');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+        file_put_contents($directory.'/markets.html', $this->get($this->page)->assertOk()->getContent());
+        $this->withoutVite();
+    }
     expect(Audit::where('action', 'market.preferences.roundup')->latest('id')->first()->details)->toBe(['area' => 'GA', 'mondays' => true, 'sponsors' => false]);
     $this->post($path, ['section' => 'passport'])->assertRedirect();
     expect($prefs->sole()->passport_at)->toBeNull()->and($prefs->sole()->mondays_at)->not->toBeNull();
+    config(['marketplace.monday_delivery' => true, 'marketplace_alerts.email_enabled' => true,
+        'services.sendgrid.api_key' => 'test-only', 'marketplace_alerts.from' => 'markets@example.test']);
+    $this->get($this->page)->assertOk()->assertDontSeeText('Delivery is paused.')
+        ->assertSee('name="mondays" value="1" checked', false)->assertDontSee('name="passport" value="1" checked', false);
 });
 
 it('keeps receipt actions private and saves without signing up or overriding event reminders', function () {

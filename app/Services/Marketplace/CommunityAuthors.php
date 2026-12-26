@@ -2,15 +2,45 @@
 
 namespace App\Services\Marketplace;
 
+use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Membership;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class CommunityAuthors
 {
+    /** Resolve one page of published bylines without exposing a profile record on the entry. */
+    public function attachProfiles(Collection $entries, ?Identity $viewer): void
+    {
+        $personal = $entries->filter(fn ($entry) => $entry instanceof CommunityEntry && $entry->actor_kind === 'customer'
+            && ! $entry->maker_id && ! $entry->market_id && filled($entry->public_name) && $entry->public_name !== 'Market member');
+        if ($personal->isEmpty()) {
+            return;
+        }
+
+        $posts = $personal->whereNull('parent_id')->whereNull('video_id');
+        $profiles = app(MakerCommunity::class)->discoverablePeople($viewer)
+            ->whereIn('p.identity_id', $personal->pluck('identity_id')->unique())
+            ->get(['p.identity_id', 'p.public_name', ...($posts->isEmpty() ? [] : ['p.showcase', 'p.spotlight_id'])])->keyBy('identity_id');
+        $circlePosts = $posts->isEmpty() || $profiles->isEmpty() ? collect() : DB::table('marketplace_circle_posts as post')
+            ->join('marketplace_community_entries as entry', 'entry.id', '=', 'post.entry_id')
+            ->join('marketplace_circle_members as seat', 'seat.circle_id', '=', 'post.circle_id')
+            ->where('seat.actor_kind', 'person')->where('seat.status', 'member')->whereColumn('seat.actor_id', 'entry.identity_id')
+            ->whereIn('post.entry_id', $posts->pluck('id'))->pluck('post.entry_id')->flip();
+
+        foreach ($personal as $entry) {
+            $profile = $profiles->get($entry->identity_id);
+            // Comments use a chosen byline. Ordinary posts also have a separate Show on profile choice.
+            $entry->linksToProfile = $profile && $profile->public_name === $entry->public_name
+                && ($entry->parent_id || $entry->video_id || $circlePosts->has($entry->id)
+                    || in_array($entry->id, ShopperShowcase::postIds($profile), true));
+        }
+    }
+
     public function postChoices(Identity $identity): Collection
     {
         return $this->choices($identity)->filter(fn ($actor) => $actor['kind'] !== 'customer' || config('marketplace.customer_posts'));

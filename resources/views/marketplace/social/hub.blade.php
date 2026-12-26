@@ -1,5 +1,10 @@
 @extends('marketplace.layout')
 @section('title', 'Circles and friends')
+@if($viewer)
+    @push('head')
+        <link rel="stylesheet" href="/images/marketplace/preferences.css">
+    @endpush
+@endif
 @section('content')
 <div class="page-shell community-page social-network network-home community-photo-page">
     @php
@@ -7,6 +12,15 @@
         $circleInvites = $myCircles->where('status', 'invited')->count();
         $initialPanel = ($waiting || $search !== '' || request()->filled('as')) ? 'connections' : 'circles';
         if (($errors->any() && !old('actor')) || session('status') === 'Community preferences saved.') $initialPanel = 'preferences';
+        // Missing switches on a validation retry mean the member turned them off.
+        $wasSubmitted = session()->hasOldInput('share_activity') || session()->hasOldInput('edit_showcase');
+        $selected = fn ($field, $saved) => $wasSubmitted ? in_array(old($field), [1, '1', true], true) : $saved;
+        // Offer links during first setup only. Never opt existing profiles into new visibility.
+        $newProfile = $viewer && $prefs === null;
+        $showFollowing = $choices['share_following'] ?? $newProfile;
+        $shownRoles = $wasSubmitted
+            ? (array) old('affiliations', [])
+            : ($choices['affiliations'] ?? ($newProfile ? $affiliations->keys()->all() : []));
     @endphp
     <header class="network-banner">
         <h1>Circles &amp; friends</h1>
@@ -121,27 +135,82 @@
                 @else<a class="button secondary" href="{{ route('marketplace.public.makers') }}">Find maker friends</a>@endif
             @else<p>Choose a public name to find friends.</p><a class="button" href="#preferences">Set up profile</a>@endif
         </section>
-        <section id="preferences" class="community-entry" data-network-panel><h2>Privacy &amp; alerts</h2>
+        <section id="preferences" class="community-entry mm-preferences" data-network-panel aria-labelledby="profile-settings">
+            <h2 id="profile-settings">Profile settings</h2>
             <form method="post" class="stack community-form" enctype="multipart/form-data" action="{{ route('marketplace.public.social.settings') }}">@csrf
                 @if(request()->integer('return_circle') > 0)<input type="hidden" name="return_circle" value="{{ request()->integer('return_circle') }}">@endif
-                <label>Public name<input name="public_name" maxlength="100" value="{{ old('public_name',$prefs?->public_name) }}"></label>
-                <label class="check"><input type="checkbox" name="discoverable" value="1" @checked($prefs?->discoverable)> Let people find my profile and send friend requests.</label>
                 <input type="hidden" name="share_activity" value="0">
-                <label class="check"><input type="checkbox" name="share_activity" value="1" @checked(old('share_activity', $prefs?->share_activity && $prefs?->activity_shared_at))> Show verified purchase and pickup totals on my profile.</label>
-                <label class="check"><input type="checkbox" name="share_passport" value="1" @checked($prefs?->share_passport)> Show Passport stamps and my shared Top 8.</label>
-                <label class="check"><input type="checkbox" name="recognition" value="1" @checked($prefs?->recognition)> List my name among a maker’s Top Supporters.</label>
-                <small>Orders, spending and saves stay private. You control Top 8 sharing in Favorites.</small>
-                <fieldset><legend>In-app notifications</legend>
-                @foreach(['notify_friend'=>'Accepted friendships','notify_circle'=>'Circle invitations and approvals','notify_recommendation'=>'Recommendations of my shop'] as $field=>$label)
-                    <label class="check"><input type="checkbox" name="{{ $field }}" value="1" @checked($prefs?->$field ?? true)> {{ $label }}</label>
-                @endforeach</fieldset>
-                <details class="network-style" @if($errors->hasAny(['public_intro', 'cover_subject', 'public_portrait','spotlight_id','public_town','profile_posts','profile_posts.*','affiliations','affiliations.*','pinned_product'])) open @endif>
-                    <summary>{{ ($basketPreview ?? false) ? 'Profile, photos & posts' : 'Photo, cover & introduction' }}</summary>
+                <label>Public name
+                    <input name="public_name" maxlength="100" value="{{ old('public_name', $prefs?->public_name) }}"
+                        @error('public_name') aria-invalid="true" aria-describedby="name-error" @enderror>
+                </label>
+                @error('public_name')<small id="name-error">{{ $message }}</small>@enderror
+                <details class="network-style" id="profile-details" @if($errors->hasAny(['public_intro', 'cover_subject', 'public_portrait', 'remove_portrait', 'spotlight_id', 'public_town', 'profile_posts', 'profile_posts.*', 'pinned_product'])) open @endif>
+                    <summary>@include('marketplace.partials.maker-glyph', ['glyph' => 'pen']) {{ ($basketPreview ?? false) ? 'Profile, photos & posts' : 'Photo, cover & introduction' }}</summary>
                     <div class="stack">@include('marketplace.social.style-profile')</div>
                 </details>
-                <button class="button">Save preferences</button>
-                <button class="button secondary" name="after" value="preview">Save and preview profile</button>
+                <fieldset>
+                    <legend>Privacy &amp; alerts</legend>
+                    <x-marketplace.preference-switch name="discoverable" glyph="customers"
+                        label="Let people find my profile and send friend requests."
+                        hint="Anyone can view your public profile."
+                        :checked="$selected('discoverable', $prefs?->discoverable)" />
+                    @if($basketPreview ?? false)
+                        <input type="hidden" name="edit_top_eight" value="1">
+                        <x-marketplace.preference-switch name="share_top_eight" glyph="star" label="Show my Top 8"
+                            hint="Your favorite makers only. Saved items stay private."
+                            :checked="$selected('share_top_eight', $showTopEight)" />
+                        <x-marketplace.preference-switch name="share_following" glyph="markets" label="Show makers I follow"
+                            hint="New follows appear on my public profile. Sharing my name with a shop is a separate choice."
+                            :checked="$selected('share_following', $showFollowing)" />
+                    @endif
+                    <x-marketplace.preference-switch name="share_activity" glyph="pickups" label="Show verified counts"
+                        hint="Purchases, pickups and markets only. Spending stays private."
+                        :checked="$selected('share_activity', $prefs?->share_activity && $prefs?->activity_shared_at)" />
+                    <x-marketplace.preference-switch name="share_passport" glyph="stamp" label="Show Passport badges"
+                        hint="Only earned milestones. Your orders stay private."
+                        :checked="$selected('share_passport', $prefs?->share_passport)" />
+                    <x-marketplace.preference-switch name="recognition" glyph="star" label="List me among Top Supporters"
+                        hint="Makers can show your public name even if your profile is hidden."
+                        :checked="$selected('recognition', $prefs?->recognition)" />
+                    <div class="mm-preference-note mm-profile-hidden" role="status">
+                        @include('marketplace.partials.maker-glyph', ['glyph' => 'info'])
+                        @if($basketPreview ?? false)
+                            Turn on profile discovery to show these on your profile.
+                        @else
+                            Turn on profile discovery to share Passport badges. Badge sharing turns off when you hide your profile.
+                        @endif
+                    </div>
+                </fieldset>
+                <div class="stack">
+                    @if(($basketPreview ?? false) && $affiliations->isNotEmpty())
+                        <fieldset id="profile-roles">
+                            <legend>Verified roles on my profile</legend>
+                            <small>Selected roles appear on your public profile. Each shop or market page links back to you.</small>
+                            @foreach($affiliations as $key => $role)
+                                <x-marketplace.preference-switch name="affiliations[]" :value="$key"
+                                    :glyph="str_starts_with($key, 'maker:') ? 'markets' : 'pin'"
+                                    :label="$role['name']" :hint="$role['role']"
+                                    :checked="in_array($key, $shownRoles, true)" />
+                            @endforeach
+                        </fieldset>
+                    @endif
+                    <fieldset>
+                        <legend>In-app notifications</legend>
+                        @foreach(['notify_friend' => ['customers', 'Accepted friendships'], 'notify_circle' => ['audience', 'Circle invitations and approvals'], 'notify_recommendation' => ['markets', 'Recommendations of my shop']] as $field => [$glyph, $label])
+                            <x-marketplace.preference-switch :name="$field" :glyph="$glyph" :label="$label" :checked="$selected($field, $prefs?->$field ?? true)" />
+                        @endforeach
+                    </fieldset>
+                </div>
+                <div class="mm-preference-actions">
+                    <button class="button">Save preferences</button>
+                    <button class="button secondary" name="after" value="preview">Save and preview profile</button>
+                </div>
             </form>
+            <nav class="mm-preference-links" aria-label="More preferences">
+                <a href="{{ route('marketplace.public.market-life') }}#passport">Private passport @include('marketplace.partials.maker-glyph', ['glyph' => 'next'])</a>
+                <a href="{{ route('marketplace.public.market-life') }}#roundup">Weekly roundup @include('marketplace.partials.maker-glyph', ['glyph' => 'next'])</a>
+            </nav>
         </section>
     @endif
     <div class="network-exits">
@@ -156,7 +225,8 @@
     const nav = document.querySelector('[data-network-switch]');
     const panels = Array.from(document.querySelectorAll('[data-network-panel]'));
     function show() {
-        const chosen = panels.find(p => '#'+p.id === location.hash)
+        const detail = ['#profile-details', '#profile-roles'].includes(location.hash);
+        const chosen = panels.find(p => '#'+p.id === (detail ? '#preferences' : location.hash))
             ?? panels.find(p => p.id === nav.dataset.networkSwitch)
             ?? panels[0];
         for (const panel of panels) {
@@ -164,6 +234,10 @@
             const link = nav.querySelector('[href="#'+panel.id+'"]');
             if (panel === chosen) link.setAttribute('aria-current','page');
             else link.removeAttribute('aria-current');
+        }
+        if (location.hash === '#profile-details') {
+            const editor = document.getElementById('profile-details');
+            if (editor) editor.open = true;
         }
     }
     document.addEventListener('click', event => {

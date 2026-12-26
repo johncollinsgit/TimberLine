@@ -100,6 +100,9 @@
 .studio-mine .studio-withdraw[open],.friend-controls details[open],.network-members[open],.network-style[open] { padding:0 12px 12px }
 .studio-mine .studio-withdraw[open]>summary,.friend-controls details[open]>summary,.network-style[open]>summary { padding-inline:0 }
 .studio-mine .community-entry .button,.friend-controls .button { min-height:45px; font-size:15px; border-radius:10px; width:100% }
+.studio-mine .community-entry > :is(.button, form) + :is(form, .button, .studio-withdraw, .community-photo) { margin-top: 9px }
+.studio-mine .community-entry > .community-photo + form { margin-top: 9px }
+.studio-mine .studio-mine-head .button { border-radius: 24px; min-height: 44px }
 .studio-mine .community-entry .community-photo { width:100%; max-height:250px; object-fit:contain; background:#f6f5ed; border-radius:11px }
 .studio-mine .community-entry header { display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:space-between }
 .studio-mine .community-entry header small { font-size:14px }

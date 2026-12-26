@@ -4,6 +4,8 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\LoginLink;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Market;
+use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Membership;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
@@ -99,6 +101,56 @@ test('an owner can explicitly publish a separate introduction without exposing t
     $this->post($save, ['mode' => 'card', 'public_name' => 'New intro'])->assertRedirect();
     $this->get($card)->assertNotFound();
     expect(Maker::count())->toBe(1)->and($this->maker->fresh()->private_details['notes'])->toBe('Private supplier record');
+});
+
+test('a shop, its goods and a market date link back only to selected and currently approved public roles', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    $market = Market::create(['name' => 'Kiln Fair', 'slug' => 'kiln-fair', 'status' => 'published',
+        'address' => 'Market Square', 'starts_at' => now()->addWeek(), 'ends_at' => now()->addWeek()->addHours(3),
+        'created_by' => $this->staff->id, 'timezone' => 'America/New_York']);
+    $assignment = MarketOrganizer::create(['market_id' => $market->id, 'identity_id' => $this->owner->id,
+        'requested_name' => 'Private contact', 'status' => 'approved', 'reviewed_by' => $this->staff->id]);
+    $membership = Membership::sole();
+    $listing = Listing::create(['maker_id' => $this->maker->id, 'slug' => 'bowl', 'title' => 'Clay bowl', 'category' => 'Ceramics',
+        'description' => 'From the kiln', 'price_cents' => 3400, 'images' => [], 'shipping' => true, 'status' => 'approved']);
+    $shop = $this->host.'/makers/'.$this->maker->slug;
+    $goods = $this->host.'/products/'.$listing->slug;
+    $date = $this->host.'/markets/'.$market->slug;
+    $profile = $this->host.'/community/network/profiles/person/'.$this->owner->id;
+    $prefs = DB::table('marketplace_social_people')->where('identity_id', $this->owner->id);
+    $prefs->insert(['identity_id' => $this->owner->id, 'public_name' => 'River Potter', 'discoverable' => true]);
+    $this->withSession(['marketplace_identity' => $this->owner->id])->post($this->host.'/maker/'.$this->maker->id.'/profile/person',
+        ['mode' => 'card', 'public_name' => 'The artist'])->assertRedirect();
+    $card = $shop.'/person/'.$this->maker->fresh()->private_details['public_profile']['person_attachment']['key'];
+    $this->withSession(['marketplace_identity' => null])->get($card)->assertOk()->assertDontSee($profile);
+    $this->get($shop)->assertOk()->assertDontSee($profile);
+    $this->get($date)->assertOk()->assertDontSee($profile);
+    $prefs->update(['showcase' => json_encode(['affiliations' => ['maker:'.$membership->id]])]);
+    $this->get($shop)->assertSee($profile);
+    $this->get($card)->assertOk()->assertSee($profile);
+    $this->get($date)->assertDontSee($profile);
+    $prefs->update(['showcase' => json_encode(['affiliations' => ['maker:'.$membership->id, 'market:'.$assignment->id]])]);
+    foreach ([$shop, $goods, $date] as $url) {
+        $this->get($url)->assertOk()->assertSee($profile)->assertSeeText('River Potter')
+            ->assertDontSee('Private contact')->assertDontSee($this->owner->email);
+    }
+    $viewer = Identity::create(['email' => 'spectator@example.test', 'active' => true]);
+    DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $this->owner->id,
+        'high_id' => $viewer->id, 'low_blocked' => true]);
+    $this->withSession(['marketplace_identity' => $viewer->id]);
+    $this->get($card)->assertNotFound();
+    foreach ([$shop, $shop.'?visitor=1', $goods, $date] as $url) {
+        $this->get($url)->assertOk()->assertDontSee($profile)->assertDontSeeText('River Potter');
+    }
+    $this->withSession(['marketplace_identity' => null]);
+    $prefs->update(['discoverable' => false]);
+    $this->get($shop)->assertDontSee($profile);
+    $this->get($date)->assertDontSee($profile);
+    $prefs->update(['discoverable' => true]);
+    $membership->update(['active' => false]);
+    $assignment->update(['status' => 'revoked']);
+    $this->get($shop)->assertOk()->assertDontSee($profile);
+    $this->get($date)->assertOk()->assertDontSee($profile);
 });
 
 test('shared ownership and a featured business never attach a person without the business owner choosing it', function () {

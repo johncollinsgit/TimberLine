@@ -65,6 +65,16 @@ The optional `MARKETPLACE_TOP_MAKER_PREVIEW` flag defaults to false. Approved ow
 
 For isolated UI checks, build the Vite assets, run MakerQualityTest with `MAKER_QUALITY_FIXTURES=1` and run `node scripts/qa/marketplace-maker-quality.mjs`. HTTP tests verify storage and authorization. Chromium and WebKit use isolated rendered pages with simulated responses.
 
+## Personal profiles and business pages
+
+Open /community/network/me. New profile setup preselects verified roles and new follows. Publishing the profile is still a choice. Each selected active shop ownership or approved organizer assignment links both ways. Losing access, taking a page offline or removing the link hides the role. Only public scheduled appearances and booths appear. A shopper’s own attendance and the full Friends list stay private. Existing mutual friend permissions still apply.
+
+New follows made while discovery and follow sharing are on appear on the profile. Old private follows stay private. Unfollowing removes the entry. Showing a name in messages and a shop’s follower list remains a separate setting. Use View as a visitor to check the result. Blocked profiles and shops must be absent from counts, pages and author links.
+
+For a maker with multiple shops, write an update in the intended shop and select **Also show on my personal profile**. Every post starts unchecked. The original author, shop, review status and thread stay together. Hiding the post on the profile leaves it on the business page. Verify private, pending, withdrawn, unrelated and blocked entries never surface. Personal posts under a matching public name can be hidden individually.
+
+Run SocialNetworkTest and MarketLifeTest with BASKET_PREVIEW_FIXTURES=1 and MM_PREFERENCE_FIXTURES=1 after building assets. Then run node scripts/qa/marketplace-basket-shopper.mjs and node scripts/qa/marketplace-profile-preferences.mjs in the project. ProfileFollowTest covers separation of public follows from private messaging.
+
 ## Saved finds and Top 8
 
 Saved finds opens the saved products view. A shop’s Your Top 8 action and the Maker fan Passport stamp open the ranked makers. The saved, liked and maker lists have separate URLs. The existing favorites URL opens the first populated list. Private product choices stay off the shared list and no preference changes on navigation.
@@ -73,7 +83,7 @@ Opening a bookmarked favorites tab while signed out returns to that tab after si
 
 From Circles & friends, Top 8 opens the ranked list even when there are saved products. Add makers searches the approved directory by name or city and puts followed shops first. Adding a maker returns to the results so the shopper can add another. The button identifies a shared list before it changes. If a session expires, sign-in returns to the list or picker without adding a maker.
 
-Sharing is optional. A shopper can create a link, send or copy it, inspect the public view and turn it off. Turning off sharing revokes the URL. The public Passport shows the ranked list only with the existing profile and Passport visibility settings and an active share link. A shop page identifies additions to a shared list. If the sharing state changes between loading the shop and adding a maker, the server rejects the stale action before adding a maker or generating a notification. Unavailable makers stay out of the list. When none remain visible, the owner can still disable sharing.
+A public profile can show a ranked Top 8 independently of Passport badges and anonymous links. New profiles with no previous list start with Show my Top 8 selected. Existing private and link-only lists stay hidden. Legacy profiles keep their combined link and badge behavior until edited. The shop and picker show the audience. The server rejects stale additions when that audience changes. Creating or revoking a share link in Favorites controls the link. Profile settings control the named list. Saved and liked products remain private.
 
 Run CustomerFavoritesTest with `FAVORITES_FIXTURES=1` after the Vite build, then run `node scripts/qa/marketplace-favorites.mjs`. The browser script uses local fixtures and substitutes for writes, clipboard and device sharing. HTTP tests verify access, ranking, private choices, stale actions and link revocation.
 

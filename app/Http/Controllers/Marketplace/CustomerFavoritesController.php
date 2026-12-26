@@ -65,6 +65,7 @@ class CustomerFavoritesController extends Controller
             ...compact('view', 'makers', 'saved', 'liked', 'savedCount', 'selections', 'taggedProducts', 'savedReferrals', 'unavailable'),
             ...compact('canAdd', 'adding', 'makerQuery', 'choices'),
             'shareKey' => $list?->share_key,
+            'profileTopEight' => $view === 'makers' && $this->favorites->onProfile($identity, $list),
             'shopIdentity' => $identity,
             'savedReferralIds' => $savedReferralIds,
         ])->header('Cache-Control', 'private, no-store');
@@ -158,12 +159,13 @@ class CustomerFavoritesController extends Controller
         $data = $request->validate([
             'action' => 'required|in:add,remove,rank',
             'shared' => 'sometimes|boolean',
+            'on_profile' => 'sometimes|boolean',
             'position' => 'required_if:action,rank|integer|between:1,8',
             'from' => 'sometimes|in:favorites,picker',
             'maker_q' => 'nullable|string|max:100',
         ]);
         $maker = Maker::where('status', 'approved')->where('slug', $slug)->firstOrFail();
-        $this->favorites->changeMaker($identity, $maker, $data['action'], isset($data['position']) ? (int) $data['position'] : null, $request->boolean('shared'));
+        $this->favorites->changeMaker($identity, $maker, $data['action'], isset($data['position']) ? (int) $data['position'] : null, $request->boolean('shared'), $request->boolean('on_profile'));
 
         if (($data['from'] ?? null) === 'picker' && $data['action'] === 'add') {
             return redirect()->route('marketplace.public.account.favorites', ['view' => 'makers', 'add' => 1, 'maker_q' => $data['maker_q'] ?? null])

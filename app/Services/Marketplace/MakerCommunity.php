@@ -4,6 +4,8 @@ namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Market;
+use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Membership;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +15,36 @@ class MakerCommunity
     public function people()
     {
         return DB::table('marketplace_social_people as p')->join('marketplace_identities as i', 'p.identity_id', '=', 'i.id')->where('i.active', true);
+    }
+
+    public function discoverablePeople(?Identity $viewer): \Illuminate\Database\Query\Builder
+    {
+        return $this->people()->where('p.discoverable', true)->whereNotNull('p.public_name')
+            ->when($viewer, fn ($query) => $query->whereNotIn('p.identity_id', $this->blockedPeople($viewer)));
+    }
+
+    /** An owner or organizer must have selected this exact assignment for their public profile. */
+    public function affiliatedPeople(Maker|Market $page, ?Identity $viewer): Collection
+    {
+        if (! ShopperShowcase::enabled()) {
+            return collect();
+        }
+        if ($page instanceof Maker) {
+            $kind = 'maker';
+            $roles = Membership::where(['maker_id' => $page->id, 'active' => true, 'role' => 'owner'])
+                ->when($viewer, fn ($q) => $q->whereNotIn('maker_id', $this->blockedShops($viewer)))
+                ->whereHas('maker', fn ($q) => $q->where('status', 'approved'));
+        } else {
+            $kind = 'market';
+            $roles = MarketOrganizer::where(['market_id' => $page->id, 'status' => 'approved'])
+                ->whereHas('market', fn ($q) => $q->where('status', 'published')->whereNull('superseded_by_market_id'));
+        }
+
+        return $this->discoverablePeople($viewer)
+            ->joinSub($roles->select('id', 'identity_id'), 'assignment', 'assignment.identity_id', '=', 'p.identity_id')
+            ->orderBy('p.public_name')->get(['p.identity_id', 'p.public_name', 'p.showcase', 'assignment.id'])
+            ->filter(fn ($person) => in_array($kind.':'.$person->id, ShopperShowcase::choices($person)['affiliations'] ?? [], true))
+            ->pluck('public_name', 'identity_id');
     }
 
     public function actors(?Identity $viewer): Collection
@@ -38,14 +70,14 @@ class MakerCommunity
         return [$kind, (int) $id];
     }
 
-    public function names(string $kind, $ids): Collection
+    public function names(string $kind, $ids, ?Identity $viewer = null): Collection
     {
         if ($kind === 'maker') {
             return Maker::where('status', 'approved')->whereIn('id', $ids)->pluck('name', 'id');
         }
         abort_unless($kind === 'person', 404);
 
-        return $this->people()->where('p.discoverable', true)->whereIn('p.identity_id', $ids)->pluck('p.public_name', 'p.identity_id');
+        return $this->discoverablePeople($viewer)->whereIn('p.identity_id', $ids)->pluck('p.public_name', 'p.identity_id');
     }
 
     public function edges(string $kind, int $id): Collection

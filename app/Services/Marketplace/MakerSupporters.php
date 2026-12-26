@@ -4,6 +4,7 @@ namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\CommunityEntry;
+use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Order;
@@ -15,8 +16,15 @@ class MakerSupporters
 {
     public function forMaker(Maker $maker): Collection
     {
-        $eligible = DB::table('marketplace_social_people as p')->join('marketplace_identities as i', 'i.id', '=', 'p.identity_id')
-            ->where('p.recognition', true)->where('i.active', true)->whereNotNull('p.public_name')
+        return $this->publicSupporters($maker, null)->pluck('name');
+    }
+
+    /** Recognition allows a name. Linking that name requires separate profile discovery consent. */
+    public function publicSupporters(Maker $maker, ?Identity $viewer): Collection
+    {
+        $community = app(MakerCommunity::class);
+        $eligible = $community->people()->where('p.recognition', true)->whereNotNull('p.public_name')
+            ->when($viewer, fn ($q) => $q->whereNotIn('p.identity_id', $community->blockedPeople($viewer)))
             ->whereNotIn('p.identity_id', Membership::select('identity_id')->where(['maker_id' => $maker->id, 'role' => 'owner', 'active' => true]));
         $since = now('UTC')->subDays(90);
         $posts = CommunityEntry::visible()->whereIn('identity_id', (clone $eligible)->select('p.identity_id'))
@@ -48,8 +56,10 @@ class MakerSupporters
             }
         }
         $ids = collect($credits)->map(fn ($periods) => count($periods))->sortKeys()->sortDesc()->take(8)->keys();
-        $names = $eligible->whereIn('p.identity_id', $ids)->pluck('p.public_name', 'p.identity_id');
 
-        return $ids->map(fn ($id) => $names->get($id))->filter()->sort(SORT_NATURAL | SORT_FLAG_CASE)->values();
+        return $eligible->whereIn('p.identity_id', $ids)->get(['p.public_name', 'p.identity_id', 'p.discoverable'])
+            ->filter(fn ($person) => filled($person->public_name))
+            ->sortBy('public_name', SORT_NATURAL | SORT_FLAG_CASE)->values()
+            ->map(fn ($person) => ['name' => $person->public_name, 'person' => $person->discoverable ? $person->identity_id : null]);
     }
 }

@@ -23,14 +23,19 @@
                     <a class="button" href="{{ route('marketplace.public.account.favorites', ['view' => 'makers', 'add' => 1]) }}">Add makers</a>
                 @endif
             </div>
-            @if($makers->isEmpty())
+            @if($basketPreview ?? false)
+                <div class="finds-heading">
+                    <span>{{ $profileTopEight ? 'Shown on your public profile' : 'Hidden from your profile' }}</span>
+                    <a class="button secondary" href="{{ route('marketplace.public.social.hub') }}#preferences">Profile settings</a>
+                </div>
+            @elseif($makers->isEmpty())
                 <p>Your list starts private.</p>
             @endif
             @if($shareKey)
                 <div class="top-eight-sharing">
                     @if($makers->isNotEmpty())
                         <strong>Link sharing is on</strong>
-                        <p>Anyone with the link sees your current list. It also appears on your profile if you share your Passport.</p>
+                        <p>Anyone with the link sees your current list.</p>
                         <div data-share-post class="finds-share">
                             <input id="share-url" aria-label="Top 8 link" type="url" readonly value="{{ route('marketplace.public.top-eight.shared', $shareKey) }}">
                             <button class="button" type="button" hidden data-title="My Top 8 makers">Share link</button>
@@ -45,14 +50,14 @@
                         @endif
                         <form method="post" action="{{ route('marketplace.public.account.top-eight.share') }}">
                             @csrf<input type="hidden" name="view" value="makers"><input type="hidden" name="enabled" value="0">
-                            <button class="button secondary">Turn off sharing</button>
+                            <button class="button secondary">{{ $profileTopEight ? 'Disable link' : 'Turn off sharing' }}</button>
                         </form>
                     </div>
                 </div>
             @elseif($makers->isNotEmpty())
                 <div class="top-eight-sharing">
-                    <strong>Private list</strong>
-                    <p>Sharing can notify makers and show this list on your public Passport. Saved and liked products stay private.</p>
+                    @unless($profileTopEight)<strong>Private list</strong>@endunless
+                    <p>A share link can notify makers. Saved and liked products stay private.</p>
                     <form method="post" action="{{ route('marketplace.public.account.top-eight.share') }}">
                         @csrf<input type="hidden" name="view" value="makers"><input type="hidden" name="enabled" value="1">
                         <button class="button secondary">Create share link</button>

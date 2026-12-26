@@ -54,7 +54,7 @@
         @empty<p>No confirmed market appearances yet.</p>@endforelse
         {{ $markets->links('marketplace.partials.pagination') }}</section>
         <section class="community-entry"><h2>Top Supporters</h2>
-        @forelse($names as $label)<p><strong>{{ $label }}</strong></p>@empty<p>Recognition is open to community members who choose to participate.</p>@endforelse
+        @forelse($names as $supporter)<p><strong>@include('marketplace.social.supporter')</strong></p>@empty<p>Recognition is open to community members who choose to participate.</p>@endforelse
         @if($viewer)
             <a href="{{ route('marketplace.public.social.hub') }}#preferences" class="text-link">Manage recognition</a>
         @else
