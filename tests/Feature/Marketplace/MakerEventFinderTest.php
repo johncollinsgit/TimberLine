@@ -202,3 +202,20 @@ it('blocks a stale invitation and hides intake for the exact dates cancelled by 
         ->and($invited->fresh()->status)->toBe('published')->and(MakerApplication::count())->toBe(0);
     Http::assertNothingSent();
 });
+
+it('keeps reviewed vendor forms outside hosted applications and gives the organizer control after a claim', function () {
+    $staff = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $policy = ['marketplace.checkout_provider' => 'shopify', 'marketplace.operator_user_ids' => [$staff->id]];
+    config($policy);
+    $this->artisan('marketplace:import-market-events', ['--apply' => true, '--operator' => $staff->id,
+        '--file' => resource_path('data/marketplace/southeast-2027-spring.json')])->assertSuccessful();
+    config(['marketplace.checkout_provider' => 'everbranch']);
+    $form = 'https://www.eventeny.com/events/vendor/?id=60386';
+    $this->get($this->finder)->assertOk()->assertSee($form)->assertSee('Apply by Mar 6, 11:59 pm EST')
+        ->assertSee('No deadline posted.')->assertDontSee('data-hosted-application href=', false);
+    $event = Market::where('name', 'Art on the Farm')->sole();
+    $owner = Identity::create(['email' => 'farm-host@example.test', 'active' => true]);
+    MarketOrganizer::create(['identity_id' => $owner->id, 'market_id' => $event->id,
+        'requested_name' => $event->name, 'status' => 'approved', 'reviewed_by' => $staff->id]);
+    $this->get($this->finder)->assertOk()->assertDontSee($form);
+});

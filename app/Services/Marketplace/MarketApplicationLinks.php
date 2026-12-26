@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 
 class MarketApplicationLinks
 {
-    public function __construct(private MarketApplications $applications) {}
+    public function __construct(private MarketApplications $applications, private ReviewedVendorGuides $guides) {}
 
     /** Only expose the public application options for dates on this guide. */
     public function forDates(Collection $dates): Collection
@@ -59,7 +59,7 @@ class MarketApplicationLinks
             ->whereIn('id', $member->memberships()->where('role', 'owner')->where('active', true)->select('maker_id'))
             ->orderBy('name')->get(['id', 'name', 'status']) : collect();
         if ($shops->isEmpty()) {
-            return collect([$this->publicAction($market, $option)])->filter();
+            return collect([$this->publicAction($market, $option) ?? $this->guides->action($market)])->filter();
         }
 
         $ids = $shops->pluck('id');
@@ -69,7 +69,7 @@ class MarketApplicationLinks
         $vendors = VendorAccount::where('market_id', $market->id)->whereIn('maker_id', $ids)
             ->whereIn('status', VendorAccount::ACTIVE)->pluck('status', 'maker_id');
 
-        return $shops->toBase()->map(function (Maker $shop) use ($market, $option, $applications, $roster, $vendors) {
+        $actions = $shops->toBase()->map(function (Maker $shop) use ($market, $option, $applications, $roster, $vendors) {
             $status = $applications->get($shop->id);
             $vendor = $vendors->get($shop->id);
             $place = $roster->get($shop->id);
@@ -99,6 +99,9 @@ class MarketApplicationLinks
 
             return $this->publicAction($market, $option, $shop);
         })->filter();
+
+        // A third-party form is shared by all shops. Preserve existing participation and application actions.
+        return $actions->isNotEmpty() ? $actions : collect([$this->guides->action($market)])->filter();
     }
 
     private function publicAction(Market $market, ?array $option, ?Maker $shop = null): ?array
