@@ -243,8 +243,10 @@ export function attachVideoUpload(editor, draft) {
             }
             for (let index = info.next_index; index < prepared.sums.length; index++) {
                 const slice = source.slice(index * CHUNK, (index + 1) * CHUNK);
-                // Send a concrete byte range. WebKit can lose the offset of a sliced File in a raw request.
-                const part = info.raw_chunks === true ? await slice.arrayBuffer() : slice;
+                // Snapshot just this chunk. WebKit can lose a File slice's offset when replaying
+                // an interrupted request, including a part wrapped in a fresh FormData.
+                const bytes = await slice.arrayBuffer();
+                const part = info.raw_chunks === true ? bytes : new Blob([bytes], {type: 'application/octet-stream'});
                 const percent = Math.floor(index * CHUNK / source.size * 100);
                 display('Uploading video · ' + percent + '%', percent);
                 await uploadRequest(url + '/parts/' + index, csrf, {part, checksum: prepared.sums[index]}, retrying, signal, {raw:info.raw_chunks === true});

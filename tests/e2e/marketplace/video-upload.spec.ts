@@ -51,7 +51,8 @@ async function checkRecovery(page: Page, raw: boolean, interruption: 'disconnect
                 return;
             }
             if (/^\/build\/assets\/[\w.-]+\.(css|js)$/.test(path)) {
-                res.writeHead(200, {'Content-Type':path.endsWith('.js') ? 'application/javascript' : 'text/css'}).end(readFileSync(join('public',path)));
+                const asset = readFileSync(join('public',path));
+                res.writeHead(200, {'Content-Type':path.endsWith('.js') ? 'application/javascript' : 'text/css'}).end(asset);
                 return;
             }
             if (/^\/(?:images\/marketplace|brand)\/[\w./-]+$/.test(path)) {
@@ -90,6 +91,8 @@ async function checkRecovery(page: Page, raw: boolean, interruption: 'disconnect
                 const checksum = raw ? req.headers['x-chunk-sha256'] : fields!.get('checksum');
                 expect(part.length).toBeLessThanOrEqual(1048576);
                 expect(size).toBeLessThan(2 * 1048576);
+                const source = replacement && uploadPaths.length > 1 ? replacement : video;
+                expect(checksum).toBe(sha256(source.subarray(i * 1048576, (i + 1) * 1048576)));
                 expect(checksum).toBe(sha256(part));
                 visits.push(i);
                 if (!renewing && i === 1 && !interrupted) {
@@ -130,8 +133,9 @@ async function checkRecovery(page: Page, raw: boolean, interruption: 'disconnect
                 state:path.endsWith('/finish') ? 'ready' : 'receiving', next_index:parts.size, chunk_bytes:1048576, raw_chunks:raw,
             }));
         } catch (error) {
-            errors.push(String(error));
-            res.writeHead(422).end();
+            errors.push(req.url + ': ' + String(error));
+            if (!res.headersSent) res.writeHead(422);
+            res.end();
         }
     });
     server.listen(0,'127.0.0.1');
@@ -200,7 +204,10 @@ async function checkRecovery(page: Page, raw: boolean, interruption: 'disconnect
                 return;
             }
         } else {
-            await page.getByRole('link',{name:'Reopen editor'}).click();
+            const reopen = page.getByRole('link',{name:'Reopen editor'});
+            // Surface wire errors here instead of timing out on a link the editor cannot offer.
+            await expect.poll(async () => errors.length ? errors.join('\n') : await reopen.isVisible(), {timeout: 20_000}).toBe(true);
+            await reopen.click();
             expect(parts.size).toBe(1);
             await expect(page.getByLabel('Title',{exact:true})).toHaveValue('Chunked video test');
             await expect(page.getByText('Select the same video to continue.',{exact:false})).toBeVisible();
