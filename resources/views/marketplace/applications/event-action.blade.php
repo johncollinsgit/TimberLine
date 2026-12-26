@@ -10,6 +10,7 @@
                 <div>
                     <strong>{{ $action['title'] }}</strong>
                     @if(isset($action['note']))<span>{{ $action['note'] }}</span>@endif
+                    @if(filled($action['cost'] ?? null))<span>{{ $action['cost'] }}</span>@endif
                     @if(filled($action['fee'] ?? null))<span>Booth fee · {{ $action['fee'] }}</span>@endif
                     @if(isset($action['deadline']))<span>Apply by {{ $action['deadline']->timezone($market->timezone)->format('M j, g:i a T') }}</span>@endif
                 </div>

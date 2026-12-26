@@ -1,30 +1,44 @@
+@php
+    $films = [
+        ['discover', 'wheel', 'Local shops', 'Made by hand.', 'Found by you.', 'Save your favorite finds and shop directly from local makers.', 'shop', 'Shop handmade'],
+        ['saturdays', 'glass', 'Your feed', 'Find us between', 'Saturdays.', 'Follow makers to see their latest work and ask questions.', 'makers', 'Meet the makers'],
+        ['markets', 'wax', 'Market calendar', 'Plan your next', 'market day.', 'See who’s selling nearby, save the date and get a reminder.', 'markets', 'Find a market'],
+        ['community', 'loom', 'Community', 'Social media,', 'made neighborly.', 'Start a Circle, share photos and vote in polls.', 'stories', 'Explore Community'],
+    ];
+@endphp
 <section class="mb-feature" aria-label="Shop and discover" aria-roledescription="carousel" data-basket-feature>
     @include('marketplace.partials.basket-landing-search')
-    <div class="mb-slide" role="group" aria-roledescription="slide" aria-label="1 of 2" data-slide="discover">
-        <div class="mb-feature-copy">
-            <h1>Social media,<br><em>made neighborly.</em></h1>
-            <p>Share a find. Cheer on a maker.<br>Meet up at the next market.</p>
-            <div class="mb-feature-actions">
-                <a href="{{ route('marketplace.public.stories') }}">Explore Community</a>
-                <a href="{{ route('marketplace.public.shop') }}">Shop handmade</a>
+    @foreach($films as [$id, $film, $craft, $title, $accent, $caption, $route, $action])
+        <video class="mb-film mb-film-{{ $film }}" aria-hidden="true" muted playsinline preload="none"
+            poster="/images/marketplace/films/{{ $film }}.webp" data-film="/images/marketplace/films/{{ $film }}"></video>
+        <div class="mb-slide" role="group" aria-roledescription="slide" aria-label="{{ $loop->iteration }} of {{ $loop->count }}"
+             data-slide="{{ $id }}" @if(!$loop->first) hidden @endif>
+            <div class="mb-feature-copy">
+                <span>{{ $craft }}</span>
+                <h1>{{ $title }}<br><em>{{ $accent }}</em></h1>
+                <p>{{ $caption }}</p>
+                <div class="mb-feature-actions">
+                    <a href="{{ route('marketplace.public.'.$route) }}">{{ $action }}</a>
+                </div>
             </div>
         </div>
+    @endforeach
+    <div class="mb-film-controls" hidden>
+        <button type="button" class="mb-film-play" aria-label="Pause slideshow">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+                <path class="mb-pause" d="M5 4h5v16H5zm9 0h5v16h-5z"/>
+                <path class="mb-play" d="M6 3v18l15-9z"/>
+            </svg>
+        </button>
+        <button type="button" class="mb-prev-slide" aria-label="Previous slide">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>
+        </button>
+        @foreach($films as [$id, $film, $craft])
+            <button type="button" class="mb-film-dot" aria-label="Show {{ $craft }}" aria-current="{{ $loop->first ? 'true' : 'false' }}"></button>
+        @endforeach
+        <button type="button" class="mb-next-slide" aria-label="Next slide">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>
+        </button>
     </div>
-    <div class="mb-slide" role="group" aria-roledescription="slide" aria-label="2 of 2" data-slide="saturdays" hidden>
-        <div class="mb-feature-copy">
-            <h1>Find us between<br><em>Saturdays.</em></h1>
-            <p>Step inside a maker’s studio.<br>See how your favorite finds take shape.</p>
-            <div class="mb-feature-actions">
-                <a href="{{ route('marketplace.public.makers') }}">Meet the makers</a>
-                <a href="{{ route('marketplace.public.shop') }}">Shop online</a>
-            </div>
-        </div>
-    </div>
-    <button type="button" class="mb-next-slide" aria-label="Show Find us between Saturdays" hidden>
-        <span aria-hidden="true">1 / 2</span>
-        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3.5 12h16M13 5l7 7-7 7"/>
-        </svg>
-    </button>
     <span class="sr-only" role="status"></span>
 </section>

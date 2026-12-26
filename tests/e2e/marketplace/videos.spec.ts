@@ -46,7 +46,14 @@ test('imports a verified PC clip and presents its own product times and captions
         ]}]}));
     await page.getByText('Import a Windows Studio export', {exact:true}).click();
     await page.getByLabel('Approved public export folder').setInputFiles(directory);
-    await page.getByRole('button', {name:'Verify and use this video'}).click();
+    const verify = page.getByRole('button', {name:'Verify and use this video'});
+    await expect(verify).toBeEnabled();
+    await expect(verify).toBeInViewport();
+    await expect.poll(() => verify.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === el;
+    })).toBe(true);
+    await verify.click();
     await expect(page.getByRole('button', {name:/Elements/})).toBeFocused();
     await expect(page.getByRole('heading', {name:'Video elements'})).toBeVisible();
     await expect(page.getByText(/verified export imported.*matching saucer/i)).toBeVisible();

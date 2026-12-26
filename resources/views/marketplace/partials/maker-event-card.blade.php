@@ -68,6 +68,13 @@
             <a class="text-link" href="{{ route('marketplace.public.applications.apply', ['marketId' => $market->id, 'maker' => $maker->id]) }}">
                 View application · {{ \App\Models\Marketplace\MakerApplication::STATES[$application] }}
             </a>
+        @elseif($guide ?? null)
+            <div class="me-apply-details">
+                <strong>{{ $guide['title'] }}</strong>
+                <span>{{ $guide['note'] }}</span>
+                @if($guide['cost'])<span>{{ $guide['cost'] }}</span>@endif
+            </div>
+            <a class="button compact secondary" href="{{ $guide['url'] }}" rel="nofollow noopener noreferrer" target="_blank">{{ $guide['label'] }}</a>
         @elseif(!$mine && !$cancelled)
             @include('marketplace.applications.invitation', ['marketCall' => $call, 'applyingShop' => $maker, 'callsLoaded' => true, 'finderCard' => true])
         @endif

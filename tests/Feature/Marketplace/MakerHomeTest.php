@@ -16,6 +16,7 @@ use App\Models\Marketplace\VendorAccount;
 use App\Services\Marketplace\MakerConversations;
 use App\Services\Marketplace\MakerFollows;
 use App\Services\Marketplace\MakerHome;
+use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\MarketplaceHostedShopify;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Carbon;
@@ -51,6 +52,25 @@ it('shows a quiet day without inventing market dates, sales, messages, or neighb
         'market' => null, 'neighbor' => null, 'conversation' => null, 'replies' => 0, 'tasks' => [], 'orders' => 0, 'pickups' => 0,
         'stats' => ['sales' => 0, 'orders' => 0, 'followers' => 0, 'engagement' => 0],
     ]);
+});
+
+it('separates future applications from actual appearances and honors active market cancellation notices', function () {
+    $this->market->makers()->attach($this->shop->id, ['status' => 'approved']);
+    foreach (['submitted', 'offered', 'revision', 'waitlisted', 'withdrawn', 'draft', 'declined', 'confirmed'] as $index => $status) {
+        $date = $this->market->replicate();
+        $date->fill(['slug' => $status, 'starts_at' => now()->addDays($index + 1), 'ends_at' => now()->addDays($index + 2)])->save();
+        MakerApplication::create(['id' => MakerApplication::keyFor($date->id, $this->shop->id),
+            'market_id' => $date->id, 'maker_id' => $this->shop->id, 'status' => $status, 'revision' => 1, 'submission' => []]);
+        if ($status === 'submitted') {
+            $date->makers()->attach($this->shop->id, ['status' => 'approved']);
+        }
+    }
+    DB::transaction(fn () => app(MarketNotices::class)->save('market:'.$this->market->id, $this->market->id,
+        ['notice_text' => 'Weather closure', 'notice_type' => 'cancelled'], false));
+    $home = $this->home->forMaker($this->shop);
+    expect($home['market']->slug)->toBe('submitted')
+        ->and($home['attending']->pluck('slug')->all())->toBe(['submitted'])
+        ->and($home['applied']->pluck('slug')->all())->toBe(['offered', 'revision', 'waitlisted']);
 });
 
 it('uses the local market day and a confirmed booth, preferring a fellow vendor to a same-town shop', function () {

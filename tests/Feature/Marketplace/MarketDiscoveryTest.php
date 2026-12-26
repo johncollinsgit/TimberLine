@@ -435,3 +435,76 @@ test('cancellations update the directory and a saved plan without erasing an RSV
     app(MarketNotices::class)->save('market:'.$other->id, $other->id, ['notice_type' => 'cancelled', 'notice_text' => 'Closed for ice.'], false);
     $this->get($this->base.'/markets?q=TR')->assertSeeText('Cancelled')->assertSee($rsvp)->assertDontSee($plans.'/going/'.$other->id);
 });
+
+test('the spring calendar rechecks the regional occurrences without duplicates, roster changes or phantom markets', function (): void {
+    $this->travelTo(Carbon::parse('2026-12-26 14:00:00 UTC'));
+    $cmd = 'marketplace:import-market-events';
+    $this->artisan($cmd, $this->apply + ['--file' => resource_path('data/marketplace/southeast-2026-12.json')])->assertSuccessful();
+    $before = MarketSource::where('source_key', 'fretwell:2027-01-02')->sole()->market_id;
+    $options = ['--file' => resource_path('data/marketplace/southeast-2027-spring.json')];
+    $count = Market::count();
+    $this->artisan($cmd, $options)->assertSuccessful();
+    expect(Market::count())->toBe($count);
+    $this->artisan($cmd, $this->apply + $options)->assertSuccessful();
+    $this->artisan($cmd, $this->apply + $options)->assertSuccessful();
+    $dates = Market::with('source')->withCount('makers')->where('starts_at', '>=', now())
+        ->where('starts_at', '<', '2027-05-01 04:00:00')->get()->keyBy('source.source_key');
+    expect($dates)->toHaveCount(102)
+        ->and($dates['fretwell:2027-01-02']->id)->toBe($before)
+        ->and($dates['nacoochee-village:2026-12-27']->starts_at->utc()->hour)->toBe(15)
+        ->and($dates['nacoochee-village:2027-04-25']->starts_at->utc()->hour)->toBe(14)
+        ->and($dates['asheville-city:2027-03-27']->starts_at->utc()->hour)->toBe(14)
+        ->and($dates['asheville-city:2027-04-03']->starts_at->utc()->hour)->toBe(13)
+        ->and($dates->has('asheville-city:2027-01-02'))->toBeFalse()
+        ->and($dates->sum('makers_count'))->toBe(0)
+        ->and($dates->every(fn ($date) => $date->source->latitude && $date->source->longitude && $date->status === 'published'))->toBeTrue()
+        ->and(MarketOrganizer::count())->toBe(0);
+    $this->get($this->base.'/markets?area=all&day=2027-04-03')->assertOk()
+        ->assertSee($dates['watauga:2027-04-03']->slug)
+        ->assertSee($dates['fretwell:2027-04-03']->slug)
+        ->assertSee($dates['maggie-valley-ravens:2027-04-02']->slug);
+});
+
+test('reviewed vendor forms respect local closing times and disappear after a claim, cancellation or schedule change', function (): void {
+    $this->travelTo(Carbon::parse('2026-12-26 14:00:00 UTC'));
+    config(['marketplace.basket_design_preview' => true]);
+    $file = resource_path('data/marketplace/southeast-2027-spring.json');
+    $this->artisan('marketplace:import-market-events', $this->apply + ['--file' => $file])->assertSuccessful();
+    $dates = Market::with('source')->get()->keyBy('source.source_key');
+    $service = app(\App\Services\Marketplace\ReviewedVendorGuides::class);
+    $guides = $dates->map(fn ($date) => $service->action($date))->filter();
+    expect($guides)->toHaveCount(83)
+        ->and($guides->every(fn ($action) => $action['external'] && str_starts_with($action['url'], 'https://')))->toBeTrue()
+        ->and($guides['trfm:winter-2027-january']['title'])->toBe('Applications closed · Dec 22')
+        ->and($guides['boone-king-winter:2027-01-02']['url'])->toStartWith('https://docs.google.com/forms/')
+        ->and($guides['greenwood-foodees:2027-04-09']['label'])->toBe('Check event details')
+        ->and($guides->has('nacoochee-village:2027-01-03'))->toBeFalse();
+
+    $date = $dates['southern-touch-hendersonville:2027-04-17'];
+    $form = 'https://www.eventeny.com/events/vendor/?id=60360';
+    $path = $this->base.'/markets/'.$date->slug;
+    $this->get($path)->assertOk()->assertSee('Apply by Apr 13, 12:00 am EDT')->assertSee('$100 inline booth')
+        ->assertSee($form)->assertSee('nofollow noopener noreferrer')->assertDontSee('data-hosted-application');
+    $date->hasCancellationNotice = true;
+    expect($service->action($date))->toBeNull();
+    $date->hasCancellationNotice = false;
+    $date->starts_at = $date->starts_at->copy()->addDay();
+    expect($service->action($date))->toBeNull();
+    $date->refresh();
+    $date->source->source_url = 'https://another.example.test/';
+    expect($service->action($date))->toBeNull();
+    $date->refresh();
+
+    $this->travelTo(Carbon::parse('2027-01-01 04:59:59 UTC'));
+    expect($service->action($dates['spring-jubilee:2027-04-03'])['title'])->toBe('Apply by Dec 31');
+    $this->travel(1)->seconds();
+    expect($service->action($dates['spring-jubilee:2027-04-03'])['title'])->toBe('Applications closed · Dec 31');
+    $this->travelTo(Carbon::parse('2027-04-13 04:00:00 UTC'));
+    $this->get($path)->assertOk()->assertSee('Applications closed · Apr 13')->assertDontSee('Vendor application</a>', false)
+        ->assertDontSee('$100 inline booth');
+    $owner = Identity::create(['email' => 'spring-host@example.test', 'active' => true]);
+    MarketOrganizer::create(['identity_id' => $owner->id, 'market_id' => $date->id,
+        'requested_name' => $date->name, 'status' => 'approved', 'reviewed_by' => $this->staff->id]);
+    expect($service->action($date))->toBeNull();
+    $this->get($path)->assertOk()->assertDontSee($form);
+});

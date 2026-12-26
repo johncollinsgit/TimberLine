@@ -53,6 +53,11 @@ export function attachStudioImporter(editor) {
             if (!choices.length) throw Error('No Watch-compatible video is listed in this export.');
             choices.forEach(asset => choice.add(new Option(asset.path, asset.path)));
             button.disabled = false;
+            // The file picker can leave the newly enabled action beneath the sticky draft bar.
+            const actions = editor.querySelector('.studio-actions');
+            if (button.getBoundingClientRect().bottom > Math.min(innerHeight, actions?.getBoundingClientRect().top ?? innerHeight)) {
+                button.scrollIntoView({block:'center', behavior:'instant'});
+            }
         } catch (error) { message.textContent = error.message; }
     });
 

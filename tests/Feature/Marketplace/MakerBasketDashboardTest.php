@@ -3,6 +3,7 @@
 use App\Models\Marketplace\EventPickupLine;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerApplication;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Order;
@@ -56,6 +57,22 @@ it('previews the active maker’s actual next pickup and keeps shop tools, repli
     $neighbor = Maker::create(['name' => 'Cedar & Clay', 'slug' => 'cedar-clay', 'status' => 'approved',
         'city' => 'Travelers Rest', 'story' => 'Pottery', 'image_url' => '/images/marketplace/categories/ceramics.jpg']);
     $market->makers()->attach($neighbor->id, ['status' => 'approved']);
+    $days = 0;
+    foreach (['Winter Makers Fair' => 'approved', 'Village Night Market' => 'submitted', 'Foothills Market' => 'applied', 'Another shop only' => 'other'] as $name => $status) {
+        $days += 7;
+        $event = $market->replicate();
+        $event->fill(['name' => $name, 'slug' => Str::slug($name), 'starts_at' => now()->addDays($days),
+            'ends_at' => now()->addDays($days)->addHours(4)])->save();
+        if ($status === 'submitted') {
+            $submitted = $event;
+            MakerApplication::create(['id' => MakerApplication::keyFor($event->id, $maker->id), 'maker_id' => $maker->id,
+                'market_id' => $event->id, 'status' => $status, 'revision' => 1, 'submission' => ['answer' => 'Internal answer']]);
+        } elseif ($status === 'other') {
+            $event->makers()->attach($neighbor->id, ['status' => 'approved']);
+        } else {
+            $event->makers()->attach($maker->id, ['status' => $status]);
+        }
+    }
     foreach (range(1, 4) as $index) {
         $order = Order::create(['checkout_id' => $index, 'provider' => 'stripe', 'provider_order_gid' => Str::uuid(),
             'number' => 'MM-'.$index, 'customer' => ['email' => $buyer->email], 'email_hash' => hash('sha256', $buyer->email),
@@ -71,6 +88,10 @@ it('previews the active maker’s actual next pickup and keeps shop tools, repli
         $this->withVite();
     }
     $page = $this->get($url)->assertOk()->assertSee('data-basket-preview')->assertSee('mb-maker-start')
+        ->assertSee('Net sales')->assertSee('$18.00')->assertSee('Paid orders')->assertSee('Messages received')
+        ->assertSee('1 follower')->assertSee('/stats?days=7')->assertSee('My markets')
+        ->assertSeeInOrder(['Attending', 'TR Farmers Market', 'Winter Makers Fair', 'Applied', 'Village Night Market', 'Foothills Market'])
+        ->assertSee('?tab=markets#market-'.$submitted->id)->assertDontSee('Another shop only')->assertDontSee('Internal answer')
         ->assertSee('3 pickups to pack')->assertSee('Booth 32')->assertSee('Review orders')
         ->assertSee('?tab=orders&pack='.$market->id)->assertSee('New post')->assertSee('View shop')
         ->assertSee('visitor=1')->assertSee('Can you bring a pine candle?')->assertDontSee($buyer->email)
@@ -89,6 +110,15 @@ it('previews the active maker’s actual next pickup and keeps shop tools, repli
         config(['marketplace.basket_design_preview' => true]);
     }
     $this->get($url.'?tab=orders&pack='.$market->id)->assertOk()->assertSee('Pine candle 3')->assertDontSee('Pine candle 4');
+    $this->get($url.'?tab=markets')->assertOk()->assertSee('id="market-'.$submitted->id.'"', false)->assertSee('Village Night Market');
+    $this->get($url.'/stats?days=7')->assertOk()->assertSee('$18.00');
+    $thread = $page->viewData('home')['conversation']['url'];
+    $this->get($url.'/audience')->assertOk()->assertSee('1 follower')->assertSee($thread);
+    $this->get($thread)->assertOk()->assertSee('Can you bring a pine candle?');
+    $extra = $submitted->replicate();
+    $extra->fill(['slug' => 'later-date', 'name' => 'Next month', 'starts_at' => now()->addMonth(), 'ends_at' => now()->addMonth()->addHours(4)])->save();
+    $extra->makers()->attach($maker->id, ['status' => 'applied']);
+    $this->get($url)->assertOk()->assertSeeInOrder(['Show all 3', 'Next month']);
     $this->get($url.'?tab=more')->assertOk()->assertSee('Find a tool')->assertSee('Finances & payouts');
     $this->withSession(['marketplace_identity' => $buyer->id])->get($url)->assertForbidden()->assertDontSee('mb-maker-start');
 });

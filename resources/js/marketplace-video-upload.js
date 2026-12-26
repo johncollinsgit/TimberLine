@@ -43,6 +43,13 @@ async function uploadRequest(url, csrf, fields, retryNotice, signal, {raw = fals
                     if (value instanceof Blob) body.append(key, value, 'part.bin');
                     else if (value !== null && value !== undefined) body.append(key, String(value));
                 }
+                if (fields.part instanceof Blob) {
+                    // WebKit can send an empty FormData file part on retry. Hand fetch the
+                    // native multipart encoding (including its boundary) as concrete bytes.
+                    const encoded = new Response(body);
+                    headers['Content-Type'] = encoded.headers.get('Content-Type');
+                    body = await encoded.arrayBuffer();
+                }
             }
             const response = await fetch(url, {method, body, credentials:'same-origin', headers, signal:request.signal});
             const data = await response.json().catch(() => {
@@ -243,8 +250,10 @@ export function attachVideoUpload(editor, draft) {
             }
             for (let index = info.next_index; index < prepared.sums.length; index++) {
                 const slice = source.slice(index * CHUNK, (index + 1) * CHUNK);
-                // Send a concrete byte range. WebKit can lose the offset of a sliced File in a raw request.
-                const part = info.raw_chunks === true ? await slice.arrayBuffer() : slice;
+                // Snapshot just this chunk. WebKit can lose a File slice's offset when replaying
+                // an interrupted request, including a part wrapped in a fresh FormData.
+                const bytes = await slice.arrayBuffer();
+                const part = info.raw_chunks === true ? bytes : new Blob([bytes], {type: 'application/octet-stream'});
                 const percent = Math.floor(index * CHUNK / source.size * 100);
                 display('Uploading video · ' + percent + '%', percent);
                 await uploadRequest(url + '/parts/' + index, csrf, {part, checksum: prepared.sums[index]}, retrying, signal, {raw:info.raw_chunks === true});

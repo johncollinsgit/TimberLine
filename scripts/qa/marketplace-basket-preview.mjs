@@ -109,6 +109,29 @@ async function check(engine) {
                     await next.press('ArrowLeft');
                     await page.locator('[data-slide=discover]').waitFor();
                     await search.clear();
+                    const films = page.locator('.mb-film');
+                    assert.equal(await films.count(), 4, message + ' craft films');
+                    for (const [index, id] of ['markets', 'community', 'discover'].entries()) {
+                        await page.locator('.mb-film-dot').nth((index + 2) % 4).tap();
+                        await page.locator('[data-slide=' + id + ']').waitFor();
+                        assert.equal(await page.locator('.mb-slide:visible').count(), 1, message + ' multiple actions');
+                        assert.deepEqual(await ribbon.boundingBox(), before, message + ' search shifted');
+                    }
+                    assert.ok(await films.evaluateAll(items => items.every(f => !f.src && f.paused && f.poster)), message + ' reduced motion downloaded video');
+                    await page.locator('.mb-prev-slide').tap();
+                    await page.locator('[data-slide=community]').waitFor();
+                    await next.tap();
+                    await page.locator('[data-slide=discover]').waitFor();
+                }
+                if (screen === 'maker') {
+                    const rows = page.locator('.mb-maker-dates a');
+                    assert.equal(await rows.count(), 4, message + ' expected two confirmed and two applied dates');
+                    assert.ok(await rows.evaluateAll(links => links.every(a =>
+                        a.hash.startsWith('#market-') && a.search === '?tab=markets' && a.offsetHeight >= 44)), message + ' broken market destination');
+                    assert.ok(await page.locator('.mb-maker-week').getByText('$18.00').isVisible(), message + ' net sales missing');
+                    const [schedule, tools] = await Promise.all(['.mb-maker-schedule', '.mb-maker-tools'].map(s => page.locator(s).boundingBox()));
+                    if (width >= 1200) assert.ok(schedule.x + schedule.width < tools.x, message + ' maker workspace should share the row');
+                    if (width <= 700) assert.ok(schedule.y + schedule.height < tools.y, message + ' maker workspace should stack');
                 }
                 if (screen === 'maker' && width <= 800) {
                     await checkNavigation(page, 844);

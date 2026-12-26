@@ -18,7 +18,18 @@ The discovery pages use Georgia for headings and DM Sans for interface text. Kee
 
 ### Home and Circles
 
-Visitors see **Social media, made neighborly.** and **Find us between Saturdays**. Search, My orders and Saved finds stay in place across both slides. Members see **Your community**, a short watercolor header and a direct posting action. The first four posts come from eligible friends, followed makers, market dates and joined Circles, newest first. Members with no matching conversations see recent public Circle, maker and market posts or local discovery actions. Keep shared caches away from member pages.
+The guest banner highlights local shopping, following makers, planning a market visit and joining the community. Each message focuses on an action people can take. The film changes every five seconds. Search, My orders and Saved finds stay in place. Visitors can pause, swipe, choose a scene or use the arrow keys. The search field keeps its own arrow keys. Reduced motion and Data Saver start on a still frame. Playback pauses when the tab is hidden, the banner scrolls off screen or the visitor focuses on a link or the search field.
+
+The silent films and WebP posters live in `public/images/marketplace/films`. Phones in portrait use 600 × 900 cuts. Wider screens use landscape cuts. The browser requests each video as its scene becomes active. The films illustrate the crafts and do not represent specific sellers. See the [Pexels license](https://www.pexels.com/license/).
+
+| Scene | Footage | Destination |
+| --- | --- | --- |
+| Made by hand. Found by you. | [Pottery by AP Vibes](https://www.pexels.com/video/a-potter-is-making-a-pot-on-the-potter-s-wheel-28000737/) | Shop |
+| Find us between Saturdays. | [Glassblowing by cottonbro studio](https://www.pexels.com/video/blowing-molten-glass-to-make-a-glass-item-7520870/) | Makers |
+| Plan your next market day. | [Candle making by Yan Krukau](https://www.pexels.com/video/a-person-pouring-melted-wax-in-a-glass-jar-7234353/) | Markets |
+| Social media, made neighborly. | [Weaving by Los Muertos Crew](https://www.pexels.com/video/a-woman-weaving-a-colorful-cloth-on-a-loom-7205821/) | Community |
+
+Members see **Your community**, a short watercolor header and a direct posting action. The first four posts come from eligible friends, followed makers, market dates and joined Circles, newest first. Members with no matching conversations see recent public Circle, maker and market posts or local discovery actions. Keep shared caches away from member pages.
 
 Under **Friends & Circles**, choose a community name and enable profile discovery to start a Circle. The limit is five creation attempts per person per hour. Saving preferences and joining a Circle have separate limits. The founder moderates as themselves. Existing shop-founded Circles stay public under their existing approval and moderator rules.
 
@@ -56,6 +67,12 @@ the existing paged Back behavior.
 The server checks `MARKETPLACE_CUSTOMER_POSTS` for personal Community posts. It defaults to false until enabled. A completed marketplace sign-in allows ordinary first posts and replies to publish immediately, subject to the chosen author’s current permissions. See [Return visits](return-visits.md) for screening, retry and moderation behavior.
 
 Community rate limits follow the signed-in person across shops, profiles and Circles. Guest limits use the network address. Posts and replies share 12 submissions per minute, including Watch comments. Each person can make 30 Circle membership changes per minute. Creating a Circle has a separate limit of five per hour. Reactions, reports, moderation and votes have independent counters. Someone else on market Wi-Fi can keep participating even when one shopper reaches a limit.
+
+### Maker home
+
+Approved owners can open the selected shop’s seven-day sales report, orders and audience from the summary. Net sales reflect paid merchandise after discounts and refunds. Finances shows payout status. The weekly follow count measures new follows, while the shop total counts current active followers. Messages received and conversations waiting on a reply are separate counts.
+
+My markets separates confirmed roster dates from submitted applications, waitlists, requested changes and offers. Each date opens its event card in Markets. A confirmed booth takes precedence over an earlier application. Private plans, drafts, cancelled dates, superseded dates and past events stay out of these counts. Use an owner of two shops to check that switching changes the calendar, numbers and links together.
 
 ### Rehearse with isolated data
 
