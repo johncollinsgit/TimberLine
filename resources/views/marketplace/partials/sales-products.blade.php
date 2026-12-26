@@ -32,7 +32,7 @@
         @endphp
         @include('marketplace.partials.sales-toolbar', [
             'label'=>'products', 'views'=> $sources + $statuses,
-            'sorts'=>['name-asc'=>'Title A–Z','name-desc'=>'Title Z–A','amount-asc'=>'Lowest price','amount-desc'=>'Highest price','count-asc'=>'Lowest stock','count-desc'=>'Highest stock'],
+            'sorts'=>['name-asc'=>'A–Z','name-desc'=>'Z–A','amount-asc'=>'Lowest price','amount-desc'=>'Highest price','count-asc'=>'Lowest stock','count-desc'=>'Highest stock'],
             'columns'=>['Product', 'Status', 'Inventory', 'Price'],
         ])
         <div class="dashboard-list">

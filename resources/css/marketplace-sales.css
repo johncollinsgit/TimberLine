@@ -143,8 +143,9 @@
     .mm-main .ms-nav .mh-icon { display:block; }
     .mm-main .ms-nav a:last-child { flex:1.18; }
 }
-@media(max-width:360px) {
-    .mm-main .ms-nav a { font-size:12px; }
+@media(max-width:390px) {
+    .mm-main .ms-nav { margin-inline:-9px; }
+    .mm-main .ms-nav a, .mm-main .ms-nav a:last-child { flex:1 0 auto; min-width:44px; font-size:clamp(12px,3.5vw,13px); }
 }
 /* One compact line on desktop with full details inside each record. */
 .mm-main .ms-directory { --sales-columns:minmax(0, 2.9fr) minmax(90px, .94fr) minmax(104px, 1fr) minmax(94px, .77fr) 12px; }
