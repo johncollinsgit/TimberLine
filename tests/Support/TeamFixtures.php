@@ -18,7 +18,7 @@ function teamWorkspace(): array
 }
 function teamMember(Tenant $tenant, string $role): User
 {
-    $user = User::factory()->create(['role' => 'member', 'is_active' => true]);
+    $user = User::factory()->create(['role' => 'member', 'is_active' => true, 'email' => 'team-'.Str::uuid().'@example.test']);
     $tenant->users()->attach($user->id, ['role' => $role, 'membership_active' => true]);
 
     return $user;

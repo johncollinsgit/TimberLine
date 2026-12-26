@@ -6882,8 +6882,21 @@ CREATE TABLE `marketplace_circle_posts` (
   `entry_id` bigint unsigned NOT NULL,
   `circle_id` bigint unsigned NOT NULL,
   `recommended_maker_id` bigint unsigned DEFAULT NULL,
+  `poll_options` json DEFAULT NULL,
   PRIMARY KEY (`entry_id`),
   KEY `mm_circle_posts` (`circle_id`,`entry_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_circle_votes`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_circle_votes` (
+  `entry_id` bigint unsigned NOT NULL,
+  `identity_id` bigint unsigned NOT NULL,
+  `choice` tinyint unsigned NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`entry_id`,`identity_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_circles`;
@@ -6891,11 +6904,13 @@ DROP TABLE IF EXISTS `marketplace_circles`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `marketplace_circles` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `founder_maker_id` bigint unsigned NOT NULL,
+  `founder_maker_id` bigint unsigned DEFAULT NULL,
   `name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `introduction` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
+  `founder_identity_id` bigint unsigned DEFAULT NULL,
+  `visibility` varchar(12) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'public',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -16316,3 +16331,5 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (408,'2026_12_21_06
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (409,'2026_12_21_070000_add_marketplace_chat_message_target',99);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (410,'2026_12_22_010000_add_marketplace_comment_answers',99);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (411,'2026_12_22_010000_record_marketplace_profile_activity_choice',99);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (412,'2026_12_26_100000_add_marketplace_personal_circles',100);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (413,'2026_12_26_100100_add_marketplace_circle_polls',100);

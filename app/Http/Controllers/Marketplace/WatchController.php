@@ -158,16 +158,16 @@ class WatchController extends Controller
             ->header('Cache-Control', 'private, no-store');
     }
 
-    public function live(Request $request, MakerLiveStream $stream, MarketplaceAccess $access, VideoEngagement $engagement)
+    public function live(Request $request, MakerLiveStream $stream, MarketplaceAccess $access)
     {
         $liveShows = $stream->visible();
         $viewer = $access->identity($request);
         $recording = $liveShows->isEmpty() ? MakerVideo::published()->withoutBlockedShops($viewer)->with('maker')->latest('publish_at')->latest('id')
             ->limit(12)->get()->first(fn ($video) => $video->isPlayable()) : null;
 
-        $reactions = $recording ? $engagement->summary(collect([$recording]), $viewer) : [];
+        [$scope, $reactions] = $this->audience($viewer, collect($recording ? [$recording] : []));
 
-        return response()->view('marketplace.videos.watch-live', compact('liveShows', 'recording', 'reactions'))
+        return response()->view('marketplace.videos.watch-live', compact('liveShows', 'recording', 'reactions', 'scope'))
             ->header('Cache-Control', 'private, no-store');
     }
 

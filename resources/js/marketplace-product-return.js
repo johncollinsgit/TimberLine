@@ -17,13 +17,18 @@ function take(step) {
     } catch { /* Ignore expired or unavailable browser state. */ }
 }
 
+export const validWatchOrigin = path => typeof path === 'string' && (
+    /^\/(?:stories|watch(?:\/[1-9]\d*)?|community\/(?:posts|network\/circles)\/[1-9]\d*)(?:[?#]|$)/.test(path)
+    || /^\/(?:\?[^#]*)?#home-(?:clip|feature|thread)-[1-9]\d*$/.test(path)
+);
+
 // Only retain public feed filters and the card's position across the account step.
 function watchOrigin() {
     const origin = history.state?.watchOrigin;
-    if (!origin?.path || !/^\/(?:stories|watch(?:\/[1-9]\d*)?|community\/posts\/[1-9]\d*)(?:[?#]|$)/.test(origin.path)) return;
+    if (!validWatchOrigin(origin?.path)) return;
     const url = new URL(origin.path, location.href);
     for (const name of [...url.searchParams.keys()]) {
-        if (!['posts','after','page','format','theme','playlist','maker','q','feed','tab','sort'].includes(name)) url.searchParams.delete(name);
+        if (!['posts','after','page','format','theme','playlist','maker','q','feed','tab','sort','find'].includes(name)) url.searchParams.delete(name);
     }
     return {path:url.pathname + url.search + url.hash, place:origin.place};
 }

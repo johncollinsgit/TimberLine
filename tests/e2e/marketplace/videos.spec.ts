@@ -476,8 +476,17 @@ test('the theater leads with the film and keeps browsing and preferences out of 
     const cover = hero.locator('.market-film-stage');
     const viewport = page.viewportSize()!;
     const bounds = (await cover.boundingBox())!;
+    const channels = page.getByRole('navigation', {name:'Video channels'});
+    await expect(channels.getByRole('link')).toHaveText(['Watch', 'Clips', 'Live']);
+    await expect(channels.getByRole('link', {name:'Watch'})).toHaveAttribute('aria-current', 'page');
+    const bar = (await page.locator('.cinema-bar').boundingBox())!;
     if (isMobile) {
-        expect(bounds.y).toBeCloseTo(52, 0);
+        // The browsing surface has a second row. The player keeps its single 52px row.
+        const tabs = (await channels.boundingBox())!;
+        expect(tabs.y).toBeCloseTo(53, 0);
+        expect(tabs.height).toBeCloseTo(44, 0);
+        expect(bar.height).toBeCloseTo(106, 0);
+        expect(bounds.y).toBeCloseTo(bar.y + bar.height, 0);
         expect(bounds.x).toBeCloseTo(0, 0);
         expect(bounds.width).toBeCloseTo(viewport.width, 0);
     } else {

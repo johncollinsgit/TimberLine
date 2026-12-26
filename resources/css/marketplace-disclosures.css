@@ -12,7 +12,7 @@
     .mm-chooser .mc-options,
     .mh-main .ms-catalog :is(.ms-config, .ms-setting),
     .mh-main :is(.ma-agreement, .mf-dashboard, .mf-statement) details,
-    .community-page :is(.network-style, .studio-withdraw, .network-members, .friend-controls details, .network-circle .community-compose, .studio-authors + details),
+    .community-page :is(.network-style, .studio-withdraw, .network-members, .friend-controls details, .network-circle .community-compose:not(.story-report), .studio-authors + details),
     .community-page.network-circle :where(#discussion) + details,
     [data-maker-guide] .guide-options details
 ) > summary::after,

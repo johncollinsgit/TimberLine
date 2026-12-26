@@ -1,15 +1,23 @@
 @php
+    $circleProfile = $entry->relationLoaded('circlePerson') ? $entry->getRelation('circlePerson') : null;
+    $circleInfo = $entry->relationLoaded('circleContext') ? $entry->getRelation('circleContext') : null;
+    $inPrivateCircle = ($privateCircle ?? false) || $circleInfo?->visibility === 'private';
     $storyLikes = (int) $entry->likes_count;
     $storyComments = (int) $entry->replies_count;
     $storyUrl = route('marketplace.public.community.show', ['entry' => $entry->id, ...($storyPosition ?? [])]);
     $authorUrl = $entry->authorUrl($visitor ?? false);
     $personalByline = isset($profilePerson) && $entry->actor_kind === 'customer';
 @endphp
-<article class="community-entry{{ $entry->parent_id ? ' community-reply' : '' }}" id="community-{{ $entry->id }}" @if(isset($entry->story_context['video_ref'])) data-watch-card @endif>
+<article class="community-entry{{ $entry->parent_id ? ' community-reply' : '' }}" id="{{ !empty($homeCard) ? 'home-thread' : 'community' }}-{{ $entry->id }}" @if($inPrivateCircle) data-private-gallery @endif @if(isset($entry->story_context['video_ref'])) data-watch-card @endif>
     <header class="community-byline">
+        @if(!empty($homeCard) && $circleInfo)
+            @include('marketplace.partials.home-circle-byline', ['homeCircle' => $circleInfo, 'privateCircle' => $inPrivateCircle])
+        @else
         @if($authorUrl && !$personalByline)<a href="{{ $authorUrl }}" tabindex="-1" aria-hidden="true">@endif
         @if($personalByline)
             @include('marketplace.social.shopper-avatar', ['person'=>$profilePerson])
+        @elseif($circleProfile?->public_portrait)
+            <img src="data:image/jpeg;base64,{{ $circleProfile->public_portrait }}" class="craft-avatar" alt="" loading="lazy">
         @elseif($entry->maker)
             @include('marketplace.partials.craft-avatar', ['maker' => $entry->maker])
         @elseif($entry->market?->image_url)
@@ -24,6 +32,7 @@
         @if($authorUrl && !$personalByline)
             <a class="community-author" href="{{ $authorUrl }}">{{ $entry->public_name }}</a>
         @else<strong>{{ $personalByline ? $name : $entry->public_name }}</strong>@endif
+        @if($circleProfile) @include('marketplace.social.circle-badges', ['person' => $circleProfile]) @endif
         @if($entry->parent_id)
             @if($entry->reply_to_id && $entry->question)
                 <a class="story-answer-source" href="{{ route('marketplace.public.community.permalink', $entry->reply_to_id) }}">to {{ $entry->question->public_name }}</a>
@@ -35,6 +44,7 @@
             </small>
         @endif
         </div>
+        @endif
         @if(!empty($profilePinned))<span class="sp-pin">Pinned</span>@endif
     </header>
     @if($entry->body && !$entry->story_context)
@@ -43,9 +53,13 @@
                 ? \App\Services\Marketplace\MakerUpdates::linkedBody($entry->body)
                 : [$entry->body, null, null];
         @endphp
-        @if($body)<p class="preserve-lines">{{ $body }}</p>@endif
+        @if(!empty($homeCard) && mb_strlen((string) $body) > 380)
+            <p class="preserve-lines">{{ Str::limit($body, 360, '…') }}</p>
+            <a class="text-link" href="{{ $storyUrl }}">Read full post</a>
+        @elseif($body)<p class="preserve-lines">{{ $body }}</p>@endif
         @if($link)<a class="text-link" href="{{ $link }}">{{ $label }}</a>@endif
     @endif
+    @include('marketplace.social.poll')
     @if($entry->photo)
         <a class="community-picture" data-photo-group="community" data-photo-entry="{{ route('marketplace.public.community.permalink', $entry->id) }}" data-photo-title="{{ $entry->public_name }}" href="{{ route('marketplace.public.community.photo', $entry->id) }}">
             <img class="community-photo" src="{{ route('marketplace.public.community.photo', $entry->id) }}" alt="{{ $entry->photo->alt }}" loading="lazy">
@@ -89,7 +103,9 @@
                 @include('marketplace.partials.story-action-icon', ['actionIcon' => 'comment'])
                 <span class="story-action-label">Comment</span><span data-comment-count data-count="{{ $storyComments }}">{{ number_format($storyComments) }}</span>
             </a>
+            @unless($inPrivateCircle)
             <details data-share-post class="story-share"><summary aria-label="Share post">@include('marketplace.partials.story-action-icon', ['actionIcon' => 'share'])<span class="story-action-label">Share</span></summary><div><label>Link<input type="url" readonly value="{{ route('marketplace.public.community.show', $entry->id) }}"></label><button type="button" hidden data-title="{{ $entry->public_name }}">Share link</button><small role="status"></small></div></details>
+            @endunless
         @endunless
         @if($entry->parent_id && session('opened_story_notice'))
             @include('marketplace.community.notice-back')

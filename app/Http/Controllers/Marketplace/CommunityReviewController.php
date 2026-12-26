@@ -9,7 +9,7 @@ use App\Models\Marketplace\CommunityPhoto;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\ProductReview;
-use App\Services\Marketplace\CommunityAuthors;
+use App\Services\Marketplace\CommunityPublishing;
 use App\Services\Marketplace\CommunityReports;
 use App\Services\Marketplace\MarketplaceNotifications;
 use Illuminate\Http\Request;
@@ -62,50 +62,20 @@ class CommunityReviewController extends Controller
         return response(base64_decode($photo->jpeg), 200, ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 
-    public function decide(Request $request, int $entry, CommunityAuthors $authors, MarketplaceNotifications $notifications)
+    public function decide(Request $request, int $entry, CommunityPublishing $publishing, MarketplaceNotifications $notifications)
     {
         $action = $request->validate(['action' => 'required|in:approve,reject,hide,dismiss,feature,unfeature'])['action'];
-        DB::transaction(function () use ($request, $entry, $action, $authors, $notifications): void {
+        DB::transaction(function () use ($request, $entry, $action, $publishing, $notifications): void {
             $item = CommunityEntry::lockForUpdate()->findOrFail($entry);
             if (in_array($action, ['approve', 'reject'], true)) {
                 abort_unless($request->integer('story_version') === ($item->story_context['version'] ?? 0), 409,
                     'The author edited this post. Refresh to review the latest version.');
                 abort_unless($item->status === 'pending', 409);
                 if ($action === 'approve') {
-                    app(\App\Services\Marketplace\StudioStories::class)->check($item);
-                    if ($item->video_id !== null) {
-                        abort_unless($item->video()->published()->where('revision', $item->video_revision)->exists(), 409, 'This video edition is no longer public.');
-                    }
-                    $owner = $item->identity()->where('active', true)->firstOrFail();
-                    $key = match ($item->actor_kind) {
-                        'customer' => 'customer', 'maker' => 'maker:'.$item->maker_id, 'market' => 'market:'.$item->market_id,
-                    };
-                    abort_unless($authors->choices($owner)->has($key), 409, 'The author no longer represents this page.');
-                    $circlePost = DB::table('marketplace_circle_posts')->where('entry_id', $item->id)->first();
-                    if ($circlePost) {
-                        $groups = app(\App\Services\Marketplace\MakerCircles::class);
-                        abort_unless($groups->circles()->where('id', $circlePost->circle_id)->exists()
-                            && $groups->seat($circlePost->circle_id, $item->actor_kind === 'customer' ? 'person' : 'maker', $item->maker_id ?? $item->identity_id)->where('status', 'member')->exists(), 409, 'The author is no longer a circle member.');
-                        if ($item->actor_kind === 'customer') {
-                            abort_unless(app(\App\Services\Marketplace\MakerCommunity::class)->names('person', [$item->identity_id])->isNotEmpty(), 409, 'The community profile is no longer public.');
-                        }
-                    }
-                    if ($item->parent_id && $item->video_id) {
-                        $parent = CommunityEntry::published($item->video_id)->whereNull('parent_id')->find($item->parent_id);
-                        abort_if(! $parent || ! $item->video->commentsEnabled() ||
-                            \App\Services\Marketplace\VideoComments::blocked($item->identity_id, $parent->identity_id), 409);
-                    } elseif ($item->parent_id) {
-                        $parent = CommunityEntry::visible()->whereNull('parent_id')->find($item->parent_id);
-                        abort_if(! $parent || \App\Services\Marketplace\VideoComments::blocked($item->identity_id, $parent->identity_id),
-                            409, 'The original post is unavailable.');
-                        if ($item->reply_to_id) {
-                            abort_unless(CommunityEntry::visible()->forParticipant($owner)
-                                ->where('parent_id', $item->parent_id)->whereNull('reply_to_id')
-                                ->lockForUpdate()->find($item->reply_to_id), 409, 'The comment is unavailable.');
-                        }
-                    }
+                    $publishing->publish($item, $request->user()->id);
+                } else {
+                    $item->update(['status' => 'rejected', 'published_at' => null, 'reviewed_by' => $request->user()->id]);
                 }
-                $item->update(['status' => $action === 'approve' ? 'published' : 'rejected', 'published_at' => $action === 'approve' ? now() : null, 'reviewed_by' => $request->user()->id]);
             } elseif ($action === 'hide' || $action === 'dismiss') {
                 abort_unless($item->status === 'published', 409);
                 if ($action === 'hide') {
@@ -121,14 +91,8 @@ class CommunityReviewController extends Controller
                 abort_if($action === 'feature' && ! $photo->feature_consented_at, 409, 'The owner has not granted permission to feature this photo.');
                 $photo->update(['featured_at' => $action === 'feature' ? ($photo->featured_at ?? now()) : null]);
             }
-            if (in_array($action, ['approve', 'reject', 'hide'], true)) {
+            if (in_array($action, ['reject', 'hide'], true)) {
                 $notifications->communityReviewed($item);
-                if ($action === 'approve') {
-                    $recommendation = DB::table('marketplace_circle_posts')->where('entry_id', $item->id)->whereNotNull('recommended_maker_id')->first();
-                    if ($recommendation) {
-                        app(\App\Services\Marketplace\MakerCommunity::class)->notify('maker', $recommendation->recommended_maker_id, 'recommendation', (string) $item->id, $item->id, 'A circle member recommended your shop.');
-                    }
-                }
             }
             Audit::create(['actor_user_id' => $request->user()->id, 'action' => 'community.'.$action, 'subject_id' => $item->id]);
         });

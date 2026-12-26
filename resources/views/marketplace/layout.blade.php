@@ -59,13 +59,23 @@
         ['Watch', '/watch', 'watch', ['marketplace.public.watch.show', 'marketplace.public.watch.live']],
         [($basketPreview ?? false) ? 'Community' : 'Stories', '/stories', 'stories', ['marketplace.public.market-feed', 'marketplace.public.community.*', 'marketplace.public.social.*']],
     ];
+    $socialHome = ($basketPreview ?? false) && View::getSection('page-class') === 'home-entry-page';
+    if ($socialHome) {
+        $primaryPages = [
+            ['Markets', '/markets', 'markets', []],
+            ['Makers', '/makers', 'makers', []],
+            ['Shop', '/shop', 'shop', []],
+            ['Community', '/stories', 'stories', []],
+            ['Watch', '/watch', 'watch', []],
+        ];
+    }
 @endphp
 <div class="market-masthead{{ request()->routeIs('marketplace.public.sell') ? ' market-masthead-sell' : '' }}">
 <header class="site-header">
     @include('marketplace.partials.mobile-navigation')
     <a class="wordmark" href="{{ $marketRoot }}/" aria-label="{{ $marketBrand::spoken().' home' }}">
         @if($basketPreview ?? false)
-            @include('marketplace.partials.basket-wordmark')
+            @include('marketplace.partials.basket-wordmark', ['compactLogo' => $socialHome])
         @else
         <picture>
             <source type="image/webp" media="(prefers-reduced-motion: no-preference)" srcset="/images/marketplace/tent-opening.webp">
@@ -80,7 +90,7 @@
         @foreach($primaryPages as [$label, $path, $route, $children])
             <a href="{{ $marketRoot }}{{ $path }}" @if($route === 'shop') class="market-shop-tab" @endif
                 @if(request()->routeIs('marketplace.public.'.$route)) aria-current="page" @elseif($children && request()->routeIs(...$children)) aria-current="location" @endif>
-                @include('marketplace.partials.header-icon', ['icon' => $route])
+                @unless($socialHome)@include('marketplace.partials.header-icon', ['icon' => $route])@endunless
                 {{ $label }}
             </a>
         @endforeach

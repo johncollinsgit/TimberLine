@@ -1,0 +1,27 @@
+/* Circle tools sit within the existing post and do not change the feed grid. */
+.mm-circle-roles{display:inline-flex;gap:4px;flex-wrap:wrap;vertical-align:middle;align-items:center}
+.mm-circle-roles .mm-circle-role{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:16px;font-size:12px;line-height:1.35;font-weight:600;color:#244d37;background:#e8f1e5;text-decoration:none}
+.mm-circle-roles .mm-circle-org{color:#884327;background:#faeddf}
+.mm-circle-roles svg{flex:none}
+.mm-poll-add{width:100%;min-width:0;border-block:1px solid #d5ded1}
+.mm-poll-add>summary{display:flex;gap:8px;align-items:center;list-style:none;cursor:pointer;min-height:44px;color:#244936;font-size:14px;font-weight:600}
+.mm-poll-add>summary::-webkit-details-marker{display:none}
+.mm-poll-add>summary svg:last-child{margin-left:auto}
+.mm-poll-add[open]>summary svg:last-child{transform:rotate(180deg)}
+.mm-poll-add fieldset,form[data-circle-poll] fieldset{display:grid;gap:7px;min-inline-size:0;border:none;padding:0;margin:0}
+.mm-poll-add fieldset{padding-block:8px 12px}
+.mm-poll-add fieldset legend{padding:0;font-size:14px;color:#4f6355}
+.mm-poll-add fieldset label{display:block;margin:0}
+.mm-poll-add fieldset input{font-size:16px;width:100%;min-height:44px}
+.mm-poll-add button{color:#864127;min-height:44px;background:transparent;border:none;justify-self:start}
+form[data-circle-poll]{display:grid;gap:6px;min-width:0;width:100%;margin:4px 0 0;scroll-margin-top:90px}
+form[data-circle-poll] button[data-option]{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:9px;min-width:0;min-height:46px;width:100%;padding:9px 12px;border:1px solid #c9d5c9;border-radius:13px;background:linear-gradient(90deg,#e7efdf var(--poll-width),transparent var(--poll-width));color:#1c392a;font:inherit;font-weight:500;font-size:15px;text-align:left;overflow-wrap:anywhere;cursor:pointer}
+form[data-circle-poll] button[data-option]:disabled{opacity:1;cursor:default}
+form[data-circle-poll] button[data-option][aria-pressed=true]{border-color:#29563e}
+form[data-circle-poll] [data-percent]{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+form[data-circle-poll] small{color:#506555;font-size:13px}
+form[data-circle-poll] [data-poll-note]:empty{display:none}
+form[data-circle-poll] [data-poll-note]{color:#284832;font-size:14px}
+form[data-circle-poll] .mm-poll-dot{display:grid;place-items:center;box-sizing:border-box;width:18px;height:18px;border-radius:50%;border:1px solid #718575}
+form[data-circle-poll] [aria-pressed=true] .mm-poll-dot{background:#215038;color:white;border-color:#215038}
+form[data-circle-poll] [aria-pressed=true] .mm-poll-dot::after{content:"";width:8px;height:4px;transform:translateY(-1px) rotate(-45deg);border-bottom:2px solid;border-left:2px solid}

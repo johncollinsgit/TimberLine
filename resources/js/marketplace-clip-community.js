@@ -234,7 +234,7 @@ document.addEventListener('submit', async event => {
         form.hidden = true;
         receipt.hidden = false;
         const notice = receipt.querySelector('[role=status]');
-        notice.textContent = data.status === 'published' ? 'Already published' : 'Sent for review';
+        notice.textContent = data.message || (data.status === 'published' ? 'Posted' : 'Sent for review');
         if (!dialog || dialog.open) notice.focus();
         dialog?.addEventListener('close', () => {
             receipt.hidden = true;

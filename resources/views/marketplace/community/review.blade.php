@@ -35,6 +35,13 @@
             @elseif($entry->body)
                 <p class="preserve-lines">{{ $entry->body }}</p>
             @endif
+            @php($choices = $entry->parent_id || $entry->video_id ? null : \App\Services\Marketplace\CirclePolls::options($entry))
+            @if($choices)
+                <ol aria-label="Poll choices">@foreach($choices as $option)<li>{{ $option }}</li>@endforeach</ol>
+            @endif
+            @if($entry->status === 'pending' && ($reason = \App\Services\Marketplace\CommunityPublishing::reason($entry, $entry->photo?->alt, $choices)))
+                <p><strong>Flagged for review</strong> · {{ $reason }}</p>
+            @endif
             @if($entry->photo)<img class="community-photo" src="{{ route('marketplace.operator.community.photo', $entry->id) }}" alt="{{ $entry->photo->alt }}" loading="lazy">@endif
             @if($entry->reported_at)<p>Reported for review · {{ $entry->report_reason }}</p>@endif
             <form method="post" class="inline-actions" action="{{ route('marketplace.operator.community.review', $entry->id) }}">

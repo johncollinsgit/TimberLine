@@ -10,10 +10,13 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Membership;
+use App\Services\Marketplace\CirclePolls;
 use App\Services\Marketplace\CommunityAuthors;
 use App\Services\Marketplace\CommunityPhotography;
 use App\Services\Marketplace\CommunityPhotos;
+use App\Services\Marketplace\CommunityPublishing;
 use App\Services\Marketplace\CommunityReports;
+use App\Services\Marketplace\MakerCircles;
 use App\Services\Marketplace\MakerUpdates;
 use App\Services\Marketplace\MarketCovers;
 use App\Services\Marketplace\MarketplaceAccess;
@@ -35,7 +38,13 @@ class CommunityController extends Controller
 
     private const CONTRIBUTIONS_PER_PAGE = 15;
 
-    public function __construct(private MarketplaceAccess $access, private CommunityAuthors $authors, private StudioStories $stories) {}
+    public function __construct(
+        private MarketplaceAccess $access,
+        private CommunityAuthors $authors,
+        private StudioStories $stories,
+        private MakerCircles $circles,
+        private CommunityPublishing $publishing,
+    ) {}
 
     public function index(Request $request, CommunityPhotography $photography)
     {
@@ -43,7 +52,7 @@ class CommunityController extends Controller
         $filters = $request->validate(['maker' => 'nullable|string|max:160', 'market' => 'nullable|string|max:160']);
         $maker = empty($filters['maker']) ? null : Maker::where('status', 'approved')->where('slug', $filters['maker'])->firstOrFail();
         $market = empty($filters['market']) ? null : Market::where('status', 'published')->where('slug', $filters['market'])->firstOrFail();
-        $posts = CommunityEntry::forFeed($viewer)->whereNull('parent_id')
+        $posts = CommunityEntry::forFeed($viewer)->circleAccess(null)->whereNull('parent_id')
             ->when($maker, fn ($q) => $q->where('maker_id', $maker->id))
             ->when($market, fn ($q) => $q->where('market_id', $market->id))
             ->orderByDesc('published_at')->orderByDesc('id')->paginate(12)->withQueryString();
@@ -83,17 +92,34 @@ class CommunityController extends Controller
         $top = TopComment::thread($post->id, $viewer);
 
         $respond = $viewer ? $request->old('reply_to_id', $request->query('respond')) : null;
-        $question = $respond && is_scalar($respond) ? CommunityEntry::visible()->forParticipant($viewer)
+        $question = $respond && is_scalar($respond) ? CommunityEntry::visible($viewer)->forParticipant($viewer)
             ->where('parent_id', $post->id)->whereNull('reply_to_id')->find((int) $respond) : null;
 
-        return view('marketplace.community.thread', [...compact('viewer', 'post', 'replies', 'top', 'position', 'question'), 'authors' => $viewer ? $this->authors->choices($viewer) : collect()]);
+        $circleId = $this->circles->circleForEntry($post);
+        $circle = $circleId ? $this->circles->readable($viewer)->where('id', $circleId)->firstOrFail() : null;
+        $privateCircle = $circle?->visibility === 'private';
+        $authors = $viewer ? $this->authors->choices($viewer) : collect();
+        $circleName = null;
+        if ($circle) {
+            $authors = $viewer && $this->canInteract($request, $circle, $viewer) ? $authors->only('customer') : collect();
+            $circleName = $viewer ? $this->circles->personalName($circleId, $viewer) ?? 'Market member' : null;
+        }
+
+        return response()->view('marketplace.community.thread', compact('viewer', 'post', 'replies', 'top', 'position', 'question', 'authors', 'circle', 'privateCircle', 'circleName'))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    private function canInteract(Request $request, object $circle, Identity $viewer): bool
+    {
+        return (! $circle->founder_identity_id || CommunityPublishing::verified($request, $viewer))
+            && $this->circles->canContribute($circle->id, $viewer);
     }
 
     public function permalink(Request $request, int $entry, MarketplaceFeed $feed)
     {
         $viewer = $this->access->identity($request);
         if (! $request->wantsJson()) {
-            $item = CommunityEntry::visible()->forParticipant($viewer)->find($entry);
+            $item = CommunityEntry::visible($viewer)->forParticipant($viewer)->find($entry);
 
             return $item ? $this->returnToEntry($item, $viewer) : $this->unavailable($viewer, $feed->returnPosition($request->query()));
         }
@@ -102,6 +128,10 @@ class CommunityController extends Controller
         // A picture attached to a reply keeps its own likes within its parent's thread.
         $photo = CommunityEntry::forFeed($viewer)->whereHas('photo')->findOrFail($entry);
         $thread = $photo->parent_id ?? $photo->id;
+        $circleId = $this->circles->circleForEntry($photo);
+        $circle = $circleId ? $this->circles->readable($viewer)->where('id', $circleId)->firstOrFail() : null;
+        $canReply = $viewer && (! $circle || $this->canInteract($request, $circle, $viewer));
+        $replyAs = $circleId && $canReply ? $this->circles->personalName($circleId, $viewer) : null;
         $caption = $photo->body;
         if (isset($photo->story_context['event'])) {
             $caption = $this->stories->storyNotice($photo, $this->stories->links($photo))['caption'] ?? $caption;
@@ -113,15 +143,16 @@ class CommunityController extends Controller
         return response()->json([
             'author' => $photo->public_name, 'authorUrl' => $photo->authorUrl(), 'caption' => $caption, 'date' => $photo->published_at?->toDateString(),
             'likes' => $photo->likes_count, 'liked' => (bool) $photo->viewer_likes,
-            'like' => $viewer && (! $photo->parent_id || $photo->identity_id !== $viewer->id || $photo->viewer_likes)
+            'like' => $canReply && (! $photo->parent_id || $photo->identity_id !== $viewer->id || $photo->viewer_likes)
                 ? route('marketplace.public.community.like', $photo->id) : null,
             'top' => $top, 'entry' => $photo->id,
-            'reply' => $viewer ? route('marketplace.public.community.reply', $thread) : null,
+            'replyAs' => $replyAs ?? 'Market member',
+            'reply' => $canReply ? route('marketplace.public.community.reply', $thread) : null,
             'thread' => route('marketplace.public.community.show', $thread).'#comments',
             'total' => $comments->total(), 'next' => $comments->nextPageUrl(),
             'comments' => $comments->getCollection()->map(fn (CommunityEntry $reply) => [
                 'id' => $reply->id, 'likes' => $reply->likes_count, 'liked' => (bool) $reply->viewer_likes,
-                'like' => $viewer && ($viewer->id !== $reply->identity_id || $reply->viewer_likes)
+                'like' => $canReply && ($viewer->id !== $reply->identity_id || $reply->viewer_likes)
                     ? route('marketplace.public.community.like', $reply->id) : null,
                 'answerTo' => $reply->question?->public_name,
                 'name' => $reply->public_name, 'authorUrl' => $reply->authorUrl(), 'text' => $reply->body ?: $reply->photo?->alt,
@@ -141,7 +172,7 @@ class CommunityController extends Controller
         if (! $item->parent_id) {
             return redirect()->route('marketplace.public.community.show', $item->id);
         }
-        $earlier = CommunityEntry::visible()->forParticipant($viewer)->where('parent_id', $item->parent_id)
+        $earlier = CommunityEntry::visible($viewer)->forParticipant($viewer)->where('parent_id', $item->parent_id)
             ->where(fn ($q) => $q->where('published_at', '<', $item->published_at)
                 ->orWhere(fn ($sameTime) => $sameTime->where('published_at', $item->published_at)->where('id', '<', $item->id)))->count();
 
@@ -163,7 +194,7 @@ class CommunityController extends Controller
         if ($entry->status === 'published') {
             $target = $this->returnToEntry($entry, $viewer);
         } else {
-            $newer = CommunityEntry::where('identity_id', $viewer->id)->where('id', '>', $entry->id)->count();
+            $newer = CommunityEntry::circleAccess($viewer)->where('identity_id', $viewer->id)->where('id', '>', $entry->id)->count();
             $target = redirect()->route('marketplace.public.community.mine', ['page' => 1 + intdiv($newer, self::CONTRIBUTIONS_PER_PAGE)])
                 ->withFragment('contribution-'.$entry->id);
         }
@@ -180,7 +211,9 @@ class CommunityController extends Controller
         if (! $viewer) {
             return MemberSession::orderSignIn('posts');
         }
-        $entries = CommunityEntry::where('identity_id', $viewer->id)->with('photo')->latest('id')->paginate(self::CONTRIBUTIONS_PER_PAGE);
+        $entries = CommunityEntry::circleAccess($viewer)->where('identity_id', $viewer->id)->with('photo')->latest('id')->paginate(self::CONTRIBUTIONS_PER_PAGE);
+        $privateThreads = DB::table('marketplace_circle_posts')->whereIn('entry_id', $entries->map(fn ($entry) => $entry->parent_id ?? $entry->id))
+            ->whereIn('circle_id', DB::table('marketplace_circles')->where('visibility', 'private')->select('id'))->pluck('entry_id')->flip();
 
         $actors = $this->authors->choices($viewer);
 
@@ -191,7 +224,7 @@ class CommunityController extends Controller
         $postIds = $published->whereNull('video_id')->modelKeys();
         $comments = $entries->getCollection()->whereNull('video_id')->where('status', 'pending')->whereNotNull('parent_id');
         $postIds = array_merge($postIds, $comments->pluck('parent_id')->all());
-        $posts = $postIds ? CommunityEntry::visible()->forParticipant($viewer)->whereKey($postIds)->pluck('id')->flip() : collect();
+        $posts = $postIds ? CommunityEntry::visible($viewer)->forParticipant($viewer)->whereKey($postIds)->pluck('id')->flip() : collect();
 
         $publicProfile = ShopperShowcase::enabled() ? DB::table('marketplace_social_people')->where('identity_id', $viewer->id)
             ->where('discoverable', true)->first(['showcase', 'spotlight_id', 'profile_revision']) : null;
@@ -201,7 +234,7 @@ class CommunityController extends Controller
             ->whereKey($postIds)->pluck('id')->flip() : collect();
         $profilePosts = $publicProfile ? ShopperShowcase::postIds($publicProfile) : [];
 
-        return view('marketplace.community.mine', compact('personal', 'publicProfile', 'profilePosts', 'linkedShops', 'viewer', 'entries', 'actors', 'discussions', 'posts'));
+        return view('marketplace.community.mine', compact('personal', 'publicProfile', 'profilePosts', 'linkedShops', 'viewer', 'entries', 'actors', 'discussions', 'posts', 'privateThreads'));
     }
 
     public function makerUpdate(Request $request, int $id, MakerUpdates $updates)
@@ -242,9 +275,10 @@ class CommunityController extends Controller
             return $this->receipt($item);
         }
         $request->validate(['video_ref' => 'prohibited']);
-        $this->submit($request, $photos, null, $context['footer']);
+        $item = $this->submit($request, $photos, null, $context['footer']);
 
-        return redirect()->route('marketplace.public.maker.dashboard', $id)->with('status', 'Update submitted for review.');
+        return redirect()->route('marketplace.public.maker.dashboard', $id)
+            ->with('status', $item->status === 'published' ? 'Posted' : 'Update submitted for review.');
     }
 
     public function organizerStory(Request $request, int $id)
@@ -279,23 +313,43 @@ class CommunityController extends Controller
     private function receipt(CommunityEntry $item)
     {
         return redirect()->route('marketplace.public.community.mine')
-            ->with('story_receipt', $item->id)->with('story_key', $item->request_key);
+            ->with('story_receipt', $item->id)->with('story_key', $item->request_key)
+            ->with('status', $item->status === 'published' ? 'Posted' : 'In review');
     }
 
     public function store(Request $request, CommunityPhotos $photos, ?int $entry = null)
     {
         $item = $this->submit($request, $photos, $entry);
+        $published = $item->status === 'published';
+        $status = $published ? 'Posted' : 'In review';
 
         if ($request->has('profile_owner')) {
-            return redirect()->route('marketplace.public.social.profile', ['person', $item->identity_id])
-                ->withFragment('posts')->with('profile_submitted', $item->id);
+            $destination = route('marketplace.public.social.profile', ['person', $item->identity_id]).'#posts';
+            $request->session()->flash('profile_submitted', $item->id);
+            $request->session()->flash('profile_status', $status);
+            $request->session()->flash('profile_post_key', $item->request_key);
+
+            return $request->wantsJson()
+                ? response()->json(['status' => $status, 'profile' => $destination], $published ? 200 : 202)->header('Cache-Control', 'private, no-store')
+                : redirect()->to($destination);
         }
 
-        if ($entry !== null && $request->wantsJson()) {
-            return response()->json(['status' => 'Submitted for review.'], 202);
+        if ($request->wantsJson()) {
+            return response()->json(['status' => $status, 'published' => $published,
+                'url' => $published ? route('marketplace.public.community.permalink', $item->id) : null,
+            ], $published ? 200 : 202)->header('Cache-Control', 'private, no-store');
         }
 
-        return redirect()->route('marketplace.public.community.mine')->with('status', 'Submitted for review.');
+        if ($published) {
+            if ($request->filled('circle_id')) {
+                return redirect()->route('marketplace.public.social.circle', $request->integer('circle_id'))
+                    ->withFragment('community-'.$item->id)->with('status', $status);
+            }
+
+            return $this->returnToEntry($item, $this->access->identity($request))->with('status', $status);
+        }
+
+        return redirect()->route('marketplace.public.community.mine')->with('status', $status);
     }
 
     private function submit(Request $request, CommunityPhotos $photos, ?int $entry, ?string $footer = null, ?array $story = null): CommunityEntry
@@ -317,6 +371,7 @@ class CommunityController extends Controller
             'photo' => $editing ? 'prohibited' : 'nullable|required_if:photo_expected,1|file|mimes:jpeg,jpg,png,webp|max:4096|dimensions:max_width=6000,max_height=6000',
             'alt' => 'nullable|required_with:photo|string|max:200', 'feature_consent' => 'sometimes|boolean',
         ], ['photo.required_if' => 'Reattach your photo or choose Skip photo.']);
+        $options = CirclePolls::validate($request, isset($data['circle_id']) && $entry === null ? (int) $data['circle_id'] : null);
         if ($footer) {
             $data['body'] = trim(($data['body'] ?? '')."\n\n".$footer);
             if (mb_strlen($data['body']) > 3000) {
@@ -325,7 +380,7 @@ class CommunityController extends Controller
         }
         $jpeg = $request->hasFile('photo') ? $photos->jpeg($request->file('photo')) : null;
 
-        return DB::transaction(function () use ($viewer, $entry, $data, $jpeg, $request, $story): CommunityEntry {
+        return DB::transaction(function () use ($viewer, $entry, $data, $jpeg, $request, $story, $options): CommunityEntry {
             $identity = Identity::where('active', true)->lockForUpdate()->findOrFail($viewer->id);
             $actor = $this->authors->choices($identity)->get($data['actor']);
             abort_unless($actor, 403);
@@ -346,16 +401,22 @@ class CommunityController extends Controller
             if (isset($data['edit_entry'])) {
                 return $this->stories->revise($identity, $actor, $data, $story);
             }
+            // Replies inherit the locked thread's audience. A client cannot move one to another circle.
+            $circleId = $data['circle_id'] ?? null;
+            if ($entry !== null) {
+                abort_if($circleId || ! empty($data['recommended_maker_id']), 422);
+                $root = CommunityEntry::visible($identity)->forParticipant($identity)->whereNull('parent_id')->lockForUpdate()->findOrFail($entry);
+                $circleId = $this->circles->circleForEntry($root);
+            }
             $circle = null;
-            if (! empty($data['circle_id'])) {
-                abort_if($entry !== null || $actor['kind'] === 'market', 422);
-                $groups = app(\App\Services\Marketplace\MakerCircles::class);
-                $circle = $groups->circles()->where('id', $data['circle_id'])->lockForUpdate()->firstOrFail();
-                $kind = $actor['kind'] === 'customer' ? 'person' : 'maker';
-                $actorId = $actor['maker_id'] ?? $viewer->id;
-                abort_unless($groups->seat($circle->id, $kind, $actorId)->where('status', 'member')->exists(), 403);
-                if ($kind === 'person') {
-                    $data['public_name'] = app(\App\Services\Marketplace\MakerCommunity::class)->names('person', [$viewer->id])->get($viewer->id) ?? abort(403);
+            if ($circleId) {
+                $circle = $this->circles->circles($identity)->where('id', $circleId)->lockForUpdate()->firstOrFail();
+                abort_if($circle->founder_identity_id && ! CommunityPublishing::verified($request, $identity), 403);
+                abort_unless($actor['kind'] !== 'market' && $this->publishing->canPostIn($circle, $identity, $actor['maker_id'], $entry === null), 403);
+                abort_if($circle->visibility === 'private' && $request->boolean('feature_consent'), 422);
+                if ($actor['kind'] === 'customer') {
+                    $data['public_name'] = $this->circles->personalName($circleId, $identity)
+                        ?? ($entry === null ? abort(403) : 'Market member');
                 }
                 if (! empty($data['recommended_maker_id'])) {
                     abort_unless(filled($data['body'] ?? null) && $jpeg !== null, 422, 'Include a photo and explain your recommendation.');
@@ -368,11 +429,8 @@ class CommunityController extends Controller
             if ($entry === null && ! $circle && $actor['kind'] === 'customer' && ! config('marketplace.customer_posts')) {
                 throw ValidationException::withMessages(['actor' => 'For now, public posts come from approved makers and market organizers. You can still comment on their stories.']);
             }
-            if ($entry !== null) {
-                CommunityEntry::visible()->forParticipant($viewer)->whereNull('parent_id')->lockForUpdate()->findOrFail($entry);
-            }
             $answerTo = isset($data['reply_to_id']) ? (int) $data['reply_to_id'] : null;
-            if ($answerTo && ! CommunityEntry::visible()->forParticipant($viewer)->where('parent_id', $entry)
+            if ($answerTo && ! CommunityEntry::visible($identity)->forParticipant($identity)->where('parent_id', $entry)
                 ->whereNull('reply_to_id')->lockForUpdate()->find($answerTo)) {
                 throw ValidationException::withMessages(['reply_to_id' => 'That comment is unavailable. Choose another comment or cancel the reply.']);
             }
@@ -388,12 +446,22 @@ class CommunityController extends Controller
             // A retry belongs to one author, surface and submission. Never redirect a new post to another shop's receipt.
             abort_unless($item->maker_id === $actor['maker_id'] && $item->market_id === $actor['market_id']
                 && $item->actor_kind === $actor['kind'] && $item->parent_id === $entry && ! $item->video_id, 409);
-            if (($entry !== null || isset($data['profile_owner'])) && ! $item->wasRecentlyCreated) {
+            if (! $item->wasRecentlyCreated) {
+                abort_unless(in_array($item->status, ['published', 'pending'], true), 409, 'This contribution is no longer available.');
+                if ($entry === null) {
+                    $mapping = DB::table('marketplace_circle_posts')->where('entry_id', $item->id)->first();
+                    abort_unless($mapping?->circle_id === $circle?->id
+                        && (int) $mapping?->recommended_maker_id === (int) ($data['recommended_maker_id'] ?? 0)
+                        && (! $circle || CirclePolls::options($item) === $options), 409, 'This draft was already submitted. Check your posts.');
+                }
+            }
+            if (! $item->wasRecentlyCreated && ! $story && ! $item->story_context) {
                 $photo = CommunityPhoto::find($item->id);
-                if ($item->body !== ($data['body'] ?? null) || $photo?->jpeg !== $jpeg
-                    || ($photo && $photo->alt !== ($data['alt'] ?? null))
-                    || ($actor['kind'] === 'customer' && $item->public_name !== ($data['public_name'] ?? 'Market member'))
-                    || $item->status === 'withdrawn') {
+                // Older standalone forms can retry after the browser has cleared the file input.
+                $checkPhoto = $jpeg !== null || $entry !== null || $circle || isset($data['profile_owner']);
+                if ($item->body !== ($data['body'] ?? null)
+                    || ($checkPhoto && ($photo?->jpeg !== $jpeg || ($photo && $photo->alt !== ($data['alt'] ?? null))))
+                    || ($actor['kind'] === 'customer' && $item->public_name !== ($data['public_name'] ?? 'Market member'))) {
                     // Preserve edits on validation, but never reuse a consumed submission key.
                     $request->request->remove('request_key');
                     throw ValidationException::withMessages(['request_key' => $entry === null
@@ -417,13 +485,15 @@ class CommunityController extends Controller
             if ($story && $item->wasRecentlyCreated) {
                 $this->stories->check($item);
             }
-            if ($circle && $item->wasRecentlyCreated) {
+            if ($circle && $entry === null && $item->wasRecentlyCreated) {
                 DB::table('marketplace_circle_posts')->insert(['entry_id' => $item->id, 'circle_id' => $circle->id, 'recommended_maker_id' => $data['recommended_maker_id'] ?? null]);
+                CirclePolls::attach($item, $options);
             }
             if ($jpeg !== null && $item->wasRecentlyCreated) {
                 CommunityPhoto::create(['entry_id' => $item->id, 'jpeg' => $jpeg, 'alt' => $data['alt'],
                     'feature_consented_at' => $request->boolean('feature_consent') ? now() : null]);
             }
+            $this->publishing->consider($request, $identity, $item, $jpeg !== null ? $data['alt'] : null, $options);
 
             return $item;
         }, 3);
@@ -435,8 +505,12 @@ class CommunityController extends Controller
         abort_unless($viewer, 403);
         $request->validate(['liked' => 'required|boolean']);
         $liked = $request->boolean('liked');
-        $item = DB::transaction(function () use ($viewer, $entry, $liked, $notifications) {
-            $item = CommunityEntry::visible()->forParticipant($viewer)->lockForUpdate()->findOrFail($entry);
+        $item = DB::transaction(function () use ($request, $viewer, $entry, $liked, $notifications) {
+            $item = CommunityEntry::visible($viewer)->forParticipant($viewer)->lockForUpdate()->findOrFail($entry);
+            if ($circleId = $this->circles->circleForEntry($item)) {
+                $circle = $this->circles->circles($viewer)->where('id', $circleId)->lockForUpdate()->firstOrFail();
+                abort_unless($this->canInteract($request, $circle, $viewer), 403);
+            }
             if ($liked && $item->parent_id) {
                 abort_if($viewer->id === $item->identity_id, 403);
             }
@@ -464,7 +538,7 @@ class CommunityController extends Controller
     {
         $viewer = $this->access->identity($request) ?? abort(403);
         $reason = $reports->reason($request);
-        $item = CommunityEntry::visible()->forParticipant($viewer)->findOrFail($entry);
+        $item = CommunityEntry::visible($viewer)->forParticipant($viewer)->findOrFail($entry);
         CommunityEntry::whereKey($item->id)->where('status', 'published')->whereNull('reported_at')->update(['reported_at' => now(), 'report_reason' => $reason]);
 
         return $this->returnToEntry($item, $viewer)->with('status', 'Sent to the marketplace team for review.');
@@ -475,7 +549,7 @@ class CommunityController extends Controller
         $viewer = $this->access->identity($request);
         abort_unless($viewer, 403);
         DB::transaction(function () use ($viewer, $entry): void {
-            $item = CommunityEntry::where('identity_id', $viewer->id)->lockForUpdate()->findOrFail($entry);
+            $item = CommunityEntry::circleAccess($viewer)->where('identity_id', $viewer->id)->lockForUpdate()->findOrFail($entry);
             $item->update(['status' => 'withdrawn']);
             $item->photo()->update(['featured_at' => null, 'feature_consented_at' => null]);
         });
@@ -489,7 +563,7 @@ class CommunityController extends Controller
         abort_unless($viewer, 403);
         $request->validate(['allowed' => 'required|boolean']);
         DB::transaction(function () use ($viewer, $entry, $request): void {
-            $item = CommunityEntry::where('identity_id', $viewer->id)->whereIn('status', ['pending', 'published'])->lockForUpdate()->findOrFail($entry);
+            $item = CommunityEntry::circleAccess(null)->where('identity_id', $viewer->id)->whereIn('status', ['pending', 'published'])->lockForUpdate()->findOrFail($entry);
             $photo = $item->photo()->lockForUpdate()->firstOrFail();
             if ($request->boolean('allowed')) {
                 $photo->feature_consented_at ??= now();
@@ -506,8 +580,8 @@ class CommunityController extends Controller
     public function photo(Request $request, int $entry)
     {
         $viewer = $this->access->identity($request);
-        $item = CommunityEntry::findOrFail($entry);
-        abort_unless($viewer?->id === $item->identity_id || CommunityEntry::visible()->forParticipant($viewer)->whereKey($entry)->exists(), 404);
+        $item = CommunityEntry::circleAccess($viewer)->findOrFail($entry);
+        abort_unless($viewer?->id === $item->identity_id || CommunityEntry::visible($viewer)->forParticipant($viewer)->whereKey($entry)->exists(), 404);
         $photo = CommunityPhoto::findOrFail($entry);
 
         return response(base64_decode($photo->jpeg), 200, ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);

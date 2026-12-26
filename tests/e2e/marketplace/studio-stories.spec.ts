@@ -39,9 +39,16 @@ test('photo validation, removal, journal recovery and a reachable review button'
     await form.getByLabel('Journal title').fill('At the wheel');
     await form.getByLabel('Your update').fill('Bowls by the dozen.');
     await form.getByLabel('Link a market').selectOption({index:1});
+    await expect(form.locator('[data-market-label]')).toContainText('Booth B4');
     const product = form.locator('[data-pick-product]');
-    await product.click();
-    await page.getByRole('dialog').getByRole('button', {name:/Test market mug/}).click();
+    // The mobile viewport shifts when the journal keyboard closes and the booth label appears.
+    await form.getByLabel('Your update').blur();
+    await product.scrollIntoViewIfNeeded();
+    if (isMobile) await product.tap();
+    else await product.click();
+    const picker = page.getByRole('dialog', {name:'Link a product'});
+    await expect(picker).toBeVisible();
+    await picker.getByRole('button', {name:/Test market mug/}).click();
     await expect(product).toContainText('Test market mug');
     await page.reload();
     await expect(form.getByText('Draft restored.')).toBeVisible();

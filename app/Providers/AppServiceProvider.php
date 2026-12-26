@@ -91,6 +91,57 @@ class AppServiceProvider extends ServiceProvider
         \App\Models\Trajectory\Transaction::observe(\App\Observers\TrajectoryExpenseObserver::class);
         \App\Models\TeamOperationRecord::observe(\App\Observers\TeamSearchObserver::class);
         \Illuminate\Support\Facades\RateLimiter::for('team-search', fn ($request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(240)->by((string) $request->user()?->id.':'.(string) $request->attributes->get('current_tenant')?->id));
+        // The marketplace has its own session, separate from the staff guard.
+        // Laravel's unnamed throttles would share one counter and one expiry
+        // across unrelated actions and everyone using the same market Wi-Fi.
+        foreach ([
+            'mm-community-entry' => [12, 1], // Posts and replies, including Watch.
+            'mm-poll-vote' => [45, 1],
+            'mm-community-like' => [90, 1],
+            'mm-community-report' => [12, 60],
+            'mm-social-report' => [6, 60],
+            'mm-profile-post' => [30, 1],
+            'mm-social-settings' => [30, 1],
+            'mm-social-friend' => [30, 1],
+            'mm-circle-members' => [30, 1],
+            'mm-circle-moderation' => [30, 1],
+        ] as $action => [$attempts, $minutes]) {
+            RateLimiter::for($action, static function (Request $request) use ($action, $attempts, $minutes) {
+                $identity = $request->session()->get('marketplace_identity');
+                $limit = Limit::perMinutes($minutes, $attempts)->by($identity ? 'member:'.$identity : 'ip:'.$request->ip());
+                if ($action !== 'mm-circle-members') {
+                    return $limit;
+                }
+
+                return $limit->response(static function (Request $request, array $headers) {
+                    $seconds = max(1, (int) $headers['Retry-After']);
+                    $message = 'Please try your circle change again in '.$seconds.' '.str('second')->plural($seconds).'.';
+
+                    return $request->expectsJson()
+                        ? response()->json(['message' => $message], 429, $headers)
+                        : redirect()->route('marketplace.public.social.circle', ['id' => $request->route('id')])
+                            ->withErrors(['membership' => $message])->withHeaders($headers);
+                });
+            });
+        }
+
+        // At a market many members can share Wi-Fi. Joining or updating a
+        // profile must never spend a founder's Circle creation allowance.
+        RateLimiter::for('marketplace-circle-create', function (Request $request) {
+            $identity = $request->session()->get('marketplace_identity');
+
+            return Limit::perHour(5)->by($identity ? 'member:'.$identity : 'ip:'.$request->ip())
+                ->response(function (Request $request, array $headers) {
+                    $minutes = max(1, (int) ceil($headers['Retry-After'] / 60));
+                    $message = 'Try creating another circle in '.$minutes.' '.str('minute')->plural($minutes).'.';
+
+                    return $request->expectsJson()
+                        ? response()->json(['message' => $message], 429, $headers)
+                        : redirect()->route('marketplace.public.social.hub', ['create_circle' => 1])
+                            ->withFragment('circles')->withInput($request->only('name', 'introduction', 'visibility'))
+                            ->withErrors(['circle_profile' => $message])->withHeaders($headers);
+                });
+        });
         RateLimiter::for('marketplace-password', fn (Request $request) => [
             Limit::perMinute(20)->by('ip:'.$request->ip()),
             Limit::perMinutes(10, 10)->by('email:'.hash('sha256', strtolower(trim(is_string($request->input('email')) ? $request->input('email') : '')))),

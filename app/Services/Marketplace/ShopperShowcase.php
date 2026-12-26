@@ -50,32 +50,40 @@ final class ShopperShowcase
             return collect();
         }
 
-        $makers = Membership::where(['identity_id' => $target, 'active' => true, 'role' => 'owner'])
+        $verified = self::verifiedRoles([$target], $viewer)->get($target, collect());
+
+        return $selected === null ? $verified : $verified->only($selected);
+    }
+
+    /** Group verified assignments by person, retaining the original membership keys. */
+    public static function verifiedRoles(array $ids, ?Identity $viewer): Collection
+    {
+        $makers = Membership::whereIn('identity_id', $ids)->where(['active' => true, 'role' => 'owner'])
             ->whereHas('identity', fn ($q) => $q->where('active', true))
             ->when($viewer, fn ($q) => $q->whereNotIn('maker_id', app(MakerCommunity::class)->blockedShops($viewer)))
             ->whereHas('maker', fn ($q) => $q->where('status', 'approved'))
             ->with(['maker' => fn ($q) => $q->where('status', 'approved')->select('id', 'slug', 'name')])
-            ->get(['id', 'maker_id'])->filter(fn ($membership) => $membership->maker)
+            ->get(['id', 'identity_id', 'maker_id'])->filter(fn ($membership) => $membership->maker)
             ->mapWithKeys(fn ($membership) => ['maker:'.$membership->id => [
-                'maker_id' => $membership->maker->id, 'market_id' => null,
+                'identity_id' => $membership->identity_id, 'maker_id' => $membership->maker->id, 'market_id' => null,
                 'role' => 'Maker', 'name' => $membership->maker->name,
                 'url' => route('marketplace.public.maker', $membership->maker->slug),
             ]]);
         $published = fn ($q) => $q->where('status', 'published')->whereNull('superseded_by_market_id');
-        $organizers = MarketOrganizer::where(['identity_id' => $target, 'status' => 'approved'])
+        $organizers = MarketOrganizer::whereIn('identity_id', $ids)->where(['status' => 'approved'])
             ->whereHas('identity', fn ($q) => $q->where('active', true))
             ->whereHas('market', $published)
             ->with(['market' => fn ($q) => $published($q)->select('id', 'slug', 'name', 'starts_at', 'timezone')])
-            ->get(['id', 'market_id'])->filter(fn ($assignment) => $assignment->market)
+            ->get(['id', 'identity_id', 'market_id'])->filter(fn ($assignment) => $assignment->market)
             ->sortByDesc('market.starts_at')->mapWithKeys(fn ($assignment) => ['market:'.$assignment->id => [
-                'maker_id' => null, 'market_id' => $assignment->market->id,
+                'identity_id' => $assignment->identity_id, 'maker_id' => null, 'market_id' => $assignment->market->id,
                 'role' => 'Organizer team',
                 'name' => $assignment->market->name.' · '.$assignment->market->starts_at->timezone($assignment->market->timezone)->format('M j, Y'),
                 'url' => route('marketplace.public.markets.show', $assignment->market->slug),
             ]]);
-        $verified = $makers->union($organizers);
 
-        return $selected === null ? $verified : $verified->only($selected);
+        return $makers->union($organizers)->groupBy('identity_id', preserveKeys: true)
+            ->map(fn ($roles) => $roles->map(fn ($role) => array_diff_key($role, ['identity_id' => true])));
     }
 
     public static function selection(Identity $member, array $data): string

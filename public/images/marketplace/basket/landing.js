@@ -13,15 +13,15 @@
         discover.hidden = showStudio;
         saturdays.hidden = !showStudio;
         next.querySelector('span').textContent = showStudio ? '2 / 2' : '1 / 2';
-        next.setAttribute('aria-label', showStudio ? 'Show Find markets' : 'Show Find us between Saturdays');
+        next.setAttribute('aria-label', showStudio ? 'Show Social media, made neighborly' : 'Show Find us between Saturdays');
         status.textContent = showStudio
             ? '2 of 2. Find us between Saturdays.'
-            : '1 of 2. Find markets. Discover makers. Shop small.';
+            : '1 of 2. Social media, made neighborly.';
     }
 
     next.addEventListener('click', changeSlide);
     banner.addEventListener('keydown', event => {
-        if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+        if (event.altKey || event.ctrlKey || event.metaKey || event.repeat || event.target.closest('.mb-search-row')) return;
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
         event.preventDefault();
         changeSlide();

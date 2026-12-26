@@ -68,6 +68,7 @@ function mountStoryAnswers() {
     const actor = form.elements.actor;
     const personal = form.querySelector('[data-personal-name]');
     const showName = () => {
+        if (!personal) return;
         personal.hidden = actor.value !== 'customer';
         personal.querySelector('input').disabled = personal.hidden;
         if (personal.hidden) personal.open = false;

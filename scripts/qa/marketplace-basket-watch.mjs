@@ -1,4 +1,4 @@
-// Build Vite and run BasketWatchTest, VideoCommentsTest and CommunityTest with BASKET_PREVIEW_FIXTURES=1 first.
+// Build Vite and run BasketLandingTest, BasketWatchTest, VideoCommentsTest and CommunityTest with BASKET_PREVIEW_FIXTURES=1 first.
 // WebKit's native decoder requests byte ranges outside the browser route interceptor.
 // Serve only the small repository test movie on an ephemeral loopback port.
 import {chromium, webkit} from '@playwright/test';
@@ -11,7 +11,7 @@ const assets = resolve('public');
 const html = name => readFileSync('storage/framework/testing/basket-review/' + name + '.html', 'utf8');
 const routes = new Map([
     ['/watch', html('watch')], ['/watch/1', html('watch-long')], ['/watch/2', html('watch-short')],
-    ['/stories', html('watch-community')],
+    ['/stories', html('watch-community')], ['/', html('clip-home')], ['/watch/live', html('watch-live')],
 ]);
 const playing = page => page.waitForFunction(() => [...document.querySelectorAll('video[data-watch-player]')]
     .some(video => !video.paused && video.currentTime > 0));
@@ -1181,9 +1181,27 @@ for (const engine of [chromium, webkit]) {
             await page.waitForFunction(() => document.querySelector('.cinema-lead [data-video-views]')?.textContent.includes('1 view'));
             assert.equal(plays, 1);
             if (mode === 'muted') {
+                const channels = page.getByRole('navigation', {name:'Video channels'});
+                await channels.getByRole('link', {name:'Live'}).click();
+                await page.waitForURL(origin + '/watch/live');
+                assert.equal(await channels.locator('[aria-current=page]').innerText(), 'Live');
+                for (const width of [320, 390, 768, 1024, 1440]) {
+                    await page.setViewportSize({width, height:width < 500 ? 780 : 940});
+                    await page.evaluate(() => document.fonts.ready);
+                    const areas = await channels.locator('a').evaluateAll(items => items.map(el => el.getBoundingClientRect().toJSON()));
+                    assert.equal(areas.length, 3);
+                    assert.ok(areas.every((a,i) => a.x >= 0 && a.right <= width && a.height >= 44 && (!i || a.x >= areas[i-1].right)));
+                    await page.locator('.cinema-library > summary').click();
+                    await page.locator('.cinema-library [data-watch-tools]').waitFor();
+                    await page.locator('.cinema-library > summary').click();
+                }
+                await page.setViewportSize({width:390, height:740});
+                await channels.getByRole('link', {name:'Watch'}).click();
+                await page.waitForURL(origin + '/watch');
                 for (const [source, id, selector] of [
                     ['/watch', 'watch-card-1', '.watch-open'], ['/watch', 'watch-card-2', '.cinema-frame'],
                     ['/stories', 'post-video-1', '.post-clip'], ['/stories', 'post-video-2', '.post-clip'],
+                    ['/', 'home-feature-2', null],
                 ]) {
                     await page.goto(origin + source);
                     const card = page.locator('#' + id);
@@ -1192,10 +1210,10 @@ for (const engine of [chromium, webkit]) {
                         node.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'});
                     });
                     const before = await card.boundingBox();
-                    await card.locator(selector).click();
+                    await (selector ? card.locator(selector) : card).click();
                     const back = page.locator('[data-watch-back]');
                     await back.waitFor();
-                    const label = source === '/watch' ? 'Back to Watch' : 'Back to Community';
+                    const label = source === '/' ? 'Back to Home' : source === '/watch' ? 'Back to Watch' : 'Back to Community';
                     await page.waitForFunction(value => document.querySelector('[data-watch-back]')?.getAttribute('aria-label') === value, label);
                     if (id.endsWith('-2')) {
                         await playing(page);

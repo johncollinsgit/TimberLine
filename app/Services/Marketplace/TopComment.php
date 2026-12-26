@@ -10,7 +10,7 @@ final class TopComment
 {
     public static function thread(int $post, ?Identity $viewer = null): ?int
     {
-        return self::winner(CommunityEntry::visible()->where('parent_id', $post)->whereNull('reply_to_id'), $viewer);
+        return self::winner(CommunityEntry::visible($viewer)->where('parent_id', $post)->whereNull('reply_to_id'), $viewer);
     }
 
     public static function video(int $video, int $revision, ?Identity $viewer = null): ?int

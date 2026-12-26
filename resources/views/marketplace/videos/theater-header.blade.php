@@ -14,8 +14,19 @@
             </picture>
             @endif
         </a>
-        <a href="{{ route('marketplace.public.watch') }}" class="cinema-label">Watch</a>
+        @if($backToWatch ?? false)
+            <a href="{{ route('marketplace.public.watch') }}" class="cinema-label">Watch</a>
+        @endif
     </div>
+    @unless($backToWatch ?? false)
+        <nav class="cinema-destinations" aria-label="Video channels">
+            @foreach(['watch' => ['watch', 'Watch'], 'watch.clips' => ['shorts', 'Clips'], 'watch.live' => ['broadcast', 'Live']] as $destination => [$symbol, $label])
+                <a href="{{ route('marketplace.public.'.$destination) }}" @if(request()->routeIs('marketplace.public.'.$destination)) aria-current="page" @endif>
+                    @include('marketplace.videos.theater-icon', ['icon' => $symbol]) {{ $label }}
+                </a>
+            @endforeach
+        </nav>
+    @endunless
     <form action="{{ route('marketplace.public.watch') }}" role="search" class="cinema-search">
         <input type="search" name="q" aria-label="Search videos and makers" placeholder="Search videos and makers" maxlength="120" value="{{ $filters['q'] ?? '' }}">
         <button aria-label="Submit search">@include('marketplace.videos.theater-icon', ['icon' => 'search'])</button>
@@ -33,10 +44,14 @@
             <div class="cinema-drawer">
                 @include('marketplace.videos.library')
                 <nav aria-label="Browse videos" class="cinema-browse">
-                    <a href="{{ route('marketplace.public.watch') }}" @if(request()->routeIs('marketplace.public.watch') && !request()->query()) aria-current="page" @endif>Watch</a>
+                    @if($backToWatch ?? false)<a href="{{ route('marketplace.public.watch') }}">Watch</a>@endif
                     <a href="{{ route('marketplace.public.watch', ['format'=>'long']) }}">Long videos</a>
-                    <a href="{{ route('marketplace.public.watch.clips') }}">Clips</a>
-                    <a href="{{ route('marketplace.public.watch.live') }}">Watch live</a>
+                    @if($backToWatch ?? false)
+                        <a href="{{ route('marketplace.public.watch.clips') }}">Clips</a>
+                        <a href="{{ route('marketplace.public.watch.live') }}">Watch live</a>
+                    @else
+                        <a href="{{ route('marketplace.public.stories') }}">Community</a>
+                    @endif
                 </nav>
             </div>
         </details>

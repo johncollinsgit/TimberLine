@@ -1,14 +1,15 @@
 @extends('marketplace.layout')
-@section('title', ($basketPreview ?? false) ? 'Find markets. Discover makers. Shop small.' : 'Find us between Saturdays')
+@section('title', ($basketPreview ?? false) ? ($term !== '' ? 'Search' : ($identity ? 'Your community' : 'Social media, made neighborly.')) : 'Find us between Saturdays')
 @section('page-class', 'home-entry-page')
 @unless($basketPreview ?? false)
 @section('hide-footer', true)
 @endunless
 @push('head')
     @if($basketPreview ?? false)
-        <link rel="stylesheet" href="/images/marketplace/basket/landing.css?v=2">
+        <link rel="stylesheet" href="/images/marketplace/basket/landing.css?v=3">
         @if($term === '')
-            <script src="/images/marketplace/basket/landing.js" defer></script>
+            <link rel="preload" as="image" href="/images/marketplace/welcome/makers-meadow.webp" fetchpriority="high">
+            @unless($identity)<script src="/images/marketplace/basket/landing.js?v=3" defer></script>@endunless
         @endif
     @endif
     <script>
@@ -24,7 +25,7 @@
     @endsection
 @endunless
 @section('content')
-<div class="home-choices" data-home-choices>
+<div class="home-choices" data-home-choices @if($basketPreview ?? false) data-watch-home @endif>
     @if($basketPreview ?? false)
         @include('marketplace.partials.basket-landing')
     @else

@@ -72,6 +72,7 @@ function updateSheet() {
     get('.mg-comments').hidden = !comments;
     get('.mg-more').hidden = !comments || !data?.next;
     form.hidden = !comments || !data?.reply;
+    form.querySelector('label').textContent = 'Comment as ' + (data?.replyAs || 'Market member');
     if (!comments) return;
     const list = get('.mg-comments');
     list.replaceChildren();
@@ -144,7 +145,11 @@ async function request(url, body, signal) {
     }
     const response = await fetch(url, { method: body ? 'POST' : 'GET', credentials: 'same-origin',
         body: body ? JSON.stringify(body) : undefined, headers, signal, cache: 'no-store', redirect: 'error' });
-    if (!response.ok) throw new Error(response.status === 419 ? 'Refresh to continue.' : 'Please try again.');
+    if (!response.ok) {
+        const error = new Error('Unable to complete this request.');
+        error.status = response.status;
+        throw error;
+    }
     return response.json();
 }
 function reactions(item) {
@@ -213,13 +218,19 @@ form.onsubmit = async event => {
     form.querySelector('button').disabled = true;
     try {
         const result = await request(item.data.reply, { request_key: draft.key, actor: 'customer', body: draft.body.trim() });
+        if (!result.status || typeof result.status !== 'string') throw new Error('Unconfirmed comment.');
         if (drafts.get(item.entry) === draft) {
             drafts.delete(item.entry);
             if (current?.entry === item.entry) input.value = '';
         }
-        if (current === item) message(result.status);
-    } catch {
-        if (current === item) message('Your comment was not confirmed. Please try again.');
+        if (current === item) {
+            message(result.status);
+            if (result.published) await loadDiscussion(item);
+        }
+    } catch (error) {
+        if (current === item) message([401, 403, 419].includes(error.status)
+            ? 'Copy your comment and sign in again to continue.'
+            : 'Your comment was not confirmed. Please try again.');
     } finally {
         draft.sending = false;
         if (current?.entry === item.entry) form.querySelector('button').disabled = false;

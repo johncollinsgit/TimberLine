@@ -3,6 +3,14 @@
 declare(strict_types=1);
 
 return [
+    '2026_12_26_100000_add_marketplace_personal_circles.php' => [
+        'test' => 'tests/Integration/MarketplaceCirclesMySqlRecoveryTest.php',
+        'scenarios' => ['Resume after changing the founder column and adding visibility while retaining memberships, removals and private choices.'],
+    ],
+    '2026_12_26_100100_add_marketplace_circle_polls.php' => [
+        'test' => 'tests/Integration/MarketplaceCirclePollsMySqlRecoveryTest.php',
+        'scenarios' => ['Resume after adding choices but before creating votes. Preserve options and one ballot per person on replay.'],
+    ],
     '2026_12_21_030000_create_marketplace_product_reviews.php' => [
         'test' => 'tests/Integration/MarketplaceReviewMySqlRecoveryTest.php',
         'scenarios' => ['Review retained before report table creation', 'Review and report retained before migration bookkeeping'],

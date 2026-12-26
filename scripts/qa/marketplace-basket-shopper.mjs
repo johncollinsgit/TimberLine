@@ -122,11 +122,11 @@ async function check(browser, width) {
 }
 
 // A layout can pass a horizontal overflow check while squeezing the whole feed into a sliver.
-async function ownerPage(browser, options = {}) {
+async function ownerPage(browser, options = {}, markup = owner) {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', ...options });
     await page.route('**/*', route => {
         const url = new URL(route.request().url());
-        if (route.request().isNavigationRequest()) return route.fulfill({contentType: 'text/html; charset=UTF-8', body: owner});
+        if (route.request().isNavigationRequest()) return route.fulfill({contentType: 'text/html; charset=UTF-8', body: markup});
         const file = resolve(assets, '.' + url.pathname);
         if (url.origin === 'https://circle.test' && file.startsWith(assets + sep) && statSync(file, {throwIfNoEntry:false})?.isFile()) {
             return route.fulfill({path:file});
@@ -190,12 +190,81 @@ async function composer(browser, touch) {
     await page.close();
 }
 
+// Exercise the actual redirect from New post on Home. A fragment can move
+// focus back to the page after the modal has already opened.
+async function fromHome(browser, touch) {
+    const { url, html } = JSON.parse(readFileSync('storage/framework/testing/basket-review/shopper-compose.json', 'utf8'));
+    const page = await ownerPage(browser, {
+        viewport: touch ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+        isMobile: touch, hasTouch: touch,
+    }, html);
+    await page.goto(url);
+    await page.evaluate(() => document.fonts.ready);
+    const field = page.locator('dialog[open] textarea[name=body]');
+    await field.waitFor();
+    if (touch) {
+        assert.equal(await field.evaluate(el => document.activeElement === el), false);
+        await field.tap();
+    }
+    await page.keyboard.type('Saturday market');
+    assert.equal(await field.inputValue(), 'Saturday market');
+    await page.close();
+}
+
+async function interruptedPost(browser) {
+    const page = await ownerPage(browser);
+    page.setDefaultTimeout(5000);
+    const requests = [];
+    await page.route('**/community/posts', route => {
+        requests.push(route.request().postDataBuffer().toString());
+        if (requests.length === 1) return route.fulfill({status:419, json:{message:'Expired'}});
+        if (requests.length === 2) return route.abort();
+        return route.fulfill({status:200, json:{status:'Posted', profile:profile+'#posts'}});
+    });
+    await page.goto(profile);
+    const form = page.locator('#write-post');
+    const prompt = page.locator('.sp-prompt');
+    const field = form.locator('[name=body]');
+    const photo = form.locator('[name=photo]');
+    const button = form.locator('[type=submit]');
+    const ownerId = await form.locator('[name=profile_owner]').inputValue();
+    const key = await form.locator('[name=request_key]').inputValue();
+    await prompt.click();
+    await field.fill('An unfinished bowl');
+    await photo.setInputFiles('public/images/marketplace/categories/ceramics.jpg');
+    await form.locator('[name=alt]').fill('Bowl on a wheel');
+    await button.click();
+    await form.getByText(/same account/).waitFor();
+    await page.route('**/profiles/person/999', route => route.fulfill({contentType:'text/html; charset=UTF-8',
+        body: owner.replace('name="profile_owner" value="'+ownerId+'"', 'name="profile_owner" value="999"')}));
+    await page.goto('https://circle.test/community/network/profiles/person/999');
+    assert.equal(await field.inputValue(), '');
+    await page.goto(profile);
+    await prompt.click();
+    await form.getByText(/Reattach your photo/).waitFor();
+    assert.equal(await field.inputValue(), 'An unfinished bowl');
+    assert.ok(await button.isDisabled());
+    await photo.setInputFiles('public/images/marketplace/categories/ceramics.jpg');
+    assert.equal(await form.locator('[name=alt]').inputValue(), 'Bowl on a wheel');
+    await button.click();
+    await form.getByText(/same draft/).waitFor();
+    assert.equal(await photo.evaluate(el => el.files.length), 1);
+    await Promise.all([page.waitForEvent('load'), button.click()]);
+    assert.equal(requests.length, 3);
+    assert.ok(requests.every(body => body.includes(key) && body.includes('An unfinished bowl') && body.includes('ceramics.jpg')));
+    assert.equal(await field.inputValue(), '');
+    await page.close();
+}
+
 for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
         await ownerLayout(browser);
         await composer(browser, true);
         await composer(browser, false);
+        await fromHome(browser, true);
+        await fromHome(browser, false);
+        await interruptedPost(browser);
         console.log(engine.name(), 'composer focus and draft passed on touch and keyboard');
         for (const width of [320,390,768,1440]) {
             await check(browser, width);

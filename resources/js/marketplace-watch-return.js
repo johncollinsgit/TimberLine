@@ -1,10 +1,11 @@
-import {watchArrival} from './marketplace-product-return.js';
+import {validWatchOrigin, watchArrival} from './marketplace-product-return.js';
 
 // A transient hand-off within this tab. Never store feed content or viewing progress.
 const key = 'mm.watch.place.v1';
 const ordinary = event => !event.defaultPrevented && !event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
 const storyPage = path => /^\/community\/posts\/[1-9]\d*$/.test(path);
-const sourcePage = url => url.pathname === '/stories' || storyPage(url.pathname) || (url.pathname === '/watch'
+const circlePage = path => /^\/community\/network\/circles\/[1-9]\d*$/.test(path);
+const sourcePage = url => url.pathname === '/' || circlePage(url.pathname) || url.pathname === '/stories' || storyPage(url.pathname) || (url.pathname === '/watch'
     && (url.searchParams.get('format') !== 'short' || url.searchParams.has('q')));
 const viewer = url => /^\/watch\/(?:[1-9]\d*|clips)$/.test(url.pathname)
     || (url.pathname === '/watch' && !sourcePage(url));
@@ -77,10 +78,11 @@ function back(link) {
     const stored = history.state?.watchOrigin;
     const returning = performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
     const viaLogin = document.querySelector('[data-clips]') ? watchArrival().playback?.origin : null;
-    const prior = returning && stored?.path?.startsWith('/') ? stored
-        : /^\/(?:stories|watch(?:\/[1-9]\d*)?|community\/posts\/[1-9]\d*)(?:[?#]|$)/.test(viaLogin?.path) ? viaLogin : null;
-    if (!prior && !document.referrer) return;
-    const source = new URL(prior?.path || document.referrer, location.href);
+    const prior = returning && validWatchOrigin(stored?.path) ? stored
+        : validWatchOrigin(viaLogin?.path) ? viaLogin : null;
+    const fromCard = arrival?.target === location.pathname + location.search && arrival.place ? arrival.path : null;
+    if (!prior && !document.referrer && !fromCard) return;
+    const source = new URL(prior?.path || document.referrer || fromCard, location.href);
     const film = /^\/watch\/[1-9]\d*$/.test(source.pathname) && document.querySelector('[data-clips]')
         && (prior || (arrival?.film && arrival.path === source.pathname && arrival.target === location.pathname + location.search));
     if (source.origin !== location.origin || (!film && !sourcePage(source))) return;
@@ -88,6 +90,10 @@ function back(link) {
     const story = storyPage(source.pathname);
     const place = prior?.place ?? (arrival?.path === source.pathname && arrival.target === location.pathname + location.search
         ? arrival.place : null);
+    const home = source.pathname === '/';
+    const circle = circlePage(source.pathname);
+    if (home && !/^home-(?:clip|feature|thread)-[1-9]\d*$/.test(place?.id)) return;
+    if (circle && !/^community-[1-9]\d*$/.test(place?.id)) return;
     if (!prior && community && place && arrival?.page) {
         if (arrival.page === '1') source.searchParams.delete('posts');
         else source.searchParams.set('posts', arrival.page);
@@ -102,7 +108,8 @@ function back(link) {
         try { history.replaceState({...history.state, watchOrigin}, ''); } catch { /* Native Back still works. */ }
     }
     link.href = source.href;
-    link.title = film ? 'Back to video' : story ? 'Back to post' : community ? 'Back to Community' : 'Back to Watch';
+    link.title = home ? 'Back to Home' : circle ? 'Back to Circle'
+        : film ? 'Back to video' : story ? 'Back to post' : community ? 'Back to Community' : 'Back to Watch';
     link.setAttribute('aria-label', link.title);
     link.addEventListener('click', event => {
         if (!ordinary(event)) return;
@@ -120,7 +127,7 @@ function back(link) {
 
 export function mountWatchReturn() {
     if (!document.documentElement.hasAttribute('data-basket-preview')) return;
-    const root = document.querySelector('[data-watch-index], #feed.stories-stream, [data-watch-story]');
+    const root = document.querySelector('[data-watch-index], #feed.stories-stream, [data-watch-story], [data-watch-home], .network-circle');
     const link = document.querySelector('[data-watch-back]');
     if (root) remember(root);
     if (link) back(link);

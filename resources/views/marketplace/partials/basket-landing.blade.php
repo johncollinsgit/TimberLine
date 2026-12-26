@@ -1,33 +1,26 @@
-<div class="home-frame mb-landing">
-    <div class="mb-search-row">
-        <div class="home-phone-search">
-            @include('marketplace.partials.basket-landing-search', ['prompt' => 'Goods, makers, markets'])
-        </div>
-
-        @if($term === '')
-            <div class="mb-explore">
-                <nav aria-label="Explore {{ $marketBrand::spoken() }}">
-                    @foreach(['shop' => 'Shop', 'markets' => 'Markets', 'stories' => 'Community', 'watch' => 'Watch'] as $destination => $label)
-                        <a href="{{ route('marketplace.public.'.$destination) }}" data-home-path="{{ $destination }}">{{ $label }}</a>
-                    @endforeach
-                </nav>
-                @if($identity)
-                    <nav class="home-personal" aria-label="Your shortcuts">
-                        <a href="{{ route('marketplace.public.account.orders') }}">My orders</a>
-                        <a href="{{ route('marketplace.public.account.favorites', ['view' => 'saved']) }}">Saved finds</a>
-                    </nav>
-                @else
-                    <a class="mb-region" href="{{ route('marketplace.public.markets') }}#map">
-                        @include('marketplace.partials.icon', ['name' => 'pin'])
-                        Upstate SC · Western NC · North GA
-                    </a>
-                @endif
-            </div>
-        @endif
-    </div>
-    @if($term === '')
-        @include('marketplace.partials.basket-landing-hero')
+@if($term === '')
+    @if($identity)
+        <div class="mb-meadow">@include('marketplace.partials.basket-landing-search')</div>
+        @include('marketplace.partials.home-community', ['viewer' => $identity])
     @else
+        @include('marketplace.partials.basket-landing-hero')
+    @endif
+@endif
+<div class="home-frame mb-landing">
+    @if($term === '')
+        <div class="mb-explore">
+            <nav aria-label="Explore {{ $marketBrand::spoken() }}">
+                @foreach(['shop' => 'Shop', 'markets' => 'Markets', 'stories' => 'Community', 'watch' => 'Watch'] as $destination => $label)
+                    <a href="{{ route('marketplace.public.'.$destination) }}" data-home-path="{{ $destination }}">{{ $label }}</a>
+                @endforeach
+            </nav>
+            <a class="mb-region" href="{{ route('marketplace.public.markets') }}#map">
+                @include('marketplace.partials.icon', ['name' => 'pin'])
+                Upstate SC · Western NC · North GA
+            </a>
+        </div>
+    @else
+        @include('marketplace.partials.basket-landing-search')
         <div class="home-choice-heading home-results">
             <h1>Results for “{{ $term }}”</h1>
             <a href="{{ route('marketplace.public.home') }}">Clear search</a>

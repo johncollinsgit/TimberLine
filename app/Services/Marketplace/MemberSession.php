@@ -463,7 +463,7 @@ class MemberSession
                 return redirect()->route('marketplace.public.watch.show', ['videoId' => $film->id, 'comments' => $film->id])
                     ->withFragment('video-comments-'.$film->id);
             }
-            $entry = CommunityEntry::visible()->forParticipant($identity)->find($id);
+            $entry = CommunityEntry::visible($identity)->forParticipant($identity)->find($id);
             if (! $entry || ($target === 'comment' && $entry->parent_id)) {
                 return redirect()->route('marketplace.public.stories')->with('status', 'This discussion is no longer available.');
             }

@@ -208,13 +208,14 @@
                     <link rel="stylesheet" href="/images/marketplace/preferences.css">
                 @endpush
                 <x-marketplace.preference-switch name="share_shop" glyph="customers" :value="$maker->id"
-                    label="Also show on my personal profile" :hint="'Posted by '.$maker->name.' after review'"
+                    label="Also show on my personal profile" :hint="'Posted by '.$maker->name"
                     :checked="$retry && (string) old('share_shop') === (string) $maker->id" />
             @elseif($writingForShop && !$revision && ($basketPreview ?? false))
                 <a class="studio-btn" href="{{ route('marketplace.public.social.hub') }}#profile-roles">Link this shop to my profile</a>
             @endif
-            <button class="button" type="submit">{{ $revision ? 'Save for review' : 'Submit for review' }}</button>
-            <small class="studio-help">Public once approved</small>
+            @php($postNow = !$revision && \App\Services\Marketplace\CommunityPublishing::verified(request(), $viewer))
+            <button class="button" type="submit">{{ $revision ? 'Save for review' : ($postNow ? 'Post' : 'Submit for review') }}</button>
+            <small class="studio-help">{{ $postNow ? 'Public in Community. Flagged posts go to review.' : 'Public once approved' }}</small>
             @endif
         </div>
     </form>

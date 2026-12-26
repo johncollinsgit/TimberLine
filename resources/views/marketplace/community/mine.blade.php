@@ -48,7 +48,7 @@
             @endif
             @if($entry->photo)
                 <img class="community-photo" src="{{ route('marketplace.public.community.photo', $entry->id) }}" alt="{{ $entry->photo->alt }}" loading="lazy">
-                @if(in_array($entry->status, ['published', 'pending'], true))
+                @if(!$privateThreads->has($entry->parent_id ?? $entry->id) && in_array($entry->status, ['published', 'pending'], true))
                     <form method="post" action="{{ route('marketplace.public.community.consent', $entry->id) }}">
                         @csrf<input type="hidden" name="allowed" value="{{ $entry->photo->feature_consented_at ? 0 : 1 }}">
                         <button class="button compact secondary">{{ $entry->photo->feature_consented_at ? 'Stop featuring this photo' : 'Allow public gallery use' }}</button>
