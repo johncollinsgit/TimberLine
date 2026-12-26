@@ -122,8 +122,8 @@ async function check(browser, width) {
 }
 
 // A layout can pass a horizontal overflow check while squeezing the whole feed into a sliver.
-async function ownerLayout(browser) {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+async function ownerPage(browser, options = {}) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', ...options });
     await page.route('**/*', route => {
         const url = new URL(route.request().url());
         if (route.request().isNavigationRequest()) return route.fulfill({contentType: 'text/html; charset=UTF-8', body: owner});
@@ -133,6 +133,11 @@ async function ownerLayout(browser) {
         }
         return route.abort();
     });
+    return page;
+}
+
+async function ownerLayout(browser) {
+    const page = await ownerPage(browser);
     await page.goto(profile);
     await page.evaluate(() => document.fonts.ready);
     for (const width of [320,360,375,390,393,412,430,540,640,768,820,821,912,1000,1001,1280,1440,390]) {
@@ -156,10 +161,42 @@ async function ownerLayout(browser) {
     console.log(browser.browserType().name(), 'owner feed, composer and market card passed 18 layouts');
 }
 
+// Starting a post on touch should leave text entry unfocused until a deliberate tap.
+async function composer(browser, touch) {
+    const page = await ownerPage(browser, { hasTouch: touch, isMobile: touch });
+    await page.goto(profile);
+    const prompt = page.locator('.sp-prompt');
+    if (touch) await prompt.tap();
+    else await prompt.press('Enter');
+    const dialog = page.locator('.sp-write dialog[open]');
+    await dialog.waitFor();
+    const field = dialog.getByRole('textbox', { name: 'Your post', exact: true });
+    assert.equal(await field.evaluate(element => element === document.activeElement), !touch);
+    if (touch) {
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'write-heading');
+        await field.tap();
+        assert.ok(await field.evaluate(element => element === document.activeElement));
+    }
+    await field.fill('Draft text');
+    await dialog.getByRole('button', { name: 'Close and keep draft' }).click();
+    await page.locator('.sp-write dialog').waitFor({ state: 'hidden' });
+    assert.equal((await prompt.textContent()).trim(), 'Continue your draft');
+    const picker = page.waitForEvent('filechooser');
+    await page.locator('.sp-add').click();
+    await picker;
+    await dialog.waitFor();
+    assert.ok(!(await field.evaluate(element => element === document.activeElement)));
+    assert.equal(await field.inputValue(), 'Draft text');
+    await page.close();
+}
+
 for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
         await ownerLayout(browser);
+        await composer(browser, true);
+        await composer(browser, false);
+        console.log(engine.name(), 'composer focus and draft passed on touch and keyboard');
         for (const width of [320,390,768,1440]) {
             await check(browser, width);
             console.log(engine.name(), width, 'passed');
