@@ -4,6 +4,9 @@
         <div class="ms-actions">
             @if(in_array($maker->status, ['approved','pending'], true))
                 <a class="ms-action" href="{{ route('marketplace.public.bring', $maker->id) }}">Bring your shop</a>
+                @if($canPlanMarkets && app(\App\Services\Marketplace\SquarespaceConnection::class)->ready() && \App\Models\Marketplace\SquarespaceStore::where('maker_id', $maker->id)->where('status', 'connected')->exists())
+                    <a class="ms-action" href="{{ route('marketplace.public.maker.squarespace.catalog', $maker->id) }}">Squarespace</a>
+                @endif
             @endif
             @if($maker->status === 'approved')
                 <a class="ms-action" href="{{ route('marketplace.public.selected-catalog',$maker->id) }}">Manage Shopify</a>
@@ -18,8 +21,17 @@
         </nav>
     @endif
     <div class="ms-sheet" @if($listings->isEmpty() && $sharedProducts->isEmpty()) data-empty-shop @endif>
+        @php
+            $sources = [];
+            $statuses = ['draft'=>'Drafts', 'approved'=>'Approved', 'pending'=>'Pending', 'paused'=>'Paused'];
+            if (!empty($squarespaceByListing)) $sources['squarespace'] = 'Squarespace';
+            if (!$sources || $sharedProducts->isNotEmpty() || !empty($shopifyBoundIds)) $sources['shared'] = 'Shopify';
+            if (!empty($squarespaceByListing)) {
+                $statuses = array_intersect_key($statuses, $listings->keyBy('status')->all());
+            }
+        @endphp
         @include('marketplace.partials.sales-toolbar', [
-            'label'=>'products', 'views'=> ['shared'=>'Shopify', 'draft'=>'Drafts', 'approved'=>'Approved', 'pending'=>'Pending', 'paused'=>'Paused'],
+            'label'=>'products', 'views'=> $sources + $statuses,
             'sorts'=>['name-asc'=>'Title A–Z','name-desc'=>'Title Z–A','amount-asc'=>'Lowest price','amount-desc'=>'Highest price','count-asc'=>'Lowest stock','count-desc'=>'Highest stock'],
             'columns'=>['Product', 'Status', 'Inventory', 'Price'],
         ])

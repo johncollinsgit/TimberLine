@@ -99,7 +99,7 @@ final class ShopperShowcase
             $path = parse_url($url, PHP_URL_PATH);
             if (isset($data['spotlight_id']) && is_string($path) && preg_match('~^/products/([a-zA-Z0-9_-]+)/?$~D', $path, $parts)
                 && parse_url($url, PHP_URL_HOST) === request()->getHost()) {
-                $listing = Listing::publiclyVisible()->where('stock_quantity', '>', 0)->where('slug', $parts[1])->first();
+                $listing = Listing::publiclyVisible()->inStock()->where('slug', $parts[1])->first();
             }
             if (! $listing) {
                 throw ValidationException::withMessages(['pinned_product' => 'Select a pinned post and paste an in-stock product link from this site.']);
@@ -123,7 +123,7 @@ final class ShopperShowcase
             return null;
         }
 
-        return Listing::publiclyVisible()->where('stock_quantity', '>', 0)
+        return Listing::publiclyVisible()->inStock()
             ->when($viewer, fn ($q) => $q->whereNotIn('maker_id', app(MakerCommunity::class)->blockedShops($viewer)))
             ->with('maker')->find($choices['listing']);
     }

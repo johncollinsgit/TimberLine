@@ -101,6 +101,7 @@ class MarketplaceShopify
     public function publish(Listing $listing, string $uuid, int $actor): void
     {
         ShopifyLocationStock::guardNative($listing);
+        abort_if(SquarespaceStock::binding($listing), 422, 'This option uses Squarespace stock and cannot be published to Shopify.');
         abort_unless($listing->status === 'approved' && $listing->maker->status === 'approved' && app(MarketplaceRates::class)->accepted($listing), 422, 'Approve this listing and its rate terms before publishing.');
         $connection = $this->current();
         $locations = array_values(array_unique(array_filter([
@@ -137,6 +138,7 @@ class MarketplaceShopify
 
     public function inventory(Listing $listing): array
     {
+        abort_if(SquarespaceStock::binding($listing), 422, 'Manage stock for this option in Squarespace.');
         $connection = Connection::query()->findOrFail($listing->connection_id);
         $data = $this->graph($connection, 'query MarketplaceInventory($id: ID!) { inventoryItem(id: $id) { id inventoryLevels(first: 100) { nodes { location { id } quantities(names: ["available"]) { name quantity } } pageInfo { hasNextPage } } } }', ['id' => $listing->shopify_inventory_gid]);
         $levels = $data['inventoryItem']['inventoryLevels'] ?? null;
@@ -166,6 +168,7 @@ class MarketplaceShopify
 
     public function syncInventory(Listing $listing): void
     {
+        abort_if(SquarespaceStock::binding($listing), 422, 'Manage stock for this option in Squarespace.');
         $connection = Connection::query()->findOrFail($listing->connection_id);
         foreach (InventoryAllocation::query()->where('listing_id', $listing->id)->whereNull('applied_at')->orderBy('id')->get() as $allocation) {
             $existing = Operation::query()->where('kind', 'stock_allocation')->where('subject_id', $allocation->id)->latest('id')->first();

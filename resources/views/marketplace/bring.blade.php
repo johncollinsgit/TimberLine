@@ -5,6 +5,12 @@
 .mm-console .mh-main:has(#bring-picker){max-width:1480px;margin-inline:auto}
 .bring{max-width:1380px;margin:auto;overflow-wrap:anywhere;padding-bottom:2rem}
 .bring [hidden]{display:none!important}
+.bring-square-shop{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 18px;background:#edf2e8;padding:14px;border-radius:16px;margin-block:14px}
+.bring-square-shop div{flex:1 1 208px;min-width:0}
+.bring-square-shop small{display:block;font-size:14px;margin-top:3px}
+.bring-square-shop form{margin:0}
+.bring-square-shop .button{border-radius:12px;min-height:46px}
+@media(max-width:560px){.bring-square-shop :is(form,.button){width:100%}}
 .bring .bring-line{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem 1.25rem}
 .bring .bring-intro{display:grid;grid-template-columns:1.5fr minmax(200px,1fr);gap:clamp(1rem,4vw,3.5rem);align-items:center}
 .bring .bring-intro img{height:100%;max-height:160px;width:100%;border-radius:.85rem;object-fit:cover}

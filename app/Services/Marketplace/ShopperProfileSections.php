@@ -46,7 +46,7 @@ final class ShopperProfileSections
         }
 
         return Maker::where('status', 'approved')->whereKey($ids)
-            ->with(['listings' => fn ($query) => $query->publiclyVisible()->where('stock_quantity', '>', 0)
+            ->with(['listings' => fn ($query) => $query->publiclyVisible()->inStock()
                 ->select('id', 'maker_id', 'slug', 'title', 'images', 'price_cents')->latest('id')->limit(4)])
             ->orderBy('name')->orderBy('id')->get(['id', 'slug', 'name', 'city', 'story', 'image_url', 'status']);
     }

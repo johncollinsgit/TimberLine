@@ -185,7 +185,7 @@ final class ShopAgain
         [$heading, $action, $field, $search, $pattern, $includeLabel] = $pair;
         $candidates = Listing::publiclyVisible()->with('maker', 'levels')->where('maker_id', $line->maker_id)
             ->whereNotIn('id', $exclude)->where($field, 'like', $search)
-            ->where('stock_quantity', '>', 0)->orderByDesc('id')->take(32)->get()
+            ->inStock()->orderByDesc('id')->take(32)->get()
             ->filter(function (Listing $listing) use ($pattern) {
                 $label = $listing->title.' '.$listing->variant_label;
 

@@ -62,7 +62,7 @@ class StoreOrderChannels
                     ? route('marketplace.public.product', $studio->slug) : null;
         }
         if ($slug = $item['native_listing_slug'] ?? null) {
-            $listing = $maker->listings()->publiclyVisible()->where('slug', $slug)->where('stock_quantity', '>', 0)->first();
+            $listing = $maker->listings()->publiclyVisible()->where('slug', $slug)->inStock()->first();
             if ($listing && app(ShopifyLocationStock::class)->permitsNative($maker, $item, $listing)
                 && app(MarketplaceRates::class)->accepted($listing) && app(MarketplaceCheckout::class)->blockers() === [] && app(ExternalOrderStores::class)->available($listing)) {
                 return route('marketplace.public.product', $listing->slug);

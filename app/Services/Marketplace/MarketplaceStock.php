@@ -35,6 +35,9 @@ class MarketplaceStock
         if ($checkout->snapshot['shopify_stock'] ?? false) {
             app(ShopifyStudioReservations::class)->confirm($checkout);
         }
+        if ($checkout->snapshot['squarespace_stock'] ?? false) {
+            app(SquarespaceReservations::class)->confirm($checkout);
+        }
     }
 
     public function location(Listing $listing, string $group): string
@@ -45,6 +48,7 @@ class MarketplaceStock
     public function adjust(Listing $listing, string $location, int $delta, bool $reserving = false): void
     {
         ShopifyLocationStock::guardNative($listing);
+        abort_if(SquarespaceStock::binding($listing), 422, 'This option uses Squarespace stock.');
         $level = InventoryLevel::query()->firstOrCreate(['listing_id' => $listing->id, 'shopify_location_gid' => $location], ['quantity' => 0]);
         $level = InventoryLevel::query()->lockForUpdate()->findOrFail($level->id);
         if ($reserving && $level->quantity + $delta < 0) {
@@ -59,6 +63,11 @@ class MarketplaceStock
     {
         if ($checkout->snapshot['shopify_stock'] ?? false) {
             app(ShopifyStudioReservations::class)->stage($checkout, $listing, $quantity, $group);
+
+            return;
+        }
+        if (isset($checkout->snapshot['squarespace_stock'][$listing->id])) {
+            app(SquarespaceReservations::class)->stage($checkout, $listing, $quantity, $group);
 
             return;
         }
@@ -92,6 +101,8 @@ class MarketplaceStock
     {
         if (str_starts_with($row->location_key, 'shopify:')) {
             app(ShopifyStudioReservations::class)->restore($row, $keep);
+        } elseif (str_starts_with($row->location_key, SquarespaceReservations::PREFIX)) {
+            app(SquarespaceReservations::class)->restore($row, $keep);
         } else {
             $this->adjust(Listing::lockForUpdate()->findOrFail($row->listing_id), $row->location_key, $row->quantity - $keep);
         }
@@ -103,7 +114,15 @@ class MarketplaceStock
             if ($paid) {
                 app(MakerStoreHandoff::class)->register($checkout);
             }
+            $expected = $paid && ! empty($checkout->snapshot['squarespace_stock'])
+                ? array_intersect_key(array_column($checkout->snapshot['lines'], 'quantity', 'listing_id'), $checkout->snapshot['squarespace_stock'])
+                : [];
             foreach (StockReservation::where('checkout_id', $checkout->id)->orderBy('listing_id')->lockForUpdate()->get() as $reservation) {
+                if ($paid && str_starts_with($reservation->location_key, SquarespaceReservations::PREFIX) && ! $reservation->released_at) {
+                    abort_unless(($expected[$reservation->listing_id] ?? null) === $reservation->quantity, 409);
+                    app(SquarespaceReservations::class)->assertHeld($reservation);
+                    unset($expected[$reservation->listing_id]);
+                }
                 if ($reservation->committed_at || $reservation->released_at) {
                     continue;
                 }
@@ -114,6 +133,7 @@ class MarketplaceStock
                 }
                 $reservation->forceFill([$paid ? 'committed_at' : 'released_at' => now()])->save();
             }
+            abort_if($expected, 409);
         });
     }
 }

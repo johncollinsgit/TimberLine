@@ -172,6 +172,10 @@ class MarketplaceCheckout
         $this->requireEditable($request, $group);
         $this->assertAvailable($listing, $group);
         app(SellerLaunch::class)->guard($listing, $group);
+        $squarespace = SquarespaceStock::levels($listing);
+        if ($squarespace !== null && ($squarespace[app(MarketplaceStock::class)->location($listing, $group)] ?? 0) < $total) {
+            throw ValidationException::withMessages(['quantity' => 'That quantity isn’t available for this delivery. Review your bag.']);
+        }
         $studio = app(ShopifyLocationStock::class)->studioLevels($listing);
         if ($studio !== null && ($studio['eb:'.$group] ?? 0) < $total) {
             if ($request->filled('addition') && ! $request->expectsJson()) {

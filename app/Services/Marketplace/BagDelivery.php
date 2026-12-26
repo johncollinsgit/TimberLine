@@ -51,8 +51,8 @@ final class BagDelivery
         $maximum = null;
         if ($listing->status === 'approved' && $listing->maker->status === 'approved' && ! in_array($from, $held, true)) {
             $native = config('marketplace.checkout_provider') === 'everbranch';
-            $studio = $native ? app(ShopifyLocationStock::class)->studioLevels($listing) : null;
-            $stock = $native ? ($studio === null ? $listing->levels->pluck('quantity', 'shopify_location_gid') : collect($studio)) : null;
+            $external = $native ? (SquarespaceStock::levels($listing) ?? app(ShopifyLocationStock::class)->studioLevels($listing)) : null;
+            $stock = $native ? ($external === null ? $listing->levels->pluck('quantity', 'shopify_location_gid') : collect($external)) : null;
             if ($native && $from !== null) {
                 $maximum = min(99, (int) $stock->get(app(MarketplaceStock::class)->location($listing, $from), 0));
             }

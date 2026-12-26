@@ -87,7 +87,7 @@ final class StudioStories
     {
         $items = collect();
         if ($only === null || str_starts_with($only, 'marketplace:')) {
-            $items = Listing::publiclyVisible()->where('maker_id', $maker->id)->where('stock_quantity', '>', 0)
+            $items = Listing::publiclyVisible()->where('maker_id', $maker->id)->inStock()
                 ->when($only !== null, fn ($q) => $q->whereKey((int) substr($only, 12)))
                 ->orderBy('title')->get(['id', 'slug', 'title', 'variant_label', 'images', 'price_cents'])
                 ->mapWithKeys(fn ($item) => ['marketplace:'.$item->id => [

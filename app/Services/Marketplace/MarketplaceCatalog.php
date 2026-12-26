@@ -196,6 +196,31 @@ class MarketplaceCatalog
     {
         abort_if($listing->status === 'draft', 409, 'The maker must submit this draft for review first.');
         ShopifyLocationStock::guardNative($listing, studio: true);
+        if ($binding = SquarespaceStock::binding($listing)) {
+            abort_unless(config('marketplace.checkout_provider') === 'everbranch', 422, 'This option requires marketplace checkout.');
+            $option = app(SquarespaceCatalog::class)->current($binding);
+            // A slow provider read must not approve a newer edit or restore a paused listing.
+            DB::transaction(function () use ($listing, $binding, $option, $actor) {
+                $current = Listing::lockForUpdate()->findOrFail($listing->id);
+                abort_unless($current->revision === $listing->revision && $current->status === $listing->status
+                    && $binding->store()->where('maker_id', $current->maker_id)->where('status', 'connected')->lockForUpdate()->first()
+                    && ! $current->source_variant_id && ! $current->connection_id
+                    && ! $current->shopify_product_gid && ! $current->shopify_variant_gid && ! $current->levels()->exists(),
+                    422, 'This listing or its Squarespace connection changed. Refresh before approving.');
+                abort_unless($option && $option['price_cents'] === $current->price_cents
+                    && $option['variant_label'] === $current->variant_label && $option['sku'] === $binding->sku,
+                    422, 'Check visibility, tracked stock, price, variant and SKU in Squarespace before approving.');
+                $this->approveListing($current, $actor);
+            }, 3);
+            $listing->refresh();
+
+            return;
+        }
+        $this->approveListing($listing, $actor);
+    }
+
+    private function approveListing(Listing $listing, User $actor): void
+    {
         abort_unless($listing->maker->status === 'approved', 422, 'Approve the maker first.');
         abort_unless($listing->images && $listing->title && $listing->description && ($listing->shipping || $listing->pickup_location_ids), 422, 'Complete product photos, details, and delivery options first.');
         $rates = app(MarketplaceRates::class);
@@ -240,6 +265,7 @@ class MarketplaceCatalog
                 return $previous;
             }
             ShopifyLocationStock::guardNative($listing);
+            abort_if(SquarespaceStock::binding($listing), 422, 'Manage stock for this option in Squarespace.');
             $native = config('marketplace.checkout_provider') === 'everbranch';
             $allowed = $native ? array_filter([$listing->shipping ? 'eb:shipping:'.$listing->maker_id : null, ...PickupLocation::query()->whereIn('id', $listing->pickup_location_ids ?? [])->where('active', true)->pluck('id')->map(fn ($id) => 'eb:pickup:'.$id)->all()]) : [$listing->shipping_location_gid, ...PickupLocation::query()->whereIn('id', $listing->pickup_location_ids ?? [])->where('active', true)->pluck('shopify_location_gid')->all()];
             abort_unless(in_array($location, $allowed, true), 422, 'Choose this listing’s shipping or pickup location.');

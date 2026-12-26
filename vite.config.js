@@ -28,6 +28,7 @@ export default defineConfig(() => ({
         'resources/js/marketplace-mobile-menu.js',
         'resources/js/marketplace-notice-counts.js',
         'resources/js/marketplace-maker-guide.js',
+        'resources/js/marketplace-squarespace.js',
         'resources/js/marketplace-map.js',
         'resources/js/marketplace-pickup-scan.js',
         'resources/js/marketplace-pickup-clock.js',

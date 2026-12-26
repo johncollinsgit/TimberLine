@@ -9,6 +9,7 @@ use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
+use App\Models\Marketplace\SquarespaceVariant;
 use App\Models\Marketplace\Statement;
 use App\Services\Billing\TenantPaymentsReadinessService;
 use App\Services\ManagedWebsite\WebsiteStripeService;
@@ -321,7 +322,8 @@ class MarketplaceNativeCheckout
             $shared = app(MarketplaceStock::class)->sharedCheckout($lines, $group, $provider, $merchant);
             $manual = ($merchant['stripe_platform'] ?? false) && config('marketplace.stripe_platform.manual_cards')
                 && ($rated || $group !== 'shipping');
-            abort_if($shared && ! $manual, 423);
+            $squarespace = SquarespaceVariant::whereIn('listing_id', array_column($lines, 'listing_id'))->pluck('id', 'listing_id')->all();
+            abort_if(($shared || $squarespace) && ! $manual, 423, 'Choose card checkout to reserve these items.');
             // Receipt metadata belongs only on a new checkout. Keep retries of existing carts unchanged.
             $items = collect($lockedListings)->keyBy('id');
             // Booth directions can change without changing the buyer's agreement or retry fingerprint.
@@ -344,6 +346,7 @@ class MarketplaceNativeCheckout
             }
             if ($manual) {
                 $checkout->update(['status' => 'card_setup', 'snapshot' => [...$checkout->snapshot, 'manual_card' => true,
+                    ...($squarespace ? ['squarespace_stock' => $squarespace] : []),
                     ...($review ? ['pilot_factor_version' => (int) $request->session()->get('marketplace_factor_version', 0),
                         'pilot_review_scope' => $review->scope] : []),
                     'card_speed' => $request->input('speed'), 'shipping_allowance' => $freeShipping ? $credit : 0]]);

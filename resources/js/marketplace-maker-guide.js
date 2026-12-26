@@ -15,6 +15,11 @@ if (guide) {
         if (application) {
             const shopify = application.elements.namedItem('connect_shopify');
             if (next === 'website' && shopify) shopify.value = '0';
+            const squarespace = application.elements.namedItem('connect_squarespace');
+            if (next === 'website' && squarespace) squarespace.value = '0';
+            for (const hint of application.querySelectorAll('[data-squarespace-next]')) {
+                hint.hidden = squarespace?.value !== '1';
+            }
             if (quick) {
                 if (next === 'website') quick.dataset.detached = '1';
                 const active = shopify.value === '1' && !quick.dataset.detached;
@@ -92,6 +97,8 @@ if (guide) {
         if (link.hasAttribute('data-skip-website')) {
             const shopify = application.elements.namedItem('connect_shopify');
             if (shopify) shopify.value = link.hasAttribute('data-connect-shopify') ? '1' : '0';
+            const squarespace = application.elements.namedItem('connect_squarespace');
+            if (squarespace) squarespace.value = link.hasAttribute('data-connect-squarespace') ? '1' : '0';
             application.elements.namedItem('website').value = '';
             application.elements.namedItem('file').value = '';
             application.querySelector('[data-product-picker]')?.remove();

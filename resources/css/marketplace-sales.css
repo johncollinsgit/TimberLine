@@ -100,6 +100,15 @@
     .ms-tools .ms-sort { max-width:none; }
     .ms-tools .ms-search { flex-basis:100%; }
     .ms-products .ms-views button[data-ms-view] { padding-inline:1px; }
+    .ms-products .ms-toolbar:has([data-ms-view="squarespace"]) .ms-search { flex:1 1 100px; min-width:0; }
+    .ms-products .ms-toolbar:has([data-ms-view="squarespace"]) .ms-sort { flex:0 0 44%; min-width:0; }
+}
+@media(max-width:480px) {
+    .ms-products .ms-views:has([data-ms-view="squarespace"]):has(:nth-child(5)) {
+        display:grid;
+        grid-template-columns:repeat(3,minmax(0,1fr));
+    }
+    .ms-products .ms-views:has([data-ms-view="squarespace"]) button[data-ms-view] { overflow-wrap:anywhere; }
 }
 
 .mm-main .ms-directory #new-product:not([open]):not(:target) { display:none; }

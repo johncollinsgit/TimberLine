@@ -70,6 +70,9 @@
             <button class="button secondary" type="submit" name="listing_action" value="draft" formnovalidate>Save private draft</button>
         </div>
     @endif
+    @if($editing && isset($squarespaceByListing[$editing->id]))
+        <p class="full fine-print">Keep the price and variant name the same as in Squarespace so we can verify this option before approval.</p>
+    @endif
     <label>Price ($)<input type="number" inputmode="decimal" name="price" value="{{ $value('price', $editing && (!$privateDraft || $editing->price_cents) ? number_format($editing->price_cents/100, 2, '.', '') : '') }}" required min="0.01" step="0.01" max="99999.99" placeholder="32.00"></label>
     <label>Category<input name="category" value="{{ $value('category', $editing?->category) }}" required maxlength="80" placeholder="Ceramics"></label>
     <label class="full">Description<textarea name="description" required maxlength="10000" rows="2">{{ $value('description', $editing?->description) }}</textarea></label>

@@ -8,6 +8,23 @@
     $default = isset($connected[$preferred]) ? $preferred : array_key_first($sources);
     $open = old('source') === 'shopify' && is_scalar(old('store')) ? 'shopify-'.old('store') : old('source', $default);
 @endphp
+@if(app(\App\Services\Marketplace\SquarespaceConnection::class)->ready() && !request()->attributes->has('studio_maker'))
+    @php($squareShop = \App\Models\Marketplace\SquarespaceStore::where('maker_id', $maker->id)->first())
+    <section class="bring-square-shop">
+        <div>
+            <strong>Squarespace</strong>
+            <small>{{ $squareShop?->status === 'connected' ? $squareShop->name : 'Import products and keep stock in sync.' }}</small>
+        </div>
+        @if($squareShop?->status === 'connected')
+            <a class="button" href="{{ route('marketplace.public.maker.squarespace.catalog', $maker->id) }}">Choose products</a>
+        @else
+            <form method="post" action="{{ route('marketplace.public.maker.squarespace.connect', $maker->id) }}">
+                @csrf
+                <button type="submit" class="button">{{ $squareShop ? 'Reconnect' : 'Connect' }} Squarespace</button>
+            </form>
+        @endif
+    </section>
+@endif
 <div class="bring-sources">
     @if(!$draft && !$errors->has('website') && !isset($connected[$preferred]))
         <div class="bring-single">

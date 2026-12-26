@@ -1,5 +1,7 @@
 # Markets & Makers
 
+[Squarespace signup, product import and two-way stock](../operations/marketplace-squarespace.md) · Provider clearance and test-shop acceptance pending
+
 [Running an event series, vendor discussions and cancelled pickups](event-operations.md)
 
 **Seller pilot guide · December 14, 2026** · [Done and outstanding by area](launch-checklist.md) · [HQ pilot checks](pilot-review.md) · [Home release](https://github.com/johncollinsgit/TimberLine/pull/826)
