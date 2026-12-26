@@ -1,9 +1,9 @@
 @php
     $films = [
-        ['discover', 'wheel', 'At the wheel', 'Made by hand.', 'Found by you.', 'A potter shapes a cup from a ball of clay.', 'shop', 'Shop handmade'],
-        ['saturdays', 'glass', 'Glassblowing', 'Find us between', 'Saturdays.', 'A breath and a slow turn give molten glass its shape.', 'makers', 'Meet the makers'],
-        ['markets', 'wax', 'Candle making', 'From the studio', 'to the market.', 'A steady pour of wax around a single wick.', 'markets', 'Find a market'],
-        ['community', 'loom', 'On the loom', 'Social media,', 'made neighborly.', 'A weaver builds a pattern, thread by thread.', 'stories', 'Explore Community'],
+        ['discover', 'wheel', 'Local shops', 'Made by hand.', 'Found by you.', 'Save your favorite finds and shop directly from local makers.', 'shop', 'Shop handmade'],
+        ['saturdays', 'glass', 'Your feed', 'Find us between', 'Saturdays.', 'Follow makers to see their latest work and ask questions.', 'makers', 'Meet the makers'],
+        ['markets', 'wax', 'Market calendar', 'Plan your next', 'market day.', 'See who’s selling nearby, save the date and get a reminder.', 'markets', 'Find a market'],
+        ['community', 'loom', 'Community', 'Social media,', 'made neighborly.', 'Start a Circle, share photos and vote in polls.', 'stories', 'Explore Community'],
     ];
 @endphp
 <section class="mb-feature" aria-label="Shop and discover" aria-roledescription="carousel" data-basket-feature>

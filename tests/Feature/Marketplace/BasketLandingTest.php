@@ -74,6 +74,7 @@ it('uses public products, markets and the existing destinations in the gated dis
     $home = $this->get($this->base.'/')->assertOk()->assertSee('data-basket-feature')
         ->assertSee('basket/landing.css')->assertSee('basket/landing.js')
         ->assertSee('Social media,')->assertSee('made neighborly.')->assertSee('Saturdays.')->assertSee('name="find"', false)
+        ->assertSee('Local shops')->assertSee('Follow makers')->assertSee('Market calendar')->assertSee('Start a Circle')
         ->assertSee('Explore Community')->assertSee('Shop handmade')->assertSee('Search markets, makers, goods')
         ->assertSee('Speckled stoneware')->assertSee('$28.00')->assertSee('Spring Market')->assertSee('Western NC')
         ->assertSee('class="home-personal"', false)->assertSee('My orders')->assertSee('Saved finds')
