@@ -173,9 +173,12 @@
                     @endif
                 @empty<p>Your friend requests and connections will appear here.</p>@endforelse
                 @if($kind==='person')
-                    <form class="market-feed-search" method="get" action="{{ route('marketplace.public.social.hub') }}#connections"><input type="hidden" name="as" value="{{ $actor }}"><label for="community-find">Find people by public name</label>
-                        <div><input id="community-find" type="search" name="q" value="{{ $search }}" maxlength="100"><button class="button">Search</button></div>
-                    </form>
+                    <a class="button compact secondary" href="{{ route('marketplace.public.community.people') }}">
+                        @include('marketplace.partials.maker-glyph', ['glyph'=>'customers']) Find people nearby
+                    </a>
+                    @if($search !== '')
+                        <a class="button compact secondary" href="{{ route('marketplace.public.community.people', ['area' => 'all', 'q' => $search]) }}">Search all areas</a>
+                    @endif
                     @foreach($people as $id=>$label)<p><a class="button secondary compact" href="{{ route('marketplace.public.social.profile',['person',$id]) }}">{{ $label }}</a></p>@endforeach
                     @if($search!=='' && $people->isEmpty())<p>No public profiles match that name.</p>@endif
                 @else<a class="button secondary" href="{{ route('marketplace.public.makers') }}">Find maker friends</a>@endif

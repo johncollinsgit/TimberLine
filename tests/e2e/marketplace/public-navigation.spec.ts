@@ -511,6 +511,11 @@ test('Stories presents playable posters, profiles and products in a readable str
         await page.setViewportSize({width, height: 844});
         const grid = page.locator('#feed');
         await expect(grid).toHaveCSS('display', 'block');
+        const find = page.locator('a[href$="/community/people"]:visible');
+        await expect(find).toHaveCount(1);
+        await expect(find).toHaveAccessibleName('Find people');
+        if (width > 1000) await expect(page.locator('.stories-shortcuts a.stories-find-people')).toBeVisible();
+        if (width > 700) await expect(page.locator('.stories-neighbors')).toHaveCSS('position', 'sticky');
         expect(await grid.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
         const edges = await page.locator('.stories-filter, #feed > article').evaluateAll(items => items.map(item => {
             const {left, right} = item.getBoundingClientRect();
@@ -530,6 +535,10 @@ test('Stories presents playable posters, profiles and products in a readable str
     }
     await expect(clips.first()).toHaveAttribute('href', /\/watch\/\d+$/);
     await expect(page.locator('#feed video')).toHaveCount(0);
+    await page.evaluate(() => window.scrollTo({top: 440, behavior: 'instant'}));
+    for (const side of ['.stories-shortcuts', '.stories-neighbors']) {
+        await expect.poll(() => page.locator(side).evaluate(el => Math.round(el.getBoundingClientRect().top))).toBe(16);
+    }
 });
 
 test('long event titles stay clear of attendance controls on small screens', async ({ page }) => {

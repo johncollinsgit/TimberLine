@@ -9,6 +9,7 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
 use App\Services\Marketplace\CirclePeople;
+use App\Services\Marketplace\CommunityPeople;
 use App\Services\Marketplace\CommunityPhotography;
 use App\Services\Marketplace\CommunityPublishing;
 use App\Services\Marketplace\CommunityReports;
@@ -326,7 +327,12 @@ class SocialController extends Controller
         $data = $request->validate(['actor' => 'required|string|max:48', 'action' => 'required|in:request,accept,decline,remove,block,unblock,share,private']);
         abort_unless(str_starts_with($data['actor'], $kind.':'), 422);
         $viewer = $this->viewer($request);
+        $fromPeople = $kind === 'person' && $data['action'] === 'request' && $request->input('from') === 'people';
+        $filters = $fromPeople ? $request->validate(CommunityPeople::filters()) : [];
         $this->social->friendship($viewer, $data['actor'], $target, $data['action']);
+        if ($fromPeople) {
+            return to_route('marketplace.public.community.people', $filters)->withFragment('person-'.$target);
+        }
         if ($kind === 'person' && in_array($data['action'], ['block', 'unblock'], true)) {
             return redirect()->route('marketplace.public.social.hub')->withFragment('connections')
                 ->with('status', $data['action'] === 'block' ? 'Profile blocked.' : 'Profile unblocked.');

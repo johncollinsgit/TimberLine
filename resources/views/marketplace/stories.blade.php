@@ -6,21 +6,7 @@
 @push('head') @vite('resources/js/marketplace-videos.js') @endpush
 @section('content')
 <div class="stories-layout">
-    <aside class="stories-shortcuts" aria-label="Explore">
-        <a href="{{ route('marketplace.public.home') }}">Home</a>
-        <a href="{{ route('marketplace.public.shop') }}">Shop Online</a>
-        <a href="{{ route('marketplace.public.markets') }}">Shop Local</a>
-        <a href="{{ route('marketplace.public.watch') }}">Watch Videos</a>
-        @if($basketPreview ?? false)
-            <a href="{{ route('marketplace.public.market-feed') }}">Market updates</a>
-        @else
-            <a href="{{ route('marketplace.public.social.hub') }}">Circles & friends</a>
-        @endif
-        @if($identity)
-            <a href="{{ route('marketplace.public.account.orders') }}">My Orders</a>
-            <a href="{{ route('marketplace.public.account.favorites', ['view' => 'saved']) }}">Saved Finds</a>
-        @endif
-    </aside>
+    @include('marketplace.partials.community-menu')
     <div class="stories-main">
         <header class="stories-heading"><div><h1 id="feed-title">{{ ($basketPreview ?? false) ? 'Community' : 'Real Local Stories' }}</h1>@unless($basketPreview ?? false)<p>Only good news.</p>@endunless</div>
             @if($basketPreview ?? false)
@@ -36,6 +22,7 @@
         <nav class="stories-filter" aria-label="Story selection">
             <a href="{{ route('marketplace.public.stories') }}" @unless($following) aria-current="page" @endunless>{{ ($basketPreview ?? false) ? 'Stories' : 'Discover' }}</a>
             <a href="{{ route('marketplace.public.stories', ['feed' => 'following']) }}" @if($following) aria-current="page" @endif>Following</a>
+            <a class="stories-people-tab" aria-label="Find people" href="{{ route('marketplace.public.community.people') }}">People</a>
             @if($basketPreview ?? false)
                 <a href="{{ route('marketplace.public.market-feed') }}">Markets</a>
                 @if($identity)<a href="{{ route('marketplace.public.community.mine') }}">My posts</a>@endif
@@ -116,21 +103,6 @@
             @endif
         </section>
     </div>
-    <aside class="stories-neighbors" aria-label="Meet the makers">
-        @if(!$starting && $makers->isNotEmpty())
-        <div class="board-heading">
-            <h2>{{ $following ? 'Your makers' : 'Meet your makers' }}</h2>
-            @if($following)
-                <a class="button secondary compact" href="{{ route('marketplace.public.account') }}#following">Manage</a>
-            @else
-                <a href="{{ route('marketplace.public.makers') }}">All makers</a>
-            @endif
-        </div>
-        @foreach($makers as $maker)
-            <a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong>@if($maker->city)<small>{{ $maker->city }}</small>@endif</span></a>
-        @endforeach
-        @endif
-        <a class="stories-market-link" href="{{ route('marketplace.public.markets') }}"><img src="/images/marketplace/welcome/market.webp" width="500" height="300" alt="" loading="lazy"><strong>See you at the market.</strong><span>Find your next local stop</span></a>
-    </aside>
+    @include('marketplace.partials.community-maker-rail')
 </div>
 @endsection

@@ -301,15 +301,27 @@
 }
 .story-thread .back-link { margin-bottom: 8px; min-height: 44px; display: inline-flex; align-items: center; font-size: 15px; }
 .story-thread #comments h2 { font:600 17px/1.35 var(--sans); margin:0; letter-spacing:-.02em }
-.stories-shortcuts { position: sticky; top: 16px; display: grid; gap: 3px; }
-.stories-shortcuts a { padding: 12px; min-height: 44px; font: 600 15px var(--sans); border-radius: 8px; }
-.stories-shortcuts a:hover { background: #edf2ed; }
+.stories-shortcuts,.stories-neighbors {
+    position:sticky; top:16px; max-height:calc(100vh - 32px); max-height:calc(100dvh - 32px);
+    align-self:start; min-width:0; overflow:auto; scrollbar-width:thin; overflow-wrap:anywhere;
+}
+.stories-shortcuts { display:grid; gap:3px; }
+.stories-shortcuts a { display:flex; align-items:center; gap:12px; padding:11px 12px; min-height:46px; font:600 15px var(--sans); border-radius:12px; }
+.stories-shortcuts a svg { flex:none; width:22px; height:22px; color:var(--mb-olive,#274734) }
+.stories-shortcuts a:is(:hover,[aria-current]) { background:#e9efe4; color:#1f452f; text-decoration:none }
+.stories-shortcuts a:focus-visible,.stories-neighbors a:focus-visible { outline-offset:-3px }
+.stories-filter .stories-people-tab { display:none }
+@media(max-width:1000px) {
+    .stories-filter .stories-people-tab { display:block }
+    .stories-main .stories-filter:has(.stories-people-tab) { display:flex; gap:0 }
+    .stories-main .stories-filter:has(.stories-people-tab) a { flex:1; font-size:.84rem; text-align:center; padding-inline:2px }
+}
 .stories-neighbors .board-heading h2 { font: 700 21px var(--market-display); }
 .stories-neighbors .board-heading a { font-size: 13px; }
 .stories-neighbors .board-maker { padding: 12px 0; }
 .stories-neighbors .board-maker strong { font-size: 15px; }
 .stories-market-link { display: block; margin-top: 18px; }
-.stories-market-link img { aspect-ratio: 4/3; border-radius: 12px; width: 100%; }
+.stories-market-link img { aspect-ratio:4/3; border-radius:12px; width:100%; height:auto; max-height:25vh; object-fit:cover; }
 .stories-market-link strong { display: block; margin-top: 10px; font: 700 22px var(--market-display); }
 .stories-market-link span { display: block; margin-top: 5px; font-size: 14px; }
 @media (max-width:1000px) { .stories-layout { grid-template-columns: minmax(0,var(--stories-width)) minmax(180px,250px); }.stories-shortcuts { display: none; }}

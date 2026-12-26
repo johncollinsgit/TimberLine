@@ -39,7 +39,7 @@
     @endif
     @unless($compact){{ $pager?->links('marketplace.partials.pagination') }}@endunless
     @if($editing && (!$compact || $people->isEmpty()))
-        <a class="button secondary compact" href="{{ $friends ? route('marketplace.public.social.hub').'#connections' : route('marketplace.public.makers') }}">
+        <a class="button secondary compact" href="{{ $friends ? route('marketplace.public.community.people') : route('marketplace.public.makers') }}">
             @include('marketplace.partials.maker-glyph', ['glyph'=>$friends ? 'customers' : 'markets'])
             {{ $friends ? 'Find friends' : 'Discover makers' }}
         </a>

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Marketplace\CircleVoteController;
 use App\Http\Controllers\Marketplace\CommunityController;
+use App\Http\Controllers\Marketplace\CommunityPeopleController;
 use App\Http\Controllers\Marketplace\SocialController;
 use Illuminate\Support\Facades\Route;
 
@@ -16,6 +17,7 @@ Route::post('/account/notifications/{key}/story', [CommunityController::class, '
 
 Route::prefix('/community')->name('community.')->group(function (): void {
     Route::get('/', [CommunityController::class, 'index'])->name('index');
+    Route::get('/people', CommunityPeopleController::class)->middleware('throttle:60,1,mm-community-people')->name('people');
     Route::get('/mine', [CommunityController::class, 'mine'])->name('mine');
     Route::get('/featured', [CommunityController::class, 'featured'])->name('featured');
     Route::get('/featured/{entry}/photo', [CommunityController::class, 'featuredPhoto'])->whereNumber('entry')->name('featured.photo');
