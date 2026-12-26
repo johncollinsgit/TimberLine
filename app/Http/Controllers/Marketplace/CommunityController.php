@@ -73,7 +73,11 @@ class CommunityController extends Controller
         }
         $discovery = ! $maker && ! $market && $posts->isEmpty() ? $photography->discover() : collect();
 
-        return view('marketplace.community.feed', [...compact('viewer', 'posts', 'maker', 'market', 'cover', 'discovery'), 'authors' => $viewer ? $this->authors->postChoices($viewer) : collect()]);
+        return response()->view('marketplace.community.feed', [
+            ...compact('viewer', 'posts', 'maker', 'market', 'cover', 'discovery'),
+            'authors' => $viewer ? $this->authors->postChoices($viewer) : collect(),
+            'nearbyShoppers' => app(\App\Services\Marketplace\CommunityPeople::class)->nearby($viewer),
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function show(Request $request, int $entry, MarketplaceFeed $feed)

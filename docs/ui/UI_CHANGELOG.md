@@ -8,6 +8,8 @@ Behind the Squarespace feature flag, a maker can connect during application or f
 
 ## Markets & Makers · Suggested friends · December 26, 2026
 
+The panel stays visible to signed-in members on Community and Find people even when there are no suggestions. Invite friends opens phone sharing or copies the shopper signup link. Discovery remains optional.
+
 Community keeps suggested friends and Follow buttons at the top left as you scroll. Phones show the suggestions after the first post. Follow adds the person’s public profile posts to Following without sending a friend request or moving the feed. Manage follows in Find people.
 
 ## Markets & Makers · Maker Plus · December 26, 2026

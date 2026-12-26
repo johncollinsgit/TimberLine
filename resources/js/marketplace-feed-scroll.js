@@ -57,26 +57,7 @@ function prepareInvitations(root) {
     }
 }
 
-// Keep one set of profile photos. Narrow feeds make room after the first story.
-function placeNeighbors(feed) {
-    const menu = feed.closest('.stories-layout')?.querySelector('.stories-shortcuts');
-    const widget = menu?.querySelector('[data-nearby-shoppers]');
-    if (!widget) return;
-    const narrow = matchMedia('(max-width: 1000px)');
-    function place() {
-        if (!narrow.matches) menu.prepend(widget);
-        else {
-            const first = feed.querySelector(':scope > article');
-            if (first) first.after(widget);
-            else feed.append(widget);
-        }
-    }
-    place();
-    narrow.addEventListener('change', place);
-}
-
 export function mountFeed(feed, mountStage) {
-    placeNeighbors(feed);
     try { snoozed = Number(localStorage.getItem(snoozeKey)) > Date.now(); } catch { /* Storage is optional. */ }
     prepareInvitations(feed);
     rememberPlace(feed);
