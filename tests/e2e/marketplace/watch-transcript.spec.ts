@@ -141,10 +141,23 @@ test('one timed product opens a small drawer and keeps a paused clip in place', 
     await expect(active.locator('.clip-name')).toHaveText('Throwing a cup');
     const video = active.locator('video[data-watch-player]');
     await expectPlayback(video);
-    await video.evaluate((v:HTMLVideoElement) => { v.pause(); v.currentTime = 1; });
+    // The tag is hidden at the opening frame too. A hidden tag alone can't tell us
+    // the first seek finished before WebKit receives the next one.
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) =>
+        v.seekable.length ? v.seekable.end(v.seekable.length - 1) : 0
+    )).toBeGreaterThanOrEqual(4.5);
+    await video.evaluate((v: HTMLVideoElement) => v.pause());
+    await expect(active.getByRole('button', {name:'Play (K)', exact:true})).toBeAttached();
+    const seekPaused = async (seconds: number) => {
+        await video.evaluate((v: HTMLVideoElement, time) => { v.currentTime = time; }, seconds);
+        await expect.poll(() => video.evaluate((v: HTMLVideoElement) =>
+            v.paused && !v.seeking ? v.currentTime : -1
+        )).toBeCloseTo(seconds, 1);
+    };
     const tag = active.locator('[data-clip-cues]');
+    await seekPaused(1);
     await expect(tag).toBeHidden();
-    await video.evaluate((v:HTMLVideoElement) => v.currentTime = 2.5);
+    await seekPaused(2.5);
     await expect(tag).toBeVisible();
     await expect(tag).toContainText('Studio test cup');
     await expect(tag).toContainText('$20.00');
@@ -161,7 +174,7 @@ test('one timed product opens a small drawer and keeps a paused clip in place', 
     await expect(video).toHaveJSProperty('paused', true);
     await page.keyboard.press('Escape');
     await expect(video).toHaveJSProperty('paused', true);
-    await video.evaluate((v:HTMLVideoElement) => v.currentTime = 4.5);
+    await seekPaused(4.5);
     await expect(tag).toBeHidden();
     await active.locator('button.clip-more').click();
     await active.locator('button.clip-shop').click();
