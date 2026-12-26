@@ -55,11 +55,13 @@ the existing paged Back behavior.
 
 The server checks `MARKETPLACE_CUSTOMER_POSTS` for personal Community posts. It defaults to false until enabled. A completed marketplace sign-in allows ordinary first posts and replies to publish immediately, subject to the chosen author’s current permissions. See [Return visits](return-visits.md) for screening, retry and moderation behavior.
 
+Community rate limits follow the signed-in person across shops, profiles and Circles. Guest limits use the network address. Posts and replies share 12 submissions per minute, including Watch comments. Each person can make 30 Circle membership changes per minute. Creating a Circle has a separate limit of five per hour. Reactions, reports, moderation and votes have independent counters. Someone else on market Wi-Fi can keep participating even when one shopper reaches a limit.
+
 ### Rehearse with isolated data
 
 1. Run `npm run build`. Set `BASKET_PREVIEW_FIXTURES=1` and run BasketLandingTest, BasketWatchTest, VideoCommentsTest and CommunityTest. Then run `node scripts/qa/marketplace-basket-watch.mjs`.
 2. Set `PERSONAL_CIRCLE_FIXTURES=1` for PersonalCirclesTest. Run `node scripts/qa/marketplace-personal-circles.mjs`. CirclePollTest checks voting, permission changes and time limits. CommunityPublishingTest checks automatic publication, flagged text and retries.
-3. Check first post, join, request, approval and revocation in separate browser contexts. Use isolated accounts. Circle schema recovery tests and the MySQL baseline remain part of protected validation.
+3. Check first post, join, request, approval and revocation in separate browser contexts on the same network. React to a post before joining and confirm that voting from Home keeps one vote per person. Use isolated accounts. Circle schema recovery tests and the MySQL baseline remain part of protected validation.
 
 ## Posts from a phone
 
@@ -80,7 +82,7 @@ Open [the private comparison](https://markets-and-makers-walkthroughs.john-colli
 - The post keeps references in the nullable JSON column `story_context`. Product links use the maker’s approved, in-stock listings or a reviewed catalog page. External availability and checkout are checked separately. Approved events supply their own date and current booth. Private roster notes stay private. Broken links block approval and fall away from published posts if a product sells out or participation ends.
 - **Meet a maker** uses that market’s confirmed roster. After closing, **Market recap** can feature up to four confirmed makers from that date. The recap opens each maker’s current shop and omits booth directions. If a maker leaves the roster, a pending recap needs correction and an approved recap loses only that maker’s link. The author can withdraw a post or manage public gallery consent separately.
 - **Find booth** jumps to the confirmed maker in that date’s lineup with the current booth number. Public cancellation notices, removed makers and past dates suppress the booth shortcut.
-- **Circles & friends** prioritizes new requests. Membership and approved posts are public. Sharing friendships with mutual friends needs both members’ permission. Top 8 sharing, Passport stamps and alerts remain separate choices.
+- **Circles & friends** prioritizes new requests. Anyone can read public discussions. Private discussions, member lists and photos require current membership. Sharing friendships with mutual friends needs both members’ permission. Top 8 sharing, Passport stamps and alerts remain separate choices.
 - A circle invitation opens the membership controls for the recipient. For a current member, the alert opens the discussion. Opening a current alert marks that alert read and keeps a link back to the same Notifications page. A new invitation after someone leaves or declines creates one fresh alert. Retrying a pending invitation leaves the current alert in place. Signing in or setting up a public community profile returns to the original public circle and leaves joining up to the shopper.
 
 Build Vite and run SocialNetworkTest with `CIRCLE_ALERT_FIXTURES=1`, then run `node scripts/qa/marketplace-circle-alerts.mjs` to check the circle and Notifications handoff in Chromium and WebKit.

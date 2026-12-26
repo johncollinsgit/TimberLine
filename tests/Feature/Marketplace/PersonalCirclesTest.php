@@ -247,3 +247,38 @@ test('founders on shared market Wi-Fi have separate creation limits and retain a
     ($this->signIn)($this->neighbor)->post($url, $input)->assertValid()->assertRedirect();
     $this->assertDatabaseCount('marketplace_circles', 6);
 });
+
+test('a reaction and a busy neighbor cannot lock someone out of joining on shared market Wi-Fi', function () {
+    $circle = ($this->newCircle)('public');
+    $entry = ($this->postIn)($circle);
+    $join = $this->network.'/circles/'.$circle->id.'/members';
+    $like = $this->community.'/entries/'.$entry->id.'/like';
+    $data = ['action' => 'join', 'actor' => 'person:'.$this->neighbor->id];
+
+    ($this->signIn)($this->neighbor)->postJson($like, ['liked' => true])->assertOk();
+    foreach (range(1, 30) as $attempt) {
+        $this->post($join, $data)->assertRedirect()->assertSessionHasNoErrors();
+    }
+    $this->postJson($join, $data)->assertStatus(429)->assertHeader('Retry-After');
+    $this->post($join, $data)->assertRedirect()->assertSessionHasErrors('membership');
+    $this->postJson($like, ['liked' => false])->assertOk();
+    ($this->signIn)($this->other)->post($join, ['action' => 'join', 'actor' => 'person:'.$this->other->id])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    $this->assertDatabaseCount('marketplace_circle_members', 3);
+    $this->travel(61)->seconds();
+    ($this->signIn)($this->neighbor)->post($join, $data)->assertRedirect()->assertSessionHasNoErrors();
+});
+
+test('comment limits stay with the signed-in participant across public circles', function () {
+    $circle = ($this->newCircle)('public');
+    $entry = ($this->postIn)($circle);
+    $url = $this->community.'/posts/'.$entry->id.'/comments';
+    $draft = fn () => ['actor' => 'customer', 'request_key' => (string) Str::uuid(), 'body' => 'Where is the booth?'];
+    ($this->signIn)($this->neighbor);
+    foreach (range(1, 12) as $attempt) {
+        $this->postJson($url, $draft())->assertOk();
+    }
+    $this->postJson($url, $draft())->assertStatus(429);
+    ($this->signIn)($this->other)->postJson($url, $draft())->assertOk();
+    $this->post($this->community.'/posts', ['circle_id' => $circle->id] + $draft())->assertForbidden();
+});

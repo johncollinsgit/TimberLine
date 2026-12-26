@@ -156,7 +156,7 @@ if (config('marketplace.host')) {
         Route::get('/watch/live', [WatchController::class, 'live'])->name('watch.live');
         Route::get('/watch/{videoId}', [WatchController::class, 'show'])->whereNumber('videoId')->name('watch.show');
         Route::get('/watch/discussion/{entry}', [\App\Http\Controllers\Marketplace\VideoCommentController::class, 'show'])->whereNumber('entry')->name('watch.discussion');
-        Route::post('/watch/{videoId}/comments', [\App\Http\Controllers\Marketplace\VideoCommentController::class, 'store'])->whereNumber('videoId')->middleware('throttle:12,1,mm-community-entry')->name('watch.comments');
+        Route::post('/watch/{videoId}/comments', [\App\Http\Controllers\Marketplace\VideoCommentController::class, 'store'])->whereNumber('videoId')->middleware('throttle:mm-community-entry')->name('watch.comments');
         Route::post('/watch/{videoId}/comments/{entry}/like', [\App\Http\Controllers\Marketplace\VideoCommentController::class, 'like'])->whereNumber(['videoId', 'entry'])->middleware('throttle:60,1,mm-video-likes')->name('watch.comments.like');
         Route::post('/watch/{videoId}/comments/{entry}/report', [\App\Http\Controllers\Marketplace\VideoCommentController::class, 'report'])->whereNumber(['videoId', 'entry'])->middleware('throttle:12,60,mm-video-reports')->name('watch.comments.report');
         Route::post('/watch/{videoId}/comments/{entry}/withdraw', [\App\Http\Controllers\Marketplace\VideoCommentController::class, 'withdraw'])->whereNumber(['videoId', 'entry'])->middleware('throttle:30,1,mm-video-withdraw')->name('watch.comments.withdraw');
