@@ -10,6 +10,7 @@
             'Pickup & shipping' => in_array($maker->status, ['pending','approved'], true) ? route('marketplace.public.maker.delivery', $maker->id) : null,
         ],
         'Profile & markets' => [
+            'Maker Plus' => $approved && $canPlanMarkets ? route('marketplace.public.plus.workspace', $maker->id) : null,
             'Choose market dates' => $canPlanMarkets ? route('marketplace.public.maker.market-plan', $maker->id) : null,
             'Public profile' => route('marketplace.public.maker.profile.edit', $maker->id),
             'Maker Studio' => route('marketplace.public.maker.videos', $maker->id),

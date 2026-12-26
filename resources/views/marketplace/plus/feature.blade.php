@@ -34,19 +34,8 @@
         <div class="mp-actions">
             <a class="mp-discover" data-mp-discover href="{{ $first['discover'] }}">Discover Maker Plus</a>
             @if($forShop)
-                @if($trial)
-                    <a class="mp-request" href="{{ route('marketplace.public.plus.workspace', $shop->id) }}">View my Maker Plus trial</a>
-                @elseif($pending)
-                    <strong>Invitation requested</strong>
-                    <small>Your shop’s request is with the market team. Your trial hasn’t started.</small>
-                @else
-                    <form method="post" action="{{ route('marketplace.public.plus.invite', $shop->id) }}">
-                        @csrf
-                        <input type="hidden" name="source" value="dashboard">
-                        <button class="mp-request" type="submit">Request an invite</button>
-                        <small>Your free {{ \App\Services\Marketplace\PilotPolicy::current()['trial_days'] }} days start when Market Monday is ready and the team grants your trial. No card required.</small>
-                    </form>
-                @endif
+                @if($pending && !$trial)<strong>Invitation requested · You can start now.</strong>@endif
+                <a class="mp-request" href="{{ route('marketplace.public.plus.workspace', $shop->id) }}">{{ $trial ? 'Open Maker Plus' : 'Try Maker Plus free' }}</a>
             @elseif($available->isEmpty())
                 <strong>Invitation requested</strong>
                 <small>The market team has your request. Each maker chooses whether to join.</small>

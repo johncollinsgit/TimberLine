@@ -62,6 +62,60 @@ test('profiles publish chosen owned shops and their products without exposing un
     expect($this->maker->fresh()->private_details['notes'])->toBe('Private supplier record');
 });
 
+test('the public Maker Plus badge follows the shop’s current access without replacing its name or controls', function () {
+    $shop = $this->host.'/makers/river';
+    $this->get($shop)->assertOk()->assertDontSee('mm-plus-badge');
+    $trial = DB::table('maker_plus_trials')->where('maker_id', $this->maker->id);
+    $trial->insert(['maker_id' => $this->maker->id, 'started_at' => now()->addDay(), 'ends_at' => now()->addDays(31)]);
+    $this->get($shop)->assertOk()->assertDontSee('mm-plus-badge');
+    $trial->update(['started_at' => now(), 'ends_at' => now()->addDays(30)]);
+    $this->get($shop.'?visitor=1')->assertOk()
+        ->assertSeeInOrder(['<h1>River Maker</h1>', 'class="mm-plus-badge"', 'aria-label="Sign in to follow River Maker"'], false)
+        ->assertDontSee('Private supplier record')->assertDontSee('trial ends')->assertDontSee($this->owner->email);
+    $this->maker->update(['status' => 'paused']);
+    $this->get($shop)->assertNotFound();
+    $this->maker->update(['status' => 'approved']);
+    $trial->update(['ends_at' => now()]);
+    $this->get($shop)->assertOk()->assertDontSee('mm-plus-badge');
+});
+
+test('verified Maker and Organizer roles remain free and only selected active Plus shops get a badge', function () {
+    config(['marketplace.basket_design_preview' => true]);
+    $membership = Membership::sole();
+    $free = ($this->grant)(Maker::create(['slug' => 'paper', 'name' => 'Paper Mill', 'city' => 'Easley', 'story' => 'Cards', 'status' => 'approved']));
+    $hidden = ($this->grant)(Maker::create(['slug' => 'pottery', 'name' => 'Hidden Pottery', 'city' => 'Easley', 'story' => 'Mugs', 'status' => 'approved']));
+    $market = Market::create(['name' => 'Kiln Fair', 'slug' => 'kiln-fair', 'status' => 'published',
+        'address' => 'Market Square', 'starts_at' => now()->addWeek(), 'ends_at' => now()->addWeek()->addHours(3),
+        'created_by' => $this->staff->id, 'timezone' => 'America/New_York']);
+    $organizer = MarketOrganizer::create(['market_id' => $market->id, 'identity_id' => $this->owner->id,
+        'requested_name' => 'Private contact', 'status' => 'approved', 'reviewed_by' => $this->staff->id]);
+    $profile = $this->host.'/community/network/profiles/person/'.$this->owner->id;
+    DB::table('marketplace_social_people')->insert(['identity_id' => $this->owner->id, 'public_name' => 'River Potter', 'discoverable' => true,
+        'showcase' => json_encode(['affiliations' => ['maker:'.$membership->id, 'maker:'.$free->id, 'market:'.$organizer->id]])]);
+    foreach ([$this->maker->id, $hidden->maker_id] as $id) {
+        DB::table('maker_plus_trials')->insert(['maker_id' => $id, 'started_at' => now(), 'ends_at' => now()->addDays(30)]);
+    }
+
+    DB::enableQueryLog();
+    $page = $this->get($profile)->assertOk()->assertSee('Verified Maker · View shop')->assertSee('Verified Organizer · View markets')
+        ->assertSee('Paper Mill')->assertSee('Kiln Fair')->assertDontSee('Hidden Pottery')->assertDontSee('Private contact');
+    $queries = collect(DB::getQueryLog())->filter(fn ($q) => str_contains($q['query'], 'maker_plus_trials'));
+    DB::disableQueryLog();
+    expect($queries)->toHaveCount(1);
+    $document = new DOMDocument;
+    $document->loadHTML($page->getContent(), LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+    $xpath = new DOMXPath($document);
+    expect($xpath->query('//div[@class="sp-roles"]//span[@class="mm-plus-badge"]')->length)->toBeGreaterThan(0)
+        ->and($xpath->query('//a[@class="sp-shop-name"]//span[@class="mm-plus-badge"]')->length)->toBe(1);
+    foreach ($xpath->query('//span[@class="mm-plus-badge"]') as $badge) {
+        expect($xpath->evaluate('string(ancestor::a/@href)', $badge))->toBe($this->host.'/makers/river');
+    }
+
+    $membership->update(['active' => false]);
+    $this->get($profile)->assertOk()->assertDontSee('mm-plus-badge')->assertDontSee('River Maker')
+        ->assertSee('Verified Maker · View shop')->assertSee('Verified Organizer · View markets');
+});
+
 test('an owner can explicitly publish a separate introduction without exposing their account or creating another business', function () {
     $this->owner->update(['name' => 'Private legal name']);
     DB::table('marketplace_customer_profiles')->insert(['identity_id' => $this->owner->id, 'town' => 'Private town', 'bio' => 'Private biography', 'photo' => base64_encode('Private photo')]);

@@ -6,7 +6,7 @@
 @section('content')
 <div class="page-shell booth-kit" data-booth-kit>
     <header>
-        <a class="text-link" href="{{ route('marketplace.public.plus.workspace', $maker->id) }}">Upcoming markets</a>
+        <a class="text-link" href="{{ route('marketplace.public.plus.workspace', ['id' => $maker->id, 'tool' => 'kit']) }}">Maker Plus</a>
         <h1>Booth kit</h1>
         <p>{{ $maker->name }} · {{ $event->name }} · {{ $date }}</p>
     </header>
@@ -17,7 +17,7 @@
                 <div class="booth-name" data-length="{{ mb_strlen($maker->name) > 78 ? 'long' : (mb_strlen($maker->name) > 34 ? 'medium' : 'short') }}">{{ $maker->name }}</div>
                 <strong>Find us after the market</strong>
                 <img class="booth-qr" width="720" height="720" src="{{ $qr }}" alt="QR code to {{ $maker->name }} on {{ \App\Services\Marketplace\MarketplaceBrand::name() }}">
-                <div class="booth-scan">Scan to visit our shop and sign up<br>for Market Monday event alerts.</div>
+                <div class="booth-scan">Scan to visit our shop</div>
                 <img class="booth-logo" src="{{ ($basketPreview ?? false) ? $marketBrand::art('ink.svg') : '/images/marketplace/markets-makers-wordmark.png' }}" alt="{{ \App\Services\Marketplace\MarketplaceBrand::name() }}">
             </div>
         </div>

@@ -1,38 +1,132 @@
 @extends('marketplace.layout')
-@section('title', 'Upcoming markets · '.$maker->name)
+@section('title', 'Maker Plus · '.$maker->name)
+@push('head')
+    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=2">
+@endpush
 @section('content')
-<div class="page-shell narrow">
-    <a class="text-link" href="{{ route('marketplace.public.advertising', ['maker'=>$maker->id]) }}">Promote your shop</a>
-    <h1>Upcoming markets</h1>
-    @if($hasFilms)
-        <p><a class="text-link" href="{{ route('marketplace.public.plus.films') }}">Watch the private Maker Plus films</a></p>
-    @endif
-    @if($trial)
-        <p>Maker Plus founding trial {{ now()->lt($trial->ends_at) ? 'ends' : 'ended' }} {{ \Illuminate\Support\Carbon::parse($trial->ends_at)->format('M j, Y') }}. No card or automatic charge.</p>
+@php
+    $price = '$'.number_format($policy['plus_cents']/100, $policy['plus_cents'] % 100 ? 2 : 0);
+    $date = fn ($value) => \Illuminate\Support\Carbon::parse($value)->timezone('America/New_York')->format('M j, Y');
+    $workspace = route('marketplace.public.plus.workspace', $maker->id);
+    $finder = route('marketplace.public.maker.dashboard', ['id' => $maker->id, 'tab' => 'markets']);
+    $paid = $eligible && !$activeTrial;
+    $tool = in_array(request('tool'), ['tracker', 'booth', 'kit'], true) ? request('tool') : 'markets';
+    $ending = $billing['cancel_at_period_end'];
+@endphp
+<div class="page-shell mplus" data-plus-shop="{{ $maker->id }}">
+    <div class="mplus-top">
+        <a class="mplus-back" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>
+            {{ $maker->name }}
+        </a>
         @if($activeTrial)
-            @include('marketplace.plus.earnings')
+            <details class="mplus-status">
+                <summary>@if(session('plus_started'))<span role="status" class="sr-only">Trial started</span>@endif Free until {{ \Illuminate\Support\Carbon::parse($trial->ends_at)->timezone('America/New_York')->format('M j') }} @include('marketplace.partials.maker-glyph', ['glyph'=>'down'])</summary>
+                <p>{{ $price }}/month plus applicable tax if you continue. No automatic charge.</p>
+            </details>
+        @elseif($paid)
+            <details class="mplus-status">
+                <summary>Billing @include('marketplace.partials.maker-glyph', ['glyph'=>'down'])</summary>
+                <p>{{ $ending ? 'Ends' : 'Paid through' }} {{ $date($billing['paid_through']) }}<br>
+                    {{ $ending ? 'Automatic renewal is off.' : '$5/month plus applicable tax · Renews automatically' }}</p>
+                @include('marketplace.plus.portal')
+            </details>
         @endif
+    </div>
+    @if(!$eligible && (!$trial || $billing['can_checkout']))
+        <section class="mplus-offer" aria-labelledby="plus-title">
+            <div class="mplus-photo"><img src="/images/marketplace/welcome/market.webp" alt="" fetchpriority="high">
+                <span class="mplus-badge">@include('marketplace.partials.maker-glyph', ['glyph'=>'star']) Maker Plus</span>
+            </div>
+            <div class="mplus-copy">
+                @include('marketplace.plus.offer', ['renew' => (bool) $trial])
+                @if($trial)
+                    <form class="mplus-start" action="{{ route('marketplace.public.plus.checkout', $maker->id) }}" method="post">
+                        @csrf
+                        <button type="submit" class="button" name="billing_consent" value="yes">{{ $billing['status'] === 'checkout' ? 'Resume checkout' : 'Continue to Stripe' }}</button>
+                    </form>
+                    <p class="mplus-hint">Renews monthly after you confirm on Stripe.<br>Cancel anytime in Manage billing.</p>
+                @else
+                    @if($requested)<p class="mplus-hint">Invitation requested · You can start now.</p>@endif
+                    @include('marketplace.plus.start', ['shop' => $maker])
+                    <p class="mplus-hint">No card or automatic charge.</p>
+                @endif
+            </div>
+        </section>
+        @include('marketplace.plus.included')
     @else
-        @include('marketplace.plus.benefits')
-        @include('marketplace.plus.invitation', ['shop' => $maker, 'pending' => $requested])
-    @endif
-    <p>Market Monday is a weekly email for shoppers who opt in to your shop’s event alerts. Only confirmed appearances can be featured.</p>
-    @forelse($events as $event)
-        <article class="panel">
-            <h2>{{ $event->name }}</h2>
-            @include('marketplace.plus.appearance')
-            <p>{{ $saves[$event->market_id] ?? 0 }} saves for this event across participating shops</p>
-            @if($activeTrial)
-                <p><a class="text-link" href="{{ route('marketplace.public.plus.booth-kit', [$maker->id, $event->market_id]) }}">Print a QR sign &amp; make a Story</a></p>
-                <form method="post" action="{{ route('marketplace.public.plus.feature', [$maker->id,$event->market_id]) }}">@csrf
-                    @if($featured->contains($event->market_id)) @method('DELETE') @endif
-                    <button class="button">{{ $featured->contains($event->market_id) ? 'Remove from Market Monday' : 'Feature in Market Monday' }}</button>
-                </form>
+        <div class="mplus-heading">
+            <h1>Maker Plus</h1>
+            @if($paid && $ending)<span class="mplus-pill">Ends {{ $date($billing['paid_through']) }}</span>@endif
+        </div>
+        @if(!$eligible && now()->lt($trial->started_at))
+            <p>Your trial starts {{ $date($trial->started_at) }}.</p>
+        @elseif(!$eligible)
+            <section class="mplus-renew">
+                @if($billing['can_manage'])
+                    <h2>Check your subscription</h2>
+                    <p>{{ $billing['status'] === 'past_due' ? 'Update your payment method to continue.' : 'Check your payment before trying again.' }}</p>
+                    @include('marketplace.plus.portal')
+                @elseif(in_array($billing['status'], ['pending','review','active','checkout','past_due'], true))
+                    <h2>Payment confirmation pending</h2>
+                    <p>Check your status before paying again. Only the owner who started checkout can manage billing.</p>
+                    <a class="button secondary" href="{{ $workspace }}">Check status</a>
+                @else
+                    <h2>Trial ended {{ $date($trial->ends_at) }}</h2>
+                    <p>Plus signup is paused. You can still apply for free.</p>
+                    <a class="button" href="{{ $finder }}">Find an event</a>
+                @endif
+            </section>
+        @endif
+        @if($eligible)
+            <nav class="mplus-nav" aria-label="Maker Plus tools">
+                @foreach(['markets' => 'Markets', 'tracker' => 'Tracker', 'booth' => 'Costs', 'kit' => 'Booth kit'] as $key => $label)
+                    <a href="{{ $workspace }}{{ $key === 'markets' ? '' : '?tool='.$key }}" @if($tool === $key) aria-current="page" @endif @if($key === 'booth') aria-label="Booth calculator" @endif>
+                        @include('marketplace.plus.tool-icon', ['icon'=>$key])
+                        <span>{{ $label }}</span>
+                    </a>
+                @endforeach
+            </nav>
+            @if($tool === 'booth')
+                <section id="booth">@include('marketplace.plus.earnings')</section>
+            @elseif($tool !== 'kit')
+                @include('marketplace.plus.planner')
             @endif
-        </article>
-    @empty <p>Your confirmed upcoming appearances will appear here.</p>
-    @endforelse
-    <h2>Alert results</h2>
-    <p>{{ $counts['delivered'] ?? 0 }} confirmed deliveries · {{ $counts['accepted'] ?? 0 }} awaiting delivery confirmation · {{ $counts['failed'] ?? 0 }} failed</p>
+        @endif
+    @endif
+    @if($eligible ? $tool === 'kit' : $events->isNotEmpty())
+        <section id="appearances" class="mplus-shows">
+            <h2>{{ $eligible ? 'Booth kit' : 'Upcoming markets' }}</h2>
+            @forelse($events as $event)
+                <article>
+                    <h3>{{ $event->name }}</h3>
+                    @include('marketplace.plus.appearance')
+                    @if($eligible)
+                        <div class="mplus-actions">
+                            <a class="button" href="{{ route('marketplace.public.plus.booth-kit', [$maker->id, $event->market_id]) }}">QR sign &amp; Story graphic</a>
+                            @if($digestReady || $featured->contains($event->market_id))
+                                <form method="post" action="{{ route('marketplace.public.plus.feature', [$maker->id,$event->market_id]) }}">@csrf
+                                    @if($featured->contains($event->market_id)) @method('DELETE') @endif
+                                    <button class="button secondary">{{ $featured->contains($event->market_id) ? 'Remove from Market Monday' : 'Feature in Market Monday' }}</button>
+                                </form>
+                            @endif
+                        </div>
+                    @endif
+                    @if($saved = $saves[$event->market_id] ?? 0)
+                        <small>{{ $saved }} {{ Str::plural('save', $saved) }} across this market</small>
+                    @endif
+                </article>
+            @empty
+                <p>Once a market confirms your booth, make a QR sign and a Story graphic here.</p>
+            @endforelse
+            @if($eligible && array_sum($counts->all()))
+                <p>Market Monday · {{ $counts['delivered'] ?? 0 }} delivered · {{ $counts['accepted'] ?? 0 }} pending · {{ $counts['failed'] ?? 0 }} failed</p>
+            @endif
+        </section>
+    @endif
+    <div class="mplus-links">
+        @if(!$eligible && (!$trial || $billing['can_checkout']))<a href="{{ $finder }}">Browse free events</a>@endif
+        @if($hasFilms)<a href="{{ route('marketplace.public.plus.films') }}">Maker Plus Clips</a>@endif
+    </div>
 </div>
 @endsection

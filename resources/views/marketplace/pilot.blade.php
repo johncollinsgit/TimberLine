@@ -19,7 +19,7 @@
 <a href="{{ route('marketplace.operator.hq') }}">Markets &amp; Makers HQ</a>
 <h1>Rates &amp; program settings</h1>
 <p>Current version {{ $current['version'] }} · Prices in USD. Publishing takes effect immediately for new terms.</p>
-@if($current['version'] !== $values['version'])<p role="status">Reviewing version {{ $values['version'] }}. Publishing restores these values as a new version.</p>@endif
+@if($current != $values)<p role="status">Reviewing version {{ $values['version'] }}. Publishing restores these values as a new version.</p>@endif
 <form method="post" action="{{ route('marketplace.operator.pilot.update') }}" id="pilot-rates">@csrf
 <input type="hidden" name="version" value="{{ $current['version'] }}">
 <div class="mm-quote" aria-live="polite">

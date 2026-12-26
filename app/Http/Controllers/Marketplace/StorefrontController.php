@@ -20,6 +20,7 @@ use App\Services\Marketplace\HomeProducts;
 use App\Services\Marketplace\HostedShopBag;
 use App\Services\Marketplace\MakerCommunity;
 use App\Services\Marketplace\MakerFollows;
+use App\Services\Marketplace\MakerPlusAccess;
 use App\Services\Marketplace\MarketConnections;
 use App\Services\Marketplace\MarketFollows;
 use App\Services\Marketplace\MarketplaceAccess;
@@ -345,6 +346,7 @@ class StorefrontController extends Controller
         $everbranchCollection = $section === 'markets' ? null : app(\App\Services\Marketplace\EverbranchShopCollection::class)->shared($maker);
 
         return response()->view('marketplace.maker', [
+            'hasMakerPlus' => app(MakerPlusAccess::class)->active($maker->id),
             'supporters' => $section === 'overview' ? app(\App\Services\Marketplace\MakerSupporters::class)->publicSupporters($maker, $viewer) : collect(),
             ...compact('visitor', 'everbranchCollection', 'maker', 'identity', 'isFollowing', 'inTopEight', 'sharedTopEight', 'profileTopEight', 'businesses', 'bio', 'markets', 'people', 'posts', 'videos', 'channelArt', 'listings', 'storeGoods', 'storeProducts', 'section'), 'shopIdentity' => $identity, 'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($identity), 'referralSource' => 'profile', 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id)])->header('Cache-Control', 'private, no-store');
     }
