@@ -40,7 +40,7 @@ class WebsiteCommerceShippingService
     }
 
     /** @param array<string,mixed> $destination @return array<int,WebsiteShippingRateQuote> */
-    public function quote(WebsiteCart $cart, array $destination): array
+    public function quote(WebsiteCart $cart, array $destination, ?string $expectedMode = null): array
     {
         $tenant = Tenant::query()->findOrFail($cart->tenant_id);
         abort_unless($this->enabledFor($tenant), 423, 'Native shipping is not enabled for this website.');
@@ -49,6 +49,7 @@ class WebsiteCommerceShippingService
         $destination = $plans->rateAddress($destination);
         $quotes = [];
         foreach ($plans->candidates($cart, $destination) as $plan) {
+            abort_if($expectedMode !== null && $plan['context']['mode'] !== $expectedMode, 423, 'Your carrier mode changed. Review it before checking rates.');
             $quotes = array_merge($quotes, $this->quotePlan($cart, $tenant, $destination, $plans, $plan));
         }
         usort($quotes, fn ($a, $b) => [$a->amount_cents, $a->delivery_days ?? PHP_INT_MAX, $a->id]
