@@ -26,7 +26,7 @@
         <span class="ms-item">
             @include('marketplace.partials.sales-image', ['photo'=>($privateDraft ? $listing->editorImages() : $listing->images)[0] ?? null])
             <span><strong data-ms-name>{{ $listing->title ?: 'Untitled product' }}</strong>
-                <small>{{ $source }}{{ !$operator && $listing->variant_label ? ' · '.$listing->variant_label : '' }} · {{ $listing->published_revision ? 'Published' : 'Not published' }}</small>
+                <small>{{ $source }}{{ !$operator && filled($listing->variant_label) ? ' · '.$listing->variant_label : '' }} · {{ $listing->published_revision ? 'Published' : 'Not published' }}</small>
             </span>
         </span>
         <span><span class="ms-pill">{{ $listing->needsDeliverySetup() ? 'Draft' : ucfirst($listing->status) }}</span></span>

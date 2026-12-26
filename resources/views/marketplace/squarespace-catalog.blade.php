@@ -82,7 +82,7 @@
                             <h2>{{ $name }}</h2>
                             <p>{{ $prices->min() !== $prices->max() ? 'From ' : '' }}{{ '$'.number_format($prices->min()/100, 2) }}</p>
                             @if($options->count() === 1)
-                                <small>{{ $first['variant_label'] ? $first['variant_label'].' · ' : '' }}{{ $first['quantity'] }} in stock</small>
+                                <small>{{ filled($first['variant_label']) ? $first['variant_label'].' · ' : '' }}{{ $first['quantity'] }} in stock</small>
                             @else
                                 <small>{{ $options->count() }} options{{ $options->count() > $total && $total ? ' · '.($options->count()-$total).' imported' : '' }}</small>
                             @endif
@@ -104,7 +104,7 @@
                                         <label class="sq-option">
                                             <input type="checkbox" name="variants[]" value="{{ $row['variant_id'] }}" data-sku="{{ $row['sku'] }}">
                                             @if($row['image'])<img width="44" height="44" alt="" loading="lazy" referrerpolicy="no-referrer" src="{{ $row['image'] }}">@endif
-                                            <span>{{ $row['variant_label'] ?: $row['sku'] ?: 'Standard' }}<small>{{ $row['quantity'] }} in stock</small></span>
+                                            <span>{{ $row['variant_label'] ?? $row['sku'] ?? 'Standard' }}<small>{{ $row['quantity'] }} in stock</small></span>
                                             <strong>{{ '$'.number_format($row['price_cents']/100, 2) }}</strong>
                                         </label>
                                     @endforeach

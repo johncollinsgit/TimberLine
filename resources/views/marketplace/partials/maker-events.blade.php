@@ -4,7 +4,7 @@
     @endif
     @if(isset($pickupProduct))
         <div class="me-pickup-return">
-            <p>Pickup for <strong>{{ $pickupProduct->title }}{{ $pickupProduct->variant_label ? ' · '.$pickupProduct->variant_label : '' }}</strong></p>
+            <p>Pickup for <strong>{{ $pickupProduct->title }}{{ filled($pickupProduct->variant_label) ? ' · '.$pickupProduct->variant_label : '' }}</strong></p>
             <a class="button secondary" href="{{ route('marketplace.public.maker.delivery', ['id' => $maker->id, 'step' => 'items', 'listing' => $pickupProduct->id], false) }}">Back to delivery</a>
         </div>
     @endif

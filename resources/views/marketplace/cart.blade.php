@@ -178,7 +178,7 @@
                     <div class="cart-line">
                         @if($photo)<img src="{{ $photo }}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">@endif
                         <div>
-                            <a href="/products/{{ $item->slug }}{{ $offerId ? '#event-pickup-'.$offerId : '' }}"><strong>{{ $saved['title'] ?? $item->title }}{{ $item->variant_label ? ' · '.$item->variant_label : '' }}</strong></a>
+                            <a href="/products/{{ $item->slug }}{{ $offerId ? '#event-pickup-'.$offerId : '' }}"><strong>{{ $saved['title'] ?? $item->title }}{{ filled($item->variant_label) ? ' · '.$item->variant_label : '' }}</strong></a>
                             <p>{{ $item->maker->name }}@if($row['current']['booth'] ?? null) · {{ $row['current']['booth'] }}@endif @unless($adjustable) · Qty {{ $quantity }} @endunless</p>
                             @if($estimate = $saved ? ($saved['lead_time'] ?? null) : \App\Services\Marketplace\MakerShippingSetup::prepEstimate($item))<p>Prep · {{ $estimate }}</p>@endif
                             @if($makerSaving)

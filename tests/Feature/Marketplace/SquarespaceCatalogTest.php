@@ -100,6 +100,23 @@ it('imports only fresh server data, keeps drafts private and never rewrites an e
     Http::assertNotSent(fn (Request $request) => $request->method() !== 'GET');
 });
 
+it('keeps size zero distinct from a missing option in the picker, products and delivery', function () {
+    $zero = [...$this->variant, 'attributes' => ['Size' => '0']];
+    $pair = [...$this->product, 'name' => 'Linen top', 'variants' => [$zero, $this->product['variants'][1]]];
+    $single = [...$pair, 'id' => 'pant', 'variants' => [[...$zero, 'id' => 'pant-zero', 'sku' => 'P-0']]];
+    Http::fake([$this->api => Http::response([...$this->page, 'products' => [$pair, $single]])]);
+    $this->maker->update(['status' => 'approved']);
+    $this->get($this->catalog)->assertOk()->assertSee('>0<small>5 in stock', false)->assertSeeText('0 · 5 in stock');
+    $this->post($this->import, $this->selected)->assertSessionHasNoErrors();
+    $listing = Listing::sole();
+    expect($listing->variant_label)->toBe('0');
+    $this->get(route('marketplace.public.maker.dashboard', ['id' => $this->maker->id, 'tab' => 'products']))
+        ->assertOk()->assertSeeText('Squarespace · 0 · Not published');
+    $listing->update(['status' => 'pending', 'shipping' => true]);
+    $this->get(route('marketplace.public.maker.delivery', ['id' => $this->maker->id, 'step' => 'items', 'listing' => $listing->id]))
+        ->assertOk()->assertSeeText('Linen top · 0');
+});
+
 it('follows opaque cursors on the verified origin and skips unsupported or unpriced stock', function () {
     $second = [...$this->product, 'id' => 'second', 'name' => 'Second bowl', 'variants' => [
         [...$this->variant, 'id' => 'second-blue'],
