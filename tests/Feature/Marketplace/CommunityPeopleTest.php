@@ -61,12 +61,34 @@ it('uses public towns and active discovery, excludes both block directions and n
         ->assertSeeTextInOrder(['West Painter', 'A Local'])->assertSee('profiles/person/'.$friend->id)
         ->assertDontSee('No Public Town')->assertDontSee('Wrong State')->assertHeader('X-Robots-Tag', 'noindex, nofollow');
     expect($response->headers->get('Cache-Control'))->toContain('no-store');
-    foreach ([$response, $this->get($this->people.'?area=all')->assertOk()->assertSee('No Public Town')] as $page) {
+    $feed = $this->get('https://neighbors.test/stories')->assertOk()->assertSeeText('Meet local shoppers')
+        ->assertSeeTextInOrder(['West Painter', 'A Local'])->assertSee('profiles/person/'.$friend->id)
+        ->assertDontSee('No Public Town')->assertDontSee('Wrong State');
+    foreach ([$response, $feed, $this->get($this->people.'?area=all')->assertOk()->assertSee('No Public Town')] as $page) {
         foreach (['Blocked low', 'Blocked high', 'Hidden Local', 'Dormant Local', 'Private text', 'Secret choice', 'Private location', $friend->email, 'Me Myself'] as $private) {
             $page->assertDontSee($private);
         }
     }
     $this->get($this->people.'?q=Private')->assertSeeText('No matches here');
+});
+
+it('keeps local introductions out of guest, hidden and partial feeds and skips pending or existing friends', function () {
+    $feed = 'https://neighbors.test/stories';
+    foreach (['A Friend', 'B Requested', 'C Neighbor', 'D Neighbor', 'E Neighbor', 'F Neighbor'] as $name) {
+        $neighbor = ($this->newMember)($name, 'Easley, SC');
+        if (in_array($name, ['A Friend', 'B Requested'])) {
+            DB::table('marketplace_friendships')->insert(['low_id' => $this->reader->id, 'high_id' => $neighbor->id,
+                'actor_kind' => 'person', 'accepted' => $name === 'A Friend', 'requested_by' => $name === 'B Requested' ? $this->reader->id : null]);
+        }
+    }
+    $this->get($feed)->assertOk()->assertSee('shopper-scene')->assertDontSee('C Neighbor');
+    $this->withSession($this->more)->get($feed)->assertOk()->assertSee('data-nearby-shoppers')
+        ->assertSee('C Neighbor')->assertSee('D Neighbor')->assertSee('E Neighbor')->assertDontSee('F Neighbor')
+        ->assertDontSee('A Friend')->assertDontSee('B Requested');
+    $this->getJson($feed)->assertOk()->assertDontSee('C Neighbor')->assertDontSee('data-nearby-shoppers');
+    $this->get($this->people)->assertOk()->assertSee('B Requested')->assertSee('F Neighbor');
+    DB::table('marketplace_social_people')->where('identity_id', $this->reader->id)->update(['discoverable' => false]);
+    $this->get($feed)->assertOk()->assertSee('shopper-scene')->assertDontSee('C Neighbor');
 });
 
 it('keeps one region per result and supports public name and town search with literal wildcards', function () {

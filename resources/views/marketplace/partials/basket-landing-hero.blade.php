@@ -1,20 +1,24 @@
 @php
     $films = [
-        ['discover', 'wheel', 'Local shops', 'Made by hand.', 'Found by you.', 'Save your favorite finds and shop directly from local makers.', 'shop', 'Shop handmade'],
-        ['saturdays', 'glass', 'Your feed', 'Find us between', 'Saturdays.', 'Follow makers to see their latest work and ask questions.', 'makers', 'Meet the makers'],
-        ['markets', 'wax', 'Market calendar', 'Plan your next', 'market day.', 'See who’s selling nearby, save the date and get a reminder.', 'markets', 'Find a market'],
-        ['community', 'loom', 'Community', 'Social media,', 'made neighborly.', 'Start a Circle, share photos and vote in polls.', 'stories', 'Explore Community'],
+        ['discover', 'travelers-rest', 'Travelers Rest, SC', 'Local shops', 'Shop local.', 'All week.', 'Order from Markets & Makers. Pick up locally or choose shipping when available.', 'shop', 'Shop handmade'],
+        ['saturdays', 'greenville', 'Greenville, SC', 'Your feed', 'Find us between', 'Saturdays.', 'Follow makers to see their latest work and ask questions.', 'makers', 'Meet the makers'],
+        ['markets', 'anderson', 'Anderson, SC', 'Market calendar', 'Plan your next', 'market day.', 'See who’s selling nearby, save the date and get a reminder.', 'markets', 'Find a market'],
+        ['clips', 'saluda', 'Saluda, NC', 'Clips', 'Take a walk', 'through town.', 'Watch a market day unfold in short videos from the people there.', 'watch.clips', 'Watch Clips'],
+        ['community', 'banner-elk', 'Banner Elk, NC', 'Community', 'Social media,', 'made neighborly.', 'Start a Circle, share photos and vote in polls.', 'stories', 'Explore Community'],
     ];
 @endphp
 <section class="mb-feature" aria-label="Shop and discover" aria-roledescription="carousel" data-basket-feature>
     @include('marketplace.partials.basket-landing-search')
-    @foreach($films as [$id, $film, $craft, $title, $accent, $caption, $route, $action])
+    @foreach($films as [$id, $film, $place, $topic, $title, $accent, $caption, $route, $action])
         <video class="mb-film mb-film-{{ $film }}" aria-hidden="true" muted playsinline preload="none"
             poster="/images/marketplace/films/{{ $film }}.webp" data-film="/images/marketplace/films/{{ $film }}"></video>
-        <div class="mb-slide" role="group" aria-roledescription="slide" aria-label="{{ $loop->iteration }} of {{ $loop->count }}"
+        <div class="mb-slide" role="group" aria-roledescription="slide" aria-label="{{ $loop->iteration }} of {{ $loop->count }}, {{ $place }}"
              data-slide="{{ $id }}" @if(!$loop->first) hidden @endif>
+            <span class="mb-film-place">
+                @include('marketplace.partials.maker-glyph', ['glyph' => 'pin'])
+                {{ $place }}
+            </span>
             <div class="mb-feature-copy">
-                <span>{{ $craft }}</span>
                 <h1>{{ $title }}<br><em>{{ $accent }}</em></h1>
                 <p>{{ $caption }}</p>
                 <div class="mb-feature-actions">
@@ -33,8 +37,8 @@
         <button type="button" class="mb-prev-slide" aria-label="Previous slide">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>
         </button>
-        @foreach($films as [$id, $film, $craft])
-            <button type="button" class="mb-film-dot" aria-label="Show {{ $craft }}" aria-current="{{ $loop->first ? 'true' : 'false' }}"></button>
+        @foreach($films as [$id, $film, $place, $topic])
+            <button type="button" class="mb-film-dot" aria-label="Show {{ $topic }} in {{ $place }}" aria-current="{{ $loop->first ? 'true' : 'false' }}"></button>
         @endforeach
         <button type="button" class="mb-next-slide" aria-label="Next slide">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>

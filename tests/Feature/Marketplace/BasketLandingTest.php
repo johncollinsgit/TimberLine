@@ -80,8 +80,12 @@ it('uses public products, markets and the existing destinations in the gated dis
         ->assertSee('class="home-personal"', false)->assertSee('My orders')->assertSee('Saved finds')
         ->assertDontSee('Your community')->assertDontSee('What brings you by?');
     $home->assertSeeInOrder(['data-slide="discover"', 'Shop handmade', 'data-slide="saturdays"', 'Meet the makers',
-        'data-slide="markets"', 'Find a market', 'data-slide="community"', 'Explore Community'], false);
-    foreach (['wheel', 'glass', 'wax', 'loom'] as $film) {
+        'data-slide="markets"', 'Find a market', 'data-slide="clips"', 'Watch Clips', 'data-slide="community"', 'Explore Community'], false);
+    $home->assertSeeTextInOrder(['Saved finds', 'Travelers Rest, SC', 'Shop local.', 'Order from Markets & Makers.',
+        'Pick up locally or choose shipping when available.', 'Greenville, SC', 'Anderson, SC', 'Saluda, NC', 'Banner Elk, NC'])
+        ->assertSee('href="'.$this->base.'/watch/clips"', false)->assertDontSee('/films/wheel');
+    expect(substr_count($home->getContent(), 'class="mb-film-place"'))->toBe(5);
+    foreach (['travelers-rest', 'greenville', 'anderson', 'saluda', 'banner-elk'] as $film) {
         $home->assertSee('poster="/images/marketplace/films/'.$film.'.webp"', false);
         foreach (['.webp', '.mp4', '-portrait.mp4'] as $suffix) {
             expect(filesize(public_path('images/marketplace/films/'.$film.$suffix)))->toBeGreaterThan(0);
