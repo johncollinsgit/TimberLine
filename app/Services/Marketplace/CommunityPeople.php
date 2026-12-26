@@ -38,6 +38,12 @@ final class CommunityPeople
         return $labels;
     }
 
+    private function otherPeople(Identity $viewer): Builder
+    {
+        return $this->social->discoverablePeople($viewer)
+            ->where('p.identity_id', '<>', $viewer->id)->whereRaw("trim(p.public_name) <> ''");
+    }
+
     private function selection(Identity $viewer, array $filters): ?array
     {
         $mine = $this->social->discoverablePeople($viewer)->where('p.identity_id', $viewer->id)
@@ -66,8 +72,7 @@ final class CommunityPeople
         $areas['following'] = 'Following';
         $area = isset($areas[$filters['area'] ?? '']) ? $filters['area'] : $default;
         $search = trim($filters['q'] ?? '');
-        $query = $this->social->discoverablePeople($viewer)
-            ->where('p.identity_id', '<>', $viewer->id)->whereRaw("trim(p.public_name) <> ''");
+        $query = $this->otherPeople($viewer);
         // Query the single public field only, using the connection's own JSON grammar.
         $field = DB::connection()->getQueryGrammar()->wrap('p.showcase->town');
         $location = $enabled ? "nullif($field, 'null')" : 'NULL';
@@ -135,14 +140,19 @@ final class CommunityPeople
         }, 3);
     }
 
-    /** Show only public profiles in the same area. A purchase is never a signal. */
-    public function nearby(?Identity $viewer): Collection
+    /** Null means the member still needs a discoverable profile. Never infer a location from purchases. */
+    public function nearby(?Identity $viewer): ?Collection
     {
-        if (! $viewer || ! ShopperShowcase::enabled() || ! ($selection = $this->selection($viewer, []))) {
+        if (! $viewer || ! ShopperShowcase::enabled()) {
             return collect();
         }
-        [$query, $location] = $selection;
+        $selection = $this->selection($viewer, []);
 
+        return $selection ? $this->suggestions($viewer, $selection[0], $selection[1]) : null;
+    }
+
+    private function suggestions(Identity $viewer, Builder $query, string $location): Collection
+    {
         return $query->whereNotIn('p.identity_id', $this->followed($viewer))
             ->whereNotExists(fn ($links) => $links->selectRaw('1')->from('marketplace_friendships as f')
                 ->where('f.actor_kind', 'person')
@@ -158,9 +168,10 @@ final class CommunityPeople
     {
         $selection = $this->selection($viewer, $filters);
         if (! $selection) {
-            return ['directory' => null];
+            return ['directory' => null, 'nearbyShoppers' => null];
         }
         [$query, $location, $areas, $area, $search] = $selection;
+        $candidates = clone $query;
         $directory = $query->orderBy('p.public_name')->orderBy('p.identity_id')
             ->simplePaginate(12, ['p.identity_id', DB::raw("$location as town")])
             ->appends(['area' => $area, 'q' => $search === '' ? null : $search]);
@@ -169,6 +180,16 @@ final class CommunityPeople
 
         $followedPeople = $this->followed($viewer)->whereIn('person_id', $profiles->keys())->pluck('person_id')->flip();
 
-        return compact('directory', 'profiles', 'edges', 'areas', 'area', 'search', 'followedPeople');
+        // Give the rail different faces from the first three visible rows when possible.
+        if ($directory->count() > 3) {
+            $candidates->reorder()->orderByRaw('case when p.identity_id in (?, ?, ?) then 1 else 0 end',
+                $directory->getCollection()->take(3)->pluck('identity_id')->all());
+        }
+        $nearbyShoppers = ShopperShowcase::enabled() && $directory->isNotEmpty() && $area !== 'following'
+            ? $this->suggestions($viewer, $candidates, $location) : collect();
+        $noOtherProfiles = $directory->isEmpty() && $directory->currentPage() === 1
+            && $search === '' && $area !== 'following' && ($area === 'all' || ! $this->otherPeople($viewer)->exists());
+
+        return compact('directory', 'profiles', 'edges', 'areas', 'area', 'search', 'followedPeople', 'nearbyShoppers', 'noOtherProfiles');
     }
 }

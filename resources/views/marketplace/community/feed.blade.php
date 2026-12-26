@@ -3,6 +3,10 @@
 @section('page-class', 'stories-page')
 @section('hide-footer', true)
 @section('content')
+@if($viewer)
+    <div class="stories-layout community-archive">
+        @include('marketplace.partials.community-menu', ['identity' => $viewer])
+@endif
 <div class="page-shell community-page story-thread">
     <header class="stories-heading"><div><h1>{{ $maker ? $maker->name.' stories' : ($market ? $market->name.' stories' : 'Real Local Stories') }}</h1><p>Only good news.</p></div></header>
     <nav class="stories-filter" aria-label="Community pages">
@@ -18,7 +22,7 @@
     @elseif(!$viewer)
         <p><a class="text-link" href="{{ route('marketplace.public.account') }}">Sign in to comment or like</a></p>
     @endif
-    <div class="stories-stream">
+    <div class="stories-stream" data-community-stream>
     @php($storyDates = app(\App\Services\Marketplace\StudioStories::class)->feedDates($posts))
     @forelse($posts as $entry)
         @include('marketplace.community.entry')
@@ -29,4 +33,7 @@
     @include('marketplace.community.discover-makers')
     {{ $posts->links('marketplace.partials.pagination') }}
 </div>
+@if($viewer)
+    </div>
+@endif
 @endsection

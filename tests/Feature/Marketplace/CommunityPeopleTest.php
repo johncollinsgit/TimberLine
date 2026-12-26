@@ -73,6 +73,56 @@ it('uses public towns and active discovery, excludes both block directions and n
     $this->get($this->people.'?q=Private')->assertSeeText('No matches here');
 });
 
+it('shows an invitation on each signed-in community surface when no other public profile exists', function ($workspace) {
+    $this->reader->update(['preferred_workspace' => $workspace]);
+    ($this->newMember)('Not discoverable', 'Easley, SC', false);
+    $this->withSession($this->more);
+    foreach (['/stories', '/stories?feed=following', '/community', '/community/people'] as $path) {
+        $page = $this->get('https://neighbors.test'.$path)->assertOk()
+            ->assertSeeText('Suggested friends')->assertSee('data-friend-widget')
+            ->assertSeeText('Invite friends')->assertSee('https://neighbors.test/join/shopper')
+            ->assertDontSee('Not discoverable')->assertDontSee('data-person-choice');
+        expect(substr_count($page->getContent(), 'id="meet-shoppers"'))->toBe(1);
+        expect($page->headers->get('Cache-Control'))->toContain('no-store');
+    }
+    $this->get($this->people)->assertSeeText('No other public profiles yet')->assertDontSeeText('Search all areas');
+})->with(['customer', 'maker', 'market']);
+
+it('keeps the widget without exposing anyone or changing discovery for new and private members', function () {
+    ($this->newMember)('Visible neighbor', 'Greer');
+    $hidden = ($this->newMember)('Private member', 'Greer', false);
+    $new = Identity::create(['email' => Str::uuid().'@example.test', 'active' => true]);
+    foreach ([$new, $hidden] as $member) {
+        foreach (['/stories', '/community', '/community/people'] as $path) {
+            $this->withSession(['marketplace_identity' => $member->id])->get('https://neighbors.test'.$path)
+                ->assertOk()->assertSee('data-friend-widget')->assertSeeText('Invite friends')
+                ->assertSeeText('Set up profile')->assertDontSee('Visible neighbor')->assertDontSee('data-person-choice');
+        }
+    }
+    $this->assertDatabaseMissing('marketplace_social_people', ['identity_id' => $new->id]);
+    $this->assertDatabaseHas('marketplace_social_people', ['identity_id' => $hidden->id, 'discoverable' => false]);
+});
+
+it('keeps directory suggestions tied to visible results and distinguishes other regions from no members', function () {
+    ($this->newMember)('Far Painter', 'Asheville, NC');
+    $this->withSession($this->more)->get($this->people)->assertSeeText('Search all areas')->assertDontSee('Far Painter');
+    $local = ($this->newMember)('Near Painter', 'Easley');
+    $this->get($this->people)->assertSee('data-nearby-shoppers')->assertSee('Follow Near Painter')->assertDontSee('Far Painter');
+    $this->get($this->people.'?area=wnc')->assertSee('Far Painter')->assertDontSee('Near Painter');
+    $this->postJson($this->people.'/'.$local->id.'/follow', ['following' => true])->assertOk();
+    $this->get($this->people)->assertSee('data-friend-widget')->assertDontSee('data-nearby-shoppers')
+        ->assertSee('Unfollow Near Painter')->assertSeeText('Invite friends');
+});
+
+it('introduces different people from the first directory rows without dropping anyone from the results', function () {
+    foreach (['Al', 'Bea', 'Cal', 'Dee', 'Ed', 'Fran'] as $name) {
+        ($this->newMember)($name, 'Greenville, SC');
+    }
+    $page = $this->withSession($this->more)->get($this->people)->assertOk();
+    expect($page->viewData('nearbyShoppers')->pluck('public_name')->all())->toBe(['Dee', 'Ed', 'Fran'])
+        ->and($page->viewData('directory')->count())->toBe(6);
+});
+
 it('keeps local introductions out of guest, hidden and partial feeds and skips pending or existing friends', function () {
     $feed = 'https://neighbors.test/stories';
     foreach (['A Friend', 'B Requested', 'C Neighbor', 'D Neighbor', 'E Neighbor', 'F Neighbor'] as $name) {
