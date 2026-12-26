@@ -84,19 +84,19 @@ it('applies configured promotion prices to new requests while keeping previous q
 it('shows the optional Maker Plus price per shop and keeps the original offer and owner overrides intact', function () {
     $settings = dirname($this->hq).'/pilot';
     $this->actingAs($this->owner)->get($settings)->assertOk()->assertDontSee('Reviewing version')
-        ->assertViewHas('values', fn ($policy) => $policy['plus_cents'] === 500 && $policy['trial_days'] === 30);
+        ->assertViewHas('values', fn ($policy) => $policy['plus_cents'] === 500 && ! array_key_exists('trial_days', $policy));
     $this->get($settings.'?restore=1')->assertOk()->assertSee('Reviewing version 1')
         ->assertViewHas('values', fn ($policy) => $policy['plus_cents'] === 1500);
     foreach (['/sell', '/seller-fees'] as $path) {
         $this->get($this->site.$path)->assertOk()->assertSeeText('Verified Maker and Organizer badges are free.')
-            ->assertSeeText('Maker Plus')->assertSeeText('$5 per shop per month')->assertSeeText('Approved shop owners can start a free 30-day trial.')
-            ->assertSeeText('No card or automatic charge.');
+            ->assertSeeText('Maker Plus')->assertSeeText('$5 per shop per month')->assertSeeText('Optional for approved shops.')
+            ->assertDontSeeText('day trial')->assertDontSeeText('No card or automatic charge.');
     }
     $this->post($settings, ['plus_cents' => '8.50', 'trial_days' => 21] + pilotForm())->assertRedirect($settings);
     PilotPolicy::publish(['boost_cents' => 3200], 2, $this->owner);
-    $this->get($this->site.'/seller-fees')->assertOk()->assertSeeText('$8.50 per shop per month')->assertSeeText('free 21-day trial');
+    $this->get($this->site.'/seller-fees')->assertOk()->assertSeeText('$8.50 per shop per month')->assertDontSeeText('free 21-day trial');
     expect(PilotPolicy::at(1)['plus_cents'])->toBe(1500)
         ->and(PilotPolicy::at(2)['plus_cents'])->toBe(850)
-        ->and(PilotPolicy::current())->toMatchArray(['version' => 3, 'plus_cents' => 850, 'trial_days' => 21]);
+        ->and(PilotPolicy::current())->toMatchArray(['version' => 3, 'plus_cents' => 850])->not->toHaveKey('trial_days');
     $this->assertDatabaseCount('maker_plus_trials', 0);
 });

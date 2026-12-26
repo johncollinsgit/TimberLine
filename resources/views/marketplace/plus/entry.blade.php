@@ -31,12 +31,12 @@
                     </form>
                 @elseif($pending)
                     <a class="button mplus-start" href="{{ route('marketplace.public.sell') }}">Review shop setup</a>
-                    <p class="mplus-hint">Your shop is in review. You can start your trial after approval.</p>
+                    <p class="mplus-hint">You can subscribe once your shop is approved.</p>
                 @else
                     <a class="button mplus-start" href="{{ route('marketplace.public.sell') }}">Open a free shop</a>
                 @endif
                 @unless($pending)
-                    <p class="mplus-hint">Approved shops try it free for {{ $policy['trial_days'] }} days.<br>No card or automatic charge.</p>
+                    <p class="mplus-hint">Optional for approved shops. Cancel anytime.</p>
                 @endunless
             @endif
         </div>

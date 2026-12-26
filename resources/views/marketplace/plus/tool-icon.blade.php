@@ -1,5 +1,10 @@
 <svg aria-hidden="true" width="34" height="32" viewBox="0 0 40 36" fill="none" stroke="#294a38" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
     @switch($icon)
+        @case('notes')
+            <path fill="#ead2b9" d="M17 15h15a5 5 0 0 1 5 5v5a5 5 0 0 1-5 5h-1v4l-6-4h-8z"/>
+            <path fill="#dce8d9" d="M8 4h16a6 6 0 0 1 6 6v8a6 6 0 0 1-6 6h-9l-7 5v-5a6 6 0 0 1-6-6v-8a6 6 0 0 1 6-6z"/>
+            <path stroke-width="2.5" d="M10 14h.1m6 0h.1m6 0h.1"/>
+            @break
         @case('markets')
             <path fill="#faf2d9" d="M5 13h30v18H5z"/>
             <path fill="#d6e1ce" d="M8 17h24v11H8z"/>

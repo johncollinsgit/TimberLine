@@ -1,6 +1,8 @@
 ## Markets & Makers · Maker Plus · December 26, 2026
 
-Approved owners can choose a shop and start 30 days free. Markets, Tracker, Costs and Booth kit use illustrated tabs. Owners can find vendor deadlines, import reminders, track applications privately and prepare for confirmed market dates. The offer shows $5 per shop per month plus applicable tax. No card is required for a trial. Paid enrollment has a separate release switch. Public listings, applications and verified role badges remain free.
+Approved owners can choose a shop and subscribe for $5 per month plus applicable tax when paid enrollment opens. Existing access continues until its promised end date. The calendar, application links and verified badges remain free.
+
+**What makers say** opens dated vendor highlights from the event finder and Maker Plus planner. Owners can search by market, town or shop, read a note without leaving their results and contribute tips from a past booth. Only active Plus shops can read other makers’ notes.
 
 ## Markets & Makers · Community first · December 26, 2026
 

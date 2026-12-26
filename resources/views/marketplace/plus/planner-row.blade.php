@@ -41,6 +41,9 @@
                 <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4m8-4v4M3 10h18m-9 3v5m-2.5-2.5h5"/></svg><span>Calendar</span>
             </a>
         @endif
+        @if(isset($noteDates[$date->id]))
+            @include('marketplace.plus.notes-link', ['noteEvent'=>$date, 'unlocked'=>true])
+        @endif
     </div>
     @if($opportunity['official'])
         <strong class="op-official">{{ $opportunity['official'] }}</strong>

@@ -46,7 +46,7 @@ final class MakerPlusBilling
             && (! $this->platform->live() || (config('marketplace.stripe_live_verified') && config('maker_plus_billing.live_verified')))
             && $this->platform->webhookSecret() && $this->platform->enabled() && $this->platform->paymentVerified()
             && (! $this->platform->live() || app(MarketplaceCashControl::class)->status()['state'] === 'protected')
-            && PilotPolicy::current()['plus_cents'] === self::CENTS && PilotPolicy::current()['trial_days'] === 30;
+            && PilotPolicy::current()['plus_cents'] === self::CENTS;
     }
 
     private function attempts(int $makerId): Builder
@@ -54,10 +54,12 @@ final class MakerPlusBilling
         return DB::table(self::TABLE)->where('maker_id', $makerId)->latest('id');
     }
 
-    private function trialEnded(int $makerId): bool
+    /** Keep any promised access intact. First-time shops can go straight to Stripe. */
+    private function canBeginPaidAccess(int $makerId): bool
     {
-        return DB::table('maker_plus_trials')->where('maker_id', $makerId)
-            ->whereColumn('started_at', '<', 'ends_at')->where('ends_at', '<=', now())->exists();
+        return ! DB::table('maker_plus_trials')->where('maker_id', $makerId)
+            ->where(fn (Builder $query) => $query->where('ends_at', '>', now())
+                ->orWhereColumn('started_at', '>=', 'ends_at'))->exists();
     }
 
     private function canResume(object $row, int $identityId): bool
@@ -84,7 +86,7 @@ final class MakerPlusBilling
 
         return [
             'available' => $available,
-            'can_checkout' => $available && $this->trialEnded($makerId)
+            'can_checkout' => $available && $this->canBeginPaidAccess($makerId)
                 && (! $row || in_array($row->status, ['expired', 'canceled'], true) || $this->canResume($row, $identityId)),
             'can_manage' => $row && $this->canManage($row, $identityId),
             'status' => $row?->status,
@@ -118,7 +120,7 @@ final class MakerPlusBilling
     private function existingCheckout(int $makerId, int $identityId): ?object
     {
         $this->owner($makerId, $identityId);
-        abort_unless($this->available() && $this->trialEnded($makerId), 409, 'Maker Plus checkout is unavailable.');
+        abort_unless($this->available() && $this->canBeginPaidAccess($makerId), 409, 'Maker Plus checkout is unavailable.');
         $previous = $this->attempts($makerId)->lockForUpdate()->first();
         if ($previous && ! in_array($previous->status, ['expired', 'canceled'], true)) {
             abort_unless($this->canResume($previous, $identityId), 409, 'Check the existing subscription before starting another.');

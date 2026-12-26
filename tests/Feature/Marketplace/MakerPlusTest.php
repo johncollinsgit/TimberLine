@@ -140,11 +140,11 @@ test('an unsubscribe or STOP clears change consent and queued sends cannot survi
     $this->post($path.'/updates', ['channel' => 'email', 'enabled' => 1])->assertUnprocessable();
 });
 
-test('a founding trial is idempotent and a weekly digest groups confirmed shops in the same event', function () {
+test('a weekly digest still groups existing entitled shops in the same event', function () {
     $second = Maker::create(['name' => 'Pottery Studio', 'slug' => 'pottery-studio', 'city' => 'Easley', 'story' => 'Ceramics', 'status' => 'approved']);
     $this->event->makers()->attach($second, ['status' => 'approved', 'booth' => 'D-2']);
     foreach ([$this->shop, $second] as $shop) {
-        expect($this->plus->grant($shop->id))->toBeTrue()->and($this->plus->grant($shop->id))->toBeFalse();
+        DB::table('maker_plus_trials')->insert(['maker_id' => $shop->id, 'started_at' => now(), 'ends_at' => now()->addDays(30)]);
         DB::table('maker_plus_appearances')->insert(['market_id' => $this->event->id, 'maker_id' => $shop->id]);
         $this->post($this->base.'/account/event-alerts/makers/'.$shop->id)->assertRedirect();
     }
@@ -202,7 +202,7 @@ test('saved events respect withdrawn attendance, date changes and cancellations 
 });
 
 test('expired trials and removed subscriptions are ineligible for digests, and an unrelated maker cannot feature an appearance', function () {
-    $this->plus->grant($this->shop->id);
+    DB::table('maker_plus_trials')->insert(['maker_id' => $this->shop->id, 'started_at' => now(), 'ends_at' => now()->addDays(30)]);
     DB::table('maker_plus_appearances')->insert(['market_id' => $this->event->id, 'maker_id' => $this->shop->id]);
     $subscription = $this->base.'/account/event-alerts/makers/'.$this->shop->id;
     $this->post($subscription)->assertRedirect();

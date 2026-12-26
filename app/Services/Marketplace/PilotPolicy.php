@@ -40,7 +40,6 @@ final class PilotPolicy
             'week_cents' => ['Market week', 7500, 1, 10000000],
             'sponsor_cents' => ['Monthly sponsor', 20000, 1, 10000000],
             'plus_cents' => ['Maker Plus per shop per month', 500, 1, 1000000],
-            'trial_days' => ['Trial days', 30, 1, 365],
         ],
         'Supplier & operating costs' => [
             'margin_bps' => ['Minimum wholesale margin before costs', 2000, 0, 9999],
@@ -82,7 +81,8 @@ final class PilotPolicy
 
     private static function latest(): array
     {
-        return (self::history()->first()?->payload ?? []) + self::defaults();
+        // Retain previous versions in history without offering retired trial settings.
+        return array_intersect_key((self::history()->first()?->payload ?? []), self::defaults()) + self::defaults();
     }
 
     public static function at(int $version): array
@@ -100,7 +100,7 @@ final class PilotPolicy
         return DB::transaction(function () use ($values, $expected, $actor) {
             app(MarketplaceAccess::class)->settings();
             Setting::lockForUpdate()->findOrFail(1);
-            $current = (self::history()->lockForUpdate()->first()?->payload ?? []) + self::defaults();
+            $current = array_intersect_key((self::history()->lockForUpdate()->first()?->payload ?? []), self::defaults()) + self::defaults();
             abort_unless($current['version'] === $expected, 409, 'New terms were published. Refresh and review them first.');
             $next = $current;
             foreach (self::GROUPS as $group) {

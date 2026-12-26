@@ -77,7 +77,7 @@ beforeEach(function () {
 
 afterEach(fn () => Carbon::setTestNow());
 
-it('requires an active approved owner, expired trial, explicit consent and the isolated platform before Checkout', function () {
+it('requires an active approved owner, no unexpired legacy access, explicit consent and the isolated platform before Checkout', function () {
     $this->post($this->checkout)->assertSessionHasErrors('billing_consent');
     $this->post($this->checkout, ['billing_consent' => 'no'])->assertSessionHasErrors('billing_consent');
     $this->post($this->portal)->assertForbidden();
@@ -90,9 +90,9 @@ it('requires an active approved owner, expired trial, explicit consent and the i
     DB::table('maker_plus_trials')->update(['ends_at' => now()->addSecond()]);
     $this->postJson($this->checkout, $this->consent)->assertConflict();
     expect(($this->active)())->toBeTrue();
-    DB::table('maker_plus_trials')->delete();
+    DB::table('maker_plus_trials')->update(['started_at' => now()->addDay(), 'ends_at' => now()->addDays(31)]);
     $this->postJson($this->checkout, $this->consent)->assertConflict();
-    DB::table('maker_plus_trials')->insert($this->trial);
+    DB::table('maker_plus_trials')->delete();
     foreach ([
         'maker_plus_billing.enabled' => false, 'maker_plus_billing.product' => null,
         'marketplace.stripe_platform.live' => true, 'marketplace.stripe_platform.account_id' => 'acct_elsewhere',
@@ -107,7 +107,12 @@ it('requires an active approved owner, expired trial, explicit consent and the i
     Http::assertNothingSent();
 });
 
-it('pins one shop and one customer, freezes an idempotent request and never grants from the browser', function () {
+it('starts the first month directly for a new shop, freezes the request and never grants from the browser', function () {
+    DB::table('maker_plus_trials')->delete();
+    $this->get(route('marketplace.public.plus.workspace', $this->shop->id))->assertOk()
+        ->assertSee('Continue to Stripe')->assertSee('Renews monthly')->assertSee('plus applicable tax')
+        ->assertDontSee('days free')->assertDontSee('No card')->assertDontSee('plus/start');
+    $this->assertDatabaseCount('maker_plus_trials', 0);
     $this->stripe->fail = '/v1/checkout/sessions';
     $this->postJson($this->checkout, $this->consent)->assertStatus(503);
     $this->stripe->fail = null;
@@ -162,21 +167,27 @@ it('returns owners to the workspace with safe billing and cancellation help when
     ($this->start)();
     ($this->send)('checkout.session.completed', $this->stripe->session)->assertOk();
     $this->post($this->checkout, $this->consent)->assertRedirect($workspace)
-        ->assertSessionHas('status', fn ($message) => str_contains($message, 'Check the trial or subscription'));
+        ->assertSessionHas('status', fn ($message) => str_contains($message, 'Check your subscription'));
     $this->stripe->fail = '/v1/billing_portal/sessions';
     $this->post($this->portal)->assertRedirect($workspace)
         ->assertSessionHas('status', fn ($message) => str_contains($message, 'contact support for help canceling'));
 });
 
 it('shows no payment references in the workspace and a fabricated return cannot unlock the shop', function () {
+    DB::table('maker_plus_trials')->delete();
+    $notes = route('marketplace.public.plus.notes', $this->shop->id);
     $workspace = route('marketplace.public.plus.workspace', $this->shop->id);
+    $this->get($notes)->assertRedirect($workspace);
     $this->get($workspace.'?session_id=cs_test_fake&success=1')->assertOk()
         ->assertSee('name="billing_consent"', false)->assertSee('Continue to Stripe')->assertSeeText('Renews monthly after you confirm on Stripe.')
         ->assertSeeText('$5 per shop per month, plus applicable tax')->assertDontSee('Manage billing</button>', false);
     Http::assertNothingSent();
     ($this->start)();
     expect(($this->active)())->toBeFalse();
+    $this->get($notes.'?success=1')->assertRedirect($workspace);
     ($this->send)('checkout.session.completed', $this->stripe->session)->assertOk();
+    $this->get($notes)->assertOk()->assertSee('Selected highlight');
+    $this->assertDatabaseCount('maker_plus_trials', 0);
     $this->get($workspace)->assertOk()->assertSee('Paid through')->assertSee('Manage billing')->assertSee('$5/month plus applicable tax')
         ->assertDontSee('cs_test_plus')->assertDontSee('cus_plus')->assertDontSee('sub_plus');
 });

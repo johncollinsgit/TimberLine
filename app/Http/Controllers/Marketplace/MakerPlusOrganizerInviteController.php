@@ -17,6 +17,6 @@ class MakerPlusOrganizerInviteController
         $invites->requestInvitation($member, $request->integer('market_id'));
 
         return redirect()->route('marketplace.public.organizer.dashboard')
-            ->with('status', 'Maker Plus invitation requested for your market. No shop trial has started.');
+            ->with('status', 'Maker Plus invitation requested for your market. No shop has subscribed.');
     }
 }

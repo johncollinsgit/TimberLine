@@ -84,6 +84,9 @@
             </div>
         @endif
     </div>
+    @if(isset($noteDates[$market->id]) && !$cancelled)
+        <div class="mn-event">@include('marketplace.plus.notes-link', ['unlocked'=>$plusActive, 'noteEvent'=>$market])</div>
+    @endif
     @if($market->pickup_location_id && !$cancelled)
         <details class="me-pickup">
             <summary>Pickup details</summary>

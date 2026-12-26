@@ -22,6 +22,8 @@ export default defineConfig(() => ({
         'resources/js/marketplace-plus-earnings.js',
         'resources/css/marketplace-booth-kit.css',
         'resources/js/marketplace-booth-kit.js',
+        'resources/css/marketplace-maker-notes.css',
+        'resources/js/marketplace-maker-notes.js',
         'resources/js/marketplace-feed.js',
         'resources/js/marketplace-mobile-menu.js',
         'resources/js/marketplace-notice-counts.js',

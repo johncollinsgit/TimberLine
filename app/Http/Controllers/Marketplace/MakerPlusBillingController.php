@@ -52,7 +52,7 @@ final class MakerPlusBillingController
             throw $error;
         }
         $message = match ($code) {
-            409 => 'Check the trial or subscription below. If checkout is pending, wait for confirmation before trying again.',
+            409 => 'Check your subscription below. If checkout is pending, wait for confirmation before trying again.',
             422, 423 => 'We couldn’t verify the billing setup for this shop. Contact support before trying again.',
             503 => $request->routeIs('marketplace.public.plus.portal')
                 ? 'Stripe is temporarily unavailable. Try Manage billing again or contact support for help canceling.'

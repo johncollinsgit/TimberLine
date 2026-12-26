@@ -27,7 +27,7 @@ class MakerPlusDashboard
         return [
             'films' => $films, 'shop' => $shop,
             'pending' => $status['requested']->has($shop->id),
-            'trial' => $status['trials']->has($shop->id),
+            'plusActive' => app(MakerPlusAccess::class)->active($shop->id),
         ];
     }
 
