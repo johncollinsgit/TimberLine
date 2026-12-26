@@ -951,6 +951,20 @@ it('returns from Shopify to create the first maker before consent and shop confi
     $this->get($link)->assertGone();
 });
 
+it('keeps manual setup available without sending new makers to a paused Shopify connection', function () {
+    config(['evergrove_channel.client_secret' => null]);
+    $sell = 'https://marketsandmakers.test/sell';
+    $first = Identity::create(['email' => 'one@workshop.test', 'active' => true]);
+    $second = Identity::create(['email' => 'two@workshop.test', 'active' => true]);
+    $response = $this->withSession(['marketplace_identity' => $first->id])->get($sell)->assertOk()
+        ->assertSee('Enter details by hand')->assertSee('Shopify setup is paused')
+        ->assertDontSee('Connect Shopify')->assertDontSee('Continue to Shopify');
+    expect(preg_match('/data-profile-draft="([a-f0-9]{64})"/', $response->getContent(), $matches))->toBe(1);
+    $this->get($sell)->assertSee($matches[1]);
+    $this->withSession(['marketplace_identity' => $second->id])->get($sell)->assertDontSee($matches[1]);
+    $this->withSession(['marketplace_identity' => $this->owner->id])->get($sell)->assertDontSee('data-profile-draft');
+});
+
 it('starts Shopify from signup without connecting by a typed shop name', function () {
     $host = 'https://marketsandmakers.test';
     config(['evergrove_channel.client_secret' => 'setup-fixture']);
@@ -969,7 +983,8 @@ it('starts Shopify from signup without connecting by a typed shop name', functio
     }
     expect(Operation::where('kind', 'mm_direct_store_install')->exists())->toBeFalse();
     config(['evergrove_channel.client_secret' => null]);
-    $this->get($setup)->assertOk()->assertSee('Shopify setup is paused')->assertDontSee('Continue to Shopify');
+    $this->get($setup)->assertOk()->assertSee('Shopify setup is paused')->assertDontSee('Continue to Shopify')
+        ->assertDontSee('finish your application');
     $this->post($setup, ['store' => 'birch'])->assertSessionHasErrors('store');
     $this->flushSession()->get($setup)->assertForbidden();
 });

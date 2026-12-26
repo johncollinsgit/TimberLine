@@ -54,6 +54,36 @@ test('maker submissions and organizer claims have separate limits on a shared ma
     $this->postJson($this->site.'/organizer/setup')->assertUnprocessable();
 });
 
+test('all twelve guests admitted on market Wi-Fi can finish signup and submit their own forms', function () {
+    $password = 'example signup password';
+    foreach (range(1, 12) as $i) {
+        $this->flushSession();
+        $path = $i % 2 ? 'maker' : 'organizer';
+        $email = "invite-{$i}@example.test";
+        $this->post($this->site.'/join/'.$path, ['email' => $email])->assertRedirect();
+        $link = Mail::sent(MarketplaceSignInMail::class)->last()->signInUrl;
+        $this->post($link)->assertRedirect($this->site.'/account/set-password');
+        $this->post($this->site.'/account/set-password', ['password' => $password, 'password_confirmation' => $password])
+            ->assertRedirect($this->site.($path === 'maker' ? '/sell' : '/organizer'))
+            ->assertSessionHas('marketplace_identity', Identity::where('email', $email)->sole()->id);
+
+        // Each form must reach validation, even when another member used it a moment ago.
+        $this->postJson($this->site.'/sell')->assertUnprocessable()->assertJsonValidationErrors('name');
+        $this->postJson($this->site.'/organizer/setup')->assertUnprocessable()->assertJsonValidationErrors('context');
+        $this->postJson($this->site.'/organizer/date-requests')->assertUnprocessable()->assertJsonValidationErrors('starts_at');
+    }
+    Mail::assertSentCount(12);
+});
+
+test('invalid email confirmations stay limited on a shared network', function () {
+    foreach (range(1, 10) as $i) {
+        $this->post($this->site.'/account/verify/missing-'.$i)->assertNotFound();
+    }
+    $this->post($this->site.'/account/verify/missing-next')->assertTooManyRequests()->assertHeader('Retry-After');
+    $this->travel(61)->seconds();
+    $this->post($this->site.'/account/verify/missing-next')->assertNotFound();
+});
+
 test('distinct people can join from the same market network with a bounded signup allowance', function () {
     $maker = $this->site.'/join/maker';
     $organizer = $this->site.'/join/organizer';
@@ -405,7 +435,12 @@ test('guided sign up keeps the maker role through email verification and returns
     $this->get($sell)->assertSee('data-maker-guide="email"', false);
     $this->post($this->site.'/account/link', $data)->assertRedirect($sell)->assertSessionHas('maker_link_sent');
     Mail::assertSent(MarketplaceSignInMail::class, fn ($mail) => $mail->hasTo($data['email']) && str_contains($mail->signInUrl, 'role=maker') && str_contains($mail->signInUrl, 'password_setup=1'));
-    $this->get($sell)->assertSee('data-maker-guide="sent"', false)->assertSee('Check your email.')->assertSee($data['email']);
+    $this->get($sell)->assertSee('data-maker-guide="sent"', false)->assertSee('Check your email.')->assertSee($data['email'])
+        ->assertSeeText('Send another link')->assertSeeText('Use a different email');
+    $this->post($this->site.'/join/maker', ['maker_guide' => 1, 'email' => $data['email']])
+        ->assertRedirect($sell)->assertSessionHas('maker_link_sent');
+    Mail::assertSentCount(2);
+    $this->get($sell)->assertSeeText('Check your email.');
     $this->get($sell)->assertDontSee($data['email'])->assertSee('data-maker-guide="welcome"', false);
 });
 

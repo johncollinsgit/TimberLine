@@ -82,7 +82,7 @@ if (config('marketplace.host')) {
             Route::get('/tr', 'index')->name('tr.lower');
             Route::get('/Tr/admin', 'desk')->name('tr.admin');
             Route::get('/Tr/media', 'media')->name('tr.media');
-            Route::match(['get', 'post'], '/Tr/claim/{maker}', 'claim')->whereNumber('maker')->middleware('throttle:15,10,tr-claim')->name('tr.claim');
+            Route::match(['get', 'post'], '/Tr/claim/{maker}', 'claim')->whereNumber('maker')->middleware('throttle:mm-directory-claim')->name('tr.claim');
         });
         require __DIR__.'/marketplace-layout.php';
         Route::prefix('/organizer/markets/{marketId}/messages')->whereNumber('marketId')->controller(\App\Http\Controllers\Marketplace\MarketMessagesController::class)->group(function (): void {
@@ -244,14 +244,14 @@ if (config('marketplace.host')) {
         Route::match(['get', 'post'], '/account/auth/{provider}', [CommunityLoginController::class, 'start'])->whereIn('provider', ['google', 'facebook'])->middleware('throttle:12,10,mm-social-start')->name('oauth.start');
         Route::post('/account/password', [\App\Http\Controllers\Marketplace\MemberPasswordController::class, 'login'])->middleware('throttle:marketplace-password')->name('password.login');
         Route::get('/account/set-password', [\App\Http\Controllers\Marketplace\MemberPasswordController::class, 'setup'])->name('password.setup');
-        Route::post('/account/set-password', [\App\Http\Controllers\Marketplace\MemberPasswordController::class, 'save'])->middleware('throttle:10,10,mm-set-password')->name('password.save');
+        Route::post('/account/set-password', [\App\Http\Controllers\Marketplace\MemberPasswordController::class, 'save'])->middleware('throttle:mm-set-password')->name('password.save');
         Route::get('/account/facebook/email', [CommunityLoginController::class, 'facebookEmail'])->name('facebook.email');
         Route::post('/account/facebook/email', [CommunityLoginController::class, 'facebookEmail'])->middleware('throttle:marketplace-sign-in-links')->name('facebook.email.send');
         Route::get('/account/auth/{provider}/callback', [CommunityLoginController::class, 'callback'])->whereIn('provider', ['google', 'facebook'])->middleware('throttle:10,10,mm-social-return')->name('oauth.callback');
         require __DIR__.'/marketplace-authenticator.php';
         Route::post('/account/link', [AccountController::class, 'send'])->middleware('throttle:marketplace-sign-in-links')->name('account.link');
         Route::get('/account/verify/{token}', [AccountController::class, 'verify'])->name('account.verify');
-        Route::post('/account/verify/{token}', [AccountController::class, 'consume'])->middleware('throttle:10,1')->name('account.consume');
+        Route::post('/account/verify/{token}', [AccountController::class, 'consume'])->middleware('throttle:mm-confirm-link')->name('account.consume');
         Route::post('/account/logout', [AccountController::class, 'logout'])->name('account.logout');
         Route::get('/account/pickup-chat/{entry}', [\App\Http\Controllers\Marketplace\OrderCorrespondenceController::class, 'pickup'])
             ->whereNumber('entry')->name('account.pickup-chat');
@@ -277,7 +277,7 @@ if (config('marketplace.host')) {
         Route::get('/account/reviews/{review}', [ProductReviewController::class, 'manage'])->whereNumber('review')->name('reviews.manage');
         Route::post('/product-reviews/{review}/report', [ProductReviewController::class, 'report'])->whereNumber('review')->middleware('throttle:12,1,mm-report-review')->name('reviews.report');
         Route::get('/sell', [MakerController::class, 'index'])->name('sell');
-        Route::post('/sell', [MakerController::class, 'apply'])->middleware('throttle:5,60,mm-shop-application')->name('apply');
+        Route::post('/sell', [MakerController::class, 'apply'])->middleware('throttle:mm-shop-application')->name('apply');
         Route::get('/maker/{id}', [MakerController::class, 'dashboard'])->whereNumber('id')->middleware(\App\Http\Middleware\RememberMakerShop::class)->name('maker.dashboard');
         require __DIR__.'/marketplace-finances.php';
         Route::get('/maker/{id}/profile', [\App\Http\Controllers\Marketplace\MakerProfileController::class, 'edit'])->whereNumber('id')->name('maker.profile.edit');

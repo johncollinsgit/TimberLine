@@ -8,6 +8,39 @@ if (guide) {
     let step = guide.dataset.makerGuide;
     let previous;
     let transitioning = false;
+    const scope = application?.dataset.profileDraft;
+    const draftKey = scope && ['mm-maker-profile', scope, application.elements.namedItem('application_market')?.value].join('/');
+    const profileFields = ['name', 'city', 'story', 'category'];
+
+    // Only a first, manually entered profile can resume. Never replay a consent,
+    // import selection, shop connection or application for a different market.
+    function rememberProfile() {
+        if (!draftKey || !['profile', 'review'].includes(step)) return;
+        const fields = application.elements;
+        try {
+            if (fields.namedItem('connect_shopify').value === '1' || fields.namedItem('connect_squarespace')?.value === '1') {
+                sessionStorage.removeItem(draftKey);
+                return;
+            }
+            const values = Object.fromEntries(profileFields.map(name => [name, fields.namedItem(name).value]));
+            if (!Object.values(values).some(value => value.trim())) sessionStorage.removeItem(draftKey);
+            else sessionStorage.setItem(draftKey, JSON.stringify({step, values, expires: Date.now() + 3600000}));
+        } catch { /* Storage may be unavailable in a private tab. */ }
+    }
+
+    if (draftKey && step === 'website' && !guide.parentElement.querySelector('.notice.error')) {
+        try {
+            const saved = JSON.parse(sessionStorage.getItem(draftKey));
+            if (saved && saved.expires > Date.now() && profileFields.every(name => {
+                const field = application.elements.namedItem(name);
+                return !field.value && typeof saved.values?.[name] === 'string' && saved.values[name].length <= field.maxLength;
+            })) {
+                for (const name of profileFields) application.elements.namedItem(name).value = saved.values[name];
+                if (saved.values.category) application.querySelector('[data-import-category]').open = true;
+                step = saved.step === 'review' && profileValid() ? 'review' : 'profile';
+            } else if (saved) sessionStorage.removeItem(draftKey);
+        } catch { /* Start normally when a draft is unreadable. */ }
+    }
 
     function show(next, focus) {
         for (const [name, panel] of panels) panel.hidden = name !== next;
@@ -66,6 +99,7 @@ if (guide) {
             await current.animate([{opacity: 1}, {opacity: 0}], {duration: 115, easing: 'ease-in'}).finished.catch(() => {});
         }
         show(next, true);
+        rememberProfile();
         transitioning = false;
         if (animate) {
             panels.get(next).animate([{opacity: 0, transform: 'translateY(7px)'}, {opacity: 1, transform: 'translateY(0)'}],
@@ -159,6 +193,7 @@ if (guide) {
             refresh();
         }
         application.addEventListener('input', event => event.target.setCustomValidity?.(''));
+        application.addEventListener('input', rememberProfile);
         application.addEventListener('submit', event => {
             if (transitioning) return event.preventDefault();
             if (step === 'website') {
@@ -178,6 +213,9 @@ if (guide) {
             }
             if (step !== 'review' || event.submitter?.name === 'permission' ||
                 !profileValid() || !application.elements.namedItem('maker_promise').reportValidity()) event.preventDefault();
+            if (draftKey && !event.defaultPrevented) {
+                try { sessionStorage.removeItem(draftKey); } catch { /* Storage unavailable. */ }
+            }
         });
     }
     // Old shared signup links still open the first question in place.

@@ -33,6 +33,7 @@ class MemberPasswordController extends Controller
 
         return $authenticator->locked($identity->id, $factor->version, fn (Identity $member) => $sessions->afterPrimary($request, $member, null, [
             'role' => $input['role'] ?? $member->returningRole(), 'maker' => $maker?->slug, 'claim_market' => $input['claim_market'] ?? null,
+            ...MemberSession::makerClaimIntent($request->only('role', 'claim_maker')),
             ...MemberSession::shopperIntent($request->only(MemberSession::SHOPPER_DESTINATIONS)),
             'action' => $request->input('action') === 'propose' ? 'propose' : null,
             'follow_id' => ! empty($input['follow']) ? $maker?->id : null, 'security' => $request->boolean('security'),
@@ -54,7 +55,9 @@ class MemberPasswordController extends Controller
         if (! $member) {
             return redirect()->route('marketplace.public.account', ['access' => 'reset'])->with('status', 'Request a fresh email link to set your password.');
         }
-        $password = $request->validate(['password' => 'required|string|min:12|max:72|confirmed'])['password'];
+        $password = $request->validate(['password' => 'required|string|min:12|max:72|confirmed'], [
+            'password.confirmed' => 'Passwords don’t match. Enter the same password twice.',
+        ])['password'];
         if (strlen($password) > 72 || str_contains($password, "\0")) {
             throw ValidationException::withMessages(['password' => 'Choose a password up to 72 bytes long without null characters.']);
         }

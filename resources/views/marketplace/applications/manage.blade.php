@@ -21,7 +21,11 @@
         @endphp
         <details class="paper" id="settings" @if(! $call->exists || request()->boolean('settings') || ($errors->any() && !request()->filled('application'))) open @endif>
             <summary>How makers join this date</summary>
-            <p>Applies to this date. Existing applications and offers stay on record.</p>
+            @if($market->status === 'draft')
+                <p>This date is a draft. Makers can’t apply here until the market team publishes it.</p>
+            @else
+                <p>Applies to this date. Existing applications and offers stay on record.</p>
+            @endif
             <form method="post" class="form-grid" action="{{ route('marketplace.public.applications.configure', $market->id) }}" id="call-settings">
                 @csrf
                 <input type="hidden" name="revision" value="{{ $call->revision }}">

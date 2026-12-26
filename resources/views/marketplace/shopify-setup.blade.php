@@ -21,7 +21,7 @@
             <button class="button">Continue to Shopify</button>
         </form>
     @elseif(!$enabled && $stores->isEmpty())
-        <p class="notice">Shopify setup is paused. You can finish your application and connect later.</p>
+        <p class="notice">Shopify setup is paused. You can add products by hand.</p>
     @endif
     @include('marketplace.applications.resume', ['maker' => $maker])
     <a class="button secondary" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">Back to my shop</a>

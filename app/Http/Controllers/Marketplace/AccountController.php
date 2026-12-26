@@ -42,6 +42,10 @@ class AccountController extends Controller
             $role = old('role');
         }
         $joinPath = array_search($role, self::PATHS, true);
+        $makerClaim = MemberSession::makerClaimIntent(['role' => $role, 'claim_maker' => $request->query('claim_maker')]);
+        if ($identity && $makerClaim && ! $request->hasAny(['maker', 'security', ...MemberSession::SHOPPER_DESTINATIONS])) {
+            return redirect()->route('marketplace.public.tr.claim', $makerClaim['claim_maker']);
+        }
         $resumingPayouts = ! $identity && ! $joining && $role === 'maker'
             && $request->session()->get(MemberSession::PAYOUT_RETURN.'.expires', 0) > now()->timestamp;
         $invitation = $joining && $role === 'maker' && $request->query('via') === 'invite';
@@ -61,7 +65,7 @@ class AccountController extends Controller
         $followMaker = ! $identity && $request->boolean('follow') ? $this->returnMaker($request) : null;
         $intent = MemberSession::shopperIntent($request->only(MemberSession::SHOPPER_DESTINATIONS));
         $returnView = $intent['return_to'] ?? null;
-        if ($identity && ! $joining && $role === 'customer' && ! $request->hasAny(['maker', 'security'])
+        if ($identity && (! $joining || $returnView === 'people') && $role === 'customer' && ! $request->hasAny(['maker', 'security'])
             && ($returnPage = MemberSession::orderReturn($identity, $returnView) ?? MemberSession::profileReturn($identity, $returnView))) {
             return $returnPage;
         }
@@ -86,7 +90,8 @@ class AccountController extends Controller
         if ($organizerInvitation && ! $identity) {
             OrganizerInvites::opened($request);
         }
-        if ($organizerInvitation && ! $request->filled('provider') && ! $followMaker && ! $request->session()->has('errors')) {
+        $directOrganizerSignup = ! $identity && $request->route('path') === 'organizer' && $request->query('via') === OrganizerInvites::LINK['via'];
+        if ($organizerInvitation && ! $directOrganizerSignup && ! $request->filled('provider') && ! $followMaker && ! $request->session()->has('errors')) {
             if ($access->canUseOrganizerApp($request)) {
                 return redirect()->route('marketplace.public.organizer.app');
             }
@@ -122,7 +127,7 @@ class AccountController extends Controller
         $interests = $categories->only(json_decode($profile?->interests ?? '[]', true));
         $passport = $identity ? app(MarketPassport::class)->forMember($identity) : null;
 
-        return response()->view('marketplace.account', compact('identity', 'activity', 'categories', 'interests', 'joining', 'role', 'joinPath', 'shops', 'makerHome', 'organizes', 'profile', 'followed', 'followedVenues', 'followMaker', 'returnItem', 'pendingProvider', 'passport', 'resumingPayouts'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.account', compact('identity', 'activity', 'categories', 'interests', 'joining', 'role', 'joinPath', 'shops', 'makerHome', 'organizes', 'profile', 'followed', 'followedVenues', 'followMaker', 'returnItem', 'pendingProvider', 'passport', 'resumingPayouts', 'makerClaim'))->header('Cache-Control', 'private, no-store');
     }
 
     public function sendForPath(Request $request, string $path)
@@ -166,6 +171,7 @@ class AccountController extends Controller
             'maker' => $maker,
             'role' => $this->role($request) !== 'customer' ? $this->role($request) : null,
             'security' => $request->boolean('security') ? 1 : null,
+            ...MemberSession::makerClaimIntent($request->only('role', 'claim_maker')),
             ...MemberSession::shopperIntent($request->only(MemberSession::SHOPPER_DESTINATIONS)),
             ...MemberSession::organizerIntent($request->only('role', 'claim_market', 'action')),
         ]);
@@ -186,14 +192,14 @@ class AccountController extends Controller
                 ->withErrors(['email' => 'We could not send your link. Please try again shortly.']);
         }
 
-        $request->session()->flashInput(['email' => $email, 'role' => $this->role($request)]);
+        $request->session()->flashInput(['email' => $email, 'role' => $this->role($request), ...MemberSession::marketIntent($context)]);
         if ($socialLogin) {
             $request->session()->put('marketplace_link_provider', [...$socialLogin, 'hash' => $link->token_hash]);
 
             return redirect()->route('marketplace.public.account', $retryIntent)->with('status', 'Check your email and open the link in this browser to connect '.ucfirst($socialLogin['provider']).'.');
         }
 
-        if ($request->boolean('maker_guide') && $request->input('entry') === 'signup' && $request->input('role') === 'maker') {
+        if ($request->boolean('maker_guide') && ! isset($context['claim_maker']) && $request->input('entry') === 'signup' && $request->input('role') === 'maker') {
             return redirect()->route('marketplace.public.sell')->with('maker_link_sent', true);
         }
 
@@ -213,6 +219,7 @@ class AccountController extends Controller
         }
 
         return [...MemberSession::makerIntent($request->only('role', 'maker')),
+            ...MemberSession::makerClaimIntent($request->only('role', 'claim_maker')),
             ...MemberSession::organizerIntent($request->only('role', 'claim_market', 'action')),
             ...$shopper];
     }
@@ -268,6 +275,7 @@ class AccountController extends Controller
         return $sessions->afterPrimary($request, $identity, $link, [
             'password_setup' => $request->boolean('password_setup'), 'remember_workspace' => $request->boolean('remember_workspace'),
             'social_login' => $this->socialLogin($request, $link),
+            ...MemberSession::makerClaimIntent($request->only('role', 'claim_maker')),
             ...MemberSession::organizerIntent($request->only('role', 'claim_market', 'action')),
             ...MemberSession::shopperIntent($request->only(MemberSession::SHOPPER_DESTINATIONS)),
             'role' => $request->boolean('returning') ? $identity->returningRole() : $this->role($request), 'maker' => $this->returnMaker($request)?->slug, 'follow_id' => $this->requestedFollow($request, $token)?->id, 'security' => $request->boolean('security'),
@@ -285,6 +293,7 @@ class AccountController extends Controller
                 'follow' => $this->requestedFollow($request, $token) ? 1 : null,
                 'security' => $request->boolean('security') ? 1 : null,
                 'provider' => $this->socialLogin($request, $link)['provider'] ?? null,
+                ...MemberSession::makerClaimIntent($request->only('role', 'claim_maker')),
                 ...MemberSession::organizerIntent($request->only('role', 'claim_market', 'action')),
                 ...MemberSession::shopperIntent($request->only(MemberSession::SHOPPER_DESTINATIONS)),
             ]);

@@ -46,6 +46,18 @@ class MemberSession
             ? ['role' => 'maker', 'maker' => $slug] : [];
     }
 
+    /** A public listing is a return destination only. Ownership requires a separate, reviewed request. */
+    public static function makerClaimIntent(array $intent): array
+    {
+        $id = $intent['claim_maker'] ?? null;
+        if (($intent['role'] ?? null) !== 'maker' || ! (is_int($id) || is_string($id))
+            || filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
+            return [];
+        }
+
+        return ['role' => 'maker', 'claim_maker' => (int) $id];
+    }
+
     /** Carry only a public organizer destination through sign-in and retries. */
     public static function organizerIntent(array $intent): array
     {
@@ -341,6 +353,10 @@ class MemberSession
             return redirect()->route('marketplace.public.channel.link', $handle);
         }
         $directory = $request->session()->pull('mm_directory_return');
+        if (($claim = self::makerClaimIntent($destination)) && empty($destination['follow_id'])
+            && ! self::shopperIntent($destination) && empty($destination['maker'])) {
+            return redirect()->route('marketplace.public.tr.claim', $claim['claim_maker']);
+        }
         if (($directory['expires'] ?? 0) > now()->timestamp && empty($destination['follow_id']) && ! self::shopperIntent($destination) && empty($destination['maker'])) {
             $id = (int) $directory['target'];
             if (! empty($directory['claim']) && $destination['role'] === 'maker') {

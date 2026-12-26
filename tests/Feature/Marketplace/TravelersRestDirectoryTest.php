@@ -1,5 +1,6 @@
 <?php
 
+use App\Mail\MarketplaceSignInMail;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
@@ -8,6 +9,7 @@ use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\VendorAccount;
 use App\Models\User;
+use App\Services\Marketplace\MemberSession;
 use App\Services\Marketplace\TravelersRest;
 use App\Services\Marketplace\VideoStudioOptions;
 use App\Services\Marketplace\WatchMarkets;
@@ -47,8 +49,9 @@ it('imports the roster and sales-backed shows once and keeps owner approval sepa
     $url = $this->base.'/claim/'.$id;
     $this->get($url)->assertOk();
     $this->post($url)->assertForbidden();
-    $this->post($url, ['entry' => 'join'])->assertRedirect(route('marketplace.public.join.path', 'maker'))->assertSessionHas('mm_directory_return.target', $id);
-    $this->post($url, ['entry' => 'login'])->assertRedirect(route('marketplace.public.account', ['role' => 'maker']));
+    $this->post($url, ['entry' => 'join'])->assertRedirect(route('marketplace.public.join.path', ['path' => 'maker', 'claim_maker' => $id]))
+        ->assertSessionMissing('mm_directory_return');
+    $this->post($url, ['entry' => 'login'])->assertRedirect(route('marketplace.public.account', ['role' => 'maker', 'claim_maker' => $id]));
     $this->withSession(['marketplace_identity' => $this->member->id]);
     $this->get($this->base.'/claim/'.$this->maker->id)->assertNotFound();
     $this->postJson($url, ['website' => 'javascript:test', 'evidence' => 'An example of verification'])->assertUnprocessable();
@@ -56,6 +59,11 @@ it('imports the roster and sales-backed shows once and keeps owner approval sepa
         $this->post($url, ['website' => 'https://maker.example.org', 'evidence' => 'An example of verification'])->assertSessionHasNoErrors();
     }
     $claim = Operation::where('kind', TravelersRest::CLAIM)->sole();
+    $this->get($url)->assertOk()->assertSeeText('Your ownership request is awaiting admin review.')->assertDontSee('Request admin review');
+    $other = Identity::create(['email' => 'other-owner@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $other->id])->get($url)->assertOk()->assertSeeText('Request admin review')
+        ->assertDontSee('Your ownership request is awaiting admin review.')->assertDontSee($this->member->email);
+    $this->withSession(['marketplace_identity' => $this->member->id]);
     expect(Maker::find($id)->memberships()->count())->toBe(0);
     $this->get($this->ops.'claims')->assertOk()->assertSee('An example of verification');
     $data = ['decision' => 'approved', 'claim' => $claim->id];
@@ -65,6 +73,69 @@ it('imports the roster and sales-backed shows once and keeps owner approval sepa
     expect(Maker::find($id)->memberships()->sole()->identity_id)->toEqual($this->member->id)
         ->and(Maker::find($id)->status)->toBe('pending')->and(app(TravelersRest::class)->roster()->firstWhere('id', $id)['url'])->toBe('https://maker.example.org');
 });
+it('returns a maker to the invited listing after expired email, a new browser and a password sign-in without claiming it', function () {
+    Mail::fake();
+    app(\App\Services\Marketplace\TravelersRestRoster::class)->save(['action' => 'add', 'name' => 'Oak Paper', 'cat' => 'Handmade'], null, $this->staff->id);
+    $shop = Maker::where('name', 'Oak Paper')->sole();
+    $claim = $this->base.'/claim/'.$shop->id;
+    $site = dirname($this->base);
+    $join = $site.'/join/maker';
+    $fields = ['claim_maker' => $shop->id, 'email' => 'invited-owner@example.test'];
+    $start = $this->post($claim, ['entry' => 'join'])->assertRedirect()->headers->get('Location');
+    $this->get($start)->assertOk()->assertSeeText('Claim your maker page')->assertSee('name="claim_maker" value="'.$shop->id.'"', false)
+        ->assertDontSee('name="maker_guide"', false);
+    $this->post($join, $fields)->assertSessionHasNoErrors()->assertRedirect($site.'/account?role=maker&claim_maker='.$shop->id);
+    $expired = Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl;
+    $this->flushSession();
+    $this->travel(16)->minutes();
+    $this->get($expired)->assertNotFound()->assertSee('claim_maker='.$shop->id)->assertSessionMissing('marketplace_identity');
+    $this->post($join, $fields)->assertSessionHasNoErrors();
+    $verify = Mail::sent(MarketplaceSignInMail::class)->last()->signInUrl;
+    $this->flushSession();
+    $this->get($verify)->assertOk()->assertSee('name="claim_maker" value="'.$shop->id.'"', false)->assertSessionMissing('marketplace_identity');
+    $this->post($verify)->assertRedirect($site.'/account/set-password');
+    $password = 'fixture-owner-6384';
+    $this->post($site.'/account/set-password', ['password' => $password, 'password_confirmation' => $password])->assertRedirect($claim);
+    $this->get($claim)->assertOk()->assertSeeText('Request admin review');
+    $this->flushSession();
+    $this->post($verify)->assertNotFound()->assertSessionMissing('marketplace_identity');
+    $this->post($site.'/account/password', [...$fields, 'password' => $password, 'role' => 'maker'])->assertRedirect($claim);
+    $this->get($start)->assertRedirect($claim);
+    expect($shop->memberships()->exists())->toBeFalse()->and(Operation::where('kind', TravelersRest::CLAIM)->exists())->toBeFalse();
+    $shop->update(['status' => 'pending']);
+    $this->get($claim)->assertNotFound()->assertDontSee('Request admin review');
+    $this->post($claim, ['evidence' => 'A stale claim cannot be submitted.'])->assertNotFound();
+    expect(Operation::where('kind', TravelersRest::CLAIM)->exists())->toBeFalse();
+});
+
+it('keeps the invited maker through link retries and separates listing views from requests', function () {
+    Mail::fake();
+    app(\App\Services\Marketplace\TravelersRestRoster::class)->save(['action' => 'add', 'name' => 'Oak Paper', 'cat' => 'Handmade'], null, $this->staff->id);
+    $shop = Maker::where('name', 'Oak Paper')->sole();
+    $claim = $this->base.'/claim/'.$shop->id;
+    $signup = dirname($this->base).'/join/maker';
+    $fields = ['claim_maker' => $shop->id, 'role' => 'maker', 'email' => 'owner@example.test'];
+    foreach (range(1, 3) as $i) {
+        $this->post($signup, $fields)->assertRedirect();
+    }
+    $this->post($signup, $fields)->assertTooManyRequests()->assertSee('claim_maker='.$shop->id);
+    Mail::assertSentCount(3);
+    foreach (range(1, 12) as $i) {
+        $this->flushSession();
+        $this->get($claim)->assertOk();
+        $this->post($claim, ['entry' => 'join'])->assertRedirect($signup.'?claim_maker='.$shop->id);
+    }
+    expect($shop->memberships()->exists())->toBeFalse()->and(Operation::where('kind', TravelersRest::CLAIM)->exists())->toBeFalse();
+});
+
+it('ignores listing destinations outside maker sign-in and rejects malformed identifiers', function () {
+    expect(MemberSession::makerClaimIntent(['role' => 'market', 'claim_maker' => 7]))->toBe([])
+        ->and(MemberSession::makerClaimIntent(['role' => 'customer', 'claim_maker' => 7]))->toBe([]);
+    foreach (['https://example.test', '7/other', -1, 0, [7], null] as $id) {
+        expect(MemberSession::makerClaimIntent(['role' => 'maker', 'claim_maker' => $id]))->toBe([]);
+    }
+});
+
 it('scopes vendor access to individually approved dates and published films to explicit tags', function () {
     $this->actingAs($this->staff)->post($this->ops.'import', ['confirmed' => 1])->assertSessionHasNoErrors();
     $dates = app(TravelersRest::class)->dates()->where('starts_at', '>', now())->get();

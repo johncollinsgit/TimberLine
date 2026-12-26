@@ -95,6 +95,11 @@ class AppServiceProvider extends ServiceProvider
         // Laravel's unnamed throttles would share one counter and one expiry
         // across unrelated actions and everyone using the same market Wi-Fi.
         foreach ([
+            'mm-set-password' => [10, 10],
+            'mm-shop-application' => [5, 60],
+            'mm-organizer-claim' => [8, 60],
+            'mm-organizer-date' => [8, 60],
+            'mm-directory-claim' => [15, 10],
             'mm-community-entry' => [12, 1], // Posts and replies, including Watch.
             'mm-poll-vote' => [45, 1],
             'mm-community-like' => [90, 1],
@@ -108,7 +113,12 @@ class AppServiceProvider extends ServiceProvider
         ] as $action => [$attempts, $minutes]) {
             RateLimiter::for($action, static function (Request $request) use ($action, $attempts, $minutes) {
                 $identity = $request->session()->get('marketplace_identity');
-                $limit = Limit::perMinutes($minutes, $attempts)->by($identity ? 'member:'.$identity : 'ip:'.$request->ip());
+                $key = $identity ? 'member:'.$identity : 'ip:'.$request->ip();
+                if ($action === 'mm-directory-claim') {
+                    // Opening the invitation must not spend a review submission.
+                    $key = ($request->isMethod('POST') ? 'submit:' : 'view:').$key;
+                }
+                $limit = Limit::perMinutes($minutes, $attempts)->by($key);
                 if ($action !== 'mm-circle-members') {
                     return $limit;
                 }
@@ -146,12 +156,19 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(20)->by('ip:'.$request->ip()),
             Limit::perMinutes(10, 10)->by('email:'.hash('sha256', strtolower(trim(is_string($request->input('email')) ? $request->input('email') : '')))),
         ]);
+        // Guests don't have an identity yet. Allow a full group of twelve to
+        // confirm at once, with room for retries, and cap failed attempts.
+        RateLimiter::for('mm-confirm-link', static fn (Request $request) => [
+            Limit::perMinute(24)->by('network:'.$request->ip()),
+            Limit::perMinute(10)->by('failed:'.$request->ip())->after(static fn ($response) => ! $response->isRedirection()),
+        ]);
         RateLimiter::for('marketplace-sign-in-links', function (Request $request) {
             $joinPath = $request->routeIs('marketplace.public.join.submit') ? $request->route('path') : null;
             $response = static function (Request $request, array $headers, bool $recipientLimited = false) use ($joinPath) {
                 $minutes = max(1, (int) ceil($headers['Retry-After'] / 60));
                 $wait = 'Try again in '.$minutes.' '.str('minute')->plural($minutes).'.';
                 $context = [...$request->only(['role', 'maker', 'follow', 'claim_market', 'action', 'security']),
+                    ...MemberSession::makerClaimIntent($request->only('role', 'claim_maker')),
                     ...MemberSession::shopperIntent($request->only(MemberSession::SHOPPER_DESTINATIONS))];
                 $retryUrl = match (true) {
                     $joinPath !== null => route('marketplace.public.join.path', ['path' => $joinPath, ...$context]),

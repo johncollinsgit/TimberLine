@@ -50,6 +50,7 @@ class CommunityLoginController extends Controller
             'maker' => 'nullable|string|max:160',
             'follow' => 'nullable|boolean',
             'claim_market' => 'nullable|integer|min:1',
+            'claim_maker' => 'nullable|integer|min:1',
             'market' => 'nullable|integer|min:1',
             'return_item' => 'nullable|integer|min:1',
             'return_store' => 'nullable|integer|min:1',
@@ -101,6 +102,7 @@ class CommunityLoginController extends Controller
             return $sessions->afterPrimary($request, $identity, null, [
                 'role' => $intent['role'] ?? $identity->returningRole(), 'remember_workspace' => ($intent['entry'] ?? '') === 'signup', 'maker' => $maker?->slug,
                 'claim_market' => $intent['claim_market'] ?? null,
+                ...MemberSession::makerClaimIntent($intent),
                 ...MemberSession::shopperIntent($intent),
                 'action' => $intent['action'] ?? null,
                 'follow_id' => ! empty($intent['follow']) ? $maker?->id : null, 'security' => false,
@@ -165,8 +167,8 @@ class CommunityLoginController extends Controller
         $destination = $role === 'customer' && MemberSession::shopperIntent($intent)
             ? ['role' => 'customer', ...MemberSession::shopperIntent($intent)]
             : ($role === 'maker' && ($intent['entry'] ?? null) === 'signin'
-                ? ['role' => 'maker', ...MemberSession::makerIntent($intent)]
-                : MemberSession::organizerIntent($intent));
+                ? ['role' => 'maker', ...MemberSession::makerIntent($intent), ...MemberSession::makerClaimIntent($intent)]
+                : (MemberSession::makerClaimIntent($intent) ?: MemberSession::organizerIntent($intent)));
 
         if (isset($destination['return_clip'], $intent['maker']) && ! empty($intent['follow'])) {
             $destination += ['maker' => $intent['maker'], 'follow' => 1];

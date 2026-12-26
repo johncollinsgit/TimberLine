@@ -58,7 +58,7 @@ test('a new maker chooses Shopify, can back out, and must approve the correct st
     await expect(signup.locator('[data-shopify-next]:visible')).toHaveCount(0);
     await page.getByRole('button', {name: 'Back', exact: true}).click();
     await connect.click();
-    await direct.getByRole('button', {name: 'Connect later'}).click();
+    await direct.getByRole('button', {name: 'Apply first, then connect'}).click();
     await expect(signup.locator('[data-guide-step="profile"] [data-shopify-next]')).toBeVisible();
     await expect(choice).toHaveValue('1');
     await signup.locator('[name=name]').fill('River Clay');
@@ -85,6 +85,34 @@ test('a new maker chooses Shopify, can back out, and must approve the correct st
     await expect(agreement.locator('[name=data_agreement]')).toHaveJSProperty('required', true);
     await agreement.locator('[name=data_agreement]').check();
     await expect(agreement).toHaveAttribute('action', /\/shopify\/connect\/[A-Za-z0-9]{56}$/);
+    expect(errors).toEqual([]);
+});
+
+test('first-time makers can refresh their manual application without restoring consent', async ({page, baseURL}) => {
+    const {open, errors} = await onboarding(page, baseURL!);
+    await open('sell');
+    await expect(page.locator('body')).toHaveCSS('background-image', /makers-meadow\.webp/);
+    const manual = page.getByRole('button', {name: 'Enter details by hand'});
+    await expect(manual).toBeInViewport({ratio: 1});
+    await manual.click();
+    const name = page.getByLabel('Business or maker name');
+    await name.fill('River Clay');
+    await page.reload();
+    await expect(name).toBeVisible();
+    await expect(name).toHaveValue('River Clay');
+    await page.getByLabel('Town or city').fill('Easley');
+    await page.getByLabel('What do you make?').fill('Handmade cups');
+    await page.getByRole('button', {name: 'Review my page'}).click();
+    const promise = page.locator('[name=maker_promise]');
+    await promise.check();
+    await page.reload();
+    await expect(page.locator('.guide-review')).toContainText('Handmade cups');
+    await expect(page.locator('[data-guide-step="review"] [data-shopify-next]')).toBeHidden();
+    await expect(promise).toBeVisible();
+    await expect(promise).not.toBeChecked();
+    await page.getByRole('button', {name: 'Back', exact: true}).click();
+    await expect(name).toHaveValue('River Clay');
+    await expect(page.getByLabel('Town or city')).toHaveValue('Easley');
     expect(errors).toEqual([]);
 });
 
