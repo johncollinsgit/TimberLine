@@ -54,6 +54,18 @@ for (const engine of [chromium, webkit]) {
             await expect(page.locator('[data-circle-poll], .network-members, #discussion')).toHaveCount(0);
             await show('public-visitor');
             await expect(page.locator('.circle-membership [value="join"]')).toBeVisible();
+            const menu = page.locator('.story-report > summary').first();
+            await expect(menu).toBeVisible();
+            const dots = await menu.evaluate(el => ({
+                after: getComputedStyle(el, '::after').content,
+                lines: el.querySelector('[aria-hidden]').getBoundingClientRect().height,
+                hit: Math.min(el.offsetWidth, el.offsetHeight),
+            }));
+            assert.ok(['none', 'normal'].includes(dots.after) && dots.lines < 28 && dots.hit >= 44,
+                'The post menu needs a single row of dots and a full tap target at ' + width);
+            await activate(menu);
+            await expect(page.locator('.story-report[open] select').first()).toBeVisible();
+            await activate(menu);
             await activate(page.locator('[data-option="1"]'));
             await expect(page.locator('[data-poll-note]')).toHaveText('Vote saved');
             await show('private-member');

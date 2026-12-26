@@ -47,7 +47,7 @@ test('public Circle polls accept exactly one choice per verified person without 
     $this->post($this->host.'/community/posts', $data)->assertRedirect();
     $this->assertDatabaseCount('marketplace_circle_posts', 1);
     ($this->asPerson)($this->neighbor)->get($this->host.'/community/posts/'.$post->id)
-        ->assertOk()->assertSee('data-circle-poll', false)->assertSeeText('Travelers Rest');
+        ->assertOk()->assertSee('data-circle-poll', false)->assertSeeText('Travelers Rest')->assertSeeText('48 hours');
     $this->postJson($url, ['choice' => 3])->assertUnprocessable();
     foreach ([1, 1, 2] as $choice) {
         $this->postJson($url, ['choice' => $choice])->assertOk()->assertJsonPath('total', 1)

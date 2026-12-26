@@ -154,7 +154,7 @@
 .network-circle .community-photo-heading .community-heading-copy { padding:15px }
 .network-circle .community-photo-heading figure { height:clamp(115px,22vw,190px); min-height:0 }
 .network-circle .community-photo-heading figure img { height:100% }
-.network-circle details.community-compose summary { min-height:46px; font-size:15px }
+.network-circle details.community-compose:not(.story-report) > summary { min-height:46px; font-size:15px }
 .network-circle #discussion+details>summary { background:#163d30; color:white; padding:13px; border-radius:10px; font-weight:650 }
 .network-circle #discussion+details { border:none; padding:0 }
 @media(max-width:370px){
@@ -170,7 +170,7 @@
 .network-home .friend-controls button.button,.social-network .friend-controls button.button { font-size:15px }
 .community-page details:is(.network-style,.studio-withdraw,.network-members),.community-page .friend-controls details { padding:0 }
 .community-page details:is(.network-style,.studio-withdraw,.network-members)[open],.community-page .friend-controls details[open] { padding:0 12px 12px }
-.community-page :is(.network-style,.studio-withdraw,.network-members,.friend-controls details,.network-circle .community-compose,.studio-authors+details)>summary,.community-page.network-circle #discussion+details>summary {
+.community-page :is(.network-style,.studio-withdraw,.network-members,.friend-controls details,.network-circle .community-compose:not(.story-report),.studio-authors+details)>summary,.community-page.network-circle #discussion+details>summary {
     display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:46px; list-style:none; font-weight:650; font-size:15px; padding:11px 12px;
 }
 .community-page :is(.network-style,.studio-withdraw,.network-members,.friend-controls details)>summary::-webkit-details-marker { display:none }
@@ -241,11 +241,12 @@
 .circle-membership :is(strong,small) { display: block; }
 .circle-membership small { color: #455b49; }
 .circle-membership-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-.circle-membership-actions .button { min-height: 44px; }
+.circle-membership-actions .button { min-height: 44px; border-radius: 24px; }
+.network-circle .story-report > summary { white-space: nowrap; border-radius: 50%; }
 .circle-requests { margin: 14px 0; }
 .circle-requests .circle-membership + .circle-membership { margin-top: 6px; }
-.community-page.network-circle :is(.network-members,.community-compose,#discussion+details)>summary::after,
-.community-page.network-circle :is(.network-members,.community-compose,#discussion+details)[open]>summary::after {
+.community-page.network-circle :is(.network-members,.community-compose:not(.story-report),#discussion+details)>summary::after,
+.community-page.network-circle :is(.network-members,.community-compose:not(.story-report),#discussion+details)[open]>summary::after {
     content: '';
     width: 10px;
     height: 10px;
@@ -254,7 +255,7 @@
     border-width: 0 2.5px 2.5px 0;
     transform: translateY(-2px) rotate(45deg);
 }
-.community-page.network-circle :is(.network-members,.community-compose,#discussion+details)[open]>summary::after {
+.community-page.network-circle :is(.network-members,.community-compose:not(.story-report),#discussion+details)[open]>summary::after {
     transform: translateY(2px) rotate(225deg);
 }
 

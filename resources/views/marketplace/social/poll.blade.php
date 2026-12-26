@@ -2,7 +2,9 @@
     @include('marketplace.social.poll-style')
     @php
         $poll = $entry->getRelation('circlePoll');
-        $ended = $poll['ends']->isPast();
+        $remaining = now()->diffInSeconds($poll['ends'], false);
+        $ended = $remaining <= 0;
+        $units = (int) ceil($remaining / ($remaining > 3600 ? 3600 : 60));
         $canVote = !$ended && isset($viewer) && !($visitor ?? false)
             && \App\Services\Marketplace\CommunityPublishing::verified(request(), $viewer)
             && !$poll['removed'];
@@ -29,7 +31,7 @@
         </fieldset>
         <small><span data-votes>{{ $poll['total'] }} {{ Str::plural('vote', $poll['total']) }}</span> ·
             @if($ended) Closed
-            @else Ends <time datetime="{{ $poll['ends']->toIso8601String() }}">{{ $poll['ends']->diffForHumans() }}</time>
+            @else Ends in <time datetime="{{ $poll['ends']->toIso8601String() }}">{{ $units }} {{ Str::plural($remaining > 3600 ? 'hour' : 'minute', $units) }}</time>
             @endif
         </small>
         @if(!$ended && !isset($viewer))
