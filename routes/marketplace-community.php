@@ -18,6 +18,8 @@ Route::post('/account/notifications/{key}/story', [CommunityController::class, '
 Route::prefix('/community')->name('community.')->group(function (): void {
     Route::get('/', [CommunityController::class, 'index'])->name('index');
     Route::get('/people', CommunityPeopleController::class)->middleware('throttle:60,1,mm-community-people')->name('people');
+    Route::post('/people/{target}/follow', [CommunityPeopleController::class, 'follow'])
+        ->where('target', '[1-9][0-9]{0,17}')->middleware('throttle:mm-social-friend')->name('people.follow');
     Route::get('/mine', [CommunityController::class, 'mine'])->name('mine');
     Route::get('/featured', [CommunityController::class, 'featured'])->name('featured');
     Route::get('/featured/{entry}/photo', [CommunityController::class, 'featuredPhoto'])->whereNumber('entry')->name('featured.photo');

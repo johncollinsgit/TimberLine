@@ -54,7 +54,9 @@ final class HomeCommunity
             ->where(fn ($q) => $q->where('actor_kind', 'maker')->whereIn('maker_id', $follows))
             ->orWhere(fn ($q) => $q->where('actor_kind', 'market')->whereIn('market_id', $dates))
             ->when(config('marketplace.customer_posts'), fn ($q) => $q
-                ->orWhere(fn ($q) => $q->where('actor_kind', 'customer')->whereIn('identity_id', $friends)));
+                ->orWhere(fn ($q) => $q->where('actor_kind', 'customer')
+                    ->where(fn ($authors) => $authors->whereIn('identity_id', $friends)
+                        ->orWhereExists(app(CommunityPeople::class)->followedAuthors($viewer)))));
         $entries = (clone $posts)->where(fn ($q) => $q
             ->whereIn('id', (clone $circlePosts)->whereIn('circle_id', (clone $joined)->select('id')))
             ->orWhere(fn ($q) => $q->whereNotIn('id', clone $circlePosts)->where($connected)))->get();

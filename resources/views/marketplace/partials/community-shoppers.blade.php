@@ -1,12 +1,15 @@
 <section class="stories-shoppers" aria-labelledby="meet-shoppers" @if($nearbyShoppers->isNotEmpty()) data-nearby-shoppers @endif>
-    <h2 id="meet-shoppers">Meet local shoppers</h2>
+    <h2 id="meet-shoppers">Suggested friends</h2>
     @if($nearbyShoppers->isNotEmpty())
         <div class="shopper-list">
             @foreach($nearbyShoppers as $profile)
-                <a href="{{ route('marketplace.public.social.profile', ['person', $profile->identity_id]) }}">
-                    @include('marketplace.social.circle-avatar', ['label' => $profile->public_name])
-                    <span><strong>{{ $profile->public_name }}</strong><small>{{ $profile->town }}</small></span>
-                </a>
+                <div class="shopper-suggestion">
+                    <a href="{{ route('marketplace.public.social.profile', ['person', $profile->identity_id]) }}">
+                        @include('marketplace.social.circle-avatar', ['label' => $profile->public_name])
+                        <span><strong>{{ $profile->public_name }}</strong><small>{{ $profile->town }}</small></span>
+                    </a>
+                    @include('marketplace.partials.person-follow', ['selected' => false])
+                </div>
             @endforeach
         </div>
     @else

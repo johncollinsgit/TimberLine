@@ -126,6 +126,11 @@ class MakerCommunity
             }
             abort_unless($this->names($kind, [$other])->has($other), 404);
             if ($action === 'block') {
+                if ($kind === 'person') {
+                    DB::table('marketplace_person_follows')
+                        ->where(['follower_id' => $id, 'person_id' => $other])
+                        ->orWhere(['follower_id' => $other, 'person_id' => $id])->delete();
+                }
                 DB::table('marketplace_friendships')->updateOrInsert($pair, [$side.'_blocked' => true, 'accepted' => false, 'requested_by' => null, 'low_shared' => false, 'high_shared' => false]);
 
                 return;

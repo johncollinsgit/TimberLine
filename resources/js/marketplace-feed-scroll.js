@@ -64,7 +64,7 @@ function placeNeighbors(feed) {
     if (!widget) return;
     const narrow = matchMedia('(max-width: 1000px)');
     function place() {
-        if (!narrow.matches) menu.append(widget);
+        if (!narrow.matches) menu.prepend(widget);
         else {
             const first = feed.querySelector(':scope > article');
             if (first) first.after(widget);

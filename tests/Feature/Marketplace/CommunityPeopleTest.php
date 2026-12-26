@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Services\Marketplace\MemberSession;
@@ -61,7 +62,7 @@ it('uses public towns and active discovery, excludes both block directions and n
         ->assertSeeTextInOrder(['West Painter', 'A Local'])->assertSee('profiles/person/'.$friend->id)
         ->assertDontSee('No Public Town')->assertDontSee('Wrong State')->assertHeader('X-Robots-Tag', 'noindex, nofollow');
     expect($response->headers->get('Cache-Control'))->toContain('no-store');
-    $feed = $this->get('https://neighbors.test/stories')->assertOk()->assertSeeText('Meet local shoppers')
+    $feed = $this->get('https://neighbors.test/stories')->assertOk()->assertSeeText('Suggested friends')
         ->assertSeeTextInOrder(['West Painter', 'A Local'])->assertSee('profiles/person/'.$friend->id)
         ->assertDontSee('No Public Town')->assertDontSee('Wrong State');
     foreach ([$response, $feed, $this->get($this->people.'?area=all')->assertOk()->assertSee('No Public Town')] as $page) {
@@ -133,4 +134,74 @@ it('shows a chosen live badge, keeps friendship changes personal and retains sea
     DB::table('marketplace_social_people')->where('identity_id', $target->id)->update(['discoverable' => false]);
     $this->post($action, $request)->assertNotFound();
     $this->get($this->people)->assertDontSee('Sam Reed');
+});
+
+it('lets a member follow a person once, see their public posts, and undo it without a friendship', function () {
+    config(['marketplace.customer_posts' => true]);
+    $person = ($this->newMember)('Tori Willow', 'Greer');
+    $url = $this->people.'/'.$person->id.'/follow';
+    $stories = 'https://neighbors.test/stories';
+    $following = $stories.'?feed=following';
+    $entry = ['actor_kind' => 'customer', 'identity_id' => $person->id, 'status' => 'published',
+        'published_at' => now()->subHour(), 'public_name' => 'Tori Willow'];
+    $post = CommunityEntry::create($entry + ['request_key' => Str::uuid(), 'body' => 'Handmade at the mill']);
+    $shared = [$post->id];
+    CommunityEntry::create($entry + ['request_key' => Str::uuid(), 'body' => 'Hidden from profile']);
+    foreach ([['status' => 'pending'], ['reported_at' => now()], ['public_name' => 'Previous byline'], ['published_at' => now()->addDay()]] as $change) {
+        $shared[] = CommunityEntry::create($change + $entry + ['request_key' => Str::uuid(), 'body' => 'Excluded post'])->id;
+    }
+    DB::table('marketplace_social_people')->where('identity_id', $person->id)
+        ->update(['public_portrait' => 'FixturePortrait', 'showcase' => json_encode(['town' => 'Greer', 'timeline' => $shared])]);
+    $this->withSession($this->more)->get($stories)->assertOk()->assertSee('Follow Tori Willow')->assertSee($url);
+    $this->get($following)->assertDontSee('Handmade at the mill');
+    foreach ([1, 1] as $on) {
+        $this->postJson($url, ['following' => $on, 'follower_id' => $person->id])->assertExactJson(['selected' => true]);
+    }
+    $this->assertDatabaseCount('marketplace_person_follows', 1);
+    $this->assertDatabaseCount('marketplace_friendships', 0);
+    $this->assertDatabaseCount('marketplace_maker_follows', 0);
+    $this->get($stories)->assertDontSee($url);
+    $this->get($this->people.'?area=following')->assertOk()->assertSee('Unfollow Tori Willow');
+    $this->get($following)->assertOk()->assertSee('Handmade at the mill')->assertSee('FixturePortrait')
+        ->assertDontSee('Excluded post')->assertDontSee('Hidden from profile');
+    $this->getJson($following)->assertOk()->assertSee('Handmade at the mill')->assertDontSee('Excluded post');
+    $profile = DB::table('marketplace_social_people')->where('identity_id', $person->id);
+    $profile->update(['showcase' => null]);
+    $this->get($stories)->assertOk()->assertSee('Hidden from profile')->assertDontSee('FixturePortrait');
+    $this->get($following)->assertOk()->assertDontSee('Handmade at the mill');
+    $profile->update(['spotlight_id' => $post->id]);
+    $this->get($following)->assertOk()->assertSee('Handmade at the mill');
+    config(['marketplace.customer_posts' => false]);
+    $this->get($following)->assertDontSee('Handmade at the mill');
+    config(['marketplace.customer_posts' => true]);
+    DB::table('marketplace_social_people')->where('identity_id', $person->id)->update(['discoverable' => false]);
+    $this->get($following)->assertDontSee('Handmade at the mill');
+    $this->postJson($url, ['following' => 0])->assertExactJson(['selected' => false]);
+    $this->postJson($url, ['following' => 0])->assertExactJson(['selected' => false]);
+    $this->assertDatabaseCount('marketplace_person_follows', 0);
+});
+
+it('rechecks both profiles and removes both directions of a follow when either person blocks', function () {
+    $target = ($this->newMember)('Jess', 'Easley, SC');
+    $url = $this->people.'/'.$target->id.'/follow';
+    $self = $this->people.'/'.$this->reader->id.'/follow';
+    $on = ['following' => 1];
+    $this->postJson($url, $on)->assertUnauthorized();
+    $this->withSession($this->more)->postJson($self, $on)->assertUnprocessable();
+    $this->postJson($url, ['following' => 'yes'])->assertUnprocessable();
+    foreach ([['Hidden', false, true], ['Inactive', true, false]] as [$name, $discoverable, $active]) {
+        $other = ($this->newMember)($name, 'Greer', $discoverable, $active);
+        $this->postJson($this->people.'/'.$other->id.'/follow', $on)->assertNotFound();
+    }
+    $this->postJson($url, $on)->assertOk();
+    $this->withSession(['marketplace_identity' => $target->id])->postJson($self, $on)->assertOk();
+    $this->assertDatabaseCount('marketplace_person_follows', 2);
+    $block = 'https://neighbors.test/community/network/profiles/person/'.$this->reader->id.'/friend';
+    $this->post($block, ['action' => 'block', 'actor' => 'person:'.$target->id])->assertRedirect();
+    $this->assertDatabaseCount('marketplace_person_follows', 0);
+    $this->postJson($self, $on)->assertNotFound();
+    $this->withSession($this->more)->postJson($url, $on)->assertNotFound();
+    $this->get($this->people)->assertDontSee('Jess');
+    DB::table('marketplace_social_people')->where('identity_id', $this->reader->id)->update(['discoverable' => false]);
+    $this->postJson($url, $on)->assertForbidden();
 });

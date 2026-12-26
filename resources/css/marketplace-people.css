@@ -74,22 +74,45 @@
 }
 
 .stories-shoppers {
-    border-top:1px solid var(--mb-line,#dddcd2); margin-top:12px; padding:18px 8px 4px;
-    display:grid; gap:10px; min-width:0;
+    border-bottom:1px solid var(--mb-line,#dddcd2); margin-bottom:8px; padding:6px 4px 13px;
+    display:grid; gap:9px; min-width:0;
 }
-.stories-shoppers h2 {margin:0;font:700 20px/1.15 var(--market-display);text-wrap:balance}
+.stories-shoppers h2 {margin:0;font:650 21px/1.2 var(--market-display);letter-spacing:-.015em;text-wrap:balance}
 .stories-shoppers .shopper-scene {width:100%;height:94px;object-fit:cover;border-radius:13px}
-.shopper-list {display:grid;gap:2px;min-width:0}
+.shopper-list {display:grid;gap:3px;min-width:0}
+.shopper-suggestion {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto;gap:5px;min-width:0}
 .stories-shoppers .shopper-list a {
-    display:flex;min-width:0;gap:10px;align-items:center;color:inherit;
+    display:flex;min-width:0;gap:8px;align-items:center;color:inherit;
     padding:5px 0;text-decoration:none;border-radius:12px;
 }
 .stories-shoppers .shopper-list a:hover {background:#ecf0e7}
 .stories-shoppers .craft-avatar {width:42px;height:42px;flex:none;object-fit:cover;border-radius:50%}
 .stories-shoppers .craft-initial {display:grid;place-items:center;background:#e6ecdf;color:#244934}
 .shopper-list a > span:last-child {min-width:0}
-.stories-shoppers :is(strong,small) {display:block;font:650 15px/1.35 var(--sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.stories-shoppers small {color:#596553;font-size:13px;font-weight:450}
+.stories-shoppers .shopper-list a :is(strong,small) {display:block;font:650 14px/1.35 var(--sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stories-shoppers .shopper-list a small {color:#596553;font-size:12px;font-weight:450}
+.person-follow {margin:0;position:relative}
+.person-follow button {
+    display:flex;justify-content:center;align-items:center;gap:3px;min-height:44px;min-width:44px;
+    padding:0 9px;background:#214c37;color:#fffdf8;border:none;border-radius:99px;cursor:pointer;
+    font:650 13px/1 var(--sans);white-space:nowrap
+}
+.person-follow button:hover {background:#163924}
+.person-follow button[aria-pressed=true] {background:#e5ede1;color:#214c37}
+.person-follow button[aria-pressed=true] .add,.person-follow button[aria-pressed=false] .tick {display:none}
+.person-follow button:disabled {opacity:.7;cursor:progress}
+.person-follow button:focus-visible {outline:3px solid #ac5431;outline-offset:1px}
+.person-follow small:empty {display:none}
+.person-follow small:not(:empty) {display:block;margin-top:4px;max-width:98px;color:#924027;font:500 12px/1.3 var(--sans)}
+.person-follow small .choice-login {padding:5px;white-space:normal;font-size:12px;min-height:44px}
+.people-directory .person-follow button {padding-inline:13px;font-size:.85rem}
+.people-list li:has(.person-follow) {display:grid;grid-template-columns:minmax(0,1fr) auto auto}
+.person-link>span:last-child {min-width:0}
+@media(max-width:540px) {
+    .people-list li:has(.person-follow) {grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+    .people-list li:has(.person-follow) .person-link {grid-column:1/-1}
+    .people-list .person-follow button,.people-list .person-button {width:100%}
+}
 .stories-shoppers .stories-find-people {
     display:flex;gap:8px;justify-content:center;align-items:center;min-height:44px;
     border-radius:99px;color:#234633;background:#e7ede2;padding:8px 12px;
@@ -103,9 +126,14 @@
         background:#fffefb;border:1px solid var(--mb-line,#dddcd2);border-radius:18px;
     }
     .stories-shoppers .shopper-list {display:flex;gap:6px;justify-content:space-evenly}
-    .stories-shoppers .shopper-list a {flex:1 1 0;max-width:136px;flex-direction:column;text-align:center;gap:6px}
+    .shopper-suggestion {flex:1 1 0;max-width:136px;display:flex;flex-direction:column;align-items:stretch;gap:4px}
+    .stories-shoppers .shopper-list a {flex:1;flex-direction:column;text-align:center;gap:6px}
+    .shopper-suggestion button {width:100%;padding:0 3px;font-size:13px}
     .shopper-list a > span:last-child {max-width:100%}
     .stories-shoppers .craft-avatar {width:58px;height:58px}
-    .stories-shoppers strong {font-size:14px;white-space:normal;overflow-wrap:anywhere}
-    .stories-shoppers small {font-size:12px}
+    .stories-shoppers .shopper-list a strong {white-space:normal;overflow-wrap:anywhere}
+}
+@media(max-width:380px) {
+    .stories-stream .stories-shoppers {padding-inline:9px}
+    .shopper-suggestion button[aria-pressed=true] svg {display:none}
 }

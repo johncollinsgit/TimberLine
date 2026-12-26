@@ -41,7 +41,7 @@
             </form>
             <section aria-labelledby="people-results">
                 <div class="people-heading">
-                    <h2 id="people-results">{{ $search !== '' ? 'Results' : ($area === 'all' ? 'Everyone' : 'Nearby') }}</h2>
+                    <h2 id="people-results">{{ $search !== '' ? 'Results' : ($area === 'following' ? 'People you follow' : ($area === 'all' ? 'Everyone' : 'Nearby')) }}</h2>
                     @if(count($areas) > 1)
                         <details class="people-area" data-market-menu>
                             <summary>@include('marketplace.partials.maker-glyph', ['glyph'=>'pin']) <span>{{ $areas[$area] }}</span> @include('marketplace.partials.maker-glyph', ['glyph'=>'down'])</summary>
@@ -78,6 +78,7 @@
                                     @endif
                                 </span>
                             </a>
+                            @include('marketplace.partials.person-follow', ['selected' => $followedPeople->has($id)])
                             @if($edge?->accepted)
                                 <span class="person-status">@include('marketplace.partials.icon', ['name'=>'check']) Friends</span>
                             @elseif($edge?->requested_by == $identity->id)
@@ -101,7 +102,7 @@
                         </li>
                     @empty
                         <li class="people-empty">
-                            <h3>{{ $search !== '' ? 'No matches here' : 'No profiles here yet' }}</h3>
+                            <h3>{{ $search !== '' ? 'No matches here' : ($area === 'following' ? 'You haven’t followed anyone yet' : 'No profiles here yet') }}</h3>
                             @if($area !== 'all')
                                 <a class="person-button" href="{{ route('marketplace.public.community.people', ['area'=>'all', 'q'=>$search === '' ? null : $search]) }}">Search all areas</a>
                             @elseif($search !== '' || $directory->currentPage() > 1)

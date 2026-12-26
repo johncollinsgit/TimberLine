@@ -21,6 +21,8 @@ class CommunityEntry extends Model
 
     public bool $linksToProfile = false;
 
+    public ?string $authorPortrait = null;
+
     protected function casts(): array
     {
         return ['story_context' => 'array', 'published_at' => 'datetime', 'reported_at' => 'datetime'];

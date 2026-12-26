@@ -1,3 +1,7 @@
+## Markets & Makers · Suggested friends · December 26, 2026
+
+Community keeps suggested friends and Follow buttons at the top left as you scroll. Phones show the suggestions after the first post. Follow adds the person’s public profile posts to Following without sending a friend request or moving the feed. Manage follows in Find people.
+
 ## Markets & Makers · Maker Plus · December 26, 2026
 
 Approved owners can choose a shop and subscribe for $5 per month plus applicable tax when paid enrollment opens. Existing access continues until its promised end date. The calendar, application links and verified badges remain free.

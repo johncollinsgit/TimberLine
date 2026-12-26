@@ -16,8 +16,8 @@
         @if($authorUrl && !$personalByline)<a href="{{ $authorUrl }}" tabindex="-1" aria-hidden="true">@endif
         @if($personalByline)
             @include('marketplace.social.shopper-avatar', ['person'=>$profilePerson])
-        @elseif($circleProfile?->public_portrait)
-            <img src="data:image/jpeg;base64,{{ $circleProfile->public_portrait }}" class="craft-avatar" alt="" loading="lazy">
+        @elseif($circleProfile?->public_portrait || $entry->authorPortrait)
+            <img src="data:image/jpeg;base64,{{ $circleProfile?->public_portrait ?: $entry->authorPortrait }}" class="craft-avatar" alt="" loading="lazy">
         @elseif($entry->maker)
             @include('marketplace.partials.craft-avatar', ['maker' => $entry->maker])
         @elseif($entry->market?->image_url)
