@@ -59,7 +59,7 @@ final class BoothFeeSandbox
     /** GET only reads the reservation and the previously verified organizer binding. */
     private function terms(VendorAccount $vendor, ?Identity $identity, ?string $key): ?array
     {
-        if (! self::enabled() || ! filled(config('pos_live.square_application_id')) || ! $vendor->accepted_at
+        if (! self::enabled() || ! filled(config('pos_live.square_application_id')) || ! $vendor->accepted_at || $vendor->needsBoothAgreement()
             || $vendor->hold_until?->isPast() || $vendor->paid_cents || $vendor->fee_cents <= 0) {
             return null;
         }

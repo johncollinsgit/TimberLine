@@ -31,6 +31,8 @@ Route::prefix('/community')->name('community.')->group(function (): void {
 
 Route::prefix('/community/network')->name('social.')->controller(SocialController::class)->group(function (): void {
     Route::get('/', 'hub')->name('hub');
+    Route::get('/me', 'myProfile')->name('me');
+    Route::post('/profile/posts/{entry}', 'profilePost')->whereNumber('entry')->middleware('throttle:30,1,mm-profile-post')->name('profile.post');
     Route::post('/preferences', 'settings')->middleware('throttle:30,1')->name('settings');
     Route::post('/circles', 'create')->middleware('throttle:5,60')->name('create');
     Route::get('/circles/{id}', 'circle')->whereNumber('id')->name('circle');

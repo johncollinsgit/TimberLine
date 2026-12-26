@@ -44,6 +44,8 @@ class MarketplaceNotifications
     {
         return DB::table('marketplace_customer_notifications')
             ->where('identity_id', $identity->id)
+            ->where(fn ($q) => $q->where('kind', '!=', 'vendor_weather')->orWhereIn('subject_id', MarketAudience::vendorDates($identity)))
+            ->where(fn ($q) => $q->where('kind', '!=', 'pickup_weather')->orWhereIn('subject_id', Order::forBuyer($identity)->select('id')))
             ->where(fn ($q) => $q->whereNotIn('kind', ['market_question', 'market_answer'])
                 ->orWhereIn('subject_id', MarketOrganizerChat::noticeThreads($identity)))
             ->where(fn ($q) => $q->where('kind', '!=', 'application_review')->orWhereIn('subject_id',
@@ -461,6 +463,14 @@ class MarketplaceNotifications
     {
         $this->record($ask->identity_id, 'pickup_ask', $ask->id.':'.$ask->status, $ask->id, null,
             $ask->status === 'approved' ? 'Your event pickup request was approved. Review the terms and pay to reserve it.' : 'The maker declined your event pickup request.');
+    }
+
+    public function weather(int $recipient, Market $market, int $noticeId, bool $vendors, ?int $order, string $body): void
+    {
+        $kind = $vendors ? 'vendor_weather' : ($order ? 'pickup_weather' : 'market_weather');
+        $message = Str::limit($market->name, 48).' · '.$market->starts_at->timezone($market->timezone)->format('M j').' · '
+            .($vendors ? 'New vendor update.' : $body);
+        $this->record($recipient, $kind, (string) $noticeId, $order ?? $market->id, null, Str::limit($message, 245));
     }
 
     public function marketDetailsChanged(Market $market, int $auditId): void

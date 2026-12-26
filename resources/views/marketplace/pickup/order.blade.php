@@ -1,6 +1,7 @@
 @if($pickupRecord)
 <section class="section-box">
     <h3>Event pickup agreement</h3>
+    @include('marketplace.pickup.work-review', ['pickup' => $pickupRecord, 'role' => 'shopper'])
     <p>{{ $pickupRecord->terms['market'] }} · {{ str_replace('_', ' ', ucfirst($pickupRecord->status)) }}</p>
     <p class="preserve-lines">{{ $pickupRecord->terms['terms'] }}</p>
     @if($pickupRecord->terms['kind'] !== 'resellable' && isset($pickupRecord->terms['policy']))
@@ -9,6 +10,26 @@
     <small>Pickup policy · version {{ $pickupRecord->terms['policy']['version'] ?? 1 }}</small>
     @if($order->heldForPickupChange())
         <p class="notice">{{ $order->review_reason === \App\Models\Marketplace\Order::MAKER_WITHDREW ? 'A maker can’t attend this market.' : 'The event or pickup details changed.' }} Your pickup is on hold while a new arrangement or refund is reviewed. Missed collection rules are paused.</p>
+    @endif
+    @if($order->heldForPickupChange() && ($change = $pickupRecord->private_details['changed_event'] ?? null))
+        @foreach(['Booked' => $pickupRecord->terms, 'Updated' => $change] as $label => $when)
+            @if(($when['status'] ?? null) === 'cancelled')
+                <p><strong>Market cancelled</strong></p>
+            @else
+                <p><strong>{{ $label }}</strong> · {{ $when['address'] }}<br>
+                    {{ \Illuminate\Support\Carbon::parse($when['starts_at'])->timezone($when['timezone'])->format('M j, g:i a') }} –
+                    {{ \Illuminate\Support\Carbon::parse($when['ends_at'])->timezone($when['timezone'])->format('g:i a T') }}</p>
+            @endif
+        @endforeach
+        @if(isset($pickupRecord->private_details['refund_requested_at']) || $pickupRecord->status === 'refund_due')
+            <p role="status">Refund requested. Payment confirmation pending.</p>
+        @elseif(($until = $pickupRecord->cancellationDeadline()) && $until->isFuture() && $pickupRecord->terms['kind'] === 'resellable')
+            <p>Choose another arrangement by {{ $until->timezone($pickupRecord->terms['timezone'])->format('M j, g:i a T') }} or this item will be due for a refund.</p>
+            <form method="post" action="{{ route('marketplace.public.pickup.cancelled-refund', $line->id) }}">@csrf
+                <input type="hidden" name="quote" value="{{ $pickupRecord->quoteKey() }}">
+                <button class="button secondary" name="confirm" value="1">Request refund now</button>
+            </form>
+        @endif
     @endif
     @if($pickupRecord->buyerCanRequest())
         @if($pickupRecord->status === 'alternative_offered')<p>The proposed time has passed. Send your maker a new request below.</p>@endif

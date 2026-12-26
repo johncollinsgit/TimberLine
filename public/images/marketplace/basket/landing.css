@@ -424,3 +424,15 @@ html[data-basket-preview] .mb-explore nav:first-child a {justify-content:center;
     html[data-basket-preview] .mb-explore nav:first-child {grid-template-columns:repeat(4,minmax(0,1fr))}
     html[data-basket-preview] .mb-explore nav:first-child a {padding-inline:0;font-size:clamp(.775rem,3.6vw,.94rem);letter-spacing:-.01em}
 }
+
+/* Keep the same masthead on Home and give search the space below it. */
+.mb-search-row { display:contents }
+@media (min-width:701px) {
+    html[data-basket-preview] .mb-landing .mb-search-row {
+        display:flex; align-items:center; justify-content:space-between; gap:18px; margin:12px 0;
+    }
+    html[data-basket-preview] .mb-search-row .home-phone-search { display:block; flex:1; min-width:0; margin:0 }
+    html[data-basket-preview] .mb-search-row .mb-explore { display:flex; margin:0 }
+    html[data-basket-preview] .mb-search-row .mb-explore nav:first-child { display:none }
+    html[data-basket-preview] .mb-search-row .mb-explore :is(.mb-region,.home-personal) { margin:0 }
+}

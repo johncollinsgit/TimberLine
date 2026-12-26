@@ -74,6 +74,7 @@
         </aside>
         <div class="event-story">
             @include('marketplace.partials.event-cover', ['size' => 'hero'])
+            @include('marketplace.partials.event-discussion', ['event' => $market])
             @if(!$pastDate && str_starts_with($market->source?->source_key ?? '', 'village:2026-12-'))
                 <p>The organizer announced extended hours starting Friday, December 11. <a class="text-link" href="https://www.instagram.com/p/DglyaIxOjhT/">Check the latest market hours</a>.</p>
             @endif

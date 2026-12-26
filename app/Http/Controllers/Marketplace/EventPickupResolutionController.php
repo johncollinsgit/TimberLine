@@ -21,7 +21,9 @@ class EventPickupResolutionController extends Controller
         $viewer = $this->access->identity($request);
         abort_unless($viewer, 403);
 
-        $record = EventPickupLine::whereHas('line.order', fn ($q) => $q->where('email_hash', hash('sha256', $viewer->email)))->lockForUpdate()->findOrFail($line);
+        $record = EventPickupLine::whereHas('line.order', fn ($q) => $q->forBuyer($viewer))->lockForUpdate()->findOrFail($line);
+
+        abort_unless((int) ($record->terms['agreed_by'] ?? $viewer->id) === (int) $viewer->id, 404);
 
         return $this->lockOrder($record);
     }
@@ -31,6 +33,26 @@ class EventPickupResolutionController extends Controller
         $record->line->setRelation('order', $record->line->order()->lockForUpdate()->firstOrFail());
 
         return $record;
+    }
+
+    public function refund(Request $request, int $line)
+    {
+        $request->validate(['confirm' => 'accepted', 'quote' => 'required|string|size:64']);
+        DB::transaction(function () use ($request, $line) {
+            $record = $this->owned($request, $line);
+            abort_unless(hash_equals($record->quoteKey(), $request->input('quote'))
+                && $record->line->order->heldForPickupChange() && $record->cancellationDeadline()
+                && $record->terms['kind'] === 'resellable', 409);
+            if (isset($record->private_details['refund_requested_at'])) {
+                return;
+            }
+            $now = now()->utc();
+            $record->update(['status' => $record->status === 'shipping_offered' ? 'shipping_invoice_review' : 'refund_due', 'resolve_at' => $now,
+                'private_details' => [...$record->private_details, 'refund_at' => $now->toIso8601String(),
+                    'refund_requested_at' => $now->toIso8601String()]]);
+        }, 3);
+
+        return back()->with('status', 'Refund requested. We’ll confirm when the payment provider completes it.');
     }
 
     public function choose(Request $request, int $line)
@@ -103,7 +125,7 @@ class EventPickupResolutionController extends Controller
         DB::transaction(function () use ($record, $invoice): void {
             $current = $this->lockOrder(EventPickupLine::lockForUpdate()->findOrFail($record->order_line_id));
             abort_unless($current->status === 'shipping_requested' && $current->canArrange() && $current->private_details['shipping_key'] === $record->private_details['shipping_key'], 409);
-            $current->update(['status' => 'shipping_offered', 'resolve_at' => $current->line->order->heldForPickupChange()
+            $current->update(['status' => 'shipping_offered', 'resolve_at' => $current->line->order->heldForPickupChange() && ! $current->cancellationDeadline()
                 ? $current->resolve_at->max(now()->addHours(48)) : $current->resolve_at, 'private_details' => [...$current->private_details, 'invoice' => $invoice]]);
             $this->notice($current, 'A paid shipping quote is ready for you to review.');
         });

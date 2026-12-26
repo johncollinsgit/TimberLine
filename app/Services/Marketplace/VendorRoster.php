@@ -171,6 +171,7 @@ class VendorRoster
     {
         app(BoothInvoices::class)->assertChangeAllowed($vendor);
         abort_if($vendor->paid_cents > 0 && $vendor->status !== 'confirmed', 409, 'Review and refund the payment before releasing this place.');
+        app(BoothCancellation::class)->restore($vendor);
         if (! $vendor->maker_id) {
             app(MarketLayout::class)->clearArrival($vendor->market_id, 'v'.$vendor->id);
         }
@@ -182,7 +183,7 @@ class VendorRoster
         app(BoothInvoices::class)->assertChangeAllowed($vendor);
         abort_if($vendor->active() || $vendor->paid_cents > 0, 409);
         $details = [...$vendor->details, 'event' => app(MarketApplications::class)->eventVersion($market)];
-        unset($details['sent']);
+        unset($details['sent'], $details['booth_agreement']);
         $vendor->update(['status' => $confirmed ? 'confirmed' : 'invited', 'booth' => $booth,
             'accepted_at' => $confirmed ? now() : null, 'hold_until' => null, 'details' => $details,
             'invite_token' => $vendor->maker_id ? null : Str::random(64), 'revision' => $vendor->revision + 1]);

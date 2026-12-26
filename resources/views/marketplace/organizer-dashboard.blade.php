@@ -91,6 +91,15 @@
             </nav>
             @endif
             <nav class="desk-tabs" aria-label="More date tools">
+                @if($market->status === 'published' && !$market->superseded_by_market_id)
+                    <a href="{{ route('marketplace.public.market.questions', [$market->id, 'public']) }}">Market Q&amp;A</a>
+                    @unless($past || $market->hasCancellationNotice)
+                        <a href="{{ route('marketplace.public.organizer.weather', $market->id) }}">Weather update</a>
+                    @endunless
+                    @if(!$past && app(\App\Services\Marketplace\MarketSeries::class)->canCancel($identity, $market))
+                        <a href="{{ route('marketplace.public.organizer.cancel', $market->id) }}">Review cancellation</a>
+                    @endif
+                @endif
                 @if(($basketPreview ?? false) && $submitted && !$market->hasCancellationNotice && $market->status === 'published' && !$market->superseded_by_market_id)
                     <a href="{{ route('marketplace.public.organizer.story', $market->id) }}">{{ $past ? 'Write a recap' : 'Share a market story' }}</a>
                 @endif
@@ -102,6 +111,9 @@
                 @endif
                 @include('marketplace.partials.organizer-inbox-link')
                 @if($editable)<a href="{{ route('marketplace.public.organizer.design', $market->id) }}">Customize page</a>@endif
+                @if($editable && $market->starts_at->isFuture() && !$market->hasCancellationNotice)
+                    <a href="{{ route('marketplace.public.organizer.policies', $market->id) }}">Policies &amp; setup</a>
+                @endif
                 @if($market->status === 'published')
                     <a href="{{ route('marketplace.public.organizer.closeout', $market->id) }}">Cash box &amp; SNAP</a>
                     <a href="{{ route('marketplace.public.markets.show', $market->slug) }}">Public page</a>

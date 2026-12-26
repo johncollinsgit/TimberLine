@@ -135,7 +135,7 @@
                 @foreach(['notify_friend'=>'Accepted friendships','notify_circle'=>'Circle invitations and approvals','notify_recommendation'=>'Recommendations of my shop'] as $field=>$label)
                     <label class="check"><input type="checkbox" name="{{ $field }}" value="1" @checked($prefs?->$field ?? true)> {{ $label }}</label>
                 @endforeach</fieldset>
-                <details class="network-style" @if($errors->hasAny(['public_intro', 'cover_subject', 'public_portrait','spotlight_id','public_town','profile_posts','profile_posts.*','pinned_product'])) open @endif>
+                <details class="network-style" @if($errors->hasAny(['public_intro', 'cover_subject', 'public_portrait','spotlight_id','public_town','profile_posts','profile_posts.*','affiliations','affiliations.*','pinned_product'])) open @endif>
                     <summary>{{ ($basketPreview ?? false) ? 'Profile, photos & posts' : 'Photo, cover & introduction' }}</summary>
                     <div class="stack">@include('marketplace.social.style-profile')</div>
                 </details>

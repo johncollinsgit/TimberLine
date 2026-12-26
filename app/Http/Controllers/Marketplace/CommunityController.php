@@ -20,6 +20,7 @@ use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceFeed;
 use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\MemberSession;
+use App\Services\Marketplace\ShopperShowcase;
 use App\Services\Marketplace\StudioStories;
 use App\Services\Marketplace\TopComment;
 use App\Services\Marketplace\VideoComments;
@@ -191,7 +192,12 @@ class CommunityController extends Controller
         $postIds = array_merge($postIds, $comments->pluck('parent_id')->all());
         $posts = $postIds ? CommunityEntry::visible()->forParticipant($viewer)->whereKey($postIds)->pluck('id')->flip() : collect();
 
-        return view('marketplace.community.mine', compact('viewer', 'entries', 'actors', 'discussions', 'posts'));
+        $publicProfile = ShopperShowcase::enabled() ? DB::table('marketplace_social_people')->where('identity_id', $viewer->id)
+            ->where('discoverable', true)->first(['showcase', 'spotlight_id', 'profile_revision']) : null;
+        $personal = $publicProfile ? ShopperShowcase::eligible($viewer->id)->whereKey($postIds)->pluck('id')->flip() : collect();
+        $profilePosts = $publicProfile ? ShopperShowcase::postIds($publicProfile) : [];
+
+        return view('marketplace.community.mine', compact('personal', 'publicProfile', 'profilePosts', 'viewer', 'entries', 'actors', 'discussions', 'posts'));
     }
 
     public function makerUpdate(Request $request, int $id, MakerUpdates $updates)
@@ -273,7 +279,12 @@ class CommunityController extends Controller
 
     public function store(Request $request, CommunityPhotos $photos, ?int $entry = null)
     {
-        $this->submit($request, $photos, $entry);
+        $item = $this->submit($request, $photos, $entry);
+
+        if ($request->has('profile_owner')) {
+            return redirect()->route('marketplace.public.social.profile', ['person', $item->identity_id])
+                ->withFragment('posts')->with('profile_submitted', $item->id);
+        }
 
         if ($entry !== null && $request->wantsJson()) {
             return response()->json(['status' => 'Submitted for review.'], 202);
@@ -292,6 +303,8 @@ class CommunityController extends Controller
             'reply_to_id' => $entry === null ? 'prohibited' : 'nullable|integer|min:1',
             'edit_entry' => 'sometimes|required|integer|min:1',
             'story_version' => $editing ? 'required|integer|min:0|max:2147483646' : 'prohibited',
+            'profile_owner' => 'sometimes|required|integer|min:1',
+            'show_on_profile' => 'sometimes|boolean',
             'circle_id' => 'nullable|integer|min:1', 'recommended_maker_id' => 'nullable|integer|min:1',
             'request_key' => 'required|uuid', 'actor' => 'required|string|max:40',
             'public_name' => 'nullable|string|max:100', 'body' => ($story['format'] ?? null) === 'journal' ? 'required|string|max:12000' : ($editing ? 'nullable|string|max:3000' : 'nullable|required_without:photo|string|max:3000'),
@@ -310,6 +323,16 @@ class CommunityController extends Controller
             $identity = Identity::where('active', true)->lockForUpdate()->findOrFail($viewer->id);
             $actor = $this->authors->choices($identity)->get($data['actor']);
             abort_unless($actor, 403);
+            if (isset($data['profile_owner'])) {
+                abort_unless((int) $data['profile_owner'] === (int) $identity->id && $actor['kind'] === 'customer'
+                    && $entry === null && ! $story && empty($data['circle_id']) && ShopperShowcase::enabled(), 403);
+                $name = DB::table('marketplace_social_people')->where('identity_id', $identity->id)
+                    ->where('discoverable', true)->lockForUpdate()->value('public_name');
+                if (! $name || $name !== ($data['public_name'] ?? null)) {
+                    throw ValidationException::withMessages(['public_name' => 'Your public profile changed. Check your name before posting.']);
+                }
+                $data['show_on_profile'] = true;
+            }
             if (isset($data['edit_entry'])) {
                 return $this->stories->revise($identity, $actor, $data, $story);
             }
@@ -355,7 +378,7 @@ class CommunityController extends Controller
             // A retry belongs to one author, surface and submission. Never redirect a new post to another shop's receipt.
             abort_unless($item->maker_id === $actor['maker_id'] && $item->market_id === $actor['market_id']
                 && $item->actor_kind === $actor['kind'] && $item->parent_id === $entry && ! $item->video_id, 409);
-            if ($entry !== null && ! $item->wasRecentlyCreated) {
+            if (($entry !== null || isset($data['profile_owner'])) && ! $item->wasRecentlyCreated) {
                 $photo = CommunityPhoto::find($item->id);
                 if ($item->body !== ($data['body'] ?? null) || $photo?->jpeg !== $jpeg
                     || ($photo && $photo->alt !== ($data['alt'] ?? null))
@@ -363,7 +386,9 @@ class CommunityController extends Controller
                     || $item->status === 'withdrawn') {
                     // Preserve edits on validation, but never reuse a consumed submission key.
                     $request->request->remove('request_key');
-                    throw ValidationException::withMessages(['request_key' => 'This comment changed after submission. Check My posts before sending a new comment.']);
+                    throw ValidationException::withMessages(['request_key' => $entry === null
+                        ? 'This post changed after submission. Check My posts before sending a new post.'
+                        : 'This comment changed after submission. Check My posts before sending a new comment.']);
                 }
             }
             if (($story || $item->story_context) && ! $item->wasRecentlyCreated) {
@@ -371,6 +396,10 @@ class CommunityController extends Controller
                 abort_unless($item->story_context == $story && $item->body === ($data['body'] ?? null)
                     && $photo?->jpeg === $jpeg && (! $photo || $photo->alt === ($data['alt'] ?? null))
                     && $item->status !== 'withdrawn', 409, 'This draft was already submitted. Check your posts.');
+            }
+            if ($item->wasRecentlyCreated && $entry === null && ! $circle && $actor['kind'] === 'customer'
+                && ($data['show_on_profile'] ?? false) && ShopperShowcase::enabled()) {
+                ShopperShowcase::includeNewPost($item);
             }
             if ($story && $item->wasRecentlyCreated) {
                 $this->stories->check($item);

@@ -28,23 +28,23 @@
 .home-search button svg { stroke-width: 2.3; }
 .home-phone-search { display: none; }
 @media (min-width: 701px) {
-    .market-public-site body.home-entry-page:not(.workspace-screen) .site-header {
+    .market-public-site:not([data-basket-preview]) body.home-entry-page:not(.workspace-screen) .site-header {
         min-height: 70px;
         grid-template-columns: auto minmax(0, 1fr) auto;
         padding: 0 max(4%, (100% - 1512px) / 2);
         gap: clamp(12px, 4vw, 68px);
     }
     .home-desktop-search { width: min(100%, 760px); justify-self: center; }
-    .home-entry-page .market-masthead .site-header .market-wordmark { width: clamp(130px, 13vw, 192px); }
-    .home-entry-page .market-masthead .site-header .header-actions { gap: clamp(1px, .75vw, 14px); }
-    .home-entry-page .market-masthead .site-header .header-actions .join-market {
+    html:not([data-basket-preview]) .home-entry-page .market-masthead .site-header .market-wordmark { width: clamp(130px, 13vw, 192px); }
+    html:not([data-basket-preview]) .home-entry-page .market-masthead .site-header .header-actions { gap: clamp(1px, .75vw, 14px); }
+    html:not([data-basket-preview]) .home-entry-page .market-masthead .site-header .header-actions .join-market {
         border-radius: 24px;
         min-height: 40px;
         padding-inline: 20px;
         margin: 0;
         order: 1;
     }
-    .home-entry-page .site-header .header-actions .market-more-nav { order: 2; }
+    html:not([data-basket-preview]) .home-entry-page .site-header .header-actions .market-more-nav { order: 2; }
 }
 .home-watercolor {
     background: linear-gradient(90deg,#fff9eb 2%,#fff9ebf7 24%,#fff9ebce 43%,#fff9eb1a 67%,transparent 77%), url('/images/marketplace/welcome/makers-meadow.webp') 60% 60% / cover;

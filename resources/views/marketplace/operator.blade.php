@@ -95,6 +95,9 @@
 @include('marketplace.partials.operator-customers')
 @break
 @case('markets')
+@if(app(\App\Services\Marketplace\MarketplaceAccess::class)->canConfirmOrganizer(auth()->user()))
+    <a class="button" href="{{ route('marketplace.operator.series') }}">Series &amp; coordinators</a>
+@endif
 @include('marketplace.partials.operator-markets')
 @break
 @case('pickups')

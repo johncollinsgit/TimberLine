@@ -181,7 +181,9 @@
                         <a class="notice-action" href="{{ route('marketplace.public.account.order', $item->subject_id) }}#order-messages">Open order messages</a>
                     @elseif($item->kind === 'pickup_booth' && isset($boothOrders[$item->subject_id]))
                         <a class="text-link" href="{{ route('marketplace.public.account.order', $boothOrders[$item->subject_id]) }}#market-pickup-{{ $item->subject_id }}">View pickup directions</a>
-                    @elseif(in_array($item->kind, ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option', 'return_update'], true))
+                    @elseif(in_array($item->kind, ['market_weather', 'vendor_weather'], true))
+                        <a class="notice-action" href="{{ route('marketplace.public.market.questions', [$item->subject_id, $item->kind === 'vendor_weather' ? 'vendors' : 'public']) }}">View update</a>
+                    @elseif(in_array($item->kind, ['pickup_ready', 'pickup_collected', 'pickup_reminder', 'pickup_option', 'return_update', 'pickup_weather'], true))
                         <a class="text-link" href="{{ route('marketplace.public.account.order', $item->subject_id) }}">View order</a>
                     @elseif($item->kind === 'maker_joined' && $shops->has($item->subject_id))
                         <a class="text-link" href="{{ route('marketplace.public.maker',$shops[$item->subject_id]->slug) }}">View maker</a>

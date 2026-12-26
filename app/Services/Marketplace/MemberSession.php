@@ -33,6 +33,8 @@ class MemberSession
 
     private const CIRCLE_RETURN = '/^circle-([1-9][0-9]{0,17})$/D';
 
+    private const QUESTIONS_RETURN = '/^questions-(public|vendors)-([1-9][0-9]{0,17})$/D';
+
     /** A public slug carries the requested shop, never permission to manage it. */
     public static function makerIntent(array $intent): array
     {
@@ -121,7 +123,8 @@ class MemberSession
 
     public static function acceptsShopperReturn(mixed $view): bool
     {
-        return is_string($view) && ($view === 'bag' || preg_match(self::SHOPPER_RETURN, $view) === 1 || preg_match(self::PROFILE_RETURN, $view) === 1);
+        return is_string($view) && ($view === 'bag' || preg_match(self::SHOPPER_RETURN, $view) === 1
+            || preg_match(self::PROFILE_RETURN, $view) === 1 || preg_match(self::QUESTIONS_RETURN, $view) === 1);
     }
 
     public static function orderSignIn(string $view, int $status = 302): RedirectResponse
@@ -148,6 +151,16 @@ class MemberSession
         }
         if ($view === 'orders' || $view === 'reviews') {
             return redirect()->route('marketplace.public.account.orders');
+        }
+        if ($view && preg_match(self::QUESTIONS_RETURN, $view, $match)) {
+            $marketId = (int) $match[2];
+            $available = Market::where('status', 'published')->whereNull('superseded_by_market_id')->whereKey($marketId)->exists();
+            $authorized = $match[1] === 'public' || MarketAudience::team($marketId)->where('identity_id', $buyer->id)->exists()
+                || MarketAudience::vendorDates($buyer)->where('market_id', $marketId)->exists();
+
+            return $available && $authorized
+                ? redirect()->route('marketplace.public.market.questions', [$marketId, $match[1]])
+                : redirect()->route('marketplace.public.markets')->with('status', 'This discussion is unavailable on this account.');
         }
         if ($view && preg_match(self::CIRCLE_RETURN, $view, $match)) {
             return app(MakerCircles::class)->circles()->where('id', (int) $match[1])->exists()

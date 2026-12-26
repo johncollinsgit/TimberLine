@@ -35,6 +35,17 @@ class VendorDesk
             'channels' => [], 'schedule' => [], 'links' => [], 'forms' => [], 'fee_cents' => null];
     }
 
+    /** Only the default for new offers changes. Existing agreements, invoices and schedules stay intact. */
+    public function seriesFee(int $marketId, ?string $amount): void
+    {
+        $settings = $this->settings($marketId);
+        $settings['revision']++;
+        $settings['fee_cents'] = self::cents($amount);
+        Operation::updateOrCreate(['uuid' => $this->settingsId($marketId)], [
+            'kind' => self::SETTINGS, 'subject_id' => $marketId, 'status' => $settings['schedule'] ? 'scheduled' : 'saved', 'payload' => $settings,
+        ]);
+    }
+
     public function configure(int $marketId, Identity $identity, array $input): void
     {
         DB::transaction(function () use ($marketId, $identity, $input) {
@@ -56,6 +67,9 @@ class VendorDesk
             Operation::updateOrCreate(['uuid' => $this->settingsId($marketId)], [
                 'kind' => self::SETTINGS, 'subject_id' => $marketId, 'status' => $schedule ? 'scheduled' : 'saved', 'payload' => $settings,
             ]);
+            if ($settings['fee_cents'] !== $existing['fee_cents']) {
+                app(MarketSeries::class)->preserve($marketId, 'fee', $settings['fee_cents'] === null ? null : number_format($settings['fee_cents'] / 100, 2, '.', ''));
+            }
             Audit::create(['identity_id' => $identity->id, 'action' => 'market.vendor_settings', 'subject_id' => $marketId,
                 'details' => ['revision' => $settings['revision'], 'schedule' => $schedule, 'channels' => $settings['channels']]]);
         }, 3);
@@ -90,7 +104,12 @@ class VendorDesk
                 $vendor->fill(['name' => $data['name'], 'contact_email' => $email, 'contact_name' => $data['contact_name'] ?? null,
                     'contact_hash' => $hash, 'invite_token' => Str::random(64)]);
             }
-            $vendor->details = ['confirmation' => $settings['confirmation'], 'hold_hours' => $settings['hold_hours'],
+            $offer = $vendor->maker_id ? MakerApplication::where('market_id', $marketId)->where('maker_id', $vendor->maker_id)
+                ->whereIn('status', ['offered', 'confirmed'])->first() : null;
+            $policy = $offer?->submission ?? app(MarketSeries::class)->settings($market);
+            $vendor->details = [...array_filter(array_intersect_key($policy, array_flip(['booth_policy', 'setup'])), 'filled'),
+                'issuer' => app(BoothCancellation::class)->issuer($marketId, $identity->id),
+                'confirmation' => $settings['confirmation'], 'hold_hours' => $settings['hold_hours'],
                 'overdue' => $settings['overdue'], 'policy_owner' => $identity->id, 'event' => $this->applications->eventVersion($market), 'forms' => $settings['forms']];
             $vendor->due_on = $data['due_on'] ?? null;
             $this->fee($vendor, array_key_exists('fee', $data) ? self::cents($data['fee']) : $settings['fee_cents'], $identity);
@@ -129,6 +148,7 @@ class VendorDesk
                 }
                 $due = array_key_exists('due_on', $input) ? $input['due_on'] : $vendor->due_on?->toDateString();
                 if ($vendor->fee_cents !== $fee || $vendor->booth !== $booth || $vendor->due_on?->toDateString() !== $due) {
+                    abort_if($vendor->fee_cents !== $fee && (isset($vendor->details['booth_agreement']) || $vendor->boothCreditCents()), 409, 'The vendor accepted this fee. Resolve the existing agreement first.');
                     app(BoothInvoices::class)->assertChangeAllowed($vendor);
                     abort_if($vendor->accepted_at && $vendor->status === 'invited' && $fee > $vendor->fee_cents, 409, 'The maker already accepted the lower fee.');
                     $this->fee($vendor, $fee, $identity);
@@ -147,6 +167,7 @@ class VendorDesk
                 $vendor->details = $details;
                 $this->roster->confirmIfReady($market, $vendor);
             } elseif (in_array($action, ['payment', 'refund'], true)) {
+                abort_if($action === 'payment' && $vendor->needsBoothAgreement(), 409, 'The vendor must accept the booth terms first.');
                 app(BoothInvoices::class)->assertChangeAllowed($vendor);
                 $this->payment($market, $vendor, $input['method'], self::cents($input['amount']), $action === 'refund', $identity);
             } elseif (in_array($action, ['offer', 'remind'], true)) {
@@ -184,8 +205,16 @@ class VendorDesk
             $vendor = VendorAccount::where('market_id', $market->id)->lockForUpdate()->findOrFail($account->id);
             $this->authorizeVendor($vendor, $identity, $key);
             $this->revision($vendor->revision, $data['revision']);
-            if ($data['action'] === 'accept') {
-                $this->roster->accept($market, $vendor);
+            if (in_array($data['action'], ['accept', 'accept-policy'], true)) {
+                if ($data['action'] === 'accept') {
+                    $this->roster->accept($market, $vendor);
+                } else {
+                    abort_unless($vendor->accepted_at && $vendor->needsBoothAgreement() && ! app(MarketNotices::class)->cancelled($market), 409);
+                }
+                if ($vendor->needsBoothAgreement()) {
+                    abort_unless(filter_var($data['agreement'] ?? false, FILTER_VALIDATE_BOOLEAN), 422);
+                    app(BoothCancellation::class)->accept($vendor, $identity);
+                }
                 $vendor->revision++;
                 $vendor->save();
             } else {
@@ -200,6 +229,11 @@ class VendorDesk
         abort_unless($vendor->active() && $vendor->market && $vendor->market->status === 'published'
             && ! $vendor->market->superseded_by_market_id && $vendor->market->ends_at->isFuture()
             && $vendor->market->organizers()->where('status', 'approved')->whereHas('identity', fn ($q) => $q->where('active', true))->exists(), 404);
+        $this->authorizeOwner($vendor, $identity, $key);
+    }
+
+    public function authorizeOwner(VendorAccount $vendor, ?Identity $identity, ?string $key): void
+    {
         if ($vendor->maker_id) {
             abort_unless($identity && $vendor->maker?->status === 'approved'
                 && $identity->memberships()->where('maker_id', $vendor->maker_id)->where('role', 'owner')->where('active', true)->exists(), 404);
@@ -225,9 +259,30 @@ class VendorDesk
             $this->payment($market, $account, 'square', $amountCents, $refund, null, $paymentId);
             $account->revision++;
             $account->save();
+            app(BoothCancellation::class)->reconcile($market, $account, $amountCents, $refund);
             $this->audit($account, null, $refund ? 'square_refund' : 'square_payment');
         }, 3);
         $vendor->refresh();
+    }
+
+    /** Record an external refund already made. Never initiate a provider payment from this form. */
+    public function recordBoothRefund(int $marketId, int $vendorId, Identity $identity, int $revision, string $method, string $reference): void
+    {
+        DB::transaction(function () use ($marketId, $vendorId, $identity, $revision, $method, $reference) {
+            $market = Market::where('status', 'cancelled')->lockForUpdate()->findOrFail($marketId);
+            $market->organizers()->where('identity_id', $identity->id)->where('status', 'approved')->lockForUpdate()->firstOrFail();
+            $vendor = VendorAccount::where('market_id', $market->id)->lockForUpdate()->findOrFail($vendorId);
+            $this->revision($vendor->revision, $revision);
+            $row = Operation::where('kind', BoothCancellation::KIND)->where('subject_id', $vendor->id)->whereIn('status', ['refund', 'review'])->lockForUpdate()->firstOrFail();
+            abort_unless(isset(self::METHODS[$method]) && $row->payload['used'] === 0, 409);
+            $amount = collect($vendor->ledger)->where('method', $method)->sum(fn ($entry) => ($entry['kind'] === 'payment' ? 1 : -1) * $entry['cents']);
+            abort_unless($amount > 0 && $amount <= $row->payload['remaining'], 409);
+            $this->payment($market, $vendor, $method, $amount, true, $identity, $reference);
+            $vendor->revision++;
+            $vendor->save();
+            app(BoothCancellation::class)->reconcile($market, $vendor, $amount, true);
+            $this->audit($vendor, $identity, 'external_refund');
+        }, 3);
     }
 
     private function payment(Market $market, VendorAccount $vendor, string $method, int $cents, bool $refund, ?Identity $identity, ?string $reference = null): void

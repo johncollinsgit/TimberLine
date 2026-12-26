@@ -40,6 +40,7 @@
         @endif
         @if(app(\App\Services\Marketplace\MarketplaceAccess::class)->canConfirmOrganizer(auth()->user()))
             <a href="{{ route('marketplace.operator.pilot') }}">Rates &amp; settings</a>
+            <a href="{{ route('marketplace.operator.series') }}">Series &amp; coordinators</a>
             @if(Route::has('marketplace.operator.wholesale'))<a href="{{ route('marketplace.operator.wholesale') }}">Wholesale</a>@endif
         @endif
     </nav>

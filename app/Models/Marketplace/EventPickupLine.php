@@ -28,15 +28,36 @@ class EventPickupLine extends Model
     {
         $details = $this->private_details ?? [];
 
-        return hash('sha256', json_encode([$this->order_line_id, $details['shipping_key'] ?? null, $details['alternative_at'] ?? null,
-            $details['alternative_terms'] ?? null, $details['invoice']['id'] ?? null, $details['invoice']['cents'] ?? null], JSON_THROW_ON_ERROR));
+        $terms = [$this->order_line_id, $details['shipping_key'] ?? null, $details['alternative_at'] ?? null,
+            $details['alternative_terms'] ?? null, $details['invoice']['id'] ?? null, $details['invoice']['cents'] ?? null];
+        if (isset($details['change_at'])) {
+            $terms[] = [$details['change_at'], $details['changed_event'] ?? null];
+        }
+
+        return hash('sha256', json_encode($terms, JSON_THROW_ON_ERROR));
+    }
+
+    public function cancellationDeadline(): ?\Illuminate\Support\Carbon
+    {
+        $d = $this->private_details;
+        if (! isset($d['cancelled_at'], $d['refund_at']) || isset($d['accepted_at']) || isset($d['dispute'])
+            || $this->collected_at || $this->line->fulfilled_at || $this->line->fullyRefunded()
+            || ! in_array($this->status, ['reserved', 'shipping_requested', 'shipping_suggested', 'shipping_offered', 'alternative_requested', 'alternative_offered', 'refund_due'], true)) {
+            return null;
+        }
+
+        return \Illuminate\Support\Carbon::parse($d['refund_at']);
     }
 
     public function canArrange(): bool
     {
         $line = $this->line;
 
-        return ! $line->fulfilled_at && $line->refunded_quantity < $line->quantity &&
+        $deadline = $this->cancellationDeadline();
+
+        return ($this->private_details['dispute']['status'] ?? null) !== 'open'
+            && ! $this->refund_key && $this->status !== 'refund_due' && (! $deadline || $deadline->isFuture())
+            && ! $line->fulfilled_at && $line->refunded_quantity < $line->quantity &&
             ($line->order->heldForPickupChange() || (! $line->order->review_required && $this->resolve_at->isFuture()));
     }
 

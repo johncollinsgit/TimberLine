@@ -5,10 +5,8 @@ namespace App\Http\Controllers\Marketplace;
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\CommunityEntry;
-use App\Models\Marketplace\EventPickupLine;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
-use App\Models\Marketplace\Order;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\StoreLink;
 use App\Services\Marketplace\CommunityAuthors;
@@ -20,8 +18,8 @@ use App\Services\Marketplace\MarketLocation;
 use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\MarketPages;
 use App\Services\Marketplace\MarketplaceAccess;
-use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\MarketVenueSearch;
+use App\Services\Marketplace\PickupDisruptions;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -317,6 +315,8 @@ class MarketController extends Controller
                 $data[$key] = empty($data[$key]) ? null : CarbonImmutable::parse($data[$key], $data['timezone'])->utc();
             }
             $before = $market->exists ? $market->only(['starts_at', 'ends_at', 'address', 'status']) : [];
+            $disabled = $market->pickup_location_id && ! $request->boolean('offer_pickup')
+                && PickupLocation::whereKey($market->pickup_location_id)->where('active', true)->lockForUpdate()->first();
             if ($market->exists && isset($proposal?->payload['revision'])) {
                 abort_unless(hash_equals(MarketLocation::version($market), $proposal->payload['revision']), 409, 'The market changed after submission. Review the current listing.');
             }
@@ -339,29 +339,12 @@ class MarketController extends Controller
                         ['requested_name' => $market->name, 'context' => $proposal->payload['context'], 'status' => 'requested']);
                 }
             }
-            $changed = $before && ($moved || $before != $market->only(['starts_at', 'ends_at', 'address', 'status']));
-            if ($changed && $before['status'] === 'published') {
-                app(MarketplaceNotifications::class)->marketDetailsChanged($market, $audit->id);
+            if ($request->filled('series_id')) {
+                $seriesId = $request->validate(['series_id' => 'required|integer|min:1'])['series_id'];
+                app(\App\Services\Marketplace\CoordinatorAccess::class)->attach($request->user(), (int) $seriesId, [$market->id]);
             }
-            if ($changed && $market->pickup_location_id) {
-                $openLine = fn ($q) => $q->whereNull('fulfilled_at')->whereColumn('refunded_quantity', '<', 'quantity');
-                Order::where('group_key', 'pickup:'.$market->pickup_location_id)->where('review_required', false)
-                    ->whereHas('lines', fn ($q) => $openLine($q)->where(fn ($line) => $line->whereDoesntHave('eventPickup')
-                        ->orWhereHas('eventPickup', fn ($record) => $record->where('market_id', $market->id)->whereNotIn('status', EventPickupLine::PAID_SHIPPING_STATUSES))))
-                    ->update(['review_required' => true, 'review_reason' => Order::PICKUP_CHANGED]);
-                $message = $market->status === 'cancelled' ? 'This pickup market was cancelled.' : 'The details of your pickup market changed.';
-                $notifications = app(MarketplaceNotifications::class);
-                $records = EventPickupLine::with('line.order', 'line.maker')->where('market_id', $market->id)->whereNotIn('status', EventPickupLine::PAID_SHIPPING_STATUSES)->whereHas('line', $openLine)
-                    ->whereHas('line.order', fn ($order) => $order->where('group_key', 'pickup:'.$market->pickup_location_id));
-                foreach ($records->lazyById(100, 'order_line_id') as $record) {
-                    $notifications->pickupOrderNotice($record->line, 'pickup_option', 'market-change:'.$audit->id.':'.$record->order_line_id,
-                        $market->name.' · '.$message.' Open your order to review the pickup.');
-                    if ($record->line->order->heldForPickupChange()) {
-                        $notifications->makerPickupArrangement($record->line, 'market-change:'.$audit->id, $message.' Review the paid pickup in your orders.');
-                    }
-                }
-            }
-        });
+            app(PickupDisruptions::class)->changed($market, $audit, $before, $moved, $disabled);
+        }, 3);
 
         if ($request->filled('proposal_id')) {
             return redirect()->route('marketplace.operator.markets.date-requests')->with('status', 'Date proposal saved.');

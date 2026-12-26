@@ -63,6 +63,7 @@
                 'inbox' => 'Sign in to open your messages.',
                 'orders' => 'Sign in to see your orders.',
                 'circle' => 'Sign in to return to the circle.',
+                'questions' => 'Sign in to return to market Q&A.',
                 'receipt' => 'Sign in to see your receipt.',
                 'posts' => 'Sign in to continue your draft.',
                 'again' => 'Shop again · Check today’s prices and availability.',
@@ -161,9 +162,13 @@
             @if($profile?->has_photo)<img class="customer-avatar" src="{{ route('marketplace.public.account.photo') }}" alt="Your profile photo" data-portrait>@endif
             <span class="customer-avatar craft-initial" aria-hidden="true" @if($profile?->has_photo) hidden @endif>{{ mb_strtoupper(mb_substr($identity->name ?: $identity->email, 0, 1)) }}</span>
         </a>
-        <div><p class="craft-kicker">Your account</p><h1>{{ $identity->name ?: 'Your profile' }}</h1>@if($profile?->town)<p>{{ $profile->town }}</p>@endif</div>
+        <div>@if($identity->name)<p class="craft-kicker">Your account</p>@endif<h1>{{ $identity->name ?: 'Your account' }}</h1>@if($profile?->town)<p>{{ $profile->town }}</p>@endif</div>
         <nav class="account-shortcuts" aria-label="Your account">
-            <a href="#profile">Edit profile</a>
+            <a href="{{ route('marketplace.public.social.me') }}">My profile</a>
+            @if(config('marketplace.customer_posts'))
+                <a class="account-create-post" href="{{ route('marketplace.public.social.me', ['compose'=>1]) }}">Create post</a>
+            @endif
+            <a href="#profile">Edit account</a>
             <a href="#settings">Settings</a>
             <a href="{{ route('marketplace.public.account.messages') }}">Inbox</a>
             <a href="#following">Following ({{ $followed->total() + count($followedVenues) }})</a>

@@ -14,6 +14,13 @@
         </div>
         <span class="vd-tag">{{ $vendor->rosterStatus() }}</span>
     </header>
+    @if(isset($balances[$vendor->id]))
+        @include('marketplace.series.balance', ['balance' => $balances[$vendor->id], 'staff' => true])
+    @endif
+    @if($vendor->boothCreditCents())
+        <p>Booth credit used · {{ '$'.number_format($vendor->boothCreditCents()/100,2) }}</p>
+    @endif
+    @if($vendor->needsBoothAgreement())<p>Waiting for the vendor to accept booth terms.</p>@endif
     <p class="vd-record">
         <span>{{ $vendor->fee_cents === null ? 'Fee not set' : '$'.$money($vendor->fee_cents).' fee' }} · {{ '$'.$money($vendor->paid_cents) }} paid</span>
         <strong class="vd-tag {{ $vendor->balanceCents() ? 'vd-warn' : '' }}">{{ $vendor->paymentStatus() }} · {{ '$'.$money($vendor->balanceCents()) }} balance</strong>
@@ -75,7 +82,7 @@
         @empty
             <p class="vd-help">No ledger entries yet.</p>
         @endforelse
-        @if($editable && (($open && $vendor->balanceCents()) || $vendor->paid_cents))
+        @if($editable && (($open && $vendor->balanceCents() && !$vendor->needsBoothAgreement()) || $vendor->paid_cents))
             <form class="form-grid" method="post" action="{{ $update }}">
                 @csrf
                 <input type="hidden" name="revision" value="{{ $revision }}">

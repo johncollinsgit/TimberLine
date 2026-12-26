@@ -94,6 +94,9 @@
         @endif
         <small data-community-status role="status"></small>
     </div>
+    @if(isset($profilePerson) && $viewer && $viewer->id === $entry->identity_id)
+        @include('marketplace.social.profile-post', ['profile' => $profilePerson, 'show' => false])
+    @endif
     @if($viewer && $viewer->id !== $entry->identity_id)
         @include('marketplace.social.report', ['reportKind' => 'entry', 'reportId' => $entry->id, 'commentReport' => (bool) $entry->parent_id, 'compactReport' => true])
     @endif

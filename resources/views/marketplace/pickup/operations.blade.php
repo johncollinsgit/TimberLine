@@ -2,6 +2,7 @@
 @section('title', 'Pickup operations')
 @section('content')
 <div class="page-shell"><h1>Pickup operations</h1>
+<a class="button secondary compact" href="{{ route('marketplace.operator.pickup.disputes') }}">Review pickup disputes</a>
 <section class="panel"><h2>Verified organizer</h2>
 @if($claims->isNotEmpty())
 <form class="stack" method="post" action="{{ route('marketplace.operator.pickup.program') }}">@csrf
@@ -12,7 +13,11 @@
 <section class="panel" id="resolutions"><h2>Order resolutions</h2>
 @forelse($reviews as $review)<p><a class="text-link" href="{{ route('marketplace.operator.index', ['tab'=>'orders','order'=>$review->line->order_id]) }}">{{ $review->line->order->number }} · {{ $review->line->title }}</a> · {{ str_replace('_',' ',$review->status) }}</p>
 @if($review->status === 'refund_review')
-    <p>The maker requested a refund for this item. Review the original order and use its refund workflow to reconcile the payment.</p>
+    @if(isset($review->private_details['cancelled_at']) && $review->resolve_at->isPast())
+        <p>Cancelled market. Check the original payment and refund this item if still owed.</p>
+    @else
+        <p>The maker requested a refund for this item. Review the original order and use its refund workflow to reconcile the payment.</p>
+    @endif
 @elseif($review->status === 'shipping_requested' && $review->canArrange())
     @if($review->line->order->heldForPickupChange())<p>Confirm the shipping change with this maker and their customer. Review the order hold before inviting the customer to pay the quote.</p>@endif
     <p class="preserve-lines">Requested shipping address: {{ $review->private_details['customer_request'] }}</p>

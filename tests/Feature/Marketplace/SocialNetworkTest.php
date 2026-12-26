@@ -554,7 +554,10 @@ test('shoppers choose their public timeline and can revoke posts, photos, tags a
     $list = \App\Models\Marketplace\CustomerTopEight::create(['identity_id' => $this->fan->id, 'maker_ids' => $ids, 'share_key' => Str::uuid()]);
     $circle = app(\App\Services\Marketplace\MakerCircles::class)->create($this->maker->id, 'Upstate Market Regulars', 'Weekend markets');
     DB::table('marketplace_circle_members')->insert(['circle_id' => $circle, 'actor_kind' => 'person', 'actor_id' => $this->fan->id, 'status' => 'member']);
+    $business = Maker::create(['slug' => 'foothill-candle', 'name' => 'Foothill Candle Co.', 'city' => 'Easley', 'story' => 'Hand-poured candles', 'status' => 'approved']);
+    $affiliation = Membership::create(['maker_id' => $business->id, 'identity_id' => $this->fan->id, 'role' => 'owner', 'active' => true]);
     $prefs = ['edit_showcase' => 1, 'profile_revision' => 0, 'public_name' => 'John Collins', 'cover_subject' => 'meadow',
+        'affiliations' => ['maker:'.$affiliation->id],
         'public_intro' => 'Candle maker. Collector of handmade mugs.', 'discoverable' => 1, 'share_activity' => 0, 'share_passport' => 1,
         'public_town' => 'Easley, South Carolina', 'spotlight_id' => $pin->id, 'pinned_product' => 'https://circle.test/products/cup', 'profile_posts' => [$second->id]];
     $this->withSession(['marketplace_identity' => $this->fan->id]);
@@ -685,3 +688,132 @@ test('a private shopper can block and unblock a public profile without enabling 
     $this->assertDatabaseMissing('marketplace_social_people', ['identity_id' => $this->fan->id]);
     $this->assertDatabaseCount('marketplace_customer_notifications', 0);
 })->with([true, false]);
+
+test('profiles show only checked and currently approved business roles', function (): void {
+    config(['marketplace.basket_design_preview' => true]);
+    $staff = \App\Models\User::factory()->create();
+    $market = \App\Models\Marketplace\Market::create(['name' => 'Kiln Fair', 'slug' => 'kiln-fair', 'status' => 'published',
+        'address' => 'Market Square', 'starts_at' => now()->addWeek(), 'ends_at' => now()->addWeek()->addHours(3),
+        'created_by' => $staff->id, 'timezone' => 'America/New_York']);
+    $organizer = \App\Models\Marketplace\MarketOrganizer::create(['market_id' => $market->id, 'identity_id' => $this->owner->id,
+        'requested_name' => 'Unverified name', 'status' => 'approved', 'reviewed_by' => $staff->id]);
+    $membership = Membership::sole();
+    $makerKey = 'maker:'.$membership->id;
+    $marketKey = 'market:'.$organizer->id;
+    $settings = $this->network.'/preferences';
+    $profile = $this->network.'/profiles/person/'.$this->owner->id;
+    $prefs = ['edit_showcase' => 1, 'profile_revision' => 0, 'public_name' => 'Casey Rivers', 'discoverable' => 1];
+
+    $this->withSession(['marketplace_identity' => $this->fan->id])->post($settings, $prefs + ['affiliations' => [$makerKey]])
+        ->assertSessionHasErrors('affiliations');
+    $this->withSession(['marketplace_identity' => $this->owner->id])->post($settings, $prefs)->assertSessionHasNoErrors();
+    $this->get($profile)->assertOk()->assertDontSee('Local clay')->assertDontSee('Kiln Fair');
+    $this->get($this->network)->assertSee('name="affiliations[]"', false)->assertSee($makerKey)->assertSee($marketKey);
+    $this->post($settings, ['profile_revision' => 1, 'affiliations' => [$makerKey]] + $prefs)->assertSessionHasNoErrors();
+    $this->get($profile.'?visitor=1')->assertSee('Local clay')->assertDontSee('Kiln Fair');
+    $this->post($settings, ['profile_revision' => 2, 'affiliations' => [$makerKey, $marketKey]] + $prefs)->assertSessionHasNoErrors();
+    $this->withSession(['marketplace_identity' => null])->get($profile)->assertOk()->assertSee('Local clay')->assertSee('Kiln Fair')
+        ->assertDontSee('Unverified name')->assertDontSee($this->owner->email);
+    $market->update(['status' => 'draft']);
+    $this->get($profile)->assertDontSee('Kiln Fair');
+    $market->update(['status' => 'published']);
+    $organizer->update(['status' => 'revoked']);
+    $membership->update(['active' => false]);
+    $this->get($profile)->assertDontSee('Local clay')->assertDontSee('Kiln Fair');
+    $this->withSession(['marketplace_identity' => $this->owner->id])->post($settings,
+        ['profile_revision' => 3, 'affiliations' => [$makerKey, $marketKey]] + $prefs)->assertSessionHasErrors('affiliations');
+});
+
+test('personal profiles keep the pin first and let only owners hide or restore approved personal posts', function (): void {
+    config(['marketplace.basket_design_preview' => true, 'marketplace.customer_posts' => true]);
+    $profile = $this->network.'/profiles/person/'.$this->fan->id;
+    $feed = 'https://circle.test/community';
+    $settings = $this->network.'/preferences';
+    $prefs = ['edit_showcase' => 1, 'profile_revision' => 0, 'public_name' => 'Casey Rivers', 'discoverable' => 1];
+    $this->withSession(['marketplace_identity' => $this->fan->id])->post($settings, $prefs)->assertSessionHasNoErrors();
+    $this->get($feed)->assertOk()->assertSee('name="show_on_profile"', false)->assertSee('value="Casey Rivers"', false);
+    $submit = function ($body, $name = 'Casey Rivers', $show = 1) use ($feed) {
+        $data = ['request_key' => (string) Str::uuid(), 'actor' => 'customer', 'public_name' => $name, 'show_on_profile' => $show, 'body' => $body];
+        $this->post($feed.'/posts', $data)->assertSessionHasNoErrors();
+        $this->post($feed.'/posts', $data)->assertSessionHasNoErrors();
+
+        return CommunityEntry::where('request_key', $data['request_key'])->sole();
+    };
+    $welcome = $submit('My welcome story');
+    $recent = $submit('Weekend flower finds');
+    $submit('Only in Community', 'Casey Rivers', 0);
+    $submit('A different pen name', 'Alias');
+    $this->get($profile)->assertDontSee('My welcome story')->assertDontSee('Weekend flower finds');
+    CommunityEntry::query()->update(['status' => 'published', 'published_at' => now()]);
+    $this->get($profile)->assertSeeInOrder(['Weekend flower finds', 'My welcome story'])->assertDontSee('Only in Community')
+        ->assertDontSee('A different pen name')->assertSee('Hide from profile');
+    $this->post($settings, ['profile_revision' => 3, 'spotlight_id' => $welcome->id] + $prefs)->assertSessionHasNoErrors();
+    $page = $this->get($profile.'?visitor=1')->assertOk()->assertSeeInOrder(['My welcome story', 'Weekend flower finds'])
+        ->assertDontSee('Hide from profile');
+    expect(substr_count($page->getContent(), 'My welcome story'))->toBe(1);
+    $toggle = $this->network.'/profile/posts/'.$welcome->id;
+    $this->withSession(['marketplace_identity' => null])->post($toggle, ['show' => 0, 'profile_revision' => 4])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->owner->id])->post($settings, $prefs)->assertSessionHasNoErrors();
+    $this->post($toggle, ['show' => 0, 'profile_revision' => 1])->assertNotFound();
+    $this->withSession(['marketplace_identity' => $this->fan->id])->from($profile)->post($toggle, ['show' => 0, 'profile_revision' => 4])
+        ->assertRedirect($profile);
+    $this->get($profile)->assertDontSee('My welcome story')->assertDontSee('Pinned')->assertSee('Weekend flower finds');
+    $this->get($feed.'/mine')->assertSee('Show on profile')->assertSee('My welcome story');
+    $this->post($toggle, ['show' => 1, 'profile_revision' => 4])->assertSessionHasErrors('profile_revision');
+    $this->post($toggle, ['show' => 1, 'profile_revision' => 5])->assertSessionHasNoErrors();
+    $this->get($profile)->assertSee('My welcome story');
+    $recent->update(['status' => 'hidden']);
+    $this->get($profile)->assertDontSee('Weekend flower finds');
+    $this->post($this->network.'/profile/posts/'.$recent->id, ['show' => 1, 'profile_revision' => 6])->assertNotFound();
+});
+
+test('my profile and create post lead to the signed in person with a private setup fallback', function (): void {
+    config(['marketplace.basket_design_preview' => true, 'marketplace.customer_posts' => true]);
+    $me = $this->network.'/me';
+    $profile = $this->network.'/profiles/person/'.$this->owner->id;
+    $this->get($me)->assertRedirect('https://circle.test/account');
+    $this->withSession(['marketplace_identity' => $this->owner->id])->get($me)->assertRedirect($this->network.'#preferences');
+    $this->get($me.'?compose=1')->assertRedirect('https://circle.test/stories?compose=personal#personal-post');
+    $personal = $this->get('https://circle.test/stories?compose=personal')->assertOk();
+    expect($personal->getContent())->toMatch('/<details id="personal-post"\s+open\b/');
+    DB::table('marketplace_social_people')->insert(['identity_id' => $this->owner->id, 'public_name' => 'River', 'discoverable' => true]);
+    $this->get($me)->assertRedirect($profile);
+    $this->get($me.'?compose=1')->assertRedirect($profile.'?compose=1#posts');
+    foreach (['/', '/account', '/stories'] as $page) {
+        $this->get('https://circle.test'.$page)->assertOk()->assertSee('aria-label="Main navigation"', false)
+            ->assertSee($me)->assertSee($me.'?compose=1');
+    }
+    $this->get($profile.'?compose=1')->assertSee('data-profile-post')->assertSee('data-open')->assertSee('What’s on your mind?');
+    $this->get($profile.'?visitor=1')->assertDontSee('data-profile-post');
+    $this->withSession(['marketplace_identity' => $this->fan->id])->get($profile.'?compose=1')->assertDontSee('data-profile-post');
+    $this->withSession(['marketplace_identity' => null])->get($profile)->assertDontSee('data-profile-post')->assertDontSee($me);
+    config(['marketplace.customer_posts' => false]);
+    $this->withSession(['marketplace_identity' => $this->owner->id])->get($profile)->assertDontSee('data-profile-post')->assertDontSee($me.'?compose=1');
+});
+
+test('a personal composer binds the profile, preserves moderation and prevents duplicate or misattributed posts', function (): void {
+    config(['marketplace.basket_design_preview' => true, 'marketplace.customer_posts' => true]);
+    DB::table('marketplace_social_people')->insert(['identity_id' => $this->owner->id, 'public_name' => 'River', 'discoverable' => true]);
+    $profile = $this->network.'/profiles/person/'.$this->owner->id;
+    $post = 'https://circle.test/community/posts';
+    $data = ['actor' => 'customer', 'profile_owner' => $this->owner->id, 'public_name' => 'River',
+        'body' => 'Fresh from the kiln', 'request_key' => (string) Str::uuid()];
+    $this->withSession(['marketplace_identity' => $this->fan->id])->post($post, $data)->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->owner->id])->from($profile);
+    $this->post($post, ['actor' => 'maker:'.$this->maker->id] + $data)->assertForbidden();
+    $this->post($post, ['public_name' => 'Old name'] + $data)->assertSessionHasErrors('public_name');
+    $this->post($post, ['body' => ''] + $data)->assertSessionHasErrors('body');
+    expect(CommunityEntry::count())->toBe(0);
+    $this->post($post, $data)->assertRedirect($profile.'#posts')->assertSessionHas('profile_submitted');
+    $this->post($post, $data)->assertRedirect($profile.'#posts');
+    $item = CommunityEntry::sole();
+    expect($item->maker_id)->toBeNull()->and($item->public_name)->toBe('River')->and($item->status)->toBe('pending');
+    $this->get($profile)->assertSee('Submitted for review')->assertDontSee('Fresh from the kiln');
+    $this->post($post, ['body' => 'Changed draft'] + $data)->assertSessionHasErrors('request_key');
+    $item->update(['status' => 'published', 'published_at' => now()]);
+    $this->withSession(['marketplace_identity' => null])->get($profile)->assertSee('Fresh from the kiln');
+    $this->withSession(['marketplace_identity' => $this->owner->id]);
+    DB::table('marketplace_social_people')->update(['discoverable' => false]);
+    $this->post($post, ['request_key' => (string) Str::uuid()] + $data)->assertSessionHasErrors('public_name');
+    expect(CommunityEntry::count())->toBe(1);
+});

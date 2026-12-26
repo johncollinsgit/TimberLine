@@ -3,6 +3,8 @@
 namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\Audit;
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Operation;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -111,6 +113,14 @@ final class MarketBranding
             }
 
             $reset = $data['reset'] ?? false;
+            // A public cancellation also closes applications. Changing or clearing it needs the same authority.
+            if ($identityId && ($reset || array_key_exists('notice_text', $input))) {
+                $current = app(MarketNotices::class)->editable($key);
+                if (($input['notice_type'] ?? null) === 'cancelled' || ($current['type'] ?? null) === 'cancelled') {
+                    abort_unless($marketId && app(MarketSeries::class)->canCancel(Identity::findOrFail($identityId), Market::findOrFail($marketId)), 403,
+                        'An administrator or a coordinator with cancellation access must update this closure.');
+                }
+            }
             $payload['banners'] = app(MarketBanners::class)->save($key, $marketId, $input, $payload['banners'] ?? [], (bool) $reset);
             app(MarketNotices::class)->save($key, $marketId, $input, (bool) $reset);
             if ($reset) {

@@ -47,6 +47,14 @@
             </svg>
         </summary>
         <div class="market-phone-menu-links">
+            @unless($menuGuest)
+                <div class="market-profile-links">
+                    <a href="{{ route('marketplace.public.social.me') }}">My profile</a>
+                    @if(config('marketplace.customer_posts'))
+                        <a href="{{ route('marketplace.public.social.me', ['compose'=>1]) }}">Create post</a>
+                    @endif
+                </div>
+            @endunless
             @if($desktopMenu && !($homeSearch ?? false))<strong class="menu-heading">More to explore</strong>
             @else
                 @foreach($mainLinks as [$label, $path, $patterns, $icon])
