@@ -1,7 +1,7 @@
 // Keep Like, Save and Follow on the current page so the product, video and feed history stay intact.
 document.addEventListener('submit', async event => {
     const form = event.target;
-    const selector = '[data-clip-choice], [data-product-choice]';
+    const selector = '[data-clip-choice], [data-product-choice], [data-person-choice]';
     if (!form.matches(selector) || !window.fetch || !window.AbortController) return;
     event.preventDefault();
     // The same maker can appear in the action row, shop drawer and later Shorts.
@@ -54,7 +54,7 @@ document.addEventListener('submit', async event => {
             } else if (choice.querySelector('[data-choice-label]')) {
                 choice.querySelector('[data-choice-label]').textContent = label;
                 choice.setAttribute('aria-label', selected ? choice.dataset.labelOn : choice.dataset.labelOff);
-                choice.querySelector('svg')?.setAttribute('fill', selected ? 'currentColor' : 'none');
+                if (!other.hasAttribute('data-person-choice')) choice.querySelector('svg')?.setAttribute('fill', selected ? 'currentColor' : 'none');
             } else {
                 choice.textContent = label;
             }

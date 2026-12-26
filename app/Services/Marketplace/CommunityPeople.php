@@ -3,6 +3,7 @@
 namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\Identity;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -22,7 +23,7 @@ final class CommunityPeople
 
     public static function filters(): array
     {
-        return ['area' => ['nullable', 'string', Rule::in([...array_keys(self::AREAS), 'town'])],
+        return ['area' => ['nullable', 'string', Rule::in([...array_keys(self::AREAS), 'town', 'following'])],
             'q' => 'nullable|string|max:100', 'page' => 'nullable|integer|min:1|max:10000'];
     }
 
@@ -62,6 +63,7 @@ final class CommunityPeople
                 $areas = ['town' => $town] + $areas;
             }
         }
+        $areas['following'] = 'Following';
         $area = isset($areas[$filters['area'] ?? '']) ? $filters['area'] : $default;
         $search = trim($filters['q'] ?? '');
         $query = $this->social->discoverablePeople($viewer)
@@ -70,7 +72,9 @@ final class CommunityPeople
         $field = DB::connection()->getQueryGrammar()->wrap('p.showcase->town');
         $location = $enabled ? "nullif($field, 'null')" : 'NULL';
         $place = "lower(trim(replace(replace($location, ',', ''), '.', '')))";
-        if ($area !== 'all') {
+        if ($area === 'following') {
+            $query->whereIn('p.identity_id', $this->followed($viewer));
+        } elseif ($area !== 'all') {
             $query->whereIn(DB::raw($place), $area === 'town' ? [$local] : $this->towns($area));
         }
         if ($search !== '') {
@@ -85,6 +89,52 @@ final class CommunityPeople
         return [$query, $location, $areas, $area, $search];
     }
 
+    private function followed(Identity $viewer): Builder
+    {
+        return DB::table('marketplace_person_follows')->where('follower_id', $viewer->id)->select('person_id');
+    }
+
+    /** Match CommunityAuthors' byline and Show on profile rules before paging the feed. */
+    public function followedAuthors(Identity $viewer): Builder
+    {
+        $mysql = DB::connection()->getDriverName() === 'mysql';
+        $entry = DB::raw($mysql ? 'cast(marketplace_community_entries.id as json)' : 'marketplace_community_entries.id');
+
+        return $this->social->discoverablePeople($viewer)
+            ->whereIn('p.identity_id', $this->followed($viewer))
+            ->whereColumn('p.identity_id', 'marketplace_community_entries.identity_id')
+            ->whereNull('marketplace_community_entries.maker_id')->whereNull('marketplace_community_entries.market_id')
+            ->where('p.public_name', '<>', 'Market member')->whereRaw("trim(p.public_name) <> ''")
+            ->whereRaw($mysql
+                ? 'cast(p.public_name as binary) = cast(marketplace_community_entries.public_name as binary)'
+                : 'p.public_name = marketplace_community_entries.public_name')
+            ->where(fn ($q) => $q->whereColumn('p.spotlight_id', 'marketplace_community_entries.id')
+                ->orWhereJsonContains('p.showcase->posts', $entry)->orWhereJsonContains('p.showcase->timeline', $entry))
+            ->select('p.identity_id');
+    }
+
+    public function setFollowing(Identity $viewer, int $target, bool $following): void
+    {
+        abort_if($target === $viewer->id, 422);
+        DB::transaction(function () use ($viewer, $target, $following) {
+            // Serialize both directions with the same locks used when blocking a profile.
+            DB::table('marketplace_identities')->whereIn('id', [$viewer->id, $target])
+                ->orderBy('id')->lockForUpdate()->get(['id']);
+            $edge = ['follower_id' => $viewer->id, 'person_id' => $target];
+            if (! $following) {
+                DB::table('marketplace_person_follows')->where($edge)->delete();
+
+                return;
+            }
+            $visible = $this->social->discoverablePeople($viewer)
+                ->whereIn('p.identity_id', [$viewer->id, $target])->whereRaw("trim(p.public_name) <> ''")
+                ->lockForUpdate()->pluck('p.identity_id');
+            abort_unless($visible->contains($viewer->id), 403);
+            abort_unless($visible->contains($target), 404);
+            DB::table('marketplace_person_follows')->insertOrIgnore($edge);
+        }, 3);
+    }
+
     /** Show only public profiles in the same area. A purchase is never a signal. */
     public function nearby(?Identity $viewer): Collection
     {
@@ -93,11 +143,12 @@ final class CommunityPeople
         }
         [$query, $location] = $selection;
 
-        return $query->whereNotExists(fn ($links) => $links->selectRaw('1')->from('marketplace_friendships as f')
-            ->where('f.actor_kind', 'person')
-            ->where(fn ($q) => $q->where('f.accepted', true)->orWhereNotNull('f.requested_by'))
-            ->where(fn ($q) => $q->where(fn ($pair) => $pair->where('f.low_id', $viewer->id)->whereColumn('f.high_id', 'p.identity_id'))
-                ->orWhere(fn ($pair) => $pair->where('f.high_id', $viewer->id)->whereColumn('f.low_id', 'p.identity_id'))))
+        return $query->whereNotIn('p.identity_id', $this->followed($viewer))
+            ->whereNotExists(fn ($links) => $links->selectRaw('1')->from('marketplace_friendships as f')
+                ->where('f.actor_kind', 'person')
+                ->where(fn ($q) => $q->where('f.accepted', true)->orWhereNotNull('f.requested_by'))
+                ->where(fn ($q) => $q->where(fn ($pair) => $pair->where('f.low_id', $viewer->id)->whereColumn('f.high_id', 'p.identity_id'))
+                    ->orWhere(fn ($pair) => $pair->where('f.high_id', $viewer->id)->whereColumn('f.low_id', 'p.identity_id'))))
             ->orderByRaw('case when p.public_portrait is null then 1 else 0 end')
             ->orderBy('p.public_name')->orderBy('p.identity_id')->limit(3)
             ->get(['p.identity_id', 'p.public_name', 'p.public_portrait', DB::raw("$location as town")]);
@@ -116,6 +167,8 @@ final class CommunityPeople
         $profiles = CirclePeople::profiles($directory->pluck('identity_id'), $viewer);
         $edges = $this->social->edges('person', $viewer->id, $profiles->keys()->all());
 
-        return compact('directory', 'profiles', 'edges', 'areas', 'area', 'search');
+        $followedPeople = $this->followed($viewer)->whereIn('person_id', $profiles->keys())->pluck('person_id')->flip();
+
+        return compact('directory', 'profiles', 'edges', 'areas', 'area', 'search', 'followedPeople');
     }
 }

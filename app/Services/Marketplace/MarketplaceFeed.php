@@ -198,6 +198,11 @@ class MarketplaceFeed
             $community->where(function ($authors) use ($identity, $followed): void {
                 $authors->where(fn ($makers) => $makers->where('actor_kind', 'maker')->whereIn('maker_id', $followed));
                 if ($identity) {
+                    if (config('marketplace.customer_posts')) {
+                        $authors->orWhere(fn ($people) => $people->where('actor_kind', 'customer')
+                            ->whereNull('reported_at')
+                            ->whereExists(app(CommunityPeople::class)->followedAuthors($identity)));
+                    }
                     $authors->orWhere(fn ($markets) => $markets->where('actor_kind', 'market')
                         ->whereIn('market_id', app(MarketFollows::class)->dates($identity)->select('id')));
                 }

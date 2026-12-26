@@ -25,7 +25,7 @@ class CommunityAuthors
         $posts = $personal->whereNull('parent_id')->whereNull('video_id');
         $profiles = app(MakerCommunity::class)->discoverablePeople($viewer)
             ->whereIn('p.identity_id', $personal->pluck('identity_id')->unique())
-            ->get(['p.identity_id', 'p.public_name', ...($posts->isEmpty() ? [] : ['p.showcase', 'p.spotlight_id'])])->keyBy('identity_id');
+            ->get(['p.identity_id', 'p.public_name', ...($posts->isEmpty() ? [] : ['p.showcase', 'p.spotlight_id', 'p.public_portrait'])])->keyBy('identity_id');
         $circlePosts = $posts->isEmpty() || $profiles->isEmpty() ? collect() : DB::table('marketplace_circle_posts as post')
             ->join('marketplace_community_entries as entry', 'entry.id', '=', 'post.entry_id')
             ->join('marketplace_circle_members as seat', 'seat.circle_id', '=', 'post.circle_id')
@@ -38,6 +38,7 @@ class CommunityAuthors
             $entry->linksToProfile = $profile && $profile->public_name === $entry->public_name
                 && ($entry->parent_id || $entry->video_id || $circlePosts->has($entry->id)
                     || in_array($entry->id, ShopperShowcase::postIds($profile), true));
+            $entry->authorPortrait = $entry->linksToProfile && ! $entry->parent_id && ! $entry->video_id ? $profile->public_portrait : null;
         }
     }
 

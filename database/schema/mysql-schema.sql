@@ -7709,6 +7709,15 @@ CREATE TABLE `marketplace_perk_claims` (
   UNIQUE KEY `mm_perk_code` (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_person_follows`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_person_follows` (
+  `follower_id` bigint unsigned NOT NULL,
+  `person_id` bigint unsigned NOT NULL,
+  PRIMARY KEY (`follower_id`,`person_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_pickup_asks`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -16384,3 +16393,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (412,'2026_12_26_10
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (413,'2026_12_26_100100_add_marketplace_circle_polls',100);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (414,'2026_12_26_100300_create_maker_plus_subscriptions',101);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (415,'2026_12_26_150000_create_maker_market_notes',102);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (416,'2026_12_26_163000_create_marketplace_person_follows',103);

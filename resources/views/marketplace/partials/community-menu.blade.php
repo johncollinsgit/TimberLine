@@ -1,4 +1,7 @@
 <aside class="stories-shortcuts" aria-label="Explore">
+    @isset($nearbyShoppers)
+        @include('marketplace.partials.community-shoppers')
+    @endisset
     <a href="{{ route('marketplace.public.home') }}">@include('marketplace.partials.header-icon', ['icon'=>'home']) Home</a>
     @unless(isset($nearbyShoppers))
         <a class="stories-find-people" href="{{ route('marketplace.public.community.people') }}" aria-current="page">
@@ -17,7 +20,4 @@
         <a href="{{ route('marketplace.public.account.orders') }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'orders']) My Orders</a>
         <a href="{{ route('marketplace.public.account.favorites', ['view' => 'saved']) }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'star']) Saved Finds</a>
     @endif
-    @isset($nearbyShoppers)
-        @include('marketplace.partials.community-shoppers')
-    @endisset
 </aside>
