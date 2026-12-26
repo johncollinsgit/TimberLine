@@ -18,7 +18,18 @@
 .mn-explore { width:100%; min-height:52px; padding:6px 13px; background:#eaf0e4; gap:12px; margin:0 0 12px; border-radius:14px; }
 .mn-explore > svg:first-child { width:32px; height:30px; }
 .mn-explore strong { flex:1; }
-.mn-shortcuts { flex-wrap:wrap; margin:-3px 0 12px; }
+.mn-shortcuts { flex-wrap:wrap; margin:-3px 0 12px; justify-content:flex-start; }
+.mn-shortcuts .mn-link:first-child { flex:1; }
+@media(min-width:720px) {
+    .mn-strip { display:flex; align-items:center; gap:12px; margin:11px 0 13px; }
+    .me-finder .mn-strip .me-plus-entry { flex:1; margin:0; }
+    .mn-strip .mn-shortcuts { margin:0; flex-wrap:nowrap; }
+    .mn-shortcuts .mn-link { white-space:nowrap; }
+}
+@media(max-width:359px) {
+    .mn-shortcuts .mn-link:first-child > svg { display:none; }
+    .me-finder .mn-strip .me-plus-entry { gap:.4rem; padding:.6rem; }
+}
 .mn-event { padding:0 14px 8px; }
 .mn-event .mn-link, .mn-shortcuts .mn-link, .op-links .mn-link { background:#eef3ea; padding:7px 13px; }
 .mn-event .mn-link { width:100%; }
