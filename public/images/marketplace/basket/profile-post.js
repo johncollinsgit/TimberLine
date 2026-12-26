@@ -24,14 +24,15 @@
     form.querySelector('.sp-file').hidden = true
     choose.hidden = close.hidden = false
     form.querySelector('[data-alt]').hidden = true
-    const open = (withPhoto = false) => {
+    const open = ({ withPhoto = false, touch = false } = {}) => {
         dialog.showModal()
-        field.focus({ preventScroll: true })
+        // Let touch users choose when to open the keyboard and native text handles.
         if (withPhoto) photo.click()
+        else if (!touch && !matchMedia('(pointer: coarse)').matches) field.focus({ preventScroll: true })
     }
     row.querySelectorAll('[data-start-post]').forEach(link => link.addEventListener('click', event => {
         event.preventDefault()
-        open(link.hasAttribute('data-start-photo'))
+        open({ withPhoto: link.hasAttribute('data-start-photo'), touch: event.pointerType === 'touch' })
     }))
     close.addEventListener('click', () => dialog.close())
     choose.addEventListener('click', () => photo.click())

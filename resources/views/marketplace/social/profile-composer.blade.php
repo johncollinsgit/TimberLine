@@ -1,6 +1,6 @@
 @push('head')
     <link rel="stylesheet" href="/images/marketplace/basket/profile-post.css">
-    <script src="/images/marketplace/basket/profile-post.js" defer></script>
+    <script src="/images/marketplace/basket/profile-post.js?v=2" defer></script>
 @endpush
 @php($retry = $errors->any() && (string) old('profile_owner') === (string) $target)
 <div class="sp-write" data-profile-post @if($retry || request()->boolean('compose')) data-open @endif>
@@ -17,7 +17,7 @@
         <input type="hidden" name="actor" value="customer">
         <input type="hidden" name="public_name" value="{{ $name }}">
         <header>
-            <h2 id="write-heading">Create post</h2>
+            <h2 id="write-heading" tabindex="-1" autofocus>Create post</h2>
             <button type="button" data-close aria-label="Close and keep draft" hidden>
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
             </button>
