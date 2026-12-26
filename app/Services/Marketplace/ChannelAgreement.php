@@ -24,9 +24,9 @@ final class ChannelAgreement
     }
 
     /** Called inside the locked installation transaction. Never infer consent from installation. */
-    public static function accept(Maker $maker, int $owner, string $domain, array $consent, array $previous): array
+    public static function accept(Maker $maker, int $owner, string $domain, array $consent, array $previous, bool $privatePreview = false): array
     {
-        abort_unless($maker->status === 'approved' && $maker->memberships()->where('identity_id', $owner)
+        abort_unless(($maker->status === 'approved' || ($privatePreview && $maker->status === 'pending')) && $maker->memberships()->where('identity_id', $owner)
             ->where('role', 'owner')->where('active', true)->exists(), 403);
         if (! in_array($consent['data_agreement'] ?? null, ['1', 1], true)
             || ($consent['agreement_store'] ?? null) !== $domain || ($consent['agreement_digest'] ?? null) !== self::digest()) {

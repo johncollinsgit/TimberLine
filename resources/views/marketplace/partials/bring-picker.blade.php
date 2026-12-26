@@ -84,6 +84,7 @@
                 if (found) {
                     shown++;
                     entries.push(...matching);
+                    if (dialogs) matching.forEach(input => visible.add(input));
                 }
                 if (!panel.open) return;
                 const view = collection.views[index];
@@ -112,6 +113,9 @@
         find('#bring-matches').hidden = !!rows;
         find('#bring-matches').textContent = rows ? rows + (rows === 1 ? ' collection' : ' collections') : 'No matches. Try another search.';
         bulk.parentElement.hidden = !matches.length;
+        if (dialogs) {
+            find('[data-all-label]').textContent = needle || filter.value ? 'Select all matches' : 'Select all products';
+        }
         sync(bulk, matches);
         renderActions();
     }
@@ -146,6 +150,7 @@
                 if (!response.ok) throw new Error();
                 const result = await response.json();
                 if (!result.revision) throw new Error();
+                document.querySelector('.bring [data-discard]')?.removeAttribute('hidden');
                 document.querySelectorAll('.bring input[name=revision]').forEach(el => el.value = result.revision);
                 if (!dirty) status.textContent = 'Saved privately';
             } catch {
@@ -176,7 +181,94 @@
         inputs.forEach(input => input.checked = value);
         changed();
     }
+    // Shopify collections are a single editing step. Only Done commits to the original form.
+    function chooseProducts(collection, trigger) {
+        const available = new Set(collection.entries);
+        const products = collection.products.filter(p => p.options.some(option => available.has(option)));
+        if (!products.length) return;
+        const single = products.length === 1;
+        const dialog = document.createElement('dialog');
+        dialog.className = 'mm-option-modal';
+        dialog.setAttribute('aria-labelledby', 'bring-options-heading');
+        dialog.innerHTML = '<div class="mv-heading"><h2 id="bring-options-heading"></h2><button type="button" data-dismiss aria-label="Cancel changes"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button></div>'
+            + '<input class="mv-search" type="search" aria-label="Search products" placeholder="Search products" hidden>'
+            + '<label class="mv-all"><input type="checkbox"><span></span></label>'
+            + '<div class="mv-list"><div class="mv-empty" hidden>No matching products</div></div>'
+            + '<div class="mv-actions"><span role="status"></span><button type="button" data-done>Done</button></div>';
+        const heading = dialog.querySelector('h2');
+        heading.textContent = single ? products[0].card.querySelector('.bring-title').textContent : collection.title;
+        const list = dialog.querySelector('.mv-list');
+        const query = dialog.querySelector('.mv-search');
+        const selectAll = dialog.querySelector('.mv-all input');
+        const choices = [];
+        const rows = products.map(({card, options, text}) => {
+            const group = document.createElement('div');
+            const name = document.createElement('strong');
+            name.className = 'mv-product';
+            name.textContent = card.querySelector('.bring-title').textContent;
+            if (!single) group.append(name);
+            const photo = card.querySelector('.bring-photo img')?.cloneNode();
+            if (photo) {
+                photo.alt = '';
+                photo.addEventListener('error', () => photo.remove(), {once:true});
+                (single ? heading.parentElement : name).prepend(photo);
+            }
+            for (const original of options) {
+                if (!available.has(original)) continue;
+                const label = original.closest('label').cloneNode(true);
+                label.className = '';
+                const input = label.querySelector('input');
+                input.removeAttribute('name');
+                input.checked = original.checked;
+                choices.push({input, original, group});
+                group.append(label);
+            }
+            list.append(group);
+            return {group, text};
+        });
+        query.hidden = products.length < 5;
+        function update() {
+            for (const row of rows) row.group.hidden = !row.text.includes(query.value.trim().toLowerCase());
+            const shown = choices.filter(item => !item.group.hidden).map(item => item.input);
+            selectAll.parentElement.hidden = shown.length < 2;
+            selectAll.nextElementSibling.textContent = query.value ? 'All matches' : single ? 'All variants' : 'Select all products';
+            sync(selectAll, shown);
+            list.querySelector('.mv-empty').hidden = !!shown.length;
+            dialog.querySelector('[role=status]').textContent = choices.filter(item => item.input.checked).length + ' of ' + choices.length + ' chosen';
+        }
+        selectAll.onchange = () => {
+            for (const item of choices) if (!item.group.hidden) item.input.checked = selectAll.checked;
+            update();
+        };
+        query.oninput = () => { update(); list.scrollTop = 0; };
+        list.onchange = update;
+        dialog.querySelector('[data-dismiss]').onclick = () => dialog.close();
+        dialog.querySelector('[data-done]').onclick = () => {
+            if (choices.some(({input, original}) => input.checked !== original.checked)) {
+                for (const {input, original} of choices) original.checked = input.checked;
+                changed();
+            }
+            dialog.close();
+        };
+        dialog.addEventListener('close', () => {
+            dialog.remove();
+            if (!collection.row.hidden) trigger.focus({preventScroll:true});
+            else search.focus({preventScroll:true});
+        }, {once:true});
+        update();
+        document.body.append(dialog);
+        dialog.showModal();
+    }
+    const dialogs = form.hasAttribute('data-store-picker') && typeof HTMLDialogElement !== 'undefined' && HTMLDialogElement.prototype.showModal;
     for (const collection of collections.values()) {
+        if (dialogs) {
+            const trigger = collection.panel.querySelector('summary');
+            trigger.setAttribute('aria-haspopup','dialog');
+            trigger.addEventListener('click', e => {
+                e.preventDefault();
+                chooseProducts(collection, trigger);
+            });
+        }
         collection.panel.addEventListener('toggle', render);
         collection.check.addEventListener('change', () => set(collection.entries, collection.check.checked));
     }
@@ -224,5 +316,9 @@
     });
     window.addEventListener('pageshow', () => { submitting = false; render(); });
     render();
+    if (dialogs && collections.size === 1 && find('[name=initial_store]')) {
+        const collection = collections.values().next().value;
+        chooseProducts(collection, collection.panel.querySelector('summary'));
+    }
 })();
 </script>

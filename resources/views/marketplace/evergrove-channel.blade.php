@@ -124,6 +124,11 @@
             byId('panel').innerHTML = result.panel;
             document.querySelector('h1').focus();
             loadCatalog();
+            const picker = byId('private-picker')?.getAttribute('href');
+            if (picker) {
+                // Keep the visible button if Shopify Admin blocks top-level navigation.
+                try { window.open(picker, '_top'); } catch { byId('private-picker').focus(); }
+            }
         } catch (error) {
             button.disabled = false;
             button.textContent = 'Try again';

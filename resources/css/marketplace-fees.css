@@ -29,6 +29,12 @@
     margin: 12px 0 0; padding: 10px 16px; border: 0; border-radius: 12px; color: #fffef7; background: #173f30;
     font: 600 17px/1.25 var(--sans); box-shadow: 0 3px 6px #18382b12; cursor: pointer; text-decoration: none;
 }
+.maker-guide .guide-sync { display: block; text-align: center; margin-top: .5rem; }
+.maker-guide .guide-divider { display: flex; align-items: center; gap: 12px; color: #556a60; margin: 14px 0; }
+.maker-guide .guide-divider::before, .maker-guide .guide-divider::after { content: ""; height: 1px; background: #d7dfd3; flex: 1; }
+.maker-guide .guide-primary.guide-website { background: #fffdf8; color: #173c30; border: 1px solid #819787; }
+.maker-guide .guide-primary.guide-website:is(:hover,:focus-visible) { background: #edf3eb; }
+.maker-guide p.guide-connection { font-size: 14px; color: #234b37; background: #ecf2e7; padding: 10px 12px; border-radius: 10px; margin-bottom: 12px; }
 .maker-guide .guide-primary:is(:hover,:focus-visible) { background: #275841; }
 .maker-guide :is(.guide-link,.guide-watch,.guide-back), .fee-guide .guide-back {
     display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; border: 0;
@@ -61,6 +67,13 @@
 .maker-guide details { margin-top: 4px; padding: 0; background: none; border: none; }
 .maker-guide summary, .fee-guide summary { min-height: 44px; padding: 12px 0; cursor: pointer; font-size: 15px; font-weight: 600; }
 .maker-guide .maker-promise { padding: 0; margin: 12px 0 0; min-width: 0; border: 0; }
+.maker-guide [data-quick-link][hidden], .maker-guide [data-guide-go="review"][hidden] { display:none!important; }
+.maker-guide [data-quick-link] > legend { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+.maker-guide [data-quick-link] .maker-promise { margin:0; }
+.maker-guide [data-quick-link] label { font-size:14px; }
+.maker-guide [data-quick-link] [name=submit_link] { margin-top:0; }
+.maker-guide [data-quick-link] small { display:block; margin-top:8px; }
+.maker-guide [data-quick-link] label a { display:inline; overflow-wrap:anywhere; }
 .maker-guide .maker-promise legend { font-size: 16px; font-weight: 600; padding: 0; }
 .maker-guide .maker-promise label { flex-direction: row; font-weight: 400; margin: 8px 0; }
 .maker-guide .maker-promise input { min-height: 20px; cursor: pointer; margin: 2px 0; accent-color: #214a36; }
@@ -122,3 +135,28 @@
     .maker-guide .maker-promise { margin-top: 8px; }
     .maker-guide .maker-promise label { margin-block: 4px 0; font-size: 14px; }
 }
+
+.market-public-site .maker-guide .guide-skip, .market-public-site .shopify-signup .button,
+.bring[data-review] > .panel .button {
+    display:flex; width:100%; justify-content:center; align-items:center; min-height:46px; padding:10px 14px;
+    font-size:16px; line-height:1.35; font-weight:600; border-radius:12px; text-align:center; overflow-wrap:anywhere;
+}
+.market-public-site .maker-guide:not(.is-ready) .guide-skip { display:none; }
+.market-public-site .maker-guide .guide-skip { margin-top:14px; }
+.market-public-site .maker-guide .guide-upload summary { display:flex; align-items:center; gap:10px; list-style:none; }
+.market-public-site .maker-guide .guide-upload summary::-webkit-details-marker { display:none; }
+.market-public-site .maker-guide .guide-upload summary::before {
+    content:""; width:9px; height:9px; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(-45deg);
+}
+.market-public-site .maker-guide .guide-upload[open] summary::before { transform:rotate(45deg); }
+.market-public-site .shopify-signup.page-shell {
+    width: min(100%, 30rem); margin: 0 auto; padding: 20px 16px; box-sizing: border-box; display:grid; gap:12px; overflow-wrap:anywhere;
+}
+.market-public-site .shopify-signup h1 { font-size:clamp(27px, 5vw, 34px); line-height:1.1; margin:0; }
+.market-public-site .shopify-signup h2 { font-size:22px; line-height:1.15; margin:0; }
+.market-public-site .shopify-signup p { font-size:15px; margin:0; line-height:1.4; }
+.market-public-site .shopify-signup .panel.stack { margin:0; padding:16px; display:grid; gap:14px; min-width:0; }
+.market-public-site .shopify-signup .panel > label:has([type=checkbox]) { flex-direction:row; min-height:44px; font-size:14px; }
+.market-public-site .shopify-signup .panel > .button { margin:0; }
+.bring[data-review] > .panel > .button.secondary { margin-top:10px; }
+.bring[data-review] > .panel .notice { margin:0; }

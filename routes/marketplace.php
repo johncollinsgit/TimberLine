@@ -224,6 +224,8 @@ if (config('marketplace.host')) {
         Route::post('/checkout/{uuid}/shop-pay/cancel', [\App\Http\Controllers\Marketplace\WalletController::class, 'cancel'])->name('wallet.cancel');
         Route::get('/checkout/{uuid}', [StorefrontController::class, 'progress'])->name('checkout.status');
         Route::controller(EvergroveChannelController::class)->middleware('throttle:30,1,mm-direct-link')->group(function (): void {
+            Route::post('/sell/shopify', 'signup')->name('channel.signup');
+            Route::match(['get', 'post'], '/maker/{id}/shopify/setup', 'setup')->whereNumber('id')->name('channel.setup');
             Route::get('/shopify/connect/{handle}', 'link')->where('handle', '[A-Za-z0-9]{56}')->name('channel.link');
             Route::post('/shopify/connect/{handle}', 'authorizeLink')->where('handle', '[A-Za-z0-9]{56}')->name('channel.authorize');
             Route::get('/shopify/disconnect/{handle}', 'confirmDisconnect')->where('handle', '[A-Za-z0-9]{56}')->name('channel.disconnect');

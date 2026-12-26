@@ -57,6 +57,7 @@
         <h1>Shop setup</h1>
         @if(empty($plan['path']))<a href="{{ route('marketplace.public.demo.soap') }}">Soap shop demo</a>@endif
     </div>
+    @include('marketplace.applications.resume', ['maker' => $maker])
     @if($nextStep)
         <section class="panel setup-next" aria-labelledby="setup-next-title">
             <h2 id="setup-next-title">{{ $nextStep[0] }}</h2>

@@ -2,6 +2,8 @@ const guide = document.querySelector('[data-maker-guide]');
 if (guide) {
     const panels = new Map([...guide.querySelectorAll('[data-guide-step]')].map(el => [el.dataset.guideStep, el]));
     const application = guide.querySelector('[data-maker-form]');
+    const quick = application?.querySelector('[data-quick-link]');
+    const promise = quick?.querySelector('.maker-promise');
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     let step = guide.dataset.makerGuide;
     let previous;
@@ -11,6 +13,20 @@ if (guide) {
         for (const [name, panel] of panels) panel.hidden = name !== next;
         // Only the visible submit action may receive an implicit Enter.
         if (application) {
+            const shopify = application.elements.namedItem('connect_shopify');
+            if (next === 'website' && shopify) shopify.value = '0';
+            if (quick) {
+                if (next === 'website') quick.dataset.detached = '1';
+                const active = shopify.value === '1' && !quick.dataset.detached;
+                quick.hidden = quick.disabled = !active;
+                application.querySelector('[data-guide-go="review"]').hidden = active;
+                application.querySelector('[data-import-category]').hidden = active;
+                if (active) quick.querySelector('legend').after(promise);
+                else application.querySelector('[data-review-promise]').append(promise);
+            }
+            for (const hint of application.querySelectorAll('[data-shopify-next]')) {
+                hint.hidden = shopify?.value !== '1';
+            }
             for (const button of application.querySelectorAll('button[type=submit]')) {
                 button.disabled = button.closest('[data-guide-step]').hidden;
             }
@@ -74,6 +90,8 @@ if (guide) {
         const next = link.dataset.guideGo;
         if (next === 'review' && !profileValid()) return;
         if (link.hasAttribute('data-skip-website')) {
+            const shopify = application.elements.namedItem('connect_shopify');
+            if (shopify) shopify.value = link.hasAttribute('data-connect-shopify') ? '1' : '0';
             application.elements.namedItem('website').value = '';
             application.elements.namedItem('file').value = '';
             application.querySelector('[data-product-picker]')?.remove();
@@ -85,7 +103,11 @@ if (guide) {
         if (event.key === 'Escape' && step === 'fees') go(previous);
         if (step === 'profile' && event.key === 'Enter' && !event.isComposing && event.target.matches('input')) {
             event.preventDefault();
-            if (profileValid()) go('review');
+            if (!quick || quick.hidden) {
+                if (profileValid()) go('review');
+            } else if (profileValid()) {
+                quick.querySelector('button[type=submit]').focus();
+            }
         }
     });
 
@@ -136,6 +158,10 @@ if (guide) {
                 const url = application.elements.namedItem('website');
                 if (!url.value.trim() && !file.files.length) url.setCustomValidity('Add a shop link or enter details by hand.');
                 if (!url.reportValidity() || event.submitter?.name !== 'permission') event.preventDefault();
+                return;
+            }
+            if (step === 'profile' && quick && !quick.hidden) {
+                if (event.submitter?.name !== 'submit_link' || !profileValid()) event.preventDefault();
                 return;
             }
             if (step === 'profile') {

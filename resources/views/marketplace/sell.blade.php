@@ -4,14 +4,17 @@
 @section('content')
 @php
     $returning = $memberships->isNotEmpty();
+    $quickLink = !empty($shopifyDomain) && !$hasShops && !$preview;
     $first = match (true) {
         !$identity && session('maker_link_sent') => 'sent',
         !$identity && $errors->has('email') => 'email',
         !$identity => 'welcome',
+        $errors->has('store') => 'shopify',
         $errors->hasAny(['website', 'file', 'permission', 'shop_preview']) => 'website',
         $errors->hasAny(['name', 'city', 'story', 'category']) => 'profile',
-        $errors->has('maker_promise') => 'review',
+        $errors->has('maker_promise') => $quickLink ? 'profile' : 'review',
         $preview !== null || $errors->any() => 'profile',
+        ! empty($shopifyDomain) => 'profile',
         $returning => 'shops',
         default => 'website',
     };
@@ -80,24 +83,46 @@
                 <button type="button" class="guide-primary" data-guide-go="website">Add another maker page</button>
             </section>
         @endif
+        <section data-guide-step="shopify" @if($first !== 'shopify') hidden @endif>
+            @include('marketplace.partials.guide-progress', ['number' => 2, 'back' => 'website'])
+            <h1>Connect Shopify</h1>
+            <form method="post" action="{{ route('marketplace.public.channel.signup') }}">
+                @csrf
+                <label>Shopify store address
+                    <input name="store" required maxlength="100" autocapitalize="none" spellcheck="false" placeholder="yourshop.myshopify.com" value="{{ old('store') }}">
+                </label>
+                @error('store')<small role="alert">{{ $message }}</small>@enderror
+                <small>Sign in at Shopify and choose <strong>Connect my maker profile</strong>.</small>
+                <button class="guide-primary" type="submit">Continue to Shopify</button>
+            </form>
+            <button class="button secondary guide-skip" type="button" data-guide-go="profile" data-connect-shopify data-skip-website>Connect later</button>
+        </section>
         <form action="{{ route('marketplace.public.apply') }}" method="post" enctype="multipart/form-data" data-maker-form>
             @csrf
+            @include('marketplace.applications.onboarding')
+            <input type="hidden" name="connect_shopify" value="{{ old('connect_shopify', !empty($shopifyDomain) ? '1' : '0') === '1' ? '1' : '0' }}">
             <section data-guide-step="website">
                 @include('marketplace.partials.guide-progress', ['number' => 2, 'back' => $returning ? 'shops' : null])
                 <h1>Have a shop online?</h1>
-                <p>Use your shop link or a product export. You choose what comes over.</p>
+                <button type="button" class="guide-primary guide-shopify" data-guide-go="shopify" data-skip-website data-connect-shopify>
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16l1 14H3L4 7Z"/><path d="M8 9V6a4 4 0 0 1 8 0v3"/></svg>
+                    Connect Shopify
+                </button>
+                <small class="guide-sync">Preview products and track inventory.</small>
+                <div class="guide-divider">or</div>
                 <label>Shop website <small>(optional)</small><input name="website" value="{{ old('website') }}" inputmode="url" autocomplete="url" autocapitalize="none" maxlength="1800" placeholder="yourshop.com"></label>
                 <details class="guide-upload" @if($errors->has('file')) open @endif>
-                    <summary>Use a Shopify or other product CSV</summary>
+                    <summary>Import a product CSV</summary>
                     <label>Product file (up to 5 MB)<input name="file" type="file" accept=".csv,text/csv"></label>
                 </details>
-                <button type="submit" class="guide-primary" formaction="{{ route('marketplace.public.sell.website') }}" formnovalidate name="permission" value="1">Fill from my website</button>
-                <small>Use only a shop or file you have permission to copy.</small>
-                <button type="button" class="button secondary" data-guide-go="profile" data-skip-website>Enter details by hand</button>
+                <button type="submit" class="guide-primary guide-website" formaction="{{ route('marketplace.public.sell.website') }}" formnovalidate name="permission" value="1">Fill from my website</button>
+                <small>Only copy products you have permission to use.</small>
+                <button type="button" class="button secondary guide-skip" data-guide-go="profile" data-skip-website>Enter details by hand</button>
             </section>
             <section data-guide-step="profile">
                 @include('marketplace.partials.guide-progress', ['number' => 3, 'back' => 'website'])
                 <h1>Tell us about your work.</h1>
+                <p class="guide-connection" data-shopify-next hidden>Shopify selected · {{ $shopifyDomain ?? 'Connect after you submit this page.' }}</p>
                 @if($preview)
                     <div data-website-preview>
                         <input type="hidden" name="shop_preview" value="{{ old('shop_preview') }}">
@@ -111,7 +136,7 @@
                 <label>Business or maker name<input name="name" value="{{ old('name') }}" required maxlength="160" autocomplete="organization"></label>
                 <label>Town or city<input name="city" value="{{ old('city') }}" required maxlength="100" autocomplete="address-level2"></label>
                 <label>What do you make?<textarea name="story" required rows="2" maxlength="5000" placeholder="One sentence is enough.">{{ old('story') }}</textarea></label>
-                <details @if(old('category') || $errors->has('category')) open @endif>
+                <details data-import-category @if($quickLink) hidden @endif @if(old('category') || $errors->has('category')) open @endif>
                     <summary>Default product category (optional)</summary>
                     <label>Category for imports without one<input name="category" value="{{ old('category') }}" maxlength="80" placeholder="Pottery, jewelry, woodwork…"></label>
                 </details>
@@ -141,7 +166,17 @@
                         <small data-selection-count aria-live="polite"></small>
                     </div>
                 @endif
-                <button type="button" class="guide-primary" data-guide-go="review">Review my page</button>
+                @if($quickLink)
+                    <fieldset data-quick-link class="maker-promise">
+                        <legend>Connect your shop</legend>
+                        @include('marketplace.partials.maker-promise')
+                        @include('marketplace.partials.channel-consent', ['domain' => $shopifyDomain])
+                        <div class="guide-cost">Free to list. <a href="{{ route('marketplace.public.fees') }}" data-guide-go="fees">See selling fees</a></div>
+                        <button class="guide-primary" type="submit" name="submit_link" value="1">Apply and link Shopify</button>
+                        <small>Next, choose products privately.</small>
+                    </fieldset>
+                @endif
+                <button type="button" class="guide-primary" data-guide-go="review" @if($quickLink) hidden @endif>Review my page</button>
             </section>
             <section data-guide-step="review">
                 @include('marketplace.partials.guide-progress', ['number' => 4, 'back' => 'profile'])
@@ -151,9 +186,10 @@
                     <p data-guide-story></p>
                     <span data-review-count></span>
                 </div>
-                @include('marketplace.partials.maker-promise')
+                <div data-review-promise>@unless($quickLink)@include('marketplace.partials.maker-promise')@endunless</div>
                 <div class="guide-cost">Free to list. <a href="{{ route('marketplace.public.fees') }}" data-guide-go="fees">See selling fees</a></div>
                 <button class="guide-primary" type="submit">Submit application</button>
+                <small data-shopify-next hidden>Next, confirm your store and choose products.</small>
                 <small>We review your page before it goes live. You can add products right away.</small>
             </section>
         </form>

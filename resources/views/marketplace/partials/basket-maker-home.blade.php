@@ -1,12 +1,25 @@
 @php
     // Use the owner's filtered work queue. Keep any other actions immediately below it.
     $queue = $home['tasks'];
+    $resumeEvent = app(\App\Services\Marketplace\ApplicationHandoff::class)->resume(request(), $maker);
+    $owner = app(\App\Services\Marketplace\MarketplaceAccess::class)->identity(request());
+    $shopify = $owner && ($draft || $approved)
+        ? app(\App\Services\Marketplace\DirectShopifyCatalog::class)->connections($maker, $owner->id)->where('status', 'preview')->first()
+        : null;
+    $shopifyUrl = $shopify ? route('marketplace.public.bring', ['id' => $maker->id, 'store' => $shopify->id]) : null;
     $upNext = null;
     if ($approved && $market && $home['pickups']) {
         $upNext = [$home['pickups'].' '.Str::plural('pickup', $home['pickups']).' to pack',
             $market->name.' · '.($market->today ? 'Today' : $start->format('D, M j')), 'Review orders', $ordersUrl.'&pack='.$market->id];
     } elseif ($approved && $home['orders']) {
         $upNext = [$home['orders'].' open '.Str::plural('order', $home['orders']), null, 'Review orders', $ordersUrl.'&open=1'];
+    } elseif ($resumeEvent && ! ($queue[0]['urgent'] ?? false)) {
+        $queue = array_filter($queue, fn ($task) => $task['url'] !== $resumeEvent['url']);
+        $upNext = [$resumeEvent['label'], $draft ? 'Save a draft while we review your shop.' : null, 'Continue application', $resumeEvent['url']];
+    } elseif ($shopify && ! ($queue[0]['urgent'] ?? false)) {
+        $upNext = [$approved ? 'Review your Shopify products' : 'Choose your Shopify products',
+            $approved ? 'Share only the items you choose.' : 'Your selection stays private during review.',
+            $approved ? 'Review products' : 'Choose products', $shopifyUrl];
     } elseif ($approved && $queue) {
         $task = array_shift($queue);
         $upNext = [$task['label'], null, 'Review details', $task['url']];
@@ -94,7 +107,9 @@
         @endforeach
     </nav>
     <nav class="mb-maker-extras" aria-label="Shop management">
-        @if($approved)<a href="{{ route('marketplace.public.selected-catalog', $maker->id) }}">Shopify</a>@endif
+        @if($shopify)<a href="{{ $shopifyUrl }}">Shopify products</a>
+        @elseif($approved)<a href="{{ route('marketplace.public.selected-catalog', $maker->id) }}">Shopify</a>
+        @elseif($maker->status === 'pending')<a href="{{ route('marketplace.public.channel.setup', $maker->id) }}">Shopify</a>@endif
         <a href="?tab=customers">Customers</a>
         @if($approved && $canPlanMarkets)<a href="?tab=booth-fees">Maker desk</a>@endif
         @if($approved)<a href="{{ route('marketplace.public.maker.setup', $maker->id) }}">Shop setup</a>@endif

@@ -247,7 +247,7 @@ class MemberSession
     public function clear(Request $request): void
     {
         app(MarketplacePilotAccess::class)->endSession($request);
-        $request->session()->forget(['marketplace_identity', 'marketplace_factor_version', 'marketplace_authenticated_at',
+        $request->session()->forget([ApplicationHandoff::SESSION, 'marketplace_identity', 'marketplace_factor_version', 'marketplace_authenticated_at',
             'marketplace_challenge', 'marketplace_enrollment', 'marketplace_password_setup', 'marketplace_oauth', 'marketplace_facebook_email', 'marketplace_link_provider']);
         $request->session()->regenerate(true);
     }
@@ -394,12 +394,14 @@ class MemberSession
             // Require the same specific sign-in flow in this browser, never a user-supplied return URL.
             if ($application && MarketApplications::previewEnabled() && ($application['expires'] ?? 0) > now()->timestamp
                 && ! $request->session()->has('url.intended') && empty($destination['maker']) && empty($destination['follow_id'])
-                && ($application['market'] ?? null) === (self::marketIntent($destination)['market'] ?? null)
-                && $shops->whereIn('status', ['approved', 'pending'])->isNotEmpty()) {
+                && ($application['market'] ?? null) === (self::marketIntent($destination)['market'] ?? null)) {
                 $event = Market::where('status', 'published')->whereNull('superseded_by_market_id')
                     ->where('starts_at', '>', now())->find($application['market']);
-                if ($event) {
+                if ($event && $shops->whereIn('status', ['approved', 'pending'])->isNotEmpty()) {
                     return redirect()->route('marketplace.public.applications.apply', $event->id);
+                }
+                if ($event && $shops->isEmpty()) {
+                    app(ApplicationHandoff::class)->begin($request, $identity, $event);
                 }
             }
 
