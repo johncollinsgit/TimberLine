@@ -123,7 +123,7 @@ class MemberSession
 
     public static function acceptsShopperReturn(mixed $view): bool
     {
-        return is_string($view) && ($view === 'bag' || preg_match(self::SHOPPER_RETURN, $view) === 1
+        return is_string($view) && (in_array($view, ['bag', 'people'], true) || preg_match(self::SHOPPER_RETURN, $view) === 1
             || preg_match(self::PROFILE_RETURN, $view) === 1 || preg_match(self::QUESTIONS_RETURN, $view) === 1);
     }
 
@@ -136,6 +136,9 @@ class MemberSession
     /** Resolve only a view. Prior quantities, pricing, terms and checkout actions never travel through sign-in. */
     public static function orderReturn(Identity $buyer, ?string $view): ?RedirectResponse
     {
+        if ($view === 'people') {
+            return redirect()->route('marketplace.public.community.people');
+        }
         if ($view === 'bag') {
             return redirect()->route('marketplace.public.cart');
         }

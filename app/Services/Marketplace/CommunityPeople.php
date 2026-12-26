@@ -1,0 +1,91 @@
+<?php
+
+namespace App\Services\Marketplace;
+
+use App\Models\Marketplace\Identity;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+
+final class CommunityPeople
+{
+    public const AREAS = ['upstate' => 'Upstate SC', 'wnc' => 'Western NC', 'nga' => 'North Georgia', 'all' => 'All areas'];
+
+    // These are regional suggestions, never a distance estimate or a lookup of a private address.
+    private const TOWNS = [
+        'upstate' => ['sc', 'south carolina', 'upstate|the upstate|abbeville|anderson|belton|boiling springs|central|clemson|clinton|duncan|easley|fountain inn|gaffney|greenville|greenwood|greer|honea path|inman|landrum|laurens|liberty|lyman|marietta|mauldin|moore|pelzer|pendleton|pickens|piedmont|powdersville|salem|seneca|simpsonville|spartanburg|taylors|travelers rest|tr|walhalla|wellford|westminster|williamston|woodruff'],
+        'wnc' => ['nc', 'north carolina', 'western|wnc|arden|asheville|balsam|banner elk|black mountain|boone|brevard|bryson city|canton|cashiers|cherokee|columbus|cullowhee|flat rock|fletcher|forest city|franklin|hendersonville|highlands|lake lure|maggie valley|marion|mills river|morganton|murphy|saluda|sylva|tryon|waynesville|weaverville'],
+        'nga' => ['ga', 'georgia', 'north|northeast|alpharetta|blairsville|blue ridge|braselton|buford|clarkesville|clayton|cleveland|commerce|cornelia|cumming|dahlonega|dawsonville|dillard|ellijay|flowery branch|gainesville|hartwell|helen|hiawassee|jasper|lavonia|rome|tallulah falls|toccoa|young harris'],
+    ];
+
+    public function __construct(private MakerCommunity $social) {}
+
+    public static function filters(): array
+    {
+        return ['area' => ['nullable', 'string', Rule::in([...array_keys(self::AREAS), 'town'])],
+            'q' => 'nullable|string|max:100', 'page' => 'nullable|integer|min:1|max:10000'];
+    }
+
+    private function towns(string $area): array
+    {
+        [$abbr, $state, $names] = self::TOWNS[$area];
+        $labels = [];
+        foreach (explode('|', $names) as $town) {
+            array_push($labels, $town, "$town $abbr", "$town $state");
+        }
+
+        return $labels;
+    }
+
+    public function directory(Identity $viewer, array $filters): array
+    {
+        $mine = $this->social->discoverablePeople($viewer)->where('p.identity_id', $viewer->id)
+            ->first(['p.public_name', 'p.showcase']);
+        if (! $mine || ! trim($mine->public_name)) {
+            return ['directory' => null];
+        }
+
+        $enabled = ShopperShowcase::enabled();
+        $town = $enabled ? trim((string) (ShopperShowcase::choices($mine)['town'] ?? '')) : '';
+        $local = mb_strtolower(str_replace([',', '.'], '', $town));
+        $areas = $enabled ? self::AREAS : ['all' => 'All areas'];
+        $default = $enabled ? 'upstate' : 'all';
+        if ($local !== '') {
+            $default = 'town';
+            foreach (array_keys(self::TOWNS) as $key) {
+                if (in_array($local, $this->towns($key), true)) {
+                    $default = $key;
+                    break;
+                }
+            }
+            if ($default === 'town') {
+                $areas = ['town' => $town] + $areas;
+            }
+        }
+        $area = isset($areas[$filters['area'] ?? '']) ? $filters['area'] : $default;
+        $search = trim($filters['q'] ?? '');
+        $query = $this->social->discoverablePeople($viewer)
+            ->where('p.identity_id', '<>', $viewer->id)->whereRaw("trim(p.public_name) <> ''");
+        // Query the single public field only, using the connection's own JSON grammar.
+        $field = DB::connection()->getQueryGrammar()->wrap('p.showcase->town');
+        $location = $enabled ? "nullif($field, 'null')" : 'NULL';
+        $place = "lower(trim(replace(replace($location, ',', ''), '.', '')))";
+        if ($area !== 'all') {
+            $query->whereIn(DB::raw($place), $area === 'town' ? [$local] : $this->towns($area));
+        }
+        if ($search !== '') {
+            $pattern = '%'.strtr(mb_strtolower($search), ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+            $query->where(fn ($q) => $q->whereRaw("lower(p.public_name) like ? escape '!'", [$pattern])
+                ->orWhereRaw("lower($location) like ? escape '!'", [$pattern]));
+        }
+        if ($local !== '') {
+            $query->orderByRaw("case when $place = ? then 0 else 1 end", [$local]);
+        }
+        $directory = $query->orderBy('p.public_name')->orderBy('p.identity_id')
+            ->simplePaginate(12, ['p.identity_id', DB::raw("$location as town")])
+            ->appends(['area' => $area, 'q' => $search === '' ? null : $search]);
+        $profiles = CirclePeople::profiles($directory->pluck('identity_id'), $viewer);
+        $edges = $this->social->edges('person', $viewer->id, $profiles->keys()->all());
+
+        return compact('directory', 'profiles', 'edges', 'areas', 'area', 'search');
+    }
+}

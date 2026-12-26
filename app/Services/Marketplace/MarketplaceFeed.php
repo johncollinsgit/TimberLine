@@ -114,6 +114,15 @@ class MarketplaceFeed
         return compact('after', 'slot', 'image', 'caption');
     }
 
+    public function sidebarMakers(?Identity $viewer, bool $following = false): Collection
+    {
+        return Maker::query()->where('status', 'approved')
+            ->when($viewer, fn ($q) => $q->whereNotIn('id', app(MakerCommunity::class)->blockedShops($viewer)))
+            ->when($following, fn ($q) => $q->whereIn('id', DB::table('marketplace_maker_follows')
+                ->where('identity_id', $viewer?->id ?? 0)->select('maker_id')))
+            ->orderBy('name')->orderBy('id')->limit(4)->get();
+    }
+
     public function suggestionTown(Identity $viewer): string
     {
         return trim((string) DB::table('marketplace_customer_profiles')->where('identity_id', $viewer->id)->value('town'));
