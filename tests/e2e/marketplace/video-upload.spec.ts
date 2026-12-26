@@ -47,7 +47,11 @@ async function checkRecovery(page: Page, raw: boolean, interruption: 'disconnect
                         .replace(/name="revision" value="0"/, interruption === 'changed-draft' ? 'name="revision" value="1"' : '$&')
                         .replace(/data-draft-scope="\d+:/, interruption === 'changed-account' ? 'data-draft-scope="999:' : '$&');
                 }
-                res.writeHead(200, {'Content-Type':'text/html'}).end(editor);
+                // Keep all traffic local without proxying binary uploads through WebKit's debugger.
+                res.writeHead(200, {
+                    'Content-Type':'text/html',
+                    'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; img-src 'self' data: blob:; form-action 'self'; base-uri 'self'",
+                }).end(editor);
                 return;
             }
             if (/^\/build\/assets\/[\w.-]+\.(css|js)$/.test(path)) {
@@ -144,7 +148,6 @@ async function checkRecovery(page: Page, raw: boolean, interruption: 'disconnect
     if (!address || typeof address === 'string') throw Error('Missing HTTP test port');
     origin = 'http://127.0.0.1:' + address.port;
     try {
-        await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
         page.on('pageerror', error => errors.push(error.message));
         if (interruption === 'timeout') await page.clock.install();
         await page.goto(origin+'/qa/video');

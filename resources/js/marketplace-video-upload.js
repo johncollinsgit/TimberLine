@@ -43,6 +43,13 @@ async function uploadRequest(url, csrf, fields, retryNotice, signal, {raw = fals
                     if (value instanceof Blob) body.append(key, value, 'part.bin');
                     else if (value !== null && value !== undefined) body.append(key, String(value));
                 }
+                if (fields.part instanceof Blob) {
+                    // WebKit can send an empty FormData file part on retry. Hand fetch the
+                    // native multipart encoding (including its boundary) as concrete bytes.
+                    const encoded = new Response(body);
+                    headers['Content-Type'] = encoded.headers.get('Content-Type');
+                    body = await encoded.arrayBuffer();
+                }
             }
             const response = await fetch(url, {method, body, credentials:'same-origin', headers, signal:request.signal});
             const data = await response.json().catch(() => {
