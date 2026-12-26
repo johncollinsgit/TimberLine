@@ -41,9 +41,10 @@ class SocialController extends Controller
 
         $compose = $request->boolean('compose') && config('marketplace.customer_posts');
         if ((! $compose || ShopperShowcase::enabled()) && $this->social->names('person', [$viewer->id])->has($viewer->id)) {
-            $profile = redirect()->route('marketplace.public.social.profile', ['person', $viewer->id] + ($compose ? ['compose' => 1] : []));
-
-            return ($compose ? $profile->withFragment('posts') : $profile)->header('Cache-Control', 'private, no-store');
+            // Posts is the default panel. Scrolling to #posts on page load
+            // takes keyboard focus away from the new post dialog in Chrome.
+            return redirect()->route('marketplace.public.social.profile', ['person', $viewer->id] + ($compose ? ['compose' => 1] : []))
+                ->header('Cache-Control', 'private, no-store');
         }
 
         // A personal post does not require the member to publish a profile.

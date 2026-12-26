@@ -830,7 +830,7 @@ test('my profile and create post lead to the signed in person with a private set
     expect($personal->getContent())->toMatch('/<details id="personal-post"\s+open\b/');
     DB::table('marketplace_social_people')->insert(['identity_id' => $this->owner->id, 'public_name' => 'River', 'discoverable' => true]);
     $this->get($me)->assertRedirect($profile);
-    $this->get($me.'?compose=1')->assertRedirect($profile.'?compose=1#posts');
+    $this->get($me.'?compose=1')->assertRedirect($profile.'?compose=1');
     foreach (['/', '/account', '/stories'] as $page) {
         $this->get('https://circle.test'.$page)->assertOk()->assertSee('aria-label="Main navigation"', false)
             ->assertSee($me)->assertSee($me.'?compose=1');
@@ -928,6 +928,9 @@ test('profile shop and market sections follow public assignments, live stock and
         $html = $this->withSession(['marketplace_identity' => $this->owner->id])->get($profile)
             ->assertOk()->assertSee('sp-prompt')->assertSee('See you at our booth')->assertSee('My next market')->getContent();
         file_put_contents($directory.'/shopper-profile-owner-market.html', $html);
+        $destination = $this->get($this->network.'/me?compose=1')->assertRedirect()->headers->get('Location');
+        $compose = $this->get($destination)->assertOk()->assertSee('data-open')->getContent();
+        file_put_contents($directory.'/shopper-compose.json', json_encode(['url' => $destination, 'html' => $compose], JSON_THROW_ON_ERROR));
         $this->withoutVite();
     }
 

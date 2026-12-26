@@ -122,11 +122,11 @@ async function check(browser, width) {
 }
 
 // A layout can pass a horizontal overflow check while squeezing the whole feed into a sliver.
-async function ownerPage(browser, options = {}) {
+async function ownerPage(browser, options = {}, markup = owner) {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', ...options });
     await page.route('**/*', route => {
         const url = new URL(route.request().url());
-        if (route.request().isNavigationRequest()) return route.fulfill({contentType: 'text/html; charset=UTF-8', body: owner});
+        if (route.request().isNavigationRequest()) return route.fulfill({contentType: 'text/html; charset=UTF-8', body: markup});
         const file = resolve(assets, '.' + url.pathname);
         if (url.origin === 'https://circle.test' && file.startsWith(assets + sep) && statSync(file, {throwIfNoEntry:false})?.isFile()) {
             return route.fulfill({path:file});
@@ -190,6 +190,27 @@ async function composer(browser, touch) {
     await page.close();
 }
 
+// Exercise the actual redirect from New post on Home. A fragment can move
+// focus back to the page after the modal has already opened.
+async function fromHome(browser, touch) {
+    const { url, html } = JSON.parse(readFileSync('storage/framework/testing/basket-review/shopper-compose.json', 'utf8'));
+    const page = await ownerPage(browser, {
+        viewport: touch ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+        isMobile: touch, hasTouch: touch,
+    }, html);
+    await page.goto(url);
+    await page.evaluate(() => document.fonts.ready);
+    const field = page.locator('dialog[open] textarea[name=body]');
+    await field.waitFor();
+    if (touch) {
+        assert.equal(await field.evaluate(el => document.activeElement === el), false);
+        await field.tap();
+    }
+    await page.keyboard.type('Saturday market');
+    assert.equal(await field.inputValue(), 'Saturday market');
+    await page.close();
+}
+
 async function interruptedPost(browser) {
     const page = await ownerPage(browser);
     page.setDefaultTimeout(5000);
@@ -241,6 +262,8 @@ for (const engine of [chromium, webkit]) {
         await ownerLayout(browser);
         await composer(browser, true);
         await composer(browser, false);
+        await fromHome(browser, true);
+        await fromHome(browser, false);
         await interruptedPost(browser);
         console.log(engine.name(), 'composer focus and draft passed on touch and keyboard');
         for (const width of [320,390,768,1440]) {
