@@ -1,6 +1,7 @@
 <?php
 
 use App\Mail\MarketplaceMakerInvitation;
+use App\Mail\MarketplaceSignupInvitation;
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
@@ -66,6 +67,68 @@ it('shows the reviewed clip on maker signup, the owning profile and the invitati
     $this->ownerRole->update(['active' => true]);
     $post->update(['status' => 'withdrawn']);
     $this->get($profile)->assertOk()->assertDontSee($link);
+});
+
+it('invites one recipient to the matching signup form without granting access', function (string $role, string $heading, string $action) {
+    config(['marketplace-mail.order_reply_to' => 'help@welcome.test']);
+    $url = $this->url.'/join/'.$role.'?via=invite';
+    $welcome = MakerWelcome::link($this->clip);
+    Mail::mailer('array')->to('sample@welcome.test')->send(new MarketplaceSignupInvitation($role));
+    $mail = Mail::mailer('array')->getSymfonyTransport()->messages()->sole()->getOriginalMessage();
+    $html = $mail->getHtmlBody();
+    expect($mail->getSubject())->toContain('Markets & Makers')
+        ->and($mail->getFrom()[0]->getAddress())->toBe('login@welcome.test')
+        ->and($mail->getReplyTo()[0]->getAddress())->toBe('help@welcome.test')
+        ->and($mail->getTo())->toHaveCount(1)
+        ->and($mail->getAttachments())->toHaveCount(3)
+        ->and($mail->getHeaders()->get('X-SMTPAPI')->getBodyAsString())->toContain('"enable":0')
+        ->and($html)->toContain('href="'.$url.'"', 'clicktracking="off"', $welcome, $action, 'Powered by Everbranch')
+        ->not->toContain('token=', '/claim/', '<video')
+        ->and(substr_count($html, '/join/'))->toBe(1)
+        ->and($mail->getTextBody())->toContain('Markets & Makers', $url, $welcome, $action)
+        ->not->toContain('&amp;');
+    $this->get($url)->assertOk()->assertSeeText($heading);
+    expect(Identity::whereEmail('sample@welcome.test')->exists())->toBeFalse();
+})->with([
+    ['maker', 'Start your maker page', 'Start my maker page'],
+    ['organizer', 'Organize a market', 'Set up my market'],
+]);
+
+it('omits a withdrawn welcome and respects the alternate brand on general invitations', function () {
+    $this->clip->update(['status' => 'draft']);
+    foreach (['markets' => 'Markets & Makers', 'basket' => 'Maker & Basket'] as $profile => $name) {
+        config(['marketplace.profile' => $profile]);
+        Mail::mailer('array')->to('sample@welcome.test')->send(new MarketplaceSignupInvitation('maker'));
+        $mail = Mail::mailer('array')->getSymfonyTransport()->messages()->last()->getOriginalMessage();
+        expect($mail->getSubject())->toContain($name)
+            ->and($mail->getTextBody())->toContain($name)->not->toContain('/watch/')
+            ->and($mail->getHtmlBody())->not->toContain('Watch John', '/watch/');
+    }
+});
+
+it('rejects other destinations before issuing a signup invitation', function () {
+    new MarketplaceSignupInvitation('shopper');
+})->throws(InvalidArgumentException::class);
+
+it('previews by default and never sends an invitation without a confirmed single active inbox', function () {
+    $command = 'marketplace:invitation-preview';
+    $test = ['role' => 'organizer', '--send-test' => true];
+    $this->artisan($command, ['role' => 'maker'])->expectsOutputToContain('/join/maker?via=invite')->assertSuccessful();
+    $this->artisan($command, ['role' => 'shopper'])->assertExitCode(2);
+    $this->artisan($command, $test + ['--no-interaction' => true])->assertFailed();
+    foreach (['unlisted@welcome.test', 'owner@welcome.test,other@welcome.test'] as $bad) {
+        $this->artisan($command, $test)->expectsQuestion('Your test inbox', $bad)->assertExitCode(2);
+    }
+    $confirm = 'Send one invitation to owner@welcome.test?';
+    $this->artisan($command, $test)->expectsQuestion('Your test inbox', $this->owner->email)
+        ->expectsConfirmation($confirm, 'no')->assertSuccessful();
+    $transport = Mail::mailer('array')->getSymfonyTransport();
+    expect($transport->messages())->toBeEmpty();
+    $this->artisan($command, $test)->expectsQuestion('Your test inbox', $this->owner->email)
+        ->expectsConfirmation($confirm, 'yes')->assertSuccessful();
+    $email = $transport->messages()->sole()->getOriginalMessage();
+    expect($email->getTo()[0]->getAddress())->toBe($this->owner->email)
+        ->and($email->getHtmlBody())->toContain('/join/organizer?via=invite');
 });
 
 it('never promotes an edited, missing, unpublished or off-brand film', function () {
