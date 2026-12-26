@@ -46,7 +46,7 @@
                     <p class="detail-price">${{ number_format($listing->price_cents / 100, 2) }}</p>
                 @endif
             </div>
-            @if($listing->variant_label)<p>{{ $listing->variant_label }}</p>@endif
+            @if(filled($listing->variant_label))<p>{{ $listing->variant_label }}</p>@endif
             @unless($productPreview)
                 @include('marketplace.reviews.summary')
                 @if($inviteOnly)

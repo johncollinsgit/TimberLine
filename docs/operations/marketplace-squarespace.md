@@ -18,6 +18,12 @@ Evergrove Software LLC operates **Markets & Makers**. Only that marketplace uses
 4. Review drafts and delivery methods, then use the regular approval process. Names, descriptions and photos are imported snapshots. The worker only syncs stock. The approval and reservation checks reject a changed price or mismatched variant. Adjust quantity at the original shop. The same stock is shared across pickup and shipping.
 5. To stop, select **Products → Squarespace → Manage connection → Disconnect Squarespace**. Resolve outstanding holds, review cases and returns first. A disconnect clears local credentials and makes the listings unavailable. Revoke the app at Squarespace too if desired. Reconnect the original site to resume.
 
+## Demo check · December 26, 2026
+
+An isolated marketplace used the real Squarespace Demo Mode grant on a private trial. After connection, one mobile **Import all** created 18 private options across 9 products, including 3 out of stock. The other 57 options had unlimited stock. Repeating the import added none. Include size `0` in future picker and delivery checks.
+
+The sync command read a change from 5 to 6. A pickup hold took both counts to 4. Canceling restored 6. Replaying each step left stock unchanged. Both ended at the original 5. Grant renewal worked, then revoking the extension produced **Reconnect Squarespace**. The temporary callback was removed. This exercise stopped before payment. Keep merchant access disabled pending approval and production acceptance.
+
 ## Stock and recovery
 
 - Every five minutes `php artisan marketplace:sync-squarespace` runs recovery, refreshes expiring grants and reads [inventory](https://developers.squarespace.com/commerce-apis/inventory) for connected stores. Other minutes run the command with `--recover-only`. A provider failure on one shop should not block subsequent shops. Alert on command failures and review the reported store ID. Confirmed stock expires after 15 minutes. Missing, untracked, stale, or disconnected items fail closed.

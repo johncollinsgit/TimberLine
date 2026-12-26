@@ -4,7 +4,7 @@
     $selected = $restoring ? (array) old('pickup_ids',[]) : ($item->pickup_location_ids ?? []);
     $levels = $item->levels->pluck('quantity','shopify_location_gid');
     $stock = [];
-    $similar = $listings->first(fn($candidate) => $candidate->id !== $item->id && $candidate->title === $item->title && $candidate->variant_label && isset($setup['items'][$candidate->id]));
+    $similar = $listings->first(fn($candidate) => $candidate->id !== $item->id && $candidate->title === $item->title && filled($candidate->variant_label) && isset($setup['items'][$candidate->id]));
     if ($item->shipping && (($setup['shipping'] && isset($setup['items'][$item->id])) || $levels->get('eb:shipping:'.$maker->id))) {
         $stock['eb:shipping:'.$maker->id] = 'Shipping';
     }
@@ -19,7 +19,7 @@
     @include('marketplace.partials.delivery-token',['action'=>'variant'])
     <div class="row">
         <div>
-            <h2>{{ $item->title }}{{ $item->variant_label ? ' · '.$item->variant_label : '' }}</h2>
+            <h2>{{ $item->title }}{{ filled($item->variant_label) ? ' · '.$item->variant_label : '' }}</h2>
             <small>&#36;{{ number_format($item->price_cents/100,2) }} · {{ ucfirst($item->status) }}</small>
         </div>
         <a class="text-link" href="{{ $base }}?detail=product-{{ $item->id }}#edit-product-{{ $item->id }}">Edit product</a>
@@ -116,7 +116,7 @@
         <p>Other options and past orders stay in place.</p>
         <form method="post" action="{{ $base }}/listings/{{ $item->id }}/pause">
             @csrf
-            <button class="remove">Pause {{ $item->variant_label ?: $item->title }}</button>
+            <button class="remove">Pause {{ filled($item->variant_label) ? $item->variant_label : $item->title }}</button>
         </form>
     </details>
 @endif

@@ -76,7 +76,7 @@
     <label>Price ($)<input type="number" inputmode="decimal" name="price" value="{{ $value('price', $editing && (!$privateDraft || $editing->price_cents) ? number_format($editing->price_cents/100, 2, '.', '') : '') }}" required min="0.01" step="0.01" max="99999.99" placeholder="32.00"></label>
     <label>Category<input name="category" value="{{ $value('category', $editing?->category) }}" required maxlength="80" placeholder="Ceramics"></label>
     <label class="full">Description<textarea name="description" required maxlength="10000" rows="2">{{ $value('description', $editing?->description) }}</textarea></label>
-    <details class="full listing-options" @if($value('variant_label', $editing?->variant_label) || $value('lead_time', $editing?->lead_time) || ($restoring && $errors->listing->hasAny(['variant_label', 'lead_time']))) open @endif>
+    <details class="full listing-options" @if(filled($value('variant_label', $editing?->variant_label)) || $value('lead_time', $editing?->lead_time) || ($restoring && $errors->listing->hasAny(['variant_label', 'lead_time']))) open @endif>
         <summary>Variant &amp; prep time @include('marketplace.partials.listing-chevron')</summary>
         <label>Variant<input name="variant_label" value="{{ $value('variant_label', $editing?->variant_label) }}" maxlength="160" placeholder="12 oz · Oat glaze"></label>
         <label>Prep time<input name="lead_time" value="{{ $value('lead_time', $editing?->lead_time) }}" maxlength="160" placeholder="Ships in 2–3 business days"></label>

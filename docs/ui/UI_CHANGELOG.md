@@ -1,3 +1,7 @@
+## Markets & Makers · Size zero · December 26, 2026
+
+The Squarespace picker, maker product and delivery screens, and shopper purchase and reorder views now show a size of 0 as a real option. A missing option still falls back to the SKU or standard label in the picker.
+
 ## Markets & Makers · Squarespace import · December 26, 2026
 
 Behind the Squarespace feature flag, a maker can connect during application or from Bring your shop. Import all eligible products or search and pick options in a mobile sheet. Imported products start as private drafts. The Products filter identifies connected listings and their stock source.

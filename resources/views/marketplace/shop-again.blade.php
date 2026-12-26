@@ -61,7 +61,7 @@
                         @else<span class="repeat-placeholder">@include('marketplace.partials.maker-glyph', ['glyph' => 'bag'])</span>@endif
                         <div>
                             <h2>{{ $title }}</h2>
-                            @if($product?->variant_label || $item['previousLabel'])<small>{{ $product?->variant_label ?: $item['previousLabel'] }}</small>@endif
+                            @if(filled($product?->variant_label) || filled($item['previousLabel']))<small>{{ filled($product?->variant_label) ? $product->variant_label : $item['previousLabel'] }}</small>@endif
                             @include('marketplace.partials.order-maker', ['maker' => $maker])
                             @if($choices)
                                 <div class="repeat-price">
