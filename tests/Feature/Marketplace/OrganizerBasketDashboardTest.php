@@ -98,6 +98,9 @@ it('renders live event tasks for one approved date and never shares another orga
     $this->get($this->dashboard.'?date='.$draft->id)->assertOk()
         ->assertSee(route('marketplace.public.organizer.layout', $draft->id))->assertSee('Set up applications')
         ->assertDontSee('3 to review')->assertDontSee('$90 due')->assertDontSee('Public page')->assertDontSee('Share a market story');
+    $this->get(route('marketplace.public.applications.manage', ['marketId' => $draft->id, 'settings' => 1]))->assertOk()
+        ->assertSeeText('This date is a draft. Makers can’t apply here until the market team publishes it.')
+        ->assertDontSeeText('View maker application');
     $this->get($this->dashboard.'?date='.$other->id)->assertNotFound();
     Http::assertNothingSent();
 });
@@ -117,7 +120,7 @@ it('opens application settings for the selected listing-only date on either dash
     $dashboard = $this->get($this->dashboard.'?date='.$event->id)->assertOk()
         ->assertSee($settings.'#settings')->assertSee('Set up applications')->assertSee('Listing only');
     $page = $this->get($settings)->assertOk()
-        ->assertSee('How makers join this date')->assertSee('name="mode" value="hosted"', false);
+        ->assertSee('How makers join this date')->assertDontSeeText('This date is a draft.')->assertSee('name="mode" value="hosted"', false);
     expect($page->getContent())->toMatch('/id="settings"\s+open\b/');
     expect($call->fresh()->mode)->toBe('listing');
     if ($basket && getenv('QUEUE_CAPTURE')) {

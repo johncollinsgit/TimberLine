@@ -8,6 +8,8 @@
     text-decoration:underline; text-underline-offset:4px; min-height:44px;
 }
 .account-entry .password-actions a { display:inline-flex; align-items:center; min-height:44px; }
+.account-entry #password-mismatch { color: #8a3422; }
+.account-entry #password-mismatch[hidden] { display: none; }
 .mail-step .button { width:100%; }
 .market-public-site .market-guest-account #main:has(.maker-invite-entry) { padding-block: clamp(1rem, 3vh, 2rem); }
 .market-public-site .market-guest-account #main .account-entry.maker-invite-entry {
@@ -20,12 +22,28 @@
 }
 .market-public-site #main .account-entry.maker-invite-entry h1 { margin: 0 0 .4rem; }
 .maker-invite-entry .account-entry-note { margin: 0 0 .9rem; }
-.market-public-site #main .maker-invite-entry .account-entry-links {
+.market-public-site #main .account-entry .join-demo-link {
+    display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; padding: .45rem .9rem;
+    margin: .55rem 0 .75rem; border: 1px solid #cad8c8; border-radius: 24px;
+    background: #f2f6ef; color: #224733; text-decoration: none; font-size: .92rem; font-weight: 600;
+}
+.market-public-site #main .account-entry .join-demo-link:is(:hover,:focus-visible) { background: #e6eee1; }
+.market-public-site #main .account-entry .join-options {
     display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
 }
-.market-public-site #main .maker-invite-entry .account-entry-links a {
+.market-public-site #main .account-entry .join-options a {
     display: inline-flex; justify-content: center; align-items: center; min-height: 44px; padding: 6px 3px;
     text-align: center; font-size: .9rem; overflow-wrap: normal;
+}
+.market-public-site #main .join-confirm .auth-print { border-radius: 18px 18px 0 0; }
+.market-public-site #main .join-confirm .panel { background: #fffefa; border-radius: 0 0 18px 18px; }
+.market-public-site #main .join-confirm h1 {
+    max-width: none; margin-block: .4rem .6rem; font-size: clamp(1.65rem, 7vw, 2.25rem);
+    letter-spacing: -.03em; line-height: 1.15; font-weight: 500;
+}
+.market-public-site #main .join-confirm .button {
+    display: flex; width: 100%; min-height: 48px; align-items: center; justify-content: center;
+    font-size: 1rem; border-radius: 28px; padding: .65rem 1rem;
 }
 @media (min-width: 760px) {
     .maker-invite-entry { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }

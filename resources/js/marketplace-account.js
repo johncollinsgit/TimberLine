@@ -10,6 +10,26 @@ for (const toggle of document.querySelectorAll('[data-password-toggle]')) {
     });
 }
 
+// Correct a typo without sending the form and clearing both fields.
+const setup = document.querySelector('[data-password-setup]');
+if (setup) {
+    const password = setup.elements.namedItem('password');
+    const confirmation = setup.elements.namedItem('password_confirmation');
+    const mismatch = setup.querySelector('#password-mismatch');
+    setup.addEventListener('submit', event => {
+        if (password.value === confirmation.value) return;
+        event.preventDefault();
+        mismatch.hidden = false;
+        confirmation.setAttribute('aria-invalid', 'true');
+        confirmation.focus();
+        confirmation.select();
+    });
+    setup.addEventListener('input', () => {
+        mismatch.hidden = true;
+        confirmation.removeAttribute('aria-invalid');
+    });
+}
+
 const panel = document.getElementById('profile');
 if (panel) {
     const openProfile = () => {

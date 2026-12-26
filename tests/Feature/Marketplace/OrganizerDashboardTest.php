@@ -38,7 +38,9 @@ test('weekly proposals retain the local opening time across daylight saving, req
     $url = $this->host.'/organizer/date-requests';
     $fields = ['request_id' => (string) Str::uuid(), 'name' => 'QA Sunday Paper Market', 'address' => '42 Paper Lane', 'timezone' => 'America/New_York',
         'starts_at' => '2040-03-04T09:00', 'ends_at' => '2040-03-04T14:00', 'context' => 'I coordinate this fictional fair.', 'occurrences' => 3, 'weeks' => 1];
-    $this->withSession(['marketplace_identity' => $this->organizer->id])->get($this->host.'/organizer/setup?action=propose')->assertOk()->assertSee('Repeat this market');
+    $this->withSession(['marketplace_identity' => $this->organizer->id])->get($this->host.'/organizer/setup?action=propose')
+        ->assertOk()->assertSee('Repeat this market')->assertSee('data-optional-pin')
+        ->assertSee('<select name="timezone" required>', false)->assertSee('value="America/New_York" selected', false);
     $this->postJson($url, [...$fields, 'starts_at' => '2040-03-04T02:30'])->assertUnprocessable();
     $this->postJson($url, [...$fields, 'market_id' => 1])->assertUnprocessable();
     $this->postJson($url, [...$fields, 'occurrences' => 13])->assertUnprocessable();
@@ -48,6 +50,20 @@ test('weekly proposals retain the local opening time across daylight saving, req
     $dates = \App\Models\Marketplace\Operation::where('kind', 'market_date_request')->where('status', 'requested')->orderBy('id')->get();
     expect($dates->pluck('payload.starts_at')->all())->toBe(['2040-03-04T14:00:00+00:00', '2040-03-11T13:00:00+00:00', '2040-03-18T13:00:00+00:00'])
         ->and(Market::count())->toBe(0);
+});
+
+test('an incomplete entrance pin reopens on the new date form with the chosen time zone', function () {
+    $form = $this->host.'/organizer/setup?action=propose';
+    $this->withSession(['marketplace_identity' => $this->organizer->id])->from($form)
+        ->post($this->host.'/organizer/date-requests', [
+            'request_id' => (string) Str::uuid(), 'name' => 'Winter Fair', 'address' => '8 Bay Lane',
+            'starts_at' => '2040-02-10T09:00', 'ends_at' => '2040-02-10T12:00',
+            'timezone' => 'America/Chicago', 'latitude' => '34.5', 'context' => 'Fair coordinator',
+        ])->assertRedirect($form)->assertSessionHasErrors('longitude');
+    $page = $this->get($form)->assertOk()
+        ->assertSee('value="34.5"', false)->assertSee('value="America/Chicago" selected', false);
+    expect($page->getContent())->toMatch('/data-optional-pin\s+open\b/');
+    $this->assertDatabaseMissing('marketplace_operations', ['kind' => 'market_date_request']);
 });
 
 test('an organizer proposes one private date and staff create a draft before granting access or publishing', function () {
@@ -60,7 +76,9 @@ test('an organizer proposes one private date and staff create a draft before gra
     $this->post($url, [...$fields, 'address' => 'Conflicting replay'])->assertConflict();
     $proposal = \App\Models\Marketplace\Operation::where('kind', 'market_date_request')->sole();
     expect(Market::count())->toBe(0);
-    $this->get($this->host.'/organizer/setup')->assertOk()->assertSee('QA Saturday Paper Market')->assertSee('Awaiting review');
+    $this->get($this->host.'/organizer/setup')->assertOk()->assertSee('QA Saturday Paper Market')->assertSee('Awaiting review')
+        ->assertSeeText('10:00 am – 2:00 pm')->assertSeeText('Once we approve your organizer access')
+        ->assertDontSeeText('Open market dashboard');
     $this->withSession(['marketplace_identity' => $this->other->id])->get($this->host.'/organizer/setup')->assertDontSee('QA Saturday Paper Market');
     $ops = 'https://app.theeverbranch.test/marketplace/operations';
     $this->actingAs(User::factory()->create())->get($ops.'/date-requests/'.$proposal->id)->assertForbidden()->assertDontSee($this->organizer->email);
@@ -243,13 +261,14 @@ test('organizer setup separates search, private evidence and the saved request',
         $this->withVite();
     }
     $this->withSession(['marketplace_identity' => $this->organizer->id]);
-    $capture($this->get($setup)->assertOk()->assertSeeText('Find your market')->assertDontSee('name="context"', false), 'search');
+    $capture($this->get($setup)->assertOk()->assertSeeText('Find your market')->assertSeeText('New market')->assertDontSee('name="context"', false), 'search');
     $match = $this->get($setup.'?view=claim&q=Easley')->assertOk()
         ->assertSeeText('Paper & Print Fair')->assertDontSeeText('River Art Weekend')->assertDontSeeText('Private draft event');
     $capture($match, 'matches');
     $this->get($setup.'?view=claim&q=Paper+Easley')->assertOk()->assertSeeText('Paper & Print Fair')->assertDontSeeText('River Art Weekend');
     $this->get($setup.'?view=claim&q=Not+a+result')->assertOk()->assertSeeText('No markets found')->assertSeeText('My market isn’t listed');
-    $unlisted = $this->get($setup.'?view=unlisted&q=Easley')->assertOk()->assertSee('name="requested_name"', false);
+    $unlisted = $this->get($setup.'?view=unlisted&q=Easley')->assertOk()->assertSee('name="requested_name"', false)
+        ->assertSeeText('Start a new market')->assertSee($setup.'?action=propose');
     $capture($unlisted, 'unlisted');
     $form = $this->get($selected.'&q=Easley')->assertOk()->assertSeeText('Paper & Print Fair')->assertSeeText('42 Paper Lane')->assertSeeText('Change market')
         ->assertSee('name="market_id" value="'.$event->id.'"', false)->assertDontSee('name="requested_name"', false);
@@ -261,13 +280,14 @@ test('organizer setup separates search, private evidence and the saved request',
     $claim = MarketOrganizer::sole();
     expect($claim->status)->toBe('requested');
     $receipt = $this->get($requests)->assertOk()->assertSeeTextInOrder(['Your requests', 'Paper & Print Fair', 'Awaiting review'])
-        ->assertDontSee('name="context"', false)->assertDontSeeText('Open market dashboard');
+        ->assertDontSee('name="context"', false)->assertDontSeeText('Open market dashboard')->assertSeeText('Once we approve your organizer access');
     $capture($receipt, 'receipt');
     $this->get($setup)->assertOk()->assertSeeText('Awaiting review')->assertDontSee('name="context"', false);
     $this->withSession(['marketplace_identity' => $this->other->id])->get($requests)->assertOk()->assertDontSeeText('Paper & Print Fair');
     $this->withSession(['marketplace_identity' => $this->organizer->id]);
     $this->actingAs($this->staff)->post('https://app.theeverbranch.test/marketplace/operations/market-organizers/'.$claim->id, ['decision' => 'approve'])->assertRedirect();
-    $approved = $this->get($requests)->assertOk()->assertSeeText('Approved')->assertSeeText('Open market dashboard');
+    $approved = $this->get($requests)->assertOk()->assertSeeText('Approved')->assertSeeText('Open market dashboard')
+        ->assertDontSeeText('Once we approve your organizer access');
     $capture($approved, 'approved');
     $this->get($this->host.'/organizer?date='.$event->id)->assertOk()->assertSeeText('Paper & Print Fair');
 });
@@ -350,7 +370,7 @@ test('approved hosts edit a market pin once and HQ reviews moves affecting vendo
         'ends_at' => $market->ends_at->copy()->tz($market->timezone)->format('Y-m-d\TH:i'), 'latitude' => '34.95123', 'longitude' => '-82.4321'];
     $this->withSession(['marketplace_identity' => $this->other->id])->post($url, $fields)->assertForbidden();
     $this->withSession(['marketplace_identity' => $this->organizer->id])->get($this->host.'/organizer/setup?change_market='.$market->id)
-        ->assertOk()->assertSee('qa-browser-key')->assertSee('data-location-editor')->assertSee($fields['revision']);
+        ->assertOk()->assertSee('qa-browser-key')->assertSee('data-location-editor')->assertDontSee('data-optional-pin')->assertSee($fields['revision']);
     $this->post($url, [...$fields, 'latitude' => ''])->assertSessionHasErrors('latitude');
     $this->post($url, [...$fields, 'longitude' => '200'])->assertSessionHasErrors('longitude');
     $this->post($url, $fields)->assertRedirect($this->host.'/organizer');

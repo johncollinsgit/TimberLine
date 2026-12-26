@@ -1,5 +1,5 @@
 /* The illustration stays in place while the question changes. */
-.market-public-site body:has(.market-masthead-sell) {
+.market-public-site body:has(.market-masthead.market-masthead-sell) {
     display: flex; flex-direction: column; min-height: 100svh;
     background: linear-gradient(90deg, #fff9eefa 0%, #fff9efeb 24%, #fff9efc7 37%, transparent 68%),
                 #ede7d3 url('/images/marketplace/welcome/makers-meadow.webp') 58% center / cover no-repeat;
@@ -36,6 +36,14 @@
 .maker-guide .guide-primary.guide-website:is(:hover,:focus-visible) { background: #edf3eb; }
 .maker-guide p.guide-connection { font-size: 14px; color: #234b37; background: #ecf2e7; padding: 10px 12px; border-radius: 10px; margin-bottom: 12px; }
 .maker-guide .guide-primary:is(:hover,:focus-visible) { background: #275841; }
+.maker-guide [data-guide-step="sent"] {
+    padding: 20px; background: #fffefa; border: 1px solid #e1dacd; border-radius: 18px;
+}
+.maker-guide [data-guide-step="sent"] .guide-primary { border-radius: 26px; }
+.maker-guide [data-guide-step="sent"] .guide-link {
+    width: 100%; justify-content: center; min-height: 44px; margin-top: 10px;
+    border: 1px solid #d8d7c9; border-radius: 24px; text-decoration: none;
+}
 .maker-guide :is(.guide-link,.guide-watch,.guide-back), .fee-guide .guide-back {
     display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; border: 0;
     background: none; color: #163e30; font: 600 15px/1.3 var(--sans); cursor: pointer;
@@ -95,12 +103,16 @@
 .fee-guide details { border-top: 1px solid #25422b30; padding: 0; }
 .fee-guide summary { font-size: 16px; }
 @media (max-width: 960px) {
-    .market-public-site body:has(.market-masthead-sell) {
+    .market-public-site body:has(.market-masthead.market-masthead-sell) {
         background-image: linear-gradient(90deg, #fff9effa, #fff9efde 48%, transparent 90%), url('/images/marketplace/welcome/makers-meadow.webp');
     }
 }
+@media (min-width: 701px) and (max-height: 800px) {
+    .market-masthead-sell + #main { padding-block: 12px; }
+    .maker-guide .guide-progress { margin-bottom: 4px; }
+}
 @media (max-width: 700px) {
-    .market-public-site body:has(.market-masthead-sell) {
+    .market-public-site body:has(.market-masthead.market-masthead-sell) {
         background-image: linear-gradient(180deg, #fff9effa 0%, #fff9efe8 38%, #fff9ef00 72%), url('/images/marketplace/welcome/makers-meadow.webp');
         background-position: 64% center; position: relative; isolation: isolate;
     }
@@ -121,7 +133,7 @@
     .maker-guide .guide-watch { padding: 0 12px; border-radius: 24px; background: #fffcf0ae; }
 }
 @media (max-width: 700px) and (max-height: 690px) {
-    .market-public-site body:has(.market-masthead-sell) {
+    .market-public-site body:has(.market-masthead.market-masthead-sell) {
         background-image: linear-gradient(180deg, #fff9effc 10%, #fff9efe5 50%, transparent 80%), url('/images/marketplace/welcome/makers-meadow.webp');
     }
     .market-masthead-sell + #main { padding-block: 8px 12px; }

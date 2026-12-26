@@ -1,5 +1,8 @@
 <section id="requests" class="organizer-requests" aria-labelledby="requests-title">
     <h2 id="requests-title">Your requests</h2>
+    @if($claims->getCollection()->contains('status', 'requested') || $proposals->getCollection()->contains(fn ($proposal) => $proposal->status === 'requested' && empty($proposal->payload['market_id'])))
+        <p>Once we approve your organizer access, you can open your dashboard here.</p>
+    @endif
     @if($claims->total())
         <section class="panel" aria-labelledby="claim-history-title">
             <h3 id="claim-history-title">Organizer access</h3>
@@ -31,7 +34,11 @@
                             <strong>{{ $proposal->payload['name'] }}</strong>
                             <span class="request-state">{{ match ($proposal->status) { 'requested' => 'Awaiting review', 'applied' => 'Saved', default => 'Declined' } }}</span>
                         </div>
-                        <p>{{ \Illuminate\Support\Carbon::parse($proposal->payload['starts_at'])->timezone($proposal->payload['timezone'])->format('M j, Y · g:i a T') }} · {{ $proposal->payload['address'] }}</p>
+                        @php
+                            $start = \Illuminate\Support\Carbon::parse($proposal->payload['starts_at'])->timezone($proposal->payload['timezone']);
+                            $end = \Illuminate\Support\Carbon::parse($proposal->payload['ends_at'])->timezone($proposal->payload['timezone']);
+                        @endphp
+                        <p>{{ $start->format('M j, Y · g:i a') }} – {{ $end->format($start->isSameDay($end) ? 'g:i a T' : 'M j, Y · g:i a T') }} · {{ $proposal->payload['address'] }}</p>
                     </li>
                 @endforeach
             </ul>

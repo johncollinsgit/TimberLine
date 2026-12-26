@@ -35,9 +35,12 @@ it('links from both forms of the feed and returns to the directory after sign-in
         ->assertSee('stories-people-tab')->assertSee($this->people)->assertSee('stories-neighbors');
     $response = $this->get($this->people);
     $response->assertRedirect('https://neighbors.test/account?role=customer&return_to=people');
+    $invite = 'https://neighbors.test/join/shopper?return_to=people';
+    $this->get($invite)->assertOk()->assertSeeText('find friends in the community')->assertDontSeeText('return to the discussion');
     expect(MemberSession::shopperIntent(['return_to' => 'people']))->toBe(['return_to' => 'people'])
         ->and(MemberSession::shopperIntent(['return_to' => 'people/evil']))->toBe([]);
     $this->withSession($this->more)->get($response->headers->get('location'))->assertRedirect($this->people);
+    $this->get($invite)->assertRedirect($this->people);
     $hidden = ($this->newMember)('Hidden person', 'Greer', false);
     ($this->newMember)('Should stay hidden', 'Greer');
     $this->withSession(['marketplace_identity' => $hidden->id])->get($this->people.'?area=all')

@@ -50,9 +50,9 @@ class TravelersRestController extends Controller
         $business = $this->tr->available($maker);
         $member = $this->access->identity($request);
         if (! $member && $request->isMethod('post') && in_array($request->input('entry'), ['join', 'login'], true)) {
-            $request->session()->put('mm_directory_return', ['target' => $maker, 'claim' => true, 'expires' => now()->addMinutes(20)->timestamp]);
-
-            return $request->input('entry') === 'join' ? redirect()->route('marketplace.public.join.path', 'maker') : redirect()->route('marketplace.public.account', ['role' => 'maker']);
+            return $request->input('entry') === 'join'
+                ? redirect()->route('marketplace.public.join.path', ['path' => 'maker', 'claim_maker' => $maker])
+                : redirect()->route('marketplace.public.account', ['role' => 'maker', 'claim_maker' => $maker]);
         }
         if ($request->isMethod('post')) {
             abort_unless($member, 403);
@@ -62,7 +62,10 @@ class TravelersRestController extends Controller
             return redirect()->route('marketplace.public.tr')->with('status', 'Your claim is awaiting admin review.');
         }
 
-        return response()->view('marketplace.tr.claim', compact('business', 'member'))->header('Cache-Control', 'private, no-store');
+        $pending = $member && Operation::where(['kind' => TravelersRest::CLAIM, 'subject_id' => $maker, 'status' => 'requested'])
+            ->get(['payload'])->contains(fn ($claim) => $claim->payload['identity_id'] === $member->id);
+
+        return response()->view('marketplace.tr.claim', compact('business', 'member', 'pending'))->header('Cache-Control', 'private, no-store');
     }
 
     public function review(Request $request)

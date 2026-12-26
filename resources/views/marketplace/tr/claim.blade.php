@@ -3,7 +3,10 @@
 @section('body')
 <h3>{{ $business->name }}</h3>
 <p>{{ $business->story }}</p>
-@if($member)
+@if($pending)
+<p role="status">Your ownership request is awaiting admin review.</p>
+<a class="textlink" href="{{ route('marketplace.public.tr') }}#directory">Back to makers</a>
+@elseif($member)
 <form method="post">@csrf
 <p>Request ownership as {{ $member->email }}. A {{ \App\Services\Marketplace\MarketplaceBrand::name() }} admin will check your connection to this business before granting access.</p>
 <label>Business website<input name="website" type="url" placeholder="https://example.com" value="{{ old('website') }}" maxlength="500"></label>

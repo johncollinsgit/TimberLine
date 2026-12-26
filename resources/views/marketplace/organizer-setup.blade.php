@@ -11,11 +11,17 @@
     .organizer-setup-title{display:flex;align-items:center;justify-content:space-between;gap:12px}
     .organizer-setup-title a{display:inline-flex;align-items:center;min-height:44px}
     .organizer-setup-title img{width:clamp(74px,21vw,160px);height:62px;object-fit:cover;border-radius:10px;flex:none}
-    .organizer-setup .desk-tabs{margin-bottom:12px}
+    .organizer-setup .desk-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-bottom:12px}
+    .organizer-setup .desk-tabs a{justify-content:center;text-align:center;line-height:1.2}
     .organizer-setup .panel{margin:0;padding:clamp(12px,3vw,22px)}
     .organizer-setup .claim-search{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
     .organizer-setup .claim-search label,.organizer-setup .claim-search .button{margin:0}
-    .organizer-setup .claim-search :is(input,button),.organizer-setup .button{min-height:44px}
+    #main .organizer-setup .button{border-radius:24px;min-height:46px;padding:10px 16px;display:inline-flex;justify-content:center;align-items:center}
+    #main .organizer-setup .claim-search :is(input,button){min-height:48px;margin:0}
+    #main .organizer-setup .claim-search{margin-block:8px 12px}
+    #main .organizer-setup .panel:has(.claim-search)>.button{width:100%;margin-top:10px}
+    #main .organizer-setup .claim-choice{position:relative;padding-right:28px}
+    #main .organizer-setup .claim-choice::after{content:"";position:absolute;right:8px;top:calc(50% - 6px);width:10px;height:10px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
     .organizer-setup ul.request-rows{list-style:none;margin:4px 0 0;padding:0}
     .organizer-setup .request-rows>li+li{border-top:1px solid var(--line)}
     .organizer-setup .claim-choice{display:flex;flex-direction:column;gap:3px;padding:10px 2px;color:var(--leaf);text-decoration:none;min-height:44px}
@@ -31,7 +37,7 @@
     .organizer-setup .request-state.is-approved{background:#e3eddf;color:#294430}
     .organizer-setup .status-row p{margin-bottom:4px}
     .organizer-setup .status-row .button{margin-top:4px}
-    @media(max-width:360px){.organizer-setup .chosen-market .button{padding-inline:8px}.organizer-setup .desk-tabs{column-gap:8px}}
+    @media(max-width:360px){#main .organizer-setup .chosen-market .button{padding-inline:8px}.organizer-setup .desk-tabs a{font-size:.85rem}}
 </style>
 @endpush
 @section('content')
@@ -45,7 +51,7 @@
     </header>
     <nav class="desk-tabs" aria-label="Organizer setup">
         <a href="{{ route('marketplace.public.organizer.setup', ['view' => 'claim']) }}" @if(in_array($setupView, ['claim', 'unlisted'], true)) aria-current="page" @endif>Claim a market</a>
-        <a href="{{ route('marketplace.public.organizer.setup', ['action' => 'propose']) }}" @if($setupView === 'propose') aria-current="page" @endif>Propose a date</a>
+        <a href="{{ route('marketplace.public.organizer.setup', ['action' => 'propose']) }}" @if($setupView === 'propose' && !$change) aria-current="page" @endif>New market</a>
         <a href="{{ route('marketplace.public.organizer.setup', ['view' => 'requests']) }}" @if($setupView === 'requests') aria-current="page" @endif>Your requests</a>
     </nav>
     @if($setupView === 'propose')
@@ -55,17 +61,37 @@
                 <p>Small corrections go live when you save. Staff review changes to the schedule and moves that affect vendors or pickups.</p>
                 <input type="hidden" name="revision" value="{{ old('revision', \App\Services\Marketplace\MarketLocation::version($change)) }}">
             @else
-                <p>Staff review the proposed date and venue before the public calendar changes.</p>
+                <p>Start a market or add a date. We review the date and your organizer access separately.</p>
             @endif
             <input type="hidden" name="request_id" value="{{ old('request_id', (string) Str::uuid()) }}">
             @if($change)<input type="hidden" name="market_id" value="{{ $change->id }}">@endif
             <label>Event name<input name="name" maxlength="160" required value="{{ old('name', $change?->name) }}"></label>
-            @include('marketplace.partials.market-location', ['event' => $change])
+            @include('marketplace.partials.market-location', ['event' => $change, 'optionalPin' => ! $change])
             <div class="form-grid">
                 <label>Starts<input type="datetime-local" name="starts_at" required value="{{ old('starts_at', $change?->starts_at?->timezone($change->timezone)->format('Y-m-d\TH:i')) }}"></label>
                 <label>Ends<input type="datetime-local" name="ends_at" required value="{{ old('ends_at', $change?->ends_at?->timezone($change->timezone)->format('Y-m-d\TH:i')) }}"></label>
             </div>
-            <label>Time zone<input name="timezone" required value="{{ old('timezone', $change?->timezone ?? config('marketplace.timezone')) }}"></label>
+            @php
+                $timeZone = old('timezone', $change?->timezone ?? config('marketplace.timezone'));
+                $zones = [
+                    'America/New_York' => 'Eastern', 'America/Chicago' => 'Central', 'America/Denver' => 'Mountain',
+                    'America/Phoenix' => 'Arizona', 'America/Los_Angeles' => 'Pacific', 'America/Anchorage' => 'Alaska',
+                    'Pacific/Honolulu' => 'Hawaii',
+                ];
+            @endphp
+            <label>Time zone
+                <select name="timezone" required>
+                    <option value="">Choose a time zone</option>
+                    @foreach($zones as $value => $label)
+                        <option value="{{ $value }}" @selected($timeZone === $value)>{{ $label }}</option>
+                    @endforeach
+                    <optgroup label="Other time zones">
+                        @foreach(array_diff(DateTimeZone::listIdentifiers(), array_keys($zones)) as $value)
+                            <option value="{{ $value }}" @selected($timeZone === $value)>{{ str_replace('_', ' ', $value) }}</option>
+                        @endforeach
+                    </optgroup>
+                </select>
+            </label>
             @unless($change)
                 <details class="desk-box" id="repeat-dates" @if(old('occurrences', 1) > 1) open @endif>
                     <summary>Repeat this market</summary>
@@ -100,7 +126,7 @@
                     </script>
                 @endpush
             @endunless
-            <label>{{ $change ? 'Notes for staff (optional)' : 'How can staff verify your role?' }}<textarea name="context" maxlength="1500" rows="2" @required(! $change)>{{ old('context') }}</textarea></label>
+            <label>{{ $change ? 'Notes for staff (optional)' : 'How can we verify you organize this market?' }}<textarea name="context" maxlength="1500" rows="2" @unless($change) required placeholder="Your role and a link to the official event page" @endunless>{{ old('context') }}</textarea></label>
             <button class="button" id="send-dates">{{ $change ? 'Save changes' : 'Send date proposal' }}</button>
         </form>
     @elseif($setupView === 'requests')
