@@ -80,10 +80,12 @@ class MakerCommunity
         return $this->discoverablePeople($viewer)->whereIn('p.identity_id', $ids)->pluck('p.public_name', 'p.identity_id');
     }
 
-    public function edges(string $kind, int $id): Collection
+    public function edges(string $kind, int $id, ?array $targets = null): Collection
     {
         return DB::table('marketplace_friendships')->where('actor_kind', $kind)
-            ->where(fn ($q) => $q->where('low_id', $id)->orWhere('high_id', $id))->get()
+            ->where(fn ($q) => $q->where('low_id', $id)->orWhere('high_id', $id))
+            ->when($targets !== null, fn ($q) => $q->where(fn ($pair) => $pair->whereIn('low_id', $targets)->orWhereIn('high_id', $targets)))
+            ->get()
             ->keyBy(fn ($edge) => (int) $edge->low_id === $id ? $edge->high_id : $edge->low_id);
     }
 

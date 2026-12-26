@@ -4,6 +4,10 @@ Visitors can explore Community or shop from the new watercolor banner. Members s
 
 Shoppers can start public and private Circles, post as themselves and add polls. Verified members can comment, react and vote in public personal Circles before joining. Private discussions require approval. Authors see Posted or In review. A profile draft survives an interrupted sign-in in the same tab for the same account.
 
+## Markets & Makers · Find people · December 26, 2026
+
+Community keeps the menu and maker list in view as the feed scrolls. Find people opens the local directory from the left menu or the People tab on smaller screens. Members can search public names or towns, change area, view a profile and send a friend request without losing their place. Friends and pending requests still live in Friends & circles.
+
 ## Markets & Makers · Linked personal profiles · December 26, 2026
 
 Profiles bring the welcome post, Friends, followed makers, Top 8, shops and upcoming booths together. Maker and Organizer badges open the relevant section. On a phone, the profile keeps the post composer and pinned welcome first. The owner can preview the visitor view. Rounded controls and accessible switches replace the overlapping tab focus, square links and misaligned checkboxes.

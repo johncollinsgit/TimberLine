@@ -113,11 +113,7 @@ class StorefrontController extends Controller
             $hasTown = $town !== '';
             $marketSuggestions = $starting ? app(MarketFollows::class)->suggestions($identity, $near !== '' ? $near : $town, $near !== '') : collect();
             $makers = $starting ? $feed->firstFollows($identity, $near, $town)
-                : Maker::query()->where('status', 'approved')
-                    ->when($identity, fn ($q) => $q->whereNotIn('id', app(MakerCommunity::class)->blockedShops($identity)))
-                    ->when($following, fn ($query) => $query->whereIn('id', DB::table('marketplace_maker_follows')
-                        ->where('identity_id', $identity?->id ?? 0)->select('maker_id')))
-                    ->orderBy('name')->orderBy('id')->limit(4)->get();
+                : $feed->sidebarMakers($identity, $following);
             $hasLocalMakers = $starting && $hasTown && $makers->contains(fn (Maker $maker) => strcasecmp((string) $maker->city, $town) === 0);
             $newNearby = ! $starting && $hasTown && $posts->isNotEmpty() ? $feed->newLocalMaker($identity, $town) : null;
             if (config('marketplace.return_study_members') && $posts->isEmpty() && $starting && $near === '' && $makers->isNotEmpty()) {
