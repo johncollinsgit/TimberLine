@@ -78,6 +78,14 @@ it('uses public products, markets and the existing destinations in the gated dis
         ->assertSee('Speckled stoneware')->assertSee('$28.00')->assertSee('Spring Market')->assertSee('Western NC')
         ->assertSee('class="home-personal"', false)->assertSee('My orders')->assertSee('Saved finds')
         ->assertDontSee('Your community')->assertDontSee('What brings you by?');
+    $home->assertSeeInOrder(['data-slide="discover"', 'Shop handmade', 'data-slide="saturdays"', 'Meet the makers',
+        'data-slide="markets"', 'Find a market', 'data-slide="community"', 'Explore Community'], false);
+    foreach (['wheel', 'glass', 'wax', 'loom'] as $film) {
+        $home->assertSee('poster="/images/marketplace/films/'.$film.'.webp"', false);
+        foreach (['.webp', '.mp4', '-portrait.mp4'] as $suffix) {
+            expect(filesize(public_path('images/marketplace/films/'.$film.$suffix)))->toBeGreaterThan(0);
+        }
+    }
     foreach (['/shop', '/markets', '/stories', '/watch', '/sell', '/organizer/setup', '/products/example-ceramics', '/markets/example-market'] as $path) {
         $home->assertSee('href="'.$this->base.$path.'"', false);
     }
@@ -98,7 +106,7 @@ it('uses public products, markets and the existing destinations in the gated dis
     $customer = Identity::create(['email' => 'shopper@example.test', 'active' => true]);
     $member = $this->withSession(['marketplace_identity' => $customer->id])->get($this->base.'/')->assertOk()
         ->assertSeeInOrder(['Your community', 'New post', 'Spring Market', 'Friends &amp; Circles', 'Fresh from the makers'], false)
-        ->assertDontSee('data-basket-feature')->assertDontSee('basket/landing.js')
+        ->assertDontSee('data-basket-feature')->assertDontSee('basket/landing.js')->assertDontSee('marketplace/films/')
         ->assertSee('class="home-personal"', false)->assertSee('/account/orders')->assertSee('/account/favorites');
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
         File::put($directory.'/member-home.html', $member->getContent());

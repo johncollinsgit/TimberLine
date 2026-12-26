@@ -4,6 +4,7 @@ namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\EventPickupLine;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerApplication;
 use App\Models\Marketplace\MakerMessage;
 use App\Models\Marketplace\MakerReturn;
 use App\Models\Marketplace\Market;
@@ -14,6 +15,7 @@ use App\Models\Marketplace\PickupAsk;
 use App\Models\Marketplace\VendorAccount;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -23,13 +25,23 @@ class MakerHome
         private MakerPlus $calendar,
         private MakerConversations $messages,
         private MakerStats $stats,
+        private MakerFollows $follows,
+        private MarketNotices $notices,
     ) {}
 
     /** The caller authorizes the owner. Every read is scoped to the selected shop. */
     public function forMaker(Maker $maker): array
     {
         $approved = $maker->status === 'approved';
-        $market = $approved ? $this->nextMarket($maker) : null;
+        $schedule = $approved ? $this->schedule($maker) : collect();
+        $attending = $schedule->where('roster_status', 'approved');
+        $applied = $schedule->reject(fn ($date) => $date->roster_status === 'approved');
+        $market = $attending->first();
+        if ($market) {
+            // An overnight market remains today's event until it ends.
+            $market->today = $market->starts_at->lt(now($market->timezone)->endOfDay());
+        }
+        $audience = $approved ? ($this->follows->counts([$maker->id])[$maker->id] ?? 0) : 0;
         [$neighbor, $neighborAtMarket] = $approved ? $this->neighbor($maker, $market) : [null, false];
         [$replies, $conversation] = $approved ? $this->inbox($maker) : [0, null];
         [$orders, $pickups, $tasks] = $this->fulfillment($maker, $market);
@@ -40,22 +52,29 @@ class MakerHome
         $stats = $this->week($maker);
         $firstProduct = $maker->status === 'pending' && ! $maker->listings()->exists();
 
-        return compact('market', 'neighbor', 'neighborAtMarket', 'replies', 'conversation', 'orders', 'pickups', 'tasks', 'stats', 'firstProduct');
+        return compact('market', 'attending', 'applied', 'audience', 'neighbor', 'neighborAtMarket', 'replies', 'conversation', 'orders', 'pickups', 'tasks', 'stats', 'firstProduct');
     }
 
-    private function nextMarket(Maker $maker): ?Market
+    /** One row per posted date. A confirmed booth takes precedence over its earlier application. */
+    private function schedule(Maker $maker): Collection
     {
-        $event = $this->calendar->appearances()->where('maker.id', $maker->id)
-            ->select('event.*', 'roster.booth')->orderBy('event.id')->first();
-        if (! $event) {
-            return null;
+        $dates = Market::query()
+            ->leftJoin('marketplace_market_makers as roster', fn ($join) => $join
+                ->on('roster.market_id', '=', 'marketplace_markets.id')->where('roster.maker_id', $maker->id))
+            ->leftJoin('marketplace_maker_applications as application', fn ($join) => $join
+                ->on('application.market_id', '=', 'marketplace_markets.id')->where('application.maker_id', $maker->id))
+            ->where('marketplace_markets.status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>', now())
+            ->where(fn ($query) => $query->whereIn('roster.status', ['approved', 'applied'])
+                ->orWhereIn('application.status', [...MakerApplication::REVIEWABLE, 'offered', 'revision']))
+            ->orderBy('starts_at')->orderBy('marketplace_markets.id')
+            ->get(['marketplace_markets.id', 'name', 'slug', 'starts_at', 'ends_at', 'timezone', 'address', 'cover_photo', 'image_url',
+                'roster.booth', 'roster.status as roster_status', 'application.status as application_status']);
+
+        if ($dates->isNotEmpty()) {
+            $this->notices->attach($dates);
         }
 
-        $market = (new Market)->newFromBuilder((array) $event);
-        // An overnight market remains today's event until it ends.
-        $market->today = $market->starts_at->lt(now($market->timezone)->endOfDay());
-
-        return $market;
+        return $dates->reject(fn (Market $date) => $date->hasCancellationNotice);
     }
 
     public function neighbors(Maker $maker): Builder

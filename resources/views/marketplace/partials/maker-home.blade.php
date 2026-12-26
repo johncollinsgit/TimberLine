@@ -149,6 +149,7 @@
         </div>
     @endif
     @if($approved)
+        @unless($basketPreview ?? false)
         <section class="mh-week">
             <div><h2>Last 7 days</h2><a href="{{ route('marketplace.public.maker.stats', $maker->id) }}">View maker stats </a></div>
             <dl>
@@ -157,6 +158,7 @@
                 @endforeach
             </dl>
         </section>
+        @endunless
         @if($maker->slug === 'modern-forestry-nmeiji')
             <a class="mh-app" href="{{ route('marketplace.public.modern-forestry.app') }}">Open Modern Forestry app</a>
         @endif

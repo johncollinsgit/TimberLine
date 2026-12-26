@@ -8,5 +8,5 @@
     <link rel="stylesheet" href="/images/marketplace/basket/organizer.css">
 @endif
 @if(($consoleRole ?? '') === 'maker')
-    <link rel="stylesheet" href="/images/marketplace/basket/maker.css">
+    <link rel="stylesheet" href="/images/marketplace/basket/maker.css?v=2">
 @endif
