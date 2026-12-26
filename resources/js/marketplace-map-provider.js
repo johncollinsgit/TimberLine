@@ -448,8 +448,21 @@ export async function venueEditor(root) {
         field.addEventListener('invalid',() => { field.closest('details')?.setAttribute('open',''); });
         field.addEventListener('input',() => { revision++; });
     }
+    // Keep address edits local until an organizer opens the optional entrance map.
+    const pinDetails = canvas.closest('details[data-optional-pin]');
+    if (pinDetails && !pinDetails.open) {
+        await new Promise(resolve => {
+            function opened() {
+                if (!pinDetails.open) return;
+                pinDetails.removeEventListener('toggle', opened);
+                resolve();
+            }
+            pinDetails.addEventListener('toggle', opened);
+        });
+    }
     canvas.hidden = false;
     const map = await createMarketMap(root,canvas,status);
+    pinDetails?.addEventListener('toggle', () => { if (pinDetails.open) map.resize(); });
     function set(point) {
         revision++;
         lat.value = point ? point[0].toFixed(6) : '';

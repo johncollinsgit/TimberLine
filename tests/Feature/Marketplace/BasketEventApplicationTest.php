@@ -292,7 +292,12 @@ it('returns a first-time maker to the right application across email signup, sho
     $this->post($this->apply.'/sign-in', ['signup' => 1])->assertRedirect($join.'?market='.$this->market->id);
     $this->get($join.'?market='.$this->market->id)->assertOk()->assertSee('name="market" value="'.$this->market->id.'"', false);
     $this->post($join, ['email' => $email, 'market' => $this->market->id, 'maker_guide' => 1])->assertRedirect($sell);
-    $verify = Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl;
+    $step = $this->get($sell)->assertOk()->assertSeeText('Use this browser to return to your market application.')
+        ->assertSeeText('Send another link')->assertSee($join.'?market='.$this->market->id);
+    expect(substr_count($step->getContent(), 'name="market" value="'.$this->market->id.'"'))->toBe(2);
+    $this->post($join, ['email' => $email, 'market' => $this->market->id, 'maker_guide' => 1])->assertRedirect($sell);
+    Mail::assertSentCount(2);
+    $verify = Mail::sent(MarketplaceSignInMail::class)->last()->signInUrl;
     $this->get($verify)->assertOk();
     $this->post($verify)->assertRedirect($this->host.'/account/set-password');
     $this->post($this->host.'/account/set-password', ['password' => $password, 'password_confirmation' => $password])->assertRedirect($sell);

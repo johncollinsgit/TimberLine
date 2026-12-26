@@ -12,6 +12,7 @@
             </div>
             <input type="hidden" name="market_id" value="{{ $claimDate->id }}">
         @else
+            <p>Know your first date? <a class="button compact secondary" href="{{ route('marketplace.public.organizer.setup', ['action' => 'propose']) }}">Start a new market</a></p>
             <label>Market name<input name="requested_name" maxlength="160" value="{{ old('requested_name') }}" required></label>
         @endif
         <label>
@@ -46,7 +47,7 @@
                 @endforeach
             </ul>
             @if($markets->count() > 10)<p>Showing the first 10 markets. Search by name or town to narrow the list.</p>@endif
-        @else
+        @elseif($search !== '')
             <p>No markets found.</p>
         @endif
         <a class="button secondary" href="{{ route('marketplace.public.organizer.setup', ['view' => 'unlisted', 'q' => $search ?: null]) }}">My market isn’t listed</a>

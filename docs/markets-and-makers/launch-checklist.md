@@ -4,6 +4,21 @@ December 21, 2026 · [Project guide](README.md) · [Daily review](https://app.th
 
 **Next sale** · One invited shopper, one [$12 Modern Forestry wick trimmer](https://marketsandmakers.com/shop/goods/modern-forestry-nmeiji/candle-wick-trimmer), native card checkout and studio pickup at Suite 8. Discovery stays public. Keep checkout, automatic transfers and postage closed pending their own approvals.
 
+### Inviting makers and organizers
+
+Use the direct links in a message, or display the QR cards in person.
+
+| Audience | Direct signup | QR card | First result |
+|---|---|---|---|
+| New maker | [Start a maker page](https://marketsandmakers.com/join/maker?via=invite) | [Maker card](https://marketsandmakers.com/invite) | Submit a shop for review and add a private product. |
+| Organizer | [Set up a market](https://marketsandmakers.com/join/organizer?via=invite) | [Organizer card](https://marketsandmakers.com/invite/market) | Find an existing listing or propose a date. The team reviews access and publication separately. |
+
+Use the listing’s own claim link for an existing Travelers Rest business. For a booth application, use the event’s **Apply** action and open the email in the same browser. A general signup or event QR scan does not submit an application, reserve a booth or grant ownership.
+
+In a shared venue, allow up to 12 signup email requests per network and three link requests per inbox in ten minutes, including resends. Once verified, each member gets their own password and submission limits. The email link lasts 15 minutes. A manual maker draft can recover in the same tab and account for an hour. Consent, uploads and shop connections must be made explicitly.
+
+Rehearse with local mail and isolated records. On both a phone and a desktop, follow the email in another browser, confirm, choose a password, submit each role’s form and reload the saved result. Check a mistyped password, a used link, a refreshed maker review and an unlisted market. Verify the review queue before inviting a group. Keep live provider delivery and payment checks separate.
+
 ### January 2027 announcement
 
 [Announcement controls](https://app.theeverbranch.com/marketplace/operations/launch#announcement) show the early access state and signup count. On the owner's instruction to end early access, choose **Go live** in the January announcement section. **Restore early access** reverses it through January. The notice expires February 1 at midnight Eastern if left unattended.

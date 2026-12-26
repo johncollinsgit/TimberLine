@@ -94,6 +94,28 @@ it('serves a session-free invite, a distinct booth code and only records invitat
         ->and(DB::table('marketplace_memberships')->count())->toBe(0);
 });
 
+it('opens organizer signup directly from the QR while preserving the legacy landing and verified attribution', function () {
+    Mail::fake();
+    $invite = $this->site.'/join/organizer?via=invite';
+    $opened = DB::table('marketplace_audits')->where('action', OrganizerInvites::OPENED);
+    $joined = DB::table('marketplace_audits')->where('action', OrganizerInvites::JOINED);
+    $this->call('HEAD', $invite)->assertOk();
+    expect($opened->count())->toBe(0);
+    $this->get($invite)->assertOk()->assertViewIs('marketplace.account')
+        ->assertSee('id="community-access"', false)->assertSee('action="'.$this->site.'/join/organizer"', false)
+        ->assertSee('name="role" value="market"', false)->assertSee('type="email"', false)
+        ->assertSee('/demo/market')->assertSee('/account?role=market');
+    $visit = $opened->sole();
+    $this->get($invite)->assertOk();
+    $this->get($this->site.'/join?role=market&via=invite')->assertOk()->assertViewIs('marketplace.get-app')
+        ->assertSee('Claim or create a market')->assertDontSee('community-access');
+    $this->post($this->site.'/join/organizer', ['email' => 'new-organizer@fixture.test'])->assertRedirect();
+    expect($opened->count())->toBe(1)->and($joined->count())->toBe(0);
+    $this->post(Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl)->assertRedirect($this->site.'/account/set-password');
+    expect($joined->sole()->subject_id)->toBe($visit->id);
+    $this->assertDatabaseCount('marketplace_market_organizers', 0);
+});
+
 it('signs up an invited maker from the QR link and continues to their private shop setup', function () {
     Mail::fake();
     $market = Market::create(['name' => 'Paper Market', 'slug' => 'paper-market', 'status' => 'published', 'address' => '12 Test Lane',
@@ -166,6 +188,7 @@ it('only offers the organizer app and its manifest to active members with an app
 
     $grant->update(['status' => 'approved', 'reviewed_by' => $this->owner->id]);
     $this->get($invite)->assertRedirect($app);
+    $this->get($this->site.'/join/organizer?via=invite')->assertRedirect($app);
     $this->get($app)->assertOk()->assertSee('Add to Home Screen')->assertSee('Open my market dashboard')
         ->assertSee($manifest, false)->assertSee('crossorigin="use-credentials"', false);
     $this->get($this->site.'/organizer')->assertOk()->assertSee($manifest, false)->assertSeeText('Organizer app');

@@ -4,13 +4,14 @@
 @section('content')
 @php
     $returning = $memberships->isNotEmpty();
+    $canConnectShopify = app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->enabled();
     $canConnectSquarespace = app(\App\Services\Marketplace\SquarespaceConnection::class)->ready();
     $quickLink = !empty($shopifyDomain) && !$hasShops && !$preview;
     $first = match (true) {
         !$identity && session('maker_link_sent') => 'sent',
         !$identity && $errors->has('email') => 'email',
         !$identity => 'welcome',
-        $errors->has('store') => 'shopify',
+        $errors->has('store') => $canConnectShopify ? 'shopify' : 'website',
         $errors->hasAny(['website', 'file', 'permission', 'shop_preview']) => 'website',
         $errors->hasAny(['name', 'city', 'story', 'category']) => 'profile',
         $errors->has('maker_promise') => $quickLink ? 'profile' : 'review',
@@ -22,6 +23,7 @@
 @endphp
 <div class="maker-guide" data-maker-guide="{{ $first }}">
     @unless($identity)
+        @php($marketReturn = \App\Services\Marketplace\MemberSession::marketIntent(['market' => old('market')]))
         <section data-guide-step="welcome" @if($first !== 'welcome') hidden @endif>
             <h1>Sell what you make.</h1>
             <p>Give neighbors a place to shop your work and find you at local markets.</p>
@@ -48,6 +50,7 @@
                 <input type="hidden" name="entry" value="signup">
                 <input type="hidden" name="role" value="maker">
                 <input type="hidden" name="maker_guide" value="1">
+                @if($marketReturn)<input type="hidden" name="market" value="{{ $marketReturn['market'] }}">@endif
                 <label>Email address<input type="email" name="email" placeholder="you@example.com" autocomplete="email" value="{{ old('email') }}" required maxlength="254"></label>
                 <button class="guide-primary" type="submit">Email me a link</button>
                 @if(\App\Services\Marketplace\CommunityLogin::available('google') || \App\Services\Marketplace\CommunityLogin::available('facebook'))
@@ -59,8 +62,20 @@
         @if(session('maker_link_sent'))
             <section data-guide-step="sent">
                 <h1>Check your email.</h1>
-                <p>Open the link we sent to <strong>{{ old('email') }}</strong> within 15 minutes. Choose a password, then we’ll help you set up your shop.</p>
-                <a class="guide-link" data-guide-go="email" href="{{ route('marketplace.public.join.path', 'maker') }}">Change email or send again</a>
+                <p>Open the link sent to <strong>{{ old('email') }}</strong> within 15 minutes to set your password.</p>
+                @if($marketReturn)
+                    <p>Use this browser to return to your market application.</p>
+                @else
+                    <p>Can’t find it? Check your spam folder.</p>
+                @endif
+                <form action="{{ route('marketplace.public.join.submit', 'maker') }}" method="post">
+                    @csrf
+                    @if($marketReturn)<input type="hidden" name="market" value="{{ $marketReturn['market'] }}">@endif
+                    <input type="hidden" name="maker_guide" value="1">
+                    <input type="hidden" name="email" value="{{ old('email') }}">
+                    <button class="guide-primary" type="submit">Send another link</button>
+                </form>
+                <a class="guide-link" data-guide-go="email" href="{{ route('marketplace.public.join.path', ['path' => 'maker', ...$marketReturn]) }}">Use a different email</a>
             </section>
         @endif
     @else
@@ -84,21 +99,26 @@
                 <button type="button" class="guide-primary" data-guide-go="website">Add another maker page</button>
             </section>
         @endif
-        <section data-guide-step="shopify" @if($first !== 'shopify') hidden @endif>
-            @include('marketplace.partials.guide-progress', ['number' => 2, 'back' => 'website'])
-            <h1>Connect Shopify</h1>
-            <form method="post" action="{{ route('marketplace.public.channel.signup') }}">
-                @csrf
-                <label>Shopify store address
-                    <input name="store" required maxlength="100" autocapitalize="none" spellcheck="false" placeholder="yourshop.myshopify.com" value="{{ old('store') }}">
-                </label>
-                @error('store')<small role="alert">{{ $message }}</small>@enderror
-                <small>Sign in at Shopify and choose <strong>Connect my maker profile</strong>.</small>
-                <button class="guide-primary" type="submit">Continue to Shopify</button>
-            </form>
-            <button class="button secondary guide-skip" type="button" data-guide-go="profile" data-connect-shopify data-skip-website>Connect later</button>
-        </section>
-        <form action="{{ route('marketplace.public.apply') }}" method="post" enctype="multipart/form-data" data-maker-form>
+        @if($canConnectShopify)
+            <section data-guide-step="shopify" @if($first !== 'shopify') hidden @endif>
+                @include('marketplace.partials.guide-progress', ['number' => 2, 'back' => 'website'])
+                <h1>Connect Shopify</h1>
+                <form method="post" action="{{ route('marketplace.public.channel.signup') }}">
+                    @csrf
+                    <label>Shopify store address
+                        <input name="store" required maxlength="100" autocapitalize="none" spellcheck="false" placeholder="yourshop.myshopify.com" value="{{ old('store') }}">
+                    </label>
+                    @error('store')<small role="alert">{{ $message }}</small>@enderror
+                    <small>Sign in at Shopify and choose <strong>Connect my maker profile</strong>.</small>
+                    <button class="guide-primary" type="submit">Continue to Shopify</button>
+                </form>
+                <button class="button secondary guide-skip" type="button" data-guide-go="profile" data-connect-shopify data-skip-website>Apply first, then connect</button>
+            </section>
+        @endif
+        <form action="{{ route('marketplace.public.apply') }}" method="post" enctype="multipart/form-data" data-maker-form
+            @if(!$returning && !$preview && empty($shopifyDomain))
+                data-profile-draft="{{ hash_hmac('sha256', 'maker-application:'.$identity->id, config('app.key')) }}"
+            @endif>
             @csrf
             @include('marketplace.applications.onboarding')
             <input type="hidden" name="connect_shopify" value="{{ old('connect_shopify', !empty($shopifyDomain) ? '1' : '0') === '1' ? '1' : '0' }}">
@@ -107,18 +127,21 @@
             @endif
             <section data-guide-step="website">
                 @include('marketplace.partials.guide-progress', ['number' => 2, 'back' => $returning ? 'shops' : null])
-                <h1>Have a shop online?</h1>
-                <button type="button" class="guide-primary guide-shopify" data-guide-go="shopify" data-skip-website data-connect-shopify>
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16l1 14H3L4 7Z"/><path d="M8 9V6a4 4 0 0 1 8 0v3"/></svg>
-                    Connect Shopify
-                </button>
+                <h1>Set up your maker page.</h1>
+                <button type="button" class="guide-primary" data-guide-go="profile" data-skip-website>Enter details by hand</button>
+                @if($canConnectShopify)
+                    <button type="button" class="guide-primary guide-shopify" data-guide-go="shopify" data-skip-website data-connect-shopify>
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16l1 14H3L4 7Z"/><path d="M8 9V6a4 4 0 0 1 8 0v3"/></svg>
+                        Connect Shopify
+                    </button>
+                @endif
                 @if($canConnectSquarespace)
                     <button type="button" class="guide-primary guide-website" data-guide-go="profile" data-skip-website data-connect-squarespace>
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 15l6-6M13 6l1-1a4.24 4.24 0 0 1 6 6l-3 3a4.24 4.24 0 0 1-6 0M11 18l-1 1a4.24 4.24 0 0 1-6-6l3-3a4.24 4.24 0 0 1 6 0"/></svg>
                         Connect Squarespace
                     </button>
                 @endif
-                <small class="guide-sync">Preview products and track inventory.</small>
+                @if(!$canConnectShopify)<small class="guide-sync">Shopify setup is paused. You can connect later.</small>@endif
                 <div class="guide-divider">or</div>
                 <label>Shop website <small>(optional)</small><input name="website" value="{{ old('website') }}" inputmode="url" autocomplete="url" autocapitalize="none" maxlength="1800" placeholder="yourshop.com"></label>
                 <details class="guide-upload" @if($errors->has('file')) open @endif>
@@ -127,7 +150,6 @@
                 </details>
                 <button type="submit" class="guide-primary guide-website" formaction="{{ route('marketplace.public.sell.website') }}" formnovalidate name="permission" value="1">Fill from my website</button>
                 <small>Only copy products you have permission to use.</small>
-                <button type="button" class="button secondary guide-skip" data-guide-go="profile" data-skip-website>Enter details by hand</button>
             </section>
             <section data-guide-step="profile">
                 @include('marketplace.partials.guide-progress', ['number' => 3, 'back' => 'website'])
