@@ -1003,8 +1003,8 @@ it('returns from Shopify to create the first maker before consent and shop confi
     $domain = 'birch.myshopify.com';
     $handle = Str::random(56);
     $link = $host.'/shopify/connect/'.$handle;
-    $this->withSession(['marketplace_identity' => $member->id])->post($host.'/sell/shopify', ['store' => 'Birch'])
-        ->assertRedirect('https://admin.shopify.com/store/birch/oauth/install?client_id='.config('evergrove_channel.client_id'));
+    $this->withSession(['marketplace_identity' => $member->id])->post($host.'/sell/shopify')
+        ->assertRedirect('https://admin.shopify.com/oauth/install?client_id='.config('evergrove_channel.client_id'));
     cache()->put('mm-shopify-handoff:'.hash('sha256', $handle), [
         'domain' => $domain, 'staff' => 'shop-owner', 'prior' => [null, null],
     ], now()->addMinutes(30));
@@ -1035,27 +1035,29 @@ it('keeps manual setup available without sending new makers to a paused Shopify 
     $this->withSession(['marketplace_identity' => $this->owner->id])->get($sell)->assertDontSee('data-profile-draft');
 });
 
-it('starts Shopify from signup without connecting by a typed shop name', function () {
+it('lets Shopify select the store for signup and later setup', function () {
     $host = 'https://marketsandmakers.test';
     config(['evergrove_channel.client_secret' => 'setup-fixture']);
-    $this->get($host.'/sell')->assertOk()->assertSee('Connect Shopify');
+    $this->get($host.'/sell')->assertOk()->assertSee('Connect Shopify')->assertDontSee('name="store"', false);
     $signup = $this->post($host.'/sell', ['name' => 'Birch Workshop', 'city' => 'Easley', 'story' => 'Ceramics',
         'maker_promise' => '1', 'connect_shopify' => '1'])->assertSessionHasNoErrors();
     $maker = Maker::where('name', 'Birch Workshop')->sole();
     $setup = $host.'/maker/'.$maker->id.'/shopify/setup';
     $signup->assertRedirect($setup);
-    $this->get($setup)->assertOk()->assertSee('Continue to Shopify')->assertSee($maker->name);
-    foreach (['birch', 'Birch.myshopify.com', 'https://birch.myshopify.com/'] as $input) {
-        $this->post($setup, ['store' => $input])->assertRedirect('https://admin.shopify.com/store/birch/oauth/install?client_id='.config('evergrove_channel.client_id'));
-    }
-    foreach (['birch.com', 'https://another.test/birch', 'birch/admin', 'birch.myshopify.com.invalid', 'a@b'] as $invalid) {
-        $this->postJson($setup, ['store' => $invalid])->assertUnprocessable();
+    $this->get($setup)->assertOk()->assertSee('Continue to Shopify')->assertSee($maker->name)
+        ->assertDontSee('name="store"', false);
+    $install = 'https://admin.shopify.com/oauth/install?client_id='.config('evergrove_channel.client_id');
+    foreach ([$setup, $host.'/sell/shopify'] as $url) {
+        $this->post($url)->assertRedirect($install);
+        $this->post($url, ['store' => 'other.myshopify.com', 'client_id' => 'other', 'next' => 'https://another.test'])
+            ->assertRedirect($install);
     }
     expect(Operation::where('kind', 'mm_direct_store_install')->exists())->toBeFalse();
     config(['evergrove_channel.client_secret' => null]);
     $this->get($setup)->assertOk()->assertSee('Shopify setup is paused')->assertDontSee('Continue to Shopify')
         ->assertDontSee('finish your application');
-    $this->post($setup, ['store' => 'birch'])->assertSessionHasErrors('store');
+    $this->post($setup)->assertSessionHasErrors('store');
+    $this->post($host.'/sell/shopify')->assertSessionHasErrors('store');
     $this->flushSession()->get($setup)->assertForbidden();
 });
 

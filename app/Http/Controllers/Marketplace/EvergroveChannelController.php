@@ -63,21 +63,17 @@ class EvergroveChannelController extends Controller
     {
         abort_unless($access->identity($request), 403);
 
-        return $this->openShopify($request, $install);
+        return $this->openShopify($install);
     }
 
-    private function openShopify(Request $request, EvergroveChannelInstallation $install)
+    private function openShopify(EvergroveChannelInstallation $install)
     {
         if (! $install->enabled()) {
             return back()->withErrors(['store' => 'Shopify setup is paused. You can connect later.']);
         }
-        $data = $request->validate(['store' => ['required', 'string', 'max:100',
-            'regex:~\A(?:https://)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.myshopify\.com)?/?\z~i']],
-            ['store.regex' => 'Enter the store name or its myshopify.com address.']);
-        $store = \Illuminate\Support\Str::of($data['store'])->lower()->after('https://')->rtrim('/')->before('.myshopify.com');
 
-        // Shopify's signed return and owner consent determine the link. Never bind by typed name.
-        return redirect()->away('https://admin.shopify.com/store/'.$store.'/oauth/install?client_id='.rawurlencode(config('evergrove_channel.client_id')));
+        // Shopify selects the store. Only the verified handoff can identify it to us.
+        return redirect()->away('https://admin.shopify.com/oauth/install?client_id='.rawurlencode(config('evergrove_channel.client_id')));
     }
 
     public function setup(Request $request, int $id, EvergroveChannelInstallation $install, MarketplaceAccess $access, \App\Services\Marketplace\DirectShopifyCatalog $catalog)
@@ -86,7 +82,7 @@ class EvergroveChannelController extends Controller
         $owner = $access->identity($request);
         abort_unless($owner && in_array($maker->status, ['pending', 'approved'], true), 403);
         if ($request->isMethod('post')) {
-            return $this->openShopify($request, $install);
+            return $this->openShopify($install);
         }
         $stores = $catalog->connections($maker, $owner->id)->get();
         $enabled = $install->enabled();

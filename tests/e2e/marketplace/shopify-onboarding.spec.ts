@@ -48,9 +48,7 @@ test('a new maker chooses Shopify, can back out, and must approve the correct st
     const direct = page.locator('[data-guide-step="shopify"]');
     await expect(direct).toBeVisible();
     await expect(direct.locator('form')).toHaveAttribute('action', /\/sell\/shopify$/);
-    const domain = direct.getByLabel('Shopify store address');
-    await expect(domain).toHaveJSProperty('required', true);
-    await domain.fill('river-clay.myshopify.com');
+    await expect(direct.locator('[name=store]')).toHaveCount(0);
     await expect(direct.getByRole('button', {name: 'Continue to Shopify'})).toBeVisible();
     await page.getByRole('button', {name: 'Back', exact: true}).click();
     await page.getByRole('button', {name: 'Enter details by hand'}).click();
@@ -73,10 +71,10 @@ test('a new maker chooses Shopify, can back out, and must approve the correct st
 
     await open('setup');
     await expect(page.getByText(/River Clay/).first()).toBeVisible();
-    const store = page.locator('[name=store]');
-    await store.fill('river-clay.myshopify.com');
-    await expect(page.getByRole('button', {name: 'Continue to Shopify'})).toBeVisible();
-    await expect(page.locator('form:has([name=store])')).toHaveAttribute('action', /\/maker\/\d+\/shopify\/setup$/);
+    await expect(page.locator('[name=store]')).toHaveCount(0);
+    const proceed = page.getByRole('button', {name: 'Continue to Shopify'});
+    await expect(proceed).toBeVisible();
+    await expect(page.locator('form').filter({has: proceed})).toHaveAttribute('action', /\/maker\/\d+\/shopify\/setup$/);
     await open('agreement');
     const agreement = page.locator('form:has([name=data_agreement])');
     await expect(agreement).toContainText('River Clay');

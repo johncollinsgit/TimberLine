@@ -105,11 +105,8 @@
                 <h1>Connect Shopify</h1>
                 <form method="post" action="{{ route('marketplace.public.channel.signup') }}">
                     @csrf
-                    <label>Shopify store address
-                        <input name="store" required maxlength="100" autocapitalize="none" spellcheck="false" placeholder="yourshop.myshopify.com" value="{{ old('store') }}">
-                    </label>
                     @error('store')<small role="alert">{{ $message }}</small>@enderror
-                    <small>Sign in at Shopify and choose <strong>Connect my maker profile</strong>.</small>
+                    <small>Check that you’re in the right store in Shopify. Then open Markets &amp; Makers and choose <strong>Connect my maker profile</strong>.</small>
                     <button class="guide-primary" type="submit">Continue to Shopify</button>
                 </form>
                 <button class="button secondary guide-skip" type="button" data-guide-go="profile" data-connect-shopify data-skip-website>Apply first, then connect</button>
