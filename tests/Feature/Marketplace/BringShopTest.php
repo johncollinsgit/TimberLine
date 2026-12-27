@@ -431,6 +431,19 @@ it('opens the exact connected Shopify catalog and keeps prior choices without ov
     $this->get($urls['studio'])->assertOk()->assertSeeText('Switch to studio.myshopify.com')
         ->assertViewHas('selected', ['48']);
     expect(ChannelVariant::publiclyVisible()->where('channel_installation_id', $link->id)->sole()->variant_id)->toBe('47');
+
+    // Older installations could disappear while leaving a private picker draft behind.
+    $draft = ($this->draft)();
+    $before = $draft->result;
+    $link->delete();
+    $fresh = $this->get($urls['studio'])->assertOk()->assertSeeText('studio cap')
+        ->assertDontSeeText('satellite cap')->assertViewHas('selected', ['47']);
+    expect($draft->fresh()->result)->toBe($before);
+    $input = ['initial_store' => $fresh->viewData('initialStore'), 'revision' => $fresh->viewData('revision'), 'selected' => ['48']];
+    $this->postJson($this->url.'/save', $input)->assertOk();
+    $this->postJson($this->url.'/save', $input)->assertConflict();
+    expect($draft->fresh()->payload['label'])->toBe('studio.myshopify.com')
+        ->and($draft->fresh()->result['selected'])->toBe(['48']);
 });
 
 it('requires maker approval and private review before sharing or withdrawing Shopify variants', function () {

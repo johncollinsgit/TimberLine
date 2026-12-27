@@ -43,7 +43,7 @@
             <summary>{{ $heading }}</summary>
             <form method="post" action="{{ $base }}/preview" enctype="multipart/form-data" class="stack">
                 @csrf
-                <input type="hidden" name="revision" value="{{ $initialStore ? '' : $revision }}">
+                <input type="hidden" name="revision" value="{{ $sourceRevision }}">
                 <input type="hidden" name="source" value="{{ Str::before($source,'-') }}">
                 @if($source === 'website')
                     <p>Preview products from a link. USD prices only.</p>
