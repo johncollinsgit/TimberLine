@@ -1,3 +1,6 @@
+@if(request()->routeIs('marketplace.public.maker.*', 'marketplace.public.organizer.*', 'marketplace.public.applications.*', 'marketplace.public.account.home*'))
+    @include('errors.partials.marketplace-workspace')
+@else
 <!doctype html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
@@ -25,3 +28,4 @@
     </main>
 </body>
 </html>
+@endif

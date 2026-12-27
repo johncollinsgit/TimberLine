@@ -7,6 +7,7 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
 use App\Services\Marketplace\MakerPromise;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MemberHome;
 use App\Services\Marketplace\OrganizerInvites;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
@@ -72,9 +73,10 @@ class FieldController extends Controller
     {
         $writer = new Writer(new ImageRenderer(new RendererStyle(880, 4), new SvgImageBackEnd));
         $image = 'data:image/svg+xml;base64,'.base64_encode($writer->writeString($url));
+        $memberHome = MemberHome::current();
 
-        return response()->view('marketplace.invite', compact('image', 'label', 'url', 'booth', 'organizer'))
-            ->header('X-Marketplace-Card', $booth || $label ? 'personalized' : 'public');
+        return response()->view('marketplace.invite', compact('image', 'label', 'url', 'booth', 'organizer', 'memberHome'))
+            ->header('X-Marketplace-Card', $booth || $label || $memberHome ? 'personalized' : 'public');
     }
 
     public function worker()

@@ -16,7 +16,6 @@ use App\Models\Tenant;
 use App\Models\TenantPaymentAccount;
 use App\Services\Billing\TenantStripeConnectionService;
 use App\Services\Marketplace\MakerStripeOnboarding;
-use App\Services\Marketplace\MakerWorkspaces;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceStripePlatform;
 use Carbon\CarbonInterface;
@@ -456,7 +455,10 @@ it('returns a signed-out maker to the original payout setup after signing in', f
 
     $second = Maker::create(['name' => 'Juniper Studio', 'slug' => 'juniper-studio', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Fixtures']);
     Membership::create(['maker_id' => $second->id, 'identity_id' => $this->owner->id, 'role' => 'owner', 'active' => true]);
-    app(MakerWorkspaces::class)->remember($this->owner->id, $second->id);
+    $choice = $this->post(route('marketplace.public.account.home.save'), ['role' => 'maker', 'maker_id' => $second->id])
+        ->assertRedirect(route('marketplace.public.maker.dashboard', $second->id));
+    $cookie = collect($choice->headers->getCookies())->sole(fn ($cookie) => str_starts_with($cookie->getName(), 'mm_home_'));
+    $this->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
     $this->withSession(['marketplace_identity' => null]);
     $account = route('marketplace.public.account', ['role' => 'maker']);
     $this->get($callback)->assertRedirect($account)->assertHeader('Referrer-Policy', 'no-referrer');

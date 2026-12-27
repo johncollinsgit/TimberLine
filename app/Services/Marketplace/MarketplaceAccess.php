@@ -4,7 +4,6 @@ namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
-use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Setting;
 use App\Models\Marketplace\Store;
@@ -44,9 +43,7 @@ class MarketplaceAccess
 
     public function canUseOrganizerApp(Request $request): bool
     {
-        $identity = $this->identity($request);
-
-        return $identity && MarketOrganizer::where('identity_id', $identity->id)->where('status', 'approved')->exists();
+        return $this->identity($request)?->organizesMarkets() ?? false;
     }
 
     public function canPlanMarketDates(Request $request, Maker $maker): bool

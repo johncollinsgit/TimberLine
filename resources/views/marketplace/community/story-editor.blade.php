@@ -48,7 +48,11 @@
             <a class="studio-btn" href="{{ $back }}">Dashboard</a>
         @else
             <h1>{{ $thanks ? 'Thank a neighbor' : ($writingForShop ? 'New post' : ($past && !$cancelled ? 'Market recap' : 'Market story')) }}</h1>
-            <a class="studio-btn" href="{{ $back }}">{{ $writingForShop ? 'Home' : 'Dashboard' }}</a>
+            @if($writingForShop)
+                <a class="studio-btn" href="{{ \App\Services\Marketplace\MemberHome::current()?->url ?? $back }}" data-member-home>Home</a>
+            @else
+                <a class="studio-btn" href="{{ $back }}">Dashboard</a>
+            @endif
         @endif
     </header>
     @if($past && $cancelled)

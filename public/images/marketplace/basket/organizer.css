@@ -228,7 +228,6 @@ html[data-basket-preview] :is(.mb-organizer, nav.organizer-tools) :focus-visible
     html[data-basket-preview] .mb-organizer .mb-desk-heading { font-size: 1.32rem; }
     html[data-basket-preview] .mb-organizer .mb-desk-heading h2 { font-size: inherit; }
     html[data-basket-preview] .mb-organizer .mb-desk-label { font-size: .68rem; letter-spacing: .07em; }
-    html[data-basket-preview] .mb-market-info .mb-desk-label > span { display: none; }
     html[data-basket-preview] .mb-organizer .mb-date-actions a { padding: .7rem; }
     html[data-basket-preview] .mb-organizer .button.compact { padding-inline: .625rem; font-size: .855rem; }
 }
@@ -249,3 +248,127 @@ html[data-basket-preview] .mb-organizer .event-work.ready .roster-actions {margi
 html[data-basket-preview] .mb-organizer .roster-actions details:not([open]) {padding:0;margin:0;border:0}
 html[data-basket-preview] .mb-organizer .event-work.ready .roster-actions .button {margin:0}
 html[data-basket-preview] .mb-organizer .event-work.ready .roster-actions details[open] {margin-top:4px}
+
+/* The task list spans dates. Details and controls below it belong to one market. */
+html[data-basket-preview] .mb-organizer.event-desk.page-shell { padding-top: clamp(1rem, 2vw, 1.6rem); }
+html[data-basket-preview] .mb-organizer .mb-desk-title { margin-bottom: 1rem; }
+html[data-basket-preview] .mb-organizer .mb-desk-title h1 { font-size: clamp(1.8rem, 3vw, 2.55rem); }
+.mb-organizer .mb-date-filter, .mb-organizer .mb-task-pages { display: flex; align-items: center; gap: .85rem; }
+.mb-organizer .mb-date-all {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--mb-olive);
+    font-weight: 650;
+    font-size: .93rem;
+    text-underline-offset: .24em;
+}
+.mb-organizer-home { display: grid; gap: clamp(1rem, 3vw, 2rem); margin-bottom: 1.25rem; }
+.mb-organizer-home:empty { display: none; }
+.mb-organizer-lead {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border: 1px solid #e4d9c3;
+    border-radius: 1.12rem;
+    background: #faf1df;
+    padding: clamp(1rem, 2vw, 1.6rem) 29% clamp(1rem, 2vw, 1.6rem) clamp(1rem, 2vw, 1.6rem);
+}
+.mb-organizer-lead::before {
+    position: absolute;
+    content: "";
+    z-index: -1;
+    inset: 0 0 0 53%;
+    background: url('/images/marketplace/welcome/market.webp') center right / cover no-repeat;
+    mask-image: linear-gradient(90deg, transparent, #000 65%);
+}
+html[data-basket-preview] .mb-organizer .mb-organizer-lead h2 {
+    font-size: clamp(1.5rem, 2.4vw, 2.12rem);
+    text-wrap: balance;
+}
+html[data-basket-preview] .mb-organizer .mb-organizer-lead p { color: #424c41; font-size: .96rem; margin: .45rem 0 .82rem; }
+.mb-organizer-lead .button { position: relative; }
+.mb-organizer-list { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.mb-organizer-list > .desk-line { padding-bottom: .15rem; font-size: 1.05rem; }
+.mb-organizer-list .mb-task-pages { gap: .17rem; color: var(--desk-muted); font-size: .83rem; }
+.mb-task-pages a {
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    color: var(--mb-olive);
+    text-decoration: none;
+}
+.mb-task-pages a svg { width: 24px; height: 24px; stroke-width: 2.3; }
+.mb-task-pages [rel="prev"] svg { transform: rotate(180deg); }
+.mb-organizer-row {
+    display: grid;
+    align-items: center;
+    grid-template-columns: auto minmax(0,1fr) auto;
+    gap: .78rem;
+    padding: .68rem .12rem;
+    border-top: 1px solid var(--mb-line);
+    color: var(--mb-ink);
+    text-decoration: none;
+    line-height: 1.35;
+}
+.mb-organizer-row strong { font-size: .97rem; }
+.mb-organizer-row em { display: inline-block; color: var(--mb-clay); font: 600 .86rem var(--mb-sans); }
+.mb-organizer-row small { display: flex; flex-wrap: wrap; gap: 0 .62rem; margin-top: .13rem; font-size: .87rem; color: var(--desk-muted); }
+.mb-task-time { display: inline-block; white-space: nowrap; }
+html[data-basket-preview] .mb-organizer .mb-market-hours > span:first-child { color: var(--mb-olive); font-weight: 650; }
+.mb-organizer-row > svg { width: 17px; color: var(--mb-olive); }
+.mb-task-symbol {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: var(--mb-sage);
+    color: var(--mb-olive);
+}
+.mb-organizer #market-tools, .mb-organizer #organizer-tasks { scroll-margin-top: 6rem; }
+html[data-basket-preview] .mb-organizer .mb-desk-heading { margin: 1rem 0 .68rem; }
+html[data-basket-preview] .mb-organizer .mb-date-actions a { padding: .9rem 1rem; }
+@media (hover:hover) {
+    .mb-organizer-row:hover strong, .mb-task-pages a:hover { color: var(--mb-clay); }
+    .mb-organizer-row:hover .mb-task-symbol { background: var(--mb-olive); color: var(--mb-white); }
+}
+@media (min-width: 821px) {
+    .mb-organizer-home.has-tasks { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .mb-organizer-home:not(.has-tasks) .mb-organizer-lead::before { background-position: 40% 45%; }
+}
+@media (min-width: 721px) {
+    html[data-basket-preview] .mb-organizer .mb-selected-market { grid-template-columns: min(22%, 185px) minmax(0,1fr) auto; padding: .8rem 1.25rem .8rem .8rem; }
+    html[data-basket-preview] .mb-organizer .mb-market-image { min-height: 108px; }
+    html[data-basket-preview] .mb-organizer .mb-market-info h2 { font-size: clamp(1.45rem, 2.25vw, 1.93rem); margin-bottom: .22rem; }
+}
+@media (max-width: 720px) {
+    .mb-organizer-home { gap: .72rem; margin-bottom: .8rem; }
+    .mb-organizer-row { gap: .55rem; padding: .62rem 0; }
+    .mb-organizer-row small { font-size: .82rem; }
+    .mb-organizer-row strong { font-size: .92rem; }
+    .mb-task-symbol { height: 32px; width: 32px; }
+    .mb-task-symbol svg { width: 18px; height: 18px; }
+    .mb-organizer-list > .desk-line { font-size: .96rem; }
+    .mb-organizer .mb-date-filter { gap: .75rem; }
+    .mb-organizer-lead { padding-right: 22%; }
+    .mb-organizer-lead::before { left: 60%; background-position: 60% center; mask-image: linear-gradient(90deg, transparent, #0003 32%, #000 86%); }
+    html[data-basket-preview] .mb-organizer .mb-market-image { min-height: 110px; }
+    html[data-basket-preview] .mb-organizer .mb-market-info { padding: .76rem .65rem .76rem 0; }
+    html[data-basket-preview] .mb-organizer .mb-selected-market > a { justify-self: start; margin: 0 0 .7rem; }
+    html[data-basket-preview] .mb-organizer .mb-date-actions a { padding: .65rem; }
+}
+@media (max-width: 430px) {
+    .mb-organizer .mb-date-filter { flex-wrap: wrap; }
+    .mb-organizer .mb-desk-title:has(.mb-date-all) .mb-date-filter { width: 100%; justify-content: space-between; }
+    html[data-basket-preview] .mb-organizer .mb-market-info h2 { font-size: 1.32rem; }
+    html[data-basket-preview] .mb-organizer .mb-desk-heading h2 { font-size: 1.31rem; }
+    html[data-basket-preview] .mb-organizer .mb-desk-label { font-size: .66rem; letter-spacing: .075em; }
+    html[data-basket-preview] .mb-organizer .mb-desk-title .button { padding-inline: .65rem; font-size: .84rem; }
+    html[data-basket-preview] .mb-organizer .mb-date-actions a { gap: .35rem; padding: .6rem .48rem; }
+}

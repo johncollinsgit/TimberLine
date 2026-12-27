@@ -273,7 +273,7 @@ class MemberSession
     {
         // Consume this browser's choice once and carry only the expiry through any second factor.
         $plusUntil = $request->session()->pull(self::MAKER_PLUS_RETURN);
-        if (is_int($plusUntil) && $destination['role'] === 'maker') {
+        if (is_int($plusUntil) && ($destination['role'] ?? 'maker') === 'maker') {
             $destination[self::MAKER_PLUS_RETURN] = $plusUntil;
         }
         $factor = IdentityFactor::find($identity->id);
@@ -296,6 +296,12 @@ class MemberSession
 
     public function signIn(Request $request, Identity $identity, int $version, array $destination): RedirectResponse
     {
+        // Resolve an ordinary return only after every factor has passed. A specified destination wins.
+        $home = null;
+        if (! isset($destination['role'])) {
+            $home = new MemberHome($request, $identity);
+            $destination['role'] = self::shopperIntent($destination) || ! empty($destination['follow_id']) ? 'customer' : $home->role;
+        }
         if ($binding = $destination['social_login'] ?? null) {
             $login = ['provider' => $binding['provider'], 'subject' => $binding['subject']];
             $logins = DB::table('marketplace_social_logins');
@@ -316,7 +322,7 @@ class MemberSession
         $request->session()->put(['marketplace_identity' => $identity->id, 'marketplace_factor_version' => $version,
             'marketplace_authenticated_at' => now()->timestamp]);
 
-        if (! empty($destination['remember_workspace']) && $identity->preferred_workspace === null) {
+        if (! $home && ! empty($destination['remember_workspace']) && $identity->preferred_workspace === null) {
             Identity::whereKey($identity->id)->whereNull('preferred_workspace')->update(['preferred_workspace' => $destination['role']]);
         }
 
@@ -326,7 +332,7 @@ class MemberSession
                 ->update(['identity_id' => $identity->id, 'joined_at' => now()]);
         }
         OrganizerInvites::verified($request, $identity, $destination['role'] ?? '');
-        $next = $this->destination($request, $identity, $destination);
+        $next = $this->destination($request, $identity, $destination, $home);
         if (! empty($destination['password_setup'])) {
             $request->session()->put('marketplace_password_setup', ['id' => $identity->id, 'next' => $next->getTargetUrl(), 'expires' => now()->addMinutes(10)->timestamp]);
 
@@ -336,7 +342,7 @@ class MemberSession
         return $next;
     }
 
-    private function destination(Request $request, Identity $identity, array $destination): RedirectResponse
+    private function destination(Request $request, Identity $identity, array $destination, ?MemberHome $home): RedirectResponse
     {
         $venueIntent = $request->session()->pull('mm_follow_venue');
         $contactIntent = $request->session()->pull('mm_contact_organizer');
@@ -395,8 +401,8 @@ class MemberSession
             return redirect()->route('marketplace.public.organizer.dashboard');
         }
         if ($destination['role'] === 'maker') {
-            $workspaces = app(MakerWorkspaces::class);
-            $shops = $workspaces->owned($identity);
+            $home ??= new MemberHome($request, $identity);
+            $shops = $home->shops;
             if (($payout['expires'] ?? 0) > now()->timestamp && empty($destination['maker'])) {
                 $shop = $shops->where('status', 'approved')->find($payout['maker']);
                 if (! $shop) {
@@ -461,7 +467,7 @@ class MemberSession
                 }
             }
 
-            return redirect()->to($workspaces->home($identity, $shops, $destination['maker'] ?? null));
+            return redirect()->to(app(MakerWorkspaces::class)->home($shops, $home->shop, $destination['maker'] ?? null));
         }
         if ($destination['role'] === 'customer' && ($marketId = self::marketIntent($destination)['market'] ?? null)) {
             $market = Market::where('status', 'published')->whereNull('superseded_by_market_id')
@@ -523,6 +529,10 @@ class MemberSession
         if ($destination['role'] === 'customer' && is_string($venue) && ($venueIntent['expires'] ?? 0) > now()->timestamp
             && ($profile = app(MarketFollows::class)->profile($venue))) {
             return redirect()->to($profile['url'])->with('status', 'You’re signed in. Tap Follow market to save this market.');
+        }
+
+        if ($home && empty($destination['password_setup']) && ! self::shopperIntent($destination)) {
+            return redirect()->to($home->url);
         }
 
         return redirect('/account')->with('status', 'You’re signed in.');

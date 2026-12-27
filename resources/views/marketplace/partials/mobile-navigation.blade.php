@@ -1,9 +1,9 @@
 @php
     $desktopMenu = $desktopMenu ?? false;
     $shorts = request()->is('watch/clips');
-    $menuGuest = ($visitor ?? false) || !session('marketplace_identity');
+    $menuGuest = !isset($memberHome);
     $mainLinks = [
-        ['Home', '/', ['/'], 'home'],
+        ['Home', $homeHref, $menuGuest ? ['/'] : ($memberHome->role === 'market' ? ['organizer'] : []), 'home'],
         ['Shop Local', '/markets', ['markets', 'markets/*'], 'markets'],
         ['Shop Online', '/shop', ['shop', 'shop/*', 'products/*', 'cart', 'checkout/*'], 'shop'],
         [($basketPreview ?? false) ? 'Community' : 'Real Local Stories', '/stories', ['stories'], 'stories'],
@@ -27,7 +27,7 @@
         ['Selling fees', '/seller-fees', []],
         ['Advertise', '/advertising', []],
     ];
-    if ($showOrganizerApp ?? (!$menuGuest && app(\App\Services\Marketplace\MarketplaceAccess::class)->canUseOrganizerApp(request()))) {
+    if ($memberHome?->organizes) {
         array_unshift($business, ['Organizer app', '/organizer/app', ['organizer/app']]);
     }
     $accountLinks = [['My Orders', '/account/orders', ['account/orders']]];
@@ -48,6 +48,11 @@
         </summary>
         <div class="market-phone-menu-links">
             @unless($menuGuest)
+                @if($memberHome->canSwitch())
+                    <a class="menu-switch" data-home-switch href="{{ route('marketplace.public.account.home') }}">
+                        <strong>{{ $memberHome->label }}</strong> Switch
+                    </a>
+                @endif
                 <div class="market-profile-links">
                     <a href="{{ route('marketplace.public.social.me') }}">My profile</a>
                     @if(config('marketplace.customer_posts'))
@@ -58,8 +63,9 @@
             @if($desktopMenu && !($homeSearch ?? false))<strong class="menu-heading">More to explore</strong>
             @else
                 @foreach($mainLinks as [$label, $path, $patterns, $icon])
-                    <a class="menu-destination" href="{{ $marketRoot }}{{ $path }}"
-                        @if($patterns && request()->is(...$patterns)) aria-current="{{ request()->is(ltrim($path,'/') ?: '/') ? 'page' : 'location' }}" @endif>
+                    <a class="menu-destination" href="{{ $icon === 'home' ? $path : $marketRoot.$path }}"
+                        @if($icon === 'home') data-member-home @elseif($icon === 'stories') data-home-community @endif
+                        @if($patterns && request()->is(...$patterns)) aria-current="{{ $icon === 'home' || request()->is(ltrim($path,'/') ?: '/') ? 'page' : 'location' }}" @endif>
                         @if($icon === 'user') @include('marketplace.partials.icon', ['name' => $icon])
                         @else @include('marketplace.partials.header-icon', ['icon' => $icon]) @endif
                         {{ $label }}

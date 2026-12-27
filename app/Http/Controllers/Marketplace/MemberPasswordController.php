@@ -32,7 +32,7 @@ class MemberPasswordController extends Controller
         $maker = isset($input['maker']) ? Maker::where('status', 'approved')->where('slug', $input['maker'])->first() : null;
 
         return $authenticator->locked($identity->id, $factor->version, fn (Identity $member) => $sessions->afterPrimary($request, $member, null, [
-            'role' => $input['role'] ?? $member->returningRole(), 'maker' => $maker?->slug, 'claim_market' => $input['claim_market'] ?? null,
+            'role' => $input['role'] ?? null, 'maker' => $maker?->slug, 'claim_market' => $input['claim_market'] ?? null,
             ...MemberSession::makerClaimIntent($request->only('role', 'claim_maker')),
             ...MemberSession::shopperIntent($request->only(MemberSession::SHOPPER_DESTINATIONS)),
             'action' => $request->input('action') === 'propose' ? 'propose' : null,

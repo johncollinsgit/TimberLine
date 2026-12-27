@@ -31,13 +31,21 @@ The founder’s public Community post uses `format=welcome` and `video_ref=97:1`
 
 ## Workflows
 
-The [Home and Real Local Stories change](home-and-stories.md) gives visitors six
-clear photo choices and a separate social stream for makers and organizers.
-It is a source change until its release is verified; payment activation is separate.
+### Choosing Home
+
+Use **Switch** or [Choose your Home](https://marketsandmakers.com/account/home). Select a shop, Organizer, or Shopper. The logo, Home links and ordinary return sign-in take you there. Community stays available from both dashboards. The public [landing page](home-and-stories.md) and direct links to orders, invitations, search results and Clips still open their own destinations.
+
+The choice lasts up to a year in this browser, separately for each member. Only an explicit switch saves it. A new browser uses the member's valid sign-in preference and asks which shop to use if necessary. **Open once** leaves Home unchanged. `MemberHome` resolves active ownership and approved organizer access on each request. The encrypted, host-only cookie grants no access. Unavailable workspace links preserve the denial and offer a fresh selection or sign-in.
+
+* **Maker** opens the selected shop. Review orders opens its packing list for the relevant market or its open orders. Deadlines, customer replies, setup and unfinished product selection use the underlying records. The seven-day summary belongs to this shop.
+* **Organizer** opens **All events**. Current work and dated deadlines can outrank an earlier event. **View balances** opens that event's unpaid vendor records. **Change date** limits the queue. **All events** clears it. The date on the tool heading identifies the event those tools manage. History remains available through **Past dates**.
+* **Shopper** opens Community. Switching to Shopper leaves shop access and shopping history intact.
+
+For regression coverage run `MemberHomeTest`, `MakerHomeTest`, `MakerBasketDashboardTest`, `OrganizerBasketDashboardTest` and `MarketManagementTest`. Use the marketplace console fixtures in the workspace CI job for `tests/e2e/marketplace/member-home.spec.ts`. Independently exercise two sessions on an isolated installation. Select a maker shop on one and Shopper on the other, open Watch, tap the logo, then switch shops and reopen an order from the first shop. Home must keep the second selection. Put an overdue fee on date 12, clear it, and confirm that the next task opens the right date. Revoke the original memberships and reopen the old actions. Verify the controls and denied states on phone and desktop before release.
 
 | Who | Start here | Boundaries |
 |---|---|---|
-| Customer | Home choices, Real Local Stories, Watch Videos, Shop Online, Shop Local, My Orders | Discover and save before purchasing. Receipts and pickup codes are private. Purchases do not opt a buyer into sponsored offers. |
+| Customer | Community, Watch, Shop Online, Markets, My Orders | Discover and save before purchasing. Receipts and pickup codes are private. Purchases do not opt a buyer into sponsored offers. |
 | Maker | Shop setup at `/maker/{id}/launch`, then Products, Pickup & shipping and Studio | Owner chooses profile only, Shopify, marketplace or both. Choose a method, accept applicable terms, complete its checks, preview and submit. Only HQ verifies. |
 | Organizer | Approved organizer workspace, event details, applications and venue | Directory-only markets can opt out of applications. A maker’s planned visit does not confirm a vendor space or constitute a pickup offer. Staff confirm organizer claims. |
 | Operator | Everbranch HQ, `/marketplace/operations/sellers`, Orders, Watch review, support | Review each seller, proof, unresolved payments, label deficits and content separately. Do not enable commerce to fix a visibility issue. |

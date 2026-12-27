@@ -9,45 +9,20 @@ use Illuminate\Database\Eloquent\Collection;
 class MakerWorkspaces
 {
     /** Include pending shops so their owners can finish their profiles. */
-    public function owned(Identity $identity): Collection
+    public function owned(Identity $identity, bool $withPhotos = false): Collection
     {
         return Maker::whereHas('memberships', fn ($query) => $query
             ->where('identity_id', $identity->id)->where('active', true)->where('role', 'owner'))
-            ->orderBy('name')->orderBy('id')->get();
+            ->orderBy('name')->orderBy('id')
+            ->get($withPhotos ? ['*'] : ['id', 'name', 'slug', 'status']);
     }
 
-    /** A remembered ID is a hint, never proof of permission. */
-    public function last(Identity $identity, Collection $shops): ?Maker
-    {
-        $key = $this->key($identity->id);
-        $id = cache()->get($key);
-        if ($id === null) {
-            return null;
-        }
-        $shop = $shops->find($id);
-        if (! $shop) {
-            cache()->forget($key);
-        }
-
-        return $shop;
-    }
-
-    public function home(Identity $identity, Collection $shops, ?string $requested = null): string
+    public function home(Collection $shops, ?Maker $shop, ?string $requested = null): string
     {
         $selected = $requested ? $shops->first(fn ($shop) => $shop->status === 'approved' && $shop->slug === $requested) : null;
-        $selected ??= $this->last($identity, $shops) ?? ($shops->count() === 1 ? $shops->first() : null);
+        $selected ??= $shop;
 
         return $selected ? route('marketplace.public.maker.dashboard', $selected->id)
             : route($shops->isEmpty() ? 'marketplace.public.sell' : 'marketplace.public.maker.switch');
-    }
-
-    public function remember(int $identityId, int $makerId): void
-    {
-        cache()->forever($this->key($identityId), $makerId);
-    }
-
-    private function key(int $identityId): string
-    {
-        return 'mm-last-shop:'.$identityId;
     }
 }

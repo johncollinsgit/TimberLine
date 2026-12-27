@@ -1,10 +1,12 @@
 @php
     $publicMarket = app(\App\Services\Marketplace\MarketplaceAccess::class)->publicHost(request()->getHost());
+    $memberHome = $publicMarket && !($visitor ?? false) ? ($memberHome ?? \App\Services\Marketplace\MemberHome::current()) : null;
     $showOpening = $publicMarket && !session('marketplace_identity') && !auth()->check()
         && !View::hasSection('body-mode')
         && request()->routeIs('marketplace.public.home', 'marketplace.public.markets', 'marketplace.public.makers', 'marketplace.public.shop', 'marketplace.public.shop.category', 'marketplace.public.stories', 'marketplace.public.our-story')
         && app(\App\Services\Marketplace\OpeningAnnouncement::class)->visible();
     $marketRoot = $publicMarket ? '' : rtrim(route('marketplace.public.home'), '/');
+    $homeHref = $memberHome?->url ?? $marketRoot.'/';
     $guestAccount = request()->routeIs('marketplace.public.account', 'marketplace.public.join*', 'marketplace.public.facebook.email', 'marketplace.public.password.setup') && !isset($identity);
 @endphp
 <!doctype html>
@@ -47,13 +49,14 @@
 @sectionMissing('body-mode')
 @php
     $homeSearch = View::hasSection('home-search');
-    $showOrganizerApp = !($visitor ?? false) && app(\App\Services\Marketplace\MarketplaceAccess::class)->canUseOrganizerApp(request());
+    $homeActive = (!$memberHome && request()->routeIs('marketplace.public.home'))
+        || ($memberHome?->role === 'market' && request()->routeIs('marketplace.public.organizer.dashboard'));
     $noticeCounts = ($visitor ?? false) ? null : app(\App\Services\Marketplace\MarketplaceNotifications::class)->badges(request());
-    $showJoin = ($visitor ?? false) || !session('marketplace_identity');
+    $showJoin = !$memberHome;
     $bagCount = ($visitor ?? false) ? 0 : array_sum(array_column(session('marketplace_cart', []), 'quantity'))
         + collect(session('marketplace_shop_bag', []))->sum(fn ($group) => array_sum($group['items']));
     $primaryPages = [
-        ['Home', '/', 'home', []],
+        ['Home', $homeHref, 'home', []],
         ['Markets', '/markets', 'markets', ['marketplace.public.markets.*']],
         ['Shop', '/shop', 'shop', ['marketplace.public.shop.*', 'marketplace.public.product', 'marketplace.public.cart', 'marketplace.public.checkout.*']],
         ['Watch', '/watch', 'watch', ['marketplace.public.watch.show', 'marketplace.public.watch.live']],
@@ -73,7 +76,7 @@
 <div class="market-masthead{{ request()->routeIs('marketplace.public.sell') ? ' market-masthead-sell' : '' }}">
 <header class="site-header">
     @include('marketplace.partials.mobile-navigation')
-    <a class="wordmark" href="{{ $marketRoot }}/" aria-label="{{ $marketBrand::spoken().' home' }}">
+    <a class="wordmark" href="{{ $homeHref }}" aria-label="{{ $marketBrand::spoken().' home' }}" data-member-home>
         @if($basketPreview ?? false)
             @include('marketplace.partials.basket-wordmark', ['compactLogo' => $socialHome])
         @else
@@ -88,8 +91,9 @@
     @else
     <nav class="market-tabs" aria-label="Main navigation">
         @foreach($primaryPages as [$label, $path, $route, $children])
-            <a href="{{ $marketRoot }}{{ $path }}" @if($route === 'shop') class="market-shop-tab" @endif
-                @if(request()->routeIs('marketplace.public.'.$route)) aria-current="page" @elseif($children && request()->routeIs(...$children)) aria-current="location" @endif>
+            <a href="{{ $route === 'home' ? $path : $marketRoot.$path }}" @if($route === 'shop') class="market-shop-tab" @endif
+                @if($route === 'home') data-member-home @elseif($route === 'stories') data-home-community @endif
+                @if($route === 'home' ? $homeActive : request()->routeIs('marketplace.public.'.$route)) aria-current="page" @elseif($children && request()->routeIs(...$children)) aria-current="location" @endif>
                 @unless($socialHome)@include('marketplace.partials.header-icon', ['icon' => $route])@endunless
                 {{ $label }}
             </a>
@@ -97,6 +101,11 @@
     </nav>
     @endif
     <div class="header-actions">
+        @if($memberHome?->canSwitch())
+            <a class="member-switch" data-home-switch href="{{ route('marketplace.public.account.home') }}" aria-label="Switch role or shop, Home is {{ $memberHome->label }}">
+                <strong>{{ $memberHome->label }}</strong><small>Switch</small>
+            </a>
+        @endif
         @if($homeSearch)
             <a href="{{ $marketRoot }}/account/favorites?view=saved" class="home-bookmark" aria-label="Saved finds" title="Saved finds">
                 <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7"><path d="M5 3h14v18l-7-4-7 4z"/></svg>
@@ -118,6 +127,15 @@
         @include('marketplace.partials.mobile-navigation', ['desktopMenu' => true])
     </div>
 </header>
+@if($memberHome?->canSwitch())
+    <nav class="member-shortcuts" aria-label="Your Home">
+        <a href="{{ $homeHref }}" data-member-home aria-label="Home, {{ $memberHome->label }}">
+            @include('marketplace.partials.header-icon', ['icon' => 'home'])<strong>{{ $memberHome->label }}</strong>
+        </a>
+        <a data-home-switch href="{{ route('marketplace.public.account.home') }}" aria-label="Switch role or shop">Switch</a>
+        <a data-home-community href="{{ route('marketplace.public.stories') }}">Community</a>
+    </nav>
+@endif
 @yield('masthead')
 </div>
 @endif

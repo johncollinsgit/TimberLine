@@ -100,7 +100,7 @@ class CommunityLoginController extends Controller
             $maker = isset($intent['maker']) ? Maker::where('status', 'approved')->where('slug', $intent['maker'])->first() : null;
 
             return $sessions->afterPrimary($request, $identity, null, [
-                'role' => $intent['role'] ?? $identity->returningRole(), 'remember_workspace' => ($intent['entry'] ?? '') === 'signup', 'maker' => $maker?->slug,
+                'role' => $intent['role'] ?? null, 'remember_workspace' => ($intent['entry'] ?? '') === 'signup', 'maker' => $maker?->slug,
                 'claim_market' => $intent['claim_market'] ?? null,
                 ...MemberSession::makerClaimIntent($intent),
                 ...MemberSession::shopperIntent($intent),

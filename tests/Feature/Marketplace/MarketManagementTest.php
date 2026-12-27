@@ -9,6 +9,7 @@ use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\Market;
+use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
@@ -18,6 +19,7 @@ use App\Models\Marketplace\RateAcceptance;
 use App\Models\Marketplace\Statement;
 use App\Models\Marketplace\Store;
 use App\Models\Marketplace\StoreLink;
+use App\Models\Marketplace\VendorAccount;
 use App\Models\Tenant;
 use App\Models\TenantPaymentAccount;
 use App\Models\User;
@@ -1113,4 +1115,54 @@ test('export maker Shopify onboarding browser fixtures', function () {
     }
     $record('collection', $base.'/bring');
     expect(ChannelVariant::where('maker_id', $maker->id)->where('visible', true)->exists())->toBeFalse();
+});
+
+test('one account can return to a chosen shop or an urgent organizer date from Watch', function () {
+    config(['marketplace.basket_design_preview' => true, 'marketplace.profile' => 'markets']);
+    $export = getenv('MARKETPLACE_CONSOLE_FIXTURES') === '1';
+    if ($export) {
+        $this->withVite();
+    }
+    $f = marketAdminFixture();
+    $owner = $f['identity'];
+    $owner->update(['preferred_workspace' => 'maker']);
+    $other = Maker::create(['name' => 'Second shop', 'slug' => 'second-shop', 'status' => 'approved', 'city' => 'Easley', 'story' => 'Ceramics']);
+    $owner->memberships()->create(['maker_id' => $other->id, 'role' => 'owner', 'active' => true]);
+    marketTestSale($f)->update(['status' => 'paid']);
+    foreach (range(1, 12) as $i) {
+        $date = Market::create(['name' => 'Sunday Market', 'slug' => 'sunday-'.$i, 'status' => 'published',
+            'address' => 'Town Square', 'timezone' => 'America/New_York', 'starts_at' => now()->addWeeks($i),
+            'ends_at' => now()->addWeeks($i)->addHours(5), 'created_by' => $f['owner']->id]);
+        MarketOrganizer::create(['market_id' => $date->id, 'identity_id' => $owner->id, 'status' => 'approved', 'requested_name' => $date->name]);
+    }
+    VendorAccount::create(['market_id' => $date->id, 'status' => 'confirmed', 'name' => 'Willow Studio',
+        'fee_cents' => 3000, 'due_on' => now()->subDays(2)->toDateString(), 'booth' => 'B3', 'accepted_at' => now()]);
+    $this->withSession(['marketplace_identity' => $owner->id]);
+    $host = 'https://marketsandmakers.test';
+    $shop = '/maker/'.$f['maker']->id;
+    foreach (['maker' => $shop, 'market' => '/organizer', 'customer' => '/stories'] as $role => $path) {
+        $choice = ['role' => $role] + ($role === 'maker' ? ['maker_id' => $f['maker']->id] : []);
+        $switch = $this->post($host.'/account/home', $choice)->assertRedirect($host.$path);
+        $cookie = collect($switch->headers->getCookies())->sole(fn ($cookie) => str_starts_with($cookie->getName(), 'mm_home_'));
+        $this->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+        $watch = $this->get($host.'/watch')->assertOk()->assertSee('href="'.$host.$path.'"', false);
+        $home = $this->get($host.$path)->assertOk();
+        $task = null;
+        if ($role === 'market') {
+            $home->assertSee('data-market-id="'.$date->id.'" data-task="payments"', false);
+            $task = $this->get($host.'/organizer/markets/'.$date->id.'/vendors?filter=unpaid')->assertOk()->assertSeeText('Willow Studio');
+        } elseif ($role === 'maker') {
+            $home->assertSee('data-maker-next="orders"', false);
+            $task = $this->get($host.$shop.'?tab=orders&open=1')->assertOk()->assertSeeText('MM-REPORT');
+        }
+        if ($export) {
+            $dir = storage_path('framework/testing/marketplace-console');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($dir);
+            file_put_contents($dir.'/home-'.$role.'-watch.html', $watch->getContent());
+            file_put_contents($dir.'/home-'.$role.'.html', $home->getContent());
+            if ($task) {
+                file_put_contents($dir.'/home-'.$role.'-task.html', $task->getContent());
+            }
+        }
+    }
 });

@@ -1,6 +1,6 @@
 <aside class="stories-shortcuts" aria-label="Explore">
     @include('marketplace.partials.community-shoppers')
-    <a href="{{ route('marketplace.public.home') }}">@include('marketplace.partials.header-icon', ['icon'=>'home']) Home</a>
+    <a href="{{ \App\Services\Marketplace\MemberHome::current()?->url ?? route('marketplace.public.home') }}" data-member-home>@include('marketplace.partials.header-icon', ['icon'=>'home']) Home</a>
     <a class="stories-find-people" href="{{ route('marketplace.public.community.people') }}" @if(request()->routeIs('marketplace.public.community.people')) aria-current="page" @endif>
         @include('marketplace.partials.maker-glyph', ['glyph'=>'customers']) Find people
     </a>

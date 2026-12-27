@@ -1,5 +1,5 @@
 @php
-    $market = $home['market'];
+    $market = $home['packingMarket'] ?? $home['market'];
     $approved = $maker->status === 'approved';
     $draft = $maker->status === 'pending';
     $profile = app(\App\Services\Marketplace\MakerProfile::class);
@@ -8,7 +8,7 @@
     $ordersUrl = route('marketplace.public.maker.dashboard', ['id'=>$maker->id, 'tab'=>'orders']);
     $firstProductUrl = route('marketplace.public.maker.dashboard', ['id'=>$maker->id, 'tab'=>'products', 'new'=>1]).'#new-product';
     $editUrl = route('marketplace.public.maker.profile.edit', $maker->id);
-    if ($market) {
+    if ($market && !($basketPreview ?? false)) {
         $covers = app(\App\Services\Marketplace\MarketCovers::class);
         $covers->attach($market->newCollection([$market]));
         $photo = $covers->display($market, 'hero');
@@ -19,7 +19,7 @@
         $start = $market->starts_at->timezone($market->timezone);
         $end = $market->ends_at->timezone($market->timezone);
         $clock = fn ($date) => $date->format($date->minute ? 'g:i A' : 'g A');
-    } else {
+    } elseif (!($basketPreview ?? false)) {
         $photo = ['src'=>($approved ? $profile->coverImage($maker) : null) ?: '/images/marketplace/welcome/maker.webp'];
     }
 @endphp
@@ -98,7 +98,7 @@
         </div>
     @endif
     @endunless
-    @if($approved)
+    @if($approved && !($basketPreview ?? false))
         <div class="mh-pair">
             <section class="mh-card">
                 @if($conversation)
@@ -166,7 +166,7 @@
     @if($approved || $draft)
         @php($owner = app(\App\Services\Marketplace\MarketplaceAccess::class)->identity(request()))
         @if($owner && !app(\App\Services\Marketplace\MakerPromise::class)->signed($owner,$maker))
-            <form class="panel" method="post" action="{{ route('marketplace.public.maker.promise',$maker->id) }}">@csrf
+            <form class="panel mb-maker-promise" method="post" action="{{ route('marketplace.public.maker.promise',$maker->id) }}">@csrf
                 @include('marketplace.partials.maker-promise')
                 <button class="button">Agree and save</button>
             </form>

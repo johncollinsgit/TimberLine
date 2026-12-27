@@ -36,21 +36,18 @@
             <small>@include('marketplace.partials.event-credit')</small>
         @endisset
     </div>
-    <button type="button" class="button compact secondary" popovertarget="mb-choose-date">
-        <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v5m8-5v5M3 11h18M7 16h4"/>
-        </svg>
-        Change date
-    </button>
+    @if(!$dateFilter && !$past)
+        <a class="button compact secondary" href="{{ route('marketplace.public.organizer.dashboard', ['date' => $market->id]) }}">Focus on this date</a>
+    @endif
 </header>
 @includeWhen($shopperRsvps !== null, 'marketplace.partials.organizer-shopper-rsvps')
 <div class="desk-line mb-desk-heading">
-    <h2>{{ $past || $market->hasCancellationNotice ? 'Market records' : 'Run this market' }}</h2>
+    <h2>{{ $past || $market->hasCancellationNotice ? 'Market records' : 'Tools for '.$start->format('M j') }}</h2>
     <button type="button" class="button compact secondary" popovertarget="mb-date-tools">
         @include('marketplace.partials.maker-glyph', ['glyph' => 'more']) More tools
     </button>
 </div>
-<nav class="mb-date-actions" aria-label="Run this date">
+<nav class="mb-date-actions" aria-label="Tools for {{ $market->name }} on {{ $start->format('M j, Y') }}">
     @foreach($actions as [$icon, $title, $statusLine, $url])
         <a href="{{ $url }}">
             <span class="mb-action-icon">
@@ -65,7 +62,7 @@
                     @endswitch
                 </svg>
             </span>
-            <span><strong>{{ $title }}</strong><small>{{ $statusLine }}</small></span>
+            <span><strong>{{ $title }}</strong><small>{{ $countsUnavailable && $icon !== 'messages' ? 'View details' : $statusLine }}</small></span>
         </a>
     @endforeach
 </nav>
@@ -74,14 +71,9 @@
         <div><strong>Market canceled</strong></div>
         <a class="button compact" href="{{ route('marketplace.public.organizer.story', $market->id) }}">Post update</a>
     </div>
-@elseif(!$market->hasCancellationNotice && ($submitted || $published))
+@elseif(!$market->hasCancellationNotice && $past && $published)
     <div class="mb-next-task">
-        @if($submitted)
-            <div><strong>{{ $submitted }} vendor {{ Str::plural('application', $submitted) }}</strong></div>
-            <a class="button compact" href="{{ $applications }}">Review</a>
-        @else
-            <div><strong>{{ $past ? 'Market recap' : 'Market stories' }}</strong></div>
-            <a class="button compact" href="{{ route('marketplace.public.organizer.story', $market->id) }}">{{ $past ? 'Write a recap' : 'New post' }}</a>
-        @endif
+        <div><strong>Market recap</strong></div>
+        <a class="button compact" href="{{ route('marketplace.public.organizer.story', $market->id) }}">Write a recap</a>
     </div>
 @endif

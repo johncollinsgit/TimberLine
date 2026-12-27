@@ -1,9 +1,11 @@
-@php($canOffer = $reviewable && (!$call->capacity || $reserved < $call->capacity))
+@php($hasEvent = isset($response['event'][0], $response['event'][2], $response['event'][3]))
+@php($canOffer = $reviewable && $hasEvent && (!$call->capacity || $reserved < $call->capacity))
 <form id="decision-{{ $shop->id }}" method="post" action="{{ route('marketplace.public.applications.review', [$market->id, $shop->id]) }}">
     @csrf
     <input type="hidden" name="revision" value="{{ $entry->revision }}">
     <input type="hidden" name="queue" value="{{ $queue }}">
     @if($canOffer)<button class="button compact offer-space" name="action" value="offer">Offer a space</button>
+    @elseif($reviewable && !$hasEvent)<p class="review-capacity">Request a revision so the maker can confirm the date and location.</p>
     @elseif($reviewable)<p class="review-capacity">All spaces are held or confirmed.</p>@endif
     <details class="review-panel review-decisions" @if($reviewAction && $reviewAction !== 'score')open @endif>
         <summary>{{ $canOffer ? 'Add a message or see other decisions' : 'Review options' }}</summary>

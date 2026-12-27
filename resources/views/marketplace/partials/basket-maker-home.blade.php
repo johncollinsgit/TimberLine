@@ -1,117 +1,93 @@
 @php
-    // Use the owner's filtered work queue. Keep any other actions immediately below it.
-    $queue = $home['tasks'];
-    $resumeEvent = app(\App\Services\Marketplace\ApplicationHandoff::class)->resume(request(), $maker);
-    $owner = app(\App\Services\Marketplace\MarketplaceAccess::class)->identity(request());
-    $shopify = $owner && ($draft || $approved)
-        ? app(\App\Services\Marketplace\DirectShopifyCatalog::class)->connections($maker, $owner->id)->where('status', 'preview')->first()
-        : null;
-    $shopifyUrl = $shopify ? route('marketplace.public.bring', ['id' => $maker->id, 'store' => $shopify->id]) : null;
-    $upNext = null;
-    if ($approved && $market && $home['pickups']) {
-        $upNext = [$home['pickups'].' '.Str::plural('pickup', $home['pickups']).' to pack',
-            $market->name.' · '.($market->today ? 'Today' : $start->format('D, M j')), 'Review orders', $ordersUrl.'&pack='.$market->id];
-    } elseif ($approved && $home['orders']) {
-        $upNext = [$home['orders'].' open '.Str::plural('order', $home['orders']), null, 'Review orders', $ordersUrl.'&open=1'];
-    } elseif ($resumeEvent && ! ($queue[0]['urgent'] ?? false)) {
-        $queue = array_filter($queue, fn ($task) => $task['url'] !== $resumeEvent['url']);
-        $upNext = [$resumeEvent['label'], $draft ? 'Save a draft while we review your shop.' : null, 'Continue application', $resumeEvent['url']];
-    } elseif ($shopify && ! ($queue[0]['urgent'] ?? false)) {
-        $upNext = [$approved ? 'Review your Shopify products' : 'Choose your Shopify products',
-            $approved ? 'Share only the items you choose.' : 'Your selection stays private during review.',
-            $approved ? 'Review products' : 'Choose products', $shopifyUrl];
-    } elseif ($approved && $queue) {
-        $task = array_shift($queue);
-        $upNext = [$task['label'], null, 'Review details', $task['url']];
-    } elseif ($approved && $conversation) {
-        $upNext = [$home['replies'].' '.Str::plural('conversation', $home['replies']).' awaiting a reply', null, 'Reply', $conversation['url']];
-    } elseif ($market) {
-        $upNext = [$market->today ? 'Market day' : 'Prepare for market', $market->name, 'Market details', route('marketplace.public.markets.show', $market->slug)];
-    } elseif ($approved) {
-        $upNext = ['Find your next market', null, 'Browse events', '?tab=markets'];
-    } elseif ($draft) {
-        $upNext = $home['firstProduct']
-            ? ['Page in review', 'Start with a photo and product details.', 'Add a product', $firstProductUrl]
-            : ['Page in review', 'Finish your shop in private.', 'Edit your page', $editUrl];
-    } else {
-        $upNext = [ucfirst($maker->status), null, 'My account', '/account'];
-    }
+    $next = $home['next'];
     $shopOwner = !request()->attributes->has('studio_maker');
-    $statsUrl = route('marketplace.public.maker.stats', ['id' => $maker->id, 'days' => 7]);
     $inboxUrl = route('marketplace.public.maker.audience', $maker->id);
+    $statsUrl = route('marketplace.public.maker.stats', ['id' => $maker->id, 'days' => 7]);
+    $showWeek = $approved && $shopOwner;
+    $showDates = $home['attending']->isNotEmpty() || $home['applied']->isNotEmpty();
 @endphp
-<header class="mb-maker-line">
+<header class="mb-maker-line mb-maker-title">
     <div>
-        <span class="mb-maker-label">Maker workspace</span>
+        <span class="mb-maker-label">Maker dashboard</span>
         <h1 id="mh-title">{{ $maker->name }}</h1>
     </div>
     @if($approved)
         <div class="mb-maker-actions">
-            <a class="mb-maker-btn outline" href="{{ route('marketplace.public.maker', ['slug' => $maker->slug, 'visitor' => 1]) }}" aria-label="View shop">
+            <a class="mb-maker-btn outline mb-maker-visit" href="{{ route('marketplace.public.maker', ['slug' => $maker->slug, 'visitor' => 1]) }}" aria-label="View shop">
                 @include('marketplace.partials.maker-glyph', ['glyph'=>'eye']) <span>View shop</span>
             </a>
-            <a class="mb-maker-btn" href="{{ route('marketplace.public.maker.update', $maker->id) }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'plus']) New post</a>
+            <a class="mb-maker-btn outline" href="{{ route('marketplace.public.maker.update', $maker->id) }}">
+                @include('marketplace.partials.maker-glyph', ['glyph'=>'pen']) New post
+            </a>
         </div>
+    @elseif($draft)
+        <span class="mb-maker-private">In review</span>
     @endif
 </header>
-@if($approved && $shopOwner)
-    <section class="mb-maker-week" aria-label="Shop activity">
-        <div>
-            <strong>Last 7 days</strong>
-            <a href="{{ $statsUrl }}">View maker stats @include('marketplace.partials.maker-glyph', ['glyph'=>'next'])</a>
-        </div>
-        @foreach([
-            ['Net sales', '$'.number_format($home['stats']['sales']/100, 2), 'fees', $statsUrl],
-            ['Paid orders', number_format($home['stats']['orders']), 'bag', $ordersUrl],
-            ['New follows', number_format($home['stats']['followers']), 'customers', $inboxUrl],
-            ['Messages received', number_format($home['stats']['engagement']), 'audience', $inboxUrl],
-        ] as [$label, $value, $icon, $url])
-            <a href="{{ $url }}">
-                @include('marketplace.partials.maker-glyph', ['glyph'=>$icon])
-                <span>{{ $label }}<strong>{{ $value }}</strong></span>
-            </a>
-        @endforeach
-    </section>
-@endif
 <div class="mb-maker-start">
-    <section class="mb-maker-next">
-        <span class="mb-maker-label">Up next</span>
-        <h2>{{ $upNext[0] }}</h2>
-        @if($upNext[1])<p>{{ $upNext[1] }}</p>@endif
-        <a class="mb-maker-btn" href="{{ $upNext[3] }}">{{ $upNext[2] }}</a>
-    </section>
-    <section class="mb-maker-place">
-        <img src="{{ $photo['src'] }}" alt="" fetchpriority="high" width="480" height="480">
+    <section class="mb-maker-next" aria-labelledby="mb-next-title" data-maker-next="{{ $next['kind'] }}">
+        <img src="/images/marketplace/welcome/{{ $draft ? 'maker' : 'market' }}.webp" alt="" fetchpriority="high" width="960" height="640">
         <div>
-            @if($market)
-                <span class="mb-maker-label">{{ $market->today ? 'Today’s market' : 'Next market' }}</span>
-                <h2><a href="{{ route('marketplace.public.markets.show', $market->slug) }}">{{ $market->name }}</a></h2>
-                <p>{{ $start->isSameDay($end) ? $start->format('M j').' · '.$clock($start).' – '.$clock($end) : $market->dateLabel() }}</p>
-                <p>@if(filled($market->booth)){{ preg_match('/^booth\b/i', $market->booth) ? $market->booth : 'Booth '.$market->booth }} · @endif{{ $market->address }}</p>
-            @else
-                <span class="mb-maker-label">{{ $approved ? 'Your booth' : 'Your shop' }}</span>
-                <h2>{{ $approved ? 'Share your shop' : ($draft ? 'Prepare your shop' : $maker->name) }}</h2>
-                @if($maker->city)<p>{{ $maker->city }}</p>@endif
-            @endif
-            @if($approved)
-                <a class="mb-maker-btn outline" href="{{ route('marketplace.public.booth', $maker->id) }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'qr']) Booth QR</a>
-            @elseif($draft)
-                <a class="mb-maker-btn outline" href="{{ route('marketplace.public.bring', $maker->id) }}">Bring your shop</a>
-            @endif
-            @if(!empty($photo['credit']))<small>{{ $photo['credit'] }}</small>@endif
+            @if($next['note'])<span class="mb-maker-label">{{ $next['note'] }}</span>@endif
+            <h2 id="mb-next-title">{{ $next['title'] }}</h2>
+            @if($next['detail'])<p>{{ $next['detail'] }}</p>@endif
+            <a class="mb-maker-btn" href="{{ $next['url'] }}" tabindex="0">{{ $next['button'] }}</a>
         </div>
     </section>
+    @if($home['secondary'])
+        <nav class="mb-maker-queue" aria-label="More for your shop">
+            @foreach($home['secondary'] as $task)
+                <a href="{{ $task['url'] }}" data-maker-task="{{ $task['kind'] }}" tabindex="0">
+                    @include('marketplace.partials.maker-glyph', ['glyph'=>$task['glyph']])
+                    <span>
+                        {{ $task['kind'] === 'market' ? 'Market details' : $task['title'] }}
+                        @if($task['kind'] === 'market' && $market->id === $home['market']->id && $next['kind'] === 'packing')
+                            @if(filled($market->address))<small>{{ $market->address }}</small>@endif
+                        @elseif($task['detail'])
+                            <small>{{ $task['detail'] }}@if(in_array($task['kind'], ['market', 'deadline']) && $task['note'] !== 'Your markets') · {{ $task['note'] }}@endif</small>
+                        @endif
+                    </span>
+                    @include('marketplace.partials.maker-glyph', ['glyph'=>'next'])
+                </a>
+            @endforeach
+        </nav>
+    @endif
+    @if($showWeek)
+        <section class="mb-maker-week" aria-label="Shop activity">
+            <a class="mb-maker-summary" href="{{ $statsUrl }}" aria-label="View maker stats for the last 7 days">
+                Last 7 days @include('marketplace.partials.maker-glyph', ['glyph'=>'next'])
+            </a>
+            <div>
+                @foreach([
+                    ['Net sales', '$'.number_format($home['stats']['sales']/100, 2), $statsUrl],
+                    ['Paid orders', number_format($home['stats']['orders']), $ordersUrl],
+                    ['New followers', number_format($home['stats']['followers']), $inboxUrl],
+                    ['Messages received', number_format($home['stats']['engagement']), $inboxUrl],
+                ] as [$label, $value, $url])
+                    <a href="{{ $url }}"><span>{{ $label }}</span><strong>{{ $value }}</strong></a>
+                @endforeach
+            </div>
+        </section>
+    @elseif($home['progress'])
+        <section class="mb-maker-week mb-maker-progress" aria-label="Shop setup">
+            @if($next['kind'] === 'setup')
+                <span class="mb-maker-summary">Shop setup</span>
+            @else
+                <a class="mb-maker-summary" href="{{ route('marketplace.public.maker.setup', $maker->id) }}">
+                    Shop setup @include('marketplace.partials.maker-glyph', ['glyph'=>'next'])
+                </a>
+            @endif
+            <div>
+                @foreach($home['progress'] as $label => $value)
+                    <p><span>{{ $label }}</span><strong>{{ $value }}</strong></p>
+                @endforeach
+            </div>
+        </section>
+    @endif
 </div>
-@if($queue)
-    <div class="mh-tasks">
-        @foreach($queue as $task)
-            <a href="{{ $task['url'] }}" @class(['mh-urgent'=>$task['urgent']])>{{ $task['label'] }} @include('marketplace.partials.maker-glyph', ['glyph'=>'next'])</a>
-        @endforeach
-    </div>
-@endif
 @if($approved || $draft)
-    <div @class(['mb-maker-desk' => $approved])>
-        @if($approved) @include('marketplace.partials.maker-schedule') @endif
+    <div @class(['mb-maker-desk', 'mb-maker-with-dates' => $showDates])>
+        @if($showDates) @include('marketplace.partials.maker-schedule') @endif
         <section>
             <div class="mb-maker-line">
                 <h2>Your shop</h2>
@@ -123,38 +99,36 @@
                 @endif
             </div>
             @php
-                $tools = [['orders', 'Products', 'Edit catalog', '?tab=products']];
+                $tools = [['orders', 'Products', '?tab=products'], ['customers', 'Customers', '?tab=customers']];
                 if ($approved) {
-                    $tools[] = ['pin', 'Find events', 'Explore markets', '?tab=markets'];
                     if ($shopOwner) {
-                        $tools[] = ['fees', 'Finances', 'Sales & payouts', '?tab=earnings'];
+                        $tools[] = ['fees', 'Finances', '?tab=earnings'];
+                        $tools[] = ['bag', 'Shopify', route('marketplace.public.selected-catalog', $maker->id)];
+                        $tools[] = ['markets', 'Shop setup', route('marketplace.public.maker.setup', $maker->id)];
                     }
-                    $tools[] = $shopOwner
-                        ? ['star', 'Maker Plus', 'Fees & deadlines', route('marketplace.public.plus.workspace', $maker->id)]
-                        : ['share', 'Advertising', 'Promote your shop', route('marketplace.public.advertising', ['maker'=>$maker->id])];
-                    $tools[] = ['audience', 'Messages', $home['replies'] ? $home['replies'].' awaiting reply' : 'Open inbox', $inboxUrl];
-                    $tools[] = ['markets', 'Studio', 'Manage videos', route('marketplace.public.maker.videos', $maker->id)];
-                } else {
-                    $tools[] = ['markets', 'Shop setup', 'Prepare to sell', route('marketplace.public.maker.setup', $maker->id)];
+                    $tools[] = ['audience', 'Messages', $inboxUrl];
+                } elseif ($shopOwner) {
+                    $tools[] = ['bag', 'Bring your shop', route('marketplace.public.bring', $maker->id)];
                 }
             @endphp
             <nav class="mb-maker-tools" aria-label="Shop shortcuts">
-                @foreach($tools as [$glyph, $title, $detail, $url])
-                    <a href="{{ $url }}">
-                        <span>@include('marketplace.partials.maker-glyph', ['glyph'=>$glyph])</span>
-                        <div><strong>{{ $title }}</strong><small>{{ $detail }}</small></div>
-                    </a>
+                @foreach($tools as [$glyph, $title, $url])
+                    <a href="{{ $url }}">@include('marketplace.partials.maker-glyph', ['glyph'=>$glyph]) {{ $title }}</a>
                 @endforeach
             </nav>
         </section>
     </div>
-    <nav class="mb-maker-extras" aria-label="Shop management">
-        @if($shopify)<a href="{{ $shopifyUrl }}">Shopify products</a>
-        @elseif($approved)<a href="{{ route('marketplace.public.selected-catalog', $maker->id) }}">Shopify</a>
-        @elseif($maker->status === 'pending')<a href="{{ route('marketplace.public.channel.setup', $maker->id) }}">Shopify</a>@endif
-        <a href="?tab=customers">Customers</a>
-        @if($approved && $canPlanMarkets)<a href="?tab=booth-fees">Maker desk</a>@endif
-        @if($approved)<a href="{{ route('marketplace.public.maker.setup', $maker->id) }}">Shop setup</a>@endif
-        @if($approved && $shopOwner)<a href="{{ route('marketplace.public.advertising', ['maker'=>$maker->id]) }}">Advertising</a>@endif
-    </nav>
+    @if($approved)
+        <nav class="mb-maker-extras" aria-label="Shop management">
+            @if($canPlanMarkets)
+                <a href="?tab=booth-fees">Maker desk</a>
+                <a href="{{ route('marketplace.public.plus.workspace', $maker->id) }}">Maker Plus</a>
+            @endif
+            <a href="{{ route('marketplace.public.maker.videos', $maker->id) }}">Studio</a>
+            <a href="{{ route('marketplace.public.advertising', ['maker'=>$maker->id]) }}">Advertising</a>
+            @if(!collect($home['secondary'])->contains('kind', 'booth'))
+                <a href="{{ route('marketplace.public.booth', $maker->id) }}">Booth QR</a>
+            @endif
+        </nav>
+    @endif
 @endif

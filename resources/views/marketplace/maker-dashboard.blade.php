@@ -23,7 +23,13 @@ details[open]>summary>.listing-chevron{transform:rotate(180deg)}
 @section('content')
 @php($canPlanMarkets = app(\App\Services\Marketplace\MarketplaceAccess::class)->canPlanMarketDates(request(), $maker))
 <div class="page-shell" data-maker-section="{{ $tab }}">
-    @if($tab === 'home')
+    @if($tab === 'home' && !empty($home['unavailable']))
+        <section class="panel" role="alert">
+            <h1>{{ $maker->name }}</h1>
+            <p>We couldn’t load your shop activity.</p>
+            <a class="mb-maker-btn" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">Try again</a>
+        </section>
+    @elseif($tab === 'home')
         @include('marketplace.partials.maker-home')
     @elseif($tab === 'more')
         @include('marketplace.partials.maker-more')

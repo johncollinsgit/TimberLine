@@ -14,7 +14,7 @@
 @include('marketplace.tr.theme')
 @stack('head')
 </head><body>
-<header><nav class="wrap"><a href="{{ route('marketplace.public.home') }}"><img src="{{ ($basketPreview ?? false) ? $marketBrand::art('ink.svg') : '/images/marketplace/markets-makers-wordmark.png?v=tent' }}" alt="{{ $marketBrand::name() }}"></a>
+<header><nav class="wrap"><a href="{{ \App\Services\Marketplace\MemberHome::current()?->url ?? route('marketplace.public.home') }}" data-member-home><img src="{{ ($basketPreview ?? false) ? $marketBrand::art('ink.svg') : '/images/marketplace/markets-makers-wordmark.png?v=tent' }}" alt="{{ $marketBrand::name() }}"></a>
 <span class="tagline">Find us between Saturdays</span>
 <a class="homeTR" href="{{ $homeUrl }}">Market home</a>
 @include('marketplace.tr.inbox')

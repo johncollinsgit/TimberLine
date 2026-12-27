@@ -233,8 +233,11 @@ it('finds only contactable makers and opens a composer without sending or identi
     $own = Maker::create(['name' => 'My Firefly', 'slug' => 'own', 'city' => 'Greenville', 'story' => 'Handmade', 'status' => 'approved']);
     Membership::create(['maker_id' => $own->id, 'identity_id' => $this->buyer->id, 'role' => 'owner', 'active' => true]);
     ($this->asMember)($this->buyer)->get($inbox)->assertOk()->assertSee($new)->assertSeeText('New message');
-    $this->get($new.'&q=fiReFly')->assertOk()->assertSeeText('Firefly Prints')->assertSeeText('Follow & message')
-        ->assertDontSeeText($empty->name)->assertDontSeeText($own->name);
+    $results = $this->get($new.'&q=fiReFly')->assertOk()->assertSeeText('Firefly Prints')->assertSeeText('Follow & message');
+    // The active shop also appears in the member switcher, outside the recipient list.
+    expect($results->viewData('makers')->pluck('id')->all())->toBe([$this->shop->id])
+        ->and(Str::between($results->getContent(), '<section class="chat-list">', '</section>'))
+        ->toContain($this->shop->name)->not->toContain($empty->name, $own->name);
     $this->get($new.'&q=pottery')->assertSeeText('No available makers match that name.');
     $this->get($new.'&q[]=bad')->assertSessionHasErrors('q');
     $this->assertDatabaseCount('marketplace_maker_follows', 0);

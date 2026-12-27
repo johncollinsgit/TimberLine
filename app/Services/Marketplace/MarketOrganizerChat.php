@@ -68,6 +68,20 @@ final class MarketOrganizerChat
             ->select('id');
     }
 
+    /** Count only questions still addressed to this reader. Never read message bodies or mark mail as seen. */
+    public function unreadForOrganizer(Identity $reader, Collection $dateIds): Collection
+    {
+        $unread = DB::table('marketplace_customer_notifications')->where('identity_id', $reader->id)
+            ->where('kind', 'market_question')->whereNull('read_at')->groupBy('subject_id')
+            ->selectRaw('subject_id as thread_id, count(*) as unread_count');
+
+        return self::visible($reader)->whereIn('subject_id', $dateIds)->where('kind', '!=', self::shopperKey($reader))
+            ->joinSub($unread, 'mail', 'mail.thread_id', '=', 'marketplace_operations.id')
+            ->get(['id', 'subject_id', 'payload', 'mail.unread_count'])
+            ->filter(fn ($thread) => in_array($reader->id, $thread->payload['team'] ?? [], true))
+            ->groupBy('subject_id')->map(fn ($threads) => $threads->sum('unread_count'));
+    }
+
     public function inbox(Identity $reader, ?int $date = null): array
     {
         $filter = $date ? self::dates()->whereIn('id', self::grants($reader)->select('market_id'))->findOrFail($date) : null;
