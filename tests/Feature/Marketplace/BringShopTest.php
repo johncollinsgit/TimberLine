@@ -399,6 +399,29 @@ it('keeps connected products private until selected and puts the right store fir
     $this->get($url)->assertOk()->assertSeeText('Switch to ash-holiday.myshopify.com')->assertSeeText('Ash bowl');
 });
 
+it('resumes only the signed-in owner’s Shopify picker in a fresh browser', function () {
+    $this->maker->update(['status' => 'approved']);
+    $install = Operation::create(['kind' => 'mm_direct_store_install', 'subject_id' => $this->maker->id,
+        'uuid' => Str::uuid(), 'status' => 'connected', 'payload' => ['domain' => 'studio.myshopify.com']]);
+    $login = 'https://marketsandmakers.test/account';
+    $path = $this->url.'?store='.$install->id;
+    $credentials = ['role' => 'maker', 'email' => $this->owner->email, 'password' => 'picker-test-password'];
+    \App\Models\Marketplace\IdentityFactor::create(['identity_id' => $this->owner->id, 'version' => 1,
+        'password_hash' => \Illuminate\Support\Facades\Hash::make($credentials['password'])]);
+    $this->flushSession();
+    $this->get($path.'&next=https://example.com')->assertRedirect($login.'?role=maker');
+    $this->post($login.'/password', $credentials)->assertRedirect($path)->assertSessionMissing('mm_shopify_picker');
+    $this->flushSession();
+    $this->get($path)->assertRedirect();
+    $this->travel(16)->minutes();
+    $this->post($login.'/password', $credentials)->assertRedirect('https://marketsandmakers.test/maker/'.$this->maker->id);
+    $this->flushSession();
+    $this->get($path)->assertRedirect();
+    Membership::where('identity_id', $this->owner->id)->update(['active' => false]);
+    $this->post($login.'/password', $credentials)->assertRedirect('https://marketsandmakers.test/sell');
+    $this->get($path)->assertForbidden();
+});
+
 it('opens the exact connected Shopify catalog and keeps prior choices without overwriting a saved draft', function () {
     $this->maker->update(['status' => 'approved']);
     foreach (['studio', 'satellite'] as $name) {

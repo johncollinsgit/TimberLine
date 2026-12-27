@@ -159,6 +159,14 @@ class BringShopController extends Controller
 
     public function show(Request $request, int $id)
     {
+        // Shopify opens the picker in a new tab, which may have no maker session.
+        $store = filter_var($request->query('store'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($store && ! $request->expectsJson() && ! $request->attributes->has('studio_maker') && ! $this->access->identity($request)) {
+            $request->session()->put('mm_shopify_picker', ['maker' => $id, 'store' => $store, 'expires' => now()->addMinutes(15)->timestamp]);
+
+            return redirect()->route('marketplace.public.account', ['role' => 'maker'])
+                ->with('status', 'Sign in to choose products from your Shopify store.')->header('Cache-Control', 'private, no-store');
+        }
         $maker = $this->owner($request, $id);
         $record = $this->draft($maker);
         $stores = $this->shopify->connections($maker, $this->access->identity($request)->id)->get();
