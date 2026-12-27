@@ -2,8 +2,8 @@
 
 ### Maker signup and inventory preview
 
-Choose **Connect Shopify** during signup, enter the shop address and continue in Shopify Admin.
-The address only opens Admin. The signed channel handoff, named maker, data agreement and Shopify confirmation authorize the connection.
+Choose **Connect Shopify** during signup and continue to Shopify Admin to select the store.
+Signup and maker setup both open Shopify’s managed installation flow without collecting a shop domain. The signed channel handoff, named maker, data agreement and Shopify confirmation authorize the connection.
 Shopify limits the picker to products published to this sales channel. If the list is empty, check Publishing in Shopify first.
 A pending owner sees the current options directly when choosing products. Opening the picker does not replace any existing draft.
 A first edit saves privately and later edits check the draft revision. An approved owner must still review and explicitly share the selection.
