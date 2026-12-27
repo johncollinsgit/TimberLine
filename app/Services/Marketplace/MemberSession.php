@@ -340,6 +340,7 @@ class MemberSession
     {
         $venueIntent = $request->session()->pull('mm_follow_venue');
         $contactIntent = $request->session()->pull('mm_contact_organizer');
+        $picker = $request->session()->pull('mm_shopify_picker');
         $application = $request->session()->pull('mm_application_return');
         $payout = $request->session()->pull(self::PAYOUT_RETURN);
         $orders = $request->session()->pull(self::MAKER_ORDERS_RETURN);
@@ -448,6 +449,16 @@ class MemberSession
             if (($destination[self::MAKER_PLUS_RETURN] ?? 0) > now()->timestamp && empty($destination['maker'])
                 && empty($destination['follow_id']) && ! self::shopperIntent($destination) && ! $request->session()->has('url.intended')) {
                 return redirect()->route('marketplace.public.plus.entry')->header('Cache-Control', 'private, no-store');
+            }
+
+            // Only resume a live connection owned by this member. Never accept a return URL.
+            if (($picker['expires'] ?? 0) > now()->timestamp && empty($destination['maker']) && empty($destination['follow_id'])
+                && ! self::marketIntent($destination) && ! $request->session()->has('url.intended')) {
+                $shop = $shops->whereIn('status', ['approved', 'pending'])->find($picker['maker']);
+                if ($shop && app(DirectShopifyCatalog::class)->connections($shop, $identity->id)->whereKey($picker['store'])->exists()) {
+                    return redirect()->route('marketplace.public.bring', ['id' => $shop->id, 'store' => $picker['store']])
+                        ->header('Cache-Control', 'private, no-store');
+                }
             }
 
             return redirect()->to($workspaces->home($identity, $shops, $destination['maker'] ?? null));

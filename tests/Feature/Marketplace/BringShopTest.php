@@ -399,6 +399,76 @@ it('keeps connected products private until selected and puts the right store fir
     $this->get($url)->assertOk()->assertSeeText('Switch to ash-holiday.myshopify.com')->assertSeeText('Ash bowl');
 });
 
+it('resumes only the signed-in owner’s Shopify picker in a fresh browser', function () {
+    $this->maker->update(['status' => 'approved']);
+    $install = Operation::create(['kind' => 'mm_direct_store_install', 'subject_id' => $this->maker->id,
+        'uuid' => Str::uuid(), 'status' => 'connected', 'payload' => ['domain' => 'studio.myshopify.com']]);
+    $login = 'https://marketsandmakers.test/account';
+    $path = $this->url.'?store='.$install->id;
+    $credentials = ['role' => 'maker', 'email' => $this->owner->email, 'password' => 'picker-test-password'];
+    \App\Models\Marketplace\IdentityFactor::create(['identity_id' => $this->owner->id, 'version' => 1,
+        'password_hash' => \Illuminate\Support\Facades\Hash::make($credentials['password'])]);
+    $this->flushSession();
+    $this->get($path.'&next=https://example.com')->assertRedirect($login.'?role=maker');
+    $this->post($login.'/password', $credentials)->assertRedirect($path)->assertSessionMissing('mm_shopify_picker');
+    $this->flushSession();
+    $this->get($path)->assertRedirect();
+    $this->travel(16)->minutes();
+    $this->post($login.'/password', $credentials)->assertRedirect('https://marketsandmakers.test/maker/'.$this->maker->id);
+    $this->flushSession();
+    $this->get($path)->assertRedirect();
+    Membership::where('identity_id', $this->owner->id)->update(['active' => false]);
+    $this->post($login.'/password', $credentials)->assertRedirect('https://marketsandmakers.test/sell');
+    $this->get($path)->assertForbidden();
+});
+
+it('opens the exact connected Shopify catalog and keeps prior choices without overwriting a saved draft', function () {
+    $this->maker->update(['status' => 'approved']);
+    foreach (['studio', 'satellite'] as $name) {
+        $domain = $name.'.myshopify.com';
+        $receipt = \App\Services\Marketplace\ChannelAgreement::accept($this->maker, $this->owner->id, $domain, [
+            'agreement_store' => $domain, 'agreement_digest' => \App\Services\Marketplace\ChannelAgreement::digest(),
+            'data_agreement' => '1'], [], true);
+        $link = Operation::create(['kind' => 'mm_direct_store_install', 'subject_id' => $this->maker->id,
+            'uuid' => Str::uuid(), 'status' => 'connected', 'payload' => [...$receipt, 'domain' => $domain,
+                'owner_id' => $this->owner->id, 'maker_id' => $this->maker->id, 'installed_at' => now()->timestamp]]);
+        $urls[$name] = $this->url.'?store='.$link->id;
+        foreach (['47', '48'] as $variant) {
+            ChannelVariant::create(['maker_id' => $this->maker->id, 'channel_installation_id' => $link->id,
+                'shop_domain' => $domain, 'product_id' => '9', 'variant_id' => $variant, 'title' => $name.' cap',
+                'visible' => $variant === '47', 'checked_at' => now(),
+                'snapshot' => ['price_cents' => 1500, 'option' => 'Size '.$variant, 'available' => true]]);
+        }
+    }
+    $picker = $this->get($urls['satellite'])->assertOk()->assertSeeText('satellite cap')
+        ->assertDontSeeText('studio cap')->assertViewHas('selected', ['47']);
+    expect(Operation::where('kind', 'mm_bring_draft')->exists())->toBeFalse();
+    $original = $link->payload;
+    $link->update(['payload' => [...$original, 'agreement_digest' => 'expired']]);
+    $this->get($urls['satellite'])->assertOk()->assertDontSeeText('satellite cap');
+    $this->postJson($this->url.'/save', ['revision' => $picker->viewData('revision'),
+        'initial_store' => $link->id, 'selected' => ['48']])->assertConflict();
+    $link->update(['payload' => $original]);
+    $this->postJson($this->url.'/save', ['revision' => $picker->viewData('revision'),
+        'initial_store' => $link->id, 'selected' => ['48']])->assertOk();
+    $this->get($urls['studio'])->assertOk()->assertSeeText('Switch to studio.myshopify.com')
+        ->assertViewHas('selected', ['48']);
+    expect(ChannelVariant::publiclyVisible()->where('channel_installation_id', $link->id)->sole()->variant_id)->toBe('47');
+
+    // Older installations could disappear while leaving a private picker draft behind.
+    $draft = ($this->draft)();
+    $before = $draft->result;
+    $link->delete();
+    $fresh = $this->get($urls['studio'])->assertOk()->assertSeeText('studio cap')
+        ->assertDontSeeText('satellite cap')->assertViewHas('selected', ['47']);
+    expect($draft->fresh()->result)->toBe($before);
+    $input = ['initial_store' => $fresh->viewData('initialStore'), 'revision' => $fresh->viewData('revision'), 'selected' => ['48']];
+    $this->postJson($this->url.'/save', $input)->assertOk();
+    $this->postJson($this->url.'/save', $input)->assertConflict();
+    expect($draft->fresh()->payload['label'])->toBe('studio.myshopify.com')
+        ->and($draft->fresh()->result['selected'])->toBe(['48']);
+});
+
 it('requires maker approval and private review before sharing or withdrawing Shopify variants', function () {
     $url = $this->url;
     $domain = 'ash-studio.myshopify.com';

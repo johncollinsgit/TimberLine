@@ -57,10 +57,11 @@ beforeEach(function () {
         }
         $data = match ($request['query']) {
             EvergroveChannelInstallation::PUBLISHED => $request['variables']['id'] === 'gid://shopify/Publication/123' ? [
+                'shop' => ['id' => $this->state->resultShop ?? 'gid://shopify/Shop/1111', 'myshopifyDomain' => $this->state->resultDomain ?? $this->shop],
                 'publishedProductsCount' => ['count' => $this->state->productCount ?? 7, 'precision' => 'EXACT'],
                 'publication' => ['id' => $this->state->publicationId ?? $request['variables']['id'], 'products' => [
-                    'nodes' => $this->state->nodes ?? [['legacyResourceId' => '501'], ['legacyResourceId' => '502']],
-                    'pageInfo' => ['hasNextPage' => ! $request['variables']['after'], 'endCursor' => 'page-two'],
+                    'nodes' => $this->state->nodes ?? [['legacyResourceId' => '501', 'title' => 'Mug'], ['legacyResourceId' => '502', 'title' => 'Bowl']],
+                    'pageInfo' => ['hasNextPage' => $this->state->hasNextPage ?? ! $request['variables']['after'], 'endCursor' => 'page-two'],
                 ]],
             ] : [],
             \App\Services\Marketplace\DirectShopifyCatalog::OPTIONS => ['product' => $this->state->pages[$request['variables']['after']]],
@@ -809,6 +810,63 @@ test('a signed Shopify return can recover an expired request only for its origin
     expect($install->makerStatus($this->maker, $this->store))->toBe('connected');
 });
 
+test('the signed channel lists the current Shopify publication before sharing and never fills it from a different shop', function () {
+    \Illuminate\Support\Facades\Queue::fake();
+    $token = mmHostedSession($this->shop);
+    $auth = ['Authorization' => 'Bearer '.$token];
+    $this->install->prepareDirect($this->install->startFromShopify($token), $this->maker, $this->signer->id, $this->consent);
+    $panel = $this->postJson($this->url.'/connect', [], $auth)->assertOk()->json('panel');
+    $id = $this->install->settings($this->shop)['installation_id'];
+    expect($panel)->toContain('/maker/'.$this->maker->id.'/bring?store='.$id, 'id="published-products"')
+        ->not->toContain('View my shop', '?section=products');
+    expect(EvergroveChannelInstallation::PUBLISHED)->toContain('legacyResourceId title');
+
+    $other = Operation::create(['uuid' => Str::uuid(), 'kind' => 'mm_direct_store_install',
+        'status' => 'connected', 'subject_id' => $this->maker->id, 'payload' => ['domain' => 'unrelated.myshopify.com']]);
+    $row = ['maker_id' => $this->maker->id, 'product_id' => '501', 'variant_id' => '901',
+        'checked_at' => now(), 'snapshot' => ['option' => 'Small', 'price_cents' => 2000]];
+    \App\Models\Marketplace\ChannelVariant::create($row + ['title' => 'Old sample', 'visible' => true,
+        'channel_installation_id' => $other->id, 'shop_domain' => 'unrelated.myshopify.com']);
+    $this->state->nodes = [['legacyResourceId' => '501', 'title' => 'Canvas cap']];
+    $this->state->productCount = 1;
+    $this->state->hasNextPage = false;
+    // The fake connection job never runs its worker's unique-lock cleanup.
+    app(\Illuminate\Bus\UniqueLock::class)->release(new \App\Jobs\SyncDirectShopifyCatalog($id));
+    \Illuminate\Support\Facades\Queue::fake();
+    $read = fn () => $this->postJson($this->url.'/publication', [], $auth);
+    $read()->assertOk()->assertJsonPath('products', [['id' => '501', 'title' => 'Canvas cap', 'state' => 'syncing']])
+        ->assertJsonPath('visible', 0)->assertDontSee('Old sample')->assertDontSee('fixture-admin');
+    $read()->assertOk();
+    \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\SyncDirectShopifyCatalog::class, 1);
+    \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\SyncDirectShopifyCatalog::class, fn ($job) => $job->installationId === $id);
+    $this->state->published = [[...$this->state->nodes[0], 'id' => 'gid://shopify/Product/501', 'status' => 'ACTIVE',
+        'publishedOnPublication' => true, 'variants' => ['nodes' => [['legacyResourceId' => '901', 'title' => 'Small',
+            'sellableOnlineQuantity' => 4, 'price' => '20.00', 'availableForSale' => true]], 'pageInfo' => ['hasNextPage' => false]]]];
+    $catalog = app(\App\Services\Marketplace\DirectShopifyCatalog::class);
+    $job = new \App\Jobs\SyncDirectShopifyCatalog($id);
+    $job->handle($catalog);
+    $cap = \App\Models\Marketplace\ChannelVariant::where('channel_installation_id', $id)->sole();
+    $read()->assertOk()->assertJsonPath('products.0.state', 'private')->assertJsonPath('visible', 0);
+    expect($cap->fresh()->visible)->toBeFalse();
+    $catalog->share(Operation::findOrFail($id), ['include' => ['901'], 'exclude' => [], 'future' => false]);
+    $read()->assertOk()->assertJsonPath('products.0.state', 'shared')->assertJsonPath('visible', 1)
+        ->assertJsonPath('products.0.selection', (string) $cap->id);
+    $this->state->nodes[0]['title'] = 'Updated cap';
+    $read()->assertOk()->assertJsonPath('products.0.title', 'Updated cap')->assertJsonPath('products.0.state', 'syncing');
+    $this->state->nodes = [];
+    $this->state->productCount = 0;
+    $read()->assertOk()->assertJsonPath('products', [])->assertJsonPath('visible', 0);
+    $this->state->published = [];
+    $job->handle($catalog);
+    expect($cap->fresh()->visible)->toBeFalse()
+        ->and(\App\Models\Marketplace\ChannelVariant::publiclyVisible()->sole()->shop_domain)->toBe('unrelated.myshopify.com');
+    $this->state->resultShop = 'gid://shopify/Shop/99';
+    $read()->assertStatus(503);
+    unset($this->state->resultShop);
+    $this->state->resultDomain = 'unrelated.myshopify.com';
+    $read()->assertStatus(503);
+});
+
 test('embedded channel sends the connected owner to the right shop with authenticated publishing data and separate checkout', function () {
     config(['evergrove_channel.handle' => 'markets-makers-1', 'evergrove_channel.app_id' => '461063225345', 'evergrove_channel.paid_enabled' => false]);
     $this->maker->update(['private_details' => ['retail_fee_benefit' => ['verified_by' => 1, 'expires_at' => now()->addMonth()->toIso8601String()]]]);
@@ -828,12 +886,14 @@ test('embedded channel sends the connected owner to the right shop with authenti
     $this->postJson($this->url.'/publication')->assertUnauthorized();
     $this->get($home)->assertOk()->assertSee('Bulk edit published products')->assertSee('?tab=agreements')->assertSee('Terms and conditions');
     $this->postJson($this->url.'/publication', [], $auth)->assertOk()->assertExactJson([
-        'count' => 7, 'exact' => true, 'size' => 2, 'next' => 'page-two',
+        'count' => 7, 'exact' => true, 'size' => 2, 'next' => 'page-two', 'visible' => 0,
+        'products' => [['id' => '501', 'title' => 'Mug', 'state' => 'private'], ['id' => '502', 'title' => 'Bowl', 'state' => 'private']],
         'editor' => 'https://admin.shopify.com/store/channel-fixture/bulk/product?resource_name=Product&edit=status%2Csales_channels%2Cvariants.price&return_to=%2Fstore%2Fchannel-fixture%2Fproducts&ids=501%2C502',
     ]);
-    $this->state->nodes = [['legacyResourceId' => '680']];
+    $this->state->nodes = [['legacyResourceId' => '680', 'title' => 'Second page']];
     $this->postJson($this->url.'/publication', ['after' => 'page-two'], $auth)->assertOk()
-        ->assertJsonPath('next', null)->assertJsonPath('size', 1)->assertJsonPath('editor', fn ($url) => str_ends_with($url, '&ids=680'));
+        ->assertJsonPath('next', null)->assertJsonPath('size', 1)->assertJsonPath('products.0.title', 'Second page')
+        ->assertJsonPath('editor', fn ($url) => str_ends_with($url, '&ids=680'));
     $this->postJson($this->url.'/publication', ['after' => ['invalid']], $auth)->assertUnprocessable();
     $this->state->nodes = [['legacyResourceId' => '1&ids=222']];
     $this->postJson($this->url.'/publication', [], $auth)->assertStatus(503);

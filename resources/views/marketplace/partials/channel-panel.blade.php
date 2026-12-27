@@ -3,6 +3,7 @@
     $market = 'https://'.(config('marketplace.host') ?: 'marketsandmakers.com');
     $workspace = $profile ? $market.'/maker/'.$profile['id'] : $market.'/account';
     $connected = $state === 'connected' && $profile;
+    $pickerUrl = $workspace.($direct ? '/bring'.(!empty($storeId) ? '?store='.$storeId : '') : '/store-catalog');
 @endphp
 <s-section heading="Markets &amp; Makers account">
     <s-stack direction="inline" gap="base" alignItems="center">
@@ -38,7 +39,9 @@
             <s-banner tone="info">Maker approved · {{ $checkoutSelected ? 'Check individual products for checkout availability.' : 'Checkout is off. '.($visible ? 'Review seller setup to continue.' : 'Choose a product to get started.') }}</s-banner>
         @endif
         <s-stack direction="inline" gap="base">
-            <s-button href="{{ $market }}/makers/{{ $profile['slug'] }}?section=products&amp;visitor=1" target="_blank">View my shop</s-button>
+            @if(!$direct || $visible)
+                <s-button id="public-shop" href="{{ $market }}/makers/{{ $profile['slug'] }}?section=products&amp;visitor=1" target="_blank">View my shop</s-button>
+            @endif
             @if(!empty($disconnectUrl))
                 <s-button href="{{ $disconnectUrl }}" target="_blank">Disconnect maker account</s-button>
             @endif
@@ -92,20 +95,19 @@
     <s-grid gridTemplateColumns="@container (inline-size > 600px) 'minmax(12rem, 1fr) minmax(0, 2fr)', 1fr" gap="large">
         <s-stack gap="small">
             <s-heading>Products</s-heading>
-            <s-paragraph color="subdued">{{ $direct ? 'Publish products to Markets & Makers in Shopify, then choose the options to share.' : 'Check the products you want on your maker page. Publish them to this channel in Shopify for checkout.' }}</s-paragraph>
+            <s-paragraph color="subdued">{{ $direct ? 'Shopify sends products here when you publish them to this channel. Choose which options to share on your public maker page.' : 'Check the products you want on your maker page. Publish them to this channel in Shopify for checkout.' }}</s-paragraph>
         </s-stack>
         <s-section heading="Publishing">
             <div class="content">
                 <div class="measure"><span>Published to this channel</span><strong id="published" role="status">Checking…</strong></div>
-                <div class="measure"><span>Visible on your page</span><strong>{{ $visible }}</strong></div>
+                <div class="measure"><span>Shared from this store</span><strong id="shared-count">{{ $visible }}</strong></div>
                 <div id="publish-error" hidden>
                     <s-banner tone="warning">Couldn’t load published products. Check this channel in Shopify Products.</s-banner>
-                    <s-button id="refresh">Check again</s-button>
                 </div>
                 <s-banner id="no-products" tone="info" hidden>To publish your first product, select Markets &amp; Makers in the product’s sales channels and save.</s-banner>
-                @if(!$visible)
-                    <s-banner id="none-visible" tone="info" hidden>Nothing is visible to shoppers yet. Choose products for your maker page, then check seller setup.</s-banner>
-                @endif
+                <s-banner id="none-visible" tone="info" hidden>Choose products and confirm sharing to show them on your maker page.</s-banner>
+                <ul id="published-products" hidden data-shop="{{ $market }}/shop/store/" aria-label="Products published from this Shopify store"></ul>
+                <s-banner id="waiting-for-sync" tone="info" hidden>We’re updating product options from Shopify. Refresh in a moment to check again.</s-banner>
                 @if(!empty($publishingIssues))
                     <s-banner tone="warning">
                         {{ $publishingIssueCount === 1 ? '1 product needs attention' : $publishingIssueCount.' products need attention' }}
@@ -123,7 +125,8 @@
                     <s-banner tone="info">Shopify hasn’t confirmed all product updates. We’ll retry at the next catalog sync.</s-banner>
                 @endif
                 <s-stack direction="inline" gap="small">
-                    <s-button variant="primary" href="{{ $workspace.($direct ? '/bring' : '/store-catalog') }}" target="_blank">Choose products</s-button>
+                    <s-button variant="primary" href="{{ $pickerUrl }}" target="_blank">Choose products</s-button>
+                    <s-button id="refresh">Refresh products</s-button>
                     <span hidden><s-button id="bulk-edit" target="_blank">Bulk edit published products</s-button></span>
                     <span hidden><s-button id="next-page">Next products</s-button></span>
                     <span hidden><s-button id="first-page">First products</s-button></span>

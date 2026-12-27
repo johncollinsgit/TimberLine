@@ -27,10 +27,14 @@
         s-banner[tone=info]:not(:defined){background:#eef4f9}
         s-section,s-query-container{display:block}
         s-grid:not(:defined){display:grid;gap:16px}
-        .content{display:grid;gap:12px}
+        .content{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
         .content p{margin-bottom:0}
         .measure{font-size:15px;padding:10px 0;border-bottom:1px solid #e5eae6}
         .measure strong{font-size:17px}
+        #published-products{list-style:none;margin:0;padding:0;max-height:260px;overflow-y:auto}
+        #published-products li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;padding:9px 3px;border-bottom:1px solid #e5eae6}
+        #published-products li>span:first-child{flex:1 1 155px;font-weight:550}
+        #published-products li>span:last-child{color:#555;font-size:13px}
         a{font:inherit;font-weight:600;color:#005bd3;cursor:pointer;text-underline-offset:3px}
         .fees{padding:0 8px;margin:0}
         :focus-visible{outline:3px solid #14795d;outline-offset:3px}
@@ -75,21 +79,51 @@
             start.disabled = false;
         }
     }
-    async function readCount(after = null, offset = 0) {
+    async function readPublication(after = null, offset = 0) {
         const number = byId('published');
         if (!number) return;
+        const products = byId('published-products'), refresh = byId('refresh');
+        if (refresh.disabled) return;
+        refresh.disabled = true;
+        products.hidden = true;
+        products.replaceChildren();
+        if (byId('public-shop')) byId('public-shop').hidden = true;
         const edit = byId('bulk-edit'), next = byId('next-page'), first = byId('first-page');
-        for (const id of ['publish-error','no-products','none-visible']) {
+        for (const id of ['publish-error','no-products','none-visible','waiting-for-sync']) {
             if (byId(id)) byId(id).hidden = true;
         }
         for (const control of [edit, next, first]) control.parentElement.hidden = true;
         edit.removeAttribute('href');
         number.textContent = 'Checking…';
+        byId('shared-count').textContent = 'Checking…';
         try {
             const result = await post(@js(route('evergrove-market-channel.publication', [], false)), {after});
+            const labels = {shared:'On maker page', private:'Private', syncing:'Updating options'};
+            for (const item of result.products) {
+                const row = document.createElement('li'), name = document.createElement('span'), state = document.createElement('span');
+                name.textContent = item.title;
+                if (item.state === 'shared' && /^[1-9][0-9]*$/.test(item.selection)) {
+                    const link = document.createElement('a');
+                    link.href = products.dataset.shop + item.selection;
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                    link.textContent = 'View product';
+                    link.setAttribute('aria-label', 'View product: ' + item.title);
+                    state.append(link);
+                } else {
+                    state.textContent = labels[item.state];
+                }
+                row.append(name, state);
+                products.append(row);
+            }
+            products.hidden = !result.products.length;
+            products.scrollTop = 0;
+            byId('waiting-for-sync').hidden = !result.products.some(item => item.state === 'syncing');
+            byId('shared-count').textContent = result.visible;
+            if (byId('public-shop')) byId('public-shop').hidden = result.visible === 0;
             number.textContent = result.count + (result.exact ? '' : '+');
             byId('no-products').hidden = result.count > 0;
-            if (byId('none-visible')) byId('none-visible').hidden = result.count === 0;
+            byId('none-visible').hidden = result.count === 0 || result.visible > 0;
             if (result.editor) {
                 edit.setAttribute('href', result.editor);
                 edit.textContent = 'Bulk edit published products' + (after || result.next ? ' (' + (offset + 1) + '–' + (offset + result.size) + ')' : '');
@@ -97,22 +131,28 @@
             }
             next.parentElement.hidden = !result.next;
             first.parentElement.hidden = !after;
-            next.onclick = () => readCount(result.next, offset + result.size);
+            next.onclick = () => readPublication(result.next, offset + result.size);
         } catch {
             number.textContent = 'Unavailable';
+            byId('shared-count').textContent = 'Unavailable';
             byId('publish-error').hidden = false;
+        } finally {
+            refresh.disabled = false;
         }
     }
     function loadCatalog() {
-        byId('refresh')?.addEventListener('click', () => readCount());
-        byId('first-page')?.addEventListener('click', () => readCount());
-        readCount();
+        byId('refresh')?.addEventListener('click', () => readPublication());
+        byId('first-page')?.addEventListener('click', () => readPublication());
+        readPublication();
     }
     if (byId('start')) {
         byId('start').addEventListener('click', prepareLink);
         prepareLink();
     }
     loadCatalog();
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) readPublication();
+    });
     byId('connect')?.addEventListener('click', async event => {
         const button = event.currentTarget;
         button.disabled = true;

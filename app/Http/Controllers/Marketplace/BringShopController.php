@@ -8,6 +8,7 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Operation;
 use App\Models\TenantSite;
 use App\Models\User;
+use App\Services\Marketplace\ChannelAgreement;
 use App\Services\Marketplace\DirectShopifyCatalog;
 use App\Services\Marketplace\EverbranchShopCollection;
 use App\Services\Marketplace\HostedShopPay;
@@ -53,28 +54,44 @@ class BringShopController extends Controller
         return $this->intake->draft($maker);
     }
 
-    // A first visit can open the picker without creating a draft or replacing a saved selection.
-    private function firstPreview(Operation $draft, Operation $install): void
+    // An older uninstall may have left a draft that no longer has a store.
+    // Keep every existing source intact until the owner actually saves an edit.
+    private function canOpenPicker(Operation $draft): bool
     {
+        return ! $draft->exists || (($draft->payload['type'] ?? null) === 'shopify'
+            && ! Operation::whereKey($draft->payload['install_id'])->exists());
+    }
+
+    private function firstPreview(Operation $draft, Operation $install): bool
+    {
+        if ($install->status === 'connected' && (! ChannelAgreement::current($install->payload)
+            || (int) $install->payload['maker_id'] !== (int) $install->subject_id
+            || ! Maker::whereKey($install->subject_id)->where('status', 'approved')->exists())) {
+            return false;
+        }
         $source = $this->shopify->preview($install);
         if (! $source['items']) {
-            return;
+            return false;
         }
         if (strlen(json_encode($source, JSON_THROW_ON_ERROR)) > 4500000) {
             $this->files->tooMany();
         }
+        $scope = $this->shopify->selection($install);
         $draft->fill(['status' => 'draft', 'payload' => $source, 'result' => [
-            'revision' => (string) Uuid::uuid5(Uuid::NAMESPACE_URL, 'mm/picker/'.HostedShopPay::binding($install)),
+            'revision' => (string) Uuid::uuid5(Uuid::NAMESPACE_URL, 'mm/picker/'.HostedShopPay::binding($install).'/'.($draft->result['revision'] ?? '')),
+            'selected' => $this->intake->sharedKeys($source, $scope), 'future' => $scope['future'] ?? false,
         ]]);
+
+        return true;
     }
 
     private function current(Request $request, Maker $maker, bool $saving = false): Operation
     {
         $draft = $this->draft($maker);
-        if ($saving && ! $draft->exists && $request->integer('initial_store')) {
+        if ($saving && $request->integer('initial_store') && $this->canOpenPicker($draft)) {
             $install = $this->shopify->connections($maker, $this->access->identity($request)->id)
-                ->where('status', 'preview')->lockForUpdate()->findOrFail($request->integer('initial_store'));
-            $this->firstPreview($draft, $install);
+                ->lockForUpdate()->findOrFail($request->integer('initial_store'));
+            abort_unless($this->firstPreview($draft, $install), 409);
         }
         $revision = $draft->result['revision'] ?? '';
         abort_unless(hash_equals($revision, (string) $request->string('revision')), 409, 'Your selection changed. Reload Bring your shop to continue.');
@@ -142,17 +159,24 @@ class BringShopController extends Controller
 
     public function show(Request $request, int $id)
     {
+        // Shopify opens the picker in a new tab, which may have no maker session.
+        $store = filter_var($request->query('store'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($store && ! $request->expectsJson() && ! $request->attributes->has('studio_maker') && ! $this->access->identity($request)) {
+            $request->session()->put('mm_shopify_picker', ['maker' => $id, 'store' => $store, 'expires' => now()->addMinutes(15)->timestamp]);
+
+            return redirect()->route('marketplace.public.account', ['role' => 'maker'])
+                ->with('status', 'Sign in to choose products from your Shopify store.')->header('Cache-Control', 'private, no-store');
+        }
         $maker = $this->owner($request, $id);
         $record = $this->draft($maker);
         $stores = $this->shopify->connections($maker, $this->access->identity($request)->id)->get();
-        $firstStore = $record->exists ? null : $stores->where('status', 'preview')->find($request->integer('store'));
-        if ($firstStore) {
-            $this->firstPreview($record, $firstStore);
-        }
+        $sourceRevision = $record->result['revision'] ?? '';
+        $firstStore = $stores->find($request->integer('store'));
+        $initialStore = $firstStore && $this->canOpenPicker($record) && $this->firstPreview($record, $firstStore)
+            ? $firstStore->id : null;
         $draft = $record->payload ?? null;
-        $initialStore = $firstStore && $draft ? $firstStore->id : null;
         $staleShopify = false;
-        if ($record->exists && ($draft['type'] ?? null) === 'shopify') {
+        if (! $initialStore && $record->exists && ($draft['type'] ?? null) === 'shopify') {
             // A stored selection alone never grants access after a disconnect or owner change.
             $install = $stores->find($draft['install_id']);
             $current = $install ? $this->shopify->preview($install) : null;
@@ -168,7 +192,7 @@ class BringShopController extends Controller
         $selected = array_values(array_intersect($record->result['selected'] ?? [], array_column($draft['items'] ?? [], 'key')));
         $future = $record->result['future'] ?? false;
         $revision = $record->result['revision'] ?? '';
-        $review = $request->boolean('review') && $selected;
+        $review = ! $initialStore && $request->boolean('review') && $selected;
         $changes = null;
         if ($review && ($scope = $this->sharingScope($request, $maker, $draft)) !== null) {
             $sharedKeys = $this->intake->sharedKeys($draft, $scope);
@@ -180,7 +204,7 @@ class BringShopController extends Controller
         $url = $draft['url'] ?? $maker->private_details['bring_website'] ?? '';
         $platform = $draft['platform'] ?? ($url ? $this->web->platform($url) : 'Website');
 
-        return response()->view('marketplace.bring', compact('maker', 'draft', 'selected', 'future', 'revision', 'review', 'changes', 'site', 'collections', 'shared', 'stores', 'initialStore', 'staleShopify', 'url', 'platform', 'pickerCollections', 'pickerGroups'))
+        return response()->view('marketplace.bring', compact('maker', 'draft', 'selected', 'future', 'revision', 'sourceRevision', 'review', 'changes', 'site', 'collections', 'shared', 'stores', 'initialStore', 'staleShopify', 'url', 'platform', 'pickerCollections', 'pickerGroups'))
             ->header('Cache-Control', 'private, no-store');
     }
 

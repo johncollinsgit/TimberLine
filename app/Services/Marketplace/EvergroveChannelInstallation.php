@@ -90,9 +90,10 @@ class EvergroveChannelInstallation
     }
 
     public const PUBLISHED = 'query MarketPublished($id:ID!, $after:String) {
+        shop { id myshopifyDomain }
         publishedProductsCount(publicationId:$id) { count precision }
         publication(id:$id) { id products(first:50,after:$after) {
-            nodes { legacyResourceId } pageInfo { hasNextPage endCursor }
+            nodes { legacyResourceId title } pageInfo { hasNextPage endCursor }
         } }
     }';
 
@@ -139,6 +140,7 @@ class EvergroveChannelInstallation
                 $panel['disconnectUrl'] = route('marketplace.public.channel.disconnect', $handle);
             }
             if ($panel['direct']) {
+                $panel['storeId'] = $row->id;
                 $panel += ShopifyProductFeedback::panel($row);
             }
             $items = ChannelVariant::publiclyVisible()->where('maker_id', $maker->id)->where('shop_domain', $domain);
@@ -159,6 +161,12 @@ class EvergroveChannelInstallation
         $settings = $this->settings($domain);
         abort_unless(($settings['enabled'] ?? false) && filled($settings['publication_gid'] ?? null), 423);
         $result = app(MarketplaceHostedShopify::class)->graph($domain, $settings, self::PUBLISHED, ['id' => $settings['publication_gid'], 'after' => $after]);
+        abort_unless(data_get($result, 'shop.myshopifyDomain') === $domain
+            && data_get($result, 'shop.id') === $settings['shop_gid'], 503);
+        // A late response must not populate a disconnected or replaced installation.
+        $current = $this->installation($domain)->whereKey($settings['installation_id'])->where('status', 'connected')->first();
+        abort_unless($current && HostedShopPay::binding($current) === $settings['channel_binding']
+            && ChannelAgreement::current($current->payload), 423);
         $count = $result['publishedProductsCount'] ?? [];
         abort_unless(is_int($count['count'] ?? null) && $count['count'] >= 0 && in_array($count['precision'] ?? null, ['EXACT', 'AT_LEAST'], true), 503);
 
@@ -167,10 +175,13 @@ class EvergroveChannelInstallation
         $products = $publication['products'] ?? [];
         abort_unless(($publication['id'] ?? null) === $settings['publication_gid'] && is_array($products['nodes'] ?? null), 503);
         $ids = [];
+        $titles = [];
         foreach ($products['nodes'] as $node) {
             $id = (string) ($node['legacyResourceId'] ?? '');
-            abort_unless(preg_match('/^[1-9][0-9]{0,19}$/D', $id), 503);
+            abort_unless(preg_match('/^[1-9][0-9]{0,19}$/D', $id) && ! isset($titles[$id])
+                && is_string($node['title'] ?? null) && filled($node['title']), 503);
             $ids[] = $id;
+            $titles[$id] = $node['title'];
         }
         $next = null;
         if ($products['pageInfo']['hasNextPage'] ?? false) {
@@ -184,7 +195,43 @@ class EvergroveChannelInstallation
         ]) : null;
 
         return ['count' => $count['count'], 'exact' => $count['precision'] === 'EXACT',
-            'editor' => $editor, 'size' => count($ids), 'next' => $next];
+            'editor' => $editor, 'size' => count($ids), 'next' => $next,
+            ...$this->publicationRows($settings, $domain, $titles, $after === null && $next === null)];
+    }
+
+    private function publicationRows(array $settings, string $domain, array $titles, bool $complete): array
+    {
+        // Shopify supplies every displayed name. Local records can only report the
+        // status of that same product within this exact store and maker.
+        $ids = array_keys($titles);
+        $query = ChannelVariant::where('maker_id', $settings['maker_id'])->where('shop_domain', $domain)
+            ->where('channel_installation_id', $settings['direct'] ? $settings['installation_id'] : null)
+            ->where('shopify_store_id', $settings['store_id']);
+        $public = (clone $query)->publiclyVisible();
+        $shared = (clone $public)->whereIn('product_id', $ids)->groupBy('product_id')
+            ->selectRaw('product_id, min(id) as selection')->pluck('selection', 'product_id');
+        $visible = $complete ? $shared->count() : $public->distinct()->count('product_id');
+        $fresh = $settings['direct'] ? (clone $query)->whereNotNull('snapshot')->where('checked_at', '>=', now()->subHour()) : null;
+        $saved = $fresh ? (clone $fresh)->whereIn('product_id', $ids)->distinct()->pluck('title', 'product_id') : null;
+        $items = [];
+        $behind = $fresh && $complete && $fresh->distinct()->count('product_id') !== count($ids);
+        foreach ($titles as $id => $title) {
+            $waiting = $saved && $saved->get($id) !== $title;
+            $behind = $behind || $waiting;
+            $item = ['id' => (string) $id, 'title' => $title, 'state' => $waiting ? 'syncing' : 'private'];
+            if (! $waiting && $shared->has($id)) {
+                $item['state'] = 'shared';
+                $item['selection'] = (string) $shared->get($id);
+            }
+            $items[] = $item;
+        }
+        // Recover from a delayed webhook. The normal worker rechecks the grant
+        // and honors exact variant selections. Never change sharing from here.
+        if ($behind && cache()->add('mm-channel-catch-up:'.$settings['channel_binding'], true, 60)) {
+            \App\Jobs\SyncDirectShopifyCatalog::dispatch($settings['installation_id']);
+        }
+
+        return ['products' => $items, 'visible' => $visible];
     }
 
     public function makerStatus(Maker $maker, ShopifyStore $store): string
