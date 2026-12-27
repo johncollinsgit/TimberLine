@@ -399,6 +399,40 @@ it('keeps connected products private until selected and puts the right store fir
     $this->get($url)->assertOk()->assertSeeText('Switch to ash-holiday.myshopify.com')->assertSeeText('Ash bowl');
 });
 
+it('opens the exact connected Shopify catalog and keeps prior choices without overwriting a saved draft', function () {
+    $this->maker->update(['status' => 'approved']);
+    foreach (['studio', 'satellite'] as $name) {
+        $domain = $name.'.myshopify.com';
+        $receipt = \App\Services\Marketplace\ChannelAgreement::accept($this->maker, $this->owner->id, $domain, [
+            'agreement_store' => $domain, 'agreement_digest' => \App\Services\Marketplace\ChannelAgreement::digest(),
+            'data_agreement' => '1'], [], true);
+        $link = Operation::create(['kind' => 'mm_direct_store_install', 'subject_id' => $this->maker->id,
+            'uuid' => Str::uuid(), 'status' => 'connected', 'payload' => [...$receipt, 'domain' => $domain,
+                'owner_id' => $this->owner->id, 'maker_id' => $this->maker->id, 'installed_at' => now()->timestamp]]);
+        $urls[$name] = $this->url.'?store='.$link->id;
+        foreach (['47', '48'] as $variant) {
+            ChannelVariant::create(['maker_id' => $this->maker->id, 'channel_installation_id' => $link->id,
+                'shop_domain' => $domain, 'product_id' => '9', 'variant_id' => $variant, 'title' => $name.' cap',
+                'visible' => $variant === '47', 'checked_at' => now(),
+                'snapshot' => ['price_cents' => 1500, 'option' => 'Size '.$variant, 'available' => true]]);
+        }
+    }
+    $picker = $this->get($urls['satellite'])->assertOk()->assertSeeText('satellite cap')
+        ->assertDontSeeText('studio cap')->assertViewHas('selected', ['47']);
+    expect(Operation::where('kind', 'mm_bring_draft')->exists())->toBeFalse();
+    $original = $link->payload;
+    $link->update(['payload' => [...$original, 'agreement_digest' => 'expired']]);
+    $this->get($urls['satellite'])->assertOk()->assertDontSeeText('satellite cap');
+    $this->postJson($this->url.'/save', ['revision' => $picker->viewData('revision'),
+        'initial_store' => $link->id, 'selected' => ['48']])->assertConflict();
+    $link->update(['payload' => $original]);
+    $this->postJson($this->url.'/save', ['revision' => $picker->viewData('revision'),
+        'initial_store' => $link->id, 'selected' => ['48']])->assertOk();
+    $this->get($urls['studio'])->assertOk()->assertSeeText('Switch to studio.myshopify.com')
+        ->assertViewHas('selected', ['48']);
+    expect(ChannelVariant::publiclyVisible()->where('channel_installation_id', $link->id)->sole()->variant_id)->toBe('47');
+});
+
 it('requires maker approval and private review before sharing or withdrawing Shopify variants', function () {
     $url = $this->url;
     $domain = 'ash-studio.myshopify.com';

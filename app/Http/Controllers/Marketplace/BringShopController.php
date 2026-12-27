@@ -8,6 +8,7 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Operation;
 use App\Models\TenantSite;
 use App\Models\User;
+use App\Services\Marketplace\ChannelAgreement;
 use App\Services\Marketplace\DirectShopifyCatalog;
 use App\Services\Marketplace\EverbranchShopCollection;
 use App\Services\Marketplace\HostedShopPay;
@@ -56,6 +57,11 @@ class BringShopController extends Controller
     // A first visit can open the picker without creating a draft or replacing a saved selection.
     private function firstPreview(Operation $draft, Operation $install): void
     {
+        if ($install->status === 'connected' && (! ChannelAgreement::current($install->payload)
+            || (int) $install->payload['maker_id'] !== (int) $install->subject_id
+            || ! Maker::whereKey($install->subject_id)->where('status', 'approved')->exists())) {
+            return;
+        }
         $source = $this->shopify->preview($install);
         if (! $source['items']) {
             return;
@@ -63,8 +69,10 @@ class BringShopController extends Controller
         if (strlen(json_encode($source, JSON_THROW_ON_ERROR)) > 4500000) {
             $this->files->tooMany();
         }
+        $scope = $this->shopify->selection($install);
         $draft->fill(['status' => 'draft', 'payload' => $source, 'result' => [
             'revision' => (string) Uuid::uuid5(Uuid::NAMESPACE_URL, 'mm/picker/'.HostedShopPay::binding($install)),
+            'selected' => $this->intake->sharedKeys($source, $scope), 'future' => $scope['future'] ?? false,
         ]]);
     }
 
@@ -73,7 +81,7 @@ class BringShopController extends Controller
         $draft = $this->draft($maker);
         if ($saving && ! $draft->exists && $request->integer('initial_store')) {
             $install = $this->shopify->connections($maker, $this->access->identity($request)->id)
-                ->where('status', 'preview')->lockForUpdate()->findOrFail($request->integer('initial_store'));
+                ->lockForUpdate()->findOrFail($request->integer('initial_store'));
             $this->firstPreview($draft, $install);
         }
         $revision = $draft->result['revision'] ?? '';
@@ -145,7 +153,7 @@ class BringShopController extends Controller
         $maker = $this->owner($request, $id);
         $record = $this->draft($maker);
         $stores = $this->shopify->connections($maker, $this->access->identity($request)->id)->get();
-        $firstStore = $record->exists ? null : $stores->where('status', 'preview')->find($request->integer('store'));
+        $firstStore = $record->exists ? null : $stores->find($request->integer('store'));
         if ($firstStore) {
             $this->firstPreview($record, $firstStore);
         }
