@@ -1188,7 +1188,9 @@ test('one account can return to a chosen shop or an urgent organizer date from W
     if ($export) {
         $dir = storage_path('framework/testing/marketplace-console');
         \Illuminate\Support\Facades\File::ensureDirectoryExists($dir);
-        foreach (['start' => '/shop', 'first' => '/account/home?first=1', 'setting' => '/account', 'root' => '/'] as $name => $path) {
+        $screens = ['start' => '/shop', 'first' => '/account/home?first=1', 'setting' => '/account',
+            'setting-picker' => '/account/home', 'root' => '/'];
+        foreach ($screens as $name => $path) {
             file_put_contents($dir.'/home-'.$name.'.html', $this->get($host.$path)->assertOk()->getContent());
         }
     }

@@ -50,7 +50,8 @@ test('first Home opens the role picker, and settings can reopen it later', async
         const url = new URL(route.request().url());
         if (url.origin !== origin || route.request().method() !== 'GET') return route.abort();
         const screen = ({
-            '/qa/start':'start', '/qa/settings':'setting', '/qa/root':'root', '/account/home':'first',
+            '/qa/start':'start', '/qa/settings':'setting', '/qa/root':'root',
+            '/account/home':url.searchParams.has('first') ? 'first' : 'setting-picker',
         } as Record<string,string>)[url.pathname];
         if (!screen) return route.continue();
         const html = readFileSync('storage/framework/testing/marketplace-console/home-' + screen + '.html', 'utf8')
@@ -72,9 +73,23 @@ test('first Home opens the role picker, and settings can reopen it later', async
     await expect(picker).toBeVisible();
     await picker.locator('[data-home-close]').click();
     await expect(page).toHaveURL('/qa/root');
-    await page.goto('/qa/settings#settings');
-    await page.locator('a[data-home-settings]').click();
+    await page.goto('/qa/settings');
+    // Keep WebKit's fragment navigation and a late font swap from moving the tap target.
+    await page.evaluate(() => document.fonts.ready);
+    await page.getByRole('navigation', {name:'Your account'}).getByRole('link', {name:'Settings', exact:true}).click();
+    await expect(page).toHaveURL('/qa/settings#settings');
+    const settingsChoice = page.getByRole('link', {name:/Home on this device/});
+    await settingsChoice.scrollIntoViewIfNeeded();
+    await expect(settingsChoice).toBeInViewport({ratio:0.95});
+    const [response] = await Promise.all([
+        page.waitForResponse(result => result.url() === origin + '/account/home'),
+        settingsChoice.click(),
+    ]);
+    expect(response.ok()).toBe(true);
     await expect(picker).toBeVisible();
     await expect(picker.locator('form').first()).toHaveAttribute('method',/post/i);
+    await picker.getByRole('link', {name:'Close'}).click();
+    await expect(picker).toHaveCount(0);
+    await expect(settingsChoice).toBeFocused();
     await expect(page).toHaveURL('/qa/settings#settings');
 });
