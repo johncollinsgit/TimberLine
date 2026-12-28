@@ -1,6 +1,14 @@
+## Markets & Makers · Nightfall and signup sources · December 28, 2026
+
+Night Watch opens with the amount kept after direct costs and two linked plots. Tap the online count for live activity. **Signups** compares optional answers with tagged arrivals by role and date. New members can answer in one tap or skip after verification. Setup, shopping and existing accounts continue uninterrupted.
+
 ## Markets & Makers · Night Watch · December 28, 2026
 
 HQ has an owner-only tab for live activity, sales, market coverage and safety cases. Select a period and fulfillment method to compare purchases, then expand active makers or markets to see who sold. Money overlays gross sales, our take and platform costs. Hide a line to rescale, switch to running totals or compare pickup with shipping under Activity. Trends support touch and keyboard inspection. The regional map, goals and Dot share the same dashboard.
+
+## Markets & Makers · Greenville homepage film · December 28, 2026
+
+“Find us between Saturdays” uses a stabilized take of the Greenville candle booth. The mobile and desktop cuts start at the same framing as the still poster. The existing five-second rotation, pause and reduced-motion behavior stay in place.
 
 ## Markets & Makers · Market alerts · December 27, 2026
 

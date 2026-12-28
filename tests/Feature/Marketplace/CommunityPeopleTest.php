@@ -41,6 +41,7 @@ it('links from both forms of the feed and returns to the directory after sign-in
         ->and(MemberSession::shopperIntent(['return_to' => 'people/evil']))->toBe([]);
     $this->withSession($this->more)->get($response->headers->get('location'))->assertRedirect($this->people);
     $this->get($invite)->assertRedirect($this->people);
+    $this->get($this->people)->assertOk()->assertSee($invite.'&utm_source=friend');
     $hidden = ($this->newMember)('Hidden person', 'Greer', false);
     ($this->newMember)('Should stay hidden', 'Greer');
     $this->withSession(['marketplace_identity' => $hidden->id])->get($this->people.'?area=all')

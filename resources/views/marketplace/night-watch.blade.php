@@ -4,47 +4,129 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <meta name="theme-color" content="#061318">
+    <meta name="theme-color" content="#0b121b">
     <title>Night Watch · Markets &amp; Makers HQ</title>
     <link rel="icon" href="/images/marketplace/tent/mark.svg">
-    <link rel="stylesheet" href="/images/marketplace/night/watch.css?v=2">
-    <script defer src="/images/marketplace/night/watch.js?v=2"></script>
+    <link rel="stylesheet" href="/images/marketplace/night/watch.css?v=3">
+    <script defer src="/images/marketplace/night/watch.js?v=3"></script>
 </head>
 <body>
 <main id="mm-ops-atlas" data-base="{{ route('marketplace.operator.hq.watch') }}">
-    <header class="chrome row apart">
-        <div class="brand row"><img src="/images/marketplace/tent/mark.svg" width="42" height="38" alt="Markets and Makers"><h1>Night Watch</h1><b>HQ</b></div>
-        <nav class="switch" aria-label="Dashboard">
-            <button data-tab="overview" aria-pressed="true">Overview</button>
-            <button data-tab="map">Map</button>
-            <button data-tab="missions">Missions <span class="count"></span></button>
-        </nav>
-        <a class="back" href="{{ route('marketplace.operator.hq') }}">Sales overview</a>
-    </header>
-    <div class="toolbar row apart">
-        <div class="row"><span class="stamp"></span><button id="refresh">Refresh</button></div>
-        <div role="group" aria-label="Reporting period" class="switch"><button data-days="1">Today</button><button data-days="7">7 days</button><button data-days="30">30 days</button><button data-days="90">90 days</button></div>
+    <div class="sky">
+        <header class="chrome">
+            <div class="brand row">
+                <img src="/images/marketplace/tent/mark.svg" width="33" height="33" alt="Markets and Makers">
+                <h1>Night Watch</h1>
+            </div>
+            <nav class="switch" aria-label="Dashboard">
+                <button data-tab="overview" aria-pressed="true">Overview</button>
+                <button data-tab="map">Map</button>
+                <button data-tab="missions">Missions <span class="count"></span></button>
+                <a class="back" href="{{ route('marketplace.operator.hq') }}">Sales HQ</a>
+            </nav>
+            <div class="actions row">
+                <button id="online" aria-label="Active sessions in the last five minutes"></button>
+                <button id="review" aria-label="Needs review" aria-controls="attention">
+                    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 5.4 2.5 8H3.5C3.5 14.4 6 15 6 9M10 20a2.5 2.5 0 0 0 4 0"/></svg>
+                </button>
+                <div role="group" aria-label="Reporting period" class="switch period">
+                    <button data-days="1">Today</button>
+                    @foreach ([7, 30, 90] as $days)
+                        <button data-days="{{ $days }}" aria-label="{{ $days }} days">{{ $days }}D</button>
+                    @endforeach
+                </div>
+            </div>
+        </header>
+        <section class="hero" aria-label="Highlights">
+            <div class="hero-reading">
+                <button id="contribution" data-costs aria-haspopup="dialog">
+                    <span id="basis-label">Kept after direct costs</span>
+                    <strong id="kept"></strong>
+                    <span class="change"></span>
+                </button>
+                <button id="mobile-online" aria-label="Active sessions in the last five minutes"></button>
+            </div>
+            <div class="facts">
+                <button data-fact="orders">Orders<strong></strong></button>
+                <button data-fact="active_makers">Active makers<strong></strong></button>
+                <button data-fact="active_markets">Active markets<strong></strong></button>
+            </div>
+        </section>
     </div>
     <div id="notice" role="status" hidden></div>
-    <div id="urgent"></div>
-    <section class="stats" aria-label="Highlights"></section>
-    <section class="ai">
-        <div class="assistant">
-            <span class="orb" aria-hidden="true"><b></b></span>
-            <div><div class="row"><h2>Dot</h2><small id="mode">Strategy</small></div><p class="insight"></p></div>
-            <button class="ask" aria-expanded="false" aria-controls="dot">Ask Dot</button>
-        </div>
-        <div class="answer" id="dot" hidden>
-            <form id="question" class="row"><input type="text" required name="question" maxlength="300" aria-label="Ask Dot" placeholder="What needs attention?"><button type="submit">Analyze</button></form>
-            <div class="row"><button data-ask="What changed in revenue?">Revenue</button><button data-ask="Where are shoppers saving markets?">Local interest</button><button data-ask="Community growth">Community</button><button data-ask="Compare pickup and shipping">Pickup vs shipping</button><button id="draft-link">Draft an invitation</button></div>
-            <div id="explain" aria-live="polite"></div>
-        </div>
-    </section>
     <section data-page="overview" class="deck">
-        <div class="row apart"><h2>Activity</h2>
-            <details id="options"><summary>Customize</summary><div class="row"></div></details>
+        <div class="overview">
+            <section id="trends" aria-label="Trends">
+                <div class="chart-head">
+                    <div class="views" role="group" aria-label="Trend chart">
+                        <button data-chart="money">Money</button>
+                        <button data-chart="fulfillment" aria-label="Pickup vs shipping"><span class="long">Pickup vs shipping</span><span class="short">Fulfillment</span></button>
+                        <button data-chart="signups">Signups</button>
+                        <button data-chart="activity">Activity</button>
+                    </div>
+                    <span id="chart-window"></span>
+                    <select id="basis" aria-label="Show financial amounts">
+                        <option value="daily">Daily</option><option value="total">Running total</option>
+                    </select>
+                    <select id="measure" aria-label="Chart metric"></select>
+                    <select id="role" aria-label="Role at signup" hidden>
+                        <option value="all">All roles</option>
+                        <option value="shopper">Shoppers</option>
+                        <option value="maker">Makers</option>
+                        <option value="organizer">Organizers</option>
+                    </select>
+                </div>
+                <section id="sources" hidden>
+                    <div class="row apart">
+                        <h3 id="signup-count"></h3>
+                        <div class="switch" role="group" aria-label="Signup sources">
+                            <button data-source="answers" aria-pressed="true">What people said</button>
+                            <button data-source="links" aria-pressed="false">Tracked links</button>
+                        </div>
+                    </div>
+                    <div id="channels" aria-live="polite"></div>
+                    <small id="coverage"></small>
+                </section>
+                <div id="money-series" hidden>
+                    <div class="series-keys" id="gross-label"></div>
+                    <div id="gross-plot"></div>
+                    <div class="series-keys" id="business-labels"></div>
+                </div>
+                <div class="row apart graph-caption"></div>
+                <div id="graph"></div>
+                <small class="warning" role="status" id="money-warning" hidden></small>
+            </section>
+            <aside class="rail">
+                <section class="ai">
+                    <div class="row"><span class="orb" aria-hidden="true"></span><h2>Dot</h2></div>
+                    <p class="insight"></p>
+                    <div class="row">
+                        <button id="insight-link" class="pill">See breakdown</button>
+                        <button class="ask" aria-haspopup="dialog" aria-controls="dot">Ask Dot</button>
+                    </div>
+                </section>
+                <section id="attention" aria-labelledby="review-title" tabindex="-1">
+                    <div class="row apart"><h3 id="review-title">Needs review</h3><button id="all-tasks" aria-expanded="false">Show all</button></div>
+                    <div id="urgent"></div>
+                    @foreach (['pending_makers'=>['Maker applications',route('marketplace.operator.index',['tab'=>'makers'])],
+                        'organizers'=>['Organizer requests',route('marketplace.operator.index',['tab'=>'markets']).'#organizer-access'],
+                        'reported'=>['Member reports',route('marketplace.operator.community',['filter'=>'reported'])],
+                        'flagged'=>['Flagged posts',route('marketplace.operator.community',['filter'=>'pending'])],
+                        'orders'=>['Orders to review',route('marketplace.operator.index',['tab'=>'orders'])],
+                        'failures'=>['Delivery issues','#delivery']] as $key => [$label,$url])
+                        <a class="line" href="{{ $url }}">{{ $label }} <strong data-queue="{{ $key }}"></strong></a>
+                    @endforeach
+                    <a class="line" href="{{ route('marketplace.operator.community') }}">Moderation queue</a>
+                </section>
+            </aside>
         </div>
-        <section id="commerce" aria-label="Purchases">
+        <div class="row apart subhead">
+            <h2>Activity</h2>
+            <div class="row"><button id="refresh"><span class="stamp"></span> Refresh</button>
+                <details id="options"><summary>Customize</summary><div class="row"></div></details>
+            </div>
+        </div>
+        <section id="commerce" aria-label="Purchases" tabindex="-1">
             <div class="commerce-head row apart">
                 <h3>Purchases</h3>
                 <div class="switch" role="group" aria-label="Fulfillment">
@@ -56,49 +138,6 @@
             <div id="sellers" hidden></div>
         </section>
         <div class="panels">
-            <article id="trends" class="wide">
-                <div class="row apart chart-head">
-                    <div class="switch" role="group" aria-label="Trend chart">
-                        <button data-chart="money">Money</button><button data-chart="activity">Activity</button>
-                    </div>
-                    <select id="basis" aria-label="Show financial amounts">
-                        <option value="daily">Daily</option><option value="total">Running total</option>
-                    </select>
-                    <select id="measure" aria-label="Chart metric"></select>
-                </div>
-                <div id="money-series" role="group" aria-label="Lines to compare" hidden></div>
-                <div class="row apart graph-caption"></div>
-                <div id="graph"></div>
-                <div id="money-foot" hidden>
-                    <small class="warning" role="status" id="money-warning" hidden></small>
-                    <details>
-                        <summary>What’s included</summary>
-                        <div class="money-detail">
-                            <div><strong>Gross sales</strong><small>Marketplace merchandise before discounts and refunds. Excludes tax, shipping and external checkout.</small></div>
-                            <div><strong>Our take</strong><small>Earned commission after organizer shares, Maker Plus and collected Shopify fees.</small></div>
-                            <div><strong>Our costs</strong><small>Processing paid by Markets &amp; Makers after recoveries, plus shipping we covered.</small></div>
-                        </div>
-                        <div id="cost-lines"></div>
-                        <div class="row apart estimate">
-                            <small id="basis-note"></small>
-                            <button id="estimates" aria-pressed="false" hidden>Include estimate</button>
-                            <a href="{{ route('marketplace.operator.pilot') }}">Cost settings</a>
-                        </div>
-                    </details>
-                </div>
-            </article>
-            <article id="attention">
-                <h3>Needs attention</h3>
-                @foreach (['pending_makers'=>['Maker applications',route('marketplace.operator.index',['tab'=>'makers'])],
-                    'organizers'=>['Organizer requests',route('marketplace.operator.index',['tab'=>'markets']).'#organizer-access'],
-                    'reported'=>['Member reports',route('marketplace.operator.community',['filter'=>'reported'])],
-                    'flagged'=>['Flagged posts',route('marketplace.operator.community',['filter'=>'pending'])],
-                    'orders'=>['Orders to review',route('marketplace.operator.index',['tab'=>'orders'])],
-                    'failures'=>['Delivery issues','#delivery']] as $key => [$label,$url])
-                    <a class="line" href="{{ $url }}">{{ $label }} <strong data-queue="{{ $key }}"></strong></a>
-                @endforeach
-                <a class="line" href="{{ route('marketplace.operator.community') }}">Moderation queue</a>
-            </article>
             <article id="money"><h3>Money</h3><div></div><small>Earned revenue before operating expenses. Sales and maker allocations are separate.</small></article>
             <article id="social"><h3>Community</h3><div></div><h3>Public discussions</h3><div id="topics"></div></article>
             <article id="markets"><h3>Markets &amp; shops</h3><div></div><button data-goto="map">Open regional map</button></article>
@@ -107,6 +146,33 @@
             <article id="delivery"><h3>Notifications</h3><div></div><h3>Last 24 hours</h3><div id="issues"></div></article>
         </div>
     </section>
+    <dialog id="costs" aria-labelledby="cost-title">
+        <div class="row apart"><h2 id="cost-title">What we kept</h2><button data-close>Close</button></div>
+        <div id="money-foot">
+            <div id="cost-lines"></div>
+            <div class="row apart estimate">
+                <small id="basis-note"></small>
+                <button id="estimates" aria-pressed="false" hidden>Include estimate</button>
+                <a href="{{ route('marketplace.operator.pilot') }}">Cost settings</a>
+            </div>
+            <details>
+                <summary>What’s included</summary>
+                <div class="money-detail">
+                    <div><strong>Gross sales</strong><small>Marketplace merchandise before discounts and refunds. Excludes tax, shipping and external checkout.</small></div>
+                    <div><strong>Our take</strong><small>Earned commission after organizer shares, Maker Plus and collected Shopify fees.</small></div>
+                    <div><strong>Our costs</strong><small>Processing paid by Markets &amp; Makers after recoveries, plus shipping we covered.</small></div>
+                </div>
+            </details>
+        </div>
+    </dialog>
+    <dialog id="dot" aria-labelledby="dot-title" class="answer">
+        <div class="row apart"><h2 id="dot-title">Ask Dot</h2><button data-close>Close</button></div>
+        <small id="mode">Strategy</small>
+        <form id="question" class="row"><input type="text" required name="question" maxlength="300" aria-label="Ask Dot" placeholder="What needs attention?"><button type="submit">Analyze</button></form>
+        <div class="row"><button data-ask="What changed in revenue?">Revenue</button><button data-ask="Where are shoppers saving markets?">Local interest</button><button data-ask="Community growth">Community</button><button data-ask="Compare pickup and shipping">Pickup vs shipping</button><button id="draft-link">Draft an invitation</button></div>
+        <p id="answer"></p>
+        <div id="explain" aria-live="polite"></div>
+    </dialog>
     <section data-page="map" hidden>
         <div class="field">
             <div class="terrain">

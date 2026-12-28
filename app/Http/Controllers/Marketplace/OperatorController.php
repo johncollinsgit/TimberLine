@@ -122,7 +122,7 @@ class OperatorController extends Controller
             'operations' => Operation::query()->select('id', 'uuid', 'kind', 'subject_id', 'status', 'created_at')->latest('id')->limit(30)->get(),
             'nativeEvents' => \App\Models\Marketplace\PaymentEvent::select('id', 'provider', 'status', 'failure_code', 'created_at')->latest('id')->limit(30)->get(),
             'attempts' => \App\Models\Marketplace\Checkout::select('id', 'uuid', 'provider', 'status', 'failure_code', 'created_at')->latest('id')->limit(50)->get(),
-            'audits' => Audit::query()->latest('id')->limit(30)->get(),
+            'audits' => Audit::where('action', '!=', \App\Services\Marketplace\SignupAttribution::ACTION)->latest('id')->limit(30)->get(),
         ], 200, ['Cache-Control' => 'private, no-store']);
     }
 

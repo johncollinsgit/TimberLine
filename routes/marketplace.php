@@ -250,6 +250,7 @@ if (config('marketplace.host')) {
         Route::get('/account/auth/{provider}/callback', [CommunityLoginController::class, 'callback'])->whereIn('provider', ['google', 'facebook'])->middleware('throttle:10,10,mm-social-return')->name('oauth.callback');
         require __DIR__.'/marketplace-authenticator.php';
         Route::post('/account/link', [AccountController::class, 'send'])->middleware('throttle:marketplace-sign-in-links')->name('account.link');
+        Route::post('/account/signup-source', [AccountController::class, 'signupSource'])->middleware('throttle:16,1,mm-signup-source')->name('signup-source');
         Route::get('/account/verify/{token}', [AccountController::class, 'verify'])->name('account.verify');
         Route::post('/account/verify/{token}', [AccountController::class, 'consume'])->middleware('throttle:mm-confirm-link')->name('account.consume');
         Route::post('/account/logout', [AccountController::class, 'logout'])->name('account.logout');

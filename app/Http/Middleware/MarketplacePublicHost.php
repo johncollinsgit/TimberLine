@@ -19,6 +19,7 @@ class MarketplacePublicHost
         $response->headers->set('X-Content-Type-Options', 'nosniff');
 
         if (config('marketplace_watch.measure') && $request->hasSession()) {
+            rescue(fn () => app(\App\Services\Marketplace\SignupAttribution::class)->observe($request, $response));
             try {
                 app(\App\Services\Marketplace\NightWatchTraffic::class)->observe($request, $response);
             } catch (\Throwable $error) {

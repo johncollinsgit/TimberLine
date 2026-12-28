@@ -10,6 +10,8 @@ use App\Services\Marketplace\NightWatchAlerts;
 use App\Services\Marketplace\NightWatchDot;
 use App\Services\Marketplace\NightWatchMetrics;
 use App\Services\Marketplace\NightWatchTraffic;
+use App\Services\Marketplace\SignupAttribution;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Ramsey\Uuid\Uuid;
@@ -29,8 +31,9 @@ final class NightWatchController extends Controller
     {
         $days = (int) ($request->validate(['days' => 'sometimes|integer|in:1,7,30,90'])['days'] ?? 30);
 
-        return Cache::remember('mm:watch:'.$this->owner($request).':snapshot:'.$days, 45, function () use ($days) {
+        return Cache::remember('mm:watch:'.$this->owner($request).':nightfall:'.$days, 45, function () use ($days) {
             $snapshot = $this->metrics->snapshot($days);
+            $snapshot['signups'] = app(SignupAttribution::class)->report($days, CarbonImmutable::parse($snapshot['generated_at']));
             unset($snapshot['topics']);
 
             return $snapshot;

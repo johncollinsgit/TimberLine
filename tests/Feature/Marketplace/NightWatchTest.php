@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
@@ -48,6 +49,23 @@ it('requires the configured verified owner on every data request and does not ca
     config(['marketplace.operator_user_ids' => [$this->other->id]]);
     $this->getJson($this->hq.'/activity')->assertForbidden();
     Http::assertNothingSent();
+});
+
+it('shows only aggregate first signups for the selected Eastern dates to the owner', function () {
+    Audit::create(['action' => 'signup.source', 'details' => ['role' => 'maker', 'link' => 'instagram', 'answer' => 'friend']]);
+    Audit::create(['action' => 'signup.source', 'details' => ['role' => 'organizer', 'link' => 'organizer_invite']])
+        ->forceFill(['created_at' => now()->subDays(8), 'updated_at' => now()->subDays(8)])->save();
+    $this->actingAs($this->owner)->get($this->hq)->assertOk()->assertSee('Kept after direct costs')->assertSee('Tracked links');
+    $this->getJson($this->hq.'/activity?days=7')->assertOk()
+        ->assertJsonPath('signups.total', 1)
+        ->assertJsonPath('signups.by_role.maker.links.instagram', 1)
+        ->assertJsonPath('signups.by_role.maker.answers.friend', 1)
+        ->assertJsonPath('signups.by_role.organizer.total', 0);
+    $this->getJson($this->hq.'/activity?days=30')->assertOk()
+        ->assertJsonPath('signups.total', 2)
+        ->assertJsonPath('signups.pending', 1)
+        ->assertJsonPath('signups.by_role.organizer.links.organizer_invite', 1);
+    $this->actingAs($this->other)->getJson($this->hq.'/activity?days=30')->assertForbidden()->assertJsonMissingPath('signups');
 });
 
 it('counts one active browser across tabs and expires it without recording a visitor identity', function () {

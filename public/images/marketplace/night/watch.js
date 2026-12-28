@@ -22,11 +22,11 @@ const base = root.dataset.base;
 const source = document.getElementById('watch-data');
 let data = JSON.parse(source.textContent);
 source.remove();
-let method='', drill='', moneyView=Boolean(data.current.orders || data.current.revenue_cents), estimates=false;
+let method='', drill='', view='money', estimates=false;
 const moneyLines=[
-    {key:'gross_sales_cents',title:'Gross sales',color:'#65efd6',dash:''},
-    {key:'revenue_cents',title:'Our take',color:'#ffc16c',dash:'9 4'},
-    {key:'cost_cents',title:'Our costs',color:'#ddadff',dash:'2 4'}
+    {key:'gross_sales_cents',title:'Gross sales',color:'#a2c4ee'},
+    {key:'revenue_cents',title:'Our take',color:'#6de1c3'},
+    {key:'cost_cents',title:'Our costs',color:'#f0bf8e'}
 ];
 const shown=new Set(moneyLines.map(s=>s.key));
 let tab = 'overview', metric = 'sales_cents', layer = 'commission_cents', place = '', day = data.days;
@@ -72,114 +72,152 @@ function go(name, save = true) {
     if (tab === 'overview') chart();
 }
 const shortDate = s => s.includes('-') ? new Date(s+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'}) : s;
+// A shared date cursor links the two money plots. Each plot keeps its own dollar scale.
+// Harmonic tangents stay between neighboring samples and flatten at a change of direction.
+function curve(points) {
+    const slope=points.slice(1).map((p,i)=>p[1]-points[i][1]);
+    const tangent=points.map((_,i)=>{
+        if(i===0)return slope[0];
+        if(i===slope.length)return slope[i-1];
+        const a=slope[i-1],b=slope[i];
+        return a*b<=0?0:2*a*b/(a+b);
+    });
+    let path='M'+points[0];
+    for(let i=1;i<points.length;i++){
+        const [x0,y0]=points[i-1],[x1,y1]=points[i],dx=(x1-x0)/3;
+        path+='C'+[x0+dx,y0+tangent[i-1]/3,x1-dx,y1-tangent[i]/3,x1,y1].join(' ');
+    }
+    return path;
+}
+const linked=[];
 function lineChart(host,points,key,compact=false,lines=null,heading='') {
-    const ns='http://www.w3.org/2000/svg';
+    host.replaceChildren();
     const make=(tag,attrs,parent)=>{
-        const e=document.createElementNS(ns,tag);
-        for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);
-        parent.append(e);return e;
+        const part=document.createElementNS('http://www.w3.org/2000/svg',tag);
+        for(const [k,v] of Object.entries(attrs))part.setAttribute(k,v);
+        parent.append(part);return part;
     };
-    const width=Math.max(180,Math.floor(host.clientWidth||280));
-    const small=width<510;
-    const height=compact?100:small?184:224;
-    const inks=lines||[{color:'#65efd6',dash:''},{color:'#87a7bd',dash:'4 5'}];
-    const overlaid=Boolean(lines);
-    const layers=inks.map((ink,i)=>i+1);
-    const money=key.endsWith('_cents');
-    const readings=points.flatMap(p=>p.slice(1,1+inks.length)).filter(Number.isFinite);
-    if(points.length===1&&!overlaid) {
+    const inks=lines||[{color:'#6de1c3'},{color:'#9badc4'}];
+    const financial=key==='money_cents',gross=host.id==='gross-plot';
+    const samples=points.flatMap(p=>p.slice(1,inks.length+1)).filter(Number.isFinite);
+    if(points.length===1&&!lines&&!compact){
         const [date,now,prev]=points[0];
         const spot=node('div',null,'spot');
         spot.append(row(shortDate(date),value(key,now)),row('Yesterday by this time',value(key,prev)));
-        host.replaceChildren(spot);return;
+        host.append(spot);return;
     }
-    const hi=Math.max(...readings,0),lo=Math.min(...readings,0);
-    const axis = n=> new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:2,...(money ? {style:'currency',currency:'USD',minimumFractionDigits:0} : {})}).format(money?n/100:n);
-    const raw=Math.max(1,(hi-lo)/(small?3:4)), scale=Math.pow(10,Math.floor(Math.log10(raw)));
-    const step=scale*[1,2,2.5,5,10].find(n=>n*scale>=raw&&Number.isInteger(n*scale));
-    const high=Math.max(step,Math.ceil(hi/step)*step), low=Math.floor(lo/step)*step;
-    const left=compact?5:Math.max(26,12+Math.max(axis(low).length,axis(high).length)*7);
-    const right=width-(compact?5:14),bottom=height-(compact?10:30),top=compact?9:13;
-    const x=i=>left+(right-left)*i/Math.max(1,points.length-1);
-    const y=n=>top+(high-n)*(bottom-top)/(high-low);
-    host.replaceChildren();
-    if(!readings.length){
+    if(!samples.length){
         host.append(node('div','No readings in this period.','quiet'));return;
     }
+    const width=Math.max(160,Math.floor(host.clientWidth||280)),small=width<480;
+    const split=financial&&shown.has('gross_sales_cents')&&shown.size>1;
+    const dates=!compact&&(!gross||!split);
+    const h=compact?100:split?Math.round(Math.min(183,Math.max(93,width*.19))):small?213:266;
+    const top=12,bottom=h-10,height=h+(dates?21:0);
+    const left=5,right=width-(compact?5:small?43:53);
+    const money=key.endsWith('_cents');
+    const axis=n=>new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:2,...(money?{style:'currency',currency:'USD',minimumFractionDigits:0}:{})}).format(money?n/100:n);
+    let lo=Math.min(...samples,0),hi=Math.max(0,...samples);
+    const intervals=compact||split?2:4;
+    const raw=Math.max(1,(hi-lo)/intervals),scale=10**Math.floor(Math.log10(raw));
+    const step=scale*[1,1.25,1.5,1.75,2,2.5,3,3.5,4,5,6,7,8,9,10].find(n=>n*scale>=raw&&Number.isInteger(n*scale));
+    hi=Math.ceil(hi/step)*step;lo=Math.floor(lo/step)*step;
+    if(hi===lo)hi=step;
+    const x=i=>left+(right-left)*i/Math.max(1,points.length-1);
+    const y=n=>top+(hi-n)*(bottom-top)/(hi-lo);
     const svg=make('svg',{viewBox:'0 0 '+width+' '+height,role:'img','aria-label':(heading||names[key]||'Activity')+' over time',class:'trend'},host);
-    const id=compact?'mini-fill':'trend-fill';
-    const grad=make('linearGradient',{id,x1:0,x2:0,y1:0,y2:1},make('defs',{},svg));
-    make('stop',{offset:0,'stop-color':'#45dfca','stop-opacity':'.23'},grad);
-    make('stop',{offset:1,'stop-color':'#45dfca','stop-opacity':'.012'},grad);
-    for(let n=low;n<=high;n+=step){
-        make('path',{d:'M'+left+' '+y(n)+'H'+right,stroke:n===0?'#45606a':'#264049','stroke-dasharray':n===0?'':'3 5'},svg);
-        if(!compact)make('text',{x:left-9,y:y(n)+4,'text-anchor':'end'},svg).textContent=axis(n);
+    for(let n=lo;n<=hi;n+=step){
+        make('path',{d:'M'+left+' '+y(n)+'H'+right,stroke:'#d5e8ff','stroke-opacity':n===0?'.13':'.075'},svg);
+        if(!compact)make('text',{x:width-1,y:y(n)+4,'text-anchor':'end'},svg).textContent=axis(n);
     }
-    if(!compact) {
-        const marks=Math.min(points.length,small?3:7);
+    const ticks=make('g',{},svg);
+    if(dates){
+        const marks=Math.min(points.length,Math.max(2,Math.min(8,Math.floor(width/95)+1)));
         for(let j=0;j<marks;j++){
-            const i=Math.round(j*(points.length-1)/Math.max(1,marks-1));
-            make('text',{x:x(i),y:height-6,'text-anchor':j===0?'start':j===marks-1?'end':'middle'},svg).textContent=shortDate(points[i][0]);
+            const i=Math.round(j*(points.length-1)/(marks-1));
+            make('text',{x:x(i),y:height-5,'text-anchor':j===0?'start':j===marks-1?'end':'middle'},ticks).textContent=shortDate(points[i][0]);
         }
     }
-    // Draw each observed segment independently so missing intervals remain visible.
-    for(const k of compact?[1]:overlaid?layers:[2,1]) {
-        const ink=inks[k-1];
+    const defs=make('defs',{},svg);
+    for(const i of inks.map((_,i)=>i).reverse()){
+        if(compact&&i)continue;
+        const c=inks[i].color,id='fill-'+(host.id||'town')+'-'+i;
+        const grad=make('linearGradient',{id,x1:0,x2:0,y1:0,y2:1},defs);
+        make('stop',{offset:0,'stop-color':c,'stop-opacity':'.205'},grad);
+        make('stop',{offset:1,'stop-color':c,'stop-opacity':'.005'},grad);
         let segment=[];
-        const flush=()=>{
+        function finish(){
             if(!segment.length)return;
-            const start=segment[0],end=segment[segment.length-1];
-            const d='M'+segment.map(([i,n])=>x(i)+','+y(n)).join('L');
-            if(k===1&&!overlaid)make('path',{d:d+'L'+x(end[0])+','+y(0)+'L'+x(start[0])+','+y(0)+'Z',fill:'url(#'+id+')'},svg);
-            make('path',{d,fill:'none',stroke:ink.color,'stroke-linejoin':'round','stroke-linecap':'round','stroke-width':k===1||overlaid?2.35:1.5,'stroke-dasharray':ink.dash},svg);
-            if(segment.length===1 || k===1 || overlaid)make('circle',{cx:x(end[0]),cy:y(end[1]),r:compact?3:4,fill:ink.color,stroke:'#0b2029','stroke-width':1.5},svg);
+            const [start]=segment,[endX,endY]=segment.at(-1);
+            const d=curve(segment);
+            if(segment.length>1){
+                if(!i||lines)make('path',{d:d+'L'+endX+','+y(0)+'L'+start[0]+','+y(0)+'Z',fill:'url(#'+id+')'},svg);
+                const thickness=points.length>60&&small?1.5:i?1.9:2.2;
+                make('path',{d,fill:'none',stroke:c,'stroke-linejoin':'round','stroke-linecap':'round','stroke-width':thickness},svg);
+            }
+            if(segment.length===1||!i||lines){
+                make('circle',{cx:endX,cy:endY,r:5.6,fill:c,opacity:'.16'},svg);
+                make('circle',{cx:endX,cy:endY,r:3.35,fill:c,stroke:'#111c28','stroke-width':1.2},svg);
+            }
             segment=[];
-        };
-        points.forEach((p,i)=>{if(Number.isFinite(p[k]))segment.push([i,p[k]]);else flush();});
-        flush();
+        }
+        points.forEach((p,j)=>{if(Number.isFinite(p[i+1]))segment.push([x(j),y(p[i+1])]);else finish();});
+        finish();
     }
     if(compact)return;
-    const line=make('line',{y1:top,y2:bottom,stroke:'#9bc6c5','stroke-opacity':'.75',visibility:'hidden'},svg);
-    const dots=inks.map(({color})=>make('circle',{r:4.8,fill:color,stroke:'#10343c','stroke-width':2,visibility:'hidden'},svg));
-    const box=node('div',null,'probe');box.hidden=true;host.append(box);
+    const guide=make('g',{visibility:'hidden'},svg);
+    const rule=make('line',{y1:top-2,y2:bottom+2,stroke:'#b5c8dc','stroke-opacity':'.72'},guide);
+    const dots=inks.map(({color})=>make('circle',{r:4.5,fill:color,stroke:'#111c28','stroke-width':1.5},guide));
+    const box=node('div',null,financial?'day-label':'probe');box.hidden=true;host.append(box);
     const read=node('input');read.type='range';read.className='scrub';read.min=0;read.max=points.length-1;read.step=1;read.value=points.length-1;
     read.setAttribute('aria-label','Explore '+(heading||names[key])+' by date');host.append(read);
-    function probe(i) {
+    const amounts=financial?inks.map(s=>el('[data-line="'+s.key+'"] strong')):[];
+    const totals=amounts.map(s=>s.textContent);
+    const probe=i=>{
+        const show=i!==null;
+        guide.setAttribute('visibility',show?'visible':'hidden');
+        box.hidden=!show||(financial&&!dates);
+        ticks.setAttribute('visibility',financial&&show?'hidden':'visible');
+        if(!show){amounts.forEach((s,k)=>s.textContent=totals[k]);return;}
+        read.value=i;
         const [date,v,prev,priorDate]=points[i];
-        const text=shortDate(date)+'  ·  '+(v==null?'No data':value(key,v));
-        const before=(typeof priorDate==='string'?shortDate(priorDate):'Yesterday')+'  ·  '+(prev==null?'Unavailable':value(key,prev));
-        if(overlaid){
-            const label=(key==='money_cents'&&el('#basis').value==='total'?'Through ':'')+shortDate(date);
+        if(lines){
+            const label=(el('#basis').value==='total'?'Through ':'')+shortDate(date);
             const rows=inks.map(({title,color},n)=>{
-                const dollars=points[i][n+1];
-                const detail=node('span',title+'  '+(dollars==null?'Incomplete':value(key,dollars)));
+                const amount=points[i][n+1],formatted=amount==null?'Incomplete':value(key,amount);
+                if(financial)amounts[n].textContent=formatted;
+                const detail=node('span',title+'  '+formatted);
                 detail.style.color=color;
                 return detail;
             });
-            box.replaceChildren(node('strong',label),...rows);
+            if(financial)box.textContent=label;
+            else box.replaceChildren(node('strong',label),...rows);
             read.setAttribute('aria-valuetext',[label,...rows.map(r=>r.textContent)].join(', '));
         }else{
+            const text=shortDate(date)+'  ·  '+(v==null?'No data':value(key,v));
+            const before=(typeof priorDate==='string'?shortDate(priorDate):'Yesterday')+'  ·  '+(prev==null?'Unavailable':value(key,prev));
             box.replaceChildren(node('strong',text),node('span',before));
             read.setAttribute('aria-valuetext',text+' versus '+before);
         }
-        box.hidden=false;
-        const side=x(i)<width/2?x(i)+12:x(i)-box.offsetWidth-12;
+        const side=financial?x(i)-box.offsetWidth/2:x(i)<width/2?x(i)+12:x(i)-box.offsetWidth-12;
         box.style.left=Math.max(0,Math.min(width-box.offsetWidth,side))+'px';
-        line.setAttribute('x1',x(i));line.setAttribute('x2',x(i));line.setAttribute('visibility','visible');
+        rule.setAttribute('x1',x(i));rule.setAttribute('x2',x(i));
         dots.forEach((dot,j)=>{
             const n=points[i][j+1];
-            dot.setAttribute('cx',x(i));dot.setAttribute('cy',y(n??0));dot.setAttribute('visibility',n==null?'hidden':'visible');
+            dot.setAttribute('cx',x(i));dot.setAttribute('cy',y(n??0));dot.style.display=n==null?'none':'';
         });
-    }
-    read.oninput=read.onfocus=()=>probe(+read.value);
+    };
+    linked.push(probe);
+    const focus=i=>linked.forEach(fn=>fn(i));
+    read.oninput=read.onfocus=()=>focus(+read.value);
     read.onpointermove=read.onpointerdown=e=>{
         const px=e.clientX-host.getBoundingClientRect().left;
-        read.value=Math.round((points.length-1)*(px-left)/(right-left));probe(+read.value);
+        read.value=Math.round((points.length-1)*(px-left)/(right-left));focus(+read.value);
     };
-    const hide=()=>{box.hidden=true;line.setAttribute('visibility','hidden');dots.forEach(dot=>dot.setAttribute('visibility','hidden'));};
-    read.onblur=hide;
-    read.onpointerleave=e=>{if(e.pointerType==='mouse')hide();};
-    read.ontouchend=()=>{read.focus({preventScroll:true});probe(+read.value);};
+    read.onblur=()=>focus(null);
+    read.onpointerleave=e=>{if(e.pointerType==='mouse')focus(null);};
+    read.onkeydown=e=>{if(e.key==='Escape')read.blur();};
+    read.ontouchend=()=>{read.focus({preventScroll:true});focus(+read.value);};
 }
 // Use the same 30-day allocation as Sales overview. Round cumulative cents first,
 // so a daily series and its period summary always reconcile.
@@ -196,6 +234,180 @@ function financialValue(row,key,allocation=0){
     }
     return row[key];
 }
+function retained(d){
+    const take=financialValue(d,'revenue_cents'),cost=financialValue(d,'cost_cents',overhead(data.days));
+    return take==null||cost==null?null:take-cost;
+}
+function compareText(){
+    const change=el('.change'),current=retained(data.current),prior=retained(data.previous);
+    el('#basis-label').textContent=estimates?'Estimated after expenses':'Kept after direct costs';
+    el('#kept').replaceChildren();
+    el('#kept').classList.toggle('long',current==null||Math.abs(current)>=1000000);
+    if(current==null){
+        el('#kept').textContent='Incomplete';
+        change.textContent='See what’s missing';
+    }else{
+        const [whole,cents]=dollars(current).split('.');
+        el('#kept').append(whole,node('span','.'+cents));
+        const period=data.days===1?'yesterday':'prior '+data.days+' days';
+        if(prior==null)change.textContent='Prior period incomplete';
+        else if(current===0&&prior===0)change.textContent='No change vs. '+period;
+        else{
+            const delta=current-prior;
+            const diff=prior>0?(100*Math.abs(delta)/prior).toFixed(1)+'%':dollars(Math.abs(delta));
+            change.replaceChildren(node('strong',(delta>0?'↗ ':delta<0?'↘ ':'')+diff,delta<0?'warning':'up'),node('span','vs. '+period));
+        }
+    }
+    const live=data.traffic.active;
+    for(const indicator of all('#online, #mobile-online')){
+        indicator.textContent=value('active',live)+' online';
+        indicator.setAttribute('aria-label',value('active',live)+' active sessions in the last five minutes');
+    }
+    for(const b of all('[data-fact]'))b.querySelector('strong').textContent=value(b.dataset.fact,data.current[b.dataset.fact]);
+    const d=data.current,budget=overhead(data.days);
+    const cost=n=>n==null?'Incomplete':dollars(n);
+    el('#cost-lines').replaceChildren(
+        row('Our take',cost(financialValue(d,'revenue_cents'))),
+        row('Processing we paid',cost(d.held||d.missing_costs?null:d.processing_cost_cents)),
+        row('Shipping we covered',cost(d.held?null:d.shipping_cost_cents)),
+        ...(estimates?[row('Estimated operating costs',dollars(budget))]:[]),
+        row(estimates?'Estimated remainder':'Before overhead',cost(current)),
+        row(data.days===1?'Yesterday by this time':'Previous '+data.days+' days',cost(prior))
+    );
+    const option=el('#estimates');
+    option.hidden=!overhead(30);
+    option.textContent=estimates?'Exclude estimate':'Include estimate';
+    option.setAttribute('aria-pressed',String(estimates));
+    el('#basis-note').textContent=overhead(30)?
+        'Development and overhead · '+dollars(budget)+' for this period at current monthly rates.':'Development and overhead are unset.';
+}
+function brief(){
+    const link=el('#insight-link'),p=el('.insight'),c=data.current;
+    link.hidden=false;
+    link.textContent='See breakdown';
+    link.onclick=()=>el('#costs').showModal();
+    const kept=retained(c),prior=retained(data.previous);
+    if(view==='signups'){
+        const group=roleGroup();
+        if(!group?.total){
+            p.textContent='No new signups tracked for this selection.';
+            link.hidden=true;
+            return;
+        }
+        signupInsight(p,group);
+        link.textContent=sourceView==='answers'?'Compare links':'Compare answers';
+        link.onclick=()=>chooseSource(sourceView==='answers'?'links':'answers');
+    }else if(view==='fulfillment'&&c.sales_cents>0&&!c.held){
+        p.replaceChildren('Pickup accounted for ',node('strong',Math.round(100*c.pickup_sales_cents/c.sales_cents)+'%'),' of net product sales. ',node('strong',String(c.shipping_orders)),' orders included shipping.');
+        link.textContent='View purchases';
+        link.onclick=()=>el('#commerce').focus();
+    }else if(view==='money'&&kept===null){
+        p.textContent='Some fees or orders still need review. The total will appear when the records are complete.';
+    }else if(view==='money'&&prior!==null&&c.cost_cents>0&&!estimates){
+        const delta=kept-prior;
+        p.replaceChildren(delta===0?'Your take after costs held steady. ':'You kept ',
+            ...(delta===0?[]:[node('strong',dollars(Math.abs(delta))+(delta>0?' more':' less')),' this period. ']),
+            'Shipping made up ',node('strong',Math.round(100*c.shipping_cost_cents/c.cost_cents)+'%'),' of direct costs.');
+    }else{
+        p.textContent=data.dot.fact+' '+data.dot.recommendation;
+        link.hidden=view!=='money';
+    }
+}
+const answerLabels={market:'At a market',maker:'A maker',friend:'A friend',facebook:'Facebook',instagram:'Instagram',google:'Google',other:'Other',skip:'Skipped'};
+const linkLabels={market_qr:'Market invite link',maker_invite:'Maker invitation',organizer_invite:'Organizer invitation',market:'Market link',maker:'Maker link',friend:'Friend link',facebook:'Facebook',instagram:'Instagram',google:'Google',email:'Email',unknown:'No tagged link'};
+let sourceView='answers';
+function roleGroup(){
+    const role=el('#role').value;
+    return role==='all'?data.signups:data.signups?.by_role?.[role];
+}
+function signupInsight(p,group){
+    const reported=sourceView==='answers';
+    const count=reported?group.answered:group.total-group.links.unknown;
+    if(!count){
+        p.textContent=reported?'No answers yet.'+(group.skipped?' '+group.skipped+' skipped.':''):
+            'No signups came through a recognized link.';
+        return;
+    }
+    const leaders=Object.entries(reported?answerLabels:linkLabels)
+        .filter(([code])=>code!=='skip'&&code!=='unknown'&&group[sourceView][code]>0)
+        .map(([code,label])=>[label,group[sourceView][code]]).sort((a,b)=>b[1]-a[1]);
+    const [label,top]=leaders[0];
+    const tied=leaders.filter(([,n])=>n===top);
+    p.replaceChildren(node('strong',count+' of '+group.total),reported?' answered. ':' used a tracked link. ');
+    if(tied.length===1){
+        if(reported)p.append(node('strong',String(top)),' chose “'+label+'”.');
+        else p.append(node('strong',label),' brought in '+top+(top===1?' signup.':' signups.'));
+    }else{
+        const names=tied.length===2?tied[0][0]+' and '+tied[1][0]:tied.length+(reported?' answers':' sources');
+        p.append(node('strong',names),' tied at '+top+' each.');
+    }
+}
+function sources(){
+    const group=roleGroup(),n=group?.total||0;
+    const list=el('#channels'),reported=sourceView==='answers';
+    all('[data-source]').forEach(s=>s.setAttribute('aria-pressed',String(s.dataset.source===sourceView)));
+    el('#signup-count').textContent=n+(n===1?' new signup':' new signups');
+    el('#coverage').textContent='First verified signups since tracking began. '+(reported?'Answers are optional.':'Links show how people arrived.');
+    if(!n){
+        list.replaceChildren(node('p','No tracked signups in this period.','quiet'));return;
+    }
+    const labels=reported?answerLabels:linkLabels;
+    const counts=Object.entries(labels).map(([code,title])=>[title,group[sourceView][code]||0]);
+    if(reported)counts.push(['No answer yet',group.pending]);
+    list.replaceChildren(...counts.filter(([,num])=>num>0).sort((a,b)=>b[1]-a[1]).map(([title,num])=>{
+        const item=row(title,num.toLocaleString('en-US'));
+        item.append(node('small',Math.round(100*num/n)+'%'));
+        return item;
+    }));
+}
+function chooseSource(name){
+    sourceView=name;
+    sources();brief();
+}
+all('[data-source]').forEach(x=>x.onclick=()=>chooseSource(x.dataset.source));
+el('#role').onchange=()=>chooseSource(sourceView);
+function tasks(){
+    const expanded=el('#all-tasks').getAttribute('aria-expanded')==='true';
+    let total=0;
+    all('[data-queue]').forEach(x=>{
+        const count=data.attention[x.dataset.queue]||0;
+        x.textContent=count;
+        x.closest('a').hidden=!expanded&&!count;
+        total+=count;
+    });
+    const urgent=el('#urgent');
+    urgent.replaceChildren(...data.urgent.map(e=>row(e.label,'Open case',e.url)));
+    const count=total||data.urgent.length;
+    el('#review').classList.toggle('pending',Boolean(count));
+    el('#review').setAttribute('aria-label',count?'Needs review · open cases':'Review queue');
+    el('#review-title').textContent=count||expanded?'Needs review':'All caught up';
+    el('#all-tasks').textContent=expanded?'Show less':'Show all';
+}
+el('#all-tasks').onclick=e=>{
+    const b=e.currentTarget;
+    b.setAttribute('aria-expanded',String(b.getAttribute('aria-expanded')!=='true'));tasks();
+};
+el('#review').onclick=()=>{go('overview',tab!=='overview');el('#attention').focus();};
+el('#online').onclick=el('#mobile-online').onclick=()=>{
+    view='activity';metric='active';method=drill='';el('#measure').value=metric;
+    go('overview');purchases();el('#measure').focus();
+};
+all('[data-fact]').forEach(b=>b.onclick=()=>{
+    const key=b.dataset.fact;
+    method='';
+    view='activity';metric=key;
+    drill=key==='orders'?'':key;
+    el('#measure').value=key;
+    purchases();chart();
+    el('#commerce').focus({preventScroll:true});
+    el('#commerce').scrollIntoView({block:'center'});
+});
+all('[data-costs]').forEach(b=>b.onclick=()=>el('#costs').showModal());
+all('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+all('dialog').forEach(box=>box.addEventListener('click',e=>{
+    const r=box.getBoundingClientRect();
+    if(e.target===box&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))box.close();
+}));
 const legend=el('#money-series');
 for(const {key,title,color} of moneyLines){
     const toggle=button(null,()=>{
@@ -208,10 +420,11 @@ for(const {key,title,color} of moneyLines){
     toggle.dataset.line=key;
     toggle.style.setProperty('--ink-line',color);
     toggle.append(node('span',title),node('strong'));
-    legend.append(toggle);
+    el(key==='gross_sales_cents'?'#gross-label':'#business-labels').append(toggle);
 }
 function moneyChart(){
-    const d=data.current, host=el('#graph'), caption=el('.graph-caption');
+    const d=data.current,host=el('#graph'),gross=el('#gross-plot');
+    gross.replaceChildren();
     const budget=overhead(data.days);
     const running=el('#basis').value==='total';
     const visible=moneyLines.filter(l=>shown.has(l.key)).map(s=>s.key==='cost_cents'&&estimates?{...s,title:'Est. costs'}:s);
@@ -231,18 +444,6 @@ function moneyChart(){
     const warning=el('#money-warning');
     warning.hidden=!alerts.length;
     warning.textContent=alerts.length?alerts.join(' · ')+(running?' · Totals stop at the first gap.':' · Gaps mean incomplete data.'):'';
-    const period=data.days===1?'Today':shortDate(data.from)+' – '+shortDate(data.to);
-    caption.replaceChildren(node('span','All channels · '+period),node('span',estimates?'Costs include estimates':'Recorded costs only'));
-    el('#cost-lines').replaceChildren(
-        row('Recorded processing',(d.held||d.missing_costs)&&!d.processing_cost_cents?'Incomplete':value('processing_cost_cents',d.processing_cost_cents)),
-        row('Shipping covered',value('shipping_cost_cents',d.shipping_cost_cents))
-    );
-    const option=el('#estimates');
-    option.hidden=!overhead(30);
-    option.textContent=estimates?'Exclude estimate':'Include estimate';
-    option.setAttribute('aria-pressed',String(estimates));
-    el('#basis-note').textContent=overhead(30)?
-        'Development and overhead · '+dollars(budget)+' for this period at current monthly rates.':'Development and overhead are unset.';
     if(data.days===1){
         const table=node('div',null,'one-day');
         table.append(node('span',''),node('span','Today'),node('span','Yesterday'));
@@ -266,19 +467,24 @@ function moneyChart(){
         sums[slot]=n===null || sums[slot]===null ? null : sums[slot]+n;
         return sums[slot];
     })]);
-    lineChart(host,points,'money_cents',false,visible,visible.map(s=>s.title).join(', '));
+    const offset=visible[0].key==='gross_sales_cents'?1:0;
+    if(offset)lineChart(gross,points.map(p=>p.slice(0,2)),'money_cents',false,[visible[0]],visible[0].title);
+    const business=visible.slice(offset);
+    if(business.length)lineChart(host,points.map(p=>[p[0],...p.slice(1+offset)]),'money_cents',false,business,business.map(s=>s.title).join(', '));
+    else host.replaceChildren();
 }
 el('#basis').onchange=()=>chart();
-el('#estimates').onclick=()=>{estimates=!estimates;shown.add('cost_cents');chart();};
+el('#estimates').onclick=()=>{estimates=!estimates;shown.add('cost_cents');compareText();chart();};
 all('[data-chart]').forEach(b=>b.onclick=()=>{
-    moneyView=b.dataset.chart==='money';
-    drill=''; if(moneyView)method='';
+    view=b.dataset.chart;
+    drill='';if(view!=='activity')method='';
+    if(view==='activity'&&metric==='split_cents'){metric='orders';el('#measure').value=metric;}
     purchases();chart();
 });
 function compareMethods(){
     const split=[
-        {key:'pickup_sales_cents',color:'#65efd6',dash:'',title:'Pickup'},
-        {key:'shipping_sales_cents',color:'#ffc16c',dash:'8 4',title:'Shipping'}
+        {key:'pickup_sales_cents',color:'#6de1c3',title:'Pickup'},
+        {key:'shipping_sales_cents',color:'#a2c4ee',title:'Shipping'}
     ];
     const caption=el('.graph-caption'),host=el('#graph');
     caption.replaceChildren(...split.map(({title,key},i)=>node('span',title+'  '+dollars(data.current[key]),i?'ship-label':'current-label')));
@@ -291,17 +497,35 @@ function compareMethods(){
         host.replaceChildren(table,node('small','Net sales through '+clock(data.generated_at)+' ET.'));
         return;
     }
-    const points=data.series.map(r=>[r.date,...split.map(s=>r.held?null:r[s.key])]);
+    const totals=[0,0];
+    const points=data.series.map(r=>[r.date,...split.map((s,i)=>{
+        const n=r.held?null:r[s.key];
+        if(el('#basis').value!=='total')return n;
+        totals[i]=n==null||totals[i]==null?null:totals[i]+n;
+        return totals[i];
+    })]);
     lineChart(host,points,'split_cents',false,split,'Pickup and shipping net sales');
 }
 function chart() {
     if(tab!=='overview')return;
-    for(const b of all('[data-chart]'))b.setAttribute('aria-pressed',String(b.dataset.chart===(moneyView?'money':'activity')));
-    el('#measure').hidden=moneyView;
-    el('#basis').hidden=!moneyView||data.days===1;
-    legend.hidden=el('#money-foot').hidden=!moneyView;
-    if(moneyView){moneyChart();return;}
-    if(metric==='split_cents'){compareMethods();return;}
+    linked.length=0;
+    brief();
+    const money=view==='money',signup=view==='signups';
+    const split=view==='fulfillment'||(view==='activity'&&metric==='split_cents');
+    for(const b of all('[data-chart]'))b.setAttribute('aria-pressed',String(b.dataset.chart===view));
+    el('#trends').dataset.view=view;
+    el('#chart-window').textContent=view==='activity'&&metric==='active'?'Last 30 min':
+        data.days===1?'Today':shortDate(data.series[0].date)+' – '+shortDate(data.series.at(-1).date);
+    el('#measure').hidden=view!=='activity';
+    el('#basis').hidden=(!money&&view!=='fulfillment')||data.days===1;
+    el('#sources').hidden=el('#role').hidden=!signup;
+    el('#money-warning').hidden=true;
+    legend.hidden=!money;
+    el('.graph-caption').hidden=money||signup;
+    el('#graph').hidden=signup;
+    if(signup){sources();return;}
+    if(money){moneyChart();return;}
+    if(split){compareMethods();return;}
     const seriesKey = (Object.hasOwn(purchaseKeys,metric)?method:'')+metric;
     const live=metric==='active',traffic=['visits','bags'].includes(metric);
     const points = live ? data.traffic.trend.map(x=>[x.time,x.today,x.yesterday]) : data.series.map((x,i)=>{
@@ -340,10 +564,10 @@ function purchases() {
         const key=method+k;
         const b=button(null,()=>{
             drill=k.startsWith('active_') && drill!==k?k:'';
-            moneyView=false;metric=k;el('#measure').value=k;chart();purchases();
+            view='activity';metric=k;el('#measure').value=k;chart();purchases();
         });
         b.append(node('span',title),node('strong',value(key,cur[key])));
-        b.setAttribute('aria-pressed',String(!moneyView&&metric===k));
+        b.setAttribute('aria-pressed',String(view==='activity'&&metric===k));
         if(k.startsWith('active_')){b.setAttribute('aria-expanded',String(drill===k));b.setAttribute('aria-controls','sellers');}
         b.setAttribute('aria-label',lead+' · '+title+' '+value(key,cur[key]));
         return b;
@@ -367,28 +591,14 @@ function purchases() {
     confirmed.classList.add('upcoming-makers');el('#markets > div').prepend(confirmed);
 }
 all('[data-method]').forEach(b=>b.onclick=()=>{
-    moneyView=false;method=b.dataset.method;
+    view='activity';method=b.dataset.method;
     if(!Object.hasOwn(purchaseKeys,metric))metric='sales_cents';
     el('#measure').value=metric;
     chart();purchases();
 });
 function measures() {
     const d=data.current;
-    const stats = [['revenue_cents','Platform revenue',d.revenue_cents,problems(d)?'Incomplete totals':data.days===1?'Today':data.days+' days'],
-        ['commission_cents','Mapped commission',d.revenue_cents-data.unmapped_cents,data.areas.length+' market areas'],
-        ['other_cents','Other revenue',data.unmapped_cents,'Outside the map'],
-        ['active','Active sessions',data.traffic.active,'Last 5 minutes']];
-    el('.stats').replaceChildren(...stats.map(([key,title,amount,sub])=>{
-        const item=node('div');
-        const b=button(null,()=>{
-            if (['commission_cents','other_cents'].includes(key)) { layer='commission_cents'; go('map'); return; }
-            moneyView=key==='revenue_cents';if(moneyView)method='';go('overview'); metric=key; drill=''; el('#measure').value=key; chart(); purchases();
-        });
-        b.setAttribute('aria-label',title+' '+value(key,amount));
-        b.append(node('strong', value(key,amount)));
-        item.append(node('small',title),b,node('small',sub,sub.includes('Incomplete')?'warning':''));
-        return item;
-    }));
+    compareText();
     for (const [id,keys] of Object.entries(fields)) {
         const host=el('#'+id+' > div');
         host.replaceChildren(...keys.map(k=>row(names[k],value(k,d[k]))));
@@ -397,15 +607,16 @@ function measures() {
     el('#markets > div').prepend(row('Next 30 days',data.upcoming+' dates'));
     el('#shopping > div').prepend(row('Added to bag today',value('bags',data.traffic.bags)));
     el('#delivery > div').append(row('Dot · calls today',data.usage.calls),row('Dot · failures',data.usage.failed));
-    all('[data-queue]').forEach(x=>x.textContent=data.attention[x.dataset.queue]);
+    el('#money > div').append(row('Mapped commission',dollars(d.revenue_cents-data.unmapped_cents)),row('Outside the map',dollars(data.unmapped_cents)));
+    tasks();
     const list = (sel, items, empty)=>el(sel).replaceChildren(...(items.length?items:[node('small',empty)]));
     list('#makers > div',data.makers.map(m=>row(m.name,m.status+' · '+(m.date||'—'),m.url)),'No maker applications yet.');
     list('#topics',data.topics.map(t=>row(t.title||'Open post',t.comments+' replies',t.url)),'No public discussions in this period.');
     el('#delivery > div').replaceChildren(...Object.entries(data.checks).map(([k,v])=>row(k,v?'On':'Paused')));
     list('#issues',data.deliveries.map(v=>row(v.channel+' · '+v.state,v.updated_at+' UTC')),'No pending or failed alerts.');
-    el('#urgent').replaceChildren(...data.urgent.map(e=>row(e.label,'Open case',e.url)));
+
     el('.count').textContent=data.goals.length||'';
-    if(el('#dot').hidden) insight(data.dot);
+    if(!el('#dot').open) insight(data.dot);
     if (data.traffic.last_sample) {
         el('.stamp').title='Last traffic sample · '+data.traffic.last_sample+' ET';
         const current = data.traffic.trend.slice(-5).some(x=>x.today!=null);
@@ -415,9 +626,10 @@ function measures() {
 }
 function insight(a) {
     el('#mode').textContent=a.mode || 'Local analysis';
-    el('.insight').textContent=a.fact+' '+a.recommendation;
+    el('#answer').textContent=a.fact+' '+a.recommendation;
     el('#explain').replaceChildren(node('small',a.from+' – '+a.to+' · '+clock(a.as_of)+' ET'),
         ...a.evidence.map(x=>node('div',x)),button('Show evidence',()=>{
+            el('#dot').close();
             if(a.target==='map'||a.metric==='saves') {layer='saves';go('map');el('.layers').scrollIntoView();}
             else {if(a.target==='trends')el('[data-chart="money"]').click();go('overview'); const t=el('#'+a.target);t.hidden=false;t.scrollIntoView({block:'center'});}
         }));
@@ -663,14 +875,10 @@ async function ask(question) {
 }
 el('#question').onsubmit=e=>{e.preventDefault();ask(e.target.elements.question.value);};
 all('[data-ask]').forEach(x=>x.onclick=()=>ask(x.dataset.ask));
-el('.ask').onclick=e=>{
-    const panel=el('#dot');panel.hidden=!panel.hidden;
-    e.target.textContent=panel.hidden?'Ask Dot':'Close';e.target.setAttribute('aria-expanded',String(!panel.hidden));
-    if(panel.hidden)insight(data.dot);
-    root.classList.toggle('asking',!panel.hidden);
-};
+el('.ask').onclick=()=>{el('#dot').showModal();el('#question input').focus();};
+el('#dot').onclose=()=>{if(!expired)insight(data.dot);};
 el('#draft-link').onclick=()=>{
-    go('missions');inv.elements.town.value=place;inv.elements.body.value='';invalidateDraft();inv.elements.maker.focus();
+    el('#dot').close();go('missions');inv.elements.town.value=place;inv.elements.body.value='';invalidateDraft();inv.elements.maker.focus();
 };
 function customize() {
     const scope='mm:watch:panels';
@@ -692,7 +900,7 @@ if(!data.current.orders && !data.previous.orders){
     metric=['members','posts','makers','markets','saves'].find(k=>data.current[k]||data.previous[k]) || metric;
 }
 setOptions(el('#measure'),Object.entries(names),metric);
-el('#measure').onchange=e=>{moneyView=false;metric=e.target.value;if(metric==='split_cents')method='';drill='';chart();purchases();};
+el('#measure').onchange=e=>{view='activity';metric=e.target.value;if(metric==='split_cents')method='';drill='';chart();purchases();};
 all('[data-days]').forEach(x=>x.onclick=()=>refresh(+x.dataset.days));
 el('#refresh').onclick=()=>refresh();
 all('[data-tab],[data-goto]').forEach(x=>x.onclick=()=>go(x.dataset.tab||x.dataset.goto));

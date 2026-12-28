@@ -1,0 +1,63 @@
+html:has(dialog.signup-source[open]) { overflow: hidden; }
+dialog.signup-source {
+    color: #242f28;
+    background: #fffefa;
+    font: 500 1rem/1.4 var(--sans, system-ui);
+    width: min(26rem, 100% - 24px);
+    max-width: none;
+    max-height: calc(100% - 24px);
+    max-height: calc(100dvh - 24px);
+    overscroll-behavior: contain;
+    margin: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 22px;
+    box-shadow: 0 16px 64px #0d251f35;
+}
+dialog.signup-source::backdrop { background: rgb(17 34 29 / 48%); }
+.signup-source form { margin: 0; padding: 20px clamp(16px, 5vw, 26px) 8px; }
+.signup-source #signup-source-title {
+    font: 400 clamp(1.36rem, 6.3vw, 1.65rem)/1.2 var(--mb-display, Georgia, serif);
+    color: inherit;
+    letter-spacing: -.025em;
+    text-wrap: balance;
+    margin: 0 48px 0 0;
+    outline: none;
+}
+dialog.signup-source p { margin: 6px 0 0; font: 400 .875rem/1.4 var(--sans, system-ui); color: #506c56; }
+dialog.signup-source [role="status"]:empty { display: none; }
+dialog.signup-source [role="status"] { color: #86391e; }
+dialog.signup-source button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 46px;
+    padding: 8px 0;
+    font: inherit;
+    font-weight: 600;
+    color: inherit;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    cursor: pointer;
+}
+dialog.signup-source .source-choice { justify-content: space-between; border-bottom: 1px solid #e2e5dc; }
+dialog.signup-source .source-skip { color: #34533d; }
+dialog.signup-source .source-close {
+    position: absolute;
+    top: 14px;
+    right: 12px;
+    width: 44px;
+    min-height: 44px;
+    border-radius: 50%;
+    background: #f1f1e9;
+}
+dialog.signup-source button:focus-visible { outline: 3px solid #a24f36; outline-offset: -3px; border-radius: 8px; }
+dialog.signup-source button:is(:hover, :active, :focus-visible) { background: #e9efe4; color: #21442f; }
+dialog.signup-source button:disabled { cursor: wait; opacity: .6; }
+@media (max-height: 540px) {
+    .signup-source form { padding-block: 12px 4px; }
+    dialog.signup-source button { min-height: 44px; }
+}
