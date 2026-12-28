@@ -79,6 +79,44 @@ beforeEach(function () {
 
 afterEach(fn () => Carbon::setTestNow());
 
+it('opens one private embedded sandbox checkout and grants access after a paid Stripe event', function () {
+    config(['maker_plus_billing.embedded_sandbox' => true, 'marketplace.stripe_platform.publishable_key' => 'pk_test_plusFixture']);
+    $response = $this->post($this->checkout, $this->consent)->assertOk()->assertSee('Maker Plus checkout');
+    expect($response->headers->get('Cache-Control'))->toContain('private', 'no-store');
+    $response->assertSee('cs_test_plusEmbedded_secret_sandboxOnly');
+    $this->post($this->checkout, $this->consent)->assertOk();
+    expect($this->stripe->starts)->toHaveCount(1)
+        ->and($this->stripe->starts[0]['request'])->toMatchArray(['ui_mode' => 'embedded_page', 'redirect_on_completion' => 'never']);
+    $row = DB::table(MakerPlusBilling::TABLE)->sole();
+    expect($row->checkout_request)->not->toContain('client_secret')
+        ->and(($this->active)())->toBeFalse();
+
+    $visitor = Identity::create(['email' => 'other-plus-owner@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $visitor->id])->post($this->checkout, $this->consent)->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->owner->id]);
+    $this->stripe->session['status'] = 'complete';
+    $this->stripe->session['payment_status'] = 'paid';
+    ($this->send)('checkout.session.completed', $this->stripe->session)->assertOk();
+    expect(($this->active)())->toBeTrue();
+});
+
+it('can switch to hosted Stripe checkout only after the embedded session is verified expired', function () {
+    config(['maker_plus_billing.embedded_sandbox' => true, 'marketplace.stripe_platform.publishable_key' => 'pk_test_plusFixture']);
+    $this->post($this->checkout, $this->consent)->assertOk();
+    $hosted = ['presentation' => 'hosted'] + $this->consent;
+    $this->stripe->session['status'] = 'complete';
+    $this->postJson($this->checkout, $hosted)->assertConflict();
+    expect($this->stripe->starts)->toHaveCount(1);
+
+    $this->stripe->session['status'] = 'open';
+    $this->post($this->checkout, $hosted)->assertRedirect('https://checkout.stripe.com/c/pay/fixture');
+    expect($this->stripe->expired)->toBe(1)
+        ->and($this->stripe->starts)->toHaveCount(2)
+        ->and(DB::table(MakerPlusBilling::TABLE)->where('status', 'checkout')->sole()->session_id)->toBe('cs_test_plus');
+    $this->post($this->checkout, $this->consent)->assertRedirect('https://checkout.stripe.com/c/pay/fixture');
+    expect($this->stripe->starts)->toHaveCount(2);
+});
+
 it('shows My applications for current and previous access only when the assistant is enabled', function () {
     if (! Route::has('marketplace.public.assistant.index')) {
         Route::domain(config('marketplace.host'))->get('/test-assistant/{id}', fn () => abort(404))
@@ -543,6 +581,8 @@ final class MakerPlusBillingFixture
 
     public array $starts = [];
 
+    public int $expired = 0;
+
     public ?string $fail = null;
 
     public function period(string $suffix, array $amounts = []): void
@@ -597,6 +637,16 @@ final class MakerPlusBillingFixture
         $path = parse_url($request->url(), PHP_URL_PATH);
         if ($path === '/v1/checkout/sessions') {
             $this->starts[] = ['key' => $request->header('Idempotency-Key'), 'request' => $request->data()];
+            if (($request->data()['ui_mode'] ?? null) === 'embedded_page') {
+                $this->session += ['ui_mode' => 'embedded_page', 'client_secret' => 'cs_test_plusEmbedded_secret_sandboxOnly'];
+                $this->session['id'] = 'cs_test_plusEmbedded';
+                $this->session['url'] = null;
+            } elseif (($this->session['ui_mode'] ?? null) === 'embedded_page') {
+                unset($this->session['ui_mode'], $this->session['client_secret']);
+                $this->session['id'] = 'cs_test_plus';
+                $this->session['status'] = 'open';
+                $this->session['url'] = 'https://checkout.stripe.com/c/pay/fixture';
+            }
             $this->session['metadata'] = $request['metadata'];
             $this->session['client_reference_id'] = $request['client_reference_id'];
             $this->subscription['metadata'] = $request['subscription_data']['metadata'];
@@ -604,6 +654,13 @@ final class MakerPlusBillingFixture
         }
         if ($path === $this->fail) {
             return Http::response([], 503);
+        }
+        if ($path === '/v1/checkout/sessions/cs_test_plusEmbedded/expire') {
+            expect($request->header('Idempotency-Key'))->toHaveCount(1);
+            $this->expired++;
+            $this->session['status'] = 'expired';
+
+            return Http::response($this->session);
         }
 
         return Http::response(match ($path) {
@@ -613,7 +670,7 @@ final class MakerPlusBillingFixture
             '/v1/billing_portal/sessions' => [
                 'customer' => 'cus_plus', 'configuration' => 'bpc_plus', 'livemode' => false, 'url' => 'https://billing.stripe.com/p/fixture',
             ],
-            '/v1/checkout/sessions', '/v1/checkout/sessions/cs_test_plus' => $this->session,
+            '/v1/checkout/sessions', '/v1/checkout/sessions/cs_test_plus', '/v1/checkout/sessions/cs_test_plusEmbedded' => $this->session,
             '/v1/subscriptions/sub_plus' => [...$this->subscription, 'latest_invoice' => $this->invoice],
             '/v1/payment_intents/pi_initial', '/v1/payment_intents/pi_renewal' => $this->intent,
             '/v1/radar/early_fraud_warnings' => $this->warnings,

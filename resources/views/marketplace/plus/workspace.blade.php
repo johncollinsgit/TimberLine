@@ -19,6 +19,9 @@
     $showOffer = !$eligible && ($billing['can_checkout'] || (!$trial && in_array($billing['status'], [null,'expired','canceled'], true)));
 @endphp
 <div class="page-shell mplus" data-plus-shop="{{ $maker->id }}">
+    @if(request('payment') === 'submitted' && in_array($billing['status'], ['checkout', 'pending'], true))
+        <p class="mplus-hint" role="status">Confirming your payment. Refresh to check your access.</p>
+    @endif
     <div class="mplus-top">
         <a class="mplus-back" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">
             <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>
@@ -52,7 +55,7 @@
                     <form class="mplus-start" action="{{ route('marketplace.public.plus.checkout', $maker->id) }}" method="post">
                         @csrf
                         <input type="hidden" name="billing_offer" value="{{ $billing['offer'] }}">
-                        <button type="submit" class="button" name="billing_consent" value="yes">{{ $billing['status'] === 'checkout' ? 'Resume checkout' : 'Continue to Stripe' }}</button>
+                        <button type="submit" class="button" name="billing_consent" value="yes">{{ $billing['status'] === 'checkout' ? 'Resume checkout' : (!empty($billing['embedded_checkout']) ? 'Continue to checkout' : 'Continue to Stripe') }}</button>
                     </form>
                     <p class="mplus-hint">Renews monthly after you confirm on Stripe.<br>Cancel anytime in Manage billing.</p>
                 @else

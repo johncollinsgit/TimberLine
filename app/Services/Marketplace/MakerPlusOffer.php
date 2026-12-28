@@ -12,6 +12,11 @@ enum MakerPlusOffer: string
 
     public const APPLICATIONS_CENTS = 800;
 
+    public static function embedded(object $row): bool
+    {
+        return (json_decode($row->checkout_request, true)['ui_mode'] ?? null) === 'embedded_page';
+    }
+
     public function cents(): int
     {
         return match ($this) {

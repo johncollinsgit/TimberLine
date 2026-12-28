@@ -6,7 +6,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
 
-/** Stripe-hosted Maker Plus checkout and read-only verification on the dedicated platform. */
+/** Maker Plus checkout and receipt verification on the dedicated Stripe platform. */
 final class MakerPlusStripe
 {
     public function __construct(private MarketplaceStripePlatform $platform) {}
@@ -86,10 +86,28 @@ final class MakerPlusStripe
             : $client->withHeaders(['Idempotency-Key' => 'maker-plus-'.$row->uuid])
                 ->post('checkout/sessions', json_decode($row->checkout_request, true, 32, JSON_THROW_ON_ERROR)));
         $this->verifySession($row, $session);
-        abort_unless(in_array($session['status'] ?? null, ['open', 'complete', 'expired'], true)
-            && ($session['status'] !== 'open' || str_starts_with((string) ($session['url'] ?? ''), 'https://checkout.stripe.com/')), 422);
+        abort_unless(in_array($session['status'] ?? null, ['open', 'complete', 'expired'], true), 422);
+        if ($session['status'] === 'open') {
+            abort_unless(MakerPlusOffer::embedded($row)
+                ? str_starts_with((string) ($session['client_secret'] ?? ''), $session['id'].'_secret_')
+                : str_starts_with((string) ($session['url'] ?? ''), 'https://checkout.stripe.com/'), 422);
+        }
 
         return $session;
+    }
+
+    public function expireEmbedded(PendingRequest $client, object $row): void
+    {
+        abort_unless(MakerPlusOffer::embedded($row) && ! $row->livemode
+            && preg_match('/^cs_test_[a-zA-Z0-9]+$/D', $row->session_id ?? ''), 409);
+        $path = 'checkout/sessions/'.$row->session_id;
+        $session = $this->read($client->get($path));
+        $this->verifySession($row, $session);
+        if (($session['status'] ?? null) === 'open') {
+            $session = $this->read($client->replaceHeaders(['Idempotency-Key' => 'maker-plus-expire-'.$row->uuid])->post($path.'/expire'));
+            $this->verifySession($row, $session);
+        }
+        abort_unless(($session['status'] ?? null) === 'expired', 409, 'Check whether that checkout already completed.');
     }
 
     private function boundOffer(object $row, array $object): MakerPlusOffer
@@ -111,6 +129,7 @@ final class MakerPlusStripe
             && preg_match('/^'.$prefix.'[a-zA-Z0-9]+$/D', $session['id'] ?? '')
             && (! $row->session_id || $row->session_id === $session['id'])
             && ($session['client_reference_id'] ?? null) === $row->uuid
+            && (! MakerPlusOffer::embedded($row) || ($session['ui_mode'] ?? null) === 'embedded_page')
             && ($session['automatic_tax']['enabled'] ?? null) === true
             && ($session['amount_subtotal'] ?? null) === $offer->cents()
             && ($session['currency'] ?? null) === 'usd', 422);

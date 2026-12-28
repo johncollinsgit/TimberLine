@@ -8,6 +8,7 @@ use App\Services\Marketplace\MarketplaceAccess;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 final class MakerPlusBillingController
@@ -22,17 +23,28 @@ final class MakerPlusBillingController
         return $member;
     }
 
-    public function checkout(Request $request, int $id): RedirectResponse
+    public function checkout(Request $request, int $id): Response
     {
         $member = $this->member($request);
-        $data = $request->validate(['billing_consent' => 'accepted', 'billing_offer' => 'required|string|max:40']);
+        $data = $request->validate(['billing_consent' => 'accepted', 'billing_offer' => 'required|string|max:40',
+            'presentation' => 'sometimes|in:hosted']);
         try {
-            $url = $this->billing->checkout($id, $member->id, $data['billing_offer']);
+            $session = $this->billing->checkout($id, $member->id, $data['billing_offer'], isset($data['presentation']));
         } catch (ConnectionException|HttpExceptionInterface $error) {
             return $this->feedback($request, $id, $error);
         }
 
-        return $url ? redirect()->away($url, 303) : to_route('marketplace.public.plus.workspace', $id)
+        if (isset($session['client_secret'])) {
+            abort_unless($this->billing->embeddedAvailable(), 423);
+
+            return response()->view('marketplace.plus.payment', [
+                'id' => $id,
+                'secret' => $session['client_secret'],
+                'offer' => $data['billing_offer'],
+            ])->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
+        }
+
+        return isset($session['url']) ? redirect()->away($session['url'], 303) : to_route('marketplace.public.plus.workspace', $id)
             ->with('status', 'That checkout is closed. Check your current Maker Plus status before trying again.');
     }
 

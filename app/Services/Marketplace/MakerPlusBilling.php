@@ -96,6 +96,7 @@ final class MakerPlusBilling
 
         return [
             'offer' => $offer?->value,
+            'embedded_checkout' => $this->embeddedAvailable() && (! $existing || MakerPlusOffer::embedded($row)),
             'receipts' => $row ? $this->receipts->forPayer($makerId, $identityId) : [],
             'monthly_cents' => $existing ? $offer?->cents() : PilotPolicy::current()['plus_cents'],
             'available' => $available,
@@ -146,7 +147,14 @@ final class MakerPlusBilling
         return null;
     }
 
-    private function reserve(int $makerId, int $identityId, string $version, object $verified): object
+    public function embeddedAvailable(): bool
+    {
+        return app()->environment('testing', 'local') && ! $this->platform->live()
+            && config('maker_plus_billing.embedded_sandbox') === true
+            && preg_match('/^pk_test_[a-zA-Z0-9]+$/D', (string) config('marketplace.stripe_platform.publishable_key'));
+    }
+
+    private function reserve(int $makerId, int $identityId, string $version, object $verified, bool $hosted): object
     {
         if ($row = $this->existingCheckout($makerId, $identityId, $version)) {
             abort_unless($row->price_id === $verified->price_id && $row->product_id === $verified->product_id, 409);
@@ -162,10 +170,13 @@ final class MakerPlusBilling
             'mode' => 'subscription', 'line_items' => [['price' => $verified->price_id, 'quantity' => 1]],
             'automatic_tax' => ['enabled' => 'true'], 'billing_address_collection' => 'required',
             'adaptive_pricing' => ['enabled' => 'false'],
-            'success_url' => $workspace, 'cancel_url' => $workspace,
             'client_reference_id' => $uuid, 'metadata' => $metadata, 'subscription_data' => ['metadata' => $metadata],
             'integration_identifier' => 'maker_plus_'.Str::password(8, numbers: false, symbols: false),
         ];
+        $request += ! $hosted && $this->embeddedAvailable()
+            ? ['ui_mode' => 'embedded_page', 'redirect_on_completion' => 'never', 'allowed_payment_method_types' => ['card'],
+                'branding_settings' => ['background_color' => '#fffefa', 'button_color' => '#214735', 'border_style' => 'rounded']]
+            : ['success_url' => $workspace, 'cancel_url' => $workspace];
         $id = DB::table(self::TABLE)->insertGetId([
             'maker_id' => $makerId, 'identity_id' => $identityId, 'uuid' => $uuid,
             ...$context,
@@ -178,13 +189,32 @@ final class MakerPlusBilling
         return DB::table(self::TABLE)->find($id);
     }
 
-    public function checkout(int $makerId, int $identityId, string $version): ?string
+    public function checkout(int $makerId, int $identityId, string $version, bool $hosted = false): ?array
     {
         // Check the offer before it becomes a durable attempt. No locks span a Stripe call.
-        $verified = DB::transaction(fn () => $this->existingCheckout($makerId, $identityId, $version), 3) ?? (object) $this->context();
+        $existing = DB::transaction(fn () => $this->existingCheckout($makerId, $identityId, $version), 3);
+        $verified = $existing ?? (object) $this->context();
         $client = $this->stripe->verifyOffer($verified, MakerPlusOffer::from($version));
+        $replace = $hosted && $existing && MakerPlusOffer::embedded($existing);
+        $nextOffer = $verified;
+        if ($replace) {
+            $nextOffer = (object) $this->context();
+            $nextClient = $this->stripe->verifyOffer($nextOffer, MakerPlusOffer::from($version));
+            $this->stripe->expireEmbedded($client, $existing);
+            $client = $nextClient;
+        }
         // Recheck ownership and commit consent and the idempotent request before any mutation.
-        $row = DB::transaction(fn () => $this->reserve($makerId, $identityId, $version, $verified), 3);
+        $row = DB::transaction(function () use ($makerId, $identityId, $version, $existing, $nextOffer, $hosted, $replace) {
+            if ($replace) {
+                $this->owner($makerId, $identityId);
+                $previous = DB::table(self::TABLE)->lockForUpdate()->find($existing->id);
+                abort_unless($previous && $previous->session_id === $existing->session_id
+                    && in_array($previous->status, ['checkout', 'expired'], true), 409);
+                DB::table(self::TABLE)->where('id', $previous->id)->update(['status' => 'expired', 'updated_at' => now()]);
+            }
+
+            return $this->reserve($makerId, $identityId, $version, $nextOffer, $hosted);
+        }, 3);
         $session = $this->stripe->checkout($client, $row);
 
         return DB::transaction(function () use ($row, $session, $makerId, $identityId) {
@@ -202,7 +232,11 @@ final class MakerPlusBilling
                 },
             ]);
 
-            return $session['status'] === 'open' ? $session['url'] : null;
+            if ($session['status'] !== 'open') {
+                return null;
+            }
+
+            return MakerPlusOffer::embedded($row) ? ['client_secret' => $session['client_secret']] : ['url' => $session['url']];
         }, 3);
     }
 
