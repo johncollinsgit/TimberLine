@@ -539,7 +539,9 @@ test('export marketplace management browser fixtures', function (): void {
             'starts_at' => $start, 'ends_at' => $start->copy()->addHours(4), 'created_by' => $f['owner']->id]);
     }
     $popup = $this->get(route('marketplace.public.applications.apply', ['marketId' => $hosted->id, 'maker' => $f['maker']->id, 'popup' => 1]));
-    file_put_contents($directory.'/maker-popup.html', $popup->assertOk()->assertSee('data-application-popup', false)->getContent());
+    file_put_contents($directory.'/maker-popup.html', $popup->assertOk()->assertSee('data-application-popup', false)->assertSee('data-answer-scope', false)->getContent());
+    $delivery = $this->get(route('marketplace.public.maker.delivery', $f['maker']->id));
+    file_put_contents($directory.'/maker-delivery.html', $delivery->assertOk()->assertSee('name="order_time"', false)->getContent());
     file_put_contents($directory.'/maker-pickup-clock.html', view('marketplace.pickup.deadline', ['until' => now()->addMinutes(3)])->render());
     foreach (['markets', 'orders'] as $tab) {
         $commands = $this->get('https://marketsandmakers.test/maker/'.$f['maker']->id.'?tab='.$tab)->assertOk();
@@ -1215,4 +1217,22 @@ test('one account can return to a chosen shop or an urgent organizer date from W
             }
         }
     }
+});
+
+test('a private shop gets working preview links until booth tools and sharing become available', function (): void {
+    $shop = marketAdminFixture();
+    config(['marketplace.basket_design_preview' => true]);
+    $shop['maker']->update(['status' => 'pending']);
+    $base = 'https://marketsandmakers.test/maker/'.$shop['maker']->id;
+    $public = 'https://marketsandmakers.test/makers/'.$shop['maker']->slug;
+    $qr = 'https://marketsandmakers.test/invite/booth/'.$shop['maker']->id;
+    $this->withSession(['marketplace_identity' => $shop['identity']->id])->get($base.'/audience')
+        ->assertOk()->assertSee($base.'/shop-preview')->assertDontSee($public)->assertDontSeeText('Share your shop');
+    $this->get($base.'/shop-preview')->assertOk()->assertSeeText('Private preview');
+    $this->get($base.'?tab=booth-fees')->assertOk()->assertDontSee($qr)->assertDontSee($base.'/closeout');
+    $this->get($qr)->assertNotFound();
+    $this->get($base.'/closeout')->assertNotFound();
+    $shop['maker']->update(['status' => 'approved']);
+    $this->get($base.'/audience')->assertOk()->assertSee($public);
+    $this->get($base.'?tab=booth-fees')->assertOk()->assertSee($qr)->assertSee($base.'/closeout');
 });

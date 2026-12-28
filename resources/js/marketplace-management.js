@@ -95,7 +95,10 @@ if (sales && rows.length) {
 function countViews() {
     views.forEach(button => {
         const key = button.dataset.msView;
-        button.querySelector('span').textContent = key ? rows.filter(row => row.dataset.mmStatus === key || row.dataset.msFlag === key).length : rows.length;
+        const total = key ? rows.filter(row => row.dataset.mmStatus === key || row.dataset.msFlag === key).length : rows.length;
+        button.querySelector('span').textContent = total;
+        // A filtered deep link still needs its selected chip and a way back to All.
+        if (key && sales.closest('.ms-products')) button.dataset.unused = String(total === 0 || total === rows.length);
     });
 }
 function sortRows() {
@@ -153,7 +156,9 @@ function applyFilters() {
     });
     views.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.msView === view)));
     if (sales) clearButton.hidden = !query && !view;
-    if (count) count.textContent = shown + ' of ' + rows.length + ' loaded';
+    if (count) count.textContent = sales
+        ? (query || filter ? shown + ' of ' + rows.length + ' shown' : '')
+        : shown + ' of ' + rows.length + ' loaded';
     if (empty) empty.hidden = shown !== 0 || (sales && !rows.length);
 }
 search?.addEventListener('input', () => { applyFilters(); if (!sales) urlState({ q: search.value }); });

@@ -11,6 +11,13 @@
         if (!revision) return;
         const key = ['mm-setup', @json($maker->id), revision, action, form.elements.listing?.value, action === 'box' ? form.elements.package?.value : null].join('/');
         const controls = [...form.elements].filter(field => fields.has(field.name) || (field.name === 'package' && action === 'variant'));
+        // The cutoff is a pair. A partial edit must never replace the shop's saved policy.
+        const days = form.elements.order_days_before;
+        const time = form.elements.order_time;
+        const validCutoff = data => action === 'methods' && days && time &&
+            ['pickup','both'].includes(form.elements.method?.value) &&
+            typeof data.order_days_before === 'string' && /^(?:[1-9]|[1-8]\d|90)$/.test(data.order_days_before) &&
+            typeof data.order_time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(data.order_time);
         try {
             const saved = JSON.parse(sessionStorage.getItem(key) || '{}');
             for (const field of controls) {
@@ -20,9 +27,16 @@
                 else field.value = saved[field.name];
             }
             if (Object.keys(saved).length) form.dispatchEvent(new Event('change', {bubbles:true}));
+            if (validCutoff(saved)) {
+                days.value = saved.order_days_before;
+                time.value = saved.order_time;
+                time.dispatchEvent(new Event('input'));
+            }
         } catch {}
         const remember = () => {
             const data = Object.fromEntries(controls.filter(field => field.type !== 'radio' || field.checked).map(field => [field.name,field.type === 'checkbox' ? (field.checked ? '1' : '0') : field.value]));
+            const cutoff = {order_days_before: days?.value, order_time: time?.value};
+            if (validCutoff(cutoff)) Object.assign(data, cutoff);
             try { sessionStorage.setItem(key, JSON.stringify(data)); } catch {}
         };
         form.addEventListener('input', remember);

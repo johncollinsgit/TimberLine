@@ -25,23 +25,33 @@
     @endpush
 @endif
 @include('marketplace.partials.chat-style')
+<div class="inbox-shell has-thread" data-inbox>
+@include('marketplace.partials.chat-list', ['current'=>$thread?'direct-'.$thread->id:'new'])
 <div class="mm-chat chat-room">
     <div class="chat-header">
-        <a class="chat-icon" href="{{ $fromMaker ? route('marketplace.public.maker.audience', $maker->id) : route('marketplace.public.account.messages') }}" aria-label="Inbox" title="Inbox">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13l3-9h12l3 9v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 13h5l1.5 3h5l1.5-3h5"/></svg>
+        <a class="chat-icon" href="{{ $fromMaker ? route('marketplace.public.maker.audience', $maker->id) : route('marketplace.public.account.messages') }}" aria-label="Inbox" title="Back to Inbox">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke-width="2.8"/></svg>
         </a>
         <h1>
-            <a class="chat-shop" href="{{ route('marketplace.public.maker', $maker->slug) }}" @if($fromMaker) aria-label="View {{ $maker->name }} profile" @endif>
-                <span class="chat-photo" aria-hidden="true">
-                    @if($portrait)
-                        <img src="{{ $portrait }}" alt="" width="44" height="44" referrerpolicy="no-referrer">
-                    @else
-                        {{ Str::of($maker->name)->squish()->explode(' ')->take(2)->map(fn ($word) => Str::upper(mb_substr($word,0,1)))->implode('') }}
-                    @endif
+            @if($fromMaker)
+                <span class="chat-shop">
+                    <span class="chat-photo" aria-hidden="true">@include('marketplace.partials.maker-glyph',['glyph'=>'customers'])</span>
+                    <span>{{ $displayName }}</span>
                 </span>
-                <span>{{ $maker->name }}</span>
-            </a>
-            @if($fromMaker)<span class="chat-recipient">{{ $displayName }}</span>@endif
+                <a class="chat-recipient" href="{{ route('marketplace.public.maker', $maker->slug) }}" aria-label="View {{ $maker->name }} profile">{{ $displayName === 'Private shopper' ? '' : 'Shopper · ' }}#{{ $thread->id }} · {{ $maker->name }}</a>
+            @else
+                <a class="chat-shop" href="{{ route('marketplace.public.maker', $maker->slug) }}">
+                    <span class="chat-photo" aria-hidden="true">
+                        @if($portrait)
+                            <img src="{{ $portrait }}" alt="" width="44" height="44" referrerpolicy="no-referrer">
+                        @else
+                            {{ Str::of($maker->name)->squish()->explode(' ')->take(2)->map(fn ($word) => Str::upper(mb_substr($word,0,1)))->implode('') }}
+                        @endif
+                    </span>
+                    <span>{{ $maker->name }}</span>
+                </a>
+                <span class="chat-recipient">Maker</span>
+            @endif
         </h1>
         @if($thread || (!$fromMaker && $follow))
             <button type="button" class="chat-icon" popovertarget="chat-settings" aria-label="Conversation settings" title="Conversation settings">
@@ -142,8 +152,9 @@
                 </div>
             @endif
             <textarea id="chat-reply" aria-label="Your message" placeholder="Write a message…" name="body" rows="1" required maxlength="2000">{{ $sameDraft ? old('body') : '' }}</textarea>
+            @include('marketplace.partials.inbox-emoji')
             <button class="chat-icon chat-send" aria-label="Send message" title="Send message">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="16" height="14" rx="2"/><path d="m7 7 7 5 7-5M1 9h2M2 13h1M1 17h2"/></svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 4 18 8-18 8 3-8zm3 8h14"/></svg>
             </button>
         </form>
         @unless($thread)
@@ -161,9 +172,9 @@
     @if($messages && $messages->isNotEmpty())
         <div class="chat-scroll" tabindex="0" role="region" aria-label="Message history">
             <div>
-                @if($messages->previousPageUrl())<a class="chat-page" href="{{ $messages->previousPageUrl() }}">Newer messages</a>@endif
+                @if($messages->nextPageUrl())<a class="chat-page" href="{{ $messages->nextPageUrl() }}">Older messages</a>@endif
                 <ol class="mm-conversation-history" aria-label="Conversation messages">
-                    @foreach($messages as $message)
+                    @foreach($messages->getCollection()->reverse() as $message)
                         @php
                             $sent = $message->from_maker === $fromMaker;
                             $date = $message->created_at->timezone(config('marketplace.timezone','America/New_York'));
@@ -202,9 +213,10 @@
                         </li>
                     @endforeach
                 </ol>
-                @if($messages->nextPageUrl())<a class="chat-page" href="{{ $messages->nextPageUrl() }}">Older messages</a>@endif
+                @if($messages->previousPageUrl())<a class="chat-page" href="{{ $messages->previousPageUrl() }}">Newer messages</a>@endif
             </div>
         </div>
     @endif
+</div>
 </div>
 @endsection

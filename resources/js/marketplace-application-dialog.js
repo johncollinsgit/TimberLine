@@ -10,6 +10,24 @@ if (finder && typeof dialog?.showModal === 'function') {
     const message = status.querySelector('p');
     const fallback = status.querySelector('[data-application-fallback]');
     const loading = message.textContent;
+    // Only the current finder page holds unfinished text. A fresh request still
+    // checks access and supplies the latest questions, terms and consent fields.
+    const edits = new Map();
+    window.addEventListener('pagehide', () => edits.clear());
+    function resumeAnswers(link, form, errors) {
+        const scope = form?.dataset.answerScope;
+        if (!scope || errors || edits.get(link)?.scope !== scope) edits.delete(link);
+        if (!scope) return;
+        const values = edits.get(link)?.values ?? new Map();
+        for (const field of form.querySelectorAll('textarea, input[type=url], input[type=text], input:not([type]), select')) {
+            if (!/^(category|portfolio|statement|booth_needs|answer|(?:answers|extra_answers)\[\w+\])$/.test(field.name)) continue;
+            if (values.has(field.name)) field.value = values.get(field.name);
+            field.addEventListener('input', () => {
+                values.set(field.name, field.value);
+                edits.set(link, { scope, values });
+            });
+        }
+    }
     dialog.querySelector('[data-application-close]').addEventListener('click', () => dialog.close());
 
     // Only links to editable hosted forms can open in the dialog.
@@ -69,6 +87,7 @@ if (finder && typeof dialog?.showModal === 'function') {
                     }
                 });
                 const errors = doc.querySelector('[data-application-popup] [role="alert"]');
+                resumeAnswers(link, doc.querySelector('#maker-application'), errors);
                 if (errors) {
                     errors.tabIndex = -1;
                     errors.focus();

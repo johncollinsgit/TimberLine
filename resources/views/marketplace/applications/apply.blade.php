@@ -181,6 +181,10 @@
             }
             $requirements = array_filter($call->details['requirements'] ?? [], fn ($mode) => in_array($mode, ['required', 'optional'], true));
             $applicationScope = $market->id.'-'.$maker->id.'-'.$call->revision;
+            $eventVersion = app(\App\Services\Marketplace\MarketApplications::class)->eventVersion($market);
+            $answerScope = $popup ? app(\App\Services\Marketplace\MakerPlanStamps::class)->stamp('popup-answers', [
+                $identity->id, $applicationScope, $eventVersion, $entry?->revision, $defaults['revision'] ?? null,
+            ]) : null;
             $retry = old('application_scope') === $applicationScope;
             $answerFor = static function (string $field, $saved = '') use ($retry): string {
                 $value = $retry ? old($field, $saved) : $saved;
@@ -190,12 +194,12 @@
         @endphp
         <section class="paper">
             @unless($popup)<h2>Apply with {{ $maker->name }}</h2>@endunless
-            <form method="post" action="{{ route('marketplace.public.applications.submit', $submitParams) }}" class="form-grid" id="maker-application">
+            <form method="post" action="{{ route('marketplace.public.applications.submit', $submitParams) }}" class="form-grid" id="maker-application" @if($popup) data-answer-scope="{{ $answerScope }}" @endif>
                 @csrf
                 <input type="hidden" name="application_scope" value="{{ $applicationScope }}">
                 <input type="hidden" name="revision" value="{{ $entry?->revision ?? 0 }}">
                 <input type="hidden" name="call_revision" value="{{ $call->revision }}">
-                <input type="hidden" name="event_version" value="{{ app(\App\Services\Marketplace\MarketApplications::class)->eventVersion($market) }}">
+                <input type="hidden" name="event_version" value="{{ $eventVersion }}">
                 <label @if($compactApplication) class="full" @endif>Category
                     @if($call->categories())
                         <select name="category" required>

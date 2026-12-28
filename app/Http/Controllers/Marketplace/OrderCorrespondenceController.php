@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
+use App\Services\Marketplace\ConversationInbox;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\OrderCorrespondence;
 use Illuminate\Http\Request;
@@ -16,6 +17,14 @@ class OrderCorrespondenceController extends Controller
         abort_unless($actor && ! $request->attributes->has('studio_maker'), 403);
         $shop = $request->routeIs('marketplace.public.maker.order-contact*');
         $context = $service->read($orderId, $makerId, $actor, $shop);
+        $inbox = $request->boolean('inbox') && ! $request->boolean('inline');
+        if ($inbox) {
+            if ($request->isMethod('get') && ! $request->prefetch()) {
+                $service->markInboxRead($actor, $context, $shop);
+            }
+            $directory = app(ConversationInbox::class);
+            $context['desk'] = $shop ? $directory->shop($actor, $context['maker']) : $directory->member($actor);
+        }
         $view = fn ($warning = null) => response()->view('marketplace.order-contact', $context + compact('warning'))
             ->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer')
             ->header('X-Robots-Tag', 'noindex, nofollow, noarchive');
@@ -52,7 +61,7 @@ class OrderCorrespondenceController extends Controller
             return $thread($service->read($orderId, $makerId, $actor, $shop));
         }
 
-        return redirect()->route('marketplace.public.'.($shop ? 'maker' : 'account').'.order-contact', [$orderId, $makerId])
+        return redirect()->route('marketplace.public.'.($shop ? 'maker' : 'account').'.order-contact', [$orderId, $makerId] + ($inbox ? ['inbox' => 1] : []))
             ->with('status', match ($data['action']) {
                 'message', 'collector' => 'Message saved to this order and sent in the app.',
                 'note', 'call', 'email' => 'Private note saved. Nothing was sent.',

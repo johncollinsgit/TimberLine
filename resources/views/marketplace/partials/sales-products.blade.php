@@ -3,7 +3,7 @@
         <h1>Products</h1>
         <div class="ms-actions">
             @if(in_array($maker->status, ['approved','pending'], true))
-                <a class="ms-action" href="{{ route('marketplace.public.bring', $maker->id) }}">Bring your shop</a>
+                <a class="ms-action" href="{{ route('marketplace.public.bring', $maker->id) }}">Import products</a>
                 @if($canPlanMarkets && app(\App\Services\Marketplace\SquarespaceConnection::class)->ready() && \App\Models\Marketplace\SquarespaceStore::where('maker_id', $maker->id)->where('status', 'connected')->exists())
                     <a class="ms-action" href="{{ route('marketplace.public.maker.squarespace.catalog', $maker->id) }}">Squarespace</a>
                 @endif
@@ -79,7 +79,7 @@
                 <div class="ms-message"><strong>No products yet</strong><p>Add a listing or bring products from your shop.</p></div>
             @endif
         </div>
-        <footer><span data-mm-count role="status"></span>@if($sharedProducts->isNotEmpty())Up to 200 shared products updated in the last hour.@endif</footer>
+        <footer><span data-mm-count role="status"></span>@if($sharedProducts->isNotEmpty())<span>Up to 200 shared products updated in the last hour.</span>@endif</footer>
     </div>
     <details id="new-product" class="panel" @if(request()->boolean('new') || ($errors->listing->any() && !old('listing_id'))) open @endif>
         <summary>Add a product @include('marketplace.partials.listing-chevron')</summary>

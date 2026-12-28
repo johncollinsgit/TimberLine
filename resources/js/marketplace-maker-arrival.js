@@ -7,7 +7,7 @@ if (film?.showModal) {
     const play = film.querySelector('[data-arrival-play]');
     const next = film.querySelector('[data-arrival-next]');
     const replay = document.querySelectorAll('[data-welcome-replay]');
-    const skip = film.querySelector('.ma-top button');
+    const skip = film.querySelector('[data-arrival-close]');
     const last = chapters.length - 1;
     const restart = film.querySelector('[data-arrival-restart]');
     const preview = film.querySelector('[data-arrival-preview]');
@@ -15,6 +15,59 @@ if (film?.showModal) {
     let position = 0, paused = false, timer, remaining, since, celebrated = false;
     let storage;
     try { storage = localStorage; } catch { /* Storage disabled. Replay is still available. */ }
+
+    // The soundtrack is only loaded while watching the film. Its final four seconds
+    // fade in the recording, including on iOS where page volume changes are ignored.
+    const song = film.querySelector('[data-arrival-music]');
+    const sound = film.querySelector('[data-arrival-sound]');
+    const stop = document.querySelector('[data-arrival-stop]');
+    const soundKey = 'mm:arrival:muted';
+    let muted = false, blocked = false, trailing = false, attempt = 0, stopTimer;
+    try { muted = storage?.getItem(soundKey) === 'yes'; } catch { /* Current page only. */ }
+
+    function soundIcon(enabled) {
+        sound.setAttribute('aria-pressed', String(enabled));
+        sound.title = enabled ? 'Mute music' : 'Play music';
+        sound.setAttribute('aria-label', sound.title);
+    }
+
+    function silence() {
+        attempt++;
+        clearTimeout(stopTimer);
+        trailing = false;
+        stop.hidden = true;
+        song.pause();
+        soundIcon(false);
+    }
+
+    function syncMusic(playing) {
+        if (!playing || muted || blocked || !song.canPlayType('audio/mpeg')) {
+            silence();
+            return;
+        }
+        const cursor = (lengths.slice(0, position+1).reduce((sum,n) => sum+n,0) - remaining
+            + (since ? performance.now() - since : 0))/1000;
+        const ticket = ++attempt;
+        if (!song.hasAttribute('src')) song.src = song.dataset.arrivalMusic;
+        if (song.paused || Math.abs(song.currentTime - cursor) > .45) song.currentTime = cursor;
+        soundIcon(true);
+        song.play().catch(() => {
+            if (ticket !== attempt) return;
+            blocked = true;
+            soundIcon(false);
+        });
+    }
+
+    sound.addEventListener('click', () => {
+        muted = sound.getAttribute('aria-pressed') === 'true';
+        blocked = false;
+        try { storage?.setItem(soundKey, muted ? 'yes' : 'no'); } catch { /* Current page only. */ }
+        if (paused && !muted) { paused = false; run(); }
+        else syncMusic(!paused && !document.hidden && !sound.hidden);
+    });
+    stop.addEventListener('click', silence);
+    song.addEventListener('ended', silence);
+    song.addEventListener('error', () => { silence(); sound.hidden = true; });
 
     function celebrate() {
         if (navigator.connection?.saveData || !film.hasAttribute('data-import-success') || celebrated || reduced.matches || !Element.prototype.animate) return;
@@ -65,11 +118,16 @@ if (film?.showModal) {
 
     function run() {
         suspend();
-        if (!film.open) return;
+        if (!film.open) {
+            if (document.hidden && trailing) silence();
+            return;
+        }
         const manual = reduced.matches || navigator.connection?.saveData;
         const active = !manual && !paused && !document.hidden;
         film.toggleAttribute('data-paused', paused || !!manual);
         play.hidden = manual;
+        sound.hidden = !!manual || !!song.error || !song.canPlayType('audio/mpeg');
+        syncMusic(active && !sound.hidden);
         play.textContent = paused ? 'Play' : 'Pause';
         if (!active) return;
         const clip = chapters[position].querySelector('video');
@@ -83,7 +141,10 @@ if (film?.showModal) {
         if (film.hasAttribute('data-paused')) return film.close();
         clearTimeout(timer);
         film.classList.add('ma-leaving');
-        timer = setTimeout(() => film.close(), 920);
+        timer = setTimeout(() => {
+            trailing = !muted && !document.hidden && !song.paused && song.currentTime > 28;
+            film.close();
+        }, 920);
     }
 
     function show(i) {
@@ -121,6 +182,8 @@ if (film?.showModal) {
 
     function start() {
         if (film.open) return;
+        silence();
+        blocked = false;
         paused = false;
         showControls();
         film.showModal();
@@ -140,6 +203,10 @@ if (film?.showModal) {
     for (const button of film.querySelectorAll('[data-arrival-close]')) button.addEventListener('click', () => film.close());
     play.addEventListener('click', () => { paused = !paused; run(); });
     film.addEventListener('close', () => {
+        if (trailing && !document.hidden) {
+            stop.hidden = false;
+            stopTimer = setTimeout(silence, 10000);
+        } else silence();
         clearTimeout(quietTimer);
         suspend();
         for (const clip of film.querySelectorAll('video[src]')) {
@@ -154,7 +221,7 @@ if (film?.showModal) {
         prepare(position);
         run();
     });
-    window.addEventListener('pagehide', () => { if (film.open) film.close(); });
+    window.addEventListener('pagehide', () => { silence(); if (film.open) film.close(); });
     let seen = true;
     try { seen = !storage || !!storage.getItem(key); } catch { /* Use the replay button. */ }
     if (!seen && film.hasAttribute('data-first-arrival') && !location.hash && !document.querySelector('dialog[open]')) start();

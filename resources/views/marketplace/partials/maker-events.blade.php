@@ -17,12 +17,14 @@
                 Plan dates
             </a>
         @endif
-        @if($canPlanMarkets || $maker->status === 'approved')
+        @if($maker->status === 'approved' || ($canPlanMarkets && (!($plusOwner ?? false) || ($canContribute ?? false))))
             <details class="me-tools">
                 <summary aria-label="Market tools">@include('marketplace.partials.maker-glyph', ['glyph'=>'more'])</summary>
                 <nav aria-label="Market tools">
                     @if($canPlanMarkets)
-                        <a href="{{ route('marketplace.public.applications.details', $maker->id) }}">Application details</a>
+                        @unless($plusOwner ?? false)
+                            <a href="{{ route('marketplace.public.applications.details', $maker->id) }}">Saved answers</a>
+                        @endunless
                         @if($canContribute ?? false)
                             <a href="{{ route('marketplace.public.plus.notes.mine', $maker->id) }}">Share a market note</a>
                         @endif
@@ -62,7 +64,9 @@
         </a>
         <div class="mn-shortcuts">
             @include('marketplace.plus.notes-link', ['unlocked'=>$plusActive, 'noteEvent'=>null])
-            @if($canContribute ?? false)
+            @if($canPlanMarkets)
+                <a class="mn-link" href="{{ route('marketplace.public.applications.details', $maker->id) }}">Saved answers</a>
+            @elseif($canContribute ?? false)
                 <a class="mn-link" href="{{ route('marketplace.public.plus.notes.mine', $maker->id) }}">Add a note</a>
             @endif
         </div>

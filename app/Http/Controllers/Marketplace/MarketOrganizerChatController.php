@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
+use App\Services\Marketplace\ConversationInbox;
 use App\Services\Marketplace\MarketOrganizerChat;
 use App\Services\Marketplace\MarketplaceAccess;
 use Illuminate\Http\Request;
@@ -25,7 +26,7 @@ final class MarketOrganizerChatController extends Controller
             return redirect()->route('marketplace.public.account.market-chat', $room['thread']->id);
         }
 
-        return response()->view('marketplace.organizer-chat', $room + ['messages' => null])->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.organizer-chat', $room + ['messages' => null, 'desk' => app(ConversationInbox::class)->member($reader)])->header('Cache-Control', 'private, no-store');
     }
 
     public function show(Request $request, int $threadId)
@@ -35,7 +36,9 @@ final class MarketOrganizerChatController extends Controller
         $room = $this->chat->room($reader, null, $threadId);
         $messages = $this->chat->messages($reader, $room['thread'], $room['asTeam']);
 
-        return response()->view('marketplace.organizer-chat', $room + compact('messages', 'reader'))->header('Cache-Control', 'private, no-store');
+        $desk = app(ConversationInbox::class)->member($reader, $room['asTeam'] ? $room['market']->id : null);
+
+        return response()->view('marketplace.organizer-chat', $room + compact('messages', 'reader', 'desk'))->header('Cache-Control', 'private, no-store');
     }
 
     public function send(Request $request, int $marketId)

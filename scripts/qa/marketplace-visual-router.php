@@ -9,16 +9,19 @@ if (PHP_SAPI !== 'cli-server' || getenv('APP_ENV') !== 'testing'
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 // The Shorts test uses a real stereo clock. The timeline fixtures have a
 // ten-second motion pattern. Native players issue their own byte ranges.
-if (in_array($path, ['/qa/motion.mp4', '/qa/motion.webm', '/qa/clock.mp4'], true)
+$welcomeMusic = '/audio/marketplace/between-saturdays-v1.mp3';
+if (in_array($path, ['/qa/motion.mp4', '/qa/motion.webm', '/qa/clock.mp4', $welcomeMusic], true)
     && in_array($_SERVER['REQUEST_METHOD'], ['GET', 'HEAD'], true)) {
-    $file = $path === '/qa/clock.mp4'
-        ? dirname(__DIR__, 2).'/tests/Fixtures/marketplace-clock.mp4'
-        : dirname(__DIR__, 2).'/tests/e2e/marketplace/fixtures/'.basename($path);
+    $file = match ($path) {
+        $welcomeMusic => dirname(__DIR__, 2).'/public'.$welcomeMusic,
+        '/qa/clock.mp4' => dirname(__DIR__, 2).'/tests/Fixtures/marketplace-clock.mp4',
+        default => dirname(__DIR__, 2).'/tests/e2e/marketplace/fixtures/'.basename($path),
+    };
     $length = filesize($file);
     $start = 0;
     $end = $length - 1;
     header('Accept-Ranges: bytes');
-    header('Content-Type: video/'.pathinfo($file, PATHINFO_EXTENSION));
+    header('Content-Type: '.($path === $welcomeMusic ? 'audio/mpeg' : 'video/'.pathinfo($file, PATHINFO_EXTENSION)));
     if (preg_match('/^bytes=(\d+)-(\d*)$/D', $_SERVER['HTTP_RANGE'] ?? '', $range)) {
         $start = (int) $range[1];
         $end = $range[2] === '' ? $end : min($end, (int) $range[2]);

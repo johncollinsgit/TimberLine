@@ -7,13 +7,13 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerMessage;
 use App\Services\Marketplace\ConversationAlerts;
+use App\Services\Marketplace\ConversationInbox;
 use App\Services\Marketplace\ConversationProducts;
 use App\Services\Marketplace\ConversationSignIn;
 use App\Services\Marketplace\MakerCommunity;
 use App\Services\Marketplace\MakerConversations;
 use App\Services\Marketplace\MakerFollows;
 use App\Services\Marketplace\MarketDayRequests;
-use App\Services\Marketplace\MarketOrganizerChat;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceNotifications;
 use Illuminate\Http\Request;
@@ -32,47 +32,15 @@ class MakerConversationController extends Controller
         return $this->access->maker($request, $id);
     }
 
-    private function notices(Identity $reader, bool $maker)
-    {
-        return app(MarketplaceNotifications::class)->inbox($reader)
-            ->where('kind', $maker ? 'maker_chat' : 'shopper_chat')->whereNull('read_at');
-    }
-
-    private function summaries($query, Identity $reader, bool $maker, string $page)
-    {
-        $unread = $this->notices($reader, $maker)->selectRaw('subject_id, COUNT(*) as unread_count')->groupBy('subject_id');
-
-        $latest = DB::table('marketplace_maker_messages')->whereColumn('conversation_id', 'c.id')->latest('id')->limit(1);
-
-        return $query->leftJoinSub($unread, 'n', 'n.subject_id', '=', $maker ? 'c.id' : 'c.maker_id')
-            ->addSelect(['c.id', 'c.stopped_at', 'c.updated_at', 'c.maker_id', 'n.unread_count'])
-            ->selectSub((clone $latest)->select('from_maker'), 'last_from_maker')
-            ->selectSub($latest->select('id'), 'last_message_id')
-            ->orderByDesc('c.updated_at')->orderByDesc('last_message_id')->orderByDesc('c.id')->paginate(20, ['*'], $page)->withQueryString();
-    }
-
-    public function audience(Request $request, int $id)
+    public function audience(Request $request, int $id, ConversationInbox $directory)
     {
         $maker = $this->inboxOwner($request, $id);
-        $count = DB::table('marketplace_maker_follows as f')->join('marketplace_identities as i', 'i.id', '=', 'f.identity_id')
-            ->where('f.maker_id', $id)->where('i.active', true)->count();
-        $visible = $this->conversations->visibleFollowers($id)->orderBy('p.public_name')->orderBy('p.identity_id')
-            ->paginate(20, ['p.public_name'], 'followers')->withQueryString();
-        $threads = DB::table('marketplace_maker_conversations as c')->where('c.maker_id', $id)
-            ->leftJoinSub($this->conversations->visibleFollowers($id)->select('p.identity_id', 'p.public_name'), 'v', 'v.identity_id', '=', 'c.identity_id')
-            ->select('v.public_name');
-        $compose = $request->boolean('new');
-        if ($compose) {
-            // An invitation or prior message grants permission. A follow by itself never does.
-            $threads->whereNull('c.stopped_at')->whereIn('c.identity_id', Identity::where('active', true)->select('id'))
-                ->whereIn('c.identity_id', DB::table('marketplace_maker_follows')->where('maker_id', $id)->select('identity_id'));
-        }
-        $threads = $this->summaries($threads, $this->shopper($request), true, 'threads');
+        $desk = $directory->shop($this->shopper($request), $maker, $request->boolean('new'));
 
-        return $this->page('maker-audience', compact('maker', 'count', 'visible', 'threads', 'compose'));
+        return $this->page('maker-audience', compact('maker', 'desk'));
     }
 
-    public function inbox(Request $request)
+    public function inbox(Request $request, ConversationInbox $directory)
     {
         if (! $shopper = $this->access->identity($request)) {
             return app(ConversationSignIn::class)->start($request, 'inbox');
@@ -81,24 +49,8 @@ class MakerConversationController extends Controller
             return $this->findMaker($request, $shopper);
         }
         $date = $request->validate(['inquiries' => 'nullable|integer|min:1'])['inquiries'] ?? null;
-        $questions = app(MarketOrganizerChat::class)->inbox($shopper, $date);
-        if ($date) {
-            return $this->page('shopper-inbox', $questions);
-        }
-        $threads = DB::table('marketplace_maker_conversations as c')->join('marketplace_makers as m', 'c.maker_id', '=', 'm.id')
-            ->where('c.identity_id', $shopper->id)->select('m.name');
-        $threads = $this->summaries($threads, $shopper, false, 'page');
-        $portraits = Maker::whereKey($threads->pluck('maker_id'))->get(['id', 'slug', 'name', 'image_url'])->keyBy('id');
-        $shopNotices = $this->notices($shopper, true)->selectRaw('maker_id, COUNT(*) as unread_count')->groupBy('maker_id');
-        $shops = Maker::query()->whereIn('id', $shopper->memberships()->where('active', true)->where('role', 'owner')->select('maker_id'))
-            ->leftJoinSub($shopNotices, 'unread', 'unread.maker_id', '=', 'marketplace_makers.id')
-            ->orderBy('name')->get(['id', 'name', 'unread_count']);
-        $contacts = $this->conversations->recipients($shopper)
-            ->whereIn('id', DB::table('marketplace_maker_follows')->where('identity_id', $shopper->id)->select('maker_id'))
-            ->whereNotIn('id', DB::table('marketplace_maker_conversations')->where('identity_id', $shopper->id)->select('maker_id'))
-            ->orderBy('name')->paginate(10, ['id', 'name'], 'contacts')->withQueryString();
 
-        return $this->page('shopper-inbox', $questions + compact('threads', 'contacts', 'shops', 'portraits'));
+        return $this->page('shopper-inbox', ['desk' => $directory->member($shopper, $date)]);
     }
 
     private function findMaker(Request $request, Identity $shopper)
@@ -328,7 +280,9 @@ class MakerConversationController extends Controller
         ];
 
         $replyUnavailable = $replyRequested && ! $replyFocus;
-        $response = $this->page('maker-conversation', compact('maker', 'thread', 'fromMaker', 'follow', 'messages', 'name', 'displayName', 'canSend', 'marketRequest', 'question', 'products', 'focused', 'alertFilters', 'questionFocus', 'reply', 'replyId', 'latestReplies', 'replyFocus', 'replyUnavailable', 'sourceClip', 'alertsMuted'));
+        $directory = app(ConversationInbox::class);
+        $desk = $fromMaker ? $directory->shop($reader, $maker) : $directory->member($reader);
+        $response = $this->page('maker-conversation', compact('desk', 'maker', 'thread', 'fromMaker', 'follow', 'messages', 'name', 'displayName', 'canSend', 'marketRequest', 'question', 'products', 'focused', 'alertFilters', 'questionFocus', 'reply', 'replyId', 'latestReplies', 'replyFocus', 'replyUnavailable', 'sourceClip', 'alertsMuted'));
 
         // The ordinary product question uses a same-origin referrer for its same-tab video return.
         return $focused || $replyRequested ? $response->header('Referrer-Policy', 'no-referrer') : $response;

@@ -10,9 +10,11 @@
         <h1>Maker desk</h1>
         <nav class="ms-actions" aria-label="Market tools">
             <a class="ms-link" href="{{ route('marketplace.public.account.notifications') }}">Reminders</a>
-            <a class="ms-link" href="{{ route('marketplace.public.booth',$maker->id) }}">Booth QR</a>
+            @if($maker->status === 'approved')
+                <a class="ms-link" href="{{ route('marketplace.public.booth',$maker->id) }}">Booth QR</a>
+                <a class="ms-link" href="{{ route('marketplace.public.maker.closeout',$maker->id) }}">Closeout</a>
+            @endif
             <a class="ms-link" href="?tab=earnings">Earnings &amp; statements</a>
-            <a class="ms-link" href="{{ route('marketplace.public.maker.closeout',$maker->id) }}">Closeout</a>
             <a class="ms-action" href="?tab=markets">Market dates</a>
             @if($canPlanMarkets)<a class="ms-action ms-primary" href="{{ route('marketplace.public.maker.market-plan',$maker->id) }}">Plan dates</a>@endif
         </nav>

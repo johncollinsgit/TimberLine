@@ -66,7 +66,7 @@ it('lets shoppers privately contact a claimed date and restricts deliveries to t
     $this->post($room, ($this->note)('Next to the fountain.'))->assertRedirect($room);
     ($this->asMember)($this->buyer)->get($this->bell.'?messages=1')->assertSee($room)->assertDontSeeText('Next to the fountain.');
     $this->get($this->inbox)->assertSeeText('1 unread');
-    $this->get($room)->assertOk()->assertSeeTextInOrder(['Next to the fountain.', $note['body']])->assertDontSeeText($this->host->email);
+    $this->get($room)->assertOk()->assertSeeTextInOrder([$note['body'], 'Next to the fountain.'])->assertDontSeeText($this->host->email);
     $this->get($this->inbox)->assertDontSeeText('1 unread');
     $this->post($room, ['action' => 'close'])->assertRedirect($room);
     ($this->asMember)($this->host)->post($room, $note)->assertConflict();

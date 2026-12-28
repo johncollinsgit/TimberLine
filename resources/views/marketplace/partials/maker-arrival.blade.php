@@ -84,9 +84,17 @@
             <div><h2>Let’s Create.</h2></div>
         </section>
     </div>
+    <audio data-arrival-music="/audio/marketplace/between-saturdays-v1.mp3" preload="none"></audio>
     <div class="ma-top">
         <img class="ma-watermark" src="{{ $marketBrand::basket() ? $marketBrand::art('cream.svg') : '/images/marketplace/tent/cream.svg' }}"
             alt="" aria-hidden="true" width="356" height="120" loading="lazy" draggable="false">
+        <button type="button" data-arrival-sound aria-label="Play music" title="Play music" aria-pressed="false">
+            <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+                <path d="M3 9h4l5-4v14l-5-4H3z"/>
+                <path class="ma-waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/>
+                <path class="ma-cross" d="m16 9 6 6m0-6-6 6"/>
+            </svg>
+        </button>
         <button type="button" data-arrival-close>Skip intro</button>
     </div>
     <div class="ma-footer">
@@ -100,3 +108,8 @@
         <button type="button" data-arrival-next>Next @include('marketplace.partials.maker-glyph', ['glyph'=>'next'])</button>
     </div>
 </dialog>
+<button type="button" class="ma-stop" data-arrival-stop hidden aria-label="Stop welcome music" title="Stop welcome music">
+    <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 9h4l5-4v14l-5-4H3zm13-1q4 4 0 8m3-11q7 7 0 14"/>
+    </svg>
+</button>

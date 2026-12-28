@@ -432,6 +432,27 @@ class MarketplaceNotifications
         DB::table('marketplace_customer_notifications')->where('kind', 'pickup_contact_chat')->where('subject_id', $entry)->delete();
     }
 
+    public function unreadOrderMessages(Identity $reader, ?int $makerId): Builder
+    {
+        return $this->inbox($reader)->where('kind', $makerId ? 'maker_order_message' : 'buyer_order_message')
+            ->where('maker_id', $makerId)->whereNull('read_at');
+    }
+
+    /** Buyer notices have no maker_id. Match the journal's request keys, never just the receipt. */
+    public function orderMessageKeys(string $uuid, array $requests, bool $shop): array
+    {
+        $keys = [];
+        foreach ($requests as $request => $action) {
+            // Older journals recorded true for every action. Only shared messages generated
+            // these delivery keys. Pickup delegates use a separate collector:... prefix.
+            if (($action === true || $action === 'message') && preg_match($shop ? '/^\d+:buyer:/' : '/^\d+:shop:/', $request)) {
+                $keys[] = $this->deliveryKey($shop ? 'maker_order_message' : 'buyer_order_message', $uuid.':'.$request);
+            }
+        }
+
+        return $keys;
+    }
+
     public function orderMessage(Identity $buyer, Maker $maker, int $order, bool $fromShop, string $event): void
     {
         if ($fromShop) {

@@ -57,7 +57,7 @@
         @include('marketplace.partials.maker-sidebar')
 @endif
 <main class="mm-main mh-main {{ $activeTab === 'home' && isset($home) ? 'mh-daily' : '' }}" id="mm-main" tabindex="-1">
-    @if(session('status'))<div class="notice" role="status">{{ session('status') }}</div>@endif
+    @if(session('status'))<div @class(['notice', 'maker-import-receipt' => $workspace && $activeTab === 'home' && (int)session('shop_imported') === $maker->id]) role="status">{{ session('status') }}</div>@endif
     @if($makerErrors)
         <div class="notice error" role="alert"><strong>Please check these details.</strong>
             <ul>@foreach($makerErrors as $error)<li>{{ $error }}</li>@endforeach</ul>

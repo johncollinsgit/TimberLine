@@ -7,10 +7,12 @@
     $endpoint = $thread ? route('marketplace.public.account.market-chat.reply', $thread->id) : route('marketplace.public.account.contact-organizer.send', $market->id);
     $previousDay = null;
 @endphp
+<div class="inbox-shell has-thread" data-inbox>
+@include('marketplace.partials.chat-list', ['current'=>$thread?'market-'.$thread->id:'new'])
 <div class="mm-chat chat-room">
     <div class="chat-header">
-        <a class="chat-icon" href="{{ route('marketplace.public.account.messages', $asTeam ? ['inquiries' => $market->id] : []) }}#organizer-inbox" aria-label="Inbox" title="Inbox">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13l3-9h12l3 9v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 13h5l1.5 3h5l1.5-3h5"/></svg>
+        <a class="chat-icon" href="{{ route('marketplace.public.account.messages', $asTeam ? ['inquiries' => $market->id] : []) }}#organizer-inbox" aria-label="Inbox" title="Back to Inbox">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke-width="2.8"/></svg>
         </a>
         <h1>
             <a class="chat-shop" href="{{ route('marketplace.public.markets.show', $market->slug) }}">{{ $market->name }}</a>
@@ -35,8 +37,9 @@
         <form method="post" action="{{ $endpoint }}" class="chat-compose">@csrf
             <input type="hidden" name="request_id" value="{{ (string) Str::uuid() }}">
             <textarea id="chat-reply" aria-label="Your message" placeholder="Write a message…" name="body" rows="1" required maxlength="2000">{{ old('body') }}</textarea>
+            @include('marketplace.partials.inbox-emoji')
             <button class="chat-icon chat-send" aria-label="Send message" title="Send message">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="16" height="14" rx="2"/><path d="m7 7 7 5 7-5M1 9h2M2 13h1M1 17h2"/></svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 4 18 8-18 8 3-8zm3 8h14"/></svg>
             </button>
         </form>
     @else
@@ -45,9 +48,9 @@
     @if($messages)
         <div class="chat-scroll" tabindex="0" role="region" aria-label="Message history">
             <div>
-                @if($messages->previousPageUrl())<a class="chat-page" href="{{ $messages->previousPageUrl() }}">Newer messages</a>@endif
+                @if($messages->nextPageUrl())<a class="chat-page" href="{{ $messages->nextPageUrl() }}">Older messages</a>@endif
                 <ol class="mm-conversation-history" aria-label="Conversation messages">
-                    @foreach($messages as $message)
+                    @foreach($messages->getCollection()->reverse() as $message)
                         @php
                             $line = $message->payload;
                             $sent = $line['sender'] === $reader->id;
@@ -65,9 +68,10 @@
                         </li>
                     @endforeach
                 </ol>
-                @if($messages->nextPageUrl())<a class="chat-page" href="{{ $messages->nextPageUrl() }}">Older messages</a>@endif
+                @if($messages->previousPageUrl())<a class="chat-page" href="{{ $messages->previousPageUrl() }}">Newer messages</a>@endif
             </div>
         </div>
     @endif
+</div>
 </div>
 @endsection

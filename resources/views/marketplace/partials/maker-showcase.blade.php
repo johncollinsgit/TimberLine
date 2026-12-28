@@ -13,7 +13,7 @@
         <h2>{{ $maker->name }}</h2>
         <p>{{ Str::limit($bio['practice'] ?? $maker->story, 120) }}</p>
         <div class="maker-preview-actions">
-            <a class="mb-maker-btn" href="{{ $shopPreview }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'eye']) {{ $approved ? 'Shopper view' : 'Preview shop' }}</a>
+            <a class="mb-maker-btn outline" href="{{ $shopPreview }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'eye']) {{ $approved ? 'Shopper view' : 'Preview shop' }}</a>
             <a class="mb-maker-btn outline" href="{{ $editUrl }}">Edit profile</a>
             <a class="mb-maker-btn outline" href="{{ $editUrl }}#gallery">Shop photos</a>
         </div>
