@@ -6,7 +6,7 @@ use DOMDocument;
 use DOMXPath;
 use Illuminate\Validation\ValidationException;
 
-/** Read structured product data from a single owner-supplied public page. No crawling or scripts. */
+/** Read an owner-supplied page and, for Shopify shops and collections, its public catalog. Never follow links or run scripts. */
 class ShopImportWebsite
 {
     public function __construct(private ShopImportFile $file) {}
@@ -57,7 +57,10 @@ class ShopImportWebsite
     public function preview(string $input, bool $intake = false): array
     {
         $url = self::address($input);
+        $deadline = microtime(true) + 9;
         $html = $this->read($url);
+        $scope = 'page';
+        $partial = false;
         $platform = $this->platform($url, $html);
         $label = parse_url($url, PHP_URL_HOST);
         $items = [];
@@ -89,6 +92,15 @@ class ShopImportWebsite
                         'offers' => ['price' => $meta('product:price:amount'), 'priceCurrency' => $meta('product:price:currency')],
                     ], $label, $items, $profile);
                 }
+                $path = rtrim(parse_url($url, PHP_URL_PATH) ?? '', '/');
+                if ($platform === 'Shopify' && ($path === '' || preg_match('#^/collections/[\w-]{1,180}$#D', $path))) {
+                    // A featured product is not the whole shop. Keep full shop and collection requests distinct.
+                    [$catalog, $partial] = $this->catalog($label, $path, $this->currency($xpath, $html), $deadline);
+                    if ($catalog || ! $partial) {
+                        $items = $catalog;
+                        $scope = $path === '' ? 'shop' : 'collection';
+                    }
+                }
                 $logo = $profile['logo'] ?? $meta('og:image');
                 $logo = str_starts_with($logo, '//') ? 'https:'.$logo : (str_starts_with($logo, '/') ? 'https://'.$label.$logo : $logo);
                 $profile = [
@@ -107,7 +119,7 @@ class ShopImportWebsite
             throw ValidationException::withMessages(['website' => $message.$next]);
         }
 
-        return ['type' => 'website', 'url' => $url, 'label' => $label, 'platform' => $platform, 'profile' => $profile, 'items' => array_values($items)];
+        return ['type' => 'website', 'url' => $url, 'label' => $label, 'platform' => $platform, 'profile' => $profile, 'items' => array_values($items), 'scope' => $scope, 'partial' => $partial];
     }
 
     private function plain(mixed $value, int $length): string
@@ -115,14 +127,71 @@ class ShopImportWebsite
         return is_string($value) ? mb_substr(trim(strip_tags(mb_scrub($value))), 0, $length) : '';
     }
 
-    /** Only read Shopify's public product JSON. Its variant prices are in minor units. */
-    private function shopifyItems(DOMXPath $xpath, string $html, string $host): array
+    private function currency(DOMXPath $xpath, string $html): string
     {
         $payment = json_decode($xpath->evaluate('string(//script[@id="apple-pay-shop-capabilities"])'), true);
         $paypal = $xpath->evaluate('string(//meta[@id="in-context-paypal-metadata"]/@data-currency)');
         preg_match('/\bShopify\.currency\s*=\s*(\{[^{}]{1,250}\})/', $html, $matches);
         $settings = json_decode($matches[1] ?? '', true);
         $currency = $settings['active'] ?? $payment['currencyCode'] ?? $paypal;
+
+        return is_string($currency) ? $currency : '';
+    }
+
+    /** Only request the supplied storefront's matching catalog, with fixed pagination and a total time budget. */
+    private function catalog(string $host, string $path, string $currency, float $deadline): array
+    {
+        $items = [];
+        if ($currency !== 'USD') {
+            return [[], true];
+        }
+        $partial = false;
+        for ($page = 1; $page <= 4; $page++) {
+            $remaining = (int) (($deadline - microtime(true)) * 1000);
+            if ($remaining < 200) {
+                break;
+            }
+            $body = $this->readCatalog("https://{$host}{$path}/products.json?limit=60&page={$page}", $remaining);
+            $data = json_decode($body, true, 24, JSON_BIGINT_AS_STRING);
+            if (! is_array($data['products'] ?? null) || ! array_is_list($data['products']) ||
+                count($data['products']) > 60 || ($data['currency'] ?? 'USD') !== 'USD') {
+                break;
+            }
+            $before = count($items);
+            foreach ($data['products'] as $product) {
+                if (! is_array($product) || ! is_string($product['title'] ?? null) || ! is_array($product['variants'] ?? null)
+                    || ! isset($product['id']) || (array_key_exists('published_at', $product) && ! $product['published_at'])) {
+                    $partial = true;
+
+                    continue;
+                }
+                $variants = [];
+                if (($product['currency'] ?? $product['currencyCode'] ?? $currency) !== 'USD') {
+                    $partial = true;
+
+                    continue;
+                }
+                if (count($product['variants']) > ShopImportFile::LIMIT - count($items)) {
+                    return [$items, true];
+                }
+                $this->variants($product, $currency, $host, $variants, true);
+                $partial = $partial || count($variants) !== count($product['variants']) || ! $variants;
+                $items += $variants;
+            }
+            if (count($data['products']) < 60) {
+                return [$items, $partial];
+            }
+            if ($before === count($items) || count($items) >= ShopImportFile::LIMIT) {
+                break;
+            }
+        }
+
+        return [$items, true];
+    }
+
+    private function shopifyItems(DOMXPath $xpath, string $html, string $host): array
+    {
+        $currency = $this->currency($xpath, $html);
         $items = [];
         $products = [];
         foreach ($xpath->query('//script[@type="application/json" and @data-product-json]') as $script) {
@@ -134,42 +203,54 @@ class ShopImportWebsite
             $title = $this->plain(html_entity_decode($product['title'], ENT_QUOTES | ENT_HTML5, 'UTF-8'), 160);
             $products[mb_strtolower($title)] = true;
             $unit = $product['currency'] ?? $product['currencyCode'] ?? $data['currency'] ?? $data['currencyCode'] ?? $currency;
-            $photo = $product['featured_image'] ?? $product['images'][0] ?? null;
-            foreach ($product['variants'] as $variant) {
-                if (! is_array($variant) || ($variant['currency'] ?? $variant['currencyCode'] ?? $unit) !== 'USD') {
-                    continue;
-                }
-                $price = $variant['price'] ?? null;
-                if ((! is_int($price) && ! is_string($price)) || ! preg_match('/^[1-9]\d{0,6}$/D', (string) $price)) {
-                    continue;
-                }
-                $option = $this->plain($variant['public_title'] ?? $variant['title'] ?? '', 160);
-                if ($option === '' && is_array($variant['options'] ?? null)) {
-                    $option = implode(' · ', array_filter($variant['options'], 'is_string'));
-                }
-                if ($option === '' && count($product['variants']) > 1) {
-                    continue;
-                }
-                $item = $this->file->item($product['title'], $option, number_format((int) $price / 100, 2, '.', ''),
-                    $this->plain($product['type'] ?? '', 80), $this->plain($product['description'] ?? '', 10000),
-                    $this->image($variant['featured_image'] ?? $photo, $host), $this->plain($variant['sku'] ?? '', 160));
-                if ($item) {
-                    $item = ShopImportFile::identify($item, $product['id'] ?? null, $variant['id'] ?? null);
-                    $item['reference'] = ShopImportFile::reference($product['id'] ?? null, $variant['id'] ?? null,
-                        $variant['sku'] ?? null, $variant['inventory_quantity'] ?? null);
-                    if (($variant['requires_shipping'] ?? true) !== false) {
-                        // Embedded Shopify product JSON uses grams for weight. Do not infer it from a title.
-                        $item['weight_oz'] = MakerShippingSetup::ounces($variant['grams'] ?? $variant['weight'] ?? null, isset($variant['grams']) ? 'g' : ($variant['weight_unit'] ?? 'g'));
-                    }
-                    $items[$item['key']] = $item;
-                    if (count($items) > ShopImportFile::LIMIT) {
-                        $this->file->tooMany();
-                    }
-                }
-            }
+            $this->variants($product, $unit, $host, $items, false);
         }
 
         return [$items, $products];
+    }
+
+    private function variants(array $product, mixed $unit, string $host, array &$items, bool $feed): void
+    {
+        $photo = $product['featured_image'] ?? $product['images'][0] ?? null;
+        foreach ($product['variants'] as $variant) {
+            if (! is_array($variant) || ($variant['currency'] ?? $variant['currencyCode'] ?? $unit) !== 'USD') {
+                continue;
+            }
+            $price = $variant['price'] ?? null;
+            if ($feed) {
+                // The public list returns decimal dollars. Embedded product JSON returns integer cents.
+                if (! is_string($price) || ! preg_match('/^\d{1,5}\.\d{2}$/D', $price)) {
+                    continue;
+                }
+            } elseif ((is_int($price) || is_string($price)) && preg_match('/^[1-9]\d{0,6}$/D', (string) $price)) {
+                $price = number_format((int) $price / 100, 2, '.', '');
+            } else {
+                continue;
+            }
+            $option = $this->plain($variant['public_title'] ?? $variant['title'] ?? '', 160);
+            if ($option === '' && is_array($variant['options'] ?? null)) {
+                $option = implode(' · ', array_filter($variant['options'], 'is_string'));
+            }
+            if ($option === '' && count($product['variants']) > 1) {
+                continue;
+            }
+            $item = $this->file->item($product['title'], $option, $price,
+                $this->plain($product['type'] ?? $product['product_type'] ?? '', 80), $this->plain($product['description'] ?? $product['body_html'] ?? '', 10000),
+                $this->image($variant['featured_image'] ?? $photo, $host), $this->plain($variant['sku'] ?? '', 160));
+            if ($item) {
+                $item = ShopImportFile::identify($item, $product['id'] ?? null, $variant['id'] ?? null);
+                $item['reference'] = ShopImportFile::reference($product['id'] ?? null, $variant['id'] ?? null,
+                    $variant['sku'] ?? null, $feed ? null : ($variant['inventory_quantity'] ?? null));
+                if (($variant['requires_shipping'] ?? true) !== false) {
+                    // Embedded Shopify product JSON uses grams for weight. Do not infer it from a title.
+                    $item['weight_oz'] = MakerShippingSetup::ounces($variant['grams'] ?? $variant['weight'] ?? null, isset($variant['grams']) ? 'g' : ($variant['weight_unit'] ?? 'g'));
+                }
+                $items[$item['key']] = $item;
+                if (count($items) > ShopImportFile::LIMIT) {
+                    $this->file->tooMany();
+                }
+            }
+        }
     }
 
     private function image(mixed $image, string $host): string
@@ -268,6 +349,16 @@ class ShopImportWebsite
 
     protected function read(string $url): string
     {
+        return $this->fetch($url, 'text/html', 6000);
+    }
+
+    protected function readCatalog(string $url, int $milliseconds): string
+    {
+        return $this->fetch($url, 'application/json', min(4000, $milliseconds));
+    }
+
+    private function fetch(string $url, string $mime, int $milliseconds): string
+    {
         if (! function_exists('curl_init') || app()->runningUnitTests()) {
             return '';
         }
@@ -286,9 +377,9 @@ class ShopImportWebsite
             CURLOPT_PROXY => '',
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_CONNECTTIMEOUT => 3,
-            CURLOPT_TIMEOUT => 6,
+            CURLOPT_TIMEOUT_MS => $milliseconds,
             CURLOPT_USERAGENT => 'MarketsAndMakers/1.0 (owner requested product preview)',
-            CURLOPT_HTTPHEADER => ['Accept: text/html', 'Accept-Encoding: identity'],
+            CURLOPT_HTTPHEADER => ["Accept: {$mime}", 'Accept-Encoding: identity'],
             CURLOPT_WRITEFUNCTION => static function ($handle, $chunk) use (&$body): int {
                 if (strlen($body) + strlen($chunk) > 1500000) {
                     return 0;
@@ -299,7 +390,7 @@ class ShopImportWebsite
             },
         ]);
         $ok = curl_exec($curl) && curl_getinfo($curl, CURLINFO_HTTP_CODE) === 200
-            && str_starts_with(strtolower((string) curl_getinfo($curl, CURLINFO_CONTENT_TYPE)), 'text/html');
+            && strtolower(trim(explode(';', (string) curl_getinfo($curl, CURLINFO_CONTENT_TYPE))[0])) === $mime;
 
         return $ok ? $body : '';
     }

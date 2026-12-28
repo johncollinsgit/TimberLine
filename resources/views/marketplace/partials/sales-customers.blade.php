@@ -35,6 +35,6 @@
                 <div class="ms-message"><strong>No customers yet</strong><p>Customers appear here when your shop receives a paid order.</p></div>
             @endforelse
         </div>
-        <footer><span data-mm-count role="status"></span>Up to 2,000 recent paid orders for this shop. Net sales exclude refunded items, shipping and tax. Test and held orders are hidden.</footer>
+        <footer><span data-mm-count role="status"></span><details class="ms-metric-help"><summary>How sales are counted</summary>Up to 2,000 recent paid orders. Net sales exclude refunded items, shipping and tax. Test and held orders are hidden.</details></footer>
     </div>
 </section>

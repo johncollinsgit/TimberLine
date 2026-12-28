@@ -162,7 +162,9 @@ test('signup explicitly collects a workspace before starting a social account', 
     await choice.getByRole('link', { name: /^Maker / }).click();
     await expect(page).toHaveURL('/join/maker');
     const google = page.getByRole('button', { name: 'Sign up with Google' });
-    await page.getByText('More ways to sign in').click();
+    await expect(page.getByText('More ways to sign in')).toHaveCount(0);
+    await expect(page.getByRole('button', {name: 'Sign up with Facebook'})).toBeVisible();
+    await expect(google).toBeVisible();
     await page.route('**/join/maker/auth/google', route => route.fulfill({ body: 'Provider handoff' }));
     const request = page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname === '/join/maker/auth/google');
     await google.click();
@@ -395,8 +397,8 @@ test('phone navigation sits left of the centered logo and leaves the foot of the
         ));
         expect(reserved, 'Obsolete space below ' + path).toBeLessThan(44);
         await toggle.click();
-        // Only member-products is rendered for the signed-in owner of shop 1.
-        const home = path.startsWith('/makers/') ? '/maker/1' : '/';
+        // The owner has not yet chosen a Home on this device. Guests go to the public site.
+        const home = path.startsWith('/makers/') ? '/account/home?first=1' : '/';
         for (const [name, href] of [
             ['Home', home], ['Shop Online', '/shop'], ['Shop Local', '/markets'], ['Clips', '/watch/clips'],
             ['Become a Maker', '/sell'], ['Your account', '/account'], ['My Orders', '/account/orders'],
@@ -895,7 +897,10 @@ test('Become a Maker opens a focused signup and fees in place without scrolling'
     await page.keyboard.press('Escape');
     await guide.getByRole('link', {name:'Become a Maker'}).click();
     await expect(guide.getByLabel('Email address')).toBeVisible();
-    await expect(guide.locator('[name=role]')).toHaveValue('maker');
+    const email = guide.locator('form').filter({has:page.getByLabel('Email address')});
+    const social = guide.getByRole('group', {name:'Maker sign-in options'});
+    await expect(email.locator('[name=role]')).toHaveValue('maker');
+    await expect(social.locator('[name=role]')).toHaveValue('maker');
     await expect(page).toHaveURL('/sell');
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
     await guide.getByLabel('Email address').fill('applicant@example.test');

@@ -1100,3 +1100,102 @@ it('refreshes private stock without showing a stale pick after loss of access', 
     $this->withSession(['marketplace_identity' => $owner])->get($this->url)->assertOk()->assertDontSee('Ash mug')->assertDontSee($domain);
     expect($variant->fresh()->visible)->toBeFalse();
 });
+
+it('previews the supplied public Shopify catalog instead of just the homepage feature', function () {
+    $website = new class(app(ShopImportFile::class)) extends ShopImportWebsite
+    {
+        public array $reads = [];
+
+        public string $currency = 'USD';
+
+        public bool $closed = false;
+
+        protected function read(string $url): string
+        {
+            return '<html><head><meta property="og:site_name" content="Pine Works"><script>Shopify.currency = {"active":"'.$this->currency.'"}</script>
+            <script type="application/json" data-product-json>{"title":"Christmas Garland","variants":[{"price":2300}]}</script></head></html>';
+        }
+
+        protected function readCatalog(string $url, int $milliseconds): string
+        {
+            $this->reads[] = $url;
+            if ($this->closed) {
+                return '';
+            }
+            $products = [];
+            $collection = str_contains($url, 'collections/');
+            $second = str_ends_with($url, 'page=2');
+            foreach (range(1, $collection || $second ? 1 : 60) as $n) {
+                $id = $second ? 61 : $n;
+                $products[] = ['id' => $id, 'title' => $collection ? 'Tea set' : 'Pot '.$id, 'body_html' => '<p>Thrown by hand.</p>',
+                    'variants' => [
+                        ['title' => 'Small', 'id' => $id.'1', 'price' => '21.99', 'inventory_quantity' => 400, 'featured_image' => ['src' => '/small.jpg']],
+                        ['title' => 'Large', 'id' => $id.'2', 'price' => '32.00', 'sku' => 'shared'],
+                    ]];
+            }
+
+            return json_encode(compact('products'));
+        }
+    };
+    app()->instance(ShopImportWebsite::class, $website);
+    $apply = 'https://marketsandmakers.test/sell';
+    $this->post($apply.'/website', ['website' => 'pine.example.test/?token=do-not-send#x', 'permission' => 1])
+        ->assertSessionHasNoErrors()->assertRedirect($apply);
+    $token = session()->getOldInput('shop_preview');
+    $preview = $this->get($apply)->assertOk()->assertSee('data-filter-products')->assertSeeText('Pot 61')
+        ->assertDontSee('Christmas Garland')->viewData('preview');
+    expect($website->reads)->toBe(['https://pine.example.test/products.json?limit=60&page=1', 'https://pine.example.test/products.json?limit=60&page=2'])
+        ->and($preview['scope'])->toBe('shop')->and($preview['partial'])->toBeFalse()
+        ->and($preview['items'])->toHaveCount(122)->and($preview['items'][0])->toMatchArray([
+            'description' => 'Thrown by hand.', 'price' => 2199, 'photo' => 'https://pine.example.test/small.jpg',
+        ])->and($preview['items'][0]['reference'])->not->toHaveKey('quantity');
+    $this->post($apply, ['website' => 'pine.example.test/', 'name' => 'Pine Works', 'city' => 'Greenville', 'story' => 'Thrown by hand.',
+        'shop_preview' => $token, 'selected' => [$preview['items'][121]['key']], 'maker_promise' => 1])->assertSessionHasNoErrors();
+    $listing = Listing::sole();
+    expect($listing->title)->toBe('Pot 61')->and($listing->variant_label)->toBe('Large')
+        ->and($listing->price_cents)->toBe(3200)->and(Listing::publiclyVisible()->count())->toBe(0);
+
+    $collection = $website->preview('https://pine.example.test/collections/gifts/?x=y');
+    expect($collection['items'])->toHaveCount(2)->and($collection['items'][0]['title'])->toBe('Tea set')
+        ->and($website->reads[2])->toBe('https://pine.example.test/collections/gifts/products.json?limit=60&page=1');
+    $website->reads = [];
+    expect($website->preview('pine.example.test/products/garland')['items'])->toHaveCount(1);
+    $website->preview('pine.example.test/collections/gifts/products/garland');
+    $website->preview('pine.example.test/collections/../../elsewhere');
+    expect($website->reads)->toBe([]);
+    $website->currency = 'CAD';
+    expect($website->preview('pine.example.test', true)['items'])->toBe([])->and($website->reads)->toBe([]);
+    $website->currency = 'USD';
+    $website->closed = true;
+    $fallback = $website->preview('pine.example.test');
+    expect($fallback['partial'])->toBeTrue()->and($fallback['scope'])->toBe('page')
+        ->and($fallback['items'][0]['title'])->toBe('Christmas Garland');
+});
+
+it('shows an owner a private draft shop and keeps its products out of other accounts and public pages', function () {
+    config(['marketplace.basket_design_preview' => true, 'marketplace.profile' => 'markets']);
+    $base = 'https://marketsandmakers.test/maker/'.$this->maker->id;
+    $this->maker->listings()->create(['title' => 'Private cup', 'description' => 'Small handmade cup', 'slug' => 'private-cup', 'status' => 'pending',
+        'category' => 'Pottery', 'price_cents' => 1200, 'shipping' => false, 'images' => []]);
+    $this->get($base)->assertOk()->assertSee('data-first-arrival')->assertSee('Business profile')
+        ->assertSee('Private shop preview')->assertSee('Preview shop')->assertSee('Personal profile')->assertSee('Replay welcome');
+    $this->get($base.'?tab=orders')->assertOk()->assertDontSee('data-first-arrival');
+    foreach (['Small' => 1200, 'Large' => 2300] as $variant => $price) {
+        $listing = $this->maker->listings()->create([
+            'title' => 'Handmade vase', 'variant_label' => $variant, 'description' => 'Garden vase',
+            'slug' => 'brought-'.strtolower($variant), 'status' => 'pending',
+            'category' => 'Pottery', 'price_cents' => $price, 'shipping' => false, 'images' => [],
+        ]);
+    }
+    $this->get($base.'/shop-preview')->assertOk()->assertSeeText('From $12.00')->assertSeeText('Handmade vase')
+        ->assertViewHas('listings', fn ($items) => $items->total() === 2);
+    $this->get($base.'/listings/'.$listing->id.'/preview?from=shop')->assertOk()
+        ->assertSeeText('Back to shop')->assertSeeText('Large')->assertSeeText('Small')->assertDontSeeText('Add to bag');
+    $this->get($base.'/shop-preview')->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow')
+        ->assertSeeText('Private preview')->assertSeeText('Private cup')->assertSeeText('$12.00')->assertDontSee('Add to bag');
+    $this->get('https://marketsandmakers.test/makers/ash-studio')->assertNotFound();
+    $other = Identity::create(['email' => 'other-owner@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $other->id])->get($base.'/shop-preview')->assertForbidden();
+    $this->maker->update(['status' => 'approved']);
+    $this->withSession(['marketplace_identity' => $this->owner->id])->get($base.'/shop-preview')->assertRedirect('https://marketsandmakers.test/makers/ash-studio?visitor=1');
+});

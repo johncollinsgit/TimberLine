@@ -224,6 +224,9 @@ if (config('marketplace.host')) {
         Route::post('/checkout/{uuid}/shop-pay/cancel', [\App\Http\Controllers\Marketplace\WalletController::class, 'cancel'])->name('wallet.cancel');
         Route::get('/checkout/{uuid}', [StorefrontController::class, 'progress'])->name('checkout.status');
         Route::controller(EvergroveChannelController::class)->middleware('throttle:30,1,mm-direct-link')->group(function (): void {
+            Route::post('/account/shopify', 'beginSignIn')->name('channel.sign-in');
+            Route::post('/shopify/connect/{handle}/login', 'finishSignIn')->where('handle', '[A-Za-z0-9]{56}')
+                ->middleware('throttle:marketplace-sign-in-links')->name('channel.login');
             Route::post('/sell/shopify', 'signup')->name('channel.signup');
             Route::match(['get', 'post'], '/maker/{id}/shopify/setup', 'setup')->whereNumber('id')->name('channel.setup');
             Route::get('/shopify/connect/{handle}', 'link')->where('handle', '[A-Za-z0-9]{56}')->name('channel.link');
@@ -281,6 +284,7 @@ if (config('marketplace.host')) {
         Route::post('/sell', [MakerController::class, 'apply'])->middleware('throttle:mm-shop-application')->name('apply');
         Route::get('/maker/{id}', [MakerController::class, 'dashboard'])->whereNumber('id')->name('maker.dashboard');
         require __DIR__.'/marketplace-finances.php';
+        Route::get('/maker/{id}/shop-preview', [MakerController::class, 'previewShop'])->whereNumber('id')->name('maker.shop-preview');
         Route::get('/maker/{id}/profile', [\App\Http\Controllers\Marketplace\MakerProfileController::class, 'edit'])->whereNumber('id')->name('maker.profile.edit');
         Route::post('/maker/{id}/profile/person', [\App\Http\Controllers\Marketplace\MakerPersonController::class, 'save'])->whereNumber('id')->middleware('throttle:30,1')->name('maker.profile.person');
         Route::get('/makers/{slug}/person/{key}', [\App\Http\Controllers\Marketplace\MakerPersonController::class, 'show'])->whereUuid('key')->name('person');

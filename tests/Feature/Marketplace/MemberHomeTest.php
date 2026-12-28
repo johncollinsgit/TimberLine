@@ -78,15 +78,20 @@ it('opens the same Home from the public and workspace shells without hijacking a
     ($this->links)('/shop', '/')->assertDontSee('data-home-switch');
     ($this->links)('/invite', '/')->assertHeader('X-Marketplace-Card', 'public');
     $this->withSession($this->session);
-    ($this->links)('/stories', '/maker/switch');
+    ($this->links)('/stories', '/account/home')->assertSee('/account/home?first=1', false)->assertDontSee('data-home-switch');
+    $this->get($this->site.'/')->assertSee('data-first-home')->assertDontSee('data-home-dialog');
+    $this->get($this->site.'/?find=clay')->assertDontSee('data-first-home');
+    $this->get($this->picker.'?first=1')->assertOk()->assertSee('data-home-dialog')->assertDontSee('Current Home');
+    $this->get($this->site.'/account')->assertSee('Home on this device')->assertSee('data-home-settings');
     $this->get($this->picker)->assertOk()->assertSee('data-home-choice="market"', false)
         ->assertSee('data-home-choice="customer"', false)->assertDontSeeText($this->other->name)->assertDontSee('Current Home');
     ($this->choose)('maker', $this->second->id);
     $home = '/maker/'.$this->second->id;
     ($this->links)('/invite', $home)->assertHeader('X-Marketplace-Card', 'personalized');
     foreach (['/', '/?find=clay', '/?feed=following', '/stories', '/watch', '/account', '/organizer', '/maker/'.$this->first->id.'?tab=orders'] as $page) {
-        ($this->links)($page, $home)->assertSee('data-home-switch');
+        ($this->links)($page, $home)->assertDontSee('data-home-switch')->assertDontSee('data-first-home');
     }
+    $this->get($this->picker.'?first=1')->assertRedirect($this->site.$home);
     ($this->links)('/makers/pine?visitor=1', '/')->assertDontSee('data-home-switch')->assertDontSee($home);
     ($this->links)('/account/home?role=market', $home)->assertSee('Current Home');
     ($this->choose)('market');
@@ -113,9 +118,9 @@ it('uses the choice only on this browser and member, even after signing out', fu
     $this->withSession($this->session);
     ($this->links)('/account', '/maker/'.$this->second->id);
     $this->withUnencryptedCookie($cookie->getName(), 'maker:'.$this->first->id);
-    ($this->links)('/account', '/maker/switch');
+    ($this->links)('/account', '/account/home');
     $this->withUnencryptedCookie($cookie->getName(), '');
-    ($this->links)('/account', '/maker/switch');
+    ($this->links)('/account', '/account/home');
 });
 
 it('keeps two independently signed-in devices on their chosen Home even when one role is revoked', function () {
@@ -148,7 +153,7 @@ it('keeps two independently signed-in devices on their chosen Home even when one
     ($this->links)('/watch', '/organizer');
     $this->second->memberships()->update(['active' => false]);
     $switch($desktop, $shop);
-    ($this->links)('/account/home', '/maker/'.$this->first->id)->assertDontSeeText($this->second->name);
+    ($this->links)('/account/home', '/account/home')->assertDontSeeText($this->second->name);
     $this->post($this->site.'/account/logout')->assertRedirect('/');
     $switch($phone, $events);
     ($this->links)('/watch', '/organizer');
@@ -171,7 +176,7 @@ it('rechecks access after a second factor and never offers revoked or staff-only
     $this->first->memberships()->update(['active' => false]);
     $this->get($this->site.'/maker/'.$this->first->id.'?tab=orders')
         ->assertForbidden()->assertSee('href="/account/home"', false)->assertDontSeeText($this->first->name);
-    ($this->links)('/account/home', '/maker/'.$this->second->id)->assertDontSeeText($this->first->name);
+    ($this->links)('/account/home', '/account/home')->assertDontSeeText($this->first->name);
     $this->post($this->picker, ['role' => 'maker', 'maker_id' => $this->first->id])->assertForbidden();
     $this->second->memberships()->update(['active' => false]);
     ($this->links)('/shop', '/stories')->assertDontSee('data-home-switch');
@@ -212,4 +217,24 @@ it('requires a deliberate CSRF-protected switch by the current member', function
     });
     $this->postJson($this->picker, ['role' => 'customer'])->assertStatus(419);
     $this->post($this->picker, ['_token' => session()->token(), 'role' => 'customer'])->assertRedirect($this->site.'/stories');
+});
+
+it('lets a new maker choose setup until their shop exists, while shoppers go straight to Community', function () {
+    $maker = Identity::create(['email' => 'new-setup@example.test', 'active' => true, 'preferred_workspace' => 'maker']);
+    $this->withSession(['marketplace_identity' => $maker->id]);
+    ($this->links)('/sell', '/account/home')->assertDontSee('data-home-switch');
+    $this->get($this->picker)->assertOk()->assertSee('data-home-choice="setup"', false)->assertDontSee('data-home-choice="market"', false);
+    $response = $this->post($this->picker, ['role' => 'setup'])->assertRedirect($this->site.'/sell');
+    $cookie = collect($response->headers->getCookies())->sole(fn ($cookie) => str_starts_with($cookie->getName(), 'mm_home_'));
+    $this->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+    ($this->links)('/stories', '/sell');
+    $maker->memberships()->create(['maker_id' => $this->first->id, 'role' => 'owner', 'active' => true]);
+    ($this->links)('/stories', '/maker/'.$this->first->id);
+    $this->post($this->picker, ['role' => 'setup'])->assertForbidden();
+
+    $shopper = Identity::create(['email' => 'shopper-only@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $shopper->id]);
+    ($this->links)('/account', '/stories')->assertDontSee('data-home-settings')->assertDontSee('data-first-home');
+    $this->get($this->picker.'?first=1')->assertRedirect($this->site.'/stories');
+    $this->post($this->picker, ['role' => 'setup'])->assertForbidden();
 });

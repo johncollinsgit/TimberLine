@@ -15,7 +15,15 @@
 </style>
 @endpush
 @section('content')
+@if(isset($desk))
+    @include('marketplace.partials.chat-style')
+    <div class="inbox-shell has-thread" data-inbox>
+    @include('marketplace.partials.chat-list', ['current'=>'order-'.$order->id.'-'.$maker->id])
+@endif
 <div class="page-shell narrow mm-order-chat">
+    @if(isset($desk))
+        <a class="back-link" href="{{ $desk['url'] }}">Back to Inbox</a>
+    @endif
     <a class="back-link" href="{{ $shop ? route('marketplace.public.maker.dashboard', ['id'=>$maker->id,'tab'=>$pickup ? 'pickups' : 'orders']) : route('marketplace.public.account.order',$order->id) }}">{{ $shop ? ($pickup ? 'Pickups' : 'Orders') : 'Your order' }}</a>
     <h1>Order {{ $order->number }}</h1>
     <p>{{ $maker->name }} · {{ $pickup ? 'Pickup' : 'Shipping' }}</p>
@@ -76,6 +84,7 @@
         @if($enabled && $canChat)
             <form method="post" class="stack">@csrf
                 <input type="hidden" name="request_id" value="{{ Str::uuid() }}">
+                @include('marketplace.partials.pickup-drafts')
                 <label>In-app message<textarea name="body" required maxlength="1500" rows="3" placeholder="Write about this order…"></textarea></label>
                 <button class="button" name="action" value="message">Send in app</button>
             </form>
@@ -117,4 +126,5 @@
         </section>
     @endif
 </div>
+@if(isset($desk))</div>@endif
 @endsection

@@ -544,7 +544,7 @@ test('a customer can start a business workspace on the same account and an exist
     $site = 'https://marketsandmakers.test';
     $customer = Identity::create(['email' => 'start-selling@example.test', 'active' => true]);
     $this->withSession(['marketplace_identity' => $customer->id])->get($site.'/account')->assertOk()
-        ->assertSee('Switch workspace')->assertSee('Set up a maker shop')->assertSee('Set up a market');
+        ->assertDontSee('data-home-settings')->assertSee('Set up a maker shop')->assertSee('Set up a market');
     $this->get($site.'/sell')->assertOk()->assertSee('Submit application');
     $this->get($site.'/organizer')->assertRedirect(route('marketplace.public.organizer.setup'));
     expect($customer->memberships()->count())->toBe(0);

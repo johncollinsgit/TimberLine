@@ -62,7 +62,7 @@
             @else
             <a href="{{ $editUrl }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'pen']) Edit your page</a>
             @endif
-            <a href="{{ route('marketplace.public.bring', $maker->id) }}">Bring your shop</a>
+            <a href="{{ route('marketplace.public.bring', $maker->id) }}">Import products</a>
         @else
             <a href="/account">My account</a>
         @endif

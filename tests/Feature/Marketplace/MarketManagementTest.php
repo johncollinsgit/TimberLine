@@ -539,7 +539,9 @@ test('export marketplace management browser fixtures', function (): void {
             'starts_at' => $start, 'ends_at' => $start->copy()->addHours(4), 'created_by' => $f['owner']->id]);
     }
     $popup = $this->get(route('marketplace.public.applications.apply', ['marketId' => $hosted->id, 'maker' => $f['maker']->id, 'popup' => 1]));
-    file_put_contents($directory.'/maker-popup.html', $popup->assertOk()->assertSee('data-application-popup', false)->getContent());
+    file_put_contents($directory.'/maker-popup.html', $popup->assertOk()->assertSee('data-application-popup', false)->assertSee('data-answer-scope', false)->getContent());
+    $delivery = $this->get(route('marketplace.public.maker.delivery', $f['maker']->id));
+    file_put_contents($directory.'/maker-delivery.html', $delivery->assertOk()->assertSee('name="order_time"', false)->getContent());
     file_put_contents($directory.'/maker-pickup-clock.html', view('marketplace.pickup.deadline', ['until' => now()->addMinutes(3)])->render());
     foreach (['markets', 'orders'] as $tab) {
         $commands = $this->get('https://marketsandmakers.test/maker/'.$f['maker']->id.'?tab='.$tab)->assertOk();
@@ -1059,9 +1061,34 @@ test('export maker Shopify onboarding browser fixtures', function () {
         file_put_contents($directory.'/onboarding-'.$name.'.html', $this->get($host.$path)->assertOk()->getContent());
     };
     marketAdminFixture();
+    config(['services.google.client_id' => 'fixture', 'services.google.client_secret' => 'fixture',
+        'services.google.redirect' => 'https://app.theeverbranch.test/auth/google/callback',
+        'marketplace.studio_meta.id' => 'fixture', 'marketplace.studio_meta.secret' => 'fixture']);
+    $record('login', '/account?role=maker');
+    $record('join', '/join/maker');
+    $record('welcome', '/sell');
     $owner = Identity::create(['email' => 'new@market.example.test', 'active' => true]);
     $this->withSession(['marketplace_identity' => $owner->id]);
     $record('sell', '/sell');
+    $items = [];
+    $files = app(\App\Services\Marketplace\ShopImportFile::class);
+    foreach (['Clay cup' => 'ceramics', 'Fir candle' => 'candles', 'Woven napkin' => 'handwoven', 'Garden print' => 'art-prints',
+        'Pressed flowers' => 'flowers', 'Silver ring' => 'jewelry', 'Fir garland' => 'holiday', 'Market box' => 'vegetables'] as $title => $image) {
+        foreach (['Small' => '12.00', 'Large' => '20.00'] as $option => $price) {
+            $item = $files->item($title, $option, $price, 'Handmade', '', '', '');
+            $item['photo'] = '/images/marketplace/categories/'.$image.'.jpg';
+            $items[] = $item;
+        }
+    }
+    $url = 'https://river.example.test';
+    $token = app(\App\Services\Marketplace\ShopIntake::class)->preview($owner, [
+        'type' => 'website', 'url' => $url, 'label' => 'river.example.test', 'platform' => 'Shopify',
+        'profile' => ['name' => 'River Clay', 'logo' => null], 'items' => $items,
+    ]);
+    $this->withSession(['_old_input' => ['shop_preview' => $token, 'website' => $url, 'name' => 'River Clay',
+        'city' => 'Easley', 'story' => 'Handmade home goods.']]);
+    $record('website', '/sell');
+    $this->session(['_old_input' => []]);
     $signing = Str::random(56);
     cache()->put('mm-shopify-handoff:'.hash('sha256', $signing), ['domain' => 'river-clay.myshopify.com', 'staff' => 'fixture'], 60);
     $this->get($host.'/shopify/connect/'.$signing)->assertRedirect($host.'/sell');
@@ -1114,6 +1141,24 @@ test('export maker Shopify onboarding browser fixtures', function () {
                 'seller_reference' => ChannelVariant::sealedReference(['sellableOnlineQuantity' => 2], ['shopify-1' => 'Pottery', 'shopify-2' => 'Gifts'])]]);
     }
     $record('collection', $base.'/bring');
+
+    // The welcome opens over the maker's real dashboard. The imported shop stays private.
+    $new = Identity::create(['email' => 'first-shop@example.test', 'preferred_workspace' => 'maker', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $new->id, 'mm_shopify_link' => null]);
+    $source = ['type' => 'website', 'url' => $url, 'label' => 'river.example.test', 'platform' => 'Shopify',
+        'profile' => ['name' => 'River & Pine', 'logo' => null], 'items' => $items];
+    $token = app(\App\Services\Marketplace\ShopIntake::class)->preview($new, $source);
+    $arrival = $this->post($host.'/sell', ['name' => 'River & Pine', 'city' => 'Greenville',
+        'story' => 'Small-batch ceramics, textiles and candles for the everyday table.',
+        'shop_preview' => $token, 'website' => $url, 'selected' => array_column(array_slice($items, 0, 7, true), 'key'),
+        'maker_promise' => 1])->assertSessionHasNoErrors()->assertRedirect();
+    $newShop = Maker::where('name', 'River & Pine')->sole();
+    $path = '/maker/'.$newShop->id;
+    $arrival->assertRedirect($host.$path);
+    $record('arrival', $path);
+    $record('workspace', $path);
+    $record('storefront', $path.'/shop-preview');
+    $record('business', $path.'/profile');
     expect(ChannelVariant::where('maker_id', $maker->id)->where('visible', true)->exists())->toBeFalse();
 });
 
@@ -1140,6 +1185,15 @@ test('one account can return to a chosen shop or an urgent organizer date from W
     $this->withSession(['marketplace_identity' => $owner->id]);
     $host = 'https://marketsandmakers.test';
     $shop = '/maker/'.$f['maker']->id;
+    if ($export) {
+        $dir = storage_path('framework/testing/marketplace-console');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($dir);
+        $screens = ['start' => '/shop', 'first' => '/account/home?first=1', 'setting' => '/account',
+            'setting-picker' => '/account/home', 'root' => '/'];
+        foreach ($screens as $name => $path) {
+            file_put_contents($dir.'/home-'.$name.'.html', $this->get($host.$path)->assertOk()->getContent());
+        }
+    }
     foreach (['maker' => $shop, 'market' => '/organizer', 'customer' => '/stories'] as $role => $path) {
         $choice = ['role' => $role] + ($role === 'maker' ? ['maker_id' => $f['maker']->id] : []);
         $switch = $this->post($host.'/account/home', $choice)->assertRedirect($host.$path);
@@ -1165,4 +1219,22 @@ test('one account can return to a chosen shop or an urgent organizer date from W
             }
         }
     }
+});
+
+test('a private shop gets working preview links until booth tools and sharing become available', function (): void {
+    $shop = marketAdminFixture();
+    config(['marketplace.basket_design_preview' => true]);
+    $shop['maker']->update(['status' => 'pending']);
+    $base = 'https://marketsandmakers.test/maker/'.$shop['maker']->id;
+    $public = 'https://marketsandmakers.test/makers/'.$shop['maker']->slug;
+    $qr = 'https://marketsandmakers.test/invite/booth/'.$shop['maker']->id;
+    $this->withSession(['marketplace_identity' => $shop['identity']->id])->get($base.'/audience')
+        ->assertOk()->assertSee($base.'/shop-preview')->assertDontSee($public)->assertDontSeeText('Share your shop');
+    $this->get($base.'/shop-preview')->assertOk()->assertSeeText('Private preview');
+    $this->get($base.'?tab=booth-fees')->assertOk()->assertDontSee($qr)->assertDontSee($base.'/closeout');
+    $this->get($qr)->assertNotFound();
+    $this->get($base.'/closeout')->assertNotFound();
+    $shop['maker']->update(['status' => 'approved']);
+    $this->get($base.'/audience')->assertOk()->assertSee($public);
+    $this->get($base.'?tab=booth-fees')->assertOk()->assertSee($qr)->assertSee($base.'/closeout');
 });

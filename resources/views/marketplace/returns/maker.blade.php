@@ -2,7 +2,7 @@
 @section('title', 'Customer returns')
 @section('content')
 <div class="page-shell narrow stack">
-    <a class="back-link" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}?tab=orders">{{ $maker->name }} orders</a>
+    <a class="button secondary" style="align-self:start;justify-self:start;min-height:44px" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}?tab=orders">{{ $maker->name }} orders</a>
     <h1>Customer returns</h1>
     @forelse($cases as $case)
         <section class="panel stack">

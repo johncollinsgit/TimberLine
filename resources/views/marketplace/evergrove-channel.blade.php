@@ -58,6 +58,31 @@
         if (!response.ok) throw new Error(String(response.status));
         return response.json();
     }
+    // Request an online sign-in only on the owner's click, never during a background channel refresh.
+    async function signInOwner(event) {
+        const button = event.currentTarget;
+        button.disabled = true;
+        message.textContent = '';
+        try {
+            const {url} = await post(@js(route('evergrove-market-channel.sign-in', [], false)));
+            const link = byId('maker-login-next');
+            link.href = url;
+            link.hidden = false;
+            button.hidden = true;
+            setTimeout(() => {
+                link.removeAttribute('href');
+                link.hidden = true;
+                button.hidden = button.disabled = false;
+            }, 110000);
+            try { window.open(url, '_top'); } catch { link.focus(); }
+        } catch (error) {
+            button.disabled = false;
+            message.textContent = error.message === '403'
+                ? 'Use the store owner’s verified Shopify account, or connect with your Markets & Makers account.'
+                : 'Reopen Markets & Makers in Shopify and try signing in again.';
+        }
+    }
+    byId('maker-login')?.addEventListener('click', signInOwner);
     async function prepareLink() {
         const start = byId('start'), link = byId('continue');
         start.disabled = true;
@@ -162,12 +187,13 @@
             const result = await post(@js(route('evergrove-market-channel.connect', [], false)));
             if (!result.connected || !result.panel) throw new Error();
             byId('panel').innerHTML = result.panel;
+            byId('maker-login')?.addEventListener('click', signInOwner);
             document.querySelector('h1').focus();
             loadCatalog();
-            const picker = byId('private-picker')?.getAttribute('href');
+            const picker = (byId('private-picker') || byId('connected-picker'))?.getAttribute('href');
             if (picker) {
                 // Keep the visible button if Shopify Admin blocks top-level navigation.
-                try { window.open(picker, '_top'); } catch { byId('private-picker').focus(); }
+                try { window.open(picker, '_top'); } catch { (byId('private-picker') || byId('connected-picker')).focus(); }
             }
         } catch (error) {
             button.disabled = false;

@@ -222,7 +222,7 @@ it('keeps a compact private thread with a linked maker portrait and settings on 
         ->assertSeeText('Name visibility')
         ->assertDontSeeText('Follower privacy')
         ->assertDontSeeText('Jump to reply')
-        ->assertSeeInOrder(['have them at my booth', '<time datetime=', 'Will you bring', '<time datetime='], false);
+        ->assertSeeInOrder(['Will you bring', '<time datetime=', 'have them at my booth', '<time datetime='], false);
 });
 
 it('finds only contactable makers and opens a composer without sending or identifying a follower', function () {
@@ -274,7 +274,7 @@ it('moves the latest reply to the top for both sides when timestamps tie', funct
     $this->post($firstRoom, ($this->message)('Latest answer'))->assertRedirect();
     $this->get($audience)->assertSeeInOrder([$firstRoom, $secondRoom])->assertDontSeeText('Private question');
     ($this->asMember)($this->buyer)->get($inbox)->assertSeeInOrder([$this->shop->name, $second->name])->assertSeeText('1 unread');
-    $this->get($this->account)->assertSeeTextInOrder(['Latest answer', 'Private question']);
+    $this->get($this->account)->assertSeeTextInOrder(['Private question', 'Latest answer']);
     $this->get($inbox)->assertDontSeeText('1 unread');
 });
 

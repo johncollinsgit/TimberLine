@@ -445,6 +445,22 @@ test('maker directories keep private queries local, sort visible products and re
     if (await contact.getAttribute('aria-expanded') !== 'true') await contact.click();
     await expect(rows).toContainText('Can I stop by around 11?');
     await expect(rows.getByRole('button',{name:'Send in app'})).toBeVisible();
+    const quick = rows.getByLabel('Draft a pickup reply');
+    const reply = rows.getByLabel('Message to customer');
+    const sent: string[] = [];
+    page.on('request', request => { if (request.method() === 'POST') sent.push(request.url()); });
+    await expect(quick).toBeVisible();
+    for (const [label, words] of [['Change pickup time','different time'],['Market canceled','market was canceled'],['Missed pickup','missed you'],['Item unavailable','your approval']]) {
+        await quick.selectOption({ label });
+        await expect(reply).toHaveValue(new RegExp(words));
+    }
+    await reply.fill('I can set aside a matching vase.');
+    await expect(quick).toBeDisabled();
+    await reply.fill('');
+    await expect(quick).toBeEnabled();
+    await expect(quick).toHaveValue('');
+    expect(sent).toEqual([]);
+    await expect(rows.locator('[data-chat-panel="notes"] [data-pickup-draft]')).toHaveCount(0);
     await rows.locator('.od-name-check>summary').click();
     await expect(rows.getByRole('button',{name:'Confirm pickup by name'})).toBeVisible();
     await noOverflow(page);

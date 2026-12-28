@@ -1,6 +1,6 @@
 @php
     $memberHome = \App\Services\Marketplace\MemberHome::current();
-    $homeHref = $memberHome?->url ?? route('marketplace.public.home');
+    $homeHref = $memberHome?->homeLink ?? route('marketplace.public.home');
 @endphp
 <header class="cinema-bar">
     @include('marketplace.partials.mobile-navigation', ['marketRoot' => rtrim(route('marketplace.public.home'), '/'), 'theater' => true])
@@ -49,7 +49,7 @@
                 @include('marketplace.videos.library')
                 <nav aria-label="Browse videos" class="cinema-browse">
                     @if($memberHome?->canSwitch())
-                        <a data-home-switch href="{{ route('marketplace.public.account.home') }}">Switch · {{ $memberHome->label }}</a>
+                        <a href="{{ route('marketplace.public.account') }}#settings">Settings</a>
                     @endif
                     @if($backToWatch ?? false)<a href="{{ route('marketplace.public.watch') }}">Watch</a>@endif
                     <a href="{{ route('marketplace.public.watch', ['format'=>'long']) }}">Long videos</a>

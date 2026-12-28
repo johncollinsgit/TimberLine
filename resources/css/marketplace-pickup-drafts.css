@@ -1,0 +1,6 @@
+.mm-order-chat select[data-pickup-draft], .od-contact select[data-pickup-draft] {
+    grid-column:1/-1; min-width:0; width:100%; min-height:44px; padding:7px 12px;
+    border-radius:12px; border:1px solid #ccd9c8; color:#1a422e; background-color:#f2f7ee;
+    font:600 16px/1.2 var(--sans,system-ui);
+}
+select[data-pickup-draft]:disabled { opacity:.62; }

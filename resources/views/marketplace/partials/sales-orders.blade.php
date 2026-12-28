@@ -57,7 +57,9 @@
                 <div class="ms-message"><strong>{{ request()->integer('pack') > 0 ? 'Nothing left to pack for this market.' : ($pickups ? 'No pickups in this view.' : (request()->boolean('open') ? 'No open orders.' : 'Your paid orders will appear here.')) }}</strong></div>
             @endforelse
         </div>
-        <footer><span data-mm-count role="status"></span>One row per item. Search and filters cover this page of {{ $lines->total() }} {{ Str::plural('item', $lines->total()) }}. Times are Eastern.</footer>
+        @if($lines->isNotEmpty())
+            <footer><span data-mm-count role="status"></span><span>@if($lines->hasPages())Filters apply to this page. @endif Eastern time</span></footer>
+        @endif
     </div>
     {{ $lines->fragment($tab)->links('marketplace.partials.pagination') }}
     <nav class="ms-actions" aria-label="Order reports">

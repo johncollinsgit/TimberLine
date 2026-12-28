@@ -17,8 +17,10 @@ use App\Services\Marketplace\MakerAgreement;
 use App\Services\Marketplace\MakerFinances;
 use App\Services\Marketplace\MakerHome;
 use App\Services\Marketplace\MakerPlusDashboard;
+use App\Services\Marketplace\MakerProfile;
 use App\Services\Marketplace\MakerPromise;
 use App\Services\Marketplace\MakerSalesDirectory;
+use App\Services\Marketplace\MakerShopPreview;
 use App\Services\Marketplace\MakerStripeOnboarding;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCatalog;
@@ -162,7 +164,7 @@ class MakerController extends Controller
         }
 
         if ($selected) {
-            return redirect()->route('marketplace.public.maker.dashboard', ['id' => $maker->id, 'tab' => 'products'])
+            return redirect()->route('marketplace.public.maker.dashboard', $maker->id)
                 ->with('status', 'Application received. Your selected products are private drafts.')->with('shop_imported', $maker->id);
         }
 
@@ -385,13 +387,50 @@ class MakerController extends Controller
         return Storage::disk('local')->response($path, null, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 
+    public function previewShop(Request $request, int $id, MarketplaceAccess $access, MakerProfile $profile)
+    {
+        $maker = $access->maker($request, $id);
+        abort_unless($access->canPlanMarketDates($request, $maker), 403);
+        if ($maker->status === 'approved') {
+            return redirect()->route('marketplace.public.maker', ['slug' => $maker->slug, 'visitor' => 1]);
+        }
+
+        // An owner-only, read-only draft. Never route private products through the shopper catalog.
+        $groups = app(MakerShopPreview::class)->groups($maker);
+        $page = max(1, min((int) ceil($groups->count() / 24), $request->integer('page', 1)));
+        $slice = $groups->forPage($page, 24);
+        $covers = $maker->listings()->whereIn('status', ['draft', 'pending', 'approved'])
+            ->whereKey($slice->map(fn ($options) => $options->first()->id)->all())->get()->keyBy('id');
+        $listings = new \Illuminate\Pagination\LengthAwarePaginator(
+            $slice->map(fn ($options) => ['item' => $covers->get($options->first()->id), 'options' => $options])
+                ->filter(fn ($card) => $card['item']),
+            $groups->count(), 24, $page, ['path' => $request->url()]
+        );
+        $bio = $profile->biography($maker);
+        $firstPhoto = array_key_first($profile->photos($maker));
+        $cover = $firstPhoto !== null ? route('marketplace.public.maker.photos.preview', [$maker->id, $firstPhoto])
+            : $profile->coverImage($maker);
+
+        return response()->view('marketplace.shop-preview', compact('maker', 'listings', 'bio', 'cover'))
+            ->header('Cache-Control', 'private, no-store')
+            ->header('Referrer-Policy', 'no-referrer')
+            ->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
     public function previewProduct(Request $request, int $id, int $listingId, MarketplaceAccess $access)
     {
         $maker = $access->maker($request, $id);
         $listing = $maker->listings()->findOrFail($listingId)->setRelation('maker', $maker);
         $previewBack = route('marketplace.public.maker.dashboard', ['id' => $id, 'tab' => 'products', 'detail' => 'product-'.$listingId]);
 
-        return response()->view('marketplace.product', compact('listing', 'previewBack'))
+        $previewOptions = null;
+        if ($request->query('from') === 'shop' && $maker->status === 'pending' && $access->canPlanMarketDates($request, $maker)) {
+            $previewBack = route('marketplace.public.maker.shop-preview', ['id' => $maker->id, 'page' => max(1, $request->integer('page'))]);
+            $previewOptions = app(MakerShopPreview::class)->groups($maker, $listing->title)
+                ->first(fn ($group) => $group->contains('id', $listing->id));
+        }
+
+        return response()->view('marketplace.product', compact('listing', 'previewBack', 'previewOptions'))
             ->header('Cache-Control', 'private, no-store')
             ->header('Referrer-Policy', 'no-referrer')
             ->header('X-Robots-Tag', 'noindex, nofollow');

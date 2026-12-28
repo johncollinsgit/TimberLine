@@ -63,3 +63,35 @@
 .maker-intake .maker-promise input { min-height: 20px; margin: .1rem 0; accent-color: var(--leaf); }
 .maker-intake .stack > label, .intake-import > summary { font-size: 1rem; }
 .shop-picker-actions .text-link, .maker-intake .text-link { color: var(--leaf); text-decoration: underline; text-underline-offset: .18em; font-size: .95rem; font-weight: 650; }
+
+/* Home preferences use the same signed, single-action forms as the shop picker. */
+html:has(dialog.home-picker:modal) { overflow: hidden; }
+dialog.home-picker {
+    width: min(27.5rem, 100% - 24px); max-width: none; max-height: calc(100dvh - 40px);
+    margin: auto; padding: 0 18px 18px; position: fixed; inset: 0; border: 0; border-radius: 24px;
+    background: #fffdf8; color: #172f24; box-shadow: 0 16px 70px #0c241c40; overflow-y: auto;
+    text-align: left; overscroll-behavior: contain; line-height: 1.35;
+}
+dialog.home-picker::backdrop { background: rgb(17 34 26 / 46%); backdrop-filter: blur(5px); }
+.home-picker .home-scenery {
+    margin: 0 -18px; height: clamp(70px, 16vh, 134px); padding: 9px; display: flex; justify-content: flex-end;
+    background: linear-gradient(to top,#fffdf8, transparent 42%), url('/images/marketplace/welcome/blue-ridge.webp') center 53% / cover;
+}
+.home-picker a[data-home-close] { width:44px; height:44px; display:grid; place-items:center; color:inherit; background:#fffdf8ef; border-radius:50%; }
+dialog.home-picker h1 { font: 500 clamp(1.75rem, 6.5vw, 2rem)/1.1 var(--mb-serif, Georgia, serif); margin: 0 0 6px; color:#183928; }
+dialog.home-picker #home-hint { margin: 0 0 16px; font-size: 0.93rem; color:#536357; line-height:1.4; }
+.home-picker .shop-picker-list { grid-template-columns:minmax(0,1fr); gap:9px; }
+dialog.home-picker .shop-choice { grid-template-columns:48px minmax(0,1fr) 22px; padding:11px 12px; min-height:72px; gap:12px; font:inherit; background:white; box-shadow:none; }
+dialog.home-picker .shop-choice-name { gap:2px; }
+dialog.home-picker .shop-choice-name small { font-size:13px; font-weight:500; }
+dialog.home-picker .shop-choice-name strong { font-family:var(--sans,system-ui); font-size:1.02rem; font-weight:600; }
+dialog.home-picker .shop-choice .shop-monogram { background:#f1eddb; color:#6b4c23; border-radius:14px; }
+dialog.home-picker [data-home-choice="customer"] .shop-monogram { background:#e8f0e4; color:#244b38; }
+dialog.home-picker [data-home-choice="market"] .shop-monogram { background:#f9eadd; color:#9a4725; }
+dialog.home-picker .shop-choice[aria-pressed="true"] { background:#eff5eb; border-color:#487454; }
+dialog.home-picker .shop-choice:is(:hover,:focus-visible) { border-color:#28553c; background:#f5f7ee; }
+dialog.home-picker :focus-visible { outline:3px solid #27583f; outline-offset:2px; }
+.account-settings a.home-setting { display:flex; align-items:center; gap:12px; text-align:left; }
+.account-settings a.home-setting small { display:block; font-size:14px; overflow-wrap:anywhere; }
+.account-settings a.home-setting strong { padding:.55rem .9rem; margin-left:auto; border-radius:99px; background:#e9f1e6; color:#234737; font-size:14px; }
+@media (max-width: 370px) { dialog.home-picker .shop-choice { grid-template-columns:40px minmax(0,1fr) 22px; gap:8px; } }

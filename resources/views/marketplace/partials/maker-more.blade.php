@@ -5,7 +5,7 @@
         'Products & shop' => [
             'Shopify' => $approved ? route('marketplace.public.selected-catalog', $maker->id) : null,
             'Products' => $base.'?tab=products',
-            'Bring your shop' => in_array($maker->status, ['pending','approved'], true) ? route('marketplace.public.bring', $maker->id) : null,
+            'Import products' => in_array($maker->status, ['pending','approved'], true) ? route('marketplace.public.bring', $maker->id) : null,
             'Shop setup' => in_array($maker->status, ['pending','approved'], true) ? route('marketplace.public.maker.setup', $maker->id) : null,
             'Pickup & shipping' => in_array($maker->status, ['pending','approved'], true) ? route('marketplace.public.maker.delivery', $maker->id) : null,
         ],

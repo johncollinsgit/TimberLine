@@ -9,6 +9,7 @@ test('maker can find a specific date, see offers and return through a date link'
         .replaceAll('https://marketsandmakers.test', origin).replaceAll('http://localhost', origin);
     const popup = readFileSync('storage/framework/testing/marketplace-console/maker-popup.html', 'utf8')
         .replaceAll('https://marketsandmakers.test', origin).replaceAll('http://localhost', origin);
+    let response = popup;
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/*', route => {
@@ -21,7 +22,7 @@ test('maker can find a specific date, see offers and return through a date link'
         if (url.origin !== origin) return route.abort();
         if (url.pathname === '/maker/1') return route.fulfill({contentType: 'text/html', body: fixture});
         if (/^\/markets\/\d+\/apply$/.test(url.pathname) && url.searchParams.get('popup') === '1')
-            return route.fulfill({contentType: 'text/html', body: popup});
+            return route.fulfill({contentType: 'text/html', body: response});
         return route.continue();
     });
     for (const width of [320, 390, 1024]) {
@@ -49,10 +50,27 @@ test('maker can find a specific date, see offers and return through a date link'
         await expect(form.locator('#maker-application')).toHaveAttribute('action', /popup=1/);
         await expect.poll(() => form.locator('html').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
         await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+        await form.locator('[name=answer]').fill('Throwing a tall vase');
+        await form.locator('#answer-price_range').fill('15 to 45');
+        await form.locator('[name=agree]').check();
         await form.locator('[name="answer"]').press('Escape');
         await expect(dialog).toBeHidden();
         await expect(apply).toBeFocused();
         await expect(page.locator('[data-application-dialog] iframe')).toHaveCount(0);
+        await apply.click();
+        await expect(form.locator('[name=answer]')).toHaveValue('Throwing a tall vase');
+        await expect(form.locator('#answer-price_range')).toHaveValue('15 to 45');
+        await expect(form.locator('[name=agree]')).not.toBeChecked();
+        await dialog.getByRole('button', {name:'Close application'}).click();
+        await expect(page.locator('[data-application-dialog] iframe')).toHaveCount(0);
+        expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain('Throwing a tall vase');
+        // A changed owner, date or revision is supplied a new scope by the server.
+        response = popup.replace(/data-answer-scope="[^"]+"/, 'data-answer-scope="different"');
+        await apply.click();
+        await expect(form.locator('[name=answer]')).toHaveValue('');
+        await expect(form.locator('#answer-price_range')).toHaveValue('');
+        await dialog.getByRole('button', {name:'Close application'}).click();
+        response = popup;
         await search.fill('riverbank');
         await expect(matches).toHaveCount(1);
         const image = matches.locator('img');
@@ -81,6 +99,47 @@ test('maker can find a specific date, see offers and return through a date link'
         await expect(finder.getByRole('link', {name:'Pickups'})).toBeHidden();
     }
     expect(errors).toEqual([]);
+});
+
+test('pickup setup restores a complete cutoff for this revision and refreshes the checkout preview', async ({page, baseURL}) => {
+    const origin = new URL(baseURL!).origin;
+    const fixture = readFileSync('storage/framework/testing/marketplace-console/maker-delivery.html', 'utf8')
+        .replaceAll('https://marketsandmakers.test', origin).replaceAll('http://localhost', origin);
+    await page.route('**/*', route => {
+        const url = new URL(route.request().url());
+        if (url.origin !== origin || route.request().method() !== 'GET') return route.abort();
+        if (url.pathname === '/maker/1/delivery') return route.fulfill({contentType:'text/html', body:fixture});
+        return route.continue();
+    });
+    await page.goto('/maker/1/delivery');
+    const days = page.locator('[name=order_days_before]');
+    const time = page.locator('[name=order_time]');
+    const preview = page.locator('#event-order-help [data-lead]');
+    await page.locator('[name=method][value=pickup]').check();
+    await days.fill('2');
+    await time.fill('00:03');
+    await expect(preview).toContainText('previous day');
+    const message = await preview.innerText();
+    await page.reload();
+    await expect(days).toHaveValue('2');
+    await expect(time).toHaveValue('00:03');
+    await expect(preview).toHaveText(message);
+    await days.fill('');
+    await page.reload();
+    await expect(days).toHaveValue('');
+    await expect(time).toHaveValue('');
+    await days.fill('91');
+    await time.fill('10:15');
+    await page.reload();
+    await expect(days).toHaveValue('');
+    await expect(time).toHaveValue('');
+    await days.fill('1');
+    await time.fill('10:15');
+    await page.locator('[name=method][value=shipping]').check();
+    await page.reload();
+    await expect(days).toBeDisabled();
+    await expect(time).toBeDisabled();
+    await expect(time).toHaveValue('');
 });
 
 test('pickup hours follow the server clock and only the expiring option closes', async ({page, baseURL}) => {

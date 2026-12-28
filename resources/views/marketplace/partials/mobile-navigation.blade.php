@@ -48,11 +48,6 @@
         </summary>
         <div class="market-phone-menu-links">
             @unless($menuGuest)
-                @if($memberHome->canSwitch())
-                    <a class="menu-switch" data-home-switch href="{{ route('marketplace.public.account.home') }}">
-                        <strong>{{ $memberHome->label }}</strong> Switch
-                    </a>
-                @endif
                 <div class="market-profile-links">
                     <a href="{{ route('marketplace.public.social.me') }}">My profile</a>
                     @if(config('marketplace.customer_posts'))

@@ -1,4 +1,5 @@
 <style>
+.co-shell > a.text-link { display:inline-flex; align-items:center; min-height:44px; }
 .co-shell{max-width:850px;margin:0 auto 4rem;overflow-wrap:anywhere;--co-rule:#d7ddce;--co-ink:#183e32;--co-leaf:#f2f5eb;color:var(--co-ink)}
 .co-header,.co-days{margin:1.25rem 0}.co-header p:first-child{font-size:.8rem;letter-spacing:.09em;font-weight:700;text-transform:uppercase;color:#894122}.co-header h1{margin:.4rem 0;font:normal clamp(2.2rem,6vw,4rem)/1.08 Georgia,serif}
 .co-shell .co-header p,.co-panel p,.co-summary p{max-width:67ch;margin:.65rem 0 1rem;line-height:1.5}

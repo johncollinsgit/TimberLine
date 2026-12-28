@@ -94,7 +94,8 @@ final class MarketOrganizerChat
             ->select(['id', 'kind', 'subject_id', 'updated_at', 'status'])
             ->joinSub($latest, 'latest', 'latest.thread_id', '=', 'marketplace_operations.id')
             ->selectSub($unread->whereColumn('subject_id', 'marketplace_operations.id')->selectRaw('COUNT(*)'), 'unread_count')
-            ->orderByDesc('latest.latest_id')->paginate(10, ['*'], 'questions')->withQueryString()->fragment('organizer-inbox');
+            ->orderByDesc('latest.latest_id')->paginate(10, ['*'], 'questions')->withPath(route('marketplace.public.account.messages'))
+            ->appends($date ? ['inquiries' => $date] : [])->fragment('organizer-inbox');
         $events = collect();
         if ($inquiries->isNotEmpty()) {
             $events = $filter ? collect([$filter->id => $filter]) : Market::whereKey($inquiries->pluck('subject_id'))->get()->keyBy('id');

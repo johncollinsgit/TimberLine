@@ -455,8 +455,13 @@ test('each signup URL binds its role and link previews use the branded landscape
         ->assertSee('Find us between Saturdays')->assertSee($this->site.'/images/marketplace/between-saturdays.jpg');
     foreach (['shopper' => 'customer', 'maker' => 'maker', 'organizer' => 'market'] as $path => $role) {
         $url = $this->site.'/join/'.$path;
-        $this->get($url.'?role=market')->assertOk()->assertSee('action="'.$url.'"', false)
-            ->assertSee('More ways to sign in')->assertSee($url.'/auth/google')->assertDontSee('type="radio"', false);
+        $page = $this->get($url.'?role=market')->assertOk()->assertSee('action="'.$url.'"', false)
+            ->assertSee($url.'/auth/google')->assertDontSee('type="radio"', false);
+        if ($path === 'maker') {
+            $page->assertDontSee('More ways to sign in')->assertSeeInOrder([$url.'/auth/facebook', $url.'/auth/google', 'Continue with email']);
+        } else {
+            $page->assertSee('More ways to sign in');
+        }
         $this->post($url.'/auth/google', ['role' => 'customer'])->assertRedirect()->assertSessionHas('marketplace_oauth.intent.role', $role);
     }
     $this->get($this->site.'/join/staff')->assertNotFound();

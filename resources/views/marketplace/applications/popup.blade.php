@@ -23,12 +23,11 @@
         #maker-application :is(label,legend){font-size:.94rem;line-height:1.35}
         #maker-application :is(input:not([type=checkbox]),select,textarea){width:100%;font-size:16px;min-height:44px;padding:.54rem .65rem}
         #maker-application textarea{min-height:55px;height:3.7rem;resize:vertical}
-        #maker-application textarea:focus{height:5rem}
         #maker-application .application-group{gap:.7rem;margin:0;padding-top:.5rem}
         #maker-application .application-group:has(>legend:first-child + :last-child){border:0;padding:0}
         #maker-application .application-group:has(>legend:first-child + :last-child) legend{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
         #maker-application .application-group legend{font-size:1.05rem}
-        #maker-application [data-answer-row]:not(:focus-within) small{display:none}
+        #maker-application [data-answer-row] small{font-size:.86rem;line-height:1.3;margin-bottom:.22rem}
         #maker-application .shop-details{border-radius:.65rem;background:#edf1e9;padding:.2rem .7rem}
         #maker-application .shop-details summary{list-style:none;display:flex;align-items:center;gap:8px;font-size:.95rem;line-height:1.4;min-height:44px;padding:0}
         #maker-application .shop-details summary::-webkit-details-marker{display:none}

@@ -132,7 +132,7 @@
     @section('body-mode', 'mm-paying')
     <header class="card-head">
         <div>
-            <a href="{{ \App\Services\Marketplace\MemberHome::current()?->url ?? route('marketplace.public.home') }}" data-member-home>
+            <a href="{{ \App\Services\Marketplace\MemberHome::current()?->homeLink ?? route('marketplace.public.home') }}" data-member-home>
                 @if($basketPreview ?? false)
                     @include('marketplace.partials.basket-wordmark')
                 @else

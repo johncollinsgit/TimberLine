@@ -266,7 +266,7 @@ a.shop-product-link:active .shop-maker-photo { opacity: .9; }
     .market-shop-search > svg, .market-shop-search button span { display: none; }
     .market-shop-search button svg { display: block; width: 18px; height: 18px; color: var(--leaf); }
     .market-shop-search input::placeholder { color: #58675a; }
-    .market-shop-search button { display: grid; place-items: center; width: 44px; padding: 0; background: transparent; }
+    .market-shop-search button { flex:none; display: grid; place-items: center; width: 44px; min-height:44px; padding: 0; background: transparent; }
     /* The featured item is already in the grid. Every category fits in the swipeable strip. */
     .shop-browse :is(.shop-spotlight, .shop-collection-header) { display: none; }
     .market-shop .shop-collections { margin: 6px 0; }

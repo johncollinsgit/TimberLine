@@ -56,13 +56,12 @@
                 <details class="mm-profile-more ms-menu" name="profile-actions">
                     <summary>More<span class="sr-only"> profile actions</span></summary>
                     <div>
-                        <strong>Event alerts</strong>
-
                     @if(!$identity)
                         <a href="{{ route('marketplace.public.join',['maker'=>$maker->slug,'role'=>'customer']) }}">Sign in for event alerts</a>
                     @elseif($alerts)
                         <a href="{{ route('marketplace.public.plus.preferences') }}">Manage event alerts</a>
                     @else
+                        <strong>Event alerts</strong>
                         <form method="post" action="{{ route('marketplace.public.plus.subscribe',$maker->id) }}">@csrf
                             <small>Market Monday · Weekly email about {{ $maker->name }}’s upcoming markets{{ app(\App\Services\Marketplace\MakerPlus::class)->digestReady() ? '' : ' when the pilot opens' }}</small>
                             <button>Get event alerts</button>
@@ -153,7 +152,7 @@
                             <a data-photo-group="portfolio" data-photo-title="{{ $maker->name }}" data-photo-destination="{{ $communityUrl }}" data-photo-action="Maker posts" href="{{ $photo['src'] }}">
                                 <img src="{{ $photo['src'] }}" loading="lazy" alt="{{ $photo['alt'] ?: $maker->name }}">
                             </a>
-                            @if($photo['alt'])<figcaption>{{ $photo['alt'] }}</figcaption>@endif
+                            @if($photo['alt'] && $photo['alt'] !== $maker->name)<figcaption>{{ $photo['alt'] }}</figcaption>@endif
                         </figure>
                     @endforeach
                 </div></section>

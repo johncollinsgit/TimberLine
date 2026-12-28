@@ -34,7 +34,7 @@
                 <span><a href="{{ route('marketplace.public.maker', $spotlight['maker_slug']) }}">{{ $spotlight['maker_name'] }}</a></span>
                 <h2>{{ $spotlight['title'] }}</h2>
                 <p>{{ !empty($spotlight['price_is_from']) ? 'From ' : '' }}${{ number_format($spotlight['price_cents'] / 100, 2) }}</p>
-                <a class="shop-spotlight-cta" href="{{ route('marketplace.public.shop.good', [$spotlight['maker_slug'], $spotlight['slug']]) }}">Explore this find</a>
+                <a class="shop-spotlight-cta" href="{{ route('marketplace.public.shop.good', [$spotlight['maker_slug'], $spotlight['slug']]) }}">View product</a>
             </div>
             <a class="shop-spotlight-photo" href="{{ route('marketplace.public.shop.good', [$spotlight['maker_slug'], $spotlight['slug']]) }}" aria-label="{{ $spotlight['title'] }} at {{ $spotlight['maker_name'] }}">
                 <img src="{{ $spotlight['photo_url'] }}" @if($spotlight['photo_srcset']) srcset="{{ $spotlight['photo_srcset'] }}" sizes="(max-width: 580px) 44vw, (max-width: 1400px) 54vw, 780px" @endif width="820" height="430" alt="{{ $spotlight['title'] }}" fetchpriority="high">
@@ -103,7 +103,7 @@
             <div class="shop-no-matches">
                 <img src="{{ (($basketPreview ?? false) ? $marketBrand::mark() : '/images/marketplace/markets-makers-mark.png?v=tent') }}" alt="" width="48" height="48">
                 <div><h3>{{ $category && ! $otherFilters ? 'No products here yet.' : 'No matching goods today.' }}</h3>
-                    <p>{{ $otherFilters ? 'Try another search, remove a filter, or explore a collection above.' : 'Explore another collection or meet the makers behind the shops.' }}</p>
+                    @if($otherFilters)<p>Try another search or remove a filter.</p>@endif
                     <a class="text-link" href="{{ route('marketplace.public.shop') }}">Explore all goods</a>
                     <a class="text-link" href="{{ route('marketplace.public.makers') }}">Meet the makers</a>
                 </div>

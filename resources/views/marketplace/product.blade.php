@@ -17,7 +17,7 @@
     @if($productPreview)
         <div class="shop-good-preview">
             <div><strong>Private preview</strong><small>{{ $listing->maker->name }}@if($listing->status === 'pending') · In review @elseif($listing->status === 'draft') · Draft @endif</small></div>
-            <a class="button secondary compact" href="{{ $previewBack }}">Back to product</a>
+            <a class="button secondary compact" href="{{ $previewBack }}">{{ isset($previewOptions) ? 'Back to shop' : 'Back to product' }}</a>
         </div>
     @else
         <nav aria-label="Product navigation" class="shop-good-path">
@@ -46,7 +46,15 @@
                     <p class="detail-price">${{ number_format($listing->price_cents / 100, 2) }}</p>
                 @endif
             </div>
-            @if(filled($listing->variant_label))<p>{{ $listing->variant_label }}</p>@endif
+            @if($productPreview && isset($previewOptions) && $previewOptions->count() > 1)
+                <nav class="maker-preview-actions" aria-label="Product options">
+                    @foreach($previewOptions as $option)
+                        <a class="button compact {{ $option->id === $listing->id ? '' : 'secondary' }}"
+                            @if($option->id === $listing->id) aria-current="true" @endif
+                            href="{{ route('marketplace.public.maker.product-preview', [$listing->maker_id, $option->id, 'from'=>'shop', 'page'=>max(1, request()->integer('page'))]) }}">{{ $option->variant_label }}</a>
+                    @endforeach
+                </nav>
+            @elseif(filled($listing->variant_label))<p>{{ $listing->variant_label }}</p>@endif
             @unless($productPreview)
                 @include('marketplace.reviews.summary')
                 @if($inviteOnly)

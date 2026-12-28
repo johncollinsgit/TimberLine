@@ -19,6 +19,11 @@ class MakerSwitchController extends Controller
             return redirect()->route('marketplace.public.sell');
         }
 
+        if ($request->routeIs('marketplace.public.account.home') && $request->boolean('first') && ! $memberHome->needsChoice) {
+            // A cached tab may still have the first-visit link after another tab saved a preference.
+            return redirect()->to($memberHome->url)->header('Cache-Control', 'private, no-store');
+        }
+
         return response()->view('marketplace.maker-switch', [
             'shops' => $memberHome->shops, 'memberHome' => $memberHome,
         ])->header('Cache-Control', 'private, no-store');
@@ -30,7 +35,7 @@ class MakerSwitchController extends Controller
         $purpose = strtolower($request->header('Sec-Purpose').' '.$request->header('Purpose'));
         abort_unless($home && ! $request->has('preview') && ! $request->prefetch() && ! str_contains($purpose, 'prefetch'), 403);
         $data = $request->validate([
-            'role' => 'required|string|in:maker,market,customer',
+            'role' => 'required|string|in:maker,market,customer,setup',
             'maker_id' => 'required_if:role,maker|prohibited_unless:role,maker|integer|min:1',
         ]);
 

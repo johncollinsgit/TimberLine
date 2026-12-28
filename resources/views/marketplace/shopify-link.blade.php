@@ -1,11 +1,20 @@
 @extends('marketplace.layout')
 @section('title', 'Connect your Shopify store')
+@push('head') @vite('resources/js/marketplace-account.js') @endpush
 @section('content')
 <section class="page-shell narrow ms-link shopify-signup">
     <h1>Connect Shopify</h1>
     <p><strong>{{ $domain }}</strong></p>
     @if(!$identity)
-        <p>Sign in to {{ \App\Services\Marketplace\MarketplaceBrand::name() }} to choose your maker page.</p>
+        @if(session('mm_shopify_signin.expires', 0) > now()->timestamp)
+            <form method="post" action="{{ route('marketplace.public.channel.login', $handle) }}" data-shopify-login hidden>
+                @csrf
+                <input type="hidden" name="proof" autocomplete="off">
+                <p>First time? Confirm your Shopify email once, then choose what to import.</p>
+                <button class="button secondary" type="submit" aria-label="Sign in with Shopify">@include('marketplace.partials.shopify-label', ['verb' => 'Sign in with'])</button>
+            </form>
+        @endif
+        <p data-shopify-alternative>Sign in to {{ \App\Services\Marketplace\MarketplaceBrand::name() }} to choose your maker page.</p>
         <a class="button" href="{{ route('marketplace.public.account', ['role' => 'maker']) }}">Sign in</a>
         <a class="text-link" href="{{ route('marketplace.public.join', ['role' => 'maker']) }}">Create a maker account</a>
     @elseif($shops->isEmpty())

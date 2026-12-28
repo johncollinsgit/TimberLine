@@ -87,6 +87,13 @@ it('keeps the selected TR market date when moving among organizer tools', functi
     $this->get($dashboard)->assertOk()->assertSee($desk);
     $this->get($tools.'/messages')->assertOk()->assertSee($dashboard)->assertSeeText($this->market->fresh()->dateLabel());
     $this->get($tools.'/closeout')->assertOk()->assertSee($dashboard);
+    // The initial Home visit offers a role. Choosing Organizer keeps event tools scoped to their date.
+    $this->get($tools.'/vendors')->assertOk()->assertSee('href="'.$this->public.'/account/home?first=1"', false);
+    $this->get($this->public.'/account/home?first=1')->assertOk()->assertSee('data-home-choice="market"', false);
+    $selection = $this->post($this->public.'/account/home', ['role' => 'market'])->assertRedirect($this->public.'/organizer');
+    $homeCookie = collect($selection->headers->getCookies())->sole(fn ($cookie) => str_starts_with($cookie->getName(), 'mm_home_'));
+    $this->withUnencryptedCookie($homeCookie->getName(), $homeCookie->getValue());
+
     // Global Home combines all dates. Only the event tools must retain the selected date.
     $vendors = $this->get($tools.'/vendors')->assertOk()->assertSee($dashboard);
     $document = new DOMDocument;

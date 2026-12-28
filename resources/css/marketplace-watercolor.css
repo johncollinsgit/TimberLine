@@ -43,6 +43,23 @@
 .email-divider::before, .email-divider::after { content: ''; flex: 1; border-top: 1px solid #7e8b7385; }
 .shopper-facebook { margin-bottom: .8rem; }
 .social-login { display: grid; gap: .65rem; }
+.market-public-site .mm-shopify-label { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; white-space: nowrap; line-height: 1.25; }
+.market-public-site .mm-shopify-label img { display: block; position: static; width: 91px; height: 26px; margin: 0; object-fit: contain; border-radius: 0; }
+.market-public-site .mb-maker-next a:has(.mm-shopify-label) { background: #fff; color: #193f31; }
+.market-public-site .maker-login { display: grid; gap: .65rem; margin: .85rem 0 1rem; }
+.market-public-site .maker-login form, .market-public-site .maker-login .social-login { display: grid; margin: 0; padding: 0; gap: .65rem; }
+.market-public-site .maker-login .social-login-choice, .market-public-site .maker-login .maker-shopify-start,
+.market-public-site .maker-guide .guide-primary.guide-shopify {
+    display: flex; width: 100%; align-items: center; justify-content: center; min-height: 48px;
+    border: 1px solid #c9d2c6; border-radius: .85rem; padding: .62rem 2.2rem; cursor: pointer;
+    font: 600 1rem/1.3 var(--sans); text-decoration: none; box-sizing: border-box;
+}
+.market-public-site .maker-login .maker-shopify-start, .market-public-site .maker-guide .guide-primary.guide-shopify {
+    background: #fff; color: #1e3629; border-color: #84a578; padding-inline: .6rem;
+}
+.market-public-site .maker-login :is(.maker-shopify-start,.social-login-choice):hover,
+.market-public-site .maker-guide .guide-primary.guide-shopify:hover { box-shadow: 0 2px 6px #193d3021; border-color: #29523a; }
+.market-public-site .maker-login #maker-login-note { font-size: .84rem; color: #455849; margin: -.22rem 0 .1rem; text-align: center; line-height: 1.35; }
 .social-login .social-login-choice {
     position: relative; display: flex; align-items: center; justify-content: center; min-height: 48px;
     padding: .6rem 2.6rem; border: 1px solid #747775; border-radius: .4rem;

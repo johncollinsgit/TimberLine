@@ -1,7 +1,12 @@
 @php
     $base = route('marketplace.public.maker.dashboard', $maker->id);
     $memberHome = \App\Services\Marketplace\MemberHome::current();
-    $homeHref = $memberHome?->url ?? $base;
+    $homeHref = $memberHome?->homeLink ?? $base;
+    $workspace = $memberHome && in_array($maker->status, ['pending','approved'], true)
+        && $memberHome->shops->contains('id', $maker->id) && ($basketPreview ?? false);
+    $shopPreview = $maker->status === 'approved'
+        ? route('marketplace.public.maker', ['slug' => $maker->slug, 'visitor' => 1])
+        : route('marketplace.public.maker.shop-preview', $maker->id);
     $links = [
         'home' => ['Home', $homeHref],
         'orders' => ['Orders', $base.'?tab=orders'],
@@ -25,9 +30,9 @@
             @endif
         </a>
         @if($memberHome)
-            <a class="mh-switch" data-home-switch href="{{ route('marketplace.public.account.home') }}" aria-label="Switch role or shop, Home is {{ $memberHome->label }}">
+            <a class="mh-switch" href="{{ route('marketplace.public.account') }}#settings" aria-label="Account settings for {{ $maker->name }}">
                 @include('marketplace.partials.craft-avatar')
-                <span><strong>{{ $maker->name }}</strong><small>Switch</small></span>
+                <span><strong>{{ $maker->name }}</strong><small>Settings</small></span>
             </a>
         @endif
         <nav class="mh-tabs" aria-label="Maker workspace">
@@ -47,8 +52,12 @@
         @include('marketplace.partials.notification-bell', ['badgeShop' => $maker->id])
     </div>
 </header>
+@if($workspace)
+    <div class="maker-workspace">
+        @include('marketplace.partials.maker-sidebar')
+@endif
 <main class="mm-main mh-main {{ $activeTab === 'home' && isset($home) ? 'mh-daily' : '' }}" id="mm-main" tabindex="-1">
-    @if(session('status'))<div class="notice" role="status">{{ session('status') }}</div>@endif
+    @if(session('status'))<div @class(['notice', 'maker-import-receipt' => $workspace && $activeTab === 'home' && (int)session('shop_imported') === $maker->id]) role="status">{{ session('status') }}</div>@endif
     @if($makerErrors)
         <div class="notice error" role="alert"><strong>Please check these details.</strong>
             <ul>@foreach($makerErrors as $error)<li>{{ $error }}</li>@endforeach</ul>
@@ -59,3 +68,7 @@
     @endif
     @yield('content')
 </main>
+@if($workspace)
+    </div>
+    @include('marketplace.partials.maker-arrival')
+@endif

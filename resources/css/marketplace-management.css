@@ -163,7 +163,7 @@ body.mm-console { --forest:#183e32; --ink:#233a32; --muted:#61736a; --line:#e3e7
 .stats-chart span { flex: 1; background: var(--accent); border-radius: 3px 3px 0 0; }
 .stats-axis, .stats-list small { font-size: 12px; color: var(--muted); }
 .stats-values { margin-top: 14px; }
-.stats-values summary { cursor: pointer; }
+.stats-values summary, #person-profile details > summary { cursor:pointer; min-height:44px; align-content:center; }
 .maker-stats table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .maker-stats th, .maker-stats td { text-align: right; padding: 8px 4px; border-bottom: 1px solid var(--line); }
 .maker-stats th:first-child { text-align: left; }

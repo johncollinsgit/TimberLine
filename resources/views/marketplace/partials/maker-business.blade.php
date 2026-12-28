@@ -1,9 +1,13 @@
 @if($tab === 'markets')
     @include('marketplace.partials.maker-events')
 @elseif($tab === 'business-details')
-<section data-mm-pane class="panel subsection" id="business-details"><h2>Your business details.</h2><p>Shared privately with Markets and Makers for supplier support. These details are not shown on your public maker profile.</p><form method="post" action="/maker/{{ $maker->id }}/details" class="form-grid">@csrf @foreach(['legal_business_name'=>'Legal business name','contact_name'=>'Contact name','phone'=>'Phone','business_address'=>'Business address'] as $field=>$label)<label>{{ $label }}<input name="{{ $field }}" value="{{ $maker->private_details[$field] ?? '' }}" maxlength="{{ $field==='business_address' ? 2000 : 160 }}"></label>@endforeach<label class="full">Supplier or support notes<textarea name="notes">{{ $maker->private_details['notes'] ?? '' }}</textarea></label><button class="button compact">Save business details</button></form></section>
+<section data-mm-pane class="panel subsection" id="business-details"><h2>Business details</h2><p>Private contact information for Markets &amp; Makers support.</p><form method="post" action="/maker/{{ $maker->id }}/details" class="form-grid">@csrf @foreach(['legal_business_name'=>'Legal business name','contact_name'=>'Contact name','phone'=>'Phone','business_address'=>'Business address'] as $field=>$label)<label>{{ $label }}<input name="{{ $field }}" value="{{ $maker->private_details[$field] ?? '' }}" maxlength="{{ $field==='business_address' ? 2000 : 160 }}"></label>@endforeach<label class="full">Supplier or support notes<textarea name="notes">{{ $maker->private_details['notes'] ?? '' }}</textarea></label><button class="button compact">Save business details</button></form></section>
 @elseif($tab === 'storefronts')
-<section data-mm-pane class="panel subsection" id="storefronts"><h2>Your other storefronts.</h2><p>Share a storefront address for the Markets &amp; Makers team. Wix and Squarespace orders currently go through your own checkout. Catalog and order permissions require a separate provider connection.</p>
+<section data-mm-pane class="panel subsection" id="storefronts"><h2>Share a store link</h2>
+<p>Only the Markets &amp; Makers team sees this link. It won’t import products or sync inventory.</p>
+@if(in_array($maker->status, ['pending','approved'], true))
+    <a class="button secondary" href="{{ route('marketplace.public.bring', $maker->id) }}">Import products</a>
+@endif
 @if($maker->status === 'approved' && ! $maker->tenant_id)
     <p><a class="button secondary" href="{{ route('marketplace.public.selected-catalog', $maker->id) }}">Manage Shopify products</a></p>
 @endif

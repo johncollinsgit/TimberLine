@@ -274,6 +274,7 @@
                 </p>
             @endif
             @if($directProduct)<p class="bring-source-caption">{{ $draft['label'] }} · Private preview</p>@endif
+            @if(!empty($draft['partial']))<p class="bring-note">We found part of this catalog. Try a smaller collection for more products.</p>@endif
             @if(!empty($draft['skipped']))<p>{{ $draft['skipped'] }} rows skipped. Check prices, USD currency, visibility and duplicate options.</p>@endif
             <form id="bring-picker" @if($isShopify) data-store-picker @endif action="{{ $base }}/save" method="post" @if($directProduct) data-direct-product @endif>
                 @csrf

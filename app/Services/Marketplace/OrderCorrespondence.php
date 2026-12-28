@@ -7,6 +7,9 @@ use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Ramsey\Uuid\Uuid;
@@ -23,24 +26,122 @@ class OrderCorrespondence
         return $this->context($orderId, $makerId, $actor, $shop, false);
     }
 
+    private function orders(Identity $reader, bool $shop): Builder
+    {
+        return Order::where('marketplace_orders.status', 'paid')->where('test_mode', false)->where('review_required', false)
+            ->unless($shop, fn ($query) => $query->forBuyer($reader));
+    }
+
+    private function verifiedEmail(Order $order): ?string
+    {
+        $email = strtolower(trim((string) ($order->customer['email'] ?? '')));
+
+        return filter_var($email, FILTER_VALIDATE_EMAIL) && hash_equals((string) $order->email_hash, hash('sha256', $email))
+            ? $email : null;
+    }
+
+    private function journalId(int $orderId, int $makerId): string
+    {
+        return Uuid::uuid5(Uuid::NAMESPACE_URL, self::KIND.':'.$orderId.':'.$makerId)->toString();
+    }
+
+    /** Group by receipt and shop before loading encrypted customer data or journals. */
+    private function inboxPairs(Identity $reader, ?Maker $shop): Collection
+    {
+        if (! Identity::whereKey($reader->id)->where('active', true)
+            ->when($shop, fn ($query) => $query->whereHas('memberships', fn ($members) => $members
+                ->where('maker_id', $shop->id)->where('active', true)->where('role', 'owner')))->exists()) {
+            return collect();
+        }
+
+        // Use journal updates only to bound the scan. Only a shared message can date a row.
+        $recent = $this->orders($reader, $shop !== null)
+            ->join('marketplace_operations as j', 'j.subject_id', '=', 'marketplace_orders.id')
+            ->join('marketplace_order_lines as l', 'l.order_id', '=', 'marketplace_orders.id')
+            ->join('marketplace_makers as m', 'm.id', '=', 'l.maker_id')
+            ->where('j.kind', self::KIND)->where('m.status', 'approved')
+            ->when($shop, fn ($query) => $query->where('l.maker_id', $shop->id))
+            ->selectRaw('l.order_id, l.maker_id, m.name, MAX(j.updated_at) as last_change')
+            ->groupBy('l.order_id', 'l.maker_id', 'm.name')
+            ->orderByDesc('last_change')->orderByDesc('l.order_id')->orderBy('l.maker_id')->limit(100);
+
+        return Order::joinSub($recent, 'recent', 'recent.order_id', '=', 'marketplace_orders.id')
+            ->get(['id', 'number', 'identity_id', 'email_hash', 'customer', 'group_key', 'recent.maker_id', 'recent.name'])
+            ->keyBy(fn ($pair) => $this->journalId($pair->id, $pair->maker_id));
+    }
+
+    /** Decrypt only journals for approved shops on this reader's eligible receipts. */
+    public function inbox(Identity $reader, ?Maker $shop = null): Collection
+    {
+        $pairs = $this->inboxPairs($reader, $shop);
+        if ($pairs->isEmpty()) {
+            return collect();
+        }
+
+        $entries = Operation::where('kind', self::KIND)->whereIn('uuid', $pairs->keys())
+            ->get(['uuid', 'subject_id', 'payload'])->keyBy('uuid');
+        $emails = $pairs->map(fn ($pair) => $this->verifiedEmail($pair));
+        $buyers = Identity::where('active', true)->whereIn('email', $emails->filter()->unique())->pluck('id', 'email');
+        $unread = $this->notifications->unreadOrderMessages($reader, $shop?->id)
+            ->whereIn('subject_id', $pairs->pluck('id')->unique())->get(['subject_id', 'event_key'])->groupBy('subject_id');
+        $rows = collect();
+        foreach ($pairs as $uuid => $pair) {
+            $buyer = $buyers->get($emails[$uuid]);
+            $entry = $entries->get($uuid);
+            if (! $buyer || (! $shop && $buyer !== $reader->id) || ($pair->identity_id !== null && $pair->identity_id !== $buyer)
+                || $entry?->subject_id !== $pair->id) {
+                continue;
+            }
+            $journal = $entry->payload;
+            if (($journal['maker'] ?? null) !== $pair->maker_id || ($journal['buyer'] ?? null) !== $buyer
+                || ! hash_equals($pair->email_hash, $journal['hash'] ?? '')) {
+                continue;
+            }
+            $last = collect($journal['events'] ?? [])->last(fn ($event) => ($event['type'] ?? null) === 'message');
+            if (! $last) {
+                continue;
+            }
+            $keys = $this->notifications->orderMessageKeys($uuid, $journal['requests'] ?? [], $shop !== null);
+            $number = preg_match('/^#?[A-Za-z0-9_-]+$/D', $pair->number) ? $pair->number : '#'.$pair->id;
+            $rows->push([
+                'url' => route('marketplace.public.'.($shop ? 'maker' : 'account').'.order-contact', [$pair->id, $pair->maker_id, 'inbox' => 1]),
+                'name' => 'Order '.(ctype_digit($number) ? '#' : '').$number,
+                'tag' => str_starts_with($pair->group_key, 'pickup:') ? 'Pickup' : 'Shipping',
+                'detail' => $shop ? 'Shopper' : $pair->name,
+                'time' => Carbon::parse($last['time']),
+                'unread' => $unread->get($pair->id, collect())->pluck('event_key')->intersect($keys)->count(),
+                'key' => 'order-'.$pair->id.'-'.$pair->maker_id,
+            ]);
+        }
+
+        return $rows->sortBy([['time', 'desc'], ['key', 'asc']])->take(20)->values();
+    }
+
+    /** Mark only the incoming messages included in this authorized read, even if another arrives concurrently. */
+    public function markInboxRead(Identity $actor, array $context, bool $shop): void
+    {
+        abort_unless($context['readerId'] === $actor->id && $context['shop'] === $shop, 403);
+        if ($context['orderMessageKeys']) {
+            $this->notifications->unreadOrderMessages($actor, $shop ? $context['maker']->id : null)
+                ->where('subject_id', $context['order']->id)->whereIn('event_key', $context['orderMessageKeys'])->update(['read_at' => now()]);
+        }
+    }
+
     private function context(int $orderId, int $makerId, Identity $actor, bool $shop, bool $lock): array
     {
         $maker = Maker::where('status', 'approved')->findOrFail($makerId);
         if ($shop) {
             abort_unless($actor->memberships()->where('maker_id', $makerId)->where('active', true)->where('role', 'owner')->exists(), 403);
         }
-        $query = Order::query()->where('status', 'paid')->where('test_mode', false)->where('review_required', false)
+        $query = $this->orders($actor, $shop)
             ->whereHas('lines', fn ($lines) => $lines->where('maker_id', $makerId));
-        if (! $shop) {
-            $query->forBuyer($actor);
-        }
         $order = $query->when($lock, fn ($query) => $query->lockForUpdate())->findOrFail($orderId);
-        $email = strtolower(trim((string) ($order->customer['email'] ?? '')));
-        abort_unless(filter_var($email, FILTER_VALIDATE_EMAIL) && hash_equals((string) $order->email_hash, hash('sha256', $email)), 404);
+        $email = $this->verifiedEmail($order);
+        abort_unless($email, 404);
         $buyer = Identity::where('active', true)->where('email', $email)
             ->when($order->identity_id !== null, fn ($query) => $query->whereKey($order->identity_id))->first();
         abort_unless($shop || $buyer?->id === $actor->id, 403);
-        $uuid = Uuid::uuid5(Uuid::NAMESPACE_URL, self::KIND.':'.$orderId.':'.$makerId)->toString();
+        $uuid = $this->journalId($orderId, $makerId);
         $entry = Operation::where('kind', self::KIND)->where('uuid', $uuid)->where('subject_id', $orderId)
             ->when($lock, fn ($q) => $q->lockForUpdate())->first();
         $journal = $entry?->payload ?? ['maker' => $makerId, 'buyer' => $buyer?->id, 'hash' => $order->email_hash,
@@ -59,8 +160,10 @@ class OrderCorrespondence
             $enabled = $journal['enabled'];
             $collectorChat = $shop && $active && $collector && ($contact['accepted'] ?? false);
             $orderItems = app(ConversationProducts::class)->forOrder($maker, $order, $lines);
+            $readerId = $actor->id;
+            $orderMessageKeys = $this->notifications->orderMessageKeys($uuid, $journal['requests'], $shop);
 
-            return compact('order', 'maker', 'collectorChat', 'shop', 'email', 'events', 'contact', 'enabled', 'active', 'pickup', 'canChat', 'lines', 'orderItems');
+            return compact('order', 'maker', 'collectorChat', 'shop', 'email', 'events', 'contact', 'enabled', 'active', 'pickup', 'canChat', 'lines', 'orderItems', 'readerId', 'orderMessageKeys');
         }
 
         return compact('order', 'maker', 'collector', 'buyer', 'entry', 'journal', 'uuid', 'active', 'pickup', 'canChat', 'lines');
@@ -106,7 +209,7 @@ class OrderCorrespondence
                 $journal['events'][] = ['from_shop' => $shop, 'type' => $action, 'actor' => $actor->id,
                     'body' => trim($data['body']), 'time' => now()->toIso8601String()];
             }
-            $journal['requests'][$request] = true;
+            $journal['requests'][$request] = $action;
             $entry = $context['entry'] ?? new Operation(['kind' => self::KIND, 'subject_id' => $orderId,
                 'uuid' => $context['uuid'], 'status' => 'saved']);
             $entry->payload = $journal;
@@ -137,7 +240,7 @@ class OrderCorrespondence
         foreach ($lines as $line) {
             $order = $line->order;
             if (! $order->test_mode && $order->canShowPickupCode($line)) {
-                $uuid = Uuid::uuid5(Uuid::NAMESPACE_URL, self::KIND.':'.$order->id.':'.$line->maker_id)->toString();
+                $uuid = $this->journalId($order->id, $line->maker_id);
                 $ready[$uuid][] = $line;
             }
         }

@@ -53,6 +53,9 @@
                         <input type="hidden" name="action" value="{{ $key }}">
                         @if($key==='collector')<input type="hidden" name="recipient" value="{{ $contact['key'] }}">@endif
                     @endif
+                    @if($key === 'message')
+                        @include('marketplace.partials.pickup-drafts')
+                    @endif
                     <textarea name="body" aria-label="{{ $notes ? 'Private note' : 'Message to '.($key==='collector' ? $contact['name'] : ($shop ? 'customer' : $maker->name)) }}" placeholder="{{ $notes ? 'Add a private note…' : 'Write a message…' }}" required maxlength="1500" rows="1"></textarea>
                     <button type="submit" class="button" aria-label="{{ $notes ? 'Save private note' : 'Send in app' }}">{{ $notes ? 'Save' : 'Send' }}</button>
                 </form>

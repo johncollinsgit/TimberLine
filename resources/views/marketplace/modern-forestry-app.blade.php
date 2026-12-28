@@ -70,7 +70,7 @@
     <header class="cover">
         <img class="cover-photo" src="/images/marketplace/modern-forestry-story-cover.webp" alt="Pouring a soy candle in the studio" fetchpriority="high">
         <div class="toolbar">
-            <a href="{{ \App\Services\Marketplace\MemberHome::current()?->url ?? route('marketplace.public.home') }}" data-member-home>
+            <a href="{{ \App\Services\Marketplace\MemberHome::current()?->homeLink ?? route('marketplace.public.home') }}" data-member-home>
                 @if($basketPreview ?? false)
                     @include('marketplace.partials.basket-wordmark', ['onDark' => true])
                 @else

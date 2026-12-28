@@ -49,7 +49,7 @@
         @else
             <h1>{{ $thanks ? 'Thank a neighbor' : ($writingForShop ? 'New post' : ($past && !$cancelled ? 'Market recap' : 'Market story')) }}</h1>
             @if($writingForShop)
-                <a class="studio-btn" href="{{ \App\Services\Marketplace\MemberHome::current()?->url ?? $back }}" data-member-home>Home</a>
+                <a class="studio-btn" href="{{ \App\Services\Marketplace\MemberHome::current()?->homeLink ?? $back }}" data-member-home>Home</a>
             @else
                 <a class="studio-btn" href="{{ $back }}">Dashboard</a>
             @endif

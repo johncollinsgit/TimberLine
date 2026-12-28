@@ -15,7 +15,7 @@
                 @csrf
                 <label>Shopify store domain<input name="shop" autocomplete="off" placeholder="your-store.myshopify.com" required></label>
                 <label><input type="checkbox" name="consent" value="1" required> Share published products with {{ $maker->name }}. I’ll choose the variants after Shopify approves access.</label>
-                <button class="button">Continue to Shopify</button>
+                <button class="button secondary" aria-label="Continue to Shopify">@include('marketplace.partials.shopify-label', ['verb' => 'Continue to'])</button>
             </form>
         @else
             <p>Shopify connections will open when the marketplace operator finishes app setup.</p>
