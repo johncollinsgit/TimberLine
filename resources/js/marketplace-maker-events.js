@@ -20,12 +20,30 @@ if (finder) {
             if (next && !tools.contains(next) && !next.contains(tools)) tools.open = false;
         });
     }
-    finder.querySelectorAll('.me-image img').forEach(image => {
-        const fallback = () => { image.hidden = true; };
-        image.addEventListener('error', fallback, { once: true });
-        if (image.complete && !image.naturalWidth) fallback();
-    });
+    finder.querySelectorAll('.me-image img').forEach(watchCover);
     if (finder.querySelector('[data-event-controls]')) setupFinder(finder);
+}
+
+function watchCover(image) {
+    const unavailable = () => { image.hidden = true; };
+    image.addEventListener('error', unavailable, { once: true });
+    image.addEventListener('load', () => { image.hidden = false; }, { once: true });
+    if (image.loading !== 'lazy' && image.complete && !image.naturalWidth) unavailable();
+}
+
+function showCover(image) {
+    if (!image || image.loading !== 'lazy') return;
+    if (image.naturalWidth > 0) {
+        image.loading = 'eager';
+        return;
+    }
+    // WebKit may leave a lazy request deferred after grouping hid the original.
+    // The new element starts with an eager request and keeps the same cover and alt text.
+    const eager = image.cloneNode();
+    eager.loading = 'eager';
+    eager.hidden = false;
+    watchCover(eager);
+    image.replaceWith(eager);
 }
 
 // Compare local calendar dates without converting the event to the browser's time zone.
@@ -94,7 +112,7 @@ function setupFinder(root) {
         for (const card of cards) {
             if (card.hidden) continue;
             const image = card.querySelector('.me-image img');
-            if (image) image.loading = 'eager';
+            showCover(image);
             if (++promoted === 2) break;
         }
         empty.hidden = matches !== 0;
