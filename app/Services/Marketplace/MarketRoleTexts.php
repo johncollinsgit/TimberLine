@@ -30,7 +30,7 @@ final class MarketRoleTexts
 
     public function run(): void
     {
-        if (! $this->texts->ready()) {
+        if (! $this->texts->ready() && ! $this->texts->remindersReady()) {
             return;
         }
 
@@ -43,7 +43,7 @@ final class MarketRoleTexts
                 continue;
             }
 
-            if ($watch['changed_at']) {
+            if ($this->texts->ready() && $watch['changed_at']) {
                 $at = Carbon::parse($watch['changed_at']);
                 if ($at->between(now()->subDay(), now())) {
                     $cancelled = $event->status === 'cancelled';
@@ -56,11 +56,11 @@ final class MarketRoleTexts
                 }
             }
 
-            if (app(MarketReminders::class)->due($event)) {
+            if ($this->texts->remindersReady() && app(MarketReminders::class)->due($event)) {
                 $start = $event->starts_at->copy()->timezone($event->timezone);
                 // Same key as a saved event. The unique delivery constraint also protects concurrent sweeps.
                 $this->deliver($event, $watch, 'events', 'event-'.$event->id.'-'.$start->toDateString(),
-                    $this->name($event).' is tomorrow at '.$start->format('g:i a T').'.', now(), true);
+                    $this->name($event).' is tomorrow at '.$start->format('g:i a T').'. '.route('marketplace.public.markets.show', $event->slug), now(), true);
             }
         }
     }
@@ -103,13 +103,14 @@ final class MarketRoleTexts
         }, 3);
     }
 
-    private function participants(DateTimeInterface $at, ?int $marketId = null, ?string $topic = null, bool $reminder = false): Builder
+    public function workDates(int $member): Builder
     {
-        $going = DB::table('marketplace_market_rsvps')->select('market_id', 'identity_id')->where('going_at', '<=', $at);
-        if ($reminder) {
-            // A shopper can mute this RSVP without changing independently approved maker and organizer roles.
-            $going->where(fn ($query) => $query->whereNull('text_reminder')->orWhere('text_reminder', true));
-        }
+        return $this->participants(now(), topic: 'events', reminder: true, workOnly: true)
+            ->where('role.identity_id', $member)->select('role.market_id');
+    }
+
+    private function participants(DateTimeInterface $at, ?int $marketId = null, ?string $topic = null, bool $reminder = false, bool $workOnly = false): Builder
+    {
         $organizers = DB::table('marketplace_market_organizers')->select('market_id', 'identity_id')
             ->where('status', 'approved')->whereNotNull('market_id')
             ->where(fn ($q) => $q->whereNull('updated_at')->orWhere('updated_at', '<=', $at));
@@ -120,12 +121,28 @@ final class MarketRoleTexts
             ->where(fn ($q) => $q->whereNull('roster.updated_at')->orWhere('roster.updated_at', '<=', $at))
             ->where(fn ($q) => $q->whereNull('owner.updated_at')->orWhere('owner.updated_at', '<=', $at));
         if ($marketId !== null) {
-            $going->where('market_id', $marketId);
             $organizers->where('market_id', $marketId);
             $makers->where('roster.market_id', $marketId);
         }
 
-        return DB::query()->fromSub($going->union($organizers)->union($makers), 'role')
+        if ($reminder) {
+            // An unfinished application or a revoked vendor desk takes priority over an old public roster.
+            $makers->whereNotExists(fn ($q) => $q->from('marketplace_vendor_accounts as seat')
+                ->whereColumn('seat.market_id', 'roster.market_id')->whereColumn('seat.maker_id', 'roster.maker_id')
+                ->where('seat.status', '!=', 'confirmed'))
+                ->whereNotExists(fn ($q) => $q->from('marketplace_maker_applications as application')
+                    ->whereColumn('application.market_id', 'roster.market_id')->whereColumn('application.maker_id', 'roster.maker_id')
+                    ->where(fn ($q) => $q->where('application.status', '!=', 'confirmed')->orWhereNull('application.confirmed_at')));
+        }
+
+        $roles = $organizers->union($makers);
+        if (! $workOnly) {
+            $roles->union(DB::table('marketplace_market_rsvps')->select('market_id', 'identity_id')->where('going_at', '<=', $at)
+                ->when($marketId, fn ($q) => $q->where('market_id', $marketId))
+                ->when($reminder, fn ($q) => $q->where('text_reminder', true)));
+        }
+
+        return DB::query()->fromSub($roles, 'role')
             ->join('marketplace_alert_phones as contact', 'contact.identity_id', '=', 'role.identity_id')
             ->join('marketplace_identities as member', 'member.id', '=', 'role.identity_id')
             ->where('member.active', true)->whereNotNull('contact.phone')->where('contact.consented_at', '<=', $at)
@@ -154,8 +171,8 @@ final class MarketRoleTexts
                 return;
             }
             $member = (int) $target->identity_id;
-            if ((clone $targets)->where('role.identity_id', $member)->exists()) {
-                $this->texts->send($member, $topic, $key, $body, $at);
+            if ((clone $targets)->where('role.identity_id', $member)->exists() && (! $reminder || ! ReminderChoices::muted($member, $event->id))) {
+                $this->texts->send($member, $topic, $key, $body, $at, $reminder);
             }
         }
     }

@@ -63,7 +63,7 @@ final class MarketWeather
                 ->merge(DB::table('marketplace_market_rsvps')->where('market_id', $date)->pluck('identity_id'))
                 ->merge($orders->keys());
         }
-        $mail = $this->plus->digestReady();
+        $mail = $this->plus->eventEmailReady();
         $sms = $this->texts->ready();
 
         return DB::table('marketplace_identities as person')->whereIntegerInRaw('person.id', $ids->unique()->all())->where('person.active', true)

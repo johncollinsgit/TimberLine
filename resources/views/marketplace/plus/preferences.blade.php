@@ -1,35 +1,7 @@
 @extends('marketplace.layout')
 @section('title', 'Market alerts')
 @push('head')
-<style>
-.alert-settings{max-width:1060px;margin:auto;padding:16px;overflow-wrap:anywhere}
-.alert-settings :is(h1,h2,h3,p){margin:0}
-.alert-settings header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px}
-.alert-settings h1{font-size:clamp(28px,4vw,40px)}
-.alert-settings h2{font-size:24px}
-.alert-settings h3{font-size:19px}
-.alert-settings p{font-size:15px;line-height:1.4}
-.alert-settings .alert-grid,.alert-settings .alert-stack{display:grid;gap:16px;align-items:start;min-width:0}
-.alert-settings .panel{padding:clamp(16px,3vw,24px);margin:0;gap:12px}
-.alert-settings .button{min-height:44px;padding:12px;gap:8px;font-size:15px}
-.alert-settings .text-button,.alert-settings .text-link{display:inline-flex;align-items:center;min-height:42px;font-size:14px;text-decoration:underline;text-underline-offset:3px}
-.alert-settings .alert-state{padding:10px 12px;background:#faf2dd;color:#66410c;border-radius:9px;font-size:14px}
-.alert-settings .alert-phone{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;row-gap:0}
-.alert-settings .text-rules{font-size:14px;line-height:1.5}
-.alert-settings .text-rules a{text-decoration:underline;text-underline-offset:3px;display:inline-block;padding:4px 2px}
-.alert-settings .text-options{display:grid;gap:0}
-.alert-settings .text-options label{display:flex;align-items:center;flex-direction:row;gap:12px;min-height:52px;padding:8px 0;cursor:pointer;border-bottom:1px solid var(--line)}
-.alert-settings .text-options input{flex:none;width:21px;height:21px;min-height:0;margin:0;accent-color:var(--leaf)}
-.alert-settings .text-options strong{display:block;font-size:16px}
-.alert-settings .text-options small{display:block;color:var(--muted);font-size:14px;font-weight:400;line-height:1.35}
-.alert-settings .text-options .button{margin-top:10px}
-.alert-settings .text-options .text-rules{margin-top:12px}
-.alert-settings .verify-code{background:#edf3eb;border-radius:10px;padding:14px;display:grid;gap:6px}
-.verify-code strong{font-size:clamp(15px,4.7vw,19px);font-variant-numeric:tabular-nums;user-select:all}
-.alert-settings .saved-event{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:12px}
-.alert-settings .saved-event .button{width:100%}
-@media(min-width:820px){.alert-settings .alert-grid{grid-template-columns:1.08fr 1fr}}
-</style>
+<link rel="stylesheet" href="/images/marketplace/basket/market-alerts.css?v=1">
 @endpush
 @section('content')
 <div class="alert-settings">
@@ -40,9 +12,13 @@
     <div class="alert-grid">
         <section class="panel alert-stack" aria-labelledby="texts-title">
             <h2 id="texts-title">Text alerts</h2>
-            @unless($smsReady)
+            @if(!$smsReady && $reminderReady)
+                <p class="alert-state">Day-before reminders are available. Other texts are paused.</p>
+            @elseif(!$smsReady)
                 <p class="alert-state"><strong>Text delivery is paused.</strong> {{ $connected || $canLink ? 'Save your choices for later.' : 'Phone verification is unavailable.' }}</p>
-            @endunless
+            @elseif(!$reminderReady)
+                <p class="alert-state">Day-before reminders are paused.</p>
+            @endif
             @if($connected)
                 <div class="alert-phone">
                     <strong>Verified ···· {{ $phone['ending'] }}</strong>
@@ -98,6 +74,26 @@
             @endif
         </section>
         <div class="alert-stack">
+            @if($workDates?->isNotEmpty())
+                <section id="work-dates" class="alert-stack panel">
+                    <h2>Confirmed work dates</h2>
+                    <p>One text the day before each market. Muting a date covers all roles.</p>
+                    @foreach($workDates as $date)
+                        @php($muted = $mutedDates->contains($date->id))
+                        <form id="work-date-{{ $date->id }}" class="work-date" method="post" action="{{ route('marketplace.public.plus.work-reminder', $date->id) }}">
+                            @csrf
+                            <input type="hidden" name="revision" value="{{ $phone['revision'] }}">
+                            <input type="hidden" name="mute" value="{{ $muted ? 0 : 1 }}">
+                            <div>
+                                <h3>{{ $date->name }}</h3>
+                                <p>{{ $date->dateLabel() }}</p>
+                            </div>
+                            <button @class(['button', 'restore' => $muted]) aria-label="{{ $muted ? 'Restore reminder' : 'Mute this date' }} · {{ $date->name }} · {{ $date->dateLabel() }}">{{ $muted ? 'Restore' : 'Mute' }}</button>
+                        </form>
+                    @endforeach
+                    {{ $workDates->links('marketplace.partials.pagination') }}
+                </section>
+            @endif
             <section class="alert-stack panel">
                 <h2>Market Monday</h2>
                 <p>Weekly market updates from makers you choose.</p>
@@ -116,7 +112,7 @@
             <section class="alert-stack panel">
                 <h2>Saved events</h2>
                 @if($connected && $events->isNotEmpty())
-                    <p>Choose extra texts for a single date, including cancellations. Matching alerts combine into one text. Turning these off keeps your account alerts. Disconnect to stop all texts.</p>
+                    <p>Choose extra texts per date. Muting a day-before reminder covers all roles. Changes and cancellations are separate.</p>
                 @endif
                 @forelse($events as $market)
                     <article class="saved-event">
@@ -128,8 +124,9 @@
                                 <form method="post" action="{{ route('marketplace.public.plus.event', $market->id) }}">
                                     @csrf
                                     <input type="hidden" name="revision" value="{{ $phone['revision'] }}">
-                                    <input type="hidden" name="text_reminder" value="{{ $market->text_reminder ? 0 : 1 }}">
-                                    <button class="button secondary">{{ $market->text_reminder ? 'Turn off this reminder' : 'Text me the day before' }}</button>
+                                    @php($reminding = $market->text_reminder && !$mutedDates->contains($market->id))
+                                    <input type="hidden" name="text_reminder" value="{{ $reminding ? 0 : 1 }}">
+                                    <button class="button secondary">{{ $reminding ? 'Turn off this reminder' : 'Text me the day before' }}</button>
                                 </form>
                             @endif
                         @else

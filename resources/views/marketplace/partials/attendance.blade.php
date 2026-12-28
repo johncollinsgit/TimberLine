@@ -37,10 +37,13 @@
             <input type="hidden" name="email_reminder" value="0">
             <label><input type="checkbox" name="email_reminder" value="1" @checked($plan->email_reminder ?? false)> Email me the day before</label>
         @endif
-        @if($canRemind && $settings['smsReady'] && $settings['events'])
+        @if($canRemind && $settings['smsReady'] && $settings['linkedTexts']->contains($market->id))
+            <a href="{{ route('marketplace.public.plus.preferences') }}">{{ $settings['muted']->contains($market->id) ? 'Reminder muted · Manage' : 'Manage day-before text' }}</a>
+        @elseif($canRemind && $settings['smsReady'] && $settings['events'])
             <input type="hidden" name="revision" value="{{ $settings['phone']['revision'] }}">
-            <input type="hidden" name="text_reminder" value="0">
-            <label><input type="checkbox" name="text_reminder" value="1" @checked($plan->text_reminder ?? true)> Text me the day before</label>
+            @php($hasReminder = ($plan->text_reminder ?? false) && !$settings['muted']->contains($market->id))
+            @if($hasReminder)<input type="hidden" name="text_reminder" value="0">@endif
+            <label><input type="checkbox" name="text_reminder" value="1" @checked($hasReminder)> Text me the day before</label>
         @elseif($canRemind && $settings['smsReady'])
             <a href="{{ route('marketplace.public.plus.preferences') }}">Set up text alerts</a>
         @endif

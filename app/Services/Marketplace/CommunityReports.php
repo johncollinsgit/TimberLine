@@ -5,6 +5,7 @@ namespace App\Services\Marketplace;
 use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\MakerVideo;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -53,10 +54,18 @@ class CommunityReports
         }, 3);
     }
 
-    public function resolve(int $id, int $operator, string $action, ?string $note): void
+    /** Whole-Circle reports can also contain private details in their reason. */
+    public static function reviewable(bool $owner): Builder
     {
-        DB::transaction(function () use ($id, $operator, $action, $note): void {
-            $report = DB::table('marketplace_social_reports')->where('id', $id)->lockForUpdate()->firstOrFail();
+        return DB::table('marketplace_social_reports')->unless($owner, fn ($rows) => $rows
+            ->where(fn ($report) => $report->where('target_kind', '!=', 'circle')
+                ->orWhereIn('target_id', app(MakerCircles::class)->readable(null)->select('id'))));
+    }
+
+    public function resolve(int $id, int $operator, string $action, ?string $note, bool $owner = false): void
+    {
+        DB::transaction(function () use ($id, $operator, $action, $note, $owner): void {
+            $report = self::reviewable($owner)->where('id', $id)->lockForUpdate()->firstOrFail();
             if ($report->reviewed_at) {
                 return;
             }

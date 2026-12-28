@@ -47,7 +47,7 @@ final class MarketApplicationAlerts
         return [
             'revision' => $revision, 'email' => $row?->email_at && $row->email_hash === $email,
             'text' => $bound, 'ending' => $events ? $phone['ending'] : null,
-            'emailReady' => $this->plus->digestReady(), 'textReady' => $this->transport->smsReady(),
+            'emailReady' => $this->plus->eventEmailReady(), 'textReady' => $this->transport->smsReady(),
         ];
     }
 
@@ -89,7 +89,7 @@ final class MarketApplicationAlerts
 
     public function run(): void
     {
-        if (! MarketApplications::previewEnabled() || (! $this->plus->digestReady() && ! $this->transport->smsReady())) {
+        if (! MarketApplications::previewEnabled() || (! $this->plus->eventEmailReady() && ! $this->transport->smsReady())) {
             return;
         }
         $changes = DB::table(self::TABLE)->whereBetween('changed_at', [now()->subDay(), now()])->whereNotNull('audit_id');
@@ -124,7 +124,7 @@ final class MarketApplicationAlerts
         $message = Str::limit(Str::squish($market->name), 55).' · '.$status;
         $current = DB::table(self::TABLE)->where('id', $row->id)->where('audit_id', $row->audit_id);
         $attempted = [];
-        if ($this->plus->digestReady() && $row->email_at && $row->email_hash === $this->fingerprint($member->email)
+        if ($this->plus->eventEmailReady() && $row->email_at && $row->email_hash === $this->fingerprint($member->email)
             && (clone $current)->where('email_hash', $row->email_hash)->exists()) {
             $unsubscribe = URL::signedRoute('marketplace.public.plus.unsubscribe', ['member' => $member->id]);
             $html = view('emails.marketplace-application-update', compact('market', 'maker', 'status', 'url', 'unsubscribe'))->render();

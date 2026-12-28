@@ -66,7 +66,7 @@
                             <label><input type="radio" name="visibility" value="public" @checked(old('visibility', 'public') === 'public')>
                                 <span><strong>Public</strong>Anyone can read. Signed-in people can reply, react and vote. Join to start a thread.</span></label>
                             <label><input type="radio" name="visibility" value="private" @checked(old('visibility') === 'private')>
-                                <span><strong>Private</strong>Only the name and summary are public. A moderator approves each member, even after an invitation.</span></label>
+                                <span><strong>Private</strong>Only the name and summary are public. A moderator approves each member, even after an invitation. The site owner can review flagged or reported posts and replies.</span></label>
                         </fieldset>
                         <button class="button">Create circle</button>
                     </form>

@@ -42,6 +42,7 @@ final class CommunityPublishing
             return 'Multiple links';
         }
         $patterns = [
+            '/\b(?:send|wire|transfer|pay|venmo)\s+(?:(?:me|us|a|the|your|booth|vendor|stall|space|reservation|refundable|personal|\$\d+)\s+){0,6}(?:deposit|fee|payment|balance)\s+(?:by|using|via|through|on|to|with|into)\s+(?:(?:my|our|a|the|personal)\s+){0,3}(?:zelle|venmo|cash\s*app|bitcoin|crypto|gift\s*cards?|paypal\s+friends|personal\s+account)\b/iu' => 'Possible payment scam',
             '/\b(?:send|wire|transfer|pay)\s+(?:me\s+|us\s+)?(?:a\s+|the\s+|your\s+)?(?:money|payments?|deposit|funds|cash|\$\d+)\s+(?:by|using|via|through|on|to|with)\s+(?:zelle|venmo|cash\s*app|bitcoin|crypto|gift\s*cards?|paypal\s+friends)\b/iu' => 'Possible payment scam',
             '/\bpay\s+(?:me|us)\s+(?:directly\s+)?(?:by|using|via|through|on|with|in)\s+(?:zelle|venmo|cash\s*app|bitcoin|crypto|gift\s*cards?|paypal\s+friends)\b/iu' => 'Possible payment scam',
             '/\b(?:send|wire|transfer)\s+(?:me\s+|us\s+)?(?:bitcoin|crypto|gift\s*card\s+(?:codes?|numbers?))\b/iu' => 'Possible payment scam',
@@ -62,8 +63,16 @@ final class CommunityPublishing
     /** Never promote a replay, an edited queued story or an already moderated submission. */
     public function consider(Request $request, Identity $viewer, CommunityEntry $item, ?string $alt = null, ?array $options = null): void
     {
-        if (! $item->wasRecentlyCreated || ! self::verified($request, $viewer)
-            || self::reason($item, $alt, $options) !== null) {
+        if (! $item->wasRecentlyCreated) {
+            return;
+        }
+        if ($reason = self::reason($item, $alt, $options)) {
+            // Persist only the safety category. A member report is separate and sets reported_at.
+            $item->update(['report_reason' => $reason]);
+
+            return;
+        }
+        if (! self::verified($request, $viewer)) {
             return;
         }
 
@@ -103,7 +112,7 @@ final class CommunityPublishing
                 'The author can no longer post in this circle.');
         }
 
-        $item->update(['status' => 'published', 'published_at' => now(), 'reviewed_by' => $reviewer]);
+        $item->update(['status' => 'published', 'published_at' => now(), 'reviewed_by' => $reviewer, 'report_reason' => null]);
         $this->notifications->communityReviewed($item);
         if ($circleId && ! $item->parent_id && $circle->visibility === 'public') {
             $shop = DB::table('marketplace_circle_posts')->where('entry_id', $item->id)->value('recommended_maker_id');

@@ -121,3 +121,21 @@ test('a signed receipt for another message cannot mark a member text delivered',
     expect($delivery->value('state'))->toBe('delivered');
     Http::assertNothingSent();
 });
+
+test('a reminder receipt requires a signed callback for the same sending number and provider message', function (): void {
+    $member = \App\Models\Marketplace\Identity::create(['active' => true, 'email' => 'rsvp@example.test']);
+    $delivery = \Illuminate\Support\Facades\DB::table('marketplace_alert_deliveries');
+    $ref = (string) \Illuminate\Support\Str::uuid();
+    $sid = 'SM'.str_repeat('d', 32);
+    $delivery->insert(['delivery_ref' => $ref, 'delivery_key' => 'event-7-2027-02-01', 'channel' => 'sms',
+        'provider_id' => $sid, 'identity_id' => $member->id, 'maker_ids' => '[]', 'state' => 'accepted']);
+    $url = 'https://marketsandmakers.test/phone/event-alerts/'.$ref;
+    $form = ['AccountSid' => $this->account, 'MessageSid' => $sid, 'MessageStatus' => 'delivered', 'From' => $this->number];
+    ($this->hook)($url, $form, false)->assertForbidden();
+    ($this->hook)($url, ['From' => '+12025550122'] + $form)->assertForbidden();
+    ($this->hook)($url, ['MessageSid' => 'SM'.str_repeat('b', 32)] + $form)->assertOk();
+    expect($delivery->value('state'))->toBe('accepted');
+    ($this->hook)($url, $form)->assertOk();
+    ($this->hook)($url, $form)->assertOk();
+    expect($delivery->sole()->state)->toBe('delivered');
+});

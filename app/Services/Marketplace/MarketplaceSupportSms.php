@@ -41,11 +41,16 @@ class MarketplaceSupportSms
             return null;
         }
 
-        if (Operation::where('kind', 'mm_support_optout')->where('uuid', $this->optOutKey($connection['to']))->exists()) {
+        if ($this->staffStopped($connection['to'])) {
             return null;
         }
 
         return [...$connection, 'service' => $service];
+    }
+
+    public function staffStopped(string $phone): bool
+    {
+        return Operation::where('kind', 'mm_support_optout')->where('uuid', $this->optOutKey($phone))->exists();
     }
 
     private function optOutKey(string $phone): string

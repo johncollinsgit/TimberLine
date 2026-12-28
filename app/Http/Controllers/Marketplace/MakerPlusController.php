@@ -13,7 +13,9 @@ use App\Services\Marketplace\MakerPlusFilms;
 use App\Services\Marketplace\MakerPlusPlanner;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceAlertTransport;
+use App\Services\Marketplace\MarketRoleTexts;
 use App\Services\Marketplace\PilotPolicy;
+use App\Services\Marketplace\ReminderChoices;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -52,6 +54,12 @@ class MakerPlusController
         $connected = (bool) $phone;
         $canLink = $this->canLink($transport);
         $smsReady = $canLink && $transport->smsReady();
+        $reminderReady = $canLink && $transport->reminderSmsReady();
+        $mutedDates = $connected ? ReminderChoices::mutedDates($member->id) : collect();
+        $workDates = isset($phone['choices']['events'])
+            ? Market::whereIn('id', app(MarketRoleTexts::class)->workDates($member->id))
+                ->where('status', 'published')->whereNull('superseded_by_market_id')->where('starts_at', '>', now())
+                ->orderBy('starts_at')->paginate(5, ['*'], 'work')->withQueryString()->fragment('work-dates') : null;
         $challenge = $request->session()->get('plus_code');
         if ($connected || ! $canLink || ! $challenge || ! DB::table('marketplace_alert_phones')->where('identity_id', $member->id)
             ->where('challenge_hash', hash('sha256', $challenge))->where('challenge_expires_at', '>', now())->exists()) {
@@ -59,21 +67,20 @@ class MakerPlusController
             $request->session()->forget('plus_code');
         }
 
-        return response()->view('marketplace.plus.preferences', compact('events', 'subscriptions', 'connected', 'phone', 'smsReady', 'canLink', 'challenge'))
+        return response()->view('marketplace.plus.preferences', compact('events', 'subscriptions', 'connected', 'phone', 'smsReady', 'reminderReady', 'workDates', 'mutedDates', 'canLink', 'challenge'))
             ->header('Cache-Control', 'private, no-store');
     }
 
     public function subscribe(Request $request, int $maker)
     {
         $member = $this->member($request);
-        $key = ['identity_id' => $member->id, 'maker_id' => $maker];
         if ($request->isMethod('delete')) {
-            DB::table('marketplace_alert_subscriptions')->where($key)->delete();
+            ReminderChoices::digest($member->id, $maker, false);
 
             return back()->with('status', 'Market Monday emails for this maker are off.');
         }
         Maker::where('status', 'approved')->findOrFail($maker);
-        DB::table('marketplace_alert_subscriptions')->insertOrIgnore([...$key, 'subscribed_at' => now()]);
+        ReminderChoices::digest($member->id, $maker, true);
 
         return back()->with('status', $this->plus->digestReady() ? 'You’ll get Market Monday when this maker has a featured market coming up.' : 'Preference saved. Market Monday emails will start when the pilot opens.');
     }
@@ -87,10 +94,28 @@ class MakerPlusController
             return back()->with('status', 'Event removed. Its reminder is off.');
         }
         $event = Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>', now())->findOrFail($market);
-        $data = $request->validate(['revision' => 'sometimes|string|size:64']);
-        $this->plus->saveEvent($member, $event, $request->boolean('text_reminder'), $data['revision'] ?? null);
+        $data = $request->validate(['revision' => 'sometimes|string|size:64', 'text_reminder' => 'sometimes|boolean']);
+        $this->plus->saveEvent($member, $event, $request->has('text_reminder') ? $request->boolean('text_reminder') : null, $data['revision'] ?? null);
 
-        return back()->with('status', $request->boolean('text_reminder') ? 'Day-before text preference saved.' : 'Event saved. Text reminder is off.');
+        return back()->with('status', $request->has('text_reminder') ? 'Day-before text preference saved.' : 'Event saved.');
+    }
+
+    public function workReminder(Request $request, int $market, MarketRoleTexts $roles)
+    {
+        $member = $this->member($request);
+        $data = $request->validate(['revision' => 'sometimes|string|size:64', 'mute' => 'required|boolean']);
+        $mute = $request->boolean('mute');
+        DB::transaction(function () use ($member, $market, $mute, $roles, $data) {
+            $phone = $this->plus->lockForEventTexts($member->id, ! $mute, $data['revision'] ?? null);
+            abort_unless($roles->workDates($member->id)->where('role.market_id', $market)->exists(), 403);
+            Market::whereKey($market)->where('status', 'published')->whereNull('superseded_by_market_id')
+                ->where('starts_at', '>', now())->firstOrFail();
+            if (ReminderChoices::setMuted($member->id, $market, $mute)) {
+                $this->plus->recordEventTexts($phone, $market, 'work_reminder', ! $mute);
+            }
+        }, 3);
+
+        return back()->withFragment('work-date-'.$market)->with('status', $mute ? 'Day-before text muted for this date.' : 'Day-before text restored for this date.');
     }
 
     public function changes(Request $request, int $market, \App\Services\Marketplace\MarketChangeAlerts $alerts)
@@ -193,15 +218,23 @@ class MakerPlusController
 
     public function unsubscribe(Request $request, int $member)
     {
+        $topic = $request->query('topic', 'all');
+        abort_unless(in_array($topic, ['reminder', 'digest', 'all'], true), 404);
         if ($request->isMethod('post')) {
-            DB::transaction(function () use ($member) {
-                DB::table('marketplace_alert_subscriptions')->where('identity_id', $member)->delete();
-                DB::table('marketplace_saved_events')->where('identity_id', $member)->update(['email_change_watch' => null]);
-                DB::table('marketplace_market_rsvps')->where('identity_id', $member)->update(['email_reminder' => false, 'email_reminder_hash' => null]);
-                DB::table('marketplace_application_alerts')->where('identity_id', $member)->update(['email_at' => null, 'email_hash' => null]);
+            DB::transaction(function () use ($member, $topic) {
+                if ($topic !== 'reminder') {
+                    ReminderChoices::unsubscribeDigest($member);
+                }
+                if ($topic !== 'digest') {
+                    DB::table('marketplace_market_rsvps')->where('identity_id', $member)->update(['email_reminder' => false, 'email_reminder_hash' => null]);
+                }
+                if ($topic === 'all') {
+                    DB::table('marketplace_saved_events')->where('identity_id', $member)->update(['email_change_watch' => null]);
+                    DB::table('marketplace_application_alerts')->where('identity_id', $member)->update(['email_at' => null, 'email_hash' => null]);
+                }
             });
         }
 
-        return response()->view('marketplace.plus.unsubscribe', ['done' => $request->isMethod('post')])->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.plus.unsubscribe', ['topic' => $topic, 'done' => $request->isMethod('post')])->header('Cache-Control', 'private, no-store');
     }
 }

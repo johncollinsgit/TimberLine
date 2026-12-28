@@ -242,3 +242,95 @@ test('an existing paid pickup leaves the email to transactional pickup delivery'
     expect(app(\App\Services\Marketplace\PaidMarketAttendance::class)->hasPickup($this->member->id, $this->event->id))->toBeTrue();
     Http::assertNothingSent();
 });
+
+test('owner-only samples work without opening global delivery or changing any preferences', function (): void {
+    $member = $this->member;
+    $owner = User::factory()->create(['email' => $member->email, 'is_active' => true]);
+    $other = Identity::create(['active' => true, 'email' => 'another-member@example.test']);
+    $number = '+12025550122';
+    config([
+        'marketplace_watch.owner_id' => $owner->id, 'marketplace_watch.member_id' => $member->id,
+        'marketplace.operator_user_ids' => [$owner->id], 'marketplace.support_alert_to' => $number,
+        'marketplace_alerts.email_enabled' => false, 'marketplace_alerts.sms_enabled' => false,
+        'marketplace_alerts.pilot_email_sha256' => hash('sha256', $member->email),
+        'marketplace_alerts.pilot_phone' => $number, 'marketplace_alerts.pilot_phone_sha256' => hash('sha256', $number),
+    ]);
+    Http::fake(['api.sendgrid.com/*' => Http::response([], 202, ['X-Message-Id' => 'fixture']),
+        'api.twilio.com/*' => Http::response(['sid' => 'SM'.str_repeat('7', 32)], 201)]);
+    $args = ['--member' => $member->id, '--market' => $this->event->id];
+    $command = 'marketplace:reminder-pilot';
+    $this->artisan($command, $args + ['--kind' => 'email'])->assertSuccessful();
+    $this->artisan($command, ['--member' => $other->id, '--kind' => 'sms', '--send' => true] + $args)->assertFailed();
+    $this->artisan($command, ['--member' => $other->id, '--kind' => 'digest', '--send' => true] + $args)->assertFailed();
+    $this->artisan($command, ['--member' => $other->id, '--kind' => 'email', '--send' => true] + $args)->assertFailed();
+    $transport = app(\App\Services\Marketplace\MarketplaceAlertTransport::class);
+    expect(fn () => $transport->pilotSms($member->id, '+12025550132', 'Test', 'ref'))->toThrow(LogicException::class);
+    expect(fn () => $transport->pilotEmail($member->id, $other->email, 'Test', 'Test', 'Test', 'ref'))->toThrow(LogicException::class);
+    Http::assertNothingSent();
+
+    foreach (['email', 'sms', 'digest'] as $kind) {
+        foreach ([1, 2] as $attempt) {
+            $this->artisan($command, $args + ['--kind' => $kind, '--send' => true])->assertSuccessful();
+        }
+    }
+    Http::assertSentCount(3);
+    Http::assertSent(fn ($r) => str_contains($r->url(), 'twilio.com') && $r['To'] === $number && str_contains($r['Body'], 'Test reminder') && str_contains($r['Body'], $this->event->slug)
+        && str_contains($r['StatusCallback'], 'https://going.market.test'));
+    Http::assertSent(fn ($r) => str_contains($r->url(), 'sendgrid.com') && $r['subject'] === '[Test] Market Monday · Winter market'
+        && str_contains($r['content'][1]['value'], 'Sample digest.') && str_contains($r['content'][1]['value'], $this->event->slug));
+    Http::assertSent(fn ($r) => str_contains($r->url(), 'sendgrid.com') && $r['subject'] === '[Test] Market reminder · Winter market'
+        && $r['personalizations'][0]['to'][0]['email'] === $member->email && str_contains($r['content'][1]['value'], 'Sample reminder.'));
+    $this->assertDatabaseCount('marketplace_alert_deliveries', 3);
+    $this->assertDatabaseCount('marketplace_alert_phones', 0);
+    $this->assertDatabaseCount('marketplace_alert_subscriptions', 0);
+    $this->assertDatabaseCount('marketplace_market_rsvps', 0);
+    app(\App\Services\Marketplace\MarketplaceSupportSms::class)->stopStaffAlerts($number);
+    $this->artisan($command, $args + ['--kind' => 'sms', '--send' => true])->assertFailed();
+    Http::assertSentCount(3);
+});
+
+test('day-before email can be enabled and paused independently and uses a topic-specific unsubscribe link', function (): void {
+    config(['marketplace_alerts.email_enabled' => false, 'marketplace_alerts.day_before_email' => true,
+        'marketplace_alerts.reminders_paused' => true]);
+    app(MarketReminders::class)->attend($this->member, $this->event->id, ['email_reminder' => true]);
+    Http::fake(['api.sendgrid.com/*' => Http::response([], 202)]);
+    runGoingReminders();
+    Http::assertNothingSent();
+    config(['marketplace_alerts.reminders_paused' => false]);
+    runGoingReminders();
+    runGoingReminders();
+    Http::assertSentCount(1);
+    Http::assertSent(fn ($r) => str_contains($r['content'][0]['value'], 'topic=reminder'));
+});
+
+test('signed SendGrid receipts distinguish a delivered reminder from a bounced digest and reject unsigned status', function (): void {
+    $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+    config(['marketing.messaging.responses.verify_sendgrid_event_signature' => true,
+        'marketing.messaging.responses.sendgrid_event_public_key' => openssl_pkey_get_details($key)['key']]);
+    $delivery = DB::table('marketplace_alert_deliveries');
+    $events = [];
+    foreach (['delivered', 'bounce'] as $type) {
+        $ref = (string) Str::uuid();
+        $delivery->insert(['identity_id' => $this->member->id, 'delivery_key' => 'reminder-'.$type,
+            'channel' => 'email', 'delivery_ref' => $ref, 'state' => 'accepted', 'maker_ids' => '[]']);
+        $events[] = ['event' => $type, 'mm_plus_delivery' => $ref, 'timestamp' => now()->timestamp, 'email' => $this->member->email];
+    }
+    $unrelated = (string) Str::uuid();
+    $events[] = ['event' => 'open', 'mm_plus_delivery' => $unrelated, 'timestamp' => now()->timestamp, 'email' => 'marketing@example.test'];
+    $tracking = Mockery::mock(\App\Services\Marketing\MarketingEmailDeliveryTrackingService::class);
+    $tracking->shouldReceive('handleSendGridEvents')->once()->with(Mockery::on(fn ($items) => count($items) === 1
+        && collect($items)->sole()['mm_plus_delivery'] === $unrelated))->andReturn([
+            'processed' => 1, 'matched' => 0, 'updated' => 0, 'duplicates' => 0, 'unmatched' => 1,
+        ]);
+    $this->app->instance(\App\Services\Marketing\MarketingEmailDeliveryTrackingService::class, $tracking);
+    $body = json_encode($events, JSON_THROW_ON_ERROR);
+    $timestamp = (string) now()->timestamp;
+    $url = route('marketing.webhooks.sendgrid-events');
+    $this->call('POST', $url, [], [], [], ['CONTENT_TYPE' => 'application/json'], $body)->assertForbidden();
+    expect((clone $delivery)->where('state', 'accepted')->count())->toBe(2);
+    openssl_sign($timestamp.$body, $signature, $key, OPENSSL_ALGO_SHA256);
+    $this->call('POST', $url, [], [], [], ['CONTENT_TYPE' => 'application/json',
+        'HTTP_X_TWILIO_EMAIL_EVENT_WEBHOOK_SIGNATURE' => base64_encode($signature),
+        'HTTP_X_TWILIO_EMAIL_EVENT_WEBHOOK_TIMESTAMP' => $timestamp], $body)->assertOk()->assertJson(['unmatched' => 1]);
+    expect($delivery->orderBy('id')->pluck('state')->all())->toBe(['delivered', 'failed']);
+});

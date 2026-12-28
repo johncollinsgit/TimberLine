@@ -9,10 +9,27 @@
     <nav class="feed-tabs" aria-label="Community moderation">
         @foreach(['pending', 'reported', 'published'] as $tab)<a href="{{ route('marketplace.operator.community', ['filter' => $tab]) }}" @if($tab === $filter) aria-current="page" @endif>{{ ucfirst($tab) }}</a>@endforeach
     </nav>
-    @include('marketplace.reviews.moderation')
-    @if($reports->total())
-        <a class="text-link" href="#community-reports">{{ $reports->total() }} open video, business and community {{ Str::plural('report', $reports->total()) }}</a>
+    @if($case)
+        <p>Case #{{ $case }} · Access logged</p>
+        <a class="button secondary compact" href="{{ route('marketplace.operator.community', ['filter' => $filter]) }}">Back to queue</a>
+    @elseif($privateCases?->total())
+        <section aria-label="Private Circle cases">
+            <h2>Private Circle cases</h2>
+            <p>Opening a case records your access.</p>
+            <div class="inline-actions">
+                @foreach($privateCases as $item)
+                    <a class="button compact" href="{{ route('marketplace.operator.community', ['filter' => $filter, 'case' => $item->id]) }}">Review case #{{ $item->id }}</a>
+                @endforeach
+            </div>
+            {{ $privateCases->links('marketplace.partials.pagination') }}
+        </section>
     @endif
+    @unless($case)
+        @include('marketplace.reviews.moderation')
+        @if($reports->total())
+            <a class="text-link" href="#community-reports">{{ $reports->total() }} open video, business and community {{ Str::plural('report', $reports->total()) }}</a>
+        @endif
+    @endunless
     @forelse($entries as $entry)
         <article class="community-entry">
             <header><strong>{{ $entry->public_name }}</strong><small>{{ $entry->video_id ? 'Video comment' : ($entry->parent_id ? 'Comment' : 'Post') }} · {{ $entry->actor_kind }} · {{ $entry->status }}</small></header>
@@ -46,6 +63,7 @@
             @if($entry->reported_at)<p>Reported for review · {{ $entry->report_reason }}</p>@endif
             <form method="post" class="inline-actions" action="{{ route('marketplace.operator.community.review', $entry->id) }}">
                 @csrf
+                @if($case)<input type="hidden" name="from_case" value="1">@endif
                 @if($entry->status === 'pending')
                     @if($entry->story_context)
                         <input type="hidden" name="story_version" value="{{ $entry->story_context['version'] ?? 0 }}">
@@ -63,8 +81,10 @@
                 @endif
             </form>
         </article>
-    @empty<p>No {{ $filter }} contributions.</p>@endforelse
+    @empty
+        @unless($privateCases?->total())<p>No {{ $filter }} contributions.</p>@endunless
+    @endforelse
     {{ $entries->links('marketplace.partials.pagination') }}
-    @include('marketplace.community.review-reports')
+    @unless($case)@include('marketplace.community.review-reports')@endunless
 </section>
 @endsection

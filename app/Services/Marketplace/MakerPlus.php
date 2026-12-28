@@ -23,6 +23,11 @@ class MakerPlus
 
     public function digestReady(): bool
     {
+        return ReminderChannels::emailReady('maker_digest');
+    }
+
+    public function eventEmailReady(): bool
+    {
         return config('marketplace_alerts.email_enabled')
             && filled(config('services.sendgrid.api_key'))
             && filter_var(config('marketplace_alerts.from'), FILTER_VALIDATE_EMAIL);
@@ -134,19 +139,25 @@ class MakerPlus
         }, 3);
     }
 
-    public function saveEvent(Identity $member, Market $event, bool $remind, ?string $revision = null): void
+    public function saveEvent(Identity $member, Market $event, ?bool $remind, ?string $revision = null): void
     {
         DB::transaction(function () use ($member, $event, $remind, $revision) {
-            $phone = $this->lockForEventTexts($member->id, $remind, $revision);
+            $phone = $this->lockForEventTexts($member->id, (bool) $remind, $revision);
             $key = ['identity_id' => $member->id, 'market_id' => $event->id];
             $current = DB::table('marketplace_saved_events')->where($key)->lockForUpdate()->first();
-            if ((bool) $current?->text_reminder !== $remind) {
-                $this->recordEventTexts($phone, $event->id, 'day_before', $remind);
+            if ($remind === null && $current) {
+                return;
+            }
+            if ($remind !== null && ($remind || $current)) {
+                $changed = ReminderChoices::setMuted($member->id, $event->id, ! $remind);
+                if ($changed || (bool) $current?->text_reminder !== $remind) {
+                    $this->recordEventTexts($phone, $event->id, 'day_before', $remind);
+                }
             }
             $makers = $this->appearances()->where('event.id', $event->id)->get()->pluck('maker_id');
             $subscribed = DB::table('marketplace_alert_subscriptions')->where('identity_id', $member->id)->whereIn('maker_id', $makers)->pluck('maker_id');
             DB::table('marketplace_saved_events')->upsert([[
-                ...$key, 'text_reminder' => $remind, 'saved_at' => now(),
+                ...$key, 'text_reminder' => $remind ?? false, 'saved_at' => now(),
                 'maker_ids' => ($subscribed->isEmpty() ? $makers : $subscribed)->values()->toJson(),
             ]], ['identity_id', 'market_id'], ['text_reminder']);
         });
@@ -164,7 +175,7 @@ class MakerPlus
     }
 
     public const TEXT_TOPICS = [
-        'events' => ['Events', 'Markets you attend, sell at or run, plus schedule changes'],
+        'events' => ['Events', 'Day-before texts for confirmed work dates and dates you choose, plus schedule changes'],
         'pickups' => ['Pickups', 'Pickup reminders and updates'],
         'deliveries' => ['Deliveries', 'Shipping and delivery updates'],
         'cancellations' => ['Cancellations', 'Cancelled orders and market dates'],

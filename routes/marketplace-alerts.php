@@ -33,6 +33,7 @@ Route::controller(MakerPlusController::class)->middleware('throttle:50,1,mm-even
     Route::get('/account/event-alerts', 'preferences')->name('preferences');
     Route::match(['post', 'delete'], '/account/event-alerts/makers/{maker}', 'subscribe')->whereNumber('maker')->name('subscribe');
     Route::match(['post', 'delete'], '/account/saved-events/{market}', 'event')->whereNumber('market')->name('event');
+    Route::post('/account/event-alerts/work/{market}', 'workReminder')->whereNumber('market')->name('work-reminder');
     Route::post('/account/saved-events/{market}/updates', 'changes')->whereNumber('market')->name('changes');
     Route::match(['post', 'delete'], '/account/event-alerts/phone', 'phone')->name('phone');
     Route::post('/account/event-alerts/texts', 'texts')->name('texts');

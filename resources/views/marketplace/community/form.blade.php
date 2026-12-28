@@ -31,7 +31,7 @@
         @endunless
     @unless($photoFirst ?? false)</details>@endunless
     @if($replyTo)
-        <small>{{ ($privateCircle ?? false) ? 'Only circle members can see this comment.' : 'Anyone can see this comment.' }}</small>
+        <small>{{ ($privateCircle ?? false) ? 'Members only. The site owner can review flagged or reported comments.' : 'Anyone can see this comment.' }}</small>
     @else
         @if($profileName)
             <label class="check"><input type="checkbox" name="show_on_profile" value="1" @checked(!old('request_key') || old('show_on_profile'))> Show on my profile</label>
