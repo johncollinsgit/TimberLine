@@ -1,12 +1,12 @@
 <footer class="site-footer market-footer">
     @if($basketPreview ?? false)
-    <a class="footer-home" href="{{ $marketRoot }}/" aria-label="{{ $marketBrand::spoken() }} home">
+    <a class="footer-home" href="{{ $homeHref }}" aria-label="{{ $marketBrand::spoken() }} home" data-member-home>
         <img src="{{ $marketBrand::mark() }}" alt="" width="30" height="30" loading="lazy">
         <span>{{ $marketBrand::name() }}</span>
     </a>
     <span class="basket-endorsement"><img src="/brand/everbranch-mark.png" alt="" width="24" height="24"> Powered by Everbranch</span>
     @else
-    <a class="footer-home" href="{{ $marketRoot }}/" aria-label="Markets & Makers home">
+    <a class="footer-home" href="{{ $homeHref }}" aria-label="Markets & Makers home" data-member-home>
         <img src="/images/marketplace/markets-makers-mark.png" alt="" width="26" height="26" loading="lazy">
         <span>© {{ date('Y') }} <span>Markets &amp; Makers</span></span>
     </a>

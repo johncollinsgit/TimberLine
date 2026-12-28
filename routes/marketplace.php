@@ -278,7 +278,7 @@ if (config('marketplace.host')) {
         Route::post('/product-reviews/{review}/report', [ProductReviewController::class, 'report'])->whereNumber('review')->middleware('throttle:12,1,mm-report-review')->name('reviews.report');
         Route::get('/sell', [MakerController::class, 'index'])->name('sell');
         Route::post('/sell', [MakerController::class, 'apply'])->middleware('throttle:mm-shop-application')->name('apply');
-        Route::get('/maker/{id}', [MakerController::class, 'dashboard'])->whereNumber('id')->middleware(\App\Http\Middleware\RememberMakerShop::class)->name('maker.dashboard');
+        Route::get('/maker/{id}', [MakerController::class, 'dashboard'])->whereNumber('id')->name('maker.dashboard');
         require __DIR__.'/marketplace-finances.php';
         Route::get('/maker/{id}/profile', [\App\Http\Controllers\Marketplace\MakerProfileController::class, 'edit'])->whereNumber('id')->name('maker.profile.edit');
         Route::post('/maker/{id}/profile/person', [\App\Http\Controllers\Marketplace\MakerPersonController::class, 'save'])->whereNumber('id')->middleware('throttle:30,1')->name('maker.profile.person');

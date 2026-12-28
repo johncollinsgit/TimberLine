@@ -176,7 +176,7 @@ test('community providers reuse the registered callback and link a confirmed inb
     Mail::assertSentCount(1);
 })->with(['google', 'facebook']);
 
-test('direct Google sign-in takes the linked owner to their shop without an Everbranch return', function (bool $dedicated) {
+test('direct Google sign-in honors a linked owner’s requested shop or browser Home without an Everbranch return', function (bool $dedicated, bool $returning) {
     config(['marketplace.google.direct' => true]);
     if ($dedicated) {
         config(['marketplace.google.client_id' => 'market-client', 'marketplace.google.client_secret' => 'market-secret']);
@@ -198,17 +198,23 @@ test('direct Google sign-in takes the linked owner to their shop without an Ever
 
         return (new $class(request(), $config['client_id'], $config['client_secret'], $config['redirect']))->setHttpClient($http);
     });
-    $start = $this->get($this->site.'/account/auth/google?entry=signin&role=maker')->assertRedirect();
+    if ($returning) {
+        $choice = $this->withSession(['marketplace_identity' => $owner->id])->post($this->site.'/account/home', ['role' => 'customer'])
+            ->assertRedirect($this->site.'/stories');
+        $cookie = collect($choice->headers->getCookies())->sole(fn ($cookie) => str_starts_with($cookie->getName(), 'mm_home_'));
+        $this->withUnencryptedCookie($cookie->getName(), $cookie->getValue())->post($this->site.'/account/logout');
+    }
+    $start = $this->get($this->site.'/account/auth/google?entry=signin'.($returning ? '' : '&role=maker'))->assertRedirect();
     parse_str(parse_url($start->headers->get('Location'), PHP_URL_QUERY), $query);
     expect($query['redirect_uri'])->toBe($callback)->and($query['client_id'])->toBe($client)
         ->and($query['code_challenge_method'])->toBe('S256')->and($query['state'])->toStartWith('mm.')
         ->and(config('services.google.redirect'))->toBe($this->googleReturn);
     $this->get($callback.'?'.http_build_query(['state' => $query['state'], 'code' => 'fixture-code']))
-        ->assertRedirect($this->site.'/maker/'.$maker->id)->assertSessionHas('marketplace_identity', $owner->id)
+        ->assertRedirect($this->site.($returning ? '/stories' : '/maker/'.$maker->id))->assertSessionHas('marketplace_identity', $owner->id)
         ->assertSessionMissing('marketplace_oauth');
     $this->assertGuest();
     Mail::assertNothingSent();
-})->with([false, true]);
+})->with([[false, false], [true, false], [true, true]]);
 
 test('a partial marketplace Google credential never borrows from the staff client', function (string $field) {
     config(['marketplace.google.direct' => true, 'marketplace.google.'.$field => 'market-only']);

@@ -32,10 +32,14 @@
 .market-public-site :is(.shop-picker, .maker-intake) > h1 { margin: .5rem 0; font-size: clamp(2rem, 5vw, 3rem); line-height: 1.08; }
 :is(.shop-picker, .maker-intake) > p { margin: .5rem 0 1.25rem; max-width: 53ch; color: var(--muted); line-height: 1.5; }
 .shop-picker-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: .75rem; }
+.shop-picker-list form { min-width: 0; margin: 0; }
 .shop-picker .shop-choice {
-    display: grid; grid-template-columns: clamp(4.5rem, 21vw, 6.25rem) 1fr auto; align-items: center; gap: .9rem;
+    display: grid; grid-template-columns: clamp(3.5rem, 18vw, 5rem) minmax(0,1fr) auto; align-items: center; gap: .9rem;
+    width: 100%; text-align: left; color: var(--mb-olive, var(--leaf));
     padding: .5rem .85rem .5rem .5rem; background: var(--white); border: 1px solid var(--line); border-radius: 1rem;
 }
+.shop-picker .shop-choice[aria-pressed="true"] { border-color: currentColor; background: var(--mb-sage, var(--cream)); }
+.shop-picker .open-once { display: inline-flex; align-items: center; min-height: 44px; padding-inline: .75rem; font-size: .9rem; text-decoration: underline; text-underline-offset: .2em; }
 .shop-picker .shop-choice:is(:hover, :focus-visible) { border-color: var(--leaf); }
 .shop-choice > img, .shop-monogram { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border-radius: .65rem; }
 .shop-monogram { display: grid; place-items: center; font: 2rem Georgia, serif; color: var(--leaf); background: var(--cream); }

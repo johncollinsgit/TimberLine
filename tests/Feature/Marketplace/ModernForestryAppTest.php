@@ -152,7 +152,7 @@ it('keeps workspace links private for visitors, other shops, revoked owners and 
     $this->get($this->url)->assertNotFound();
 });
 
-it('opens a private photo picker once, remembers the visited shop and forgets revoked access', function () {
+it('remembers only an explicit choice in the private photo picker and rechecks revoked access', function () {
     if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
         $this->withVite();
     }
@@ -171,12 +171,13 @@ it('opens a private photo picker once, remembers the visited shop and forgets re
         ]);
     }
 
+    cache()->forever('mm-last-shop:'.$this->member->id, $this->shop->id);
     $this->post($account.'/password', $credentials)->assertRedirect($switch);
     $this->get($account)->assertOk()->assertSee($switch)->assertSee('Switch shops');
     $picker = $this->get($switch)->assertOk()->assertSee('Choose your shop')
         ->assertSee('/modern-forestry-story-cover.webp')->assertSee($forestry)
         ->assertSeeText('Valley Soap')->assertSeeText('Cedar Barn')->assertDontSeeText('Other Owner')
-        ->assertDontSee('Last opened')->assertDontSee($this->member->email);
+        ->assertDontSee('Current Home')->assertDontSee($this->member->email);
     expect($picker->headers->get('Cache-Control'))->toContain('no-store', 'private');
 
     if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
@@ -188,9 +189,14 @@ it('opens a private photo picker once, remembers the visited shop and forgets re
 
     $valley = $site.'/maker/'.$memberships['Valley Soap']->maker_id;
     $this->get($valley)->assertOk();
+    $this->get($switch)->assertDontSee('Current Home');
+    $choice = $this->post($account.'/home', ['role' => 'maker', 'maker_id' => $memberships['Valley Soap']->maker_id])
+        ->assertStatus(303)->assertRedirect($valley);
+    $cookie = collect($choice->headers->getCookies())->sole(fn ($cookie) => str_starts_with($cookie->getName(), 'mm_home_'));
+    $this->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
     $this->get($forestry, ['Sec-Purpose' => 'prefetch'])->assertOk();
     $this->get($site.'/maker/'.$memberships['Other Owner']->maker_id)->assertForbidden();
-    $this->get($switch)->assertSeeInOrder(['Last opened', 'Valley Soap']);
+    $this->get($switch)->assertSeeInOrder(['Current Home', 'Valley Soap']);
     $this->get($account)->assertSee($valley);
     $this->post($account.'/logout');
     $this->post($account.'/password', $credentials)->assertRedirect($valley);
@@ -198,11 +204,13 @@ it('opens a private photo picker once, remembers the visited shop and forgets re
     $this->post($account.'/password', [...$credentials, 'role' => 'maker', 'maker' => $this->shop->slug])->assertRedirect($forestry);
     $this->get($forestry)->assertOk();
     $this->post($account.'/logout');
-    $this->membership->update(['active' => false]);
+    $this->post($account.'/password', $credentials)->assertRedirect($valley);
+    $this->post($account.'/logout');
+    $memberships['Valley Soap']->update(['active' => false]);
     $this->post($account.'/password', $credentials)->assertRedirect($switch);
-    $this->get($switch)->assertDontSeeText('Modern Forestry')->assertDontSee('Last opened');
-    $this->membership->update(['active' => true]);
-    $this->get($switch)->assertDontSee('Last opened');
+    $this->get($switch)->assertDontSeeText('Valley Soap')->assertDontSee('Current Home');
+    $this->get($valley)->assertForbidden();
+    expect(cache()->get('mm-last-shop:'.$this->member->id))->toBe($this->shop->id);
 });
 
 it('keeps fee details behind a link and accepts a profile with no catalog', function () {

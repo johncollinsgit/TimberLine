@@ -5,8 +5,8 @@
 <link rel="preload" as="font" type="font/woff2" crossorigin href="/images/marketplace/basket/baskervville.woff2">
 <link rel="stylesheet" href="/images/marketplace/basket/identity.css">
 @if(request()->routeIs('marketplace.public.organizer.*'))
-    <link rel="stylesheet" href="/images/marketplace/basket/organizer.css">
+    <link rel="stylesheet" href="/images/marketplace/basket/organizer.css?v=2">
 @endif
 @if(($consoleRole ?? '') === 'maker')
-    <link rel="stylesheet" href="/images/marketplace/basket/maker.css?v=2">
+    <link rel="stylesheet" href="/images/marketplace/basket/maker.css?v=3">
 @endif

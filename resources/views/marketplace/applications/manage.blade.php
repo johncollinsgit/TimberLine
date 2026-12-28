@@ -94,6 +94,7 @@
             @php
                 $shop = $entry->maker;
                 $response = $entry->submission;
+                $category = $response['category'] ?? 'No category provided';
                 $mine = $personal->contains($entry->maker_id);
                 $reviewable = in_array($entry->status, \App\Models\Marketplace\MakerApplication::REVIEWABLE, true);
                 $review = $entry->reviews[$identity->id] ?? [];
@@ -107,10 +108,10 @@
                     default => ucfirst($entry->status),
                 };
             @endphp
-            <details class="review-entry" data-state="{{ $entry->status }}" data-shop="{{ $shop->name }} {{ $response['category'] }}"
+            <details class="review-entry" data-state="{{ $entry->status }}" data-shop="{{ $shop->name }} {{ $category }}"
                      id="application-{{ $shop->id }}" @if($selected)open @endif>
                 <summary>
-                    <span><strong>{{ $shop->name }}</strong><small>{{ $response['category'] }}@if(!$mine && $entry->score()) · {{ number_format($entry->score(), 1) }}/5 @endif</small></span>
+                    <span><strong>{{ $shop->name }}</strong><small>{{ $category }}@if(!$mine && $entry->score()) · {{ number_format($entry->score(), 1) }}/5 @endif</small></span>
                     <span class="review-state" data-label="{{ $entry->status }}">{{ $label }}</span>
                 </summary>
                 <div class="review-body">

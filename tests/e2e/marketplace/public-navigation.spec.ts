@@ -395,8 +395,10 @@ test('phone navigation sits left of the centered logo and leaves the foot of the
         ));
         expect(reserved, 'Obsolete space below ' + path).toBeLessThan(44);
         await toggle.click();
+        // Only member-products is rendered for the signed-in owner of shop 1.
+        const home = path.startsWith('/makers/') ? '/maker/1' : '/';
         for (const [name, href] of [
-            ['Home', '/'], ['Shop Online', '/shop'], ['Shop Local', '/markets'], ['Clips', '/watch/clips'],
+            ['Home', home], ['Shop Online', '/shop'], ['Shop Local', '/markets'], ['Clips', '/watch/clips'],
             ['Become a Maker', '/sell'], ['Your account', '/account'], ['My Orders', '/account/orders'],
         ]) {
             if (href === '/sell') {

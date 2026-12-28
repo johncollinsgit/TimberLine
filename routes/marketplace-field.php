@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::view('/get-app', 'marketplace.get-app')->name('get-app');
 Route::get('/maker/switch', MakerSwitchController::class)->name('maker.switch');
+Route::get('/account/home', MakerSwitchController::class)->name('account.home');
+Route::post('/account/home', [MakerSwitchController::class, 'save'])->middleware('throttle:30,1,mm-home')->name('account.home.save');
 Route::get('/modern-forestry/app', ModernForestryAppController::class)->name('modern-forestry.app');
 
 Route::controller(FieldController::class)->group(function () {

@@ -8,13 +8,15 @@ use App\Models\Marketplace\MakerApplication;
 use App\Models\Marketplace\MakerMessage;
 use App\Models\Marketplace\MakerReturn;
 use App\Models\Marketplace\Market;
-use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\PickupAsk;
 use App\Models\Marketplace\VendorAccount;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -27,7 +29,26 @@ class MakerHome
         private MakerStats $stats,
         private MakerFollows $follows,
         private MarketNotices $notices,
+        private MarketApplications $applications,
     ) {}
+
+    /** Resolve private setup links only for the current authorized request. */
+    public function dashboard(Maker $maker, Request $request): array
+    {
+        if (! MarketplaceBrand::basket()) {
+            return $this->forMaker($maker);
+        }
+
+        try {
+            $home = $this->forMaker($maker);
+
+            return $home + app(MakerHomeActions::class)->forMaker($maker, $home, $request);
+        } catch (DecryptException|QueryException $exception) {
+            report($exception);
+
+            return ['unavailable' => true];
+        }
+    }
 
     /** The caller authorizes the owner. Every read is scoped to the selected shop. */
     public function forMaker(Maker $maker): array
@@ -35,24 +56,27 @@ class MakerHome
         $approved = $maker->status === 'approved';
         $schedule = $approved ? $this->schedule($maker) : collect();
         $attending = $schedule->where('roster_status', 'approved');
-        $applied = $schedule->reject(fn ($date) => $date->roster_status === 'approved');
+        $applied = $schedule->filter(fn ($date) => $date->roster_status !== 'approved'
+            && ($date->roster_status === 'applied' || in_array($date->application_status, [...MakerApplication::REVIEWABLE, 'offered', 'revision'], true)));
         $market = $attending->first();
         if ($market) {
             // An overnight market remains today's event until it ends.
             $market->today = $market->starts_at->lt(now($market->timezone)->endOfDay());
         }
         $audience = $approved ? ($this->follows->counts([$maker->id])[$maker->id] ?? 0) : 0;
-        [$neighbor, $neighborAtMarket] = $approved ? $this->neighbor($maker, $market) : [null, false];
+        [$neighbor, $neighborAtMarket] = $approved && ! MarketplaceBrand::basket() ? $this->neighbor($maker, $market) : [null, false];
         [$replies, $conversation] = $approved ? $this->inbox($maker) : [0, null];
-        [$orders, $pickups, $tasks] = $this->fulfillment($maker, $market);
-        if ($approved) {
-            $tasks = [...$tasks, ...$this->marketTasks($maker)];
+        [$orders, $pickups, $packingMarket, $tasks] = $approved ? $this->fulfillment($maker, $attending) : [0, 0, null, []];
+        if ($schedule->isNotEmpty()) {
+            $tasks = [...$tasks, ...$this->marketTasks($maker, $schedule)];
         }
-        $tasks = collect($tasks)->sortByDesc('urgent')->take(3)->values()->all();
-        $stats = $this->week($maker);
+        $tasks = collect($tasks)->sortBy(fn ($task) => [
+            ! $task['urgent'], $task['deadline'] ?? PHP_INT_MAX, $task['starts'] ?? 0,
+        ])->unique('url')->take(3)->values()->all();
+        $stats = $approved ? $this->week($maker) : null;
         $firstProduct = $maker->status === 'pending' && ! $maker->listings()->exists();
 
-        return compact('market', 'attending', 'applied', 'audience', 'neighbor', 'neighborAtMarket', 'replies', 'conversation', 'orders', 'pickups', 'tasks', 'stats', 'firstProduct');
+        return compact('market', 'attending', 'applied', 'audience', 'neighbor', 'neighborAtMarket', 'replies', 'conversation', 'orders', 'pickups', 'packingMarket', 'tasks', 'stats', 'firstProduct');
     }
 
     /** One row per posted date. A confirmed booth takes precedence over its earlier application. */
@@ -64,11 +88,14 @@ class MakerHome
             ->leftJoin('marketplace_maker_applications as application', fn ($join) => $join
                 ->on('application.market_id', '=', 'marketplace_markets.id')->where('application.maker_id', $maker->id))
             ->where('marketplace_markets.status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>', now())
-            ->where(fn ($query) => $query->whereIn('roster.status', ['approved', 'applied'])
-                ->orWhereIn('application.status', [...MakerApplication::REVIEWABLE, 'offered', 'revision']))
+            ->where(fn ($query) => $query->whereIn('roster.status', ['approved', 'applied', 'invited'])
+                ->orWhereIn('application.status', [...MakerApplication::REVIEWABLE, 'offered', 'revision', 'draft'])
+                ->orWhereIn('marketplace_markets.id', VendorAccount::select('market_id')->where('maker_id', $maker->id)->whereIn('status', VendorAccount::ACTIVE)))
             ->orderBy('starts_at')->orderBy('marketplace_markets.id')
-            ->get(['marketplace_markets.id', 'name', 'slug', 'starts_at', 'ends_at', 'timezone', 'address', 'cover_photo', 'image_url',
-                'roster.booth', 'roster.status as roster_status', 'application.status as application_status']);
+            ->select(['marketplace_markets.id', 'name', 'slug', 'starts_at', 'ends_at', 'timezone', 'address', 'cover_photo', 'image_url',
+                'marketplace_markets.status', 'roster.booth', 'roster.status as roster_status', 'application.status as application_status'])
+            ->withExists(['organizers as has_organizer' => fn ($q) => $q->where('status', 'approved')->whereHas('identity', fn ($q) => $q->where('active', true))])
+            ->get();
 
         if ($dates->isNotEmpty()) {
             $this->notices->attach($dates);
@@ -109,13 +136,19 @@ class MakerHome
 
     private function inbox(Maker $maker): array
     {
-        // There are no read receipts. Only an open, replyable thread whose last
-        // message came from the customer belongs in this count.
+        // Match the composer. Reading a message doesn't answer it, and a blocked
+        // conversation can stay in history without allowing another reply.
+        $members = $maker->memberships()->where('active', true)->select('identity_id');
         $open = MakerMessage::query()
             ->join('marketplace_maker_conversations as c', 'c.id', '=', 'marketplace_maker_messages.conversation_id')
             ->join('marketplace_identities as i', 'i.id', '=', 'c.identity_id')
             ->join('marketplace_maker_follows as f', fn ($q) => $q->on('f.identity_id', '=', 'c.identity_id')->on('f.maker_id', '=', 'c.maker_id'))
             ->where('c.maker_id', $maker->id)->whereNull('c.stopped_at')->where('i.active', true)
+            ->whereNotIn('c.identity_id', (clone $members)->where('role', 'owner'))
+            ->whereNotExists(fn ($q) => $q->from('marketplace_friendships')->where('actor_kind', 'person')
+                ->where(fn ($q) => $q->where('low_blocked', true)->orWhere('high_blocked', true))
+                ->where(fn ($q) => $q->where(fn ($q) => $q->whereColumn('low_id', 'c.identity_id')->whereIn('high_id', $members))
+                    ->orWhere(fn ($q) => $q->whereColumn('high_id', 'c.identity_id')->whereIn('low_id', $members))))
             ->where('from_maker', false)->where('marketplace_maker_messages.id', fn ($q) => $q
             ->from('marketplace_maker_messages')->selectRaw('max(id)')->whereColumn('conversation_id', 'c.id'));
 
@@ -150,24 +183,40 @@ class MakerHome
     public function packingLines(Maker $maker, int $marketId): Builder
     {
         $dates = $this->calendar->appearances()->where('maker.id', $maker->id)->select('event.id')->reorder();
+        $market = Market::whereKey($marketId)->whereIn('id', $dates)->first(['id']);
 
-        return $this->openLines($maker)->where('fulfillment_status', '!=', 'ready')
-            ->whereHas('eventPickup', fn ($q) => $q->where('market_id', $marketId)->whereIn('market_id', $dates)
-                ->where('status', 'reserved')->where('resolve_at', '>', now()));
+        return $this->packing($maker, $market && ! $this->notices->cancelled($market) ? [$marketId] : [])
+            ->select('marketplace_order_lines.*');
+    }
+
+    /** Use the same remaining paid lines for the card and the packing list. */
+    private function packing(Maker $maker, array $dates): Builder
+    {
+        return $this->openLines($maker)
+            ->join('marketplace_event_pickup_lines as pickup', 'pickup.order_line_id', '=', 'marketplace_order_lines.id')
+            ->where('fulfillment_status', '!=', 'ready')->whereIn('pickup.market_id', $dates)
+            ->where('pickup.status', 'reserved')->whereNull('pickup.collected_at')->where('pickup.resolve_at', '>', now())
+            ->whereHas('order', fn ($q) => $q->where('group_key', 'like', 'pickup:%'));
     }
 
     /** @return Builder<OrderLine> */
-    public function actionableLines(Maker $maker): Builder
+    public function actionableLines(Maker $maker, ?Collection $attending = null): Builder
     {
-        return $this->openLines($maker)->where(function ($lines) {
-            $lines->doesntHave('eventPickup')->orWhereHas('eventPickup', function ($pickup) {
+        $dates = ($attending ?? $this->schedule($maker)->where('roster_status', 'approved'))->pluck('id');
+
+        return $this->openLines($maker)->where(function ($lines) use ($dates) {
+            $lines->doesntHave('eventPickup')->orWhereHas('eventPickup', function ($pickup) use ($dates) {
+                // A canceled or replaced event isn't a routine handoff. Keep paid
+                // alternatives and legacy orders without a matching date accessible.
                 $pickup->where('status', 'shipping_paid')
-                    ->orWhere(fn ($q) => $q->whereIn('status', EventPickupLine::HANDOFF_STATUSES)->where('resolve_at', '>', now()));
+                    ->orWhere(fn ($q) => $q->whereIn('status', EventPickupLine::HANDOFF_STATUSES)->whereNull('collected_at')
+                        ->where('resolve_at', '>', now())->where(fn ($q) => $q->where('status', '!=', 'reserved')
+                        ->orWhereIn('market_id', $dates)->orWhereDoesntHave('market')));
             });
         });
     }
 
-    private function fulfillment(Maker $maker, ?Market $market): array
+    private function fulfillment(Maker $maker, Collection $attending): array
     {
         $tasks = [];
         $pickup = route('marketplace.public.pickup.maker', $maker->id);
@@ -188,66 +237,96 @@ class MakerHome
             $tasks[] = $this->task('Review a return request', route('marketplace.public.returns.maker', $maker->id));
         }
         if (PickupAsk::where('status', 'pending')->where('expires_at', '>', now())
-            ->whereHas('offer', fn ($q) => $q->where('maker_id', $maker->id)->where('active', true))->exists()) {
+            ->whereHas('offer', fn ($q) => $q->where('maker_id', $maker->id)->where('active', true)
+                ->whereIn('market_id', $attending->pluck('id')))->exists()) {
             $tasks[] = $this->task('Answer a pickup request', $pickup);
         }
 
         // Group by purchase, even when a basket contains multiple items or shops.
-        $orders = $this->actionableLines($maker)->distinct()->count('order_id');
-        $pickups = $market && $orders ? $this->packingLines($maker, $market->id)->distinct()->count('order_id') : 0;
+        $orders = $this->actionableLines($maker, $attending)->distinct()->count('order_id');
+        $counts = $attending->isNotEmpty() && $orders
+            ? $this->packing($maker, $attending->pluck('id')->all())->groupBy('pickup.market_id')
+                ->selectRaw('pickup.market_id, count(distinct order_id) as orders_to_pack')->pluck('orders_to_pack', 'market_id')
+            : collect();
+        $packingMarket = $attending->first(fn ($date) => $counts->has($date->id));
 
-        return [$orders, $pickups, $tasks];
+        return [$orders, $packingMarket ? (int) $counts[$packingMarket->id] : 0, $packingMarket, $tasks];
     }
 
-    private function marketTasks(Maker $maker): array
+    /** Consider every relevant date before shortening the queue. The schedule already excludes cancellations. */
+    private function marketTasks(Maker $maker, Collection $dates): array
     {
         $tasks = [];
-        $organizers = MarketOrganizer::select('market_id')->where('status', 'approved')->whereHas('identity', fn ($q) => $q->where('active', true));
-        $vendors = VendorAccount::where('maker_id', $maker->id)->whereIn('status', VendorAccount::ACTIVE);
-        $dates = Market::where('marketplace_markets.status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>', now());
-        $accounts = (clone $vendors)->whereIn('market_id', $organizers)->whereIn('market_id', (clone $dates)->select('id'))
-            ->with('market:id,name,timezone,starts_at')
-            ->orderByRaw('case when paid_cents < fee_cents and (hold_until <= ? or due_on <= ?) then 0 else 1 end', [now()->addDay(), now()->addDay()->toDateString()])
-            ->orderByRaw('hold_until is null, hold_until, due_on is null, due_on')->limit(12)
-            ->get(['id', 'maker_id', 'market_id', 'status', 'accepted_at', 'hold_until', 'fee_cents', 'paid_cents', 'due_on', 'details']);
-        foreach ($accounts as $vendor) {
-            $invite = $vendor->status === 'invited' && ! $vendor->accepted_at;
-            if ($invite && ! $vendor->market->starts_at->isFuture()) {
-                continue;
-            }
-            if (! $invite && ! $vendor->outstanding()) {
-                continue;
-            }
-            $urgent = ! $invite && $vendor->balanceCents() && ($vendor->hold_until?->lte(now()->addDay())
-                || $vendor->due_on && $vendor->due_on->toDateString() <= now($vendor->market->timezone)->toDateString());
-            $action = $invite ? 'Review booth offer' : ($vendor->balanceCents() ? 'Check booth payment' : 'Complete vendor forms');
-            $tasks[] = $this->task($action.' · '.$vendor->market->name, $vendor->privateUrl(), $urgent);
-        }
+        $ids = $dates->pluck('id');
+        $vendors = VendorAccount::where('maker_id', $maker->id)->whereIn('status', VendorAccount::ACTIVE)
+            ->whereIn('market_id', $ids)
+            ->get(['id', 'maker_id', 'market_id', 'status', 'accepted_at', 'hold_until', 'fee_cents', 'paid_cents', 'due_on', 'details'])
+            ->keyBy('market_id');
+        $calls = $this->applications->availableCalls($ids);
+        foreach ($dates as $event) {
+            $vendor = $vendors->get($event->id);
+            if ($vendor) {
+                $invite = $vendor->status === 'invited' && ! $vendor->accepted_at;
+                if (! $event->has_organizer || ($invite ? ! $event->starts_at->isFuture() : ! $vendor->outstanding())) {
+                    continue;
+                }
+                $action = $invite ? 'Review booth offer' : ($vendor->balanceCents() ? 'Check booth payment' : 'Complete vendor forms');
+                $deadline = null;
+                $note = null;
+                if (! $invite && $vendor->balanceCents()) {
+                    // A calendar due date is local to the event. A hold is a specific instant.
+                    if ($vendor->due_on) {
+                        $deadline = CarbonImmutable::parse($vendor->due_on->toDateString(), $event->timezone)->endOfDay();
+                        $note = 'Due '.$deadline->format('M j');
+                    }
+                    if ($vendor->hold_until && (! $deadline || $vendor->hold_until->lt($deadline))) {
+                        $deadline = $vendor->hold_until->toImmutable()->setTimezone($event->timezone);
+                        $note = 'Hold until '.$deadline->format('M j, g:i a T');
+                    }
+                }
+                $tasks[] = $this->eventTask($event, $action, $vendor->privateUrl(), $deadline, $note);
 
-        $dates->where('starts_at', '>', now())->whereNotIn('marketplace_markets.id', $vendors->select('market_id'))->orderBy('starts_at');
-        $roster = DB::table('marketplace_market_makers')->where('maker_id', $maker->id)->select('market_id');
-        $invite = (clone $dates)->whereIn('id', (clone $roster)->where('status', 'invited'))->first(['id', 'name']);
-        if ($invite) {
-            $tasks[] = $this->task('Review invitation · '.$invite->name, route('marketplace.public.maker.dashboard', ['id' => $maker->id, 'tab' => 'markets']).'#market-'.$invite->id);
-        }
-        $application = $dates->whereIn('marketplace_markets.id', $organizers)->whereNotIn('marketplace_markets.id', $roster->whereIn('status', ['invited', 'approved', 'applied']))
-            ->join('marketplace_maker_applications as a', 'a.market_id', '=', 'marketplace_markets.id')
-            ->join('marketplace_market_calls as call', 'call.market_id', '=', 'marketplace_markets.id')
-            ->where('a.maker_id', $maker->id)->where(fn ($q) => $q->whereIn('a.status', ['offered', 'revision'])
-            ->orWhere(fn ($q) => $q->where('a.status', 'draft')->where('call.mode', 'hosted')
-                ->where(fn ($q) => $q->whereNull('call.closes_at')->orWhere('call.closes_at', '>', now()))))
-            ->reorder()->orderByRaw('case when a.status = ? then 1 else 0 end', ['draft'])->orderBy('starts_at')
-            ->first(['marketplace_markets.id', 'name', 'a.status as application_status']);
-        if ($application) {
-            $action = match ($application->application_status) {
+                continue;
+            }
+            if (! $event->starts_at->isFuture()) {
+                continue;
+            }
+            if ($event->roster_status === 'invited') {
+                $url = route('marketplace.public.maker.dashboard', ['id' => $maker->id, 'tab' => 'markets']).'#market-'.$event->id;
+                $tasks[] = $this->eventTask($event, 'Review invitation', $url);
+
+                continue;
+            }
+            $call = $calls->get($event->id);
+            if (! $call || in_array($event->roster_status, ['approved', 'applied'], true)) {
+                continue;
+            }
+            $action = match ($event->application_status) {
                 'offered' => 'Review your offer',
                 'revision' => 'Update your application',
-                'draft' => 'Finish your application',
+                'draft' => $call->accepting($event) ? 'Finish your application' : null,
+                default => null,
             };
-            $tasks[] = $this->task($action.' · '.$application->name, route('marketplace.public.applications.apply', ['marketId' => $application->id, 'maker' => $maker->id]));
+            if ($action) {
+                // The public close time only governs new applications, not revisions or offers.
+                $deadline = $event->application_status === 'draft' ? $call->closes_at?->toImmutable()->setTimezone($event->timezone) : null;
+                $url = route('marketplace.public.applications.apply', ['marketId' => $event->id, 'maker' => $maker->id]);
+                $tasks[] = $this->eventTask($event, $action, $url, $deadline, $deadline ? 'Apply by '.$deadline->format('M j, g:i a T') : null)
+                    + ['button' => $event->application_status === 'offered' ? 'Review offer' : 'Continue application'];
+            }
         }
 
         return $tasks;
+    }
+
+    private function eventTask(Market $event, string $action, string $url, ?CarbonImmutable $deadline = null, ?string $note = null): array
+    {
+        $detail = $event->name.' · '.$event->starts_at->timezone($event->timezone)->format('D, M j');
+
+        return $this->task($action.' · '.$detail, $url, $deadline && $deadline->lte(now()->addDay())) + [
+            'title' => $action, 'detail' => $detail, 'starts' => $event->starts_at->timestamp,
+            'deadline' => $deadline?->timestamp, 'note' => $note,
+        ];
     }
 
     private function task(string $label, string $url, bool $urgent = false): array

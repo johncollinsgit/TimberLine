@@ -34,7 +34,7 @@ body.large #big{position:fixed;inset:0;background:white;width:100%;height:100%;z
 </style>
 </head>
 <body><main>
-<a href="/" aria-label="{{ $marketBrand::name() }} home">
+<a href="{{ $memberHome?->url ?? '/' }}" aria-label="{{ $marketBrand::name() }} home" data-member-home>
     @if($marketBrand::tent())
         @include('marketplace.partials.basket-wordmark', ['compactLogo' => true, 'logoClass' => 'brand'])
     @else

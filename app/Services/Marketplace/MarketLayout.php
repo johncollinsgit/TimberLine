@@ -21,10 +21,15 @@ class MarketLayout
 
     public function __construct(private MarketApplications $applications) {}
 
+    private function recordKey(int $marketId, string $kind): string
+    {
+        return Uuid::uuid5(Uuid::NAMESPACE_URL, 'mm:'.$kind.':'.$marketId)->toString();
+    }
+
     // All writers acquire the same market lock as the application, invitation and billing desks.
     private function record(int $marketId, string $kind): Operation
     {
-        $uuid = Uuid::uuid5(Uuid::NAMESPACE_URL, 'mm:'.$kind.':'.$marketId)->toString();
+        $uuid = $this->recordKey($marketId, $kind);
 
         return Operation::firstOrNew(['uuid' => $uuid, 'kind' => $kind, 'subject_id' => $marketId], ['status' => 'applied']);
     }
@@ -33,20 +38,60 @@ class MarketLayout
     public function roster(Market $market): Collection
     {
         $arrivals = $this->record($market->id, self::ARRIVALS)->payload ?? [];
-        $entries = DB::table('marketplace_market_makers as p')->join('marketplace_makers as m', 'p.maker_id', '=', 'm.id')
-            ->where('p.market_id', $market->id)->whereIn('p.status', ['approved', 'invited'])
-            ->get(['m.id', 'm.name', 'm.status as shop_status', 'p.booth', 'p.status', 'p.created_at'])
-            ->mapWithKeys(fn ($row) => ['m'.$row->id => [
-                'name' => $row->name, 'booth' => $row->booth, 'confirmed' => $row->status === 'approved' && $row->shop_status === 'approved',
-                'balance' => 0, 'forms' => 0, 'vendor_revision' => null, 'since' => $row->created_at,
-            ]]);
-
+        $shops = $this->participants([$market->id])->get(['m.id', 'm.name', 'm.status as shop_status', 'p.booth', 'p.status', 'p.created_at']);
         $vendors = VendorAccount::where('market_id', $market->id)->whereIn('status', VendorAccount::ACTIVE)->get();
+
+        return $this->mergeRoster($market, $shops, $vendors, $arrivals)->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE);
+    }
+
+    /** Already-authorized dates only. Keep vendor identities, contacts and ledgers off Home. */
+    public function homeCounts(Collection $dates): Collection
+    {
+        $ids = $dates->pluck('id');
+        $shops = $this->participants($ids->all())
+            ->get(['p.market_id', 'm.id', 'm.status as shop_status', 'p.booth', 'p.status', 'p.created_at'])->groupBy('market_id');
+        $vendors = VendorAccount::whereIn('market_id', $ids)->whereIn('status', VendorAccount::ACTIVE)
+            ->get(['market_id', 'id', 'maker_id', 'status', 'booth', 'accepted_at', 'details', 'fee_cents', 'paid_cents', 'due_on'])
+            ->groupBy('market_id');
+        $keys = $ids->mapWithKeys(fn ($id) => [$id => $this->recordKey($id, self::ARRIVALS)]);
+        $arrivals = Operation::where('kind', self::ARRIVALS)->whereIn('uuid', $keys->values())
+            ->get(['uuid', 'subject_id', 'payload'])->filter(fn ($row) => $row->uuid === $keys->get($row->subject_id))->keyBy('subject_id');
+
+        return $dates->mapWithKeys(function (Market $date) use ($shops, $vendors, $arrivals) {
+            $accounts = $vendors->get($date->id, collect());
+            $rows = $this->mergeRoster($date, $shops->get($date->id, collect()), $accounts, $arrivals->get($date->id)?->payload ?? []);
+            $confirmed = $rows->where('confirmed', true);
+            $unpaid = $accounts->filter(fn ($vendor) => $vendor->balanceCents() > 0);
+            $deadlines = $unpaid->map(fn ($vendor) => $vendor->due_on?->shiftTimezone($date->timezone)->endOfDay())->filter();
+
+            return [$date->id => [
+                'checkIn' => $confirmed->whereNull('arrived')->count(),
+                'booths' => $confirmed->filter(fn ($row) => blank($row['booth']))->count(),
+                'forms' => $rows->sum('forms'),
+                'unpaid' => $unpaid->count(),
+                'deadline' => $deadlines->min(),
+                'overdue' => $deadlines->filter(fn ($deadline) => $deadline->isPast())->count(),
+            ]];
+        });
+    }
+
+    private function participants(array $ids): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('marketplace_market_makers as p')->join('marketplace_makers as m', 'p.maker_id', '=', 'm.id')
+            ->whereIn('p.market_id', $ids)->whereIn('p.status', ['approved', 'invited']);
+    }
+
+    private function mergeRoster(Market $market, Collection $shops, Collection $vendors, array $arrivals): Collection
+    {
+        $entries = $shops->mapWithKeys(fn ($row) => ['m'.$row->id => [
+            'name' => $row->name ?? null, 'booth' => $row->booth, 'confirmed' => $row->status === 'approved' && $row->shop_status === 'approved',
+            'balance' => 0, 'forms' => 0, 'vendor_revision' => null, 'since' => $row->created_at,
+        ]]);
         foreach ($vendors as $vendor) {
             $key = $vendor->maker_id ? 'm'.$vendor->maker_id : 'v'.$vendor->id;
             $shop = $entries->get($key);
             $entries[$key] = [
-                'name' => $shop['name'] ?? $vendor->name, 'booth' => $vendor->booth ?? $shop['booth'] ?? null,
+                'name' => $shop['name'] ?? $vendor->name ?? null, 'booth' => $vendor->booth ?? $shop['booth'] ?? null,
                 'confirmed' => $vendor->status === 'confirmed' && (! $vendor->maker_id || ($shop['confirmed'] ?? false)),
                 'balance' => $vendor->balanceCents(), 'forms' => count(array_diff_key($vendor->outstanding(), ['balance' => true])),
                 'vendor_revision' => $vendor->revision, 'since' => (string) $vendor->accepted_at,
@@ -62,7 +107,7 @@ class MarketLayout
             $row['arrived'] = $row['confirmed'] && ($arrival['admission'] ?? null) === $admission ? $arrival['at'] : null;
 
             return $row;
-        })->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE);
+        });
     }
 
     public function plan(MarketCall $call, Collection $roster): array

@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
-use App\Models\Marketplace\MakerApplication;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\OrderLine;
@@ -18,9 +17,11 @@ use App\Services\Marketplace\MarketClaimSeries;
 use App\Services\Marketplace\MarketLayout;
 use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceBrand;
 use App\Services\Marketplace\MarketplaceMarkets;
 use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\MarketReminders;
+use App\Services\Marketplace\OrganizerHome;
 use App\Services\Marketplace\PaidMarketAttendance;
 use App\Services\Marketplace\TravelersRestManagers;
 use Illuminate\Http\Request;
@@ -173,7 +174,8 @@ class OrganizerController extends Controller
         if (! $owned->exists()) {
             return redirect()->route('marketplace.public.organizer.setup');
         }
-        $filters = $request->validate(['when' => 'nullable|in:upcoming,past', 'date' => 'nullable|integer|min:1', 'search' => 'nullable|string|max:160']);
+        $filters = $request->validate(['when' => 'nullable|in:upcoming,past', 'date' => 'nullable|integer|min:1', 'search' => 'nullable|string|max:160',
+            'tasks' => 'nullable|integer|min:1']);
         $past = ($filters['when'] ?? '') === 'past';
         $dates = Market::whereNull('superseded_by_market_id')->whereIn('id', $owned->select('market_id'))->where('ends_at', $past ? '<' : '>=', now());
         $page = null;
@@ -188,16 +190,33 @@ class OrganizerController extends Controller
                 ->whereHas('identity', fn ($identity) => $identity->where('active', true))->select('id', 'market_id', 'identity_id')])
             ->orderBy('starts_at', $past ? 'desc' : 'asc')->orderBy('id')->paginate(10, page: $page)->appends($request->only('when'));
         $selected = isset($target) ? $markets->firstWhere('id', $target->id) : $markets->first();
-        $attendance = $selected ? app(MarketLayout::class)->roster($selected) : collect();
         $openForReview = $selected && ! app(MarketNotices::class)->cancelled($selected)
             && $selected->starts_at->isFuture() && in_array($selected->status, ['draft', 'published'], true);
-        $submitted = $openForReview
-            ? MakerApplication::where('market_id', $selected->id)->where('status', 'submitted')->whereNotNull('submitted_at')
-                ->whereNotIn('maker_id', $identity->memberships()->where('active', true)->select('maker_id'))
-                ->get(['submission'])->reject(fn ($entry) => ($entry->submission['identity_id'] ?? null) === $identity->id)->count()
-            : 0;
-        $needsApplicationSetup = $openForReview && ! $submitted
-            && app(MarketApplications::class)->settings($selected->id)->mode === 'listing';
+        $dateFilter = isset($target) ? $target->id : null;
+        $organizerHome = null;
+        $countsUnavailable = false;
+        try {
+            $attendance = $selected ? app(MarketLayout::class)->roster($selected) : collect();
+            $submitted = $openForReview
+                ? app(MarketApplications::class)->reviewCounts($identity, collect([$selected->id]))->get($selected->id, 0) : 0;
+            $needsApplicationSetup = $openForReview && ! $submitted
+                && app(MarketApplications::class)->settings($selected->id)->mode === 'listing';
+        } catch (\Illuminate\Contracts\Encryption\DecryptException|\Illuminate\Database\QueryException $error) {
+            if ($past || ! MarketplaceBrand::basket()) {
+                throw $error;
+            }
+            report($error);
+            $countsUnavailable = true;
+            $attendance = collect();
+            $submitted = null;
+            $needsApplicationSetup = false;
+        }
+        if (! $countsUnavailable && ! $past && MarketplaceBrand::basket()) {
+            // A failed aggregate must not clear the queue or block the selected date's tools.
+            $organizerHome = rescue(fn () => app(OrganizerHome::class)->forOrganizer(
+                $identity, $dateFilter, (int) ($filters['tasks'] ?? 1)
+            ));
+        }
         $rosters = DB::table('marketplace_market_makers as participation')->join('marketplace_makers as maker', 'maker.id', '=', 'participation.maker_id')
             ->where('participation.market_id', $selected?->id)->where('maker.status', 'approved')
             ->whereIn('participation.status', ['approved', 'applied', 'invited'])
@@ -228,7 +247,8 @@ class OrganizerController extends Controller
         $shopperRsvps = $selected && $selected->status === 'published' && config('marketplace.market_reminders')
             ? $this->shopperRsvps($selected, $past) : null;
 
-        return response()->view('marketplace.organizer-dashboard', compact('identity', 'statements', 'unsettled', 'markets', 'selected', 'attendance', 'shopperRsvps', 'submitted', 'needsApplicationSetup', 'past', 'rosters', 'pickups', 'pickupIds', 'search', 'candidates', 'support', 'plusFeature'))
+        return response()->view('marketplace.organizer-dashboard', compact('identity', 'statements', 'unsettled', 'markets', 'selected', 'attendance', 'shopperRsvps', 'submitted', 'needsApplicationSetup', 'past', 'rosters', 'pickups', 'pickupIds', 'search', 'candidates', 'support', 'plusFeature',
+            'organizerHome', 'dateFilter', 'countsUnavailable'))
             ->header('Cache-Control', 'private, no-store');
     }
 

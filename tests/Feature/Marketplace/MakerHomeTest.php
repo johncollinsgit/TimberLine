@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Marketplace\ChannelVariant;
 use App\Models\Marketplace\EventPickupLine;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
@@ -13,14 +14,20 @@ use App\Models\Marketplace\Order;
 use App\Models\Marketplace\PickupAsk;
 use App\Models\Marketplace\PickupOffer;
 use App\Models\Marketplace\VendorAccount;
+use App\Services\Marketplace\ChannelAgreement;
 use App\Services\Marketplace\MakerConversations;
 use App\Services\Marketplace\MakerFollows;
 use App\Services\Marketplace\MakerHome;
+use App\Services\Marketplace\MakerStats;
 use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\MarketplaceHostedShopify;
+use App\Services\Marketplace\SellerLaunch;
+use Illuminate\Database\QueryException;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
@@ -279,4 +286,168 @@ it('opens an event packing list, a private composer and a guest storefront from 
         ->assertSee('visitor=1')->assertDontSee('Remove from Top 8')->assertDontSee('Add to Top 8')
         ->assertDontSee('Can you bring a pine candle?')->assertSessionHas('marketplace_identity', $owner->id);
     $this->get($url)->assertOk()->assertSee('Post an update');
+});
+
+describe('maker dashboard priorities', function () {
+    beforeEach(function () {
+        Http::preventStrayRequests();
+        config(['marketplace.basket_design_preview' => true]);
+        $this->owner = Identity::create(['email' => 'soap-owner@example.test', 'active' => true]);
+        $this->shop->memberships()->create(['identity_id' => $this->owner->id, 'active' => true, 'role' => 'owner']);
+        $this->withSession(['marketplace_identity' => $this->owner->id]);
+        $this->url = 'https://makers.test/maker/'.$this->shop->id;
+    });
+
+    it('packs a later confirmed date, skipping canceled dates and unrelated sellers with the same venue', function () {
+        $this->market->makers()->attach($this->shop->id, ['status' => 'approved']);
+        $dates = [];
+        foreach (['closed', 'replaced', 'unrelated', 'later'] as $day => $slug) {
+            $date = $this->market->replicate();
+            $date->fill(['slug' => $slug, 'name' => ucfirst($slug).' fair', 'starts_at' => now()->addDays($day + 1),
+                'ends_at' => now()->addDays($day + 1)->addHours(4)])->save();
+            $dates[$slug] = $date;
+            $date->makers()->attach($slug === 'unrelated' ? 999 : $this->shop->id, ['status' => 'approved', 'booth' => 'C7']);
+            $order = ($this->order)();
+            foreach (['Bar', 'Dish'] as $item) {
+                $line = ($this->line)($order, ['title' => ucfirst($slug).' '.$item, 'maker_id' => $slug === 'unrelated' ? 999 : $this->shop->id]);
+                EventPickupLine::create(['order_line_id' => $line->id, 'market_id' => $date->id, 'organizer_assignment_id' => 1,
+                    'organizer_identity_id' => 1, 'status' => 'reserved', 'terms' => [], 'reminder_at' => now(), 'resolve_at' => now()->addWeek()]);
+            }
+        }
+        $dates['replaced']->update(['superseded_by_market_id' => $dates['later']->id]);
+        $closed = $dates['closed']->id;
+        app(MarketNotices::class)->save('market:'.$closed, $closed, ['notice_text' => 'Storm', 'notice_type' => 'cancelled'], false);
+
+        $home = $this->get($this->url)->assertOk()->assertSee('1 pickup to pack')->assertSee('Later fair · Booth C7')
+            ->assertDontSee('Closed fair')->assertDontSee('Replaced fair')->assertDontSee('Unrelated fair')->viewData('home');
+        expect($home['next']['url'])->toBe($this->url.'?tab=orders&pack='.$dates['later']->id);
+        expect($home['orders'])->toBe(1);
+        $this->get($home['next']['url'])->assertOk()->assertSee('Later Bar')->assertSee('Later Dish')
+            ->assertDontSee('Unrelated Bar')->assertDontSee('Closed Bar');
+        $this->get($this->url.'?tab=orders&pack='.$closed)->assertOk()->assertDontSee('Closed Bar');
+        $this->get($this->url.'?tab=orders&open=1')->assertOk()->assertSee('Later Dish')
+            ->assertDontSee('Closed Bar')->assertDontSee('Replaced Bar');
+    });
+
+    it('sorts real deadlines across dates, omits canceled work, and drops a closed application', function () {
+        $host = Identity::create(['email' => 'organizer@example.test', 'active' => true]);
+        $entries = [];
+        foreach (['canceled', 'first', 'soonest'] as $day => $slug) {
+            $date = $this->market->replicate();
+            $date->fill(['slug' => $slug, 'name' => ucfirst($slug).' fair', 'starts_at' => now()->addDays($day + 5),
+                'ends_at' => now()->addDays($day + 5)->addHours(4)])->save();
+            MarketOrganizer::create(['identity_id' => $host->id, 'market_id' => $date->id, 'requested_name' => 'Market', 'status' => 'approved']);
+            $entries[$slug] = MarketCall::create(['market_id' => $date->id, 'owner_id' => $host->id, 'revision' => 1,
+                'mode' => 'hosted', 'closes_at' => now()->addHours([1, 36, 2][$day]), 'details' => []]);
+            MakerApplication::create(['id' => MakerApplication::keyFor($date->id, $this->shop->id),
+                'market_id' => $date->id, 'maker_id' => $this->shop->id, 'revision' => 1, 'status' => 'draft', 'submission' => []]);
+        }
+        $canceled = $entries['canceled']->market_id;
+        app(MarketNotices::class)->save('market:'.$canceled, $canceled, ['notice_text' => 'Storm', 'notice_type' => 'cancelled'], false);
+        $home = $this->get($this->url)->assertOk()->assertSee('Apply by Dec 11, 10:00 pm EST')
+            ->assertSeeInOrder(['Soonest fair', 'First fair'])->assertDontSee('Canceled fair')->viewData('home');
+        expect($home['next']['url'])->toEndWith('/markets/'.$entries['soonest']->market_id.'/apply?maker='.$this->shop->id);
+        $this->get($home['next']['url'])->assertOk()->assertSee('Soonest fair');
+        $entries['soonest']->update(['closes_at' => now()->subMinute()]);
+        $this->get($this->url)->assertOk()->assertSee('First fair')->assertDontSee('Soonest fair');
+    });
+
+    it('takes a new shop to the first product, then the saved draft photo without showing live metrics', function () {
+        $this->shop->update(['status' => 'pending']);
+        $home = $this->get($this->url)->assertOk()->assertSee('Add your first product')->assertSee('Import from Shopify')
+            ->assertSee('Private')->assertDontSee('Net sales')->assertDontSee('Last 7 days')->viewData('home');
+        expect($home['next']['url'])->toBe($this->url.'?tab=products&new=1#new-product');
+        $this->get($home['next']['url'])->assertOk()->assertSee('listing-photos-new-upload');
+        $listing = $this->shop->listings()->create(['status' => 'draft', 'title' => 'Hand soap', 'slug' => 'hand-soap',
+            'category' => 'Soap', 'description' => 'Olive oil', 'images' => [], 'price_cents' => 600, 'shipping' => false]);
+        $home = $this->get($this->url)->assertOk()->assertSee('Add a product photo')->assertSee('Hand soap')->viewData('home');
+        expect($home['next']['url'])->toBe($this->url.'?tab=products&detail=product-'.$listing->id.'#edit-product-'.$listing->id);
+        $editor = $this->get(Str::before($home['next']['url'], '#'))->assertOk();
+        expect($editor->getContent())->toMatch('/id="edit-product-'.$listing->id.'"\s+open/');
+        $listing->update(['images' => ['https://example.test/photo.jpg']]);
+        $this->get($this->url)->assertOk()->assertDontSee('Add a product photo')->assertSee('Finish shop setup');
+    });
+
+    it('resumes private Shopify selection only for its current owner, and clears it when disconnected', function () {
+        $this->shop->update(['status' => 'pending']);
+        $launch = app(SellerLaunch::class);
+        $launch->save($this->shop, $launch->revision([]), $this->owner->id, 'path', fn () => ['path' => 'shopify']);
+        $this->get($this->url)->assertOk()->assertSee('Connect Shopify')->assertSee($this->url.'/shopify/setup');
+        $domain = 'creek-soap.myshopify.com';
+        $receipt = ChannelAgreement::accept($this->shop, $this->owner->id, $domain, ['agreement_store' => $domain,
+            'agreement_digest' => ChannelAgreement::digest(), 'data_agreement' => '1'], [], true);
+        $store = Operation::create(['kind' => 'mm_direct_store_install', 'subject_id' => $this->shop->id, 'status' => 'preview',
+            'uuid' => Str::uuid(), 'payload' => [...$receipt, 'domain' => $domain, 'private_preview' => true,
+                'maker_id' => $this->shop->id, 'owner_id' => $this->owner->id, 'installed_at' => now()->timestamp]]);
+        ChannelVariant::create(['maker_id' => $this->shop->id, 'channel_installation_id' => $store->id, 'shop_domain' => $domain,
+            'product_id' => '100', 'variant_id' => '101', 'title' => 'Organic soap', 'visible' => false, 'checked_at' => now(),
+            'snapshot' => ['price_cents' => 600, 'option' => 'Rose', 'available' => true,
+                'seller_reference' => ChannelVariant::sealedReference(['sellableOnlineQuantity' => 4])]]);
+        $picker = $this->url.'/bring?store='.$store->id;
+        $store->update(['payload' => [...$store->payload, 'catalog_pending' => true]]);
+        $this->get($this->url)->assertOk()->assertSee('Check connection')->assertDontSee($picker);
+        $store->update(['payload' => [...$store->payload, 'catalog_pending' => false]]);
+        $this->get($this->url)->assertOk()->assertSee('Choose your Shopify products')->assertSee($picker)->assertDontSee($domain);
+        $pickerPage = $this->get($picker)->assertOk()->assertSee('Organic soap');
+        $this->postJson($this->url.'/bring/save', ['initial_store' => $store->id, 'selected' => ['101'],
+            'revision' => $pickerPage->viewData('revision')])->assertOk();
+        $home = $this->get($this->url)->assertOk()->assertSee('Review your Shopify products')->viewData('home');
+        expect($home['next']['url'])->toBe($picker.'&review=1');
+        $this->get($home['next']['url'])->assertOk()->assertSee('Organic soap');
+        $other = Identity::create(['email' => 'co-owner@example.test', 'active' => true]);
+        $this->shop->memberships()->create(['identity_id' => $other->id, 'role' => 'owner', 'active' => true]);
+        $this->withSession(['marketplace_identity' => $other->id])->get($this->url)->assertOk()->assertDontSee($picker)->assertDontSee($domain);
+        $store->update(['status' => 'revoked']);
+        $this->withSession(['marketplace_identity' => $this->owner->id])->get($this->url)->assertOk()
+            ->assertDontSee($picker)->assertSee('Connect Shopify');
+    });
+
+    it('excludes blocked conversations from the reply count and preview', function () {
+        $buyer = Identity::create(['email' => 'guest@example.test', 'active' => true]);
+        app(MakerFollows::class)->follow($buyer, $this->shop);
+        app(MakerConversations::class)->send($buyer->id, $this->shop->id, false, ['request_id' => (string) Str::uuid(), 'body' => 'Can I get lavender?']);
+        $this->get($this->url)->assertOk()->assertSee('Can I get lavender?');
+        DB::table('marketplace_friendships')->insert(['actor_kind' => 'person', 'low_id' => $this->owner->id,
+            'high_id' => $buyer->id, 'high_blocked' => true]);
+        $this->get($this->url)->assertOk()->assertDontSee('Can I get lavender?')->assertDontSee('awaiting a reply');
+    });
+
+    it('offers a retry instead of a false zero when activity cannot load', function () {
+        Exceptions::fake();
+        $this->mock(MakerStats::class)->shouldReceive('weeklySummary')->once()
+            ->andThrow(new QueryException('sqlite', 'select 1', [], new RuntimeException('Activity unavailable')));
+        $this->get($this->url)->assertOk()->assertSee('Try again')->assertSee($this->url)
+            ->assertDontSee('$0.00')->assertDontSee('Find your next market');
+        Exceptions::assertReported(QueryException::class);
+    });
+
+    it('keeps a constant query count across one, twelve and fifty market dates', function () {
+        $counts = [];
+        foreach (range(1, 50) as $index) {
+            $date = $this->market->replicate();
+            $date->fill(['slug' => 'market-'.$index, 'starts_at' => now()->addDays($index),
+                'ends_at' => now()->addDays($index)->addHours(4)])->save();
+            $date->makers()->attach($this->shop->id, ['status' => 'approved']);
+            if (! in_array($index, [1, 12, 50], true)) {
+                continue;
+            }
+            $this->get($this->url)->assertOk();
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $start = hrtime(true);
+            try {
+                $home = $this->get($this->url)->assertOk()->viewData('home');
+                $elapsed = (hrtime(true) - $start) / 1000000;
+                expect($home['attending'])->toHaveCount($index);
+                $counts[$index] = count(DB::getQueryLog());
+                if (getenv('MAKER_HOME_PROFILE')) {
+                    fwrite(STDERR, sprintf("%d dates, %d queries, %.1f ms\n", $index, $counts[$index], $elapsed));
+                }
+            } finally {
+                DB::disableQueryLog();
+                DB::flushQueryLog();
+            }
+        }
+        expect(array_unique($counts))->toHaveCount(1);
+    });
 });

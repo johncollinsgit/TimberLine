@@ -87,7 +87,19 @@ it('keeps the selected TR market date when moving among organizer tools', functi
     $this->get($dashboard)->assertOk()->assertSee($desk);
     $this->get($tools.'/messages')->assertOk()->assertSee($dashboard)->assertSeeText($this->market->fresh()->dateLabel());
     $this->get($tools.'/closeout')->assertOk()->assertSee($dashboard);
-    $this->get($tools.'/vendors')->assertOk()->assertSee($dashboard)->assertDontSee('href="'.$this->public.'/organizer"', false);
+    // Global Home combines all dates. Only the event tools must retain the selected date.
+    $vendors = $this->get($tools.'/vendors')->assertOk()->assertSee($dashboard);
+    $document = new DOMDocument;
+    $document->loadHTML($vendors->getContent(), LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+    $xpath = new DOMXPath($document);
+    expect($xpath->query('//a[@data-desk="dashboard" and @href="'.$dashboard.'"]')->length)->toBeGreaterThan(0)
+        ->and($xpath->query('//a[@data-member-home and @href="'.$this->public.'/organizer"]')->length)->toBeGreaterThan(0);
+    foreach ($xpath->query('//a[@href and not(@data-member-home)]') as $link) {
+        $href = $link->getAttribute('href');
+        if (parse_url($href, PHP_URL_PATH) === '/organizer') {
+            expect($href)->toBe($dashboard);
+        }
+    }
     $this->travel(9)->days();
     $this->get($tools.'/messages')->assertOk()->assertSee($dashboard.'&when=past');
     $this->get($tools.'/closeout')->assertOk()->assertSee($dashboard.'&when=past');

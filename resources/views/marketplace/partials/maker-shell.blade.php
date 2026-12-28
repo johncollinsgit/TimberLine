@@ -1,7 +1,9 @@
 @php
     $base = route('marketplace.public.maker.dashboard', $maker->id);
+    $memberHome = \App\Services\Marketplace\MemberHome::current();
+    $homeHref = $memberHome?->url ?? $base;
     $links = [
-        'home' => ['Home', $base],
+        'home' => ['Home', $homeHref],
         'orders' => ['Orders', $base.'?tab=orders'],
         'markets' => ['Markets', $base.'?tab=markets'],
         'audience' => ['Inbox', route('marketplace.public.maker.audience', $maker->id)],
@@ -14,28 +16,34 @@
         : $errors->all();
 @endphp
 <header class="mh-head">
-    <div class="mh-bar">
-        <a class="mh-brand" href="{{ $base }}">
+    <div class="mh-bar{{ $memberHome ? ' mh-member-bar' : '' }}">
+        <a class="mh-brand" href="{{ $homeHref }}" data-member-home aria-label="{{ $marketBrand::spoken().' home' }}">
             @if($basketPreview ?? false)
                 @include('marketplace.partials.basket-wordmark')
             @else
                 <img src="/images/marketplace/markets-makers-wordmark.png?v=tent" width="800" height="270" alt="Markets &amp; Makers">
             @endif
         </a>
-        <a class="mh-switch" href="{{ route('marketplace.public.maker.switch') }}" aria-label="Switch shop, {{ $maker->name }}">
-            @include('marketplace.partials.craft-avatar')
-            <strong>{{ $maker->name }}</strong>
-
-        </a>
+        @if($memberHome)
+            <a class="mh-switch" data-home-switch href="{{ route('marketplace.public.account.home') }}" aria-label="Switch role or shop, Home is {{ $memberHome->label }}">
+                @include('marketplace.partials.craft-avatar')
+                <span><strong>{{ $maker->name }}</strong><small>Switch</small></span>
+            </a>
+        @endif
         <nav class="mh-tabs" aria-label="Maker workspace">
             @foreach($links as $key => [$label, $url])
-                <a href="{{ $url }}" @if($key === 'audience') data-shop-inbox @endif @if($section === $key) aria-current="page" @endif>
+                <a href="{{ $url }}" @if($key === 'home') data-member-home @elseif($key === 'audience') data-shop-inbox @endif @if($section === $key && ($key !== 'home' || $base === $homeHref)) aria-current="page" @endif>
                     @include('marketplace.partials.maker-glyph', ['glyph'=>$key])
                     {{ $label }}
                     @if($key === 'audience' && ($noticeCounts->shop_chats ?? 0))<span aria-label="{{ $noticeCounts->shop_chats }} unread {{ Str::plural('message', $noticeCounts->shop_chats) }}">{{ $noticeCounts->shop_chats > 99 ? '99+' : $noticeCounts->shop_chats }}</span>@endif
                 </a>
             @endforeach
         </nav>
+        @if($memberHome)
+            <a class="mh-community" data-home-community href="{{ route('marketplace.public.stories') }}">
+                @include('marketplace.partials.maker-glyph', ['glyph' => 'customers']) Community
+            </a>
+        @endif
         @include('marketplace.partials.notification-bell', ['badgeShop' => $maker->id])
     </div>
 </header>

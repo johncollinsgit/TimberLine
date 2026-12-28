@@ -60,7 +60,7 @@ class MarketMessagesController extends Controller
 
     private function cursor(array $room, string $key): string
     {
-        return Uuid::uuid5(Uuid::NAMESPACE_URL, 'mm:read:'.$room['market']->id.':'.$key.':'.$room['identity']->id)->toString();
+        return MarketAudience::readKey($room['market']->id, $key, $room['identity']->id);
     }
 
     public function index(Request $request, int $marketId)

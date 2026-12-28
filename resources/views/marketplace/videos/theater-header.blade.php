@@ -1,10 +1,14 @@
+@php
+    $memberHome = \App\Services\Marketplace\MemberHome::current();
+    $homeHref = $memberHome?->url ?? route('marketplace.public.home');
+@endphp
 <header class="cinema-bar">
     @include('marketplace.partials.mobile-navigation', ['marketRoot' => rtrim(route('marketplace.public.home'), '/'), 'theater' => true])
     <div class="cinema-brand">
         @if($backToWatch ?? false)
             <a class="cinema-round" href="{{ $noticeBack ?? route('marketplace.public.watch') }}" aria-label="{{ !empty($noticeBack) ? 'Back to notifications' : 'Back to Watch' }}" @if($basketPreview ?? false) data-watch-back @endif>@include('marketplace.videos.theater-icon', ['icon' => 'back'])</a>
         @endif
-        <a href="{{ route('marketplace.public.home') }}" aria-label="{{ $marketBrand::spoken().' home' }}">
+        <a href="{{ $homeHref }}" aria-label="{{ $marketBrand::spoken().' home' }}" data-member-home>
             @if($basketPreview ?? false)
                 @include('marketplace.partials.basket-wordmark', ['onDark' => true, 'inClips' => false])
             @else
@@ -44,6 +48,9 @@
             <div class="cinema-drawer">
                 @include('marketplace.videos.library')
                 <nav aria-label="Browse videos" class="cinema-browse">
+                    @if($memberHome?->canSwitch())
+                        <a data-home-switch href="{{ route('marketplace.public.account.home') }}">Switch · {{ $memberHome->label }}</a>
+                    @endif
                     @if($backToWatch ?? false)<a href="{{ route('marketplace.public.watch') }}">Watch</a>@endif
                     <a href="{{ route('marketplace.public.watch', ['format'=>'long']) }}">Long videos</a>
                     @if($backToWatch ?? false)

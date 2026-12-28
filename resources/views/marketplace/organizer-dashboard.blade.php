@@ -5,16 +5,31 @@
 <div class="page-shell event-desk{{ ($basketPreview ?? false) ? ' mb-organizer' : '' }}">
     @if($basketPreview ?? false)
         <div class="desk-line mb-desk-title">
-            <div><span class="mb-desk-label">Organizer workspace</span><h1>Market day</h1></div>
-            <a class="button compact" href="{{ route('marketplace.public.organizer.setup', ['action' => 'propose']) }}">
-                @include('marketplace.partials.maker-glyph', ['glyph' => 'plus']) Add date
-            </a>
+            <div>
+                <span class="mb-desk-label">Organizer workspace</span>
+                <h1>{{ $past ? 'Past events' : ($dateFilter ? 'This event' : 'All events') }}</h1>
+            </div>
+            <div class="mb-date-filter">
+                @if($dateFilter || $past)
+                    <a class="mb-date-all" data-organizer-all href="{{ route('marketplace.public.organizer.dashboard') }}">All events</a>
+                @endif
+                @if($selected)
+                    <button type="button" class="button compact secondary" popovertarget="mb-choose-date">
+                        Change date @include('marketplace.partials.maker-glyph', ['glyph' => 'down'])
+                    </button>
+                @else
+                    <a class="button compact" href="{{ route('marketplace.public.organizer.setup', ['action' => 'propose']) }}">
+                        @include('marketplace.partials.maker-glyph', ['glyph' => 'plus']) Add a date
+                    </a>
+                @endif
+            </div>
         </div>
     @else
     <div class="desk-line"><h1>Market dashboard</h1><a class="button compact secondary" href="{{ route('marketplace.public.organizer.setup', ['action' => 'propose']) }}">Add date</a></div>
     @endif
     @if(($basketPreview ?? false) && $selected)
         <section popover id="mb-choose-date" class="mb-desk-panel" aria-labelledby="mb-date-title">
+            @php $markets->fragment('mb-choose-date'); @endphp
             <div class="desk-line">
                 <h2 id="mb-date-title">Choose a date</h2>
                 <button type="button" class="button compact secondary" popovertarget="mb-choose-date" popovertargetaction="hide">Close</button>
@@ -23,6 +38,9 @@
     <nav class="desk-tabs" aria-label="Your market dates">
         <a href="{{ route('marketplace.public.organizer.dashboard') }}" @unless($past) aria-current="page" @endunless>Upcoming dates</a>
         <a href="{{ route('marketplace.public.organizer.dashboard', ['when' => 'past']) }}" @if($past) aria-current="page" @endif>Past dates</a>
+        @if(($basketPreview ?? false) && $selected)
+            <a href="{{ route('marketplace.public.organizer.setup', ['action' => 'propose']) }}">Add a date</a>
+        @endif
         @unless(($basketPreview ?? false) && $selected)
             <a href="{{ route('marketplace.public.account') }}">Your account</a>
             <a href="{{ route('marketplace.public.plus.preferences') }}">Text alerts</a>
@@ -31,7 +49,7 @@
     @if($markets->total() > 1 || (($basketPreview ?? false) && $selected))
         <nav class="desk-dates" aria-label="Choose a date">
             @foreach($markets as $option)
-                <a href="{{ route('marketplace.public.organizer.dashboard', ['date' => $option->id, 'when' => $past ? 'past' : null]) }}" @if($option->is($selected)) aria-current="page" @endif>
+                <a href="{{ route('marketplace.public.organizer.dashboard', ['date' => $option->id, 'when' => $past ? 'past' : null]) }}" @if($option->is($selected) && ($dateFilter || $past || !($basketPreview ?? false))) aria-current="page" @endif>
                     <strong>{{ $option->starts_at->timezone($option->timezone)->format('D, M j · g:i a') }}</strong><span>{{ $option->name }}</span>
                 </a>
             @endforeach
@@ -41,6 +59,14 @@
     @endif
     @if(($basketPreview ?? false) && $selected)
         </section>
+        @if($markets->hasPages())
+            <script>
+                if (location.hash === '#mb-choose-date') document.getElementById('mb-choose-date').showPopover?.();
+            </script>
+        @endif
+    @endif
+    @if(($basketPreview ?? false) && !$past)
+        @include('marketplace.partials.organizer-home')
     @endif
     @if($selected)
         @php
@@ -66,7 +92,7 @@
             $open = $available && $program?->active && $designated;
             $manager = $program ? $designated : ($market->organizers->count() === 1 ? $market->organizers->first() : null);
         @endphp
-        <article>
+        <article id="market-tools">
             @if($basketPreview ?? false)
                 @include('marketplace.partials.basket-organizer-event')
                 <section popover id="mb-date-tools" class="mb-desk-panel" aria-labelledby="mb-tools-title">
@@ -100,7 +126,7 @@
                         <a href="{{ route('marketplace.public.organizer.cancel', $market->id) }}">Review cancellation</a>
                     @endif
                 @endif
-                @if(($basketPreview ?? false) && $submitted && !$market->hasCancellationNotice && $market->status === 'published' && !$market->superseded_by_market_id)
+                @if(($basketPreview ?? false) && !$past && !$market->hasCancellationNotice && $market->status === 'published' && !$market->superseded_by_market_id)
                     <a href="{{ route('marketplace.public.organizer.story', $market->id) }}">{{ $past ? 'Write a recap' : 'Share a market story' }}</a>
                 @endif
                 @if($market->status === 'published' && $market->source?->venue_slug === \App\Services\Marketplace\TravelersRest::VENUE)
@@ -218,7 +244,7 @@
             </section>
             @include('marketplace.partials.organizer-panels')
         </article>
-    @else
+    @elseif(!($basketPreview ?? false) || $past)
         <div class="craft-empty"><h2>{{ $past ? 'No past dates' : 'No upcoming dates' }}</h2>
             <a class="text-link" href="{{ route('marketplace.public.organizer.setup') }}">View your organizer requests</a>
         </div>

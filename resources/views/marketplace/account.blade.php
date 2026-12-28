@@ -240,13 +240,12 @@
                     <button type="submit" class="button">Save profile</button>
                 </form>
             </details>
-            <details class="shopper-switch"><summary id="workspace-switch">Switch workspace</summary>
-            <nav class="role-picker" aria-labelledby="workspace-switch">
-                <a href="{{ route('marketplace.public.account') }}" aria-current="page">Shopper account</a>
+            <a href="{{ route('marketplace.public.account.home') }}">Switch workspace <small>Home · {{ $memberHome->label }}</small></a>
+            <nav class="role-picker" aria-label="Workspace links">
+                <a href="{{ route('marketplace.public.stories') }}">Shopper community</a>
                 <a href="{{ $makerHome }}">{{ $shops->isEmpty() ? 'Set up a maker shop' : 'Maker workspace' }}</a>
                 <a href="{{ route($organizes ? 'marketplace.public.organizer.dashboard' : 'marketplace.public.organizer.setup') }}">{{ $organizes ? 'Organizer workspace' : 'Set up a market' }}</a>
             </nav>
-            </details>
             <a href="{{ route('marketplace.public.social.hub') }}#preferences">Customize public profile</a>
             <a href="{{ route('marketplace.public.plus.preferences') }}">Text alerts, emails &amp; saved markets</a>
             <a href="{{ route('marketplace.public.account.security') }}">Sign-in security <small>Password and authenticator</small></a>

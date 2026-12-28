@@ -47,6 +47,17 @@ class MarketApplications
         return MarketCall::find($marketId) ?? new MarketCall(['market_id' => $marketId, 'mode' => 'listing', 'revision' => 0, 'details' => []]);
     }
 
+    /** Only upcoming, editable dates supplied by the organizer dashboard. */
+    public function reviewCounts(Identity $identity, Collection $marketIds): Collection
+    {
+        // Submission ownership is encrypted and survives a change of shop membership.
+        return MakerApplication::whereIn('market_id', $marketIds)->where('status', 'submitted')->whereNotNull('submitted_at')
+            ->whereNotIn('maker_id', $identity->memberships()->where('active', true)->select('maker_id'))
+            ->select(['market_id', 'submission'])->cursor()
+            ->reject(fn ($entry) => ($entry->submission['identity_id'] ?? null) === $identity->id)
+            ->countBy('market_id')->collect();
+    }
+
     public function requireScheduledDate(Market $market): void
     {
         if (app(MarketNotices::class)->cancelled($market)) {
@@ -283,7 +294,7 @@ class MarketApplications
 
     public function checkEvent(MakerApplication $entry, Market $market): void
     {
-        abort_unless($entry->submission['event'] === $this->eventDetails($market), 409,
+        abort_unless(($entry->submission['event'] ?? null) === $this->eventDetails($market), 409,
             'The event details changed. Ask for a revision so the maker can agree to the new date or location.');
     }
 

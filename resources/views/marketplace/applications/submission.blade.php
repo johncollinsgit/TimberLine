@@ -1,5 +1,5 @@
-<p><strong>{{ $response['category'] }}</strong></p>
-<p class="call-note">{{ $response['statement'] }}</p>
+@if(filled($response['category'] ?? null))<p><strong>{{ $response['category'] }}</strong></p>@endif
+@if(filled($response['statement'] ?? null))<p class="call-note">{{ $response['statement'] }}</p>@endif
 @if($response['portfolio'] ?? null)<a class="text-link" target="_blank" rel="nofollow noopener noreferrer" href="{{ $response['portfolio'] }}">Portfolio on {{ parse_url($response['portfolio'], PHP_URL_HOST) }}</a>@endif
 @if(($response['photos'] ?? []) && $shop->status === 'approved')
     @php
@@ -21,12 +21,14 @@
     </div>
 @endif
 @if($response['booth_needs'] ?? null)<p><strong>Booth needs</strong><br>{{ $response['booth_needs'] }}</p>@endif
-@if($response['question'] ?? null)<p><strong>{{ $response['question'] }}</strong><br>{{ $response['answer'] }}</p>@endif
+@if($response['question'] ?? null)<p><strong>{{ $response['question'] }}</strong><br>{{ $response['answer'] ?? 'No answer' }}</p>@endif
 @foreach([...($response['responses'] ?? []), ...($response['custom'] ?? [])] as $item)
     @if(filled($item['value'] ?? null))
         <p class="call-note"><strong>{{ $item['label'] }}</strong><br>{{ $item['value'] }}</p>
     @endif
 @endforeach
-<p>Agreed for {{ \Illuminate\Support\Carbon::createFromTimestamp($response['event'][0], $response['event'][2])->format('M j, Y · g:i a T') }} · {{ $response['event'][3] }}</p>
+@if(isset($response['event'][0], $response['event'][2], $response['event'][3]))
+    <p>Agreed for {{ \Illuminate\Support\Carbon::createFromTimestamp($response['event'][0], $response['event'][2])->format('M j, Y · g:i a T') }} · {{ $response['event'][3] }}</p>
+@endif
 @if($response['fee'] ?? null)<p>Booth fee · {{ $response['fee'] }}</p>@endif
 @if($response['terms'] ?? null)<p class="call-note">{{ $response['terms'] }}</p>@endif

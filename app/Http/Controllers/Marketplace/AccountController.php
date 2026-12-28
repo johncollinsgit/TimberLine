@@ -9,12 +9,12 @@ use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\LoginLink;
 use App\Models\Marketplace\Maker;
-use App\Models\Marketplace\MarketOrganizer;
 use App\Models\Marketplace\Order;
 use App\Services\Marketplace\CustomerOrders;
 use App\Services\Marketplace\MakerWorkspaces;
 use App\Services\Marketplace\MarketPassport;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MemberHome;
 use App\Services\Marketplace\MemberSession;
 use App\Services\Marketplace\OrderFeedback;
 use App\Services\Marketplace\OrderSupportReceipt;
@@ -109,12 +109,13 @@ class AccountController extends Controller
             && ($favorites = MemberSession::favoritesReturn($intent['return_to'] ?? null))) {
             return $favorites;
         }
-        $shops = $identity ? $workspaces->owned($identity) : collect();
-        $makerHome = $identity ? $workspaces->home($identity, $shops) : null;
+        $memberHome = $identity ? new MemberHome($request, $identity) : null;
+        $shops = $memberHome?->shops ?? collect();
+        $makerHome = $memberHome ? $workspaces->home($shops, $memberHome->shop) : null;
         if ($identity && $joining && $role === 'maker') {
             return redirect()->to($makerHome);
         }
-        $organizes = $identity && MarketOrganizer::where('identity_id', $identity->id)->where('status', 'approved')->exists();
+        $organizes = $memberHome?->organizes ?? false;
         $profile = $identity ? DB::table('marketplace_customer_profiles')->where('identity_id', $identity->id)
             ->select('town', 'bio', 'interests')->selectRaw('photo is not null as has_photo')->first() : null;
         $followed = $identity ? Maker::where('status', 'approved')
@@ -127,7 +128,7 @@ class AccountController extends Controller
         $interests = $categories->only(json_decode($profile?->interests ?? '[]', true));
         $passport = $identity ? app(MarketPassport::class)->forMember($identity) : null;
 
-        return response()->view('marketplace.account', compact('identity', 'activity', 'categories', 'interests', 'joining', 'role', 'joinPath', 'shops', 'makerHome', 'organizes', 'profile', 'followed', 'followedVenues', 'followMaker', 'returnItem', 'pendingProvider', 'passport', 'resumingPayouts', 'makerClaim'))->header('Cache-Control', 'private, no-store');
+        return response()->view('marketplace.account', compact('identity', 'activity', 'categories', 'interests', 'joining', 'role', 'joinPath', 'shops', 'memberHome', 'makerHome', 'organizes', 'profile', 'followed', 'followedVenues', 'followMaker', 'returnItem', 'pendingProvider', 'passport', 'resumingPayouts', 'makerClaim'))->header('Cache-Control', 'private, no-store');
     }
 
     public function sendForPath(Request $request, string $path)
@@ -278,7 +279,7 @@ class AccountController extends Controller
             ...MemberSession::makerClaimIntent($request->only('role', 'claim_maker')),
             ...MemberSession::organizerIntent($request->only('role', 'claim_market', 'action')),
             ...MemberSession::shopperIntent($request->only(MemberSession::SHOPPER_DESTINATIONS)),
-            'role' => $request->boolean('returning') ? $identity->returningRole() : $this->role($request), 'maker' => $this->returnMaker($request)?->slug, 'follow_id' => $this->requestedFollow($request, $token)?->id, 'security' => $request->boolean('security'),
+            'role' => $request->boolean('returning') ? null : $this->role($request), 'maker' => $this->returnMaker($request)?->slug, 'follow_id' => $this->requestedFollow($request, $token)?->id, 'security' => $request->boolean('security'),
         ]);
     }
 

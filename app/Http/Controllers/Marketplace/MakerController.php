@@ -217,7 +217,7 @@ class MakerController extends Controller
 
         // The daily view never loads listing forms, rate schedules or order history.
         $data = match ($tab) {
-            'home' => ['home' => $daily->forMaker($maker)],
+            'home' => ['home' => $daily->dashboard($maker, $request)],
             'booth-fees' => app(MakerSalesDirectory::class)->desk($maker, $access->identity($request)),
             'customers' => ['customers' => app(MakerSalesDirectory::class)->customers($maker)],
             'products' => [
@@ -254,7 +254,7 @@ class MakerController extends Controller
             $data['payoutSetupAction'] = app(MakerStripeOnboarding::class)->setupAction($maker, $access->identity($request));
         }
         if (isset($data['lines'])) {
-            $data['packingTotals'] = $request->integer('pack') > 0 && $data['lines']->onFirstPage()
+            $data['packingTotals'] = $request->integer('pack') > 0 && $data['lines']->onFirstPage() && $data['lines']->isNotEmpty()
                 ? app(EventPacking::class)->totals($maker, $request->integer('pack')) : collect();
             $data['namePickups'] = $request->attributes->has('studio_maker') ? [] : app(OrderCorrespondence::class)->namePickupLines($data['lines']);
         }

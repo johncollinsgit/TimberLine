@@ -43,7 +43,20 @@ it('keeps earlier follows private when enabling public following, including retr
         ->and(($this->current)()->profile_revision)->toBe(1);
     $this->withSession(['marketplace_identity' => $this->owner->id])->get('https://following.test/maker/'.$this->shop->id.'/audience')
         ->assertOk()->assertSee('River Finch');
-    $this->get($this->profile)->assertOk()->assertDontSee('Oak Studio');
+    // The viewer's own Home controls name their shop even on someone else's profile.
+    $profile = $this->get($this->profile)->assertOk()->assertSeeText('Oak Studio');
+    expect($profile->viewData('profileFollowing'))->toBeEmpty();
+    $document = new DOMDocument;
+    $document->loadHTML($profile->getContent(), LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+    $xpath = new DOMXPath($document);
+    $home = 'https://following.test/maker/'.$this->shop->id;
+    foreach ($xpath->query('//a[(@data-member-home and @href="'.$home.'") or (@data-home-switch and @href="https://following.test/account/home")]') as $control) {
+        $control->parentNode->removeChild($control);
+    }
+    expect($document->saveHTML())->not->toContain('Oak Studio', '/makers/oak');
+
+    $visitor = Identity::create(['email' => 'visitor@following.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $visitor->id])->get($this->profile)->assertOk()->assertDontSee('Oak Studio');
     $this->withSession(['marketplace_identity' => null])->get($this->profile)->assertOk()->assertDontSee('Oak Studio');
 });
 
