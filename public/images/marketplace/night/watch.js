@@ -294,8 +294,7 @@ function brief(){
             link.hidden=true;
             return;
         }
-        const at=group.answers.market||0,qr=group.links.market_qr||0;
-        p.replaceChildren(node('strong',at+' of '+group.total),' first heard about us at a market. ',node('strong',String(qr)),' joined through a market invite link.');
+        signupInsight(p,group);
         link.textContent=sourceView==='answers'?'Compare links':'Compare answers';
         link.onclick=()=>chooseSource(sourceView==='answers'?'links':'answers');
     }else if(view==='fulfillment'&&c.sales_cents>0&&!c.held){
@@ -320,6 +319,28 @@ let sourceView='answers';
 function roleGroup(){
     const role=el('#role').value;
     return role==='all'?data.signups:data.signups?.by_role?.[role];
+}
+function signupInsight(p,group){
+    const reported=sourceView==='answers';
+    const count=reported?group.answered:group.total-group.links.unknown;
+    if(!count){
+        p.textContent=reported?'No answers yet.'+(group.skipped?' '+group.skipped+' skipped.':''):
+            'No signups came through a recognized link.';
+        return;
+    }
+    const leaders=Object.entries(reported?answerLabels:linkLabels)
+        .filter(([code])=>code!=='skip'&&code!=='unknown'&&group[sourceView][code]>0)
+        .map(([code,label])=>[label,group[sourceView][code]]).sort((a,b)=>b[1]-a[1]);
+    const [label,top]=leaders[0];
+    const tied=leaders.filter(([,n])=>n===top);
+    p.replaceChildren(node('strong',count+' of '+group.total),reported?' answered. ':' used a tracked link. ');
+    if(tied.length===1){
+        if(reported)p.append(node('strong',String(top)),' chose “'+label+'”.');
+        else p.append(node('strong',label),' brought in '+top+(top===1?' signup.':' signups.'));
+    }else{
+        const names=tied.length===2?tied[0][0]+' and '+tied[1][0]:tied.length+(reported?' answers':' sources');
+        p.append(node('strong',names),' tied at '+top+' each.');
+    }
 }
 function sources(){
     const group=roleGroup(),n=group?.total||0;

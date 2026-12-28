@@ -8,6 +8,8 @@ Night Watch counts newly verified members when `MARKETPLACE_WATCH_MEASURE` is en
 - **Tagged links** accept `utm_source` or `source` equal to market, maker, friend, facebook, instagram, google or email. For example, use `/join/shopper?utm_source=instagram`. The Community **Invite friends** button adds `utm_source=friend` to its Find People invitation. Other values yield no attribution. A signup without a recognized arrival counts as unknown.
 - **Answer** is the member’s optional choice. It never overrides the link. A skip means the member dismissed the question. Pending means no response was recorded by the reporting cutoff, including members who left before seeing it. The first response wins.
 
+Dot summarizes the active role and date range. In **What people said**, Dot counts answers and shows the most common choice. Skips and pending responses stay visible in the report. In **Tracked links**, Dot counts recognized arrivals and shows the leading channel. No channel gets credit for an unknown arrival. Ties are explicit.
+
 ## Privacy and reliability
 
 Do Not Track and Global Privacy Control suppress collection. The 15-minute email handoff carries only category codes in cache. If the handoff is missing, signup still works and contributes no attribution. The optional question appears only on ordinary home, dashboard, community or account pages during the initial verified session. Password setup, checkout and return links take priority. Signing out, changing accounts or reaching 24 hours ends answer eligibility.
