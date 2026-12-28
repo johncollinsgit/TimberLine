@@ -6,6 +6,10 @@ Night Watch opens with the amount kept after direct costs and two linked plots. 
 
 HQ has an owner-only tab for live activity, sales, market coverage and safety cases. Select a period and fulfillment method to compare purchases, then expand active makers or markets to see who sold. Money overlays gross sales, our take and platform costs. Hide a line to rescale, switch to running totals or compare pickup with shipping under Activity. Trends support touch and keyboard inspection. The regional map, goals and Dot share the same dashboard.
 
+## Markets & Makers · Greenville homepage film · December 28, 2026
+
+“Find us between Saturdays” uses a stabilized take of the Greenville candle booth. The mobile and desktop cuts start at the same framing as the still poster. The existing five-second rotation, pause and reduced-motion behavior stay in place.
+
 ## Markets & Makers · Market alerts · December 27, 2026
 
 Confirmed maker and organizer dates appear in **Market alerts** with a one-tap mute or restore action. Day-before texts stay separate from schedule changes. Shoppers explicitly select a date, and a market email preference can be removed separately from a Maker Plus digest. Text topics use compact switches with keyboard focus and a native high-contrast fallback.

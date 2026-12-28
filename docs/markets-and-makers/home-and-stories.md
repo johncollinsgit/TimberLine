@@ -32,6 +32,8 @@ John supplied these market-day recordings. The silent films and WebP posters liv
 | Saluda, NC | `saluda` | Clips |
 | Banner Elk, NC | `banner-elk` | Community |
 
+When replacing the Greenville scene, match the first frame to the landscape poster and its centered phone crop. Check the booth sign and candle stacks during playback at both widths. The two cuts run for 130 frames at 24 fps, giving the five-second rotation a short tail without looping. Keep each frame distinct when slowing the source footage.
+
 ### Previous craft films
 
 The original files remain available for older cached pages under the [Pexels license](https://www.pexels.com/license/).
