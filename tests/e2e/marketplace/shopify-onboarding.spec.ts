@@ -70,7 +70,9 @@ test('a new maker chooses Shopify, can back out, and must approve the correct st
     await expect(signup).toHaveAttribute('action', /\/sell$/);
 
     await open('setup');
-    await expect(page.getByText(/River Clay/).first()).toBeVisible();
+    const setup = page.getByRole('main');
+    await expect(setup.getByRole('heading', {name: 'Connect Shopify'})).toBeVisible();
+    await expect(setup.getByText('River Clay · Private preview', {exact: true})).toBeVisible();
     await expect(page.locator('[name=store]')).toHaveCount(0);
     const proceed = page.getByRole('button', {name: 'Continue to Shopify'});
     await expect(proceed).toBeVisible();
