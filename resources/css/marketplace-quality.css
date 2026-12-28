@@ -92,3 +92,57 @@
 @media (max-width: 375px) {
     .maker-quality .mq-search { grid-template-columns: minmax(0, 1fr); }
 }
+:is(.market-public-site, .mm-call, .mm-console) label.form-choice {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: .65rem;
+    min-height: 44px;
+    margin: 0;
+    padding: .55rem .7rem;
+    border: 1px solid #d3dacf;
+    border-radius: .7rem;
+    background: #fffefa;
+    color: #253b30;
+    cursor: pointer;
+}
+
+:is(.market-public-site, .mm-call, .mm-console) label.form-choice > input[type=checkbox] {
+    appearance: auto;
+    width: 20px;
+    min-width: 20px;
+    height: 20px;
+    min-height: 0;
+    margin: 0;
+    accent-color: #28513d;
+    cursor: inherit;
+}
+
+:is(.market-public-site, .mm-call, .mm-console) label.form-choice > span {
+    min-width: 0;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+:is(.market-public-site, .mm-call, .mm-console) label.form-choice small {
+    display: block;
+    margin-top: .18rem;
+    color: #4b6153;
+    font-size: .875rem;
+    font-weight: 400;
+    line-height: 1.35;
+}
+
+:is(.market-public-site, .mm-call, .mm-console) label.form-choice:has(> input:checked) {
+    border-color: #568369;
+    background: #edf4ea;
+}
+
+:is(.market-public-site, .mm-call, .mm-console) label.form-choice:has(> input:focus-visible) {
+    outline: 2px solid #315e49;
+    outline-offset: 2px;
+}
+
+:is(.market-public-site, .mm-call, .mm-console) label.form-choice:has(> input:disabled) {
+    cursor: default;
+}

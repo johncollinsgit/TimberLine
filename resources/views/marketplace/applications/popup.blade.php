@@ -31,14 +31,16 @@
         #maker-application .shop-details{border-radius:.65rem;background:#edf1e9;padding:.2rem .7rem}
         #maker-application .shop-details summary{list-style:none;display:flex;align-items:center;gap:8px;font-size:.95rem;line-height:1.4;min-height:44px;padding:0}
         #maker-application .shop-details summary::-webkit-details-marker{display:none}
-        #maker-application .shop-details summary::after{content:"";width:10px;height:10px;flex:none;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);margin-inline:auto 4px}
+        #maker-application .shop-details summary::after{content:"";width:12px;height:12px;flex:none;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);margin-inline:auto 4px}
         #maker-application .shop-details[open] summary::after{transform:translateY(2px) rotate(225deg)}
-        #maker-application .shop-details summary span{font-weight:400;color:#43584d}
+        #maker-application .shop-details .shop-summary{display:grid;gap:.12rem;padding-block:.3rem}
+        #maker-application .shop-details .shop-summary>span{font-size:.85rem;font-weight:400;color:#43584d}
         #maker-application .shop-details>label{display:block;margin:.35rem 0 .7rem}
         #maker-application .samples{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,6.25rem),1fr));gap:.55rem;margin:.35rem 0}
         #maker-application .samples img{width:100%}
         #maker-application .inline-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;margin:0;gap:.5rem}
-        .mm-call .button.compact{min-height:44px;padding:.65rem .75rem;justify-content:center;text-align:center;white-space:normal;font-size:1rem}
+        #maker-application .inline-actions > :only-child{grid-column:1/-1}
+        .mm-call .button.compact{min-height:44px;padding:.65rem .75rem;border-radius:.65rem;justify-content:center;text-align:center;white-space:normal;font-size:1rem}
         .application-errors{color:#852e1f;margin-bottom:.8rem}
         .application-errors ul{padding-left:1.25rem;margin:.25rem 0}
         .popup-success .button{width:100%;margin-top:.75rem}

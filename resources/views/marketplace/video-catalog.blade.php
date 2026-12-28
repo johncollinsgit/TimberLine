@@ -14,7 +14,9 @@
             <form method="post" action="{{ route('marketplace.public.maker.video-catalog.start', $maker->id) }}" class="form-grid">
                 @csrf
                 <label>Shopify store domain<input name="shop" autocomplete="off" placeholder="your-store.myshopify.com" required></label>
-                <label><input type="checkbox" name="consent" value="1" required> Share published products with {{ $maker->name }}. I’ll choose the variants after Shopify approves access.</label>
+                <label class="form-choice"><input type="checkbox" name="consent" value="1" required>
+                    <span>Share published products with {{ $maker->name }}<small>Choose the options to share after Shopify approves access.</small></span>
+                </label>
                 <button class="button secondary" aria-label="Continue to Shopify">@include('marketplace.partials.shopify-label', ['verb' => 'Continue to'])</button>
             </form>
         @else

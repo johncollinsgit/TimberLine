@@ -52,7 +52,10 @@ test('maker can find a specific date, see offers and return through a date link'
         await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
         await form.locator('[name=answer]').fill('Throwing a tall vase');
         await form.locator('#answer-price_range').fill('15 to 45');
-        await form.locator('[name=agree]').check();
+        const terms = form.locator('label:has([name=agree])');
+        expect((await terms.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        await terms.click({position: {x: 8, y: 8}});
+        await expect(terms.getByRole('checkbox')).toBeChecked();
         await form.locator('[name="answer"]').press('Escape');
         await expect(dialog).toBeHidden();
         await expect(apply).toBeFocused();

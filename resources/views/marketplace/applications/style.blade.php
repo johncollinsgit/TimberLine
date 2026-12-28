@@ -16,8 +16,10 @@
 .mm-call input:is([type=radio],[type=checkbox]){accent-color:#235438;flex:0 0 auto;width:1.15rem;height:1.15rem;margin:.12rem 0}
 .mm-call .samples{display:flex;flex-wrap:wrap;gap:.75rem;margin-block:1rem}
 .mm-call .samples img{display:block;width:8rem;aspect-ratio:1;object-fit:cover;border-radius:.5rem}
-.mm-call .samples label{max-width:9rem;cursor:pointer}
-.mm-call .samples input:checked+img{outline:3px solid #235438;outline-offset:2px}
+.mm-call .samples label{position:relative;display:grid;gap:.35rem;max-width:9rem;min-height:44px;cursor:pointer}
+.mm-call .samples input[type=checkbox]{position:absolute;top:.5rem;right:.5rem;width:20px;height:20px;min-height:0;margin:0;outline:3px solid #fffefa;border-radius:4px}
+.mm-call .samples label:has(input:checked) img{outline:2px solid #235438;outline-offset:2px}
+.mm-call .samples label:has(input:focus-visible){outline:2px solid #235438;outline-offset:4px;border-radius:.5rem}
 .mm-call .floor{overflow:auto;padding:.45rem;background:#f5f2e9;border-radius:.65rem;margin-block:1rem}
 .mm-call .floor-grid{display:grid;grid-template-columns:repeat(var(--cols),minmax(5.5rem,1fr));gap:.5rem}
 .mm-call .floor-grid button{min-height:4.5rem;border-radius:.4rem;padding:.45rem;background:#fffef9;color:#254b34;border:1px dashed #6e836e;cursor:pointer;line-height:1.2}

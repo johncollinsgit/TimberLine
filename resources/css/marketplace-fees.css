@@ -163,8 +163,9 @@
 }
 .market-public-site .maker-guide .guide-upload[open] summary::before { transform:rotate(45deg); }
 .market-public-site .shopify-signup.page-shell {
-    width: min(100%, 30rem); margin: 0 auto; padding: 20px 16px; box-sizing: border-box; display:grid; gap:12px; overflow-wrap:anywhere;
+    width: min(100%, 30rem); margin: 0 auto; padding: 20px 16px; box-sizing: border-box; display:grid; align-content:start; gap:12px; overflow-wrap:anywhere;
 }
+.market-public-site .shopify-signup > header { display:grid; gap:5px; }
 .market-public-site .shopify-signup h1 { font-size:clamp(27px, 5vw, 34px); line-height:1.1; margin:0; }
 .market-public-site .shopify-signup h2 { font-size:22px; line-height:1.15; margin:0; }
 .market-public-site .shopify-signup p { font-size:15px; margin:0; line-height:1.4; }

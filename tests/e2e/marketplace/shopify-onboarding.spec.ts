@@ -83,7 +83,16 @@ test('a new maker chooses Shopify, can back out, and must approve the correct st
     await expect(agreement).toContainText('river-clay.myshopify.com');
     await expect(agreement.locator('[name=data_agreement]')).not.toBeChecked();
     await expect(agreement.locator('[name=data_agreement]')).toHaveJSProperty('required', true);
-    await agreement.locator('[name=data_agreement]').check();
+    const approval = agreement.locator('[name=data_agreement]');
+    const approvalRow = agreement.locator('label:has([name=data_agreement])');
+    expect((await approvalRow.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const offBackground = await approvalRow.evaluate(row => getComputedStyle(row).backgroundColor);
+    await approvalRow.click({position: {x: 8, y: 8}});
+    await expect(approval).toBeChecked();
+    await expect.poll(() => approvalRow.evaluate(row => getComputedStyle(row).backgroundColor)).not.toBe(offBackground);
+    await approval.focus();
+    await approval.press('Space');
+    await expect(approval).not.toBeChecked();
     await expect(agreement).toHaveAttribute('action', /\/shopify\/connect\/[A-Za-z0-9]{56}$/);
     expect(errors).toEqual([]);
 });
@@ -229,6 +238,14 @@ test('the setup and picker stay within a narrow phone or tablet', async ({page, 
     await page.setViewportSize({width: isMobile ? 320 : 768, height: 740});
     const {open, errors} = await onboarding(page, baseURL!);
     for (const screen of ['sell', 'setup', 'agreement', 'picker', 'review', 'approved']) await open(screen);
+    await open('bring');
+    const permission = page.locator('form:has([name=source][value=website]) label:has([name=permission])');
+    await expect(permission).toBeVisible();
+    expect((await permission.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const offBackground = await permission.evaluate(row => getComputedStyle(row).backgroundColor);
+    await permission.click({position: {x: 8, y: 8}});
+    await expect(permission.getByRole('checkbox')).toBeChecked();
+    await expect.poll(() => permission.evaluate(row => getComputedStyle(row).backgroundColor)).not.toBe(offBackground);
     expect(errors).toEqual([]);
 });
 

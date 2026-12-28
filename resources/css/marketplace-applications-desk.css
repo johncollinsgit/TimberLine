@@ -201,23 +201,6 @@
     min-height: 45px;
     resize: vertical;
 }
-.ap-desk .ap-check {
-    display: flex;
-    min-height: 44px;
-    align-items: center;
-    gap: 10px;
-    cursor: pointer;
-}
-.ap-check input {
-    margin: 0;
-    width: 19px;
-    height: 19px;
-    flex-shrink: 0;
-    accent-color: var(--ink);
-}
-.ap-check small {
-    font-weight: 400;
-}
 .ap-desk .ap-file input::file-selector-button {
     background: var(--wash);
     border: 0;

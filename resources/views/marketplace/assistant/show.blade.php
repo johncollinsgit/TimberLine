@@ -60,28 +60,37 @@
                             $key = $field['id'];
                             $value = $data['answers'][$key] ?? '';
                             $input = 'answers['.$key.']';
+                            $isChoice = $field['type'] === 'checkbox';
                         @endphp
                         @if($field['type']==='manual' && !isset($data['check'][$key])) @continue @endif
                         <div class="ap-field" id="q-{{ $key }}" data-id="{{ $key }}" @if(!empty($field['condition'])) data-requires="{{ $field['condition'] }}" @endif>
-                            <div class="ap-line">
-                                <label for="a-{{ $key }}">{{ $field['label'] }}{{ $field['required'] ? ' *' : '' }}</label>
-                                @if($field['type']==='text')<button hidden type="button" data-copy>Copy</button>@endif
-                            </div>
+                            @if($isChoice)
+                                <input type="hidden" name="{{ $input }}" value="0">
+                                <label class="form-choice">
+                                    <input id="a-{{ $key }}" name="{{ $input }}" type="checkbox" value="1" @checked($value==='1') @disabled(!$editable)>
+                                    <span>{{ $field['label'] }}{{ $field['required'] ? ' *' : '' }}</span>
+                                </label>
+                            @else
+                                <div class="ap-line">
+                                    <label for="a-{{ $key }}">{{ $field['label'] }}{{ $field['required'] ? ' *' : '' }}</label>
+                                    @if($field['type']==='text')<button hidden type="button" data-copy>Copy</button>@endif
+                                </div>
+                            @endif
                             @if(isset($field['page']))<small>Page {{ $field['page'] }}{{ !empty($field['suggested']) ? ' · AI suggestion' : '' }}</small>@endif
                             @if(!empty($field['condition']))<small data-condition>Required if {{ collect($data['fields'])->firstWhere('id',$field['condition'])['label'] ?? $field['condition'] }}</small>@endif
-                            @if($field['type']==='manual')<span>Complete on original</span>
-                            @elseif($field['type']==='checkbox')
-                                <label class="ap-check"><input type="hidden" name="{{ $input }}" value="0"><input id="a-{{ $key }}" name="{{ $input }}" type="checkbox" value="1" @checked($value==='1') @disabled(!$editable)> Select this choice</label>
-                            @elseif(!empty($field['choices']))
-                                <select id="a-{{ $key }}" name="{{ $input }}" @disabled(!$editable)><option value="">Choose…</option>
-                                    @foreach($field['choices'] as $option)<option @selected($option===$value)>{{ $option }}</option>@endforeach
-                                </select>
-                            @else
-                                <textarea name="{{ $input }}" id="a-{{ $key }}" rows="{{ mb_strlen($value)>80?4:2 }}" maxlength="3500" @readonly(!$editable)>{{ $value }}</textarea>
-                            @endif
+                            @unless($isChoice)
+                                @if($field['type']==='manual')<span>Complete on original</span>
+                                @elseif(!empty($field['choices']))
+                                    <select id="a-{{ $key }}" name="{{ $input }}" @disabled(!$editable)><option value="">Choose…</option>
+                                        @foreach($field['choices'] as $option)<option @selected($option===$value)>{{ $option }}</option>@endforeach
+                                    </select>
+                                @else
+                                    <textarea name="{{ $input }}" id="a-{{ $key }}" rows="{{ mb_strlen($value)>80?4:2 }}" maxlength="3500" @readonly(!$editable)>{{ $value }}</textarea>
+                                @endif
+                            @endunless
                             @if(isset($data['check'][$key]))
                                 <p class="ap-warn">Before · {{ $data['check'][$key] }}</p>
-                                @if($editable)<label class="ap-check"><input type="checkbox" name="review[]" value="{{ $key }}"> Reviewed this change</label>@endif
+                                @if($editable)<label class="form-choice"><input type="checkbox" name="review[]" value="{{ $key }}"><span>I reviewed this change</span></label>@endif
                             @endif
                         </div>
                     @endforeach

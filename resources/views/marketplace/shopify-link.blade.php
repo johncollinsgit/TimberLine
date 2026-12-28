@@ -3,8 +3,10 @@
 @push('head') @vite('resources/js/marketplace-account.js') @endpush
 @section('content')
 <section class="page-shell narrow ms-link shopify-signup">
-    <h1>Connect Shopify</h1>
-    <p><strong>{{ $domain }}</strong></p>
+    <header>
+        <h1>Connect Shopify</h1>
+        <p>{{ $domain }}</p>
+    </header>
     @if(!$identity)
         @if(session('mm_shopify_signin.expires', 0) > now()->timestamp)
             <form method="post" action="{{ route('marketplace.public.channel.login', $handle) }}" data-shopify-login hidden>

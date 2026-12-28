@@ -55,9 +55,15 @@
                         <label>Name<input name="name" required maxlength="90" value="{{ $contact['name'] ?? '' }}" autocomplete="off"></label>
                         <label>Email (optional)<input name="email" type="email" maxlength="254" value="{{ $contact['email'] ?? '' }}" autocomplete="off"></label>
                         <label>Phone (optional)<input name="phone" type="tel" maxlength="30" value="{{ $contact['phone'] ?? '' }}" autocomplete="off"></label>
-                        <label class="check"><input type="checkbox" name="invite" value="1">Invite the pickup person to a separate in-app chat if this email matches their account. They can accept or decline in Notifications.</label>
-                        <label class="check"><input type="checkbox" name="authorize_name" value="1" @checked($contact['authorize_name'] ?? false)> Allow pickup by this full name without a code for this shop and order.</label>
-                        <label class="check"><input type="checkbox" name="permission" value="1" required>I have permission to share these details with {{ $maker->name }} for this pickup.</label>
+                        <label class="form-choice"><input type="checkbox" name="invite" value="1">
+                            <span>Invite them to a separate pickup chat<small>If this email matches their account, they can respond in Notifications.</small></span>
+                        </label>
+                        <label class="form-choice"><input type="checkbox" name="authorize_name" value="1" @checked($contact['authorize_name'] ?? false)>
+                            <span>Let them pick up by name<small>Their full name is enough to collect this order.</small></span>
+                        </label>
+                        <label class="form-choice"><input type="checkbox" name="permission" value="1" required>
+                            <span>I have permission to share these details with {{ $maker->name }} for this pickup.</span>
+                        </label>
                         <button class="button" name="action" value="contact">Share for this pickup</button>
                     </form>
                 </details>
