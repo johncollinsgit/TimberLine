@@ -25,6 +25,7 @@ final class NightWatchMetrics
 
         return $result + $territory->results($result['current']['revenue_cents']) + [
             'attention' => $this->attention(),
+            'monthly_estimates' => array_intersect_key(PilotPolicy::current(), ['codex_cents' => true, 'overhead_cents' => true]),
             'makers' => Maker::whereIn('status', ['pending', 'approved'])->latest('created_at')->latest('id')
                 ->limit(8)->get(['id', 'name', 'status', 'created_at'])->map(fn ($maker) => [
                     'id' => $maker->id, 'name' => $maker->name, 'status' => $maker->status,

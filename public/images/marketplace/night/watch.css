@@ -302,3 +302,62 @@ body{margin:0;background:#061318}
 #mm-ops-atlas .purchase-facts strong{font-size:15px}
 #mm-ops-atlas .purchase-facts button[aria-expanded] span:after{margin-left:4px}
 }
+
+#mm-ops-atlas #trends{gap:10px}
+#mm-ops-atlas #trends .chart-head{flex-wrap:nowrap;gap:6px}
+#mm-ops-atlas #trends .chart-head .switch{flex:none;white-space:nowrap}
+#mm-ops-atlas #trends .chart-head button{min-height:36px;border:0;color:var(--muted);background:transparent;padding:7px 12px}
+#mm-ops-atlas #trends .chart-head [aria-pressed=true]{color:var(--aqua);background:#1a383d}
+#mm-ops-atlas #trends .chart-head select{font-size:14px;max-width:54%;min-height:42px}
+#mm-ops-atlas #money-series{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#mm-ops-atlas #money-series button{display:grid;gap:5px;align-content:start;justify-content:stretch;padding:11px 14px;background:#091b23;text-align:left;color:var(--muted);border-color:var(--edge);border-radius:9px}
+#mm-ops-atlas #money-series button[aria-pressed=true]{background:color-mix(in srgb,var(--ink-line) 7%,#0b2027);border-color:color-mix(in srgb,var(--ink-line) 30%,var(--edge))}
+#mm-ops-atlas #money-series button:hover{border-color:var(--ink-line)}
+#mm-ops-atlas #money-series button span{display:flex;align-items:center;gap:7px;font-weight:500}
+#mm-ops-atlas #money-series button strong{font:600 clamp(17px,1.65cqw,24px)/1.15 var(--type);letter-spacing:-.025em;overflow-wrap:anywhere}
+#mm-ops-atlas #money-series [aria-pressed=true] strong{color:var(--ink-line)}
+#mm-ops-atlas #money-series [aria-pressed=false] strong{text-decoration:line-through}
+#mm-ops-atlas #money-series [aria-pressed=false] span:before{opacity:.45}
+#mm-ops-atlas #money-series span:before{content:"";display:block;width:22px;border-top:3px solid var(--ink-line)}
+#mm-ops-atlas #money-series [data-line=revenue_cents] span:before{border-top-style:dashed}
+#mm-ops-atlas #money-series [data-line=cost_cents] span:before{border-top-style:dotted}
+#mm-ops-atlas #money-series:not([hidden])+.graph-caption{margin:0;gap:4px}
+#mm-ops-atlas #trends #graph{padding:0;margin-top:1px}
+#mm-ops-atlas #trends .probe{max-width:100%;line-height:1.35;white-space:pre-wrap}
+#mm-ops-atlas #money-foot{font-size:13px;color:var(--muted)}
+#mm-ops-atlas #money-foot summary{width:fit-content;color:var(--aqua);font-weight:600;padding:9px 0;cursor:pointer}
+#mm-ops-atlas #money-foot .money-detail{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;border-bottom:1px solid var(--edge);padding-bottom:10px}
+#mm-ops-atlas #money-foot strong{color:var(--ink);display:block;margin-bottom:4px}
+#mm-ops-atlas #money-foot a{color:var(--aqua);padding-block:10px;font-weight:550}
+#mm-ops-atlas #money-foot .estimate{border-top:1px solid var(--edge);padding-top:8px}
+#mm-ops-atlas .one-day{display:grid;grid-template-columns:1fr 1fr 1fr;text-align:right;margin-block:10px;font-size:14px;row-gap:12px}
+#mm-ops-atlas .one-day span:nth-child(3n+1){text-align:left}
+@container(max-width:670px){
+#mm-ops-atlas #money-series{gap:5px}
+#mm-ops-atlas #money-series button{padding:9px 6px;font-size:12px}
+#mm-ops-atlas #money-series button span{gap:4px}
+#mm-ops-atlas #money-series button span:before{width:12px;flex-shrink:0}
+#mm-ops-atlas #money-series button strong{font-size:15px}
+#mm-ops-atlas #trends .chart-head select{font-size:16px;max-width:49%;padding-inline:6px}
+#mm-ops-atlas #trends .chart-head button{padding:6px 9px;min-height:38px}
+#mm-ops-atlas #money-foot .money-detail{grid-template-columns:1fr;gap:7px}
+#mm-ops-atlas #money-foot summary{padding:12px 0}
+#mm-ops-atlas .one-day{font-size:13px}
+}
+@container(max-width:370px){
+#mm-ops-atlas #trends .chart-head button{padding-inline:7px;font-size:12px}
+#mm-ops-atlas #money-series button{padding:7px 4px}
+#mm-ops-atlas #money-series button span{flex-direction:column;align-items:start}
+#mm-ops-atlas #money-series button span:before{width:22px}
+#mm-ops-atlas #money-series button strong{font-size:14px}
+}
+
+#mm-ops-atlas #trends #money-series button:not(.line){color:var(--ink)}
+#mm-ops-atlas #trends #money-series button:not(.line)[aria-pressed=false]{background:#091b23;border-color:var(--edge);color:var(--muted)}
+#mm-ops-atlas #trends #money-series button:not(.line)[aria-pressed=false] strong{color:var(--muted)}
+#mm-ops-atlas .ship-label:before{content:"";display:inline-block;vertical-align:middle;width:19px;border-top:2px dashed var(--gold);margin-right:7px}
+#mm-ops-atlas #trends #measure{max-width:56%}
+@container(max-width:365px){
+#mm-ops-atlas #trends #measure{font-size:13px;padding-inline:4px}
+#mm-ops-atlas #trends .chart-head button{padding-inline:5px}
+}

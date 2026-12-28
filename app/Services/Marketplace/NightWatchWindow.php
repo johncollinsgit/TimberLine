@@ -24,6 +24,7 @@ final class NightWatchWindow
         'captured_cents', 'sales_cents', 'tax_cents', 'shipping_cents', 'refunds_cents', 'maker_cents',
         'organizer_cents', 'commission_cents', 'plus_cents', 'plus_tax_cents', 'hosted_cents',
         'revenue_cents', 'held', 'missing_fees',
+        'gross_sales_cents', 'cost_cents', 'processing_cost_cents', 'shipping_cost_cents', 'missing_costs',
     ];
 
     public readonly CarbonImmutable $from;

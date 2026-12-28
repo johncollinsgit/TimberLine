@@ -7,8 +7,8 @@
     <meta name="theme-color" content="#061318">
     <title>Night Watch · Markets &amp; Makers HQ</title>
     <link rel="icon" href="/images/marketplace/tent/mark.svg">
-    <link rel="stylesheet" href="/images/marketplace/night/watch.css?v=1">
-    <script defer src="/images/marketplace/night/watch.js?v=1"></script>
+    <link rel="stylesheet" href="/images/marketplace/night/watch.css?v=2">
+    <script defer src="/images/marketplace/night/watch.js?v=2"></script>
 </head>
 <body>
 <main id="mm-ops-atlas" data-base="{{ route('marketplace.operator.hq.watch') }}">
@@ -57,9 +57,35 @@
         </section>
         <div class="panels">
             <article id="trends" class="wide">
-                <div class="row apart"><h3>Growth</h3><select id="measure" aria-label="Chart metric"></select></div>
+                <div class="row apart chart-head">
+                    <div class="switch" role="group" aria-label="Trend chart">
+                        <button data-chart="money">Money</button><button data-chart="activity">Activity</button>
+                    </div>
+                    <select id="basis" aria-label="Show financial amounts">
+                        <option value="daily">Daily</option><option value="total">Running total</option>
+                    </select>
+                    <select id="measure" aria-label="Chart metric"></select>
+                </div>
+                <div id="money-series" role="group" aria-label="Lines to compare" hidden></div>
                 <div class="row apart graph-caption"></div>
                 <div id="graph"></div>
+                <div id="money-foot" hidden>
+                    <small class="warning" role="status" id="money-warning" hidden></small>
+                    <details>
+                        <summary>What’s included</summary>
+                        <div class="money-detail">
+                            <div><strong>Gross sales</strong><small>Marketplace merchandise before discounts and refunds. Excludes tax, shipping and external checkout.</small></div>
+                            <div><strong>Our take</strong><small>Earned commission after organizer shares, Maker Plus and collected Shopify fees.</small></div>
+                            <div><strong>Our costs</strong><small>Processing paid by Markets &amp; Makers after recoveries, plus shipping we covered.</small></div>
+                        </div>
+                        <div id="cost-lines"></div>
+                        <div class="row apart estimate">
+                            <small id="basis-note"></small>
+                            <button id="estimates" aria-pressed="false" hidden>Include estimate</button>
+                            <a href="{{ route('marketplace.operator.pilot') }}">Cost settings</a>
+                        </div>
+                    </details>
+                </div>
             </article>
             <article id="attention">
                 <h3>Needs attention</h3>

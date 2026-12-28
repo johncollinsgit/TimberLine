@@ -41,6 +41,18 @@ beforeEach(function () {
     $this->market = fn (int $i, string $address) => Market::create(['slug' => "market-$i", 'name' => "Market $i",
         'address' => $address, 'kind' => 'market', 'timezone' => 'America/New_York', 'starts_at' => now()->addDays(10),
         'ends_at' => now()->addDays(10)->addHours(4), 'status' => 'published', 'created_by' => User::factory()->create()->id]);
+    $this->platform = function () {
+        config(['marketplace.stripe_platform.account_id' => 'acct_fixture', 'marketplace.stripe_platform.live' => true]);
+        // Exercise the real read-only ledger against isolated fixtures. No provider or production credentials.
+        $this->partialMock(MarketplaceStripePlatform::class, function ($mock) {
+            $mock->shouldReceive('enabled')->andReturn(true);
+        });
+        $tenant = Tenant::create(['name' => 'Markets and Makers', 'slug' => 'markets-and-makers']);
+        $store = Store::create(['tenant_id' => $tenant->id, 'host' => 'night-market.test', 'name' => 'Market', 'verified_at' => now()]);
+
+        return ['stripe_platform' => true, 'store_id' => $store->id, 'tenant_id' => $tenant->id,
+            'account_id' => 'acct_fixture', 'livemode' => true, 'platform_fingerprint' => app(MarketplaceStripePlatform::class)->fingerprint()];
+    };
     $this->snapshot = fn (int $days = 7) => app(NightWatchMetrics::class)->snapshot($days);
 });
 
@@ -173,7 +185,7 @@ it('counts only paid live Maker Plus invoices once across repeated reconciliatio
             'status' => $status, 'payload' => ['delta' => $delta]]);
     }
     $summary = ($this->snapshot)();
-    expect($summary['current'])->toMatchArray(['subscriptions' => 1, 'plus_cents' => 500, 'plus_tax_cents' => 35, 'revenue_cents' => 675, 'hosted_cents' => 175])
+    expect($summary['current'])->toMatchArray(['subscriptions' => 1, 'plus_cents' => 500, 'plus_tax_cents' => 35, 'revenue_cents' => 675, 'hosted_cents' => 175, 'missing_costs' => 3, 'cost_cents' => 0, 'gross_sales_cents' => 0])
         ->and($summary['series'][2]['plus_cents'])->toBe(500)
         ->and($summary['unmapped_cents'])->toBe(675)
         ->and(($this->snapshot)(30)['previous']['plus_cents'])->toBe(500);
@@ -220,16 +232,55 @@ it('treats a paid shipping replacement as shipped without counting the same mark
         ->and(json_encode($data))->not->toContain('Private test address');
 });
 
+it('tracks verified merchandise and only platform costs separately from monthly operating estimates', function () {
+    $merchant = ($this->platform)();
+    $maker = ($this->shop)(1);
+    $fees = ['marketplace_cents' => 120, 'processing_cents' => 61, 'sold_item_cents' => 0];
+    $sale = ['listing_id' => 1, 'maker_id' => $maker->id, 'price_cents' => 1200, 'quantity' => 1,
+        'discount_unit_cents' => 0, 'maker_total_cents' => 1019, 'fees' => $fees];
+    $checkout = Checkout::create(['provider' => 'stripe', 'uuid' => (string) Str::uuid(), 'session_hash' => hash('sha256', 'fees'),
+        'group_key' => 'shipping', 'status' => 'paid', 'expires_at' => now(), 'paid_at' => now()->subDay(),
+        'provider_payment_ref' => 'pi_cost', 'provider_order_gid' => 'cs_cost', 'provider_session_ref' => 'cs_cost',
+        'provider_cart' => ['payment_intent_id' => 'pi_cost', 'shipping_tax_cents' => 0,
+            'settled_lines' => [1 => ['id' => 'li_cost', 'amount_total' => 1280]]],
+        'snapshot' => ['merchant' => $merchant, 'lines' => [$sale], 'shipping_subsidy_cents' => 90]]);
+    $order = Order::create(['provider' => 'stripe', 'checkout_id' => $checkout->id, 'provider_order_gid' => 'cs_cost',
+        'number' => 'MM-FEE', 'customer' => ['email' => 'fee@example.test'], 'email_hash' => hash('sha256', 'fee@example.test'),
+        'group_key' => 'shipping', 'merchandise_cents' => 1200, 'discount_cents' => 0, 'tax_cents' => 80, 'total_cents' => 1280,
+        'currency' => 'USD', 'status' => 'paid', 'test_mode' => false, 'shipping_allocated_at' => now(),
+        'processing_cost_cents' => 69, 'shipping_subsidy_cents' => 90]);
+    $line = $order->lines()->create(['maker_id' => $maker->id, 'listing_id' => 1, 'provider_line_gid' => 'li_cost',
+        'title' => 'Pot', 'quantity' => 1, 'rate_id' => 1, 'unit_price_cents' => 1200, 'maker_unit_cents' => 1019,
+        'maker_total_cents' => 1019, 'shipping_credit_cents' => 90, 'discount_cents' => 0,
+        'fulfilled_at' => now(), 'fulfillment_status' => 'fulfilled']);
+    foreach (['sale' => ['merchandise', 1019], 'shipping' => ['shipping', 90]] as $key => [$kind, $cents]) {
+        LedgerEntry::create(['maker_id' => $maker->id, 'order_line_id' => $line->id,
+            'source_key' => $key.':'.$line->id, 'kind' => $kind, 'amount_cents' => $cents]);
+    }
+    Operation::create(['kind' => 'mm_pilot_terms', 'uuid' => (string) Str::uuid(), 'subject_id' => 2, 'status' => 'active',
+        'payload' => ['version' => 2, 'codex_cents' => 1100, 'overhead_cents' => 2500]]);
+    expect(app(MarketplaceAccounting::class)->report()['issues'])->toBeEmpty();
+    $snapshot = ($this->snapshot)(1);
+    $costs = ['gross_sales_cents' => 1200, 'cost_cents' => 98, 'processing_cost_cents' => 8, 'shipping_cost_cents' => 90,
+        'revenue_cents' => 120, 'missing_costs' => 0];
+    expect($snapshot['monthly_estimates'])->toEqual(['codex_cents' => 1100, 'overhead_cents' => 2500])
+        ->and($snapshot['current']['cost_cents'])->toBe(0)
+        ->and($snapshot['previous'])->toMatchArray($costs)
+        ->and($snapshot['comparison'][0])->toMatchArray($costs)
+        ->and(($this->snapshot)()['series'][5])->toMatchArray($costs);
+    $saved = $checkout->snapshot;
+    $checkout->update(['snapshot' => array_replace_recursive($saved, ['lines' => [0 => ['fees' => 'legacy']]])]);
+    expect(($this->snapshot)()['current'])->toMatchArray(['gross_sales_cents' => 1200, 'cost_cents' => 90, 'missing_fees' => 1, 'missing_costs' => 1]);
+    $checkout->update(['snapshot' => $saved]);
+    $order->update(['processing_cost_cents' => 50]);
+    expect(($this->snapshot)()['current'])->toMatchArray(['cost_cents' => 90, 'processing_cost_cents' => 0, 'missing_costs' => 0]);
+    $order->update(['processing_cost_cents' => null]);
+    expect(($this->snapshot)()['current'])->toMatchArray(['cost_cents' => 90, 'processing_cost_cents' => 0, 'missing_costs' => 1]);
+    Http::assertNothingSent();
+});
+
 it('reconciles mixed lines against the ledger, hides small groups and preserves historical market towns', function () {
-    config(['marketplace.stripe_platform.account_id' => 'acct_fixture', 'marketplace.stripe_platform.live' => true]);
-    // Exercise the real read-only ledger against isolated fixtures. No provider or production credentials.
-    $this->partialMock(MarketplaceStripePlatform::class, function ($mock) {
-        $mock->shouldReceive('enabled')->andReturn(true);
-    });
-    $tenant = Tenant::create(['name' => 'Markets and Makers', 'slug' => 'markets-and-makers']);
-    $store = Store::create(['tenant_id' => $tenant->id, 'host' => 'night-market.test', 'name' => 'Market', 'verified_at' => now()]);
-    $merchant = ['stripe_platform' => true, 'store_id' => $store->id, 'tenant_id' => $tenant->id,
-        'account_id' => 'acct_fixture', 'livemode' => true, 'platform_fingerprint' => app(MarketplaceStripePlatform::class)->fingerprint()];
+    $merchant = ($this->platform)();
     $anderson = ($this->market)(1, 'Main St, Anderson, SC 29621');
     $greenville = ($this->market)(2, 'High St, Greenville, SC');
     $items = [];
@@ -290,11 +341,23 @@ it('reconciles mixed lines against the ledger, hides small groups and preserves 
     $one = ($this->snapshot)();
     expect($one['current'])->toMatchArray(['orders' => 1, 'pickups' => 1, 'commission_cents' => 263,
         'captured_cents' => 5020, 'refunds_cents' => 1230, 'sales_cents' => 3550, 'tax_cents' => 240,
-        'maker_cents' => 3025, 'organizer_cents' => 47, 'first_sales' => 3, 'held' => 0])
+        'gross_sales_cents' => 4800, 'cost_cents' => 0, 'missing_costs' => 1, 'maker_cents' => 3025, 'organizer_cents' => 47, 'first_sales' => 3, 'held' => 0])
         ->and($one['unmapped_cents'])->toBe(263)
         ->and($one['current'])->toMatchArray(['pickup_orders' => 1, 'shipping_orders' => 1, 'items' => 3,
             'pickup_items' => 2, 'shipping_items' => 1, 'pickup_sales_cents' => 2350, 'shipping_sales_cents' => 1200,
             'active_makers' => 3, 'active_markets' => 2, 'shipping_active_makers' => 1, 'pickup_active_makers' => 2, 'unknown_items' => 0]);
+    $order = Order::where('number', 'MM-1')->firstOrFail();
+    $order->update(['processing_cost_cents' => 300]);
+    expect(($this->snapshot)()['current'])->toMatchArray(['missing_costs' => 1, 'processing_cost_cents' => 0]);
+    $refund = Operation::where('kind', 'native_refund')->firstOrFail();
+    $line = $order->lines()->findOrFail($refund->subject_id);
+    $case = Operation::create(['kind' => 'mm_refund_recovery', 'subject_id' => $line->id, 'uuid' => (string) Str::uuid(), 'status' => 'completed',
+        'payload' => ['maker_id' => $line->maker_id, 'order_id' => $order->id, 'live' => true, 'refund_id' => 're_1', 'refund_uuid' => $refund->uuid],
+        'result' => ['fee_cents' => 65, 'refund_fee_cents' => -8, 'refund_transaction' => 'txn_returned']]);
+    LedgerEntry::create(['maker_id' => $line->maker_id, 'order_line_id' => $line->id, 'source_key' => 'cancel-fee:'.$case->uuid,
+        'kind' => 'cancellation_fee', 'amount_cents' => -65]);
+    // 300 processor charge less 215 retained maker fees, 65 recovered and 8 returned by Stripe.
+    expect(($this->snapshot)()['current'])->toMatchArray(['missing_costs' => 0, 'processing_cost_cents' => 12, 'cost_cents' => 12]);
     $sale(2);
     $sale(3);
     $anderson->update(['address' => 'Changed, Atlanta, GA']);
@@ -315,7 +378,7 @@ it('reconciles mixed lines against the ledger, hides small groups and preserves 
     EventPickupLine::where('market_id', $anderson->id)->first()->update(['private_details' => ['alternative_at' => now()->toIso8601String()]]);
     expect(($this->snapshot)()['unmapped_cents'])->toBe(501);
     Order::where('number', 'MM-1')->update(['review_required' => true]);
-    expect(($this->snapshot)()['current'])->toMatchArray(['held' => 3, 'revenue_cents' => 0]);
+    expect(($this->snapshot)()['current'])->toMatchArray(['held' => 3, 'revenue_cents' => 0, 'gross_sales_cents' => 0, 'cost_cents' => 0]);
     Order::query()->update(['test_mode' => true]);
     expect(($this->snapshot)()['current'])->toMatchArray(['orders' => 0, 'held' => 0, 'revenue_cents' => 0]);
     Http::assertNothingSent();

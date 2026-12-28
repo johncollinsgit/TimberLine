@@ -1,6 +1,6 @@
 ## Markets & Makers · Night Watch · December 28, 2026
 
-HQ has an owner-only tab for live activity, sales, market coverage and safety cases. Select a period and fulfillment method to compare purchases, then expand active makers or markets to see who sold. Trends support touch and keyboard inspection. The regional map, goals and Dot share the same dashboard.
+HQ has an owner-only tab for live activity, sales, market coverage and safety cases. Select a period and fulfillment method to compare purchases, then expand active makers or markets to see who sold. Money overlays gross sales, our take and platform costs. Hide a line to rescale, switch to running totals or compare pickup with shipping under Activity. Trends support touch and keyboard inspection. The regional map, goals and Dot share the same dashboard.
 
 ## Markets & Makers · Market alerts · December 27, 2026
 

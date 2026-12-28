@@ -111,6 +111,10 @@ it('uses only fixed themes and numeric facts for Dot and falls back within a dai
     expect($dot->advice($metrics, 'Active markets')['metric'])->toBe('active_markets')
         ->and($dot->advice($metrics, 'Active makers')['metric'])->toBe('active_makers')
         ->and($dot->advice($metrics, 'Pickup vs shipping')['fact'])->toContain('Pickup $0.00 · shipping $0.00');
+    $partial = $metrics;
+    $partial['current']['missing_costs'] = 1;
+    expect($dot->advice($metrics, 'Gross sales')['metric'])->toBe('gross_sales_cents')
+        ->and($dot->advice($partial, 'What are our costs?')['fact'])->toContain('incomplete');
     $answer = $dot->ask($metrics, $query);
     expect($answer)->toMatchArray(['mode' => 'AI suggestion', 'metric' => 'saves']);
     expect($dot->ask($metrics, $query))->toEqual($answer);

@@ -3,10 +3,12 @@
 namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\Audit;
+use App\Models\Marketplace\LedgerEntry;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /** A read model of verified marketplace receipts. Never a balance available for withdrawal. */
@@ -55,7 +57,9 @@ final class NightWatchRevenue
 
                 continue;
             }
+            $items = collect($order->checkout->snapshot['lines'] ?? [])->keyBy('listing_id');
             $window->add($paid, [
+                'gross_sales_cents' => $order->merchandise_cents, ...$this->costs($order, $row, $items),
                 'orders' => 1, 'captured_cents' => $row['captured_cents'], 'refunds_cents' => $row['refunded_cents'],
                 'sales_cents' => $row['net_cents'] - $row['tax_cents'] - $row['shipping_cents'],
                 'tax_cents' => $row['tax_cents'], 'shipping_cents' => $row['shipping_cents'],
@@ -63,7 +67,6 @@ final class NightWatchRevenue
             ]);
 
             $window->recordSale($paid, $order->lines, $order->group_key);
-            $items = collect($order->checkout->snapshot['lines'] ?? [])->keyBy('listing_id');
             $missing = false;
             $pickup = false;
             foreach ($order->lines as $line) {
@@ -87,9 +90,89 @@ final class NightWatchRevenue
         }
     }
 
-    /** Keep the original seller terms. Prorate cumulative partial refunds in integer cents. */
-    private function earned(OrderLine $line, array $fees): ?int
+    /** Only the platform's share of a posted cost. Missing evidence never becomes an estimated rate. */
+    private function costs(Order $order, array $row, Collection $items): array
     {
+        $shipping = (int) $order->shipping_subsidy_cents + collect($order->shipping_refunds ?? [])->sum('platform_cost_cents');
+        $processing = $row['processing_cost_cents'];
+        if ($processing !== null) {
+            foreach ($order->lines as $line) {
+                if ($line->fullyRefunded()) {
+                    continue;
+                }
+                $fees = $items->get($line->listing_id)['fees'] ?? [];
+                $commission = $this->earned($line, $fees);
+                if ($commission === null) {
+                    $processing = null;
+                    break;
+                }
+                $paidByMaker = $this->retained($line, $fees['processing_cents']);
+                // Never assign a partial-refund rounding difference to processing.
+                if ($line->netMerchandiseCents() !== $line->retainedMakerCents() + $commission
+                    + (int) $line->eventPickup?->organizer_accrued_cents + $paidByMaker + $this->retained($line, $fees['sold_item_cents'])) {
+                    $processing = null;
+                    break;
+                }
+                $processing -= $paidByMaker;
+            }
+        }
+        if ($processing !== null && $row['refunded_cents'] > 0) {
+            $adjustment = $this->refundAdjustment($order);
+            $processing = $adjustment === null ? null : $processing + $adjustment;
+        }
+
+        // Excess recoveries do not offset other orders, inflate revenue or turn costs negative.
+        $absorbed = max(0, (int) $processing);
+
+        return ['cost_cents' => $shipping + $absorbed, 'shipping_cost_cents' => $shipping,
+            'processing_cost_cents' => $absorbed, 'missing_costs' => (int) ($processing === null)];
+    }
+
+    /** Match each returned fee, positive or negative, once. Only posted maker debits reduce it. */
+    private function refundAdjustment(Order $order): ?int
+    {
+        $ids = $order->lines->modelKeys();
+        $operations = Operation::whereIn('subject_id', $ids)->where('status', 'completed')
+            ->whereIn('kind', ['native_refund', MarketplaceRefundRecovery::KIND])->get();
+        $cases = $operations->where('kind', MarketplaceRefundRecovery::KIND)->keyBy('payload.refund_uuid');
+        $debits = LedgerEntry::whereIn('order_line_id', $ids)->where('kind', 'cancellation_fee')->get()->keyBy('source_key');
+        $refunds = $operations->where('kind', 'native_refund')->where('result.status', 'succeeded');
+        if ($refunds->isEmpty()) {
+            return null;
+        }
+        $total = 0;
+        $transactions = [];
+        foreach ($refunds as $refund) {
+            $case = $cases->get($refund->uuid);
+            $proof = $case?->result;
+            if ($case?->subject_id !== $refund->subject_id || ($case->payload['refund_id'] ?? null) !== $refund->result['id']
+                || ! is_int($proof['refund_fee_cents'] ?? null) || ! is_string($proof['refund_transaction'] ?? null)
+                || ! filled($proof['refund_transaction']) || isset($transactions[$proof['refund_transaction']])) {
+                // Ordinary buyer refunds may have no balance-transaction proof. Do not assume a zero fee.
+                return null;
+            }
+            $transactions[$proof['refund_transaction']] = true;
+            $debit = $debits->pull('cancel-fee:'.$case->uuid);
+            if (($debit && $debit->order_line_id !== $case->subject_id) || ($proof['fee_cents'] ?? null) !== -(int) $debit?->amount_cents) {
+                return null;
+            }
+            $total += $proof['refund_fee_cents'] + (int) $debit?->amount_cents;
+        }
+
+        return $debits->isEmpty() ? $total : null;
+    }
+
+    private function retained(OrderLine $line, int $cents): int
+    {
+        return $cents - intdiv($cents * $line->refunded_quantity, $line->quantity);
+    }
+
+    /** Keep the original seller terms. Prorate cumulative partial refunds in integer cents. */
+    private function earned(OrderLine $line, mixed $fees): ?int
+    {
+        if (! is_array($fees)) {
+            return null;
+        }
         $gross = $line->quantity * $line->unit_price_cents;
         foreach (['marketplace_cents', 'processing_cents', 'sold_item_cents'] as $key) {
             if (! is_int($fees[$key] ?? null) || $fees[$key] < 0) {
@@ -100,7 +183,7 @@ final class NightWatchRevenue
             return null;
         }
         $fee = $fees['marketplace_cents'] - $line->discount_cents;
-        $remaining = $fee - intdiv($fee * $line->refunded_quantity, $line->quantity);
+        $remaining = $this->retained($line, $fee);
 
         return $remaining - (int) $line->eventPickup?->organizer_accrued_cents;
     }
@@ -149,7 +232,7 @@ final class NightWatchRevenue
             }
             $date = $invoice['date'];
             unset($invoice['date']);
-            $window->add($date, ['subscriptions' => 1, 'revenue_cents' => $invoice['plus_cents'], ...$invoice]);
+            $window->add($date, ['subscriptions' => 1, 'missing_costs' => 1, 'revenue_cents' => $invoice['plus_cents'], ...$invoice]);
         }
     }
 
@@ -165,7 +248,7 @@ final class NightWatchRevenue
                 $receipt = $receipts->get($entry->subject_id)?->result;
                 $cents = $entry->payload['delta'] ?? null;
                 if (($receipt['test'] ?? true) === false && is_int($receipt['fee_cents'] ?? null) && is_int($cents)) {
-                    $window->add($entry->created_at->toImmutable(), ['hosted_cents' => $cents, 'revenue_cents' => $cents]);
+                    $window->add($entry->created_at->toImmutable(), ['hosted_cents' => $cents, 'missing_costs' => 1, 'revenue_cents' => $cents]);
                 }
             }
         });

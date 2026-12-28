@@ -17,6 +17,8 @@ final class NightWatchDot
         $queue = $data['attention'];
         $top = collect($data['areas'])->where('markets', '>', 0)->sortByDesc('saves')->first();
         $field = match (true) {
+            (bool) preg_match('/cost|expense|overhead/i', $question) => 'cost_cents',
+            (bool) preg_match('/gross (sales|revenue|merchandise)/i', $question) => 'gross_sales_cents',
             (bool) preg_match('/post|social|community|group|circle/i', $question) => 'posts',
             (bool) preg_match('/active (?:makers?|shops?|sellers?)|makers? (?:with sales|selling)/i', $question) => 'active_makers',
             (bool) preg_match('/active markets?|markets? with sales/i', $question) => 'active_markets',
@@ -30,11 +32,16 @@ final class NightWatchDot
         if ($split) {
             $field = 'sales_cents';
         }
-        $name = ['active_makers' => 'Shops with sales', 'active_markets' => 'Markets with sales', 'sales_cents' => 'Net merchandise',
+        $name = ['gross_sales_cents' => 'Gross merchandise', 'cost_cents' => 'Recorded platform costs',
+            'active_makers' => 'Shops with sales', 'active_markets' => 'Markets with sales', 'sales_cents' => 'Net merchandise',
             'posts' => 'Published posts', 'orders' => 'Orders', 'makers' => 'New makers', 'saves' => 'Market saves', 'revenue_cents' => 'Platform revenue'][$field];
         $format = fn ($n) => str_ends_with($field, '_cents') ? '$'.number_format($n / 100, 2) : number_format($n);
         $delta = $current[$field] - $data['previous'][$field];
         $fact = $name.' · '.$format($current[$field]).' vs '.$format($data['previous'][$field]).' in the previous period.';
+        if ($field === 'cost_cents') {
+            $cost = fn ($row) => $row['missing_costs'] || $row['held'] ? 'incomplete' : $format($row['cost_cents']);
+            $fact = $name.' · '.$cost($current).' vs '.$cost($data['previous']).' in the previous period. Excludes development and overhead.';
+        }
         if ($split) {
             $fact = 'Pickup '.$format($current['pickup_sales_cents']).' · shipping '.$format($current['shipping_sales_cents'])
                 .($current['unknown_orders'] ? ' · unclassified '.$format($current['unknown_sales_cents']) : '')
@@ -48,6 +55,9 @@ final class NightWatchDot
         if ($queue['reports'] || $queue['orders'] || $queue['failures']) {
             $suggestion = 'Check the open cases before inviting more makers.';
             $target = 'attention';
+        } elseif ($field === 'cost_cents' || $field === 'gross_sales_cents') {
+            $target = 'trends';
+            $suggestion = 'Compare sales, our take and our costs on the Money chart.';
         } elseif (in_array($field, ['active_makers', 'active_markets', 'sales_cents', 'orders'], true)) {
             $target = 'commerce';
             $suggestion = 'Compare the shops with sales for pickup and shipping.';
