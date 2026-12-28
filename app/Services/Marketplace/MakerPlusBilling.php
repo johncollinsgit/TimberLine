@@ -13,11 +13,9 @@ final class MakerPlusBilling
 {
     public const TABLE = 'maker_plus_subscriptions';
 
-    public const CENTS = 500;
-
     public const TAX_CODE = 'txcd_10103001'; // Software as a service, business use.
 
-    public function __construct(private MarketplaceStripePlatform $platform, private MakerPlusStripe $stripe) {}
+    public function __construct(private MarketplaceStripePlatform $platform, private MakerPlusStripe $stripe, private MakerPlusReceipts $receipts) {}
 
     /** Eligibility uses the original verified receipt even if new enrollments or credentials are paused. */
     public function paid(): Builder
@@ -37,21 +35,31 @@ final class MakerPlusBilling
         return $query;
     }
 
-    private function available(): bool
+    private function available(?object $resume = null): bool
     {
+        $offer = $resume ? MakerPlusOffer::accepted($resume) : MakerPlusOffer::CURRENT;
+        if (! $offer || (! $resume && (! config('marketplace.applications', false)
+            || config('maker_plus_billing.price_v2') === config('maker_plus_billing.price')
+            || PilotPolicy::current()['plus_cents'] !== $offer->cents()))) {
+            return false;
+        }
+        $verified = $offer === MakerPlusOffer::Original ? 'live_verified' : 'live_verified_v2';
+
         return config('maker_plus_billing.enabled') === true
-            && preg_match('/^price_[A-Za-z0-9]+$/D', (string) config('maker_plus_billing.price'))
-            && preg_match('/^prod_[A-Za-z0-9]+$/D', (string) config('maker_plus_billing.product'))
+            && preg_match('/^price_[A-Za-z0-9]+$/D', (string) ($resume->price_id ?? config('maker_plus_billing.price_v2')))
+            && preg_match('/^prod_[A-Za-z0-9]+$/D', (string) ($resume->product_id ?? config('maker_plus_billing.product')))
             && preg_match('/^bpc_[A-Za-z0-9]+$/D', (string) config('maker_plus_billing.portal'))
-            && (! $this->platform->live() || (config('marketplace.stripe_live_verified') && config('maker_plus_billing.live_verified')))
+            && (! $this->platform->live() || (config('marketplace.stripe_live_verified') && config('maker_plus_billing.'.$verified)))
             && $this->platform->webhookSecret() && $this->platform->enabled() && $this->platform->paymentVerified()
-            && (! $this->platform->live() || app(MarketplaceCashControl::class)->status()['state'] === 'protected')
-            && PilotPolicy::current()['plus_cents'] === self::CENTS;
+            && (! $this->platform->live() || app(MarketplaceCashControl::class)->status()['state'] === 'protected');
     }
 
     private function attempts(int $makerId): Builder
     {
-        return DB::table(self::TABLE)->where('maker_id', $makerId)->latest('id');
+        // A closed attempt must never hide an unresolved payment or an existing subscription.
+        return DB::table(self::TABLE)->where('maker_id', $makerId)
+            ->orderByRaw("CASE WHEN status IN ('expired', 'canceled') THEN 2 WHEN status = 'checkout' THEN 1 ELSE 0 END")
+            ->latest('id');
     }
 
     /** Keep any promised access intact. First-time shops can go straight to Stripe. */
@@ -66,7 +74,6 @@ final class MakerPlusBilling
     {
         return $row->status === 'checkout' && (int) $row->identity_id === $identityId
             && $row->platform_fingerprint === $this->platform->fingerprint()
-            && $row->price_id === config('maker_plus_billing.price') && $row->product_id === config('maker_plus_billing.product')
             && ($row->session_id || now()->subHours(22)->lt($row->created_at));
     }
 
@@ -82,9 +89,14 @@ final class MakerPlusBilling
     public function summary(int $makerId, int $identityId): array
     {
         $row = $this->attempts($makerId)->first();
-        $available = $this->available();
+        $available = $this->available($row?->status === 'checkout' ? $row : null);
+        $existing = $row && ! in_array($row->status, ['expired', 'canceled'], true);
+        $offer = $existing ? MakerPlusOffer::accepted($row) : MakerPlusOffer::CURRENT;
 
         return [
+            'offer' => $offer?->value,
+            'receipts' => $row ? $this->receipts->forPayer($makerId, $identityId) : [],
+            'monthly_cents' => $existing ? $offer?->cents() : PilotPolicy::current()['plus_cents'],
             'available' => $available,
             'can_checkout' => $available && $this->canBeginPaidAccess($makerId)
                 && (! $row || in_array($row->status, ['expired', 'canceled'], true) || $this->canResume($row, $identityId)),
@@ -113,34 +125,40 @@ final class MakerPlusBilling
         return [
             'account_id' => $this->platform->accountId(), 'livemode' => $this->platform->live(),
             'platform_fingerprint' => $this->platform->fingerprint(), 'api_version' => '2026-12-16.endive',
-            'price_id' => config('maker_plus_billing.price'), 'product_id' => config('maker_plus_billing.product'),
+            'price_id' => config('maker_plus_billing.price_v2'), 'product_id' => config('maker_plus_billing.product'),
         ];
     }
 
-    private function existingCheckout(int $makerId, int $identityId): ?object
+    private function existingCheckout(int $makerId, int $identityId, string $version): ?object
     {
         $this->owner($makerId, $identityId);
-        abort_unless($this->available() && $this->canBeginPaidAccess($makerId), 409, 'Maker Plus checkout is unavailable.');
+        abort_unless($this->canBeginPaidAccess($makerId), 409, 'Maker Plus checkout is unavailable.');
         $previous = $this->attempts($makerId)->lockForUpdate()->first();
         if ($previous && ! in_array($previous->status, ['expired', 'canceled'], true)) {
-            abort_unless($this->canResume($previous, $identityId), 409, 'Check the existing subscription before starting another.');
+            abort_unless($this->canResume($previous, $identityId) && $this->available($previous)
+                && MakerPlusOffer::accepted($previous)?->value === $version, 409, 'Check the existing subscription before starting another.');
 
             return $previous;
         }
+        abort_unless($this->available() && $version === MakerPlusOffer::CURRENT->value, 409, 'Check the current Maker Plus offer.');
 
         return null;
     }
 
-    private function reserve(int $makerId, int $identityId): object
+    private function reserve(int $makerId, int $identityId, string $version, object $verified): object
     {
-        if ($row = $this->existingCheckout($makerId, $identityId)) {
+        if ($row = $this->existingCheckout($makerId, $identityId, $version)) {
+            abort_unless($row->price_id === $verified->price_id && $row->product_id === $verified->product_id, 409);
+
             return $row;
         }
+        $context = $this->context();
+        abort_unless($context === (array) $verified, 409);
         $uuid = (string) Str::uuid();
-        $metadata = ['maker_plus' => $uuid, 'maker_id' => (string) $makerId];
+        $metadata = ['maker_plus' => $uuid, 'maker_id' => (string) $makerId, 'maker_plus_offer' => $version];
         $workspace = $this->workspace($makerId);
         $request = [
-            'mode' => 'subscription', 'line_items' => [['price' => config('maker_plus_billing.price'), 'quantity' => 1]],
+            'mode' => 'subscription', 'line_items' => [['price' => $verified->price_id, 'quantity' => 1]],
             'automatic_tax' => ['enabled' => 'true'], 'billing_address_collection' => 'required',
             'adaptive_pricing' => ['enabled' => 'false'],
             'success_url' => $workspace, 'cancel_url' => $workspace,
@@ -149,23 +167,23 @@ final class MakerPlusBilling
         ];
         $id = DB::table(self::TABLE)->insertGetId([
             'maker_id' => $makerId, 'identity_id' => $identityId, 'uuid' => $uuid,
-            ...$this->context(),
+            ...$context,
             'checkout_request' => json_encode($request, JSON_THROW_ON_ERROR), 'created_at' => now(), 'updated_at' => now(),
         ]);
         Audit::create(['identity_id' => $identityId, 'action' => 'maker_plus.checkout_consent', 'subject_id' => $makerId,
-            'details' => ['attempt' => $uuid, 'monthly_usd_cents' => self::CENTS, 'tax_behavior' => 'exclusive',
+            'details' => ['attempt' => $uuid, 'offer' => $version, 'monthly_usd_cents' => MakerPlusOffer::CURRENT->cents(), 'tax_behavior' => 'exclusive',
                 'tax_code' => self::TAX_CODE, 'cancel' => 'period_end']]);
 
         return DB::table(self::TABLE)->find($id);
     }
 
-    public function checkout(int $makerId, int $identityId): ?string
+    public function checkout(int $makerId, int $identityId, string $version): ?string
     {
         // Check the offer before it becomes a durable attempt. No locks span a Stripe call.
-        $previous = DB::transaction(fn () => $this->existingCheckout($makerId, $identityId), 3);
-        $client = $this->stripe->verifyOffer($previous ?? (object) $this->context());
+        $verified = DB::transaction(fn () => $this->existingCheckout($makerId, $identityId, $version), 3) ?? (object) $this->context();
+        $client = $this->stripe->verifyOffer($verified, MakerPlusOffer::from($version));
         // Recheck ownership and commit consent and the idempotent request before any mutation.
-        $row = DB::transaction(fn () => $this->reserve($makerId, $identityId), 3);
+        $row = DB::transaction(fn () => $this->reserve($makerId, $identityId, $version, $verified), 3);
         $session = $this->stripe->checkout($client, $row);
 
         return DB::transaction(function () use ($row, $session, $makerId, $identityId) {

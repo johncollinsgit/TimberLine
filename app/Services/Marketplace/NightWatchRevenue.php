@@ -2,7 +2,6 @@
 
 namespace App\Services\Marketplace;
 
-use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\LedgerEntry;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\Order;
@@ -18,6 +17,7 @@ final class NightWatchRevenue
         private readonly MarketplaceStripePlatform $platform,
         private readonly MarketplaceAccounting $accounting,
         private readonly VerifiedPurchase $purchases,
+        private readonly MakerPlusReceipts $receipts,
     ) {}
 
     public function measure(NightWatchWindow $window, NightWatchTerritory $territory): void
@@ -191,45 +191,7 @@ final class NightWatchRevenue
     /** Reconciliations can repeat across weeks and renewals replace the subscription's latest invoice. */
     private function plus(NightWatchWindow $window): void
     {
-        if (! $this->platform->live() || ! filled($this->platform->accountId())) {
-            return;
-        }
-        $audits = Audit::query()->from('marketplace_audits as a')
-            ->join(MakerPlusBilling::TABLE.' as s', 's.uuid', '=', 'a.details->attempt')
-            ->join('marketplace_payment_events as e', fn ($join) => $join->on('e.event_id', '=', 'a.details->event')
-                ->on('e.merchant_key', '=', 's.account_id'))
-            ->whereColumn('a.subject_id', 's.maker_id')->where('a.action', 'maker_plus.reconciled')
-            ->where('s.livemode', true)->where('s.account_id', $this->platform->accountId())
-            ->where('s.platform_fingerprint', $this->platform->fingerprint())
-            ->where('e.provider', MakerPlusBillingEvents::PROVIDER)->where('e.status', 'processed')
-            ->where('a.created_at', '<=', $window->to->utc())
-            ->orderBy('a.id')->select(['a.details', 'a.created_at'])->cursor();
-
-        $invoices = [];
-        foreach ($audits as $audit) {
-            $receipt = $audit->details;
-            $invoice = $receipt['invoice'] ?? null;
-            if (! $invoice || empty($receipt['charge'])) {
-                continue;
-            }
-            if (($receipt['status'] ?? null) === 'review') {
-                $invoices[$invoice]['review'] = true;
-
-                continue;
-            }
-            $cents = $receipt['subtotal_cents'] ?? null;
-            $tax = $receipt['tax_cents'] ?? null;
-            if (($receipt['status'] ?? null) !== 'active' || ! is_int($cents) || $cents <= 0 || ! is_int($tax)
-                || $tax < 0 || $cents + $tax !== ($receipt['total_cents'] ?? null)) {
-                continue;
-            }
-            $invoices[$invoice] = ['date' => $invoices[$invoice]['date'] ?? $audit->created_at->toImmutable(),
-                'plus_cents' => $cents, 'plus_tax_cents' => $tax];
-        }
-        foreach ($invoices as $invoice) {
-            if (! empty($invoice['review'])) {
-                continue;
-            }
+        foreach ($this->receipts->forReport($window->to) as $invoice) {
             $date = $invoice['date'];
             unset($invoice['date']);
             $window->add($date, ['subscriptions' => 1, 'missing_costs' => 1, 'revenue_cents' => $invoice['plus_cents'], ...$invoice]);

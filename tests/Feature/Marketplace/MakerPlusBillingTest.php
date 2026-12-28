@@ -11,6 +11,7 @@ use App\Models\Tenant;
 use App\Models\TenantPaymentAccount;
 use App\Services\Marketplace\MakerPlusAccess;
 use App\Services\Marketplace\MakerPlusBilling;
+use App\Services\Marketplace\MarketplaceStripePlatform;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -28,7 +29,8 @@ beforeEach(function () {
             'enabled' => true, 'account_id' => 'acct_plusfixture', 'live' => false,
             'secret' => 'rk_test_plusfixture', 'webhook_secret' => 'whsec_plusfixture',
         ],
-        'maker_plus_billing' => ['enabled' => true, 'price' => 'price_plus', 'product' => 'prod_plus', 'portal' => 'bpc_plus'],
+        'marketplace.applications' => true,
+        'maker_plus_billing' => ['enabled' => true, 'price' => 'price_legacy', 'price_v2' => 'price_plus', 'product' => 'prod_plus', 'portal' => 'bpc_plus'],
     ]);
     Route::middleware('web')->group(base_path('routes/marketplace.php'));
     $routes = new RouteCollection;
@@ -54,7 +56,7 @@ beforeEach(function () {
     DB::table('maker_plus_trials')->insert($this->trial);
     $this->checkout = route('marketplace.public.plus.checkout', $this->shop->id);
     $this->portal = route('marketplace.public.plus.portal', $this->shop->id);
-    $this->consent = ['billing_consent' => 'yes'];
+    $this->consent = ['billing_consent' => 'yes', 'billing_offer' => 'monthly-v2'];
     $this->active = fn () => app(MakerPlusAccess::class)->active($this->shop->id);
     $this->summary = fn () => app(MakerPlusBilling::class)->summary($this->shop->id, $this->owner->id);
     $this->stripe = $stripe = new MakerPlusBillingFixture;
@@ -77,6 +79,119 @@ beforeEach(function () {
 
 afterEach(fn () => Carbon::setTestNow());
 
+it('shows My applications for current and previous access only when the assistant is enabled', function () {
+    if (! Route::has('marketplace.public.assistant.index')) {
+        Route::domain(config('marketplace.host'))->get('/test-assistant/{id}', fn () => abort(404))
+            ->name('marketplace.public.assistant.index');
+        Route::getRoutes()->refreshNameLookups();
+    }
+    $workspace = route('marketplace.public.plus.workspace', $this->shop->id);
+    $link = route('marketplace.public.assistant.index', $this->shop->id);
+    $this->get($workspace)->assertOk()->assertSee('href="'.$link.'"', false)->assertSeeText('My applications');
+    DB::table('maker_plus_trials')->delete();
+    $this->get($workspace)->assertOk()->assertDontSee('href="'.$link.'"', false);
+    ($this->start)();
+    $this->get($workspace)->assertOk()->assertDontSee('href="'.$link.'"', false);
+    ($this->send)('checkout.session.completed', $this->stripe->session)->assertOk();
+    $this->get($workspace)->assertOk()->assertSee('href="'.$link.'"', false);
+    config(['marketplace.applications' => false]);
+    $this->get($workspace)->assertOk()->assertDontSee('href="'.$link.'"', false)->assertSee('Manage billing');
+    expect(($this->active)())->toBeTrue();
+});
+
+it('never upgrades consent from a stale tab or starts a second subscription at a different price', function () {
+    $this->post($this->checkout, ['billing_consent' => 'yes'])->assertSessionHasErrors('billing_offer');
+    $this->postJson($this->checkout, ['billing_offer' => 'monthly-v1'] + $this->consent)->assertConflict();
+    Http::assertNothingSent();
+    $this->stripe->price['unit_amount'] = 500;
+    $this->stripe->price['unit_amount_decimal'] = '500';
+    $this->postJson($this->checkout, $this->consent)->assertStatus(423);
+    $this->assertDatabaseCount(MakerPlusBilling::TABLE, 0);
+});
+
+it('resumes an unversioned five dollar checkout unchanged and keeps receipts and renewals on the accepted offer', function () {
+    $uuid = (string) Str::uuid();
+    $workspace = route('marketplace.public.plus.workspace', $this->shop->id);
+    $metadata = ['maker_plus' => $uuid, 'maker_id' => (string) $this->shop->id];
+    $request = [
+        'mode' => 'subscription', 'line_items' => [['price' => 'price_legacy', 'quantity' => 1]],
+        'automatic_tax' => ['enabled' => 'true'], 'billing_address_collection' => 'required',
+        'adaptive_pricing' => ['enabled' => 'false'], 'success_url' => $workspace, 'cancel_url' => $workspace,
+        'client_reference_id' => $uuid, 'metadata' => $metadata, 'subscription_data' => ['metadata' => $metadata],
+        'integration_identifier' => 'maker_plus_previously',
+    ];
+    DB::table(MakerPlusBilling::TABLE)->insert([
+        'uuid' => $uuid, 'identity_id' => $this->owner->id, 'maker_id' => $this->shop->id,
+        'account_id' => 'acct_plusfixture', 'platform_fingerprint' => app(MarketplaceStripePlatform::class)->fingerprint(),
+        'livemode' => false, 'api_version' => '2026-12-16.endive', 'product_id' => 'prod_plus', 'price_id' => 'price_legacy',
+        'checkout_request' => json_encode($request), 'created_at' => now()->subHours(3), 'updated_at' => now(),
+    ]);
+    $legacy = ['billing_offer' => 'monthly-v1'] + $this->consent;
+    $this->get($workspace)->assertOk()->assertSee('Resume checkout')->assertSee('value="monthly-v1"', false)
+        ->assertSeeText('$5 per shop per month')->assertDontSeeText('$8 per shop per month');
+    $this->postJson($this->checkout, $this->consent)->assertConflict();
+    Http::assertNothingSent();
+    $stripe = $this->stripe;
+    $stripe->price = ['id' => 'price_legacy', 'unit_amount' => 500, 'unit_amount_decimal' => '500'] + $stripe->price;
+    $this->post($this->checkout, $legacy)->assertRedirect('https://checkout.stripe.com/c/pay/fixture');
+    $this->post($this->checkout, $legacy)->assertRedirect('https://checkout.stripe.com/c/pay/fixture');
+    expect($stripe->starts)->toHaveCount(1)
+        ->and($stripe->starts[0]['key'])->toEqual(['maker-plus-'.$uuid])
+        ->and($stripe->starts[0]['request']['metadata'])->toEqual($metadata)
+        ->and(json_decode(DB::table(MakerPlusBilling::TABLE)->sole()->checkout_request, true))->toEqual($request);
+    $stripe->session['status'] = 'complete';
+    $stripe->session['payment_status'] = 'paid';
+    $this->post($this->checkout, $legacy)->assertRedirect($workspace);
+    $this->get($workspace)->assertOk()->assertSee('$5/month')->assertDontSee('Continue to Stripe');
+    expect(($this->active)())->toBeFalse();
+    config(['maker_plus_billing.price' => null, 'maker_plus_billing.product' => 'prod_new']);
+    ($this->send)('checkout.session.completed', $stripe->session)->assertOk();
+    $this->get($workspace)->assertOk()->assertSee('$5/month plus applicable tax')->assertSee('$5.00 total');
+    $this->postJson($this->checkout, $this->consent)->assertConflict();
+    $this->post($this->portal)->assertRedirect('https://billing.stripe.com/p/fixture');
+    Carbon::setTestNow(now()->addMonth());
+    $stripe->period('renewal', [29]);
+    ($this->send)('invoice.paid', $stripe->invoice)->assertOk();
+    ($this->send)('invoice.paid', $stripe->invoice)->assertOk();
+    expect(($this->active)())->toBeTrue()
+        ->and(($this->summary)()['receipts'])->toHaveCount(2)
+        ->and(Audit::where('action', 'maker_plus.reconciled')->latest('id')->first()->details)
+        ->toMatchArray(['offer' => 'monthly-v1', 'subtotal_cents' => 500, 'tax_cents' => 29, 'total_cents' => 529]);
+    $stripe->subscription['status'] = 'canceled';
+    ($this->send)('customer.subscription.deleted', $stripe->subscription)->assertOk();
+    $this->get($workspace)->assertOk()->assertSeeText('$8 per shop per month')->assertSee('value="monthly-v2"', false)
+        ->assertSee('$5.29 total')->assertSee('$5.00 total')->assertDontSee('in_renewal');
+    $this->postJson($this->checkout, $legacy)->assertConflict();
+    $this->assertDatabaseCount(MakerPlusBilling::TABLE, 1);
+});
+
+it('blocks resuming an unknown offer version before reaching Stripe', function () {
+    $this->post($this->checkout, $this->consent)->assertRedirect();
+    $request = json_decode(DB::table(MakerPlusBilling::TABLE)->sole()->checkout_request, true);
+    $request['metadata']['maker_plus_offer'] = $request['subscription_data']['metadata']['maker_plus_offer'] = 'monthly-v99';
+    DB::table(MakerPlusBilling::TABLE)->update(['checkout_request' => json_encode($request)]);
+    $sent = Http::recorded()->count();
+    expect(($this->summary)()['can_checkout'])->toBeFalse();
+    $this->postJson($this->checkout, $this->consent)->assertConflict();
+    Http::assertSentCount($sent);
+});
+
+it('never lets a later closed attempt hide an active subscription or permit another checkout', function () {
+    ($this->start)();
+    ($this->send)('checkout.session.completed', $this->stripe->session)->assertOk();
+    $active = DB::table(MakerPlusBilling::TABLE)->sole();
+    DB::table(MakerPlusBilling::TABLE)->insert([
+        'uuid' => (string) Str::uuid(), 'identity_id' => $active->identity_id, 'maker_id' => $active->maker_id,
+        'account_id' => $active->account_id, 'platform_fingerprint' => $active->platform_fingerprint,
+        'livemode' => false, 'api_version' => $active->api_version, 'product_id' => $active->product_id, 'price_id' => 'price_legacy',
+        'checkout_request' => '{}', 'status' => 'expired', 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    expect(($this->summary)())->toMatchArray(['status' => 'active', 'can_checkout' => false, 'can_manage' => true]);
+    $this->postJson($this->checkout, $this->consent)->assertConflict();
+    $this->post($this->portal)->assertRedirect('https://billing.stripe.com/p/fixture');
+    expect($this->stripe->starts)->toHaveCount(1);
+});
+
 it('requires an active approved owner, no unexpired legacy access, explicit consent and the isolated platform before Checkout', function () {
     $this->post($this->checkout)->assertSessionHasErrors('billing_consent');
     $this->post($this->checkout, ['billing_consent' => 'no'])->assertSessionHasErrors('billing_consent');
@@ -94,6 +209,7 @@ it('requires an active approved owner, no unexpired legacy access, explicit cons
     $this->postJson($this->checkout, $this->consent)->assertConflict();
     DB::table('maker_plus_trials')->delete();
     foreach ([
+        'marketplace.applications' => false, 'maker_plus_billing.price_v2' => 'price_legacy',
         'maker_plus_billing.enabled' => false, 'maker_plus_billing.product' => null,
         'marketplace.stripe_platform.live' => true, 'marketplace.stripe_platform.account_id' => 'acct_elsewhere',
         'marketplace.stripe_platform.webhook_secret' => 'whsec_connectfixture',
@@ -110,7 +226,8 @@ it('requires an active approved owner, no unexpired legacy access, explicit cons
 it('starts the first month directly for a new shop, freezes the request and never grants from the browser', function () {
     DB::table('maker_plus_trials')->delete();
     $this->get(route('marketplace.public.plus.workspace', $this->shop->id))->assertOk()
-        ->assertSee('Continue to Stripe')->assertSee('Renews monthly')->assertSee('plus applicable tax')
+        ->assertSee('Continue to Stripe')->assertSee('Renews monthly')->assertSee('plus applicable tax')->assertSee('value="monthly-v2"', false)
+        ->assertSeeText('No trial.')->assertSeeText('AI application assistant')->assertSeeText('public market calendar and saved answers stay free')
         ->assertDontSee('days free')->assertDontSee('No card')->assertDontSee('plus/start');
     $this->assertDatabaseCount('maker_plus_trials', 0);
     $this->stripe->fail = '/v1/checkout/sessions';
@@ -124,11 +241,11 @@ it('starts the first month directly for a new shop, freezes the request and neve
         ->and($this->stripe->starts[0])->toEqual($this->stripe->starts[1])
         ->and($this->stripe->starts[0]['key'])->toEqual(['maker-plus-'.$row->uuid])
         ->and(Audit::where('action', 'maker_plus.checkout_consent')->sole()->details)
-        ->toMatchArray(['monthly_usd_cents' => 500, 'tax_behavior' => 'exclusive', 'tax_code' => 'txcd_10103001']);
+        ->toMatchArray(['offer' => 'monthly-v2', 'monthly_usd_cents' => 800, 'tax_behavior' => 'exclusive', 'tax_code' => 'txcd_10103001']);
     $body = $this->stripe->starts[0]['request'];
     expect($body['mode'])->toBe('subscription')->and($body['line_items'][0]['price'])->toBe('price_plus')
         ->and((int) $body['line_items'][0]['quantity'])->toBe(1)
-        ->and($body['subscription_data'])->toBe(['metadata' => ['maker_plus' => $row->uuid, 'maker_id' => (string) $this->shop->id]])
+        ->and($body['subscription_data'])->toBe(['metadata' => ['maker_plus' => $row->uuid, 'maker_id' => (string) $this->shop->id, 'maker_plus_offer' => 'monthly-v2']])
         ->and($body['success_url'])->toBe('https://marketsandmakers.test/maker/'.$this->shop->id.'/upcoming-markets')
         ->and($body['automatic_tax']['enabled'])->toBe('true')
         ->and($body)->not->toHaveKeys(['customer', 'customer_email', 'payment_method_types']);
@@ -163,7 +280,7 @@ it('returns owners to the workspace with safe billing and cancellation help when
     $this->post($this->checkout, $this->consent)->assertRedirect($workspace)
         ->assertSessionHas('status', fn ($message) => str_contains($message, 'Contact support'));
     $this->get($workspace)->assertOk()->assertSee('Contact support')->assertDontSee('acct_plusfixture');
-    $this->stripe->price['unit_amount'] = 500;
+    $this->stripe->price['unit_amount'] = 800;
     ($this->start)();
     ($this->send)('checkout.session.completed', $this->stripe->session)->assertOk();
     $this->post($this->checkout, $this->consent)->assertRedirect($workspace)
@@ -180,7 +297,7 @@ it('shows no payment references in the workspace and a fabricated return cannot 
     $this->get($notes)->assertRedirect($workspace);
     $this->get($workspace.'?session_id=cs_test_fake&success=1')->assertOk()
         ->assertSee('name="billing_consent"', false)->assertSee('Continue to Stripe')->assertSeeText('Renews monthly after you confirm on Stripe.')
-        ->assertSeeText('$5 per shop per month, plus applicable tax')->assertDontSee('Manage billing</button>', false);
+        ->assertSeeText('$8 per shop per month, plus applicable tax')->assertDontSee('Manage billing</button>', false);
     Http::assertNothingSent();
     ($this->start)();
     expect(($this->active)())->toBeFalse();
@@ -188,7 +305,7 @@ it('shows no payment references in the workspace and a fabricated return cannot 
     ($this->send)('checkout.session.completed', $this->stripe->session)->assertOk();
     $this->get($notes)->assertOk()->assertSee('Selected highlight');
     $this->assertDatabaseCount('maker_plus_trials', 0);
-    $this->get($workspace)->assertOk()->assertSee('Paid through')->assertSee('Manage billing')->assertSee('$5/month plus applicable tax')
+    $this->get($workspace)->assertOk()->assertSee('Paid through')->assertSee('Manage billing')->assertSee('$8/month plus applicable tax')
         ->assertDontSee('cs_test_plus')->assertDontSee('cus_plus')->assertDontSee('sub_plus');
 });
 
@@ -227,6 +344,7 @@ it('verifies the actual first invoice before a session event, deduplicates and k
     $this->post($this->portal)->assertRedirect('https://billing.stripe.com/p/fixture');
     $coowner = Identity::create(['email' => 'coowner@example.test', 'active' => true]);
     Membership::create(['identity_id' => $coowner->id, 'maker_id' => $this->shop->id, 'role' => 'owner', 'active' => true]);
+    expect(app(MakerPlusBilling::class)->summary($this->shop->id, $coowner->id)['receipts'])->toBeEmpty();
     $this->withSession(['marketplace_identity' => $coowner->id])->post($this->portal)->assertForbidden();
     $this->membership->update(['active' => false]);
     $this->withSession(['marketplace_identity' => $this->owner->id])->post($this->portal)->assertForbidden();
@@ -300,20 +418,20 @@ it('uses the original account and retries failed verified events without creatin
     expect(($this->active)())->toBeTrue()->and($event->fresh()->status)->toBe('processed')->and($s->starts)->toHaveCount(1);
 });
 
-it('reconciles the five dollar subscription plus applicable tax independently for every month', function () {
+it('reconciles the eight dollar subscription plus applicable tax independently for every month', function () {
     ($this->start)();
     $stripe = $this->stripe;
     $stripe->period('initial', [23, 11]);
     ($this->send)('checkout.session.completed', $stripe->session)->assertOk();
     expect(($this->active)())->toBeTrue()
         ->and(Audit::where('action', 'maker_plus.reconciled')->sole()->details)
-        ->toMatchArray(['subtotal_cents' => 500, 'tax_cents' => 34, 'total_cents' => 534]);
+        ->toMatchArray(['offer' => 'monthly-v2', 'subtotal_cents' => 800, 'tax_cents' => 34, 'total_cents' => 834]);
     Carbon::setTestNow(now()->addMonth());
     $stripe->period('renewal', [28]);
     ($this->send)('invoice.paid', $stripe->invoice)->assertOk();
     expect(($this->active)())->toBeTrue()
         ->and(Audit::where('action', 'maker_plus.reconciled')->latest('id')->first()->details)
-        ->toMatchArray(['subtotal_cents' => 500, 'tax_cents' => 28, 'total_cents' => 528]);
+        ->toMatchArray(['offer' => 'monthly-v2', 'subtotal_cents' => 800, 'tax_cents' => 28, 'total_cents' => 828]);
     $stripe->intent['latest_charge']['amount_captured'] = 500;
     ($this->send)('invoice.paid', $stripe->invoice)->assertOk();
     expect(($this->active)())->toBeFalse()->and(($this->summary)()['status'])->toBe('review');
@@ -330,6 +448,8 @@ it('rejects inconsistent Stripe tax, product or payment evidence', function (str
     'tax-inclusive offer' => ['subscription.items.data.0.price.tax_behavior', 'inclusive'],
     'wrong product category' => ['subscription.items.data.0.price.product.tax_code', 'txcd_10103000'],
     'automatic tax disabled on subscription' => ['subscription.automatic_tax.enabled', false],
+    'trial on a paid subscription' => ['subscription.trial_end', 1799999999],
+    'wrong legacy amount' => ['subscription.items.data.0.price.unit_amount', 500],
     'incomplete tax' => ['invoice.automatic_tax.status', 'requires_location_inputs'],
     'unexpected subtotal' => ['invoice.subtotal', 501],
     'discounted amount' => ['invoice.total_excluding_tax', 490],
@@ -351,11 +471,13 @@ it('never accepts insufficient invoice evidence', function (string $field, mixed
     ($this->start)();
     $valid = $this->stripe->session;
     data_set($this->stripe, $field, $value);
-    ($this->send)('checkout.session.completed', $valid)->assertStatus(in_array($field, ['subscription.customer', 'subscription.metadata.maker_id'], true) ? 503 : 200);
+    ($this->send)('checkout.session.completed', $valid)->assertStatus(in_array($field, ['subscription.customer', 'subscription.metadata.maker_id', 'subscription.metadata.maker_plus_offer', 'session.metadata.maker_plus_offer'], true) ? 503 : 200);
     expect(($this->active)())->toBeFalse()->and(($this->summary)()['paid_through'])->toBeNull();
 })->with([
     'unrelated customer' => ['subscription.customer', 'cus_elsewhere'],
     'another maker' => ['subscription.metadata.maker_id', '9999'],
+    'missing offer on a new subscription' => ['subscription.metadata.maker_plus_offer', null],
+    'wrong offer on a new session' => ['session.metadata.maker_plus_offer', 'monthly-v1'],
     'live invoice' => ['invoice.livemode', true],
     'live payment' => ['invoice.payments.data.0.livemode', true],
     'unpaid invoice' => ['invoice.status', 'open'],
@@ -389,8 +511,8 @@ final class MakerPlusBillingFixture
     public array $price = [
         'id' => 'price_plus', 'livemode' => false, 'active' => true, 'currency' => 'usd',
         'product' => ['id' => 'prod_plus', 'active' => true, 'livemode' => false, 'tax_code' => 'txcd_10103001'],
-        'type' => 'recurring', 'unit_amount_decimal' => '500',
-        'unit_amount' => 500, 'tax_behavior' => 'exclusive', 'billing_scheme' => 'per_unit',
+        'type' => 'recurring', 'unit_amount_decimal' => '800',
+        'unit_amount' => 800, 'tax_behavior' => 'exclusive', 'billing_scheme' => 'per_unit',
         'recurring' => ['interval' => 'month', 'interval_count' => 1, 'usage_type' => 'licensed'],
     ];
 
@@ -403,7 +525,7 @@ final class MakerPlusBillingFixture
 
     public array $session = [
         'id' => 'cs_test_plus', 'livemode' => false, 'mode' => 'subscription', 'status' => 'open', 'automatic_tax' => ['enabled' => true],
-        'currency' => 'usd', 'amount_subtotal' => 500, 'payment_status' => 'unpaid', 'url' => 'https://checkout.stripe.com/c/pay/fixture',
+        'currency' => 'usd', 'amount_subtotal' => 800, 'payment_status' => 'unpaid', 'url' => 'https://checkout.stripe.com/c/pay/fixture',
         'subscription' => 'sub_plus', 'customer' => 'cus_plus',
     ];
 
@@ -426,9 +548,11 @@ final class MakerPlusBillingFixture
     {
         $taxes = array_map(fn ($amount) => ['tax_behavior' => 'exclusive', 'amount' => $amount], $amounts);
         $tax = array_sum($amounts);
-        $gross = 500 + $tax;
+        $base = $this->price['unit_amount'];
+        $gross = $base + $tax;
         if ($suffix === 'initial') {
             $this->session['automatic_tax']['status'] = 'complete';
+            $this->session['amount_subtotal'] = $base;
             $this->session['amount_total'] = $gross;
             $this->session['total_details'] = ['amount_discount' => 0, 'amount_shipping' => 0, 'amount_tax' => $tax];
         }
@@ -440,13 +564,13 @@ final class MakerPlusBillingFixture
         $this->invoice = [
             'id' => 'in_'.$suffix, 'parent' => ['subscription_details' => ['subscription' => 'sub_plus', 'metadata' => $this->session['metadata']]],
             'customer' => 'cus_plus', 'livemode' => false, 'currency' => 'usd', 'amount_paid' => $gross, 'total' => $gross,
-            'subtotal' => 500, 'subtotal_excluding_tax' => 500, 'total_excluding_tax' => 500, 'total_taxes' => $taxes,
+            'subtotal' => $base, 'subtotal_excluding_tax' => $base, 'total_excluding_tax' => $base, 'total_taxes' => $taxes,
             'status' => 'paid', 'billing_reason' => $suffix === 'initial' ? 'subscription_create' : 'subscription_cycle',
             'automatic_tax' => ['enabled' => true, 'status' => 'complete'], 'amount_due' => $gross, 'amount_remaining' => 0,
             'lines' => ['has_more' => false, 'data' => [[
                 'taxes' => $taxes,
                 'livemode' => false, 'currency' => 'usd',
-                'quantity' => 1, 'amount' => 500, 'pricing' => ['price_details' => ['price' => 'price_plus', 'product' => 'prod_plus']],
+                'quantity' => 1, 'amount' => $base, 'pricing' => ['price_details' => ['price' => $this->price['id'], 'product' => 'prod_plus']],
                 'parent' => ['subscription_item_details' => ['subscription_item' => 'si_plus', 'proration' => false]], 'period' => $period,
             ]]],
             'payments' => ['has_more' => false, 'data' => [[
@@ -483,7 +607,7 @@ final class MakerPlusBillingFixture
 
         return Http::response(match ($path) {
             '/v1/account' => $this->account,
-            '/v1/prices/price_plus' => $this->price,
+            '/v1/prices/price_plus', '/v1/prices/price_legacy' => $this->price,
             '/v1/billing_portal/configurations/bpc_plus' => $this->portal,
             '/v1/billing_portal/sessions' => [
                 'customer' => 'cus_plus', 'configuration' => 'bpc_plus', 'livemode' => false, 'url' => 'https://billing.stripe.com/p/fixture',

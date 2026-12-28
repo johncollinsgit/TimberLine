@@ -165,13 +165,13 @@ it('counts only paid live Maker Plus invoices once across repeated reconciliatio
         'platform_fingerprint' => app(MarketplaceStripePlatform::class)->fingerprint(), 'api_version' => 'fixture',
         'livemode' => true, 'price_id' => 'price_a', 'product_id' => 'prod_a', 'checkout_request' => '{}', 'status' => 'active'];
     DB::table(MakerPlusBilling::TABLE)->insert($subscription);
-    $record = function ($invoice, $days, $status = 'active') use ($maker, $attempt) {
+    $record = function ($invoice, $days, $status = 'active', array $totals = []) use (&$maker, &$attempt) {
         $event = 'evt_'.Str::random();
         PaymentEvent::create(['provider' => 'maker_plus', 'merchant_key' => 'acct_fixture', 'event_id' => $event,
             'payload_hash' => hash('sha256', $event), 'payload' => ['attempt' => $attempt, 'livemode' => true], 'status' => 'processed']);
         Audit::create(['action' => 'maker_plus.reconciled', 'subject_id' => $maker->id, 'created_at' => now()->subDays($days),
             'details' => ['attempt' => $attempt, 'event' => $event, 'status' => $status, 'invoice' => $invoice, 'charge' => 'ch_'.$invoice,
-                'subtotal_cents' => 500, 'tax_cents' => 35, 'total_cents' => 535]]);
+                'subtotal_cents' => 500, 'tax_cents' => 35, 'total_cents' => 535, ...$totals]]);
     };
     $record('in_jan', 35);
     $record('in_jan', 5);
@@ -189,6 +189,20 @@ it('counts only paid live Maker Plus invoices once across repeated reconciliatio
         ->and($summary['series'][2]['plus_cents'])->toBe(500)
         ->and($summary['unmapped_cents'])->toBe(675)
         ->and(($this->snapshot)(30)['previous']['plus_cents'])->toBe(500);
+    $original = [$maker, $attempt];
+    $maker = ($this->shop)(2);
+    $attempt = (string) Str::uuid();
+    DB::table(MakerPlusBilling::TABLE)->insert(['uuid' => $attempt, 'maker_id' => $maker->id, 'price_id' => 'price_b'] + $subscription);
+    $new = ['offer' => 'monthly-v2', 'subtotal_cents' => 800, 'tax_cents' => 49, 'total_cents' => 849];
+    $record('in_eight', 2, 'active', $new);
+    $record('in_eight', 1, 'active', $new);
+    $record('in_bad', 1, 'active', ['offer' => 'monthly-v2']);
+    expect(($this->snapshot)()['current'])->toMatchArray([
+        'subscriptions' => 2, 'plus_cents' => 1300, 'plus_tax_cents' => 84, 'revenue_cents' => 1475,
+    ]);
+    $record('in_eight', 0, 'review');
+    expect(($this->snapshot)()['current']['plus_cents'])->toBe(500);
+    [$maker, $attempt] = $original;
     DB::table(MakerPlusBilling::TABLE)->update(['livemode' => false]);
     expect(($this->snapshot)()['current']['plus_cents'])->toBe(0);
     DB::table(MakerPlusBilling::TABLE)->update(['livemode' => true]);

@@ -84,12 +84,12 @@ it('applies configured promotion prices to new requests while keeping previous q
 it('shows the optional Maker Plus price per shop and keeps the original offer and owner overrides intact', function () {
     $settings = dirname($this->hq).'/pilot';
     $this->actingAs($this->owner)->get($settings)->assertOk()->assertDontSee('Reviewing version')
-        ->assertViewHas('values', fn ($policy) => $policy['plus_cents'] === 500 && ! array_key_exists('trial_days', $policy));
+        ->assertViewHas('values', fn ($policy) => $policy['plus_cents'] === 800 && ! array_key_exists('trial_days', $policy));
     $this->get($settings.'?restore=1')->assertOk()->assertSee('Reviewing version 1')
         ->assertViewHas('values', fn ($policy) => $policy['plus_cents'] === 1500);
     foreach (['/sell', '/seller-fees'] as $path) {
         $this->get($this->site.$path)->assertOk()->assertSeeText('Verified Maker and Organizer badges are free.')
-            ->assertSeeText('Maker Plus')->assertSeeText('$5 per shop per month')->assertSeeText('Optional for approved shops.')
+            ->assertSeeText('Maker Plus')->assertSeeText('$8 per shop per month')->assertSeeText('Optional for approved shops.')
             ->assertDontSeeText('day trial')->assertDontSeeText('No card or automatic charge.');
     }
     $this->post($settings, ['plus_cents' => '8.50', 'trial_days' => 21] + pilotForm())->assertRedirect($settings);

@@ -25,9 +25,9 @@ final class MakerPlusBillingController
     public function checkout(Request $request, int $id): RedirectResponse
     {
         $member = $this->member($request);
-        $request->validate(['billing_consent' => 'accepted']);
+        $data = $request->validate(['billing_consent' => 'accepted', 'billing_offer' => 'required|string|max:40']);
         try {
-            $url = $this->billing->checkout($id, $member->id);
+            $url = $this->billing->checkout($id, $member->id, $data['billing_offer']);
         } catch (ConnectionException|HttpExceptionInterface $error) {
             return $this->feedback($request, $id, $error);
         }

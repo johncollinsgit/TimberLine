@@ -46,11 +46,14 @@ afterEach(function () {
 });
 
 test('the fee guide links to the public offer without selecting a shop or preparing a login', function () {
+    config(['marketplace.applications' => true]);
     foreach (['/seller-fees', '/sell'] as $path) {
-        $this->get($this->host.$path)->assertOk()->assertSee('href="'.$this->entry.'"', false)->assertSee('Explore Maker Plus');
+        $this->get($this->host.$path)->assertOk()->assertSee('href="'.$this->entry.'"', false)->assertSee('Explore Maker Plus')
+            ->assertSeeText('$8 per shop per month, plus applicable tax')->assertSeeText('AI application assistant')->assertSeeText('No trial.');
     }
     $page = $this->get($this->entry.'?maker=1&return_to=https://unrelated.test')->assertOk()
-        ->assertSeeText('$5 per shop per month, plus applicable tax')->assertDontSeeText('free for')
+        ->assertSeeText('$8 per shop per month, plus applicable tax')->assertSeeText('AI application assistant')
+        ->assertSeeText('No trial.')->assertDontSeeText('free for')
         ->assertDontSee('No card or automatic charge.')->assertSee('action="'.$this->signIn.'"', false)
         ->assertDontSee('unrelated.test')->assertDontSee('/plus/start')->assertDontSee('/plus/checkout')
         ->assertSessionMissing(MemberSession::MAKER_PLUS_RETURN);
