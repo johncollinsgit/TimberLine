@@ -203,7 +203,10 @@ it('shows current performance and restores a paused ad without another charge, t
     $period = monthlyAdOperation(MonthlyAdPilot::PERIOD, $campaign->id);
     $ad = LocalAd::findOrFail($period->result['ad_request_id']);
     DB::table('marketplace_local_ad_days')->insert(['request_id' => $ad->request_id, 'day' => '2027-01-05', 'views' => 20, 'clicks' => 5]);
-    $this->get($this->url)->assertOk()->assertSee('Results this month')->assertSee('5 / 40 clicks')->assertSee('25%');
+    $running = $this->get($this->url)->assertOk()->assertSee('Results this month')->assertSee('5 / 40 clicks')->assertSee('25%');
+    if ($dir = getenv('MARKETPLACE_MONTHLY_AD_EVIDENCE')) {
+        file_put_contents($dir.'/Monthly-ads-active-fixture.html', $running->getContent());
+    }
     $this->post($this->url.'/goal', ['campaign' => $campaign->uuid, 'metric' => 'views', 'goal' => 100, 'budget' => '50.00'])->assertRedirect();
     expect($campaign->fresh()->payload)->toMatchArray(['budget_cents' => 5000, 'metric' => 'views', 'goal' => 100, 'cents' => 2500]);
     $this->get($this->url)->assertOk()->assertSee('5 / 40 clicks')->assertSee('Goal 100 views');

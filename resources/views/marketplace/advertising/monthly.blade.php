@@ -27,7 +27,10 @@
 .monthly-ads .ad-form input[type=number]{appearance:textfield}
 .monthly-ads .ad-form input::-webkit-inner-spin-button{appearance:none;margin:0}
 .monthly-ads .ad-numbers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.55rem}
-.monthly-ads .ad-actions{display:flex;gap:.55rem;flex-wrap:wrap}
+.monthly-ads .ad-actions{display:flex;align-items:flex-start;gap:.55rem;flex-wrap:wrap}
+.monthly-ads .ad-actions :is(form,details){margin:0}
+.monthly-ads .ad-actions details{padding:0;border:0;min-width:0}
+.monthly-ads .ad-actions details[open]{flex-basis:100%}
 .monthly-ads .ad-terms{display:flex;align-items:baseline;gap:.4rem .8rem;flex-wrap:wrap;padding-block:.6rem;border-block:1px solid #e4e5dc}
 .monthly-ads .ad-rate{font-weight:700;color:#20392b}
 .monthly-ads .ad-help{color:#486154;font-size:.88rem}
@@ -48,6 +51,10 @@
     .monthly-ads .ad-results{gap:.35rem}
     .monthly-ads .ad-results>div{padding:.55rem .45rem}
     .monthly-ads .ad-actions>*{flex:1 1 8.25rem}
+    .monthly-ads .ad-actions summary.button{width:100%}
+    .monthly-ads .ad-manage{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+    .monthly-ads .ad-manage:has(details[open])>*,
+    .monthly-ads .ad-manage>:only-child{grid-column:1/-1}
 }
 </style>
 @endpush
@@ -107,7 +114,7 @@
                 @endif
             @endif
             @if(in_array($plan->status, ['active','paused','checkout','payment_required','refunded'], true))
-                <div class="ad-actions">
+                <div class="ad-actions ad-manage">
                     @if($plan->status === 'active' || ($plan->status === 'paused' && $enrolling && $paidPeriod?->payload['through'] >= \App\Services\Marketplace\MonthlyAdPilot::today()))
                         <form method="post" class="ad-form" action="{{ route('marketplace.public.maker.monthly-ads.stop', $maker->id) }}">
                             @csrf
