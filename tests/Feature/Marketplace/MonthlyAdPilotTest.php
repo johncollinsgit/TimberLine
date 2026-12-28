@@ -13,6 +13,7 @@ use App\Models\TenantPaymentAccount;
 use App\Models\User;
 use App\Services\Marketplace\MemberSession;
 use App\Services\Marketplace\MonthlyAdPilot;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Client\Request as ProviderRequest;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Carbon;
@@ -145,7 +146,7 @@ it('keeps the ad pilot private behind sandbox configuration and checks the revie
     expect(Operation::where('kind', MonthlyAdPilot::CAMPAIGN)->exists())->toBeFalse();
 });
 
-it('opens one paid spotlight from a signed Stripe sandbox event and renews once while emailing one private branded report', function () {
+it('runs the scheduled month close once for a signed payment and emails a private branded report', function () {
     $campaign = payMonthlyAd($this);
     $period = monthlyAdOperation(MonthlyAdPilot::PERIOD, $campaign->id);
     $this->get($this->url)->assertOk()->assertSee('Next renewal Feb 5, 2027');
@@ -154,9 +155,17 @@ it('opens one paid spotlight from a signed Stripe sandbox event and renews once 
     DB::table('marketplace_ad_reports')->insert(['request_id' => $period->result['ad_request_id'], 'report_date' => '2027-01-15',
         'attributed_sales_cents' => 4200, 'evidence' => 'Sandbox attribution fixture',
         'reviewer_id' => $this->source->reviewer_id, 'created_at' => now(), 'updated_at' => now()]);
-    Carbon::setTestNow('2027-02-05 16:00:00 UTC');
-    expect(app(MonthlyAdPilot::class)->tick())->toBe(['reports' => 1, 'renewals' => 1]);
-    expect(app(MonthlyAdPilot::class)->tick())->toBe(['reports' => 0, 'renewals' => 0]);
+    $job = collect(app(Schedule::class)->events())->sole(fn ($event) => $event->description === 'marketplace:monthly-ads');
+    Carbon::setTestNow('2027-02-05 16:01:00 UTC');
+    expect($job->isDue(app()))->toBeFalse();
+    Carbon::setTestNow('2027-02-05 16:15:00 UTC');
+    expect($job->isDue(app()))->toBeTrue()->and($job->withoutOverlapping)->toBeTrue();
+    config(['marketplace_monthly_ads.sandbox' => false]);
+    expect($job->filtersPass(app()))->toBeFalse();
+    config(['marketplace_monthly_ads.sandbox' => true]);
+    expect($job->filtersPass(app()))->toBeTrue();
+    $job->run(app());
+    $job->run(app());
     $paid = monthlyAdOperation(MonthlyAdPilot::PERIOD, $campaign->id);
     expect($paid->status)->toBe('paid')->and($paid->payload['starts'])->toBe('2027-02-05')
         ->and($paid->payload['through'])->toBe('2027-03-04')

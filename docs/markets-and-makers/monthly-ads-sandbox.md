@@ -23,3 +23,15 @@ Verify the dedicated US marketplace Stripe binding, its successful sandbox verif
 A pause hides the ad immediately and stops renewals. Resuming during the prepaid period restores delivery for the remaining days, at the same price on the next eligible renewal. Cancellation stops delivery and future charges, retains results, and does not automatically refund previously delivered service. An unavailable placement after a verified charge goes through automatic refund reconciliation. Report delivery can be turned off by the maker while reports remain available in the workspace.
 
 To halt new charges during the pilot, turn off `MARKETPLACE_MONTHLY_ADS_LIVE_ENROLLMENT` and leave the original billing account and webhook active so pending payments can be reconciled. Inspect campaigns and periods in the `review` or `refund_pending` states against their Stripe receipt before any manual adjustment. Inspect reports left in `sending` or `review` against the transactional provider's delivery activity before resending. Keep the original campaign, receipt and approval audit records.
+
+## Pilot approval and acceptance
+
+John approved $25 per month, a maximum of two makers, and the refund terms above. Identify the two shops and finish their reviewed spotlights before entering shop IDs. The production eligibility check found zero makers with a completed, eligible spotlight.
+
+The dedicated live Stripe endpoint is enabled and subscribes to Checkout completion, asynchronous success and expiry. The production Laravel scheduler runs every minute. The release candidate's scheduled job is due every 15 minutes and produced one renewal and one report under a repeated dispatch in the isolated test. Confirm the monthly ads job appears in the production schedule after deployment.
+
+Stripe Tax returns zero sales tax for a $25 standalone Website Advertising line (`txcd_10701000`) billed to an Easley, South Carolina address in sandbox. The sandbox and live accounts have active South Carolina registrations. The calculation returned `product_exempt`. This is a provider result for that product classification and location.
+
+[South Carolina Regulation 117-308.9](https://dor.sc.gov/resources-site/lawandpolicy/Documents/117-308-Professional.pdf#page=4) covers professional advertising services. [Revenue Ruling 17-2](https://dor.sc.gov/sales-use-tax-communications-ways-or-means-transmission-voice-or-messages-and-other-communications-1) discusses taxable website access and communications services. Confirm the treatment of this specific offer with the tax adviser or [SCDOR Sales Tax](https://www.dor.sc.gov/sales-use-tax-index/sales-tax) before collecting payment.
+
+> Evergrove Software LLC plans to sell a $25 monthly sponsored product placement on its marketplace to South Carolina businesses. A maker selects an existing product and a view or click goal, and the marketplace displays the ad to shoppers. The dashboard and optional email show ad performance. The fee is separate from marketplace access, merchandise and sales commissions. Does South Carolina sales and use tax apply to this fee?
