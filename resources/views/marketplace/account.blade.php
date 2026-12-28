@@ -233,7 +233,7 @@
                         <img class="customer-avatar" data-photo-preview hidden alt="New profile photo preview">
                         <button type="button" class="text-link" data-cancel-photo>Clear selection</button>
                     </div>
-                    @if($profile?->has_photo)<label class="check"><input type="checkbox" name="remove_photo" value="1"> Remove current photo</label>@endif
+                    @if($profile?->has_photo)<label class="form-choice"><input type="checkbox" name="remove_photo" value="1"><span>Remove current photo</span></label>@endif
                     <div role="status" data-photo-status></div>
                     @if($categories->isNotEmpty())
                         <fieldset class="interest-picker"><legend>What do you love?</legend>

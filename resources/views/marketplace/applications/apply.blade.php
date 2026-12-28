@@ -212,7 +212,12 @@
                 </label>
                 @if($compactApplication)
                     <details class="full shop-details" @if(blank($statement) || $errors->hasAny(['statement', 'portfolio', 'booth_needs', 'photos', 'photos.*'])) open @endif>
-                        <summary>{{ $entry || ($basketPreview ?? false) ? 'Shop details' : 'Review shop details' }} @if(!($basketPreview ?? false) || $popup)<span>{{ $maker->name }}@if(filled($bio['location'] ?? null)) · {{ $bio['location'] }}@endif</span>@endif</summary>
+                        <summary>
+                            <span class="shop-summary">
+                                <strong>{{ $entry || ($basketPreview ?? false) ? 'Shop details' : 'Review shop details' }}</strong>
+                                @if(!($basketPreview ?? false) || $popup)<span>{{ $maker->name }}@if(filled($bio['location'] ?? null)) · {{ $bio['location'] }}@endif</span>@endif
+                            </span>
+                        </summary>
                 @endif
                 <label>Portfolio link (optional)<input type="url" name="portfolio" maxlength="1000" placeholder="https://" value="{{ $answerFor('portfolio', $draft['portfolio'] ?? '') }}"></label>
                 <label class="full">What do you make, and how?<textarea name="statement" rows="{{ $popup ? 3 : 5 }}" maxlength="2500" required>{{ $statement }}</textarea></label>
@@ -222,7 +227,9 @@
                         <div class="samples">
                             @foreach($photos as $photo => $caption)
                                 <label><input type="checkbox" name="photos[]" value="{{ $photo }}" @checked(in_array($photo, $samples, true))>
-                                    <img src="{{ route('marketplace.public.maker.photos.preview', [$maker->id, $photo]) }}" alt="" loading="lazy">{{ $caption }}</label>
+                                    <img src="{{ route('marketplace.public.maker.photos.preview', [$maker->id, $photo]) }}" alt="" loading="lazy">
+                                    <span>{{ $caption }}</span>
+                                </label>
                             @endforeach
                         </div>
                     </fieldset>
@@ -237,7 +244,10 @@
                     @include('marketplace.applications.alerts', ['manage' => false])
                 @endif
                 @if($maker->status === 'approved')
-                    <label class="full check"><input type="checkbox" name="agree" value="1" required> I’ve reviewed the date, location and booth terms. I’ll confirm if I accept an offer.</label>
+                    <label class="full form-choice">
+                        <input type="checkbox" name="agree" value="1" required>
+                        <span>I’ve reviewed the date, location and booth terms.<small>I’ll confirm if I accept an offer.</small></span>
+                    </label>
                 @else
                     <small class="full">You can submit after shop approval.</small>
                 @endif

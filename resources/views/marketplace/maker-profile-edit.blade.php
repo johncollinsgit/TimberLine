@@ -26,7 +26,7 @@
         <fieldset><legend>Businesses and projects</legend>
             <p>Choose the shops whose products and videos you want to feature here.</p>
             @forelse($choices as $choice)
-                <label class="check"><input type="checkbox" name="business_ids[]" value="{{ $choice->id }}" @checked(in_array($choice->id, old('business_ids', $linked)))>{{ $choice->name }}</label>
+                <label class="form-choice"><input type="checkbox" name="business_ids[]" value="{{ $choice->id }}" @checked(in_array($choice->id, old('business_ids', $linked)))><span>{{ $choice->name }}</span></label>
             @empty<p>You can feature a business once you own another approved maker page.</p>@endforelse
         </fieldset>
         <button class="button">Save featured businesses</button>

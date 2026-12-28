@@ -136,7 +136,11 @@
                 @else
                 <form method="post" action="{{ route('marketplace.public.selected-catalog.fulfillment', [$maker->id, $item->id]) }}">@csrf
                     <input type="hidden" name="terms" value="{{ \App\Services\Marketplace\StoreOrderChannels::terms($policy) }}">
-                    <label class="check"><input type="checkbox" name="accept" value="1" required>Shopify pays my store. My processor charges card fees separately. I agree to a {{ $prices[$maker->hasRetailFeeBenefit() ? 'retail' : 'standard'] }} commission on net merchandise for this variant ({{ $prices['standard'] }} standard or {{ $prices['retail'] }} with verified Retail). No per-item fee. Refunded merchandise reduces the commission. No additional marketplace processing charge applies.</label>
+                    <label class="form-choice"><input type="checkbox" name="accept" value="1" required>
+                        <span>I accept {{ $prices[$maker->hasRetailFeeBenefit() ? 'retail' : 'standard'] }} commission on net merchandise for this option.
+                            <small>{{ $prices['standard'] }} standard or {{ $prices['retail'] }} with verified Retail. Refunded merchandise reduces commission. Shopify pays my store and my processor charges card fees separately. No per-item or additional marketplace processing fee applies.</small>
+                        </span>
+                    </label>
                     <button class="button secondary">Accept commission terms</button>
                 </form>
                 @endif
@@ -147,7 +151,9 @@
         {{ $selected->links() }}
         @if($selected->total() && $direct->isEmpty())
             <form method="post" action="{{ route('marketplace.public.selected-catalog.updates', $maker->id) }}">@csrf
-                <label class="check"><input type="checkbox" name="updates" value="1" required>Allow this Shopify store to notify Markets &amp; Makers when product or stock details change.</label>
+                <label class="form-choice"><input type="checkbox" name="updates" value="1" required>
+                    <span>Allow product and stock updates<small>Shopify will notify Markets &amp; Makers when details change.</small></span>
+                </label>
                 <button class="button compact secondary">Enable or verify updates</button>
             </form>
         @endif
@@ -204,7 +210,7 @@
             @endif
             @if(!$collectionId && $page['variants']->count() > 24)
                 <input type="hidden" name="reviews[]" value="{{ $page['review'] }}">
-                <label class="ms-approve-group"><input type="checkbox" name="confirm_collection" value="1" required> I reviewed the checked options.</label>
+                <label class="ms-approve-group form-choice"><input type="checkbox" name="confirm_collection" value="1" required><span>I reviewed the selected options.</span></label>
             @endif
             <button type="button" class="ms-all" data-whole-group="{{ $wholeGroup ? 1 : 0 }}" data-select-matching role="checkbox" aria-checked="false" hidden>
                 <span>{{ $wholeGroup ? 'Select entire collection' : 'Select all shown on this page' }}</span>
@@ -250,14 +256,14 @@
                         <h2 id="ms-confirm-title">Share <span data-final-count></span>?</h2>
                         <p>Only these options will appear on your maker page. You can remove them later.</p>
                         <ul tabindex="0" aria-label="Options to share"></ul>
-                        <label class="ms-approve-group"><input type="checkbox" name="confirm_collection" value="1" disabled> I reviewed these options.</label>
+                        <label class="ms-approve-group form-choice"><input type="checkbox" name="confirm_collection" value="1" disabled><span>I reviewed these options.</span></label>
                         <div class="ms-line">
                             <button type="button" class="button secondary" data-edit-group>Keep editing</button>
                             <button class="button" name="share" value="1">Share checked products</button>
                         </div>
                     </dialog>
                     <noscript>
-                        <label class="ms-approve-group"><input type="checkbox" name="confirm_collection" value="1" required> I reviewed the checked options.</label>
+                        <label class="ms-approve-group form-choice"><input type="checkbox" name="confirm_collection" value="1" required><span>I reviewed the selected options.</span></label>
                         <button class="button" name="share" value="1">Share checked products</button>
                     </noscript>
                 @endif

@@ -71,6 +71,29 @@ it('keeps encrypted applications separate across accounts and shops and blocks s
     Http::assertNothingSent();
 });
 
+it('uses the organizer question as the approval control label', function () {
+    config(['marketplace_applications.ai_key' => 'fixture-only']);
+    $draft = ($this->start)();
+    $data = $draft->details;
+    $data['fields'][] = ['id' => 'own_tent', 'label' => 'I will bring my own tent', 'type' => 'checkbox', 'required' => true];
+    $draft->update(['details' => $data]);
+
+    $show = $this->get($this->url.'/'.$draft->id)->assertOk()->assertSee('I will bring my own tent')->assertDontSee('Select this choice');
+    $document = new \DOMDocument;
+    // Inspect only the label around the real checkbox, preserving the private save path.
+    @$document->loadHTML($show->getContent());
+    $label = (new \DOMXPath($document))->query('//label[input[@id="a-own_tent" and @type="checkbox"]]')->item(0);
+    expect(trim($label?->textContent ?? ''))->toBe('I will bring my own tent *');
+    $this->postJson($this->url.'/'.$draft->id, ['version' => 1, 'action' => 'answers', 'answers' => ['own_tent' => '1']])
+        ->assertOk();
+    expect($draft->fresh()->details['answers']['own_tent'])->toBe('1');
+
+    if ($dir = getenv('MARKETPLACE_FORM_REVIEW')) {
+        file_put_contents($dir.'/Application-answers-fixture.html', $show->getContent());
+        file_put_contents($dir.'/Application-import-fixture.html', $this->get($this->url)->assertOk()->getContent());
+    }
+});
+
 it('tracks individual dates without creating an organizer application, permits retry, receipt retrieval, expiry and undo', function () {
     $ids = [];
     $staff = User::factory()->create();

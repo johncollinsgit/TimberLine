@@ -358,7 +358,7 @@
             @if($directProduct)</div>@else</details>@endif
             @if($linked && !$privateShopify)
                 <details class="bring-config" data-auto @if($future) open @endif><summary>Future products{{ $future ? ' · Automatic sharing on' : '' }}</summary>
-                <label class="check"><input type="checkbox" name="future" value="1" @checked($future)>Also share future additions to {{ $draft['label'] }} automatically.</label>
+                <label class="form-choice"><input type="checkbox" name="future" value="1" @checked($future)><span>Share new products from {{ $draft['label'] }} automatically</span></label>
                 <p class="fine-print">This applies to the whole source, including new variants. Options left out today stay private. Leave this off to review new items yourself.</p>
                 </details>
             @endif
@@ -382,7 +382,7 @@
                 <summary>Discard this preview</summary>
                 <form method="post" action="{{ $base }}/discard" class="stack">@csrf
                     <input type="hidden" name="revision" value="{{ $revision }}">
-                    <label class="check"><input type="checkbox" name="discard" value="1" required>Clear my saved choices. My current listings stay as they are.</label>
+                    <label class="form-choice"><input type="checkbox" name="discard" value="1" required><span>Clear only the saved preview choices</span></label>
                     <button class="button secondary">Discard preview</button>
                 </form>
             </details>
@@ -411,7 +411,7 @@
                 @elseif(!$linked || $maker->status === 'approved')
                     <form method="post" action="{{ $base }}/confirm" class="stack">@csrf
                         <input type="hidden" name="revision" value="{{ $revision }}">
-                        <label class="check"><input type="checkbox" name="confirm" value="1" required>{{ $linked ? 'I’m ready to show this selection on my maker page.' : 'These are my products and I have permission to use the photos and descriptions.' }}</label>
+                        <label class="form-choice"><input type="checkbox" name="confirm" value="1" required><span>{{ $linked ? 'I’m ready to show this selection on my maker page.' : 'These are my products and I have permission to use the photos and descriptions.' }}</span></label>
                         <button class="button">{{ $linked ? 'Share selection' : 'Create private drafts' }}</button>
                     </form>
                 @else
@@ -433,7 +433,7 @@
                 <form method="post" action="{{ $base }}/withdraw" class="stack">@csrf
                     <input type="hidden" name="source" value="{{ $key === 'everbranch' ? 'everbranch' : 'shopify' }}">
                     @if($key !== 'everbranch')<input type="hidden" name="store" value="{{ substr($key,5) }}">@endif
-                    <label class="check"><input type="checkbox" name="withdraw" value="1" required>Remove all shared products from {{ $label }}</label>
+                    <label class="form-choice"><input type="checkbox" name="withdraw" value="1" required><span>Remove all shared products from {{ $label }}</span></label>
                     <button class="button secondary">Stop sharing</button>
                 </form>
             @endforeach

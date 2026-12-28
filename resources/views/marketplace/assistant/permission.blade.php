@@ -1,4 +1,10 @@
-<label class="ap-check"><input type="checkbox" name="blank" value="1"><span>Read the public form at this link<small>Use a blank form without a sign-in.</small></span></label>
+<label class="form-choice">
+    <input type="checkbox" name="blank" value="1">
+    <span>Read the blank form<small>Use a public link that opens without signing in.</small></span>
+</label>
 @if($ai)
-    <label class="ap-check"><input type="checkbox" name="ai" value="1"><span>Suggest matches with AI<small>Send blank question labels to OpenAI. Your answers stay here.</small></span></label>
+    <label class="form-choice">
+        <input type="checkbox" name="ai" value="1">
+        <span>Match questions with AI<small>OpenAI receives the blank question labels. Your answers stay here.</small></span>
+    </label>
 @endif

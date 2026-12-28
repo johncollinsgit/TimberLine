@@ -48,7 +48,7 @@
                 @if($source === 'website')
                     <p>Paste a public page to preview product photos and USD prices. Choose what to copy once. Stock won’t sync.</p>
                     <label>{{ $platform === 'Website' ? 'Product or collection link' : $platform.' address' }}<input type="text" name="website" required inputmode="url" autocapitalize="none" autocomplete="url" maxlength="1800" placeholder="yourshop.com/products" value="{{ is_string(old('website', $url)) ? old('website', $url) : $url }}" @if($errors->has('website')) aria-invalid="true" @endif></label>
-                    <label class="check"><input type="checkbox" name="permission" value="1" required>I manage this shop and can use its content.</label>
+                    <label class="form-choice"><input type="checkbox" name="permission" value="1" required><span>I manage this shop and can use its content.</span></label>
                 @elseif($source === 'csv')
                     <p>Use a Shopify, Squarespace, Wix, Square, WooCommerce or Etsy export with USD retail prices.</p>
                     <details class="bring-manage">
@@ -66,7 +66,7 @@
                     <label>Products only · 4 MB or less<input type="file" name="file" accept=".csv,text/csv" required></label>
                     <a class="button secondary" href="{{ $base }}/template.csv">Download a blank template</a>
                     <small>Include a title and price for each option. Keep Variant Grams from Shopify, or add Weight (oz), Length (in), Width (in) and Height (in) per option. You can review each measurement before shipping. Up to 800 options per file.</small>
-                    <label class="check"><input type="checkbox" name="permission" value="1" required>I can use this catalog. It contains no customer or order details.</label>
+                    <label class="form-choice"><input type="checkbox" name="permission" value="1" required><span>I can use this catalog.<small>The file contains products only, with no customer or order details.</small></span></label>
                 @elseif($source === 'everbranch')
                     <p>Choose from your published site. Photos, prices and availability follow the original products.</p>
                     <label>What would you like to browse?
@@ -78,7 +78,7 @@
                     <p>Choose from the current products published to Markets &amp; Makers in your Shopify admin.</p>
                     <input type="hidden" name="store" value="{{ Str::after($source, '-') }}">
                 @endif
-                @if($draft || $staleShopify)<label class="check"><input type="checkbox" name="replace" value="1" required>Replace my saved preview with this one.</label>@endif
+                @if($draft || $staleShopify)<label class="form-choice"><input type="checkbox" name="replace" value="1" required><span>Replace my saved preview</span></label>@endif
                 <button class="button {{ $open === $source && ($source !== 'website' || $errors->has('website')) ? '' : 'secondary' }}">{{ $source === 'website' ? 'Preview this page' : 'Browse products' }}</button>
             </form>
             @if($source === 'website' && $errors->has('website'))

@@ -5,7 +5,7 @@
         <input type="search" data-date-search placeholder="Search dates" aria-label="Search available market dates">
         <div class="ap-calendar">
             @foreach($openDates->sortByDesc(fn($row)=>in_array($row['market']->id,$chosen)) as $id=>$row)
-                <label class="ap-check"><input type="checkbox" name="dates[]" value="{{ $id }}" @checked(in_array($id,$chosen))>
+                <label class="form-choice"><input type="checkbox" name="dates[]" value="{{ $id }}" @checked(in_array($id,$chosen))>
                     <span>{{ $row['label'] }}
                         @if($row['cost'])<small>{{ $row['cost'] }}</small>@endif
                         @if($row['conflict'])<small class="ap-warn">Overlaps {{ $row['conflict'] }}</small>@endif
