@@ -4653,6 +4653,21 @@ CREATE TABLE `market_box_shipments` (
   CONSTRAINT `market_box_shipments_event_id_foreign` FOREIGN KEY (`event_id`) REFERENCES `events` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `market_drafts`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `market_drafts` (
+  `maker_id` bigint unsigned NOT NULL,
+  `identity_id` bigint unsigned NOT NULL,
+  `id` char(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `version` int unsigned NOT NULL DEFAULT '1',
+  `details` longtext COLLATE utf8mb4_unicode_ci NOT NULL,
+  `submitted_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`maker_id`,`identity_id`,`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `market_event_sync_states`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -7948,6 +7963,17 @@ CREATE TABLE `marketplace_settings` (
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `marketplace_shop_views`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `marketplace_shop_views` (
+  `maker_id` bigint unsigned NOT NULL,
+  `day` date NOT NULL,
+  `source` varchar(24) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `views` bigint unsigned NOT NULL DEFAULT '0',
+  PRIMARY KEY (`maker_id`,`day`,`source`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `marketplace_social_logins`;
@@ -16435,3 +16461,5 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (415,'2026_12_26_15
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (416,'2026_12_26_163000_create_marketplace_person_follows',103);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (417,'2026_12_26_181000_create_marketplace_squarespace_stores',104);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (418,'2026_12_26_181100_create_marketplace_squarespace_variants',104);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (419,'2026_12_28_120000_create_marketplace_shop_views',105);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (420,'2026_12_28_130000_create_market_drafts',105);

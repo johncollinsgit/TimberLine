@@ -6,7 +6,13 @@
     <li>@include('marketplace.plus.tool-icon', ['icon'=>'notes']) Read what makers say</li>
     <li>@include('marketplace.plus.tool-icon', ['icon'=>'tracker']) Track applications privately & get alerts</li>
     @if(config('marketplace.applications', false))
-        <li>@include('marketplace.plus.tool-icon', ['icon'=>'notes']) Draft answers with the AI application assistant</li>
+        <li>@include('marketplace.plus.tool-icon', ['icon'=>'assistant'])
+            @if(app(\App\Services\Marketplace\ApplicationQuestionMapper::class)->enabled())
+                AI application assistant
+            @else
+                Reuse answers on links and PDFs
+            @endif
+        </li>
     @endif
 </ul>
 <p class="mplus-rate"><strong>{{ $rate }}</strong> per shop per month, <span>plus applicable tax.</span> No trial.</p>

@@ -1,5 +1,11 @@
 <svg aria-hidden="true" width="34" height="32" viewBox="0 0 40 36" fill="none" stroke="#294a38" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
     @switch($icon)
+        @case('assistant')
+            <path fill="#fffaf1" d="M8 4h16l6 6v20a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/>
+            <path fill="#dce8d9" d="M24 4v7h6M11 11h7m-7 5h12m-12 5h6"/>
+            <path fill="#e59d6c" d="m18 26 12-12 4 4-12 12-5 1z"/>
+            <path fill="#fff1c9" d="m32 12 2-2q1-1 2 0l2 2q1 1 0 2l-2 2z"/>
+            @break
         @case('notes')
             <path fill="#ead2b9" d="M17 15h15a5 5 0 0 1 5 5v5a5 5 0 0 1-5 5h-1v4l-6-4h-8z"/>
             <path fill="#dce8d9" d="M8 4h16a6 6 0 0 1 6 6v8a6 6 0 0 1-6 6h-9l-7 5v-5a6 6 0 0 1-6-6v-8a6 6 0 0 1 6-6z"/>

@@ -38,7 +38,16 @@ final class MakerDashboard
             ];
         }
 
+        $products = [];
         foreach ($this->stats->transactions($maker, $previous, $asOf) as $sale) {
+            if ($sale['date'] >= $from) {
+                foreach ($sale['items'] ?? [] as $line) {
+                    $key = $line['id'] ?: $line['title'];
+                    $products[$key] ??= ['id' => $line['id'], 'title' => $line['title'], 'units' => 0, 'net' => 0];
+                    $products[$key]['units'] += $line['units'];
+                    $products[$key]['net'] += $line['net'];
+                }
+            }
             $date = $sale['date']->toDateString();
             $this->add($series[$date], 'sales', $sale['id'], $sale['line_id'], $sale['label'], $sale['totals']['net_cents']);
             // A hosted receipt has no evidence of the method or time of handoff.
@@ -48,7 +57,8 @@ final class MakerDashboard
         }
         $this->fulfillment($maker, $previous, $asOf, $series);
 
-        return ['from' => $from, 'as_of' => $asOf, 'previous_from' => $previous, 'tracking_from' => $tracking, 'days' => $series];
+        return ['from' => $from, 'as_of' => $asOf, 'previous_from' => $previous, 'tracking_from' => $tracking, 'days' => $series,
+            'products' => collect($products)->sortByDesc('units')->take(10)->values()->all()];
     }
 
     private function add(array &$day, string $metric, ?int $id, ?int $line, string $label, ?int $net = null): void

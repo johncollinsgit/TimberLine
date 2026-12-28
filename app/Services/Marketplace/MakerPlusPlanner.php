@@ -126,6 +126,17 @@ final class MakerPlusPlanner
         }
     }
 
+    /** Include repeat dates even when hidden by discovery filters. */
+    public function applicationDates(Maker $maker, int $owner): iterable
+    {
+        $items = $maker->private_details['plus_planner'][$owner]['items'] ?? [];
+        foreach ($this->finder->upcoming($maker)['events'] as $event) {
+            if ($row = $this->opportunity($maker, $owner, $event, $items)) {
+                yield $row;
+            }
+        }
+    }
+
     public function find(Maker $maker, int $owner, int $market): array
     {
         $event = $this->finder->upcoming($maker, $market)['events']->first();

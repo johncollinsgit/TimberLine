@@ -34,6 +34,10 @@
 .mplus .mplus-extra {font-size:.94rem; color:#53604d; margin:1rem auto .25rem;text-align:center;max-width:64ch;text-wrap:balance}
 .mplus-heading,.mplus-actions,.mplus-nav,.mplus-links {display:flex; align-items:center; flex-wrap:wrap; gap:.6rem}
 .mplus-heading {justify-content:space-between}
+.mplus a.mplus-drafts {display:inline-flex;gap:.4rem;align-items:center;justify-content:center;min-height:44px;border-radius:24px;padding:.5rem .85rem;background:#e6eee2;color:var(--pine);font-size:.88rem;font-weight:650;text-decoration:none}
+.mplus-drafts svg {width:19px;height:19px}
+.mplus a.mplus-drafts:hover {background:#dce8d7}
+@media(max-width:365px){.mplus-heading{gap:4px}.mplus a.mplus-drafts{padding:.5rem .7rem}.mplus-drafts svg{display:none}}
 .mplus-pill {background:#e4efdf; color:var(--pine); padding:.4rem .85rem; border-radius:2rem;font-weight:650;font-size:.86rem}
 .mplus .mplus-sub {font-size:.93rem; color:#53604d; margin:.55rem 0}
 .mplus-nav {

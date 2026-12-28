@@ -9,6 +9,8 @@
             'orders' => ['bag', 'Orders', $base.'?tab=orders'],
             'pickups' => $isLiveShop ? ['pickups', 'Pickups', $base.'?tab=pickups'] : null,
             'markets' => ['markets', 'Find markets', $base.'?tab=markets'],
+            'applications' => $isLiveShop && config('marketplace.applications') && !request()->attributes->has('studio_maker')
+                ? ['fees', 'My applications', route('marketplace.public.assistant.index',$maker->id)] : null,
             'audience' => $isLiveShop ? ['audience', 'Inbox', route('marketplace.public.maker.audience', $maker->id)] : null,
             'earnings' => $isLiveShop ? ['fees', 'Finances', $base.'?tab=earnings'] : null,
         ],

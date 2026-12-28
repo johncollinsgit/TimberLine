@@ -1,7 +1,7 @@
 @extends('marketplace.layout')
 @section('title', 'Maker Plus · '.$maker->name)
 @push('head')
-    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=2">
+    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=3">
     @if($eligible) @vite(['resources/css/marketplace-maker-notes.css', 'resources/js/marketplace-maker-notes.js']) @endif
 @endpush
 @section('content')
@@ -15,6 +15,7 @@
     $tool = in_array(request('tool'), ['tracker', 'booth', 'kit'], true) ? request('tool') : 'markets';
     $ending = $billing['cancel_at_period_end'];
     $previousAccess = ($trial && now()->gte($trial->ends_at)) || $billing['receipts'] || $billing['paid_through'] || $billing['status'] === 'canceled';
+    $showApplications = config('marketplace.applications', false) && ($eligible || $previousAccess) && \Illuminate\Support\Facades\Route::has('marketplace.public.assistant.index');
     $showOffer = !$eligible && ($billing['can_checkout'] || (!$trial && in_array($billing['status'], [null,'expired','canceled'], true)));
 @endphp
 <div class="page-shell mplus" data-plus-shop="{{ $maker->id }}">
@@ -37,8 +38,8 @@
             </details>
         @endif
     </div>
-    @if(config('marketplace.applications', false) && ($eligible || $previousAccess) && \Illuminate\Support\Facades\Route::has('marketplace.public.assistant.index'))
-        <a class="button secondary" href="{{ route('marketplace.public.assistant.index', $maker->id) }}">My applications</a>
+    @if($showOffer && $showApplications)
+        <a class="mplus-drafts" href="{{ route('marketplace.public.assistant.index', $maker->id) }}">My applications</a>
     @endif
     @if($showOffer)
         <section class="mplus-offer" aria-labelledby="plus-title">
@@ -71,6 +72,9 @@
     @else
         <div class="mplus-heading">
             <h1>Maker Plus</h1>
+            @if($showApplications)
+                <a class="mplus-drafts" href="{{ route('marketplace.public.assistant.index', $maker->id) }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'fees']) My applications</a>
+            @endif
             @if($paid && $ending)<span class="mplus-pill">Ends {{ $date($billing['paid_through']) }}</span>@endif
         </div>
         @if(!$eligible && $trial && now()->lt($trial->started_at))

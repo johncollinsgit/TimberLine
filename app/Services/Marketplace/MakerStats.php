@@ -75,7 +75,7 @@ class MakerStats
             ->where('marketplace_order_lines.maker_id', $maker->id)->where('orders.status', 'paid')
             ->where('orders.test_mode', false)->where('orders.review_required', false)
             ->whereBetween('orders.created_at', [$from->utc(), $asOf->utc()])
-            ->select('marketplace_order_lines.id', 'order_id', 'orders.number', 'quantity', 'refunded_quantity',
+            ->select('marketplace_order_lines.id', 'order_id', 'orders.number', 'listing_id', 'marketplace_order_lines.title', 'quantity', 'refunded_quantity',
                 'unit_price_cents', 'marketplace_order_lines.discount_cents', 'video_tag_id', 'orders.created_at as ordered_at')
             ->orderByDesc('order_id')->orderBy('marketplace_order_lines.id')->cursor();
         $transaction = null;
@@ -93,6 +93,9 @@ class MakerStats
             }
             $gross = $line->unit_price_cents * $line->quantity;
             $net = $line->netMerchandiseCents();
+            if ($line->quantity > $line->refunded_quantity) {
+                $transaction['items'][] = ['id' => $line->listing_id, 'title' => $line->title, 'units' => $line->quantity - $line->refunded_quantity, 'net' => $net];
+            }
             $transaction['totals']['units'] += $line->quantity;
             $transaction['totals']['refunded_units'] += $line->refunded_quantity;
             $transaction['totals']['gross_cents'] += $gross;

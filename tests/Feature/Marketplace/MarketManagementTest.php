@@ -436,6 +436,33 @@ test('the maker finance screen separates sandbox statements from live deposits a
     }
 });
 
+test('export maker dashboard and private application browser fixtures', function (): void {
+    if (! getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $this->markTestSkipped('Synthetic rendered fixtures are opt-in for isolated browser checks.');
+    }
+    $this->withVite();
+    config(['marketplace.basket_design_preview' => true, 'marketplace.profile' => 'markets',
+        'marketplace.applications' => true, 'marketplace_watch.measure' => true]);
+    $directory = storage_path('framework/testing/marketplace-console');
+    if (! is_dir($directory)) {
+        mkdir($directory, 0755, true);
+    }
+    $f = marketAdminFixture();
+    $id = $f['maker']->id;
+    $this->withSession(['marketplace_identity' => $f['identity']->id, 'marketplace_authenticated_at' => now()->timestamp]);
+    DB::table('maker_plus_trials')->insert(['maker_id' => $id, 'started_at' => now(), 'ends_at' => now()->addDays(5)]);
+    $today = now(config('marketplace.timezone'));
+    DB::table('marketplace_shop_views')->insert(['maker_id' => $id, 'source' => 'direct', 'day' => $today->toDateString(), 'views' => 12]);
+    $home = 'https://marketsandmakers.test/maker/'.$id;
+    $drafts = $home.'/my-applications';
+    $this->post($drafts, ['name' => 'Autumn market', 'url' => 'https://organizer.example.test/apply'])->assertRedirect();
+    $draft = \App\Models\Marketplace\MarketDraft::where('maker_id', $id)->sole();
+    $report = route('marketplace.public.maker.activity', ['id' => $id, 'from' => $today->copy()->subDays(29)->toDateString(), 'to' => $today->toDateString()]);
+    file_put_contents($directory.'/maker-activity.json', $this->getJson($report)->assertOk()->assertJsonCount(60, 'days')->getContent());
+    file_put_contents($directory.'/maker-home-dashboard.html', $this->get($home)->assertOk()->assertSee('data-shop-activity', false)->getContent());
+    file_put_contents($directory.'/maker-private-draft.html', $this->get($drafts.'/'.$draft->id)->assertOk()->assertSee('data-answers', false)->getContent());
+});
+
 test('export marketplace management browser fixtures', function (): void {
     if (! getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
         $this->markTestSkipped('Synthetic rendered fixtures are opt-in for isolated browser checks.');

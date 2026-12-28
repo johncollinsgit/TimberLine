@@ -78,6 +78,11 @@
         @elseif(!$mine && !$cancelled)
             @include('marketplace.applications.invitation', ['marketCall' => $call, 'applyingShop' => $maker, 'callsLoaded' => true, 'finderCard' => true])
         @endif
+        @if(config('marketplace.applications') && ($plusActive ?? false) && ($plusOwner ?? false)
+            && !$mine && !$cancelled && !$application && !$vendor && !in_array($status, ['applied','approved','invited'], true)
+            && $start->isFuture() && !($guide['closed'] ?? false) && (!empty($guide) || $call?->mode === 'external'))
+            <a class="button compact" href="{{ route('marketplace.public.assistant.index',['id'=>$maker->id,'market'=>$market->id]) }}">Prepare application</a>
+        @endif
         @if(!$application && ($cancelled || (!$mine && (!$call || in_array($call->mode, ['listing','invite'], true) || !$start->isFuture()))))
             <div class="me-open">
                 <a class="me-details" href="{{ $details }}" aria-label="View details for {{ $market->name }}">View event</a>

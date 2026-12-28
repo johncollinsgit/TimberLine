@@ -39,6 +39,7 @@ final class MakerPlusBilling
     {
         $offer = $resume ? MakerPlusOffer::accepted($resume) : MakerPlusOffer::CURRENT;
         if (! $offer || (! $resume && (! config('marketplace.applications', false)
+            || ! app(ApplicationQuestionMapper::class)->enabled()
             || config('maker_plus_billing.price_v2') === config('maker_plus_billing.price')
             || PilotPolicy::current()['plus_cents'] !== $offer->cents()))) {
             return false;

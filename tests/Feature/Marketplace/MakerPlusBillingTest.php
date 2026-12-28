@@ -29,7 +29,7 @@ beforeEach(function () {
             'enabled' => true, 'account_id' => 'acct_plusfixture', 'live' => false,
             'secret' => 'rk_test_plusfixture', 'webhook_secret' => 'whsec_plusfixture',
         ],
-        'marketplace.applications' => true,
+        'marketplace.applications' => true, 'marketplace_applications.ai_key' => 'fake-mapper-fixture',
         'maker_plus_billing' => ['enabled' => true, 'price' => 'price_legacy', 'price_v2' => 'price_plus', 'product' => 'prod_plus', 'portal' => 'bpc_plus'],
     ]);
     Route::middleware('web')->group(base_path('routes/marketplace.php'));
@@ -210,6 +210,7 @@ it('requires an active approved owner, no unexpired legacy access, explicit cons
     DB::table('maker_plus_trials')->delete();
     foreach ([
         'marketplace.applications' => false, 'maker_plus_billing.price_v2' => 'price_legacy',
+        'marketplace_applications.ai_key' => null, 'marketplace_applications.ai_model' => '',
         'maker_plus_billing.enabled' => false, 'maker_plus_billing.product' => null,
         'marketplace.stripe_platform.live' => true, 'marketplace.stripe_platform.account_id' => 'acct_elsewhere',
         'marketplace.stripe_platform.webhook_secret' => 'whsec_connectfixture',

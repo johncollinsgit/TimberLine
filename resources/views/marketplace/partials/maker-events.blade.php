@@ -63,6 +63,9 @@
             <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>
         </a>
         <div class="mn-shortcuts">
+            @if(config('marketplace.applications') && ($plusActive || \App\Models\Marketplace\MarketDraft::forOwner($maker->id, (int) request()->session()->get('marketplace_identity'))->exists()))
+                <a class="mn-link" href="{{ route('marketplace.public.assistant.index', $maker->id) }}">My applications</a>
+            @endif
             @include('marketplace.plus.notes-link', ['unlocked'=>$plusActive, 'noteEvent'=>null])
             @if($canPlanMarkets)
                 <a class="mn-link" href="{{ route('marketplace.public.applications.details', $maker->id) }}">Saved answers</a>
