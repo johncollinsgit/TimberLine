@@ -7,8 +7,8 @@
     <meta name="theme-color" content="#0b121b">
     <title>Night Watch · Markets &amp; Makers HQ</title>
     <link rel="icon" href="/images/marketplace/tent/mark.svg">
-    <link rel="stylesheet" href="/images/marketplace/night/watch.css?v=3">
-    <script defer src="/images/marketplace/night/watch.js?v=3"></script>
+    <link rel="stylesheet" href="/images/marketplace/night/watch.css?v={{ substr(hash_file('sha256', public_path('images/marketplace/night/watch.css')), 0, 16) }}">
+    <script defer src="/images/marketplace/night/watch.js?v={{ substr(hash_file('sha256', public_path('images/marketplace/night/watch.js')), 0, 16) }}"></script>
 </head>
 <body>
 <main id="mm-ops-atlas" data-base="{{ route('marketplace.operator.hq.watch') }}">
