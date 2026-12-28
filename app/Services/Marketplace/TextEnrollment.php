@@ -29,7 +29,7 @@ final class TextEnrollment
         ]);
 
         // Commit consent first. The recurring sweep handles a pause or explicit rate limit.
-        if ($this->transport->smsReady()) {
+        if ($this->transport->smsReady() || $this->transport->reminderSmsReady()) {
             DB::afterCommit(fn () => $this->confirm($pending));
         }
     }
@@ -46,7 +46,7 @@ final class TextEnrollment
 
     public function run(): void
     {
-        if (! $this->transport->smsReady()) {
+        if (! $this->transport->smsReady() && ! $this->transport->reminderSmsReady()) {
             return;
         }
         foreach ($this->pending()->lazyById(100) as $pending) {
@@ -78,7 +78,7 @@ final class TextEnrollment
 
     private function confirm(Operation $pending): void
     {
-        if (! $this->transport->smsReady()) {
+        if (! $this->transport->smsReady() && ! $this->transport->reminderSmsReady()) {
             return;
         }
 
@@ -98,11 +98,27 @@ final class TextEnrollment
             return;
         }
 
+        if (! $this->transport->smsReady()) {
+            if ($pending->created_at->lt(now()->subDay())) {
+                $record->update(['status' => 'expired']);
+
+                return;
+            }
+            $topics = array_intersect($topics, ['events', 'saved event reminders']);
+            if (! $topics) {
+                return;
+            }
+        }
+
         $key = 'text-optin-'.$pending->uuid;
         $body = 'Markets & Makers: You signed up for texts about '.collect($topics)->join(', ', ' and ').'. '
             .'Message frequency varies. Message and data rates may apply. Reply HELP for help or STOP to opt out.';
         if ($record->exists()) {
-            app(MarketplaceEventAlerts::class)->memberText($member, $key, $number, $body);
+            if ($this->transport->smsReady()) {
+                app(MarketplaceEventAlerts::class)->memberText($member, $key, $number, $body);
+            } else {
+                app(MarketplaceEventAlerts::class)->reminderText($member, $key, $number, $body, collect());
+            }
             // A 429 leaves no delivery. Never repeat a successful or uncertain handoff.
             if (DB::table('marketplace_alert_deliveries')->where('identity_id', $member)->where('delivery_key', $key)->where('state', '!=', 'pending')->exists()) {
                 $record->update(['status' => 'attempted']);

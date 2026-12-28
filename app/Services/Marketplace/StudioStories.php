@@ -463,6 +463,7 @@ final class StudioStories
         }
         $item->fill(['body' => $body, 'public_name' => $actor['name'], 'story_context' => $next]);
         $this->check($item);
+        $item->report_reason = CommunityPublishing::reason($item, $item->photo?->alt, null);
         $item->save();
 
         return $item;

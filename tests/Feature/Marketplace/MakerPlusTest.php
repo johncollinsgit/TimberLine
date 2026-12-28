@@ -425,3 +425,40 @@ test('enrollment retries an explicit rate limit but never repeats an ambiguous c
     Http::assertSentCount(2);
     expect(DB::table('marketplace_alert_deliveries')->sole()->state)->toBe('unknown');
 });
+
+test('the digest switch is independent, deduplicates a re-run and omits cancelled appearances', function (): void {
+    config(['marketplace_alerts.email_enabled' => false, 'marketplace_alerts.maker_digest' => true]);
+    DB::table('maker_plus_trials')->insert(['maker_id' => $this->shop->id, 'started_at' => now(), 'ends_at' => now()->addDays(30)]);
+    DB::table('maker_plus_appearances')->insert(['market_id' => $this->event->id, 'maker_id' => $this->shop->id]);
+    $this->post($this->base.'/account/event-alerts/makers/'.$this->shop->id)->assertRedirect();
+    $notices = app(\App\Services\Marketplace\MarketNotices::class);
+    $key = 'market:'.$this->event->id;
+    $notices->save($key, $this->event->id, ['notice_text' => 'Closed for weather', 'notice_type' => 'cancelled'], false);
+    $this->alerts->run();
+    Http::assertNothingSent();
+    $notices->save($key, $this->event->id, [], true);
+    $this->shopper->update(['email' => 'different@example.test']);
+    $this->alerts->run();
+    Http::assertNothingSent();
+    $this->post($this->base.'/account/event-alerts/makers/'.$this->shop->id)->assertRedirect();
+    $this->alerts->run();
+    $this->alerts->run();
+    Http::assertSentCount(1);
+    Http::assertSent(fn ($r) => $r['personalizations'][0]['to'][0]['email'] === 'different@example.test'
+        && str_contains($r['content'][0]['value'], 'topic=digest'));
+});
+
+test('a scoped unsubscribe only affects its own category', function () {
+    config(['marketplace.market_reminders' => true]);
+    $member = $this->shopper;
+    app(\App\Services\Marketplace\MarketReminders::class)->attend($member, $this->event->id, ['email_reminder' => true]);
+    $this->post($this->base.'/account/event-alerts/makers/'.$this->shop->id)->assertRedirect();
+    $url = fn ($topic) => \Illuminate\Support\Facades\URL::signedRoute('marketplace.public.plus.unsubscribe', ['member' => $member->id, 'topic' => $topic]);
+    $this->post($url('digest'))->assertOk();
+    $this->assertDatabaseCount('marketplace_alert_subscriptions', 0);
+    $this->assertDatabaseHas('marketplace_market_rsvps', ['email_reminder' => true]);
+    $this->post($this->base.'/account/event-alerts/makers/'.$this->shop->id)->assertRedirect();
+    $this->post($url('reminder'))->assertOk();
+    $this->assertDatabaseCount('marketplace_alert_subscriptions', 1);
+    $this->assertDatabaseHas('marketplace_market_rsvps', ['email_reminder' => false]);
+});

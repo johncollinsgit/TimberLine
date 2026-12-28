@@ -181,6 +181,7 @@ test('a cancellation during a reminder sweep halts the old message, with one can
     marketTextRsvp(marketTextMember(52), $event);
     $departing = marketTextMember(53);
     marketTextRsvp($departing, $event);
+    DB::table('marketplace_market_rsvps')->where('market_id', $event->id)->update(['text_reminder' => true]);
 
     Http::swap(new \Illuminate\Http\Client\Factory);
     Http::preventStrayRequests();
@@ -210,4 +211,94 @@ test('explicit SMS preferences require a verified phone even while the sender is
     expect(fn () => app(MarketChangeAlerts::class)->preference($buyer, $this->event->id, 'sms', true))
         ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
     expect(DB::table('marketplace_saved_events')->value('sms_change_watch'))->toBeNull();
+});
+
+test('day-before reminders require an explicit shopper choice or current confirmed role and link to the date', function (): void {
+    config(['marketplace_alerts.sms_enabled' => false, 'marketplace_alerts.day_before_sms' => true]);
+    $going = marketTextMember(71);
+    marketTextRsvp($going, $this->event);
+    $seller = marketTextMember(72);
+    $maker = marketTextMaker($seller, $this->event);
+    marketTextRsvp($seller, $this->event);
+    $this->event->makers()->updateExistingPivot($maker->id, ['status' => 'withdrawn']);
+    $admin = marketTextMember(73);
+    marketTextOrganizer($admin, $this->event);
+    $inactive = marketTextMember(74);
+    marketTextMaker($inactive, $this->event);
+    Membership::where('identity_id', $inactive->id)->update(['active' => false]);
+    $noConsent = marketTextMember(75, events: false);
+    marketTextOrganizer($noConsent, $this->event);
+    $this->event->update(['address' => 'New square']);
+    $this->roles->run();
+    $this->roles->run();
+    Http::assertSentCount(1);
+    Http::assertSent(fn ($r) => $r['To'] === '+12025550173' && str_contains($r['Body'], 'tomorrow')
+        && str_contains($r['Body'], route('marketplace.public.markets.show', $this->event->slug)));
+});
+
+test('muting one confirmed work date suppresses all text paths without subscribing to another date', function (): void {
+    $this->withoutVite();
+    $member = marketTextMember(80);
+    $date = $this->event;
+    $other = $date->replicate();
+    $other->slug = 'second-market';
+    $other->name = 'Second market';
+    $other->save();
+    marketTextOrganizer($member, $date);
+    marketTextOrganizer($member, $other);
+    marketTextMaker($member, $date);
+    marketTextRsvp($member, $date);
+    DB::table('marketplace_market_rsvps')->update(['text_reminder' => true]);
+    $plus = app(MakerPlus::class);
+    $plus->saveEvent($member, $date, true, $plus->textSettings($member->id)['revision']);
+    $revision = $plus->textSettings($member->id)['revision'];
+    $url = route('marketplace.public.plus.work-reminder', $date->id);
+    $this->withSession(['marketplace_identity' => marketTextMember(81)->id])->post($url, ['mute' => 1])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $member->id])->get(route('marketplace.public.plus.preferences'))
+        ->assertOk()->assertSee('Confirmed work dates')->assertSee('Mute this date');
+    $this->post($url, ['mute' => 1])->assertRedirect()->assertSessionHasNoErrors();
+    $this->postJson($url, ['mute' => 0, 'revision' => $revision])->assertUnprocessable();
+    app(MarketplaceEventAlerts::class)->run();
+    $this->roles->run();
+    Http::assertSentCount(1);
+    Http::assertSent(fn ($r) => str_contains($r['Body'], 'Second market'));
+    $this->get(route('marketplace.public.plus.preferences'))->assertOk()->assertSee('Restore reminder');
+    $this->post($url, ['mute' => 0, 'revision' => $plus->textSettings($member->id)['revision']])->assertRedirect()->assertSessionHasNoErrors();
+    $this->roles->run();
+    app(MarketplaceEventAlerts::class)->run();
+    Http::assertSentCount(2);
+    Http::assertSent(fn ($r) => str_contains($r['Body'], 'Winter market'));
+});
+
+test('an explicit RSVP mute overrides a saved reminder and a work role while schedule updates stay independent', function (): void {
+    config(['marketplace.market_reminders' => true]);
+    $member = marketTextMember(84);
+    $market = $this->event;
+    marketTextOrganizer($member, $market);
+    $plus = app(MakerPlus::class);
+    $plus->saveEvent($member, $market, true, $plus->textSettings($member->id)['revision']);
+    app(\App\Services\Marketplace\MarketReminders::class)->attend($member, $market->id, ['text_reminder' => false]);
+    $this->roles->run();
+    app(MarketplaceEventAlerts::class)->run();
+    Http::assertNothingSent();
+    $market->update(['status' => 'cancelled']);
+    $this->roles->run();
+    Http::assertSentCount(1);
+    Http::assertSent(fn ($r) => str_contains($r['Body'], 'cancelled'));
+});
+
+test('local reminders respect daylight saving time and the channel pause', function (): void {
+    Carbon::setTestNow('2027-03-13 14:59:00 UTC');
+    $this->event->update(['starts_at' => '2027-03-14 14:00:00', 'ends_at' => '2027-03-14 18:00:00']);
+    marketTextOrganizer(marketTextMember(85), $this->event);
+    $this->roles->run();
+    Http::assertNothingSent();
+    $this->travel(1)->minutes();
+    config(['marketplace_alerts.day_before_sms' => false]);
+    $this->roles->run();
+    Http::assertNothingSent();
+    config(['marketplace_alerts.day_before_sms' => true]);
+    $this->roles->run();
+    Http::assertSentCount(1);
+    Http::assertSent(fn ($r) => str_contains($r['Body'], '10:00 am EDT'));
 });

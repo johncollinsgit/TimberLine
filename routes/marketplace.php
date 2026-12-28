@@ -363,6 +363,14 @@ Route::middleware(['auth', MarketplaceAppHost::class.':operator'])->prefix('mark
     require __DIR__.'/marketplace-campaigns.php';
     require __DIR__.'/marketplace-program-hq.php';
     Route::get('/hq', \App\Http\Controllers\Marketplace\HqController::class)->name('hq');
+    Route::controller(\App\Http\Controllers\Marketplace\NightWatchController::class)
+        ->prefix('hq/night-watch')->name('hq.watch')->group(function (): void {
+            Route::get('/', 'show');
+            Route::get('/activity', 'activity')->middleware('throttle:45,1,mm-watch')->name('.activity');
+            Route::post('/missions', 'mission')->middleware('throttle:20,1,mm-watch-mission')->name('.mission');
+            Route::post('/dot', 'ask')->middleware('throttle:12,1,mm-watch-dot')->name('.ask');
+            Route::post('/drafts', 'draft')->middleware('throttle:15,1,mm-watch-draft')->name('.draft');
+        });
     Route::get('/hq/return-visits', [\App\Http\Controllers\Marketplace\HqController::class, 'returns'])->name('hq.returns');
     Route::get('/hq/pilot-checks', [\App\Http\Controllers\Marketplace\PilotReviewController::class, 'index'])->name('pilot-checks');
     Route::post('/hq/pilot-checks/{area}/{key}/{stage}', [\App\Http\Controllers\Marketplace\PilotReviewController::class, 'store'])

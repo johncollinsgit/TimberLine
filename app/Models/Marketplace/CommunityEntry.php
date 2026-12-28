@@ -76,8 +76,30 @@ class CommunityEntry extends Model
     /** A reply, answer or photo inherits its root post's audience. Guests see only public circles. */
     public function scopeCircleAccess(Builder $query, ?Identity $viewer): Builder
     {
-        return $query->whereNotIn(DB::raw('coalesce(parent_id, id)'), DB::table('marketplace_circle_posts')
-            ->whereNotIn('circle_id', app(MakerCircles::class)->readable($viewer)->select('id'))->select('entry_id'));
+        return $query->whereNotIn(DB::raw('coalesce(parent_id, id)'), self::restrictedRoots($viewer));
+    }
+
+    private static function restrictedRoots(?Identity $viewer): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('marketplace_circle_posts')
+            ->whereNotIn('circle_id', app(MakerCircles::class)->readable($viewer)->select('id'))->select('entry_id');
+    }
+
+    public function scopeRestrictedCircle(Builder $query): Builder
+    {
+        return $query->whereIn(DB::raw('coalesce(parent_id, id)'), self::restrictedRoots(null));
+    }
+
+    /** A pending status alone is not a safety flag. This scope also powers aggregate counts. */
+    public function scopeForModeration(Builder $query, bool $includeCases = true): Builder
+    {
+        return $query->where(function (Builder $rows) use ($includeCases) {
+            $rows->circleAccess(null);
+            if ($includeCases) {
+                $rows->orWhere(fn ($flagged) => $flagged->where('status', 'pending')->whereNotNull('report_reason'))
+                    ->orWhere(fn ($reported) => $reported->where('status', 'published')->whereNotNull('reported_at'));
+            }
+        });
     }
 
     public function scopePublished(Builder $query, int|array|Builder|null $videoId = null, bool $includeReplies = true, ?Identity $viewer = null): Builder

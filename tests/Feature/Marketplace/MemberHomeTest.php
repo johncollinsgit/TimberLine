@@ -118,6 +118,42 @@ it('uses the choice only on this browser and member, even after signing out', fu
     ($this->links)('/account', '/maker/switch');
 });
 
+it('keeps two independently signed-in devices on their chosen Home even when one role is revoked', function () {
+    $session = 'markets-and-makers-session';
+    $signIn = function () use ($session) {
+        // Use fresh encrypted session cookies for both devices. Only the credentials are shared.
+        $this->flushSession()->withUnencryptedCookie($session, '');
+        $response = $this->post($this->site.'/account/password', $this->credentials)->assertRedirect();
+
+        return collect($response->headers->getCookies())->sole(fn ($cookie) => $cookie->getName() === $session);
+    };
+    $desktop = $signIn();
+    $this->withUnencryptedCookie($session, $desktop->getValue());
+    $shop = ($this->choose)('maker', $this->first->id);
+    $this->withUnencryptedCookie($shop->getName(), '');
+    $phone = $signIn();
+    $this->withUnencryptedCookie($session, $phone->getValue());
+    $events = ($this->choose)('market');
+    $switch = function ($sessionCookie, $homeCookie) {
+        $this->flushSession();
+        foreach ([$sessionCookie, $homeCookie] as $cookie) {
+            $this->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+        }
+    };
+    ($this->links)('/watch', '/organizer');
+    $switch($desktop, $shop);
+    ($this->links)('/stories', '/maker/'.$this->first->id);
+    $shop = ($this->choose)('maker', $this->second->id);
+    $switch($phone, $events);
+    ($this->links)('/watch', '/organizer');
+    $this->second->memberships()->update(['active' => false]);
+    $switch($desktop, $shop);
+    ($this->links)('/account/home', '/maker/'.$this->first->id)->assertDontSeeText($this->second->name);
+    $this->post($this->site.'/account/logout')->assertRedirect('/');
+    $switch($phone, $events);
+    ($this->links)('/watch', '/organizer');
+});
+
 it('rechecks access after a second factor and never offers revoked or staff-only workspaces', function () {
     $this->withSession($this->session);
     ($this->choose)('market');

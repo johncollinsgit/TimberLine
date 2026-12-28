@@ -21,12 +21,18 @@ final class MarketReminders
         $plans = $enabled ? DB::table('marketplace_market_rsvps')->where('identity_id', $member->id)
             ->get(['market_id', 'going_at', 'email_reminder', 'text_reminder', 'share_name'])->keyBy('market_id') : collect();
 
+        $events = isset($phone['choices']['events']);
+        $texts = $events ? app(MarketRoleTexts::class)->workDates($member->id)->pluck('role.market_id') : collect();
+        if ($phone) {
+            $texts = $texts->merge(DB::table('marketplace_saved_events')->where('identity_id', $member->id)->where('text_reminder', true)->pluck('market_id'));
+        }
+
         return [
-            'emailReady' => $enabled && $this->plus->digestReady(),
-            'smsReady' => $enabled && app(MarketplaceAlertTransport::class)->smsReady(),
+            'linkedTexts' => $texts, 'muted' => $phone ? ReminderChoices::mutedDates($member->id) : collect(), 'emailReady' => $enabled && ReminderChannels::emailReady('day_before_email'),
+            'smsReady' => $enabled && app(MarketplaceAlertTransport::class)->reminderSmsReady(),
             'publicName' => $enabled ? self::shareableName(app(MakerCommunity::class)->people()->where('p.identity_id', $member->id)
                 ->where('p.discoverable', true)->value('p.public_name')) : null,
-            'phone' => $phone, 'events' => isset($phone['choices']['events']), 'plans' => $plans,
+            'phone' => $phone, 'events' => $events, 'plans' => $plans,
         ];
     }
 
@@ -45,7 +51,7 @@ final class MarketReminders
 
     private function recipient(Identity $member): string
     {
-        return hash_hmac('sha256', strtolower(trim($member->email)), config('app.key'));
+        return ReminderChoices::fingerprint($member->email);
     }
 
     /** Changing a preference never moves the original attendance date or subscribes a phone to a topic. */
@@ -83,8 +89,11 @@ final class MarketReminders
             }
             $row = $table->where($key);
             $previous = (clone $row)->lockForUpdate()->first();
-            if (isset($changes['text_reminder']) && $previous->text_reminder !== (int) $changes['text_reminder']) {
-                $this->plus->recordEventTexts($phone, $marketId, 'going_reminder', $changes['text_reminder']);
+            if (isset($changes['text_reminder'])) {
+                $changed = ReminderChoices::setMuted($member->id, $marketId, ! $changes['text_reminder']);
+                if ($changed || $previous->text_reminder !== (int) $changes['text_reminder']) {
+                    $this->plus->recordEventTexts($phone, $marketId, 'going_reminder', $changes['text_reminder']);
+                }
             }
             $values = $changes;
             if (isset($changes['email_reminder'])) {
@@ -114,7 +123,7 @@ final class MarketReminders
 
     public function emails(MarketplaceEventAlerts $alerts): void
     {
-        if (! config('marketplace.enabled') || ! config('marketplace.market_reminders') || ! $this->plus->digestReady()) {
+        if (! config('marketplace.enabled') || ! config('marketplace.market_reminders') || ! ReminderChannels::emailReady('day_before_email')) {
             return;
         }
         $plans = DB::table('marketplace_market_rsvps')->where('email_reminder', true)
@@ -142,7 +151,7 @@ final class MarketReminders
                 }
                 $when = $fresh->starts_at->copy()->timezone($fresh->timezone)->format('D, M j · g:i a T');
                 $url = route('marketplace.public.markets.show', $fresh->slug);
-                $unsubscribe = URL::signedRoute('marketplace.public.plus.unsubscribe', ['member' => $member->id]);
+                $unsubscribe = URL::signedRoute('marketplace.public.plus.unsubscribe', ['member' => $member->id, 'topic' => 'reminder']);
                 $html = view('emails.marketplace-going-reminder', ['market' => $fresh, 'when' => $when, 'url' => $url, 'unsubscribe' => $unsubscribe])->render();
                 $subject = 'Tomorrow · '.Str::limit(Str::squish($fresh->name), 100);
                 $plain = $subject."\n".$when."\n".$fresh->address."\n".$url."\n\nUnsubscribe from event emails\n".$unsubscribe;

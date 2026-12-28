@@ -1,5 +1,7 @@
 # Markets & Makers
 
+[Owner dashboard, sales trends, regional map and alerts](night-watch.md)
+
 [Squarespace signup, product import and two-way stock](../operations/marketplace-squarespace.md) · Provider clearance and test-shop acceptance pending
 
 [Running an event series, vendor discussions and cancelled pickups](event-operations.md)

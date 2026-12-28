@@ -43,7 +43,7 @@ The original files remain available for older cached pages under the [Pexels lic
 | Plan your next market day. | [Candle making by Yan Krukau](https://www.pexels.com/video/a-person-pouring-melted-wax-in-a-glass-jar-7234353/) | Markets |
 | Social media, made neighborly. | [Weaving by Los Muertos Crew](https://www.pexels.com/video/a-woman-weaving-a-colorful-cloth-on-a-loom-7205821/) | Community |
 
-Members see **Your community**, a short watercolor header and a direct posting action. The first four posts come from eligible friends, followed makers, market dates and joined Circles, newest first. Members with no matching conversations see recent public Circle, maker and market posts or local discovery actions. Keep shared caches away from member pages.
+Signed-in **Home** opens the selected shop, the organizer dashboard or the shopper’s Community. Use **Switch** to change the choice on this browser. Verify with one account on two devices. Choose different roles, reload, sign out of one and return. Check that revoked access removes that workspace even if a previous task is still open. Keep shared caches away from member pages.
 
 Under **Friends & Circles**, choose a community name and enable profile discovery to start a Circle. The limit is five creation attempts per person per hour. Saving preferences and joining a Circle have separate limits. The founder moderates as themselves. Existing shop-founded Circles stay public under their existing approval and moderator rules.
 
@@ -55,6 +55,10 @@ Under **Friends & Circles**, choose a community name and enable profile discover
 | Show a business badge | Chosen verified affiliation | Same rule. Colleagues get no access through it. |
 
 A private listing exposes the name and public summary. Invitations still require approval. Keep photos, replies, member lists, votes and notifications inside the conversation. Recheck direct URLs after leaving, removal and blocks. Never alert an outside shop solely because it was mentioned in a private Circle.
+
+**Safety review.** Automated checks screen text, bylines, photo descriptions and poll choices for abuse. A safety flag holds the item for review. An ordinary post about booth fees stays eligible for immediate publication. An operator cannot browse private discussions or fetch their photos. Only the designated Night Watch owner with current marketplace owner access can open a flagged or reported private item in **Community → Pending** or **Reported**. Opening a case or photo logs the reviewer, item, time and reason category. Resolving the case closes that access. A report about a whole Circle grants no access to individual discussions.
+
+Test the queue, photo URL and decision endpoint with a flagged item, a member report and an unrelated private reply. Confirm access closes after review or loss of ownership. If the owner setting is missing, private items stay hidden from the operator queue. Keep that protection in place even when the dashboard is paused.
 
 Polls offer two to four distinct choices and close 48 hours after publication. Tapping a different choice changes the vote. Tapping the selected choice withdraws it. Each person gets one vote regardless of shop roles. Count eligible votes with no names in the response. Voting never joins the Circle or enables notifications.
 

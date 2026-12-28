@@ -364,12 +364,12 @@ Schedule::command('ai-branch:prune --apply')->dailyAt('03:40')->withoutOverlappi
 
 // Read-only provider reconciliation continues for accepted events while checkout is off.
 Schedule::call(fn () => app(\App\Services\Marketplace\TextEnrollment::class)->run())
-    ->name('marketplace:text-confirmations')->everyFiveMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && config('marketplace_alerts.sms_enabled'));
+    ->name('marketplace:text-confirmations')->everyFiveMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && (config('marketplace_alerts.sms_enabled') || \App\Services\Marketplace\ReminderChannels::enabled('day_before_sms')));
 Schedule::call(fn () => app(\App\Services\Marketplace\MarketplaceEventAlerts::class)->run())
-    ->name('marketplace:event-alerts')->everyFifteenMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && (config('marketplace_alerts.email_enabled') || config('marketplace_alerts.sms_enabled')));
+    ->name('marketplace:event-alerts')->everyFifteenMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && (config('marketplace_alerts.email_enabled') || config('marketplace_alerts.sms_enabled') || \App\Services\Marketplace\ReminderChannels::scheduled()));
 
 Schedule::call(fn () => app(\App\Services\Marketplace\MarketRoleTexts::class)->run())
-    ->name('marketplace:market-texts')->everyFiveMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && config('marketplace_alerts.sms_enabled'));
+    ->name('marketplace:market-texts')->everyFiveMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && (config('marketplace_alerts.sms_enabled') || \App\Services\Marketplace\ReminderChannels::enabled('day_before_sms')));
 Schedule::call(fn () => app(\App\Services\Marketplace\OrderUpdateTexts::class)->run())
     ->name('marketplace:order-texts')->everyFiveMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && config('marketplace_alerts.sms_enabled'));
 Schedule::command('marketplace:order-emails')->everyMinute()->withoutOverlapping(5)->runInBackground()
@@ -482,3 +482,15 @@ Schedule::call(function () {
         }
     }
 })->name('marketplace:close-stale-live-shows')->everyFiveMinutes()->withoutOverlapping();
+
+Schedule::call(fn () => app(\App\Services\Marketplace\NightWatchTraffic::class)->sample())
+    ->name('marketplace:watch-traffic')->everyMinute()->withoutOverlapping(3)
+    ->when(fn () => config('marketplace.enabled') && config('marketplace_watch.measure'));
+
+Schedule::call(fn () => app(\App\Services\Marketplace\NightWatchAlerts::class)->sweep())
+    ->name('marketplace:watch-owner')->everyFiveMinutes()->withoutOverlapping(10)
+    ->when(fn () => config('marketplace.enabled') && (config('marketplace_watch.urgent') || config('marketplace_watch.daily')));
+
+Schedule::call(fn () => app(\App\Services\Marketplace\NightWatchDot::class)->watch())
+    ->name('marketplace:watch-strategy')->hourly()->withoutOverlapping(5)
+    ->when(fn () => config('marketplace.enabled') && config('marketplace_watch.ai'));

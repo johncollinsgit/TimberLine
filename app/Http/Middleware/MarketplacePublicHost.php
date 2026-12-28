@@ -18,6 +18,15 @@ class MarketplacePublicHost
         }
         $response->headers->set('X-Content-Type-Options', 'nosniff');
 
+        if (config('marketplace_watch.measure') && $request->hasSession()) {
+            try {
+                app(\App\Services\Marketplace\NightWatchTraffic::class)->observe($request, $response);
+            } catch (\Throwable $error) {
+                // A telemetry outage must never interrupt a shopping session.
+                report($error);
+            }
+        }
+
         if (config('marketplace.return_study_members') && $request->hasSession()) {
             try {
                 app(\App\Services\Marketplace\ReturnStudy::class)->observe($request, $response);

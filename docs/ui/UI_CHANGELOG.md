@@ -1,3 +1,15 @@
+## Markets & Makers · Night Watch · December 28, 2026
+
+HQ has an owner-only tab for live activity, sales, market coverage and safety cases. Select a period and fulfillment method to compare purchases, then expand active makers or markets to see who sold. Trends support touch and keyboard inspection. The regional map, goals and Dot share the same dashboard.
+
+## Markets & Makers · Market alerts · December 27, 2026
+
+Confirmed maker and organizer dates appear in **Market alerts** with a one-tap mute or restore action. Day-before texts stay separate from schedule changes. Shoppers explicitly select a date, and a market email preference can be removed separately from a Maker Plus digest. Text topics use compact switches with keyboard focus and a native high-contrast fallback.
+
+## Markets & Makers · Circle safety review · December 27, 2026
+
+Private Circle forms explain the safety review exception. The owner’s review queue shows a case number first. Opening it records access and shows only the flagged or reported item and its attachments. Resolving it returns the owner to the queue.
+
 ## Markets & Makers · Size zero · December 26, 2026
 
 The Squarespace picker, maker product and delivery screens, and shopper purchase and reorder views now show a size of 0 as a real option. A missing option still falls back to the SKU or standard label in the picker.

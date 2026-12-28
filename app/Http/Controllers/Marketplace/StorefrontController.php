@@ -465,6 +465,8 @@ class StorefrontController extends Controller
             $request->session()->put('marketplace_bag_additions', array_slice([...$recent, $key], -20));
         }
 
+        $request->attributes->set('marketplace_bag_added', true);
+
         return redirect('/cart')->with('status', 'Added to your bag.');
     }
 

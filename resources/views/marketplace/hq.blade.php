@@ -34,6 +34,9 @@
 @php($usd = static fn($v) => ($v<0?'−':'').'$'.number_format(abs($v)/100,2))
 <div class="hq">
     <nav class="hq-shortcuts" aria-label="HQ tools">
+        @if(app(\App\Services\Marketplace\NightWatchAccess::class)->allows(auth()->user()))
+            <a href="{{ route('marketplace.operator.hq.watch') }}">Night Watch</a>
+        @endif
         <a href="{{ route('marketplace.operator.pilot-checks') }}">Pilot checklist</a>
         @if(app(\App\Services\Marketplace\ReturnStudy::class)->invited())
             <a href="{{ route('marketplace.operator.hq.returns') }}">Return visits</a>

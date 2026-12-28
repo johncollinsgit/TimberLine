@@ -45,12 +45,14 @@ class SendGridWebhookController extends Controller
                     $orderEvidence->receive($event);
                 }
                 unset($events[$key]);
-            }
-        }
 
-        foreach ($events as $event) {
-            if (is_array($event) && is_string($event['mm_plus_delivery'] ?? null)) {
-                app(\App\Services\Marketplace\MarketplaceEventAlerts::class)->receipt('email', $event['mm_plus_delivery'], (string) ($event['event'] ?? ''));
+                continue;
+            }
+            // Divert only signed callbacks tied to an existing marketplace email.
+            if (is_array($event) && is_string($event['mm_plus_delivery'] ?? null)
+                && (app()->environment('production') || config('marketing.messaging.responses.verify_sendgrid_event_signature'))
+                && app(\App\Services\Marketplace\MarketplaceEventAlerts::class)->receipt('email', $event['mm_plus_delivery'], (string) ($event['event'] ?? ''))) {
+                unset($events[$key]);
             }
         }
 

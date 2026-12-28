@@ -10,7 +10,7 @@
         <p class="circle-access">
             <strong>{{ ucfirst($circle->visibility) }} circle</strong> ·
             @if($privateCircle)
-                Only approved members can see the discussion and member list.
+                Members only. We automatically check posts and replies for abuse. The site owner can review flagged or reported items.
             @elseif($personal)
                 Anyone can read. Signed-in people can reply, react and vote. Join to start a thread.
             @else
@@ -87,7 +87,7 @@
                         @include('marketplace.social.circle-avatar', ['profile' => $circlePeople->get($viewer->id), 'label' => $postActors->first()])
                         <strong>{{ $postActors->first() }}</strong>
                         @include('marketplace.social.circle-badges', ['person' => $circlePeople->get($viewer->id)])
-                        <small>{{ $privateCircle ? 'Only circle members can read this.' : 'Anyone can read this.' }}</small>
+                        <small>{{ $privateCircle ? 'Shared with Circle members.' : 'Anyone can read this.' }}</small>
                     </div>
                 @else
                     <small>Anyone can see approved posts and circle members.</small>
