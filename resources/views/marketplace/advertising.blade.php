@@ -97,6 +97,9 @@
         <div class="ad-actions" style="margin-top:1rem">
             @if($hasCampaigns)<a class="button" href="#ad-inquiry">New inquiry</a>@endif
             <a class="button secondary" href="{{ route('marketplace.public.maker.stats', $maker->id) }}">View stats</a>
+            @if(\App\Services\Marketplace\MonthlyAdPilot::enabled())
+                <a class="button secondary" href="{{ route('marketplace.public.maker.monthly-ads', $maker->id) }}">Monthly ads</a>
+            @endif
             @if($memberships->count() > 1)
                 <a class="button secondary" href="{{ route('marketplace.public.advertising') }}">Switch shop</a>
             @endif
