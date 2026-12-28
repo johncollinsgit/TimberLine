@@ -69,6 +69,7 @@ if (config('marketplace.host')) {
             Route::post('/goodbye', [\App\Http\Controllers\Marketplace\SupportPhoneController::class, 'goodbye'])->name('goodbye');
         });
         require __DIR__.'/marketplace-alerts.php';
+        require __DIR__.'/marketplace-monthly-ads.php';
         require __DIR__.'/marketplace-assistant.php';
         require __DIR__.'/marketplace-customer-favorites.php';
         require __DIR__.'/marketplace-organizers.php';

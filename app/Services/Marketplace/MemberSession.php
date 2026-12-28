@@ -28,6 +28,8 @@ class MemberSession
 
     public const MAKER_PLUS_RETURN = 'mm_maker_plus_return';
 
+    public const MONTHLY_AD_REPORT_RETURN = 'mm_monthly_ad_report_return';
+
     public const SHOPPER_DESTINATIONS = ['market', 'return_item', 'return_store', 'return_clip', 'return_to'];
 
     private const FAVORITES_RETURN = ['favorites' => [], 'favorites-saved' => ['view' => 'saved'],
@@ -350,6 +352,7 @@ class MemberSession
         $application = $request->session()->pull('mm_application_return');
         $payout = $request->session()->pull(self::PAYOUT_RETURN);
         $orders = $request->session()->pull(self::MAKER_ORDERS_RETURN);
+        $report = $request->session()->pull(self::MONTHLY_AD_REPORT_RETURN);
         if ($destination['security']) {
             return redirect()->route('marketplace.public.account.security');
         }
@@ -403,6 +406,15 @@ class MemberSession
         if ($destination['role'] === 'maker') {
             $home ??= new MemberHome($request, $identity);
             $shops = $home->shops;
+            if (MonthlyAdPilot::enabled() && ($report['expires'] ?? 0) > now()->timestamp
+                && empty($destination['maker']) && empty($destination['follow_id']) && ! self::marketIntent($destination)) {
+                $shop = $shops->find($report['maker']);
+                if ($shop && app(MonthlyAdPilot::class)->owned($shop, $identity)) {
+                    return to_route('marketplace.public.maker.monthly-ads.report', [$shop->id, $report['report']]);
+                }
+
+                return to_route('marketplace.public.account')->with('status', 'Sign in with the account that owns this shop.');
+            }
             if (($payout['expires'] ?? 0) > now()->timestamp && empty($destination['maker'])) {
                 $shop = $shops->where('status', 'approved')->find($payout['maker']);
                 if (! $shop) {
