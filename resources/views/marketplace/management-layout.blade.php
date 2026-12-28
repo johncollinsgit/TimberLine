@@ -93,5 +93,8 @@
 <noscript><style>@media(max-width:800px){.mm-sidebar{position:static;transform:none;visibility:visible;width:100%;height:auto}.mm-menu,.mm-drawer-close{display:none}}</style></noscript>
 @endif
 @stack('scripts')
+@if(app(\App\Services\Marketplace\SignupAttribution::class)->shouldAsk(request()))
+    @include('marketplace.partials.signup-source')
+@endif
 </body>
 </html>

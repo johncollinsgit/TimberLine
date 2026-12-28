@@ -19,6 +19,7 @@ use App\Services\Marketplace\MemberSession;
 use App\Services\Marketplace\OrderFeedback;
 use App\Services\Marketplace\OrderSupportReceipt;
 use App\Services\Marketplace\OrganizerInvites;
+use App\Services\Marketplace\SignupAttribution;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -182,6 +183,7 @@ class AccountController extends Controller
         if ($context) {
             $url .= '?'.http_build_query($context);
         }
+        rescue(fn () => app(SignupAttribution::class)->issued($request, $link, $this->role($request)));
         try {
             Mail::to($email)->send(new MarketplaceSignInMail($url, isset($context['password_setup'])));
         } catch (\Throwable) {
@@ -273,7 +275,7 @@ class AccountController extends Controller
             return $this->unavailable($request, $token, $link);
         }
 
-        return $sessions->afterPrimary($request, $identity, $link, [
+        $response = $sessions->afterPrimary($request, $identity, $link, [
             'password_setup' => $request->boolean('password_setup'), 'remember_workspace' => $request->boolean('remember_workspace'),
             'social_login' => $this->socialLogin($request, $link),
             ...MemberSession::makerClaimIntent($request->only('role', 'claim_maker')),
@@ -281,6 +283,20 @@ class AccountController extends Controller
             ...MemberSession::shopperIntent($request->only(MemberSession::SHOPPER_DESTINATIONS)),
             'role' => $request->boolean('returning') ? null : $this->role($request), 'maker' => $this->returnMaker($request)?->slug, 'follow_id' => $this->requestedFollow($request, $token)?->id, 'security' => $request->boolean('security'),
         ]);
+        if ($identity->wasRecentlyCreated) {
+            rescue(fn () => app(SignupAttribution::class)->verified($request, $identity, $link));
+        }
+
+        return $response;
+    }
+
+    public function signupSource(Request $request, SignupAttribution $attribution)
+    {
+        $source = $request->input('source');
+        abort_unless(is_string($source), 422);
+        $attribution->answer($request, $source);
+
+        return $request->expectsJson() ? response()->noContent() : back(303);
     }
 
     private function unavailable(Request $request, string $token, ?LoginLink $link)

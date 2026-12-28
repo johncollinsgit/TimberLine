@@ -158,4 +158,7 @@
     @endif
 @endunless
 @stack('scripts')
+@if(app(\App\Services\Marketplace\SignupAttribution::class)->shouldAsk(request()))
+    @include('marketplace.partials.signup-source')
+@endif
 </body></html>
