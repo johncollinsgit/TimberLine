@@ -29,8 +29,45 @@ final class MonthlyAdPilot
 
     public static function enabled(): bool
     {
+        return config('marketplace.enabled') && (self::sandbox() || self::live());
+    }
+
+    public static function sandbox(): bool
+    {
         return app()->environment('local', 'testing') && config('marketplace_monthly_ads.sandbox')
-            && config('marketplace.enabled') && ! config('marketplace.stripe_platform.live');
+            && ! config('marketplace.stripe_platform.live');
+    }
+
+    private static function live(): bool
+    {
+        return app()->environment('production') && config('marketplace.stripe_platform.live')
+            && config('marketplace.stripe_platform.enabled');
+    }
+
+    public static function price(): int
+    {
+        return (int) config('marketplace_monthly_ads.'.(self::sandbox() ? 'monthly_cents' : 'live_price'));
+    }
+
+    public static function terms(): string
+    {
+        return self::sandbox() ? 'sandbox-v1' : (string) config('marketplace_monthly_ads.live_terms');
+    }
+
+    public static function enrolling(int $makerId): bool
+    {
+        return self::enabled() && self::price() >= 50 && self::price() <= 100000 && (self::sandbox() || (
+            config('marketplace_monthly_ads.live_enrollment')
+            && in_array($makerId, config('marketplace_monthly_ads.live_makers', []), true)
+            && config('marketplace_monthly_ads.live_tax_treatment') === 'reviewed-no-tax'
+            && self::terms() !== '' && ! in_array(config('mail.default'), [null, 'array', 'log'], true)
+        ));
+    }
+
+    public static function available(int $makerId): bool
+    {
+        return self::enabled() && (self::sandbox() || self::enrolling($makerId) || Operation::where('kind', self::CAMPAIGN)
+            ->where('subject_id', $makerId)->exists());
     }
 
     public static function today(): string
@@ -68,9 +105,9 @@ final class MonthlyAdPilot
 
     public function draft(Maker $maker, Identity $owner, array $selection): Operation
     {
-        abort_unless($maker->status === 'approved' && self::enabled() && $this->owned($maker, $owner), 404);
-        $cents = (int) config('marketplace_monthly_ads.monthly_cents');
-        abort_unless($cents >= 50 && $selection['budget_cents'] >= $cents, 422, 'Choose a spend limit at or above the pilot price.');
+        abort_unless($maker->status === 'approved' && self::enrolling($maker->id) && $this->owned($maker, $owner), 404);
+        $cents = self::price();
+        abort_unless($selection['budget_cents'] >= $cents, 422, 'Choose a budget that covers the monthly price.');
         $source = $this->sources($maker, $owner)->firstWhere('request_id', $selection['creative']);
         abort_unless($source && ($selection['placement'] === null || $source->placement === $selection['placement']), 422, 'Choose a reviewed spotlight for this placement.');
 
@@ -82,7 +119,7 @@ final class MonthlyAdPilot
                 'owner_id' => $owner->id, 'source' => $source->request_id, 'revision' => $source->revision, 'listing_id' => $source->listing_id,
                 'placement' => $source->placement, 'headline' => $source->headline, 'copy' => $source->copy, 'photo' => $source->photo_url,
                 'reviewer_id' => $source->reviewer_id, 'metric' => $selection['metric'], 'goal' => $selection['goal'],
-                'budget_cents' => $selection['budget_cents'], 'cents' => $cents,
+                'budget_cents' => $selection['budget_cents'], 'cents' => $cents, 'terms' => self::terms(), 'livemode' => self::live(),
             ];
             if ($current) {
                 $current->update(['payload' => $payload]);
@@ -97,12 +134,14 @@ final class MonthlyAdPilot
 
     public function checkout(Operation $campaign, string $revision, string $url): string
     {
-        abort_unless(app(MarketplaceStripePlatform::class)->enabled(), 423, 'Connect the marketplace Stripe sandbox first.');
+        $platform = app(MarketplaceStripePlatform::class);
+        abort_unless($platform->enabled() && $platform->paymentVerified() && $platform->webhookSecret(), 423, 'Check the marketplace payment connection.');
 
         return Cache::lock('monthly-ad:'.$campaign->uuid, 180)->block(5, function () use ($campaign, $revision, $url): string {
             $campaign->refresh();
             abort_unless(in_array($campaign->status, ['draft', 'checkout'], true)
-                && ($campaign->status === 'checkout' || $campaign->payload['cents'] === (int) config('marketplace_monthly_ads.monthly_cents'))
+                && self::enrolling($campaign->subject_id)
+                && ($campaign->status === 'checkout' || ($campaign->payload['cents'] === self::price() && ($campaign->payload['terms'] ?? null) === self::terms()))
                 && $revision === $this->quoteVersion($campaign), 409, 'Review the current monthly price and creative.');
             $period = $this->period($campaign, 'checkout');
             abort_if(! ($period->result['session_id'] ?? null) && $period->created_at->lt(now()->subHours(22)), 409,
@@ -143,9 +182,9 @@ final class MonthlyAdPilot
                 'subject_id' => $campaign->id, 'status' => $status, 'payload' => $data]);
             if ($status === 'checkout') {
                 $campaign->update(['status' => 'checkout']);
-                Audit::create(['identity_id' => $campaign->payload['owner_id'], 'action' => 'monthly_ad.sandbox_terms_accepted',
+                Audit::create(['identity_id' => $campaign->payload['owner_id'], 'action' => 'monthly_ad.terms_accepted',
                     'subject_id' => $campaign->subject_id, 'details' => ['period' => $period->uuid, 'cents' => $data['cents'],
-                        'budget_cents' => $campaign->payload['budget_cents'], 'quote' => $this->quoteVersion($campaign)]]);
+                        'budget_cents' => $campaign->payload['budget_cents'], 'terms' => $campaign->payload['terms'], 'quote' => $this->quoteVersion($campaign)]]);
             }
 
             return $period;
@@ -157,7 +196,7 @@ final class MonthlyAdPilot
         $data = $campaign->payload;
         $owner = Identity::find($data['owner_id']);
         $maker = Maker::find($campaign->subject_id);
-        if (! $owner || ! $maker || $maker->status !== 'approved' || ! $this->owned($maker, $owner)) {
+        if (! $owner || ! $maker || ! self::enrolling($maker->id) || $maker->status !== 'approved' || ! $this->owned($maker, $owner)) {
             return false;
         }
         $source = LocalAd::where('revision', $data['revision'])->where('status', 'approved')->find($data['source']);
@@ -186,7 +225,7 @@ final class MonthlyAdPilot
 
     public function event(array $event): bool
     {
-        if (! self::enabled() || ($event['livemode'] ?? null) !== false
+        if (! self::enabled() || ($event['livemode'] ?? null) !== self::live()
             || ! in_array($event['type'] ?? null, ['checkout.session.completed', 'checkout.session.async_payment_succeeded', 'checkout.session.expired'], true)) {
             return false;
         }
@@ -206,7 +245,8 @@ final class MonthlyAdPilot
                 return;
             }
             abort_unless(($session['id'] ?? null) === ($period->result['session_id'] ?? null)
-                && ($event['account'] ?? null) === $period->payload['binding']['account_id'], 409);
+                && ($event['account'] ?? null) === $period->payload['binding']['account_id']
+                && $event['livemode'] === $period->payload['binding']['livemode'], 409);
             if ($event['type'] === 'checkout.session.expired') {
                 DB::transaction(function () use ($period, $campaign): void {
                     $period->update(['status' => 'expired']);
@@ -253,23 +293,80 @@ final class MonthlyAdPilot
             Operation::create(['uuid' => (string) Str::uuid(), 'connection_id' => 0, 'kind' => self::DELIVERY,
                 'subject_id' => $id, 'status' => 'paid', 'payload' => ['period_id' => $period->id]]);
             $period->update(['status' => 'paid', 'result' => $paid + ['ad_request_id' => $id]]);
-            $campaign->update(['status' => 'active', 'result' => ['period' => $period->id]]);
+            $campaign->update(['status' => 'active', 'result' => [...($campaign->result ?? []), 'period' => $period->id]]);
         }, 3);
     }
 
     public function stop(Operation $campaign, bool $cancel): void
     {
         Cache::lock('monthly-ad:'.$campaign->uuid, 180)->block(5, function () use ($campaign, $cancel): void {
+            $campaign->refresh();
+            if ($campaign->status === 'checkout') {
+                $checkout = Operation::where('kind', self::PERIOD)->where('subject_id', $campaign->id)
+                    ->where('status', 'checkout')->firstOrFail();
+                abort_unless($cancel && $this->payments->closeCheckout($checkout), 409,
+                    'Stripe is confirming your checkout. Try again when its status updates.');
+                DB::transaction(function () use ($checkout, $campaign): void {
+                    $checkout->update(['status' => 'expired']);
+                    $campaign->update(['status' => 'canceled']);
+                });
+
+                return;
+            }
             DB::transaction(function () use ($campaign, $cancel): void {
                 $plan = Operation::lockForUpdate()->findOrFail($campaign->id);
-                abort_if($plan->status === 'checkout', 409, 'Finish or wait for the open sandbox checkout to expire.');
-                abort_if($plan->status === 'review', 409, 'The sandbox payment is being reconciled.');
+                abort_if($plan->status === 'review', 409, 'We are reconciling the last payment.');
+                abort_unless($cancel || $plan->status === 'active', 409, 'Only a running ad can be paused.');
                 $period = Operation::find($plan->result['period'] ?? 0);
                 if ($period?->result['ad_request_id'] ?? null) {
                     LocalAd::whereKey($period->result['ad_request_id'])->update(['status' => 'withdrawn']);
+                    if ($cancel && $period->payload['through'] >= self::today()) {
+                        $period->update(['result' => [...$period->result, 'stopped_on' => self::today()]]);
+                    }
                 }
                 $plan->update(['status' => $cancel ? 'canceled' : 'paused']);
             }, 3);
+        });
+    }
+
+    public function resume(Operation $campaign): void
+    {
+        Cache::lock('monthly-ad:'.$campaign->uuid, 180)->block(5, function () use ($campaign): void {
+            DB::transaction(function () use ($campaign): void {
+                Setting::whereKey(1)->lockForUpdate()->firstOrFail();
+                $plan = Operation::lockForUpdate()->findOrFail($campaign->id);
+                $period = Operation::where('kind', self::PERIOD)->find($plan->result['period'] ?? 0);
+                abort_unless($plan->status === 'paused' && $period?->status === 'paid'
+                    && $period->payload['through'] >= self::today() && ($plan->payload['terms'] ?? null) === self::terms(),
+                    409, 'This paid month has ended or the terms changed. Cancel this plan to start a new one.');
+                $ad = LocalAd::where('status', 'withdrawn')->find($period->result['ad_request_id']);
+                abort_unless($ad && $this->eligible($plan, [...$period->payload, 'starts' => self::today()], $period->id),
+                    409, 'This product or placement is unavailable. Try again when it is available.');
+                $ad->update(['status' => 'approved']);
+                $plan->update(['status' => 'active']);
+                Audit::create(['identity_id' => $plan->payload['owner_id'], 'action' => 'monthly_ad.renewal_resumed',
+                    'subject_id' => $plan->subject_id, 'details' => ['period' => $period->uuid, 'terms' => self::terms()]]);
+            }, 3);
+        });
+    }
+
+    public function reportEmail(Operation $campaign, bool $enabled): void
+    {
+        Cache::lock('monthly-ad:'.$campaign->uuid, 180)->block(5, function () use ($campaign, $enabled): void {
+            $campaign->refresh();
+            $campaign->update(['result' => [...($campaign->result ?? []), 'report_email' => $enabled]]);
+        });
+    }
+
+    public function nextGoal(Operation $campaign, array $selection): void
+    {
+        Cache::lock('monthly-ad:'.$campaign->uuid, 180)->block(5, function () use ($campaign, $selection): void {
+            $campaign->refresh();
+            abort_unless(in_array($campaign->status, ['active', 'paused'], true), 409, 'This plan can no longer be edited.');
+            abort_if(Operation::where('kind', self::PERIOD)->where('subject_id', $campaign->id)->where('status', 'renewal')->exists(),
+                409, 'Stripe is confirming the renewal. Try editing your goal again after it finishes.');
+            abort_unless($selection['budget_cents'] >= $campaign->payload['cents'], 422, 'Choose a budget that covers the monthly price.');
+            $campaign->update(['payload' => [...$campaign->payload, ...$selection]]);
         });
     }
 
@@ -283,7 +380,7 @@ final class MonthlyAdPilot
             $this->refundUndelivered($period);
         }
         foreach (Operation::where('kind', self::PERIOD)->where('status', 'paid')->lazyById() as $period) {
-            if ($period->payload['through'] >= self::today() || ! empty($period->result['report_closed'])) {
+            if (($period->result['stopped_on'] ?? $period->payload['through']) >= self::today() || ! empty($period->result['report_closed'])) {
                 continue;
             }
             try {
@@ -336,6 +433,13 @@ final class MonthlyAdPilot
             return false;
         }
         try {
+            if (($campaign->payload['terms'] ?? null) !== self::terms()) {
+                // A price or policy revision must never silently change the signed terms.
+                $attempt?->update(['status' => 'review']);
+                $campaign->update(['status' => $attempt ? 'review' : 'paused']);
+
+                return false;
+            }
             $attempt = $this->period($campaign, 'renewal');
             $receipt = $this->payments->renew($attempt, $previous->result,
                 fn () => $campaign->fresh()->status === 'active' && $this->eligible($campaign->fresh(), $attempt->payload, $attempt->id));
@@ -349,9 +453,12 @@ final class MonthlyAdPilot
 
             return $attempt->fresh()->status === 'paid';
         } catch (HttpExceptionInterface $error) {
-            if (in_array($error->getStatusCode(), [402, 409], true)) {
-                $attempt?->update(['status' => $error->getStatusCode() === 402 ? 'declined' : 'review']);
-                $campaign->update(['status' => $error->getStatusCode() === 402 ? 'payment_required' : 'paused']);
+            if ($error->getStatusCode() === 402) {
+                $attempt?->update(['status' => 'declined']);
+                $campaign->update(['status' => 'payment_required']);
+            } elseif ($error->getStatusCode() === 409) {
+                $attempt?->update(['status' => 'review']);
+                $campaign->update(['status' => $attempt ? 'review' : 'paused']);
             }
 
             return false;

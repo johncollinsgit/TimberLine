@@ -5,5 +5,5 @@
     @include('emails.partials.marketplace-action', ['target' => $url, 'label' => 'Open private report'])
 @endsection
 @section('note')
-    Sandbox report · Markets &amp; Makers
+    {{ \App\Services\Marketplace\MonthlyAdPilot::sandbox() ? 'Sandbox report · ' : '' }}Markets &amp; Makers
 @endsection

@@ -20,14 +20,15 @@ final class MonthlyAdReports
     {
         $data = $period->payload;
         $billing = $period->result ?? [];
+        $through = $billing['stopped_on'] ?? $data['through'];
         $placement = $billing['ad_request_id'];
         $visits = DB::table('marketplace_local_ad_days')->where('request_id', $placement)
-            ->whereBetween('day', [$data['starts'], $data['through']])
+            ->whereBetween('day', [$data['starts'], $through])
             ->selectRaw('SUM(views) AS views, SUM(clicks) AS clicks')->first();
         $views = isset($visits->views) ? (int) $visits->views : null;
         $clicks = isset($visits->clicks) ? (int) $visits->clicks : null;
         $attribution = DB::table('marketplace_ad_reports')->where('request_id', $placement)
-            ->whereBetween('report_date', [$data['starts'], $data['through']])
+            ->whereBetween('report_date', [$data['starts'], $through])
             ->selectRaw('SUM(attributed_sales_cents) AS sales')->first();
 
         return [
@@ -35,7 +36,7 @@ final class MonthlyAdReports
             'product' => $campaign->payload['headline'],
             'placement' => MarketplaceAdvertising::LOCAL_DESTINATIONS[$campaign->payload['placement']],
             'starts' => $data['starts'],
-            'through' => $data['through'],
+            'through' => $through,
             'target' => $data['goal'],
             'metric' => $data['metric'],
             'actual' => $data['metric'] === 'clicks' ? $clicks : $views,
@@ -56,13 +57,13 @@ final class MonthlyAdReports
 
         $message = DB::transaction(function () use ($period): ?Operation {
             $period = Operation::where('kind', MonthlyAdPilot::PERIOD)->lockForUpdate()->findOrFail($period->id);
-            if ($period->status !== 'paid' || $period->payload['through'] >= MonthlyAdPilot::today()
+            if ($period->status !== 'paid' || ($period->result['stopped_on'] ?? $period->payload['through']) >= MonthlyAdPilot::today()
                 || empty($period->result['ad_request_id'])) {
                 return null;
             }
             $campaign = Operation::where('kind', MonthlyAdPilot::CAMPAIGN)->findOrFail($period->subject_id);
             $maker = Maker::findOrFail($campaign->subject_id);
-            $recipient = $this->recipient($maker, (int) $campaign->payload['owner_id']);
+            $recipient = ($campaign->result['report_email'] ?? true) ? $this->recipient($maker, (int) $campaign->payload['owner_id']) : null;
             $message = Operation::where('kind', self::OUTBOX)->where('subject_id', $period->id)->first();
             if ($message) {
                 return null;
@@ -70,7 +71,7 @@ final class MonthlyAdReports
             $record = Operation::create([
                 'uuid' => (string) Str::uuid(), 'connection_id' => 0, 'kind' => self::OUTBOX,
                 'subject_id' => $period->id, 'status' => $recipient ? 'sending' : 'suppressed',
-                'payload' => ['maker_id' => $maker->id, 'recipient_id' => $recipient?->id,
+                'payload' => ['maker_id' => $maker->id, 'recipient_id' => $campaign->payload['owner_id'],
                     'report' => $this->snapshot($period, $campaign, $maker)],
             ]);
 
@@ -82,7 +83,8 @@ final class MonthlyAdReports
 
         $data = $message->payload;
         $maker = Maker::findOrFail($data['maker_id']);
-        $recipient = $this->recipient($maker, $data['recipient_id']);
+        $campaign = Operation::where('kind', MonthlyAdPilot::CAMPAIGN)->findOrFail($period->subject_id);
+        $recipient = ($campaign->result['report_email'] ?? true) ? $this->recipient($maker, $data['recipient_id']) : null;
         if (! $recipient) {
             $message->update(['status' => 'suppressed']);
 
@@ -90,7 +92,7 @@ final class MonthlyAdReports
         }
 
         try {
-            Mail::mailer('array')->to($recipient->email)->send(new MarketplaceMonthlyAdReport(
+            Mail::mailer(MonthlyAdPilot::sandbox() ? 'array' : config('mail.default'))->to($recipient->email)->send(new MarketplaceMonthlyAdReport(
                 $data['report'], route('marketplace.public.maker.monthly-ads.report', [$maker->id, $message->uuid]),
             ));
         } catch (Throwable $error) {

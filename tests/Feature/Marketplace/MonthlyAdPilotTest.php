@@ -83,7 +83,7 @@ function beginMonthlyAd($test): Operation
     $test->post($test->url.'/preview', ['creative' => $test->source->request_id, 'budget' => '25.00', 'goal' => 40, 'metric' => 'clicks'])
         ->assertRedirect($test->url);
     $campaign = monthlyAdOperation(MonthlyAdPilot::CAMPAIGN, $test->maker->id);
-    $preview = $test->get($test->url)->assertOk()->assertSee('Edit goal')->assertSee('40 clicks')->assertSee('Hand-thrown cup');
+    $preview = $test->get($test->url)->assertOk()->assertSee('Edit plan')->assertSee('40 clicks')->assertSee('Hand-thrown cup');
     if ($dir = getenv('MARKETPLACE_MONTHLY_AD_EVIDENCE')) {
         file_put_contents($dir.'/Monthly-ads-form-fixture.html', $preview->getContent());
     }
@@ -93,7 +93,7 @@ function beginMonthlyAd($test): Operation
     $test->post($test->url.'/checkout', ['quote' => app(MonthlyAdPilot::class)->quoteVersion($campaign), 'renewal' => 'yes'])
         ->assertRedirect('https://checkout.stripe.com/c/pay/cs_test_adPayment');
     $campaign->refresh();
-    $test->get($test->url)->assertOk()->assertSee('Resume sandbox checkout');
+    $test->get($test->url)->assertOk()->assertSee('Resume checkout');
     $test->post($test->url.'/checkout', ['quote' => app(MonthlyAdPilot::class)->quoteVersion($campaign), 'renewal' => 'yes'])
         ->assertRedirect('https://checkout.stripe.com/c/pay/cs_test_adPayment');
     expect($test->provider->starts)->toBe(1);
@@ -187,7 +187,7 @@ it('opens one paid spotlight from a signed Stripe sandbox event and renews once 
 it('closes a paid month without another charge if the owner pauses or the product is unavailable', function (string $reason) {
     $campaign = payMonthlyAd($this);
     if ($reason === 'pause') {
-        $this->post($this->url.'/stop', ['action' => 'pause'])->assertRedirect($this->url);
+        $this->post($this->url.'/stop', ['action' => 'pause', 'campaign' => $campaign->uuid])->assertRedirect($this->url);
     } else {
         $this->listing->update(['stock_quantity' => 0]);
     }
@@ -197,6 +197,64 @@ it('closes a paid month without another charge if the owner pauses or the produc
     $email = Mail::sent(MarketplaceMonthlyAdReport::class)->sole();
     expect($email->report['views'])->toBeNull()->and($email->report['sales'])->toBeNull();
 })->with(['pause', 'stock']);
+
+it('shows current performance and restores a paused ad without another charge, then cancels with a final report', function () {
+    $campaign = payMonthlyAd($this);
+    $period = monthlyAdOperation(MonthlyAdPilot::PERIOD, $campaign->id);
+    $ad = LocalAd::findOrFail($period->result['ad_request_id']);
+    DB::table('marketplace_local_ad_days')->insert(['request_id' => $ad->request_id, 'day' => '2027-01-05', 'views' => 20, 'clicks' => 5]);
+    $this->get($this->url)->assertOk()->assertSee('Results this month')->assertSee('5 / 40 clicks')->assertSee('25%');
+    $this->post($this->url.'/goal', ['campaign' => $campaign->uuid, 'metric' => 'views', 'goal' => 100, 'budget' => '50.00'])->assertRedirect();
+    expect($campaign->fresh()->payload)->toMatchArray(['budget_cents' => 5000, 'metric' => 'views', 'goal' => 100, 'cents' => 2500]);
+    $this->get($this->url)->assertOk()->assertSee('5 / 40 clicks')->assertSee('Goal 100 views');
+
+    $this->post($this->url.'/stop', ['action' => 'cancel', 'campaign' => Str::uuid()->toString()])->assertConflict();
+    $this->post($this->url.'/stop', ['action' => 'pause', 'campaign' => $campaign->uuid])->assertRedirect();
+    expect($ad->fresh()->status)->toBe('withdrawn');
+    $this->post($this->url.'/stop', ['action' => 'resume', 'campaign' => $campaign->uuid])->assertRedirect();
+    expect($campaign->fresh()->status)->toBe('active')->and($ad->fresh()->status)->toBe('approved')
+        ->and($this->provider->renewals)->toBe(0);
+
+    $this->post($this->url.'/stop', ['action' => 'cancel', 'campaign' => $campaign->uuid])->assertRedirect();
+    $this->get($this->url)->assertOk()->assertSee('Latest ad results')->assertSee('5 / 40 clicks');
+    expect($campaign->fresh()->status)->toBe('canceled')->and($ad->fresh()->status)->toBe('withdrawn');
+    Carbon::setTestNow('2027-01-06 16:00:00 UTC');
+    expect(app(MonthlyAdPilot::class)->tick())->toBe(['reports' => 1, 'renewals' => 0]);
+    expect(Mail::sent(MarketplaceMonthlyAdReport::class)->sole()->report['through'])->toBe('2027-01-05');
+    Carbon::setTestNow('2027-02-05 16:00:00 UTC');
+    expect(app(MonthlyAdPilot::class)->tick())->toBe(['reports' => 0, 'renewals' => 0]);
+});
+
+it('closes an unpaid checkout before allowing a new plan', function () {
+    $campaign = beginMonthlyAd($this);
+    $this->post($this->url.'/stop', ['action' => 'cancel', 'campaign' => $campaign->uuid])->assertRedirect();
+    expect($campaign->fresh()->status)->toBe('canceled')->and($this->provider->session['status'])->toBe('expired')
+        ->and(monthlyAdOperation(MonthlyAdPilot::PERIOD, $campaign->id)->status)->toBe('expired');
+    $this->get($this->url)->assertOk()->assertSee('Plan your first month');
+});
+
+it('keeps reports available when an owner turns off report emails', function () {
+    $campaign = payMonthlyAd($this);
+    $this->post($this->url.'/report-email', ['campaign' => $campaign->uuid, 'report_email' => 'off'])->assertRedirect();
+    $this->get($this->url)->assertSee('Turn on report emails');
+    Carbon::setTestNow('2027-02-05 16:00:00 UTC');
+    expect(app(MonthlyAdPilot::class)->tick())->toBe(['reports' => 0, 'renewals' => 1]);
+    $this->get($this->url)->assertOk()->assertSee('View report')->assertSee('Turn on report emails');
+    Mail::assertNothingSent();
+});
+
+it('requires separate live pilot, maker, tax and terms settings before enrollment', function () {
+    app()->instance('env', 'production');
+    config(['marketplace.stripe_platform.live' => true, 'mail.default' => 'smtp']);
+    $this->get($this->url)->assertNotFound();
+    config(['marketplace_monthly_ads.live_enrollment' => true, 'marketplace_monthly_ads.live_price' => 2500,
+        'marketplace_monthly_ads.live_makers' => [$this->maker->id], 'marketplace_monthly_ads.live_terms' => 'pilot-2027-01']);
+    $this->get($this->url)->assertNotFound();
+    config(['marketplace_monthly_ads.live_tax_treatment' => 'reviewed-no-tax']);
+    $this->get($this->url)->assertOk()->assertSee('$25.00 per month')->assertDontSee('Sandbox');
+    $this->get(route('marketplace.public.maker.monthly-ads', $this->other))->assertNotFound();
+    Http::assertNothingSent();
+});
 
 it('returns one sandbox payment when the product sells out before the first charge is confirmed', function () {
     $campaign = beginMonthlyAd($this);
@@ -256,6 +314,11 @@ final class MonthlyAdSandboxFixture
                 'metadata' => $body['metadata'], 'client_reference_id' => $body['client_reference_id']]);
         }
         if ($path === '/v1/checkout/sessions/cs_test_adPayment') {
+            return Http::response($this->session);
+        }
+        if ($path === '/v1/checkout/sessions/cs_test_adPayment/expire') {
+            $this->session['status'] = 'expired';
+
             return Http::response($this->session);
         }
         if ($request->method() === 'POST' && $path === '/v1/payment_intents') {
